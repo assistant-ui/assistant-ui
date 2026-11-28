@@ -157,6 +157,14 @@ function ToolFallbackTrigger({
   const isRunning = statusType === "running";
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
+  // The run stopped before the call returned, and the call itself did not
+  // fail: the request may still have reached the tool.
+  const isInterrupted = statusType === "incomplete" && !isCancelled && !isError;
+  const incompleteLabel = isCancelled
+    ? "Cancelled"
+    : isInterrupted
+      ? "Interrupted"
+      : "Failed";
 
   const Icon = statusIconMap[statusType];
   const label =
@@ -167,7 +175,7 @@ function ToolFallbackTrigger({
         : statusType === "requires-action"
           ? "Waiting on tool"
           : statusType === "incomplete"
-            ? `${isCancelled ? "Cancelled" : "Failed"} tool`
+            ? `${incompleteLabel} tool`
             : "Used tool";
 
   return (
