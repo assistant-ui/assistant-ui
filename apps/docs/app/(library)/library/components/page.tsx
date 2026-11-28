@@ -1,10 +1,10 @@
 import { notFound, redirect } from "next/navigation";
-import { getLibraryComponents } from "@/lib/registry";
+import { getLibraryItems } from "@/lib/registry";
 
 export const instant = false;
 
 export default function LibraryComponentsPage(): never {
-  const first = getLibraryComponents()[0];
+  const first = getLibraryItems()[0];
   if (!first) notFound();
   redirect(`/library/components/${first.slug}`);
 }

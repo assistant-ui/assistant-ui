@@ -48,8 +48,6 @@ export type BlockViewerExample = {
   /** The example the preview frames. */
   name: string;
   label: string | null;
-  /** The item whose files the Code tab lists. */
-  item: string;
 };
 
 export type BlockViewerItem = {
@@ -61,7 +59,8 @@ type BlockViewerContext = {
   item: RegistryItemWithFiles;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
-  example: BlockViewerExample;
+  /** Null when the item has no demo, so there is nothing to preview. */
+  example: BlockViewerExample | null;
   setExample: (name: string) => void;
   view: View;
   setView: (view: View) => void;
@@ -109,23 +108,23 @@ const treeRow =
 
 function BlockViewerProvider({
   examples,
-  items,
+  item: current,
   children,
 }: {
-  examples: readonly [BlockViewerExample, ...BlockViewerExample[]];
-  items: Record<string, BlockViewerItem>;
+  examples: readonly BlockViewerExample[];
+  item: BlockViewerItem;
   children: ReactNode;
 }) {
-  const [view, setView] = useState<View>("preview");
-  const [exampleName, setExampleName] = useState(examples[0].name);
+  const [view, setView] = useState<View>(
+    examples.length > 0 ? "preview" : "code",
+  );
+  const [exampleName, setExampleName] = useState(examples[0]?.name);
   const [chosenFile, setChosenFile] = useState<string | null>(null);
   const resizablePanelRef = usePanelRef();
   const [iframeKey, setIframeKey] = useState(0);
 
   const example =
-    examples.find((entry) => entry.name === exampleName) ?? examples[0];
-  const current = items[example.item];
-  if (!current) throw new Error(`Missing registry item: ${example.item}`);
+    examples.find((entry) => entry.name === exampleName) ?? examples[0] ?? null;
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
     current.item.files[0]?.target ??
@@ -185,11 +184,13 @@ function BlockViewerToolbar() {
     <div className="flex w-full flex-wrap items-center gap-2 md:pe-3">
       <Tabs value={view} onValueChange={(value) => setView(value as View)}>
         <TabsList className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8">
-          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="preview" disabled={!example}>
+            Preview
+          </TabsTrigger>
           <TabsTrigger value="code">Code</TabsTrigger>
         </TabsList>
       </Tabs>
-      {examples.length > 1 && (
+      {example && examples.length > 1 && (
         <>
           <div aria-hidden className={cn(divider, "mx-1")} />
           <Tabs
@@ -221,6 +222,7 @@ function BlockViewerToolbar() {
                 key={entry.label}
                 tooltip={entry.label}
                 aria-pressed={viewport === entry.size}
+                disabled={!example}
                 onClick={() => {
                   setView("preview");
                   setViewport(entry.size);
@@ -241,13 +243,15 @@ function BlockViewerToolbar() {
           </div>
           <TooltipIconButton
             tooltip="Open in a new tab"
-            onClick={() =>
+            disabled={!example}
+            onClick={() => {
+              if (!example) return;
               window.open(
                 `${REGISTRY_PREVIEW_PATH}${example.name}`,
                 "_blank",
                 "noopener,noreferrer",
-              )
-            }
+              );
+            }}
             className={control}
           >
             <FullscreenIcon />
@@ -255,6 +259,7 @@ function BlockViewerToolbar() {
           <div aria-hidden className={divider} />
           <TooltipIconButton
             tooltip="Refresh preview"
+            disabled={!example}
             onClick={() => {
               setView("preview");
               setIframeKey((key) => key + 1);
@@ -268,6 +273,7 @@ function BlockViewerToolbar() {
           variant="outline"
           size="default"
           className="max-w-full gap-1.5 px-2.5 font-mono text-xs font-normal"
+          disabled={item.files.length === 0}
           onClick={() => copyToClipboard(command)}
         >
           {isCopied ? <CheckIcon /> : <TerminalIcon />}
@@ -283,6 +289,7 @@ function BlockViewerToolbar() {
 
 function BlockViewerIframe() {
   const { example, iframeKey } = useBlockViewer();
+  if (!example) return null;
 
   return (
     <iframe
@@ -457,13 +464,13 @@ function Tree({ item, depth }: { item: FileTree; depth: number }) {
 
 export function BlockViewer({
   examples,
-  items,
+  item,
 }: {
-  examples: readonly [BlockViewerExample, ...BlockViewerExample[]];
-  items: Record<string, BlockViewerItem>;
+  examples: readonly BlockViewerExample[];
+  item: BlockViewerItem;
 }) {
   return (
-    <BlockViewerProvider examples={examples} items={items}>
+    <BlockViewerProvider examples={examples} item={item}>
       <BlockViewerToolbar />
       <BlockViewerView />
       <BlockViewerCode />

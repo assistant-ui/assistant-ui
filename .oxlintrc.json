@@ -209,16 +209,6 @@
     },
     {
       "files": [
-        "apps/docs/registry/assistant-ui/{elements,hooks,icons,lib,ui,utils}/**"
-      ],
-      "plugins": ["typescript", "react", "import", "oxc", "jsx-a11y"],
-      "rules": {
-        "react/set-state-in-effect": "off",
-        "jsx-a11y/role-has-required-aria-props": "off"
-      }
-    },
-    {
-      "files": [
         "packages/core/src/react/runtimes/RemoteThreadListThreadListRuntimeCore.tsx",
         "packages/core/src/react/runtimes/RemoteThreadListHookInstanceManager.tsx",
         "packages/react/src/unstable/**",

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getRegistryEntries, getRegistryExample } from "@/lib/registry";
+import { getRegistryExample, getRegistryExamples } from "@/lib/registry";
 import { ComponentPreview } from "./component-preview";
 
 export function generateStaticParams() {
-  return getRegistryEntries((item) => item.type === "registry:example").map(
-    (item) => ({ name: item.name }),
-  );
+  return getRegistryExamples().map((example) => ({ name: example.name }));
 }
 
 export async function generateMetadata(props: {

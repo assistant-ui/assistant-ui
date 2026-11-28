@@ -2,21 +2,24 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { createOgMetadata } from "@/lib/og";
-import { getLibraryComponent, getLibraryComponents } from "@/lib/registry";
-import { registryCategories } from "@/lib/registry-categories";
+import {
+  getLibraryCategories,
+  getLibraryItem,
+  getLibraryItems,
+} from "@/lib/registry";
 
 export function generateStaticParams() {
-  return getLibraryComponents().map((component) => ({ name: component.slug }));
+  return getLibraryItems().map((item) => ({ name: item.slug }));
 }
 
 export async function generateMetadata(props: {
   params: Promise<{ name: string }>;
 }): Promise<Metadata> {
   const { name } = await props.params;
-  const component = getLibraryComponent(name);
-  if (!component?.title) return { title: "Not Found" };
+  const component = getLibraryItem(name);
+  if (!component) return { title: "Not Found" };
 
-  const description = component.description ?? "";
+  const description = component.description;
   return {
     title: component.title,
     description,
@@ -28,11 +31,11 @@ export default async function LibraryComponentPage(props: {
   params: Promise<{ name: string }>;
 }) {
   const { name } = await props.params;
-  const component = getLibraryComponent(name);
+  const component = getLibraryItem(name);
   if (!component) notFound();
 
-  const category = registryCategories.find((entry) =>
-    component.categories?.includes(entry.slug),
+  const category = getLibraryCategories().find(
+    (entry) => entry.slug === component.category,
   );
 
   return (
@@ -49,7 +52,7 @@ export default async function LibraryComponentPage(props: {
         </p>
       </header>
       <div className="mt-5">
-        <BlockDisplay component={component} />
+        <BlockDisplay item={component} />
       </div>
     </article>
   );

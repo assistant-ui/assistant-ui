@@ -1,8 +1,8 @@
 "use client";
 
 import { Components } from "@/registry/__components__";
-import { DemoStage } from "@/registry/assistant-ui/examples/lib/demo-stage";
-import { TooltipProvider } from "@/registry/assistant-ui/ui/tooltip";
+import { DemoStage } from "@/registry/examples/lib/demo-stage";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export function ComponentPreview({
