@@ -71,7 +71,7 @@ export const registryFallbackCategories = [
   { name: "More components", slug: "more-components" },
   { name: "UI", slug: "ui" },
   { name: "Hooks", slug: "hooks" },
-  { name: "Utilities", slug: "utilities" },
   { name: "Styles", slug: "styles" },
+  { name: "Helpers", slug: "helpers" },
   { name: "Pages and backends", slug: "pages-and-backends" },
 ] as const;

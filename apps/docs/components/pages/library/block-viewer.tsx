@@ -42,7 +42,7 @@ import { REGISTRY_PREVIEW_PATH } from "@/lib/embedded-paths";
 import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
-type View = "preview" | "code";
+type View = "preview" | "code" | "example";
 
 export type BlockViewerExample = {
   /** The example the preview frames. */
@@ -52,11 +52,20 @@ export type BlockViewerExample = {
 
 export type BlockViewerItem = {
   item: RegistryItemWithFiles;
+  /** Null when no command installs the item. */
+  command: string | null;
+  /** A third tab beside Preview and Code, when the item has one. */
+  example?: ReactNode;
+  /** Each file drawn as a page, by its target. Shown in place of a demo. */
+  rendered?: Record<string, ReactNode>;
   tree: FileTree[];
 };
 
 type BlockViewerContext = {
   item: RegistryItemWithFiles;
+  command: string | null;
+  rendered: Record<string, ReactNode> | null;
+  hasExample: boolean;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
   /** Null when the item has no demo, so there is nothing to preview. */
@@ -85,6 +94,20 @@ function useBlockViewer() {
 
 const LANGUAGES: Record<string, string> = {
   ts: "typescript",
+  md: "markdown",
+  mdx: "mdx",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "jsx",
+  mts: "typescript",
+  vue: "vue",
+  svelte: "svelte",
+  py: "python",
+  html: "html",
+  toml: "toml",
+  yaml: "yaml",
+  yml: "yaml",
   tsx: "tsx",
   css: "css",
   json: "json",
@@ -116,7 +139,7 @@ function BlockViewerProvider({
   children: ReactNode;
 }) {
   const [view, setView] = useState<View>(
-    examples.length > 0 ? "preview" : "code",
+    examples.length > 0 || current.rendered ? "preview" : "code",
   );
   const [exampleName, setExampleName] = useState(examples[0]?.name);
   const [chosenFile, setChosenFile] = useState<string | null>(null);
@@ -134,6 +157,9 @@ function BlockViewerProvider({
     <BlockViewerContext.Provider
       value={{
         item: current.item,
+        command: current.command,
+        rendered: current.rendered ?? null,
+        hasExample: current.example !== undefined,
         tree: current.tree,
         examples,
         example,
@@ -166,6 +192,9 @@ function BlockViewerProvider({
 function BlockViewerToolbar() {
   const {
     item,
+    command,
+    rendered,
+    hasExample,
     examples,
     example,
     setExample,
@@ -178,16 +207,16 @@ function BlockViewerToolbar() {
     copiedDuration: 2000,
   });
   const [viewport, setViewport] = useState<string>(VIEWPORTS[0].size);
-  const command = `npx assistant-ui@latest add ${item.name}`;
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2 md:pe-3">
       <Tabs value={view} onValueChange={(value) => setView(value as View)}>
         <TabsList className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8">
-          <TabsTrigger value="preview" disabled={!example}>
+          <TabsTrigger value="preview" disabled={!example && !rendered}>
             Preview
           </TabsTrigger>
           <TabsTrigger value="code">Code</TabsTrigger>
+          {hasExample && <TabsTrigger value="example">Example</TabsTrigger>}
         </TabsList>
       </Tabs>
       {example && examples.length > 1 && (
@@ -273,11 +302,15 @@ function BlockViewerToolbar() {
           variant="outline"
           size="default"
           className="max-w-full gap-1.5 px-2.5 font-mono text-xs font-normal"
-          disabled={item.files.length === 0}
-          onClick={() => copyToClipboard(command)}
+          disabled={command === null || item.files.length === 0}
+          onClick={() => {
+            if (command !== null) copyToClipboard(command);
+          }}
         >
           {isCopied ? <CheckIcon /> : <TerminalIcon />}
-          <span className="truncate">{command}</span>
+          <span className="truncate">
+            {command ?? "Not offered by assistant-ui create"}
+          </span>
           <span className="sr-only" aria-live="polite">
             {isCopied ? "Copied" : ""}
           </span>
@@ -305,11 +338,27 @@ function BlockViewerIframe() {
   );
 }
 
-function BlockViewerView() {
-  const { resizablePanelRef } = useBlockViewer();
+function BlockViewerRendered() {
+  const { activeFile, rendered } = useBlockViewer();
 
   return (
-    <div className="relative h-[min(70vh,560px)] group-data-[view=code]/block-view-wrapper:hidden md:h-(--height)">
+    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-xl border group-[:not([data-view=preview])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+      <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
+        <BlockViewerFileTree />
+      </div>
+      <div className="min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
+        {activeFile ? rendered?.[activeFile] : null}
+      </div>
+    </div>
+  );
+}
+
+function BlockViewerView() {
+  const { resizablePanelRef, rendered } = useBlockViewer();
+  if (rendered) return <BlockViewerRendered />;
+
+  return (
+    <div className="relative h-[min(70vh,560px)] group-[:not([data-view=preview])]/block-view-wrapper:hidden md:h-(--height)">
       <div aria-hidden className={cn("absolute inset-0 md:end-3", dots)} />
       <ResizablePanelGroup orientation="horizontal" className="relative z-10">
         <ResizablePanel
@@ -339,7 +388,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-xl border group-data-[view=preview]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-xl border group-[:not([data-view=code])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -401,7 +450,7 @@ function BlockViewerFileTree() {
 }
 
 function Tree({ item, depth }: { item: FileTree; depth: number }) {
-  const { activeFile, setActiveFile, setView } = useBlockViewer();
+  const { activeFile, setActiveFile, setView, rendered } = useBlockViewer();
   const [open, setOpen] = useState(true);
   const indent = { paddingInlineStart: `${depth * 1.25 + 1}rem` };
 
@@ -416,7 +465,7 @@ function Tree({ item, depth }: { item: FileTree; depth: number }) {
           onClick={() => {
             if (!filePath) return;
             setActiveFile(filePath);
-            setView("code");
+            if (!rendered) setView("code");
           }}
           className={cn(
             treeRow,
@@ -474,6 +523,11 @@ export function BlockViewer({
       <BlockViewerToolbar />
       <BlockViewerView />
       <BlockViewerCode />
+      {item.example !== undefined && (
+        <div className="border-foreground/10 bg-background overflow-y-auto rounded-xl border p-6 group-[:not([data-view=example])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:p-8">
+          {item.example}
+        </div>
+      )}
     </BlockViewerProvider>
   );
 }

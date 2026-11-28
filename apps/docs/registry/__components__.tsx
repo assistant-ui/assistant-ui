@@ -769,4 +769,241 @@ export const Components: Record<string, ComponentType> = {
       (m) => m.AuiHeatGraphDemo,
     ),
   ),
+  "elements-agent-status-demo": dynamic(() =>
+    import("@/registry/examples/elements/agent-status").then(
+      (m) => m.AgentStatusDemo,
+    ),
+  ),
+  "elements-task-card-demo": dynamic(() =>
+    import("@/registry/examples/elements/task-card").then(
+      (m) => m.TaskCardDemo,
+    ),
+  ),
+  "elements-voice-conversation-demo": dynamic(() =>
+    import("@/registry/examples/elements/voice-conversation").then(
+      (m) => m.VoiceConversationDemo,
+    ),
+  ),
+  "elements-voice-demo": dynamic(() =>
+    import("@/registry/examples/elements/voice.aui").then(
+      (m) => m.AuiVoiceStatesDemo,
+    ),
+  ),
+  "elements-voice-palettes": dynamic(() =>
+    import("@/registry/examples/elements/voice.aui").then(
+      (m) => m.AuiVoicePalettesDemo,
+    ),
+  ),
+  "elements-model-selector-demo": dynamic(() =>
+    import("@/registry/examples/elements/model-selector.aui").then(
+      (m) => m.AuiModelSelectorDemo,
+    ),
+  ),
+  "select-demo": dynamic(() =>
+    import("@/registry/examples/elements/select").then((m) => m.SelectSample),
+  ),
+  "select-groups": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectGroupsSample,
+    ),
+  ),
+  "select-sizes": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectSizesSample,
+    ),
+  ),
+  "select-placeholder": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectPlaceholderSample,
+    ),
+  ),
+  "select-disabled-items": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectDisabledItemsSample,
+    ),
+  ),
+  "select-disabled": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectDisabledSample,
+    ),
+  ),
+  "select-scrollable": dynamic(() =>
+    import("@/registry/examples/elements/select").then(
+      (m) => m.SelectScrollableSample,
+    ),
+  ),
+  "tabs-demo": dynamic(() =>
+    import("@/registry/examples/elements/tabs").then((m) => m.TabsSample),
+  ),
+  "tabs-variants": dynamic(() =>
+    import("@/registry/examples/elements/tabs").then(
+      (m) => m.TabsVariantsSample,
+    ),
+  ),
+  "tabs-icons": dynamic(() =>
+    import("@/registry/examples/elements/tabs").then(
+      (m) => m.TabsWithIconsSample,
+    ),
+  ),
+  "tabs-controlled": dynamic(() =>
+    import("@/registry/examples/elements/tabs").then(
+      (m) => m.TabsControlledSample,
+    ),
+  ),
+  "tabs-links": dynamic(() =>
+    import("@/registry/examples/elements/tabs").then((m) => m.TabsAsLinkSample),
+  ),
+  "accordion-demo": dynamic(() =>
+    import("@/registry/examples/elements/accordion").then(
+      (m) => m.AccordionSample,
+    ),
+  ),
+  "accordion-multiple": dynamic(() =>
+    import("@/registry/examples/elements/accordion").then(
+      (m) => m.AccordionMultipleSample,
+    ),
+  ),
+  "accordion-icons": dynamic(() =>
+    import("@/registry/examples/elements/accordion").then(
+      (m) => m.AccordionWithIconsSample,
+    ),
+  ),
+  "accordion-controlled": dynamic(() =>
+    import("@/registry/examples/elements/accordion").then(
+      (m) => m.AccordionControlledSample,
+    ),
+  ),
+  "accordion-faq": dynamic(() =>
+    import("@/registry/examples/elements/accordion").then(
+      (m) => m.AccordionFAQSample,
+    ),
+  ),
+  "badge-demo": dynamic(() =>
+    import("@/registry/examples/elements/badge").then((m) => m.BadgeSample),
+  ),
+  "badge-icons": dynamic(() =>
+    import("@/registry/examples/elements/badge").then(
+      (m) => m.BadgeWithIconSample,
+    ),
+  ),
+  "badge-links": dynamic(() =>
+    import("@/registry/examples/elements/badge").then(
+      (m) => m.BadgeAsLinkSample,
+    ),
+  ),
+  "badge-animated": dynamic(() =>
+    import("@/registry/examples/elements/badge").then(
+      (m) => m.BadgeAnimatedSample,
+    ),
+  ),
+  "diff-viewer-demo": dynamic(() =>
+    import("@/registry/examples/elements/diff-viewer").then(
+      (m) => m.DiffViewerSample,
+    ),
+  ),
+  "diff-viewer-split": dynamic(() =>
+    import("@/registry/examples/elements/diff-viewer").then(
+      (m) => m.DiffViewerSplitSample,
+    ),
+  ),
+  "diff-viewer-view-modes": dynamic(() =>
+    import("@/registry/examples/elements/diff-viewer").then(
+      (m) => m.DiffViewerViewModesSample,
+    ),
+  ),
+  "diff-viewer-variants": dynamic(() =>
+    import("@/registry/examples/elements/diff-viewer").then(
+      (m) => m.DiffViewerVariantsSample,
+    ),
+  ),
+  "diff-viewer-sizes": dynamic(() =>
+    import("@/registry/examples/elements/diff-viewer").then(
+      (m) => m.DiffViewerSizesSample,
+    ),
+  ),
+  "dot-matrix-demo": dynamic(() =>
+    import("@/registry/examples/elements/dot-matrix").then(
+      (m) => m.DotMatrixSample,
+    ),
+  ),
+  "dot-matrix-lifecycle": dynamic(() =>
+    import("@/registry/examples/elements/dot-matrix").then(
+      (m) => m.DotMatrixLifecycleSample,
+    ),
+  ),
+  "dot-matrix-inline": dynamic(() =>
+    import("@/registry/examples/elements/dot-matrix").then(
+      (m) => m.DotMatrixInlineSample,
+    ),
+  ),
+  "dot-matrix-sizes": dynamic(() =>
+    import("@/registry/examples/elements/dot-matrix").then(
+      (m) => m.DotMatrixSizesSample,
+    ),
+  ),
+  "number-roll-demo": dynamic(() =>
+    import("@/registry/examples/elements/number-roll").then(
+      (m) => m.NumberRollSample,
+    ),
+  ),
+  "number-roll-compact": dynamic(() =>
+    import("@/registry/examples/elements/number-roll").then(
+      (m) => m.NumberRollCompactSample,
+    ),
+  ),
+  "number-roll-format": dynamic(() =>
+    import("@/registry/examples/elements/number-roll").then(
+      (m) => m.NumberRollFormatSample,
+    ),
+  ),
+  "number-roll-live": dynamic(() =>
+    import("@/registry/examples/elements/number-roll").then(
+      (m) => m.NumberRollLiveSample,
+    ),
+  ),
+  "direction-demo": dynamic(() =>
+    import("@/registry/examples/elements/direction").then(
+      (m) => m.DirectionDemo,
+    ),
+  ),
+  "elements-reasoning-demo": dynamic(() =>
+    import("@/registry/examples/elements/reasoning").then(
+      (m) => m.ReasoningDemo,
+    ),
+  ),
+  "elements-context-display-demo": dynamic(() =>
+    import("@/registry/examples/elements/context-display").then(
+      (m) => m.ContextDisplayDemo,
+    ),
+  ),
+  "elements-shiki-highlighter-demo": dynamic(() =>
+    import("@/registry/examples/elements/shiki-highlighter").then(
+      (m) => m.ShikiHighlighterDemo,
+    ),
+  ),
+  "elements-mermaid-diagram-demo": dynamic(() =>
+    import("@/registry/examples/elements/mermaid-diagram").then(
+      (m) => m.MermaidDiagramDemo,
+    ),
+  ),
+  "elements-directive-text-demo": dynamic(() =>
+    import("@/registry/examples/elements/directive-text").then(
+      (m) => m.DirectiveTextDemo,
+    ),
+  ),
+  "elements-collapsible-root-demo": dynamic(() =>
+    import("@/registry/examples/elements/collapsible-root").then(
+      (m) => m.CollapsibleRootDemo,
+    ),
+  ),
+  "elements-generative-markdown-demo": dynamic(() =>
+    import("@/registry/examples/elements/generative-markdown").then(
+      (m) => m.GenerativeMarkdownDemo,
+    ),
+  ),
+  "eve-ask-question-demo": dynamic(() =>
+    import("@/registry/examples/elements/eve-ask-question").then(
+      (m) => m.EveAskQuestionDemo,
+    ),
+  ),
 };

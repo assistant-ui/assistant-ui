@@ -12,8 +12,6 @@ export type LibrarySidebarCategory = {
   components: readonly { slug: string; title: string }[];
 };
 
-const href = (slug: string) => `/library/components/${slug}`;
-
 function FilterInput({
   value,
   onValueChange,
@@ -32,7 +30,7 @@ function FilterInput({
         type="search"
         value={value}
         placeholder="Filter"
-        aria-label="Filter components"
+        aria-label="Filter"
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -65,10 +63,15 @@ function FilterInput({
 }
 
 export function LibrarySidebar({
+  label,
+  basePath,
   categories,
 }: {
+  label: string;
+  basePath: string;
   categories: readonly LibrarySidebarCategory[];
 }) {
+  const href = (slug: string) => `${basePath}/${slug}`;
   const pathname = usePathname();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -82,14 +85,14 @@ export function LibrarySidebar({
   useEffect(() => {
     const scroller = scrollerRef.current;
     const active = scroller?.querySelector<HTMLElement>(
-      `a[href="${href(current)}"]`,
+      `a[href="${basePath}/${current}"]`,
     );
     if (!scroller || !active) return;
     const view = scroller.getBoundingClientRect();
     const row = active.getBoundingClientRect();
     if (row.top >= view.top + 96 && row.bottom <= view.bottom - 32) return;
     scroller.scrollTop += row.top - view.top - view.height / 2;
-  }, [current]);
+  }, [current, basePath]);
 
   const normalized = query.trim().toLowerCase();
   const shown = normalized
@@ -112,7 +115,7 @@ export function LibrarySidebar({
   return (
     <>
       <label className="mb-6 block lg:hidden">
-        <span className="text-muted-foreground text-[13px]">Component</span>
+        <span className="text-muted-foreground text-[13px]">{label}</span>
         <select
           value={current}
           onChange={(event) => router.push(href(event.target.value))}
@@ -136,7 +139,7 @@ export function LibrarySidebar({
           className="bg-background sticky top-12 -mt-8 max-h-[calc(100dvh-3rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-8 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           <p className="text-muted-foreground flex items-baseline justify-between px-2 text-[13px]">
-            Components
+            {label}
             <span className="text-xs tabular-nums">
               {normalized ? `${matchCount} / ${total}` : total}
             </span>
@@ -154,7 +157,7 @@ export function LibrarySidebar({
               Nothing matches.
             </p>
           )}
-          <nav aria-label="Components" className="mt-5 flex flex-col gap-5">
+          <nav aria-label={label} className="mt-5 flex flex-col gap-5">
             {shown.map((category) => (
               <div key={category.name} className="flex flex-col gap-1">
                 <p className="text-muted-foreground px-2 text-xs font-medium">

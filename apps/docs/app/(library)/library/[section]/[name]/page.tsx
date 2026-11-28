@@ -9,14 +9,17 @@ import {
 } from "@/lib/registry";
 
 export function generateStaticParams() {
-  return getLibraryItems().map((item) => ({ name: item.slug }));
+  return getLibraryItems().map((item) => ({
+    section: item.section,
+    name: item.slug,
+  }));
 }
 
 export async function generateMetadata(props: {
-  params: Promise<{ name: string }>;
+  params: Promise<{ section: string; name: string }>;
 }): Promise<Metadata> {
-  const { name } = await props.params;
-  const component = getLibraryItem(name);
+  const { section, name } = await props.params;
+  const component = getLibraryItem(section, name);
   if (!component) return { title: "Not Found" };
 
   const description = component.description;
@@ -28,13 +31,13 @@ export async function generateMetadata(props: {
 }
 
 export default async function LibraryComponentPage(props: {
-  params: Promise<{ name: string }>;
+  params: Promise<{ section: string; name: string }>;
 }) {
-  const { name } = await props.params;
-  const component = getLibraryItem(name);
+  const { section, name } = await props.params;
+  const component = getLibraryItem(section, name);
   if (!component) notFound();
 
-  const category = getLibraryCategories().find(
+  const category = getLibraryCategories(component.section).find(
     (entry) => entry.slug === component.category,
   );
 

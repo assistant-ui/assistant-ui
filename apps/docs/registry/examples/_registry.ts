@@ -3213,4 +3213,930 @@ export const examples: Registry["items"] = [
       wide: true,
     },
   },
+  {
+    name: "elements-agent-status-demo",
+    type: "registry:example",
+    title: "Agent status",
+    registryDependencies: ["elements-agent-status"],
+    files: [
+      {
+        path: "elements/agent-status.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AgentStatusDemo",
+      replay: true,
+    },
+  },
+  {
+    name: "elements-task-card-demo",
+    type: "registry:example",
+    title: "Task card",
+    registryDependencies: ["elements-task-card"],
+    files: [
+      {
+        path: "elements/task-card.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TaskCardDemo",
+      replay: true,
+    },
+  },
+  {
+    name: "elements-voice-conversation-demo",
+    type: "registry:example",
+    title: "Voice conversation",
+    registryDependencies: ["elements-voice-conversation"],
+    files: [
+      {
+        path: "elements/voice-conversation.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "VoiceConversationDemo",
+      replay: true,
+    },
+  },
+  {
+    name: "elements-voice-demo",
+    type: "registry:example",
+    title: "Voice Orb",
+    registryDependencies: ["elements-voice"],
+    files: [
+      {
+        path: "elements/voice.aui.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AuiVoiceStatesDemo",
+      variants: [
+        {
+          label: "States",
+          name: "elements-voice-demo",
+        },
+        {
+          label: "Palettes",
+          name: "elements-voice-palettes",
+        },
+      ],
+    },
+  },
+  {
+    name: "elements-voice-palettes",
+    type: "registry:example",
+    title: "Voice Orb: Palettes",
+    registryDependencies: ["elements-voice"],
+    files: [
+      {
+        path: "elements/voice.aui.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AuiVoicePalettesDemo",
+      variantOf: "elements-voice-demo",
+    },
+  },
+  {
+    name: "elements-model-selector-demo",
+    type: "registry:example",
+    title: "Model Selector",
+    registryDependencies: ["elements-model-selector"],
+    files: [
+      {
+        path: "elements/model-selector.aui.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AuiModelSelectorDemo",
+    },
+  },
+  {
+    name: "select-demo",
+    type: "registry:example",
+    title: "Select",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectSample",
+      variants: [
+        {
+          label: "Default",
+          name: "select-demo",
+        },
+        {
+          label: "Groups",
+          name: "select-groups",
+        },
+        {
+          label: "Sizes",
+          name: "select-sizes",
+        },
+        {
+          label: "Placeholder",
+          name: "select-placeholder",
+        },
+        {
+          label: "Disabled items",
+          name: "select-disabled-items",
+        },
+        {
+          label: "Disabled",
+          name: "select-disabled",
+        },
+        {
+          label: "Scrollable",
+          name: "select-scrollable",
+        },
+      ],
+    },
+  },
+  {
+    name: "select-groups",
+    type: "registry:example",
+    title: "Select: Groups",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectGroupsSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "select-sizes",
+    type: "registry:example",
+    title: "Select: Sizes",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectSizesSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "select-placeholder",
+    type: "registry:example",
+    title: "Select: Placeholder",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectPlaceholderSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "select-disabled-items",
+    type: "registry:example",
+    title: "Select: Disabled items",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectDisabledItemsSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "select-disabled",
+    type: "registry:example",
+    title: "Select: Disabled",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectDisabledSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "select-scrollable",
+    type: "registry:example",
+    title: "Select: Scrollable",
+    registryDependencies: ["select"],
+    files: [
+      {
+        path: "elements/select.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "SelectScrollableSample",
+      variantOf: "select-demo",
+    },
+  },
+  {
+    name: "tabs-demo",
+    type: "registry:example",
+    title: "Tabs",
+    registryDependencies: ["tabs"],
+    files: [
+      {
+        path: "elements/tabs.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TabsSample",
+      variants: [
+        {
+          label: "Default",
+          name: "tabs-demo",
+        },
+        {
+          label: "Variants",
+          name: "tabs-variants",
+        },
+        {
+          label: "Icons",
+          name: "tabs-icons",
+        },
+        {
+          label: "Controlled",
+          name: "tabs-controlled",
+        },
+        {
+          label: "Links",
+          name: "tabs-links",
+        },
+      ],
+    },
+  },
+  {
+    name: "tabs-variants",
+    type: "registry:example",
+    title: "Tabs: Variants",
+    registryDependencies: ["tabs"],
+    files: [
+      {
+        path: "elements/tabs.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TabsVariantsSample",
+      variantOf: "tabs-demo",
+    },
+  },
+  {
+    name: "tabs-icons",
+    type: "registry:example",
+    title: "Tabs: Icons",
+    registryDependencies: ["tabs"],
+    files: [
+      {
+        path: "elements/tabs.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TabsWithIconsSample",
+      variantOf: "tabs-demo",
+    },
+  },
+  {
+    name: "tabs-controlled",
+    type: "registry:example",
+    title: "Tabs: Controlled",
+    registryDependencies: ["tabs"],
+    files: [
+      {
+        path: "elements/tabs.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TabsControlledSample",
+      variantOf: "tabs-demo",
+    },
+  },
+  {
+    name: "tabs-links",
+    type: "registry:example",
+    title: "Tabs: Links",
+    registryDependencies: ["tabs"],
+    files: [
+      {
+        path: "elements/tabs.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "TabsAsLinkSample",
+      variantOf: "tabs-demo",
+    },
+  },
+  {
+    name: "accordion-demo",
+    type: "registry:example",
+    title: "Accordion",
+    registryDependencies: ["accordion"],
+    files: [
+      {
+        path: "elements/accordion.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AccordionSample",
+      variants: [
+        {
+          label: "Default",
+          name: "accordion-demo",
+        },
+        {
+          label: "Multiple",
+          name: "accordion-multiple",
+        },
+        {
+          label: "Icons",
+          name: "accordion-icons",
+        },
+        {
+          label: "Controlled",
+          name: "accordion-controlled",
+        },
+        {
+          label: "FAQ",
+          name: "accordion-faq",
+        },
+      ],
+    },
+  },
+  {
+    name: "accordion-multiple",
+    type: "registry:example",
+    title: "Accordion: Multiple",
+    registryDependencies: ["accordion"],
+    files: [
+      {
+        path: "elements/accordion.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AccordionMultipleSample",
+      variantOf: "accordion-demo",
+    },
+  },
+  {
+    name: "accordion-icons",
+    type: "registry:example",
+    title: "Accordion: Icons",
+    registryDependencies: ["accordion"],
+    files: [
+      {
+        path: "elements/accordion.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AccordionWithIconsSample",
+      variantOf: "accordion-demo",
+    },
+  },
+  {
+    name: "accordion-controlled",
+    type: "registry:example",
+    title: "Accordion: Controlled",
+    registryDependencies: ["accordion"],
+    files: [
+      {
+        path: "elements/accordion.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AccordionControlledSample",
+      variantOf: "accordion-demo",
+    },
+  },
+  {
+    name: "accordion-faq",
+    type: "registry:example",
+    title: "Accordion: FAQ",
+    registryDependencies: ["accordion"],
+    files: [
+      {
+        path: "elements/accordion.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "AccordionFAQSample",
+      variantOf: "accordion-demo",
+    },
+  },
+  {
+    name: "badge-demo",
+    type: "registry:example",
+    title: "Badge",
+    registryDependencies: ["badge"],
+    files: [
+      {
+        path: "elements/badge.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "BadgeSample",
+      variants: [
+        {
+          label: "Default",
+          name: "badge-demo",
+        },
+        {
+          label: "Icons",
+          name: "badge-icons",
+        },
+        {
+          label: "Links",
+          name: "badge-links",
+        },
+        {
+          label: "Animated",
+          name: "badge-animated",
+        },
+      ],
+    },
+  },
+  {
+    name: "badge-icons",
+    type: "registry:example",
+    title: "Badge: Icons",
+    registryDependencies: ["badge"],
+    files: [
+      {
+        path: "elements/badge.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "BadgeWithIconSample",
+      variantOf: "badge-demo",
+    },
+  },
+  {
+    name: "badge-links",
+    type: "registry:example",
+    title: "Badge: Links",
+    registryDependencies: ["badge"],
+    files: [
+      {
+        path: "elements/badge.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "BadgeAsLinkSample",
+      variantOf: "badge-demo",
+    },
+  },
+  {
+    name: "badge-animated",
+    type: "registry:example",
+    title: "Badge: Animated",
+    registryDependencies: ["badge"],
+    files: [
+      {
+        path: "elements/badge.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "BadgeAnimatedSample",
+      variantOf: "badge-demo",
+    },
+  },
+  {
+    name: "diff-viewer-demo",
+    type: "registry:example",
+    title: "Diff Viewer",
+    registryDependencies: ["diff-viewer"],
+    files: [
+      {
+        path: "elements/diff-viewer.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DiffViewerSample",
+      variants: [
+        {
+          label: "Unified",
+          name: "diff-viewer-demo",
+        },
+        {
+          label: "Split",
+          name: "diff-viewer-split",
+        },
+        {
+          label: "View modes",
+          name: "diff-viewer-view-modes",
+        },
+        {
+          label: "Variants",
+          name: "diff-viewer-variants",
+        },
+        {
+          label: "Sizes",
+          name: "diff-viewer-sizes",
+        },
+      ],
+    },
+  },
+  {
+    name: "diff-viewer-split",
+    type: "registry:example",
+    title: "Diff Viewer: Split",
+    registryDependencies: ["diff-viewer"],
+    files: [
+      {
+        path: "elements/diff-viewer.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DiffViewerSplitSample",
+      variantOf: "diff-viewer-demo",
+    },
+  },
+  {
+    name: "diff-viewer-view-modes",
+    type: "registry:example",
+    title: "Diff Viewer: View modes",
+    registryDependencies: ["diff-viewer"],
+    files: [
+      {
+        path: "elements/diff-viewer.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DiffViewerViewModesSample",
+      variantOf: "diff-viewer-demo",
+    },
+  },
+  {
+    name: "diff-viewer-variants",
+    type: "registry:example",
+    title: "Diff Viewer: Variants",
+    registryDependencies: ["diff-viewer"],
+    files: [
+      {
+        path: "elements/diff-viewer.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DiffViewerVariantsSample",
+      variantOf: "diff-viewer-demo",
+    },
+  },
+  {
+    name: "diff-viewer-sizes",
+    type: "registry:example",
+    title: "Diff Viewer: Sizes",
+    registryDependencies: ["diff-viewer"],
+    files: [
+      {
+        path: "elements/diff-viewer.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DiffViewerSizesSample",
+      variantOf: "diff-viewer-demo",
+    },
+  },
+  {
+    name: "dot-matrix-demo",
+    type: "registry:example",
+    title: "Dot Matrix",
+    registryDependencies: ["dot-matrix"],
+    files: [
+      {
+        path: "elements/dot-matrix.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DotMatrixSample",
+      variants: [
+        {
+          label: "Default",
+          name: "dot-matrix-demo",
+        },
+        {
+          label: "Lifecycle",
+          name: "dot-matrix-lifecycle",
+        },
+        {
+          label: "Inline",
+          name: "dot-matrix-inline",
+        },
+        {
+          label: "Sizes",
+          name: "dot-matrix-sizes",
+        },
+      ],
+    },
+  },
+  {
+    name: "dot-matrix-lifecycle",
+    type: "registry:example",
+    title: "Dot Matrix: Lifecycle",
+    registryDependencies: ["dot-matrix"],
+    files: [
+      {
+        path: "elements/dot-matrix.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DotMatrixLifecycleSample",
+      variantOf: "dot-matrix-demo",
+    },
+  },
+  {
+    name: "dot-matrix-inline",
+    type: "registry:example",
+    title: "Dot Matrix: Inline",
+    registryDependencies: ["dot-matrix"],
+    files: [
+      {
+        path: "elements/dot-matrix.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DotMatrixInlineSample",
+      variantOf: "dot-matrix-demo",
+    },
+  },
+  {
+    name: "dot-matrix-sizes",
+    type: "registry:example",
+    title: "Dot Matrix: Sizes",
+    registryDependencies: ["dot-matrix"],
+    files: [
+      {
+        path: "elements/dot-matrix.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DotMatrixSizesSample",
+      variantOf: "dot-matrix-demo",
+    },
+  },
+  {
+    name: "number-roll-demo",
+    type: "registry:example",
+    title: "Number Roll",
+    registryDependencies: ["number-roll"],
+    files: [
+      {
+        path: "elements/number-roll.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "NumberRollSample",
+      variants: [
+        {
+          label: "Default",
+          name: "number-roll-demo",
+        },
+        {
+          label: "Compact",
+          name: "number-roll-compact",
+        },
+        {
+          label: "Format",
+          name: "number-roll-format",
+        },
+        {
+          label: "Live",
+          name: "number-roll-live",
+        },
+      ],
+    },
+  },
+  {
+    name: "number-roll-compact",
+    type: "registry:example",
+    title: "Number Roll: Compact",
+    registryDependencies: ["number-roll"],
+    files: [
+      {
+        path: "elements/number-roll.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "NumberRollCompactSample",
+      variantOf: "number-roll-demo",
+    },
+  },
+  {
+    name: "number-roll-format",
+    type: "registry:example",
+    title: "Number Roll: Format",
+    registryDependencies: ["number-roll"],
+    files: [
+      {
+        path: "elements/number-roll.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "NumberRollFormatSample",
+      variantOf: "number-roll-demo",
+    },
+  },
+  {
+    name: "number-roll-live",
+    type: "registry:example",
+    title: "Number Roll: Live",
+    registryDependencies: ["number-roll"],
+    files: [
+      {
+        path: "elements/number-roll.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "NumberRollLiveSample",
+      variantOf: "number-roll-demo",
+    },
+  },
+  {
+    name: "direction-demo",
+    type: "registry:example",
+    title: "Direction Provider",
+    registryDependencies: ["direction"],
+    files: [
+      {
+        path: "elements/direction.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DirectionDemo",
+    },
+  },
+  {
+    name: "elements-reasoning-demo",
+    type: "registry:example",
+    title: "Reasoning Panel",
+    registryDependencies: ["elements-reasoning"],
+    files: [
+      {
+        path: "elements/reasoning.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "ReasoningDemo",
+    },
+  },
+  {
+    name: "elements-context-display-demo",
+    type: "registry:example",
+    title: "Context Display Core",
+    registryDependencies: ["elements-context-display"],
+    files: [
+      {
+        path: "elements/context-display.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "ContextDisplayDemo",
+    },
+  },
+  {
+    name: "elements-shiki-highlighter-demo",
+    type: "registry:example",
+    title: "Shiki Highlighter",
+    registryDependencies: ["elements-shiki-highlighter"],
+    files: [
+      {
+        path: "elements/shiki-highlighter.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "ShikiHighlighterDemo",
+    },
+  },
+  {
+    name: "elements-mermaid-diagram-demo",
+    type: "registry:example",
+    title: "Mermaid Diagram",
+    registryDependencies: ["elements-mermaid-diagram"],
+    files: [
+      {
+        path: "elements/mermaid-diagram.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "MermaidDiagramDemo",
+    },
+  },
+  {
+    name: "elements-directive-text-demo",
+    type: "registry:example",
+    title: "Directive Text",
+    registryDependencies: ["elements-directive-text"],
+    files: [
+      {
+        path: "elements/directive-text.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "DirectiveTextDemo",
+    },
+  },
+  {
+    name: "elements-collapsible-root-demo",
+    type: "registry:example",
+    title: "Collapsible Root",
+    registryDependencies: ["elements-collapsible-root"],
+    files: [
+      {
+        path: "elements/collapsible-root.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "CollapsibleRootDemo",
+    },
+  },
+  {
+    name: "elements-generative-markdown-demo",
+    type: "registry:example",
+    title: "Generative Markdown",
+    registryDependencies: ["elements-generative-markdown"],
+    files: [
+      {
+        path: "elements/generative-markdown.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "GenerativeMarkdownDemo",
+    },
+  },
+  {
+    name: "eve-ask-question-demo",
+    type: "registry:example",
+    title: "Eve Ask Question",
+    registryDependencies: ["eve-ask-question"],
+    files: [
+      {
+        path: "elements/eve-ask-question.tsx",
+        type: "registry:example",
+      },
+    ],
+    meta: {
+      export: "EveAskQuestionDemo",
+    },
+  },
 ];

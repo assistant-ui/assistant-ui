@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { McpDialog } from "@/components/pages/library/mcp-dialog";
+import { SetupDialog } from "@/components/pages/library/setup-dialog";
+import { Button } from "@/components/ui/button";
 import { HeaderActions } from "@/components/shared/header-actions";
 import { HeaderBrandLink } from "@/components/shared/header-brand-link";
 import {
@@ -16,8 +19,9 @@ const GITHUB_URL =
 
 const NAV_ITEMS: readonly { label: string; href?: string }[] = [
   { label: "Components", href: "/library/components" },
-  { label: "Skills" },
-  { label: "Blocks" },
+  { label: "Examples", href: "/library/examples" },
+  { label: "Utilities", href: "/library/utilities" },
+  { label: "Skills", href: "/library/skills" },
 ];
 
 const navItem =
@@ -46,7 +50,7 @@ export function LibraryHeader() {
           </Link>
           <nav
             aria-label="Library"
-            className="ms-3 flex min-w-0 items-center gap-0.5 sm:ms-6 sm:gap-1"
+            className="ms-3 flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto sm:ms-6 sm:gap-1 [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
           >
             {NAV_ITEMS.map((item) => {
               if (!item.href) {
@@ -89,7 +93,11 @@ export function LibraryHeader() {
           githubHref={GITHUB_URL}
           githubLabel="View on GitHub"
           githubClassName="hidden sm:flex"
-        />
+        >
+          <SetupDialog />
+          <McpDialog />
+          <Button size="sm">Create</Button>
+        </HeaderActions>
       </div>
     </header>
   );
