@@ -112,8 +112,9 @@ const isCancelled = computed(
   () =>
     status.value?.type === "incomplete" && status.value.reason === "cancelled",
 );
-// The run stopped before the call returned, and the call itself did not
-// fail: the request may still have reached the tool.
+// The run stopped before the call returned and no tool error was
+// reported, so the outcome of the call is unknown: its request may
+// still have reached the tool.
 const isInterrupted = computed(
   () =>
     statusType.value === "incomplete" &&
