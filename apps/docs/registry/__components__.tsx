@@ -800,171 +800,147 @@ export const Components: Record<string, ComponentType> = {
     ),
   ),
   "select-demo": dynamic(() =>
-    import("@/registry/examples/elements/select").then((m) => m.SelectSample),
+    import("@/registry/examples/ui/select").then((m) => m.SelectSample),
   ),
   "select-groups": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
-      (m) => m.SelectGroupsSample,
-    ),
+    import("@/registry/examples/ui/select").then((m) => m.SelectGroupsSample),
   ),
   "select-sizes": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
-      (m) => m.SelectSizesSample,
-    ),
+    import("@/registry/examples/ui/select").then((m) => m.SelectSizesSample),
   ),
   "select-placeholder": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
+    import("@/registry/examples/ui/select").then(
       (m) => m.SelectPlaceholderSample,
     ),
   ),
   "select-disabled-items": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
+    import("@/registry/examples/ui/select").then(
       (m) => m.SelectDisabledItemsSample,
     ),
   ),
   "select-disabled": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
-      (m) => m.SelectDisabledSample,
-    ),
+    import("@/registry/examples/ui/select").then((m) => m.SelectDisabledSample),
   ),
   "select-scrollable": dynamic(() =>
-    import("@/registry/examples/elements/select").then(
+    import("@/registry/examples/ui/select").then(
       (m) => m.SelectScrollableSample,
     ),
   ),
   "tabs-demo": dynamic(() =>
-    import("@/registry/examples/elements/tabs").then((m) => m.TabsSample),
+    import("@/registry/examples/ui/tabs").then((m) => m.TabsSample),
   ),
   "tabs-variants": dynamic(() =>
-    import("@/registry/examples/elements/tabs").then(
-      (m) => m.TabsVariantsSample,
-    ),
+    import("@/registry/examples/ui/tabs").then((m) => m.TabsVariantsSample),
   ),
   "tabs-icons": dynamic(() =>
-    import("@/registry/examples/elements/tabs").then(
-      (m) => m.TabsWithIconsSample,
-    ),
+    import("@/registry/examples/ui/tabs").then((m) => m.TabsWithIconsSample),
   ),
   "tabs-controlled": dynamic(() =>
-    import("@/registry/examples/elements/tabs").then(
-      (m) => m.TabsControlledSample,
-    ),
+    import("@/registry/examples/ui/tabs").then((m) => m.TabsControlledSample),
   ),
   "tabs-links": dynamic(() =>
-    import("@/registry/examples/elements/tabs").then((m) => m.TabsAsLinkSample),
+    import("@/registry/examples/ui/tabs").then((m) => m.TabsAsLinkSample),
   ),
   "accordion-demo": dynamic(() =>
-    import("@/registry/examples/elements/accordion").then(
-      (m) => m.AccordionSample,
-    ),
+    import("@/registry/examples/ui/accordion").then((m) => m.AccordionSample),
   ),
   "accordion-multiple": dynamic(() =>
-    import("@/registry/examples/elements/accordion").then(
+    import("@/registry/examples/ui/accordion").then(
       (m) => m.AccordionMultipleSample,
     ),
   ),
   "accordion-icons": dynamic(() =>
-    import("@/registry/examples/elements/accordion").then(
+    import("@/registry/examples/ui/accordion").then(
       (m) => m.AccordionWithIconsSample,
     ),
   ),
   "accordion-controlled": dynamic(() =>
-    import("@/registry/examples/elements/accordion").then(
+    import("@/registry/examples/ui/accordion").then(
       (m) => m.AccordionControlledSample,
     ),
   ),
   "accordion-faq": dynamic(() =>
-    import("@/registry/examples/elements/accordion").then(
+    import("@/registry/examples/ui/accordion").then(
       (m) => m.AccordionFAQSample,
     ),
   ),
   "badge-demo": dynamic(() =>
-    import("@/registry/examples/elements/badge").then((m) => m.BadgeSample),
+    import("@/registry/examples/ui/badge").then((m) => m.BadgeSample),
   ),
   "badge-icons": dynamic(() =>
-    import("@/registry/examples/elements/badge").then(
-      (m) => m.BadgeWithIconSample,
-    ),
+    import("@/registry/examples/ui/badge").then((m) => m.BadgeWithIconSample),
   ),
   "badge-links": dynamic(() =>
-    import("@/registry/examples/elements/badge").then(
-      (m) => m.BadgeAsLinkSample,
-    ),
+    import("@/registry/examples/ui/badge").then((m) => m.BadgeAsLinkSample),
   ),
   "badge-animated": dynamic(() =>
-    import("@/registry/examples/elements/badge").then(
-      (m) => m.BadgeAnimatedSample,
-    ),
+    import("@/registry/examples/ui/badge").then((m) => m.BadgeAnimatedSample),
   ),
   "diff-viewer-demo": dynamic(() =>
-    import("@/registry/examples/elements/diff-viewer").then(
+    import("@/registry/examples/ui/diff-viewer").then(
       (m) => m.DiffViewerSample,
     ),
   ),
   "diff-viewer-split": dynamic(() =>
-    import("@/registry/examples/elements/diff-viewer").then(
+    import("@/registry/examples/ui/diff-viewer").then(
       (m) => m.DiffViewerSplitSample,
     ),
   ),
   "diff-viewer-view-modes": dynamic(() =>
-    import("@/registry/examples/elements/diff-viewer").then(
+    import("@/registry/examples/ui/diff-viewer").then(
       (m) => m.DiffViewerViewModesSample,
     ),
   ),
   "diff-viewer-variants": dynamic(() =>
-    import("@/registry/examples/elements/diff-viewer").then(
+    import("@/registry/examples/ui/diff-viewer").then(
       (m) => m.DiffViewerVariantsSample,
     ),
   ),
   "diff-viewer-sizes": dynamic(() =>
-    import("@/registry/examples/elements/diff-viewer").then(
+    import("@/registry/examples/ui/diff-viewer").then(
       (m) => m.DiffViewerSizesSample,
     ),
   ),
   "dot-matrix-demo": dynamic(() =>
-    import("@/registry/examples/elements/dot-matrix").then(
-      (m) => m.DotMatrixSample,
-    ),
+    import("@/registry/examples/ui/dot-matrix").then((m) => m.DotMatrixSample),
   ),
   "dot-matrix-lifecycle": dynamic(() =>
-    import("@/registry/examples/elements/dot-matrix").then(
+    import("@/registry/examples/ui/dot-matrix").then(
       (m) => m.DotMatrixLifecycleSample,
     ),
   ),
   "dot-matrix-inline": dynamic(() =>
-    import("@/registry/examples/elements/dot-matrix").then(
+    import("@/registry/examples/ui/dot-matrix").then(
       (m) => m.DotMatrixInlineSample,
     ),
   ),
   "dot-matrix-sizes": dynamic(() =>
-    import("@/registry/examples/elements/dot-matrix").then(
+    import("@/registry/examples/ui/dot-matrix").then(
       (m) => m.DotMatrixSizesSample,
     ),
   ),
   "number-roll-demo": dynamic(() =>
-    import("@/registry/examples/elements/number-roll").then(
+    import("@/registry/examples/ui/number-roll").then(
       (m) => m.NumberRollSample,
     ),
   ),
   "number-roll-compact": dynamic(() =>
-    import("@/registry/examples/elements/number-roll").then(
+    import("@/registry/examples/ui/number-roll").then(
       (m) => m.NumberRollCompactSample,
     ),
   ),
   "number-roll-format": dynamic(() =>
-    import("@/registry/examples/elements/number-roll").then(
+    import("@/registry/examples/ui/number-roll").then(
       (m) => m.NumberRollFormatSample,
     ),
   ),
   "number-roll-live": dynamic(() =>
-    import("@/registry/examples/elements/number-roll").then(
+    import("@/registry/examples/ui/number-roll").then(
       (m) => m.NumberRollLiveSample,
     ),
   ),
   "direction-demo": dynamic(() =>
-    import("@/registry/examples/elements/direction").then(
-      (m) => m.DirectionDemo,
-    ),
+    import("@/registry/examples/ui/direction").then((m) => m.DirectionDemo),
   ),
   "elements-reasoning-demo": dynamic(() =>
     import("@/registry/examples/elements/reasoning").then(

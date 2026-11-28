@@ -3324,7 +3324,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3369,7 +3369,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3385,7 +3385,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3401,7 +3401,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3417,7 +3417,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3433,7 +3433,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3449,7 +3449,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["select"],
     files: [
       {
-        path: "elements/select.tsx",
+        path: "ui/select.tsx",
         type: "registry:example",
       },
     ],
@@ -3465,7 +3465,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["tabs"],
     files: [
       {
-        path: "elements/tabs.tsx",
+        path: "ui/tabs.tsx",
         type: "registry:example",
       },
     ],
@@ -3502,7 +3502,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["tabs"],
     files: [
       {
-        path: "elements/tabs.tsx",
+        path: "ui/tabs.tsx",
         type: "registry:example",
       },
     ],
@@ -3518,7 +3518,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["tabs"],
     files: [
       {
-        path: "elements/tabs.tsx",
+        path: "ui/tabs.tsx",
         type: "registry:example",
       },
     ],
@@ -3534,7 +3534,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["tabs"],
     files: [
       {
-        path: "elements/tabs.tsx",
+        path: "ui/tabs.tsx",
         type: "registry:example",
       },
     ],
@@ -3550,7 +3550,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["tabs"],
     files: [
       {
-        path: "elements/tabs.tsx",
+        path: "ui/tabs.tsx",
         type: "registry:example",
       },
     ],
@@ -3566,7 +3566,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["accordion"],
     files: [
       {
-        path: "elements/accordion.tsx",
+        path: "ui/accordion.tsx",
         type: "registry:example",
       },
     ],
@@ -3603,7 +3603,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["accordion"],
     files: [
       {
-        path: "elements/accordion.tsx",
+        path: "ui/accordion.tsx",
         type: "registry:example",
       },
     ],
@@ -3619,7 +3619,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["accordion"],
     files: [
       {
-        path: "elements/accordion.tsx",
+        path: "ui/accordion.tsx",
         type: "registry:example",
       },
     ],
@@ -3635,7 +3635,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["accordion"],
     files: [
       {
-        path: "elements/accordion.tsx",
+        path: "ui/accordion.tsx",
         type: "registry:example",
       },
     ],
@@ -3651,7 +3651,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["accordion"],
     files: [
       {
-        path: "elements/accordion.tsx",
+        path: "ui/accordion.tsx",
         type: "registry:example",
       },
     ],
@@ -3667,7 +3667,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["badge"],
     files: [
       {
-        path: "elements/badge.tsx",
+        path: "ui/badge.tsx",
         type: "registry:example",
       },
     ],
@@ -3700,7 +3700,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["badge"],
     files: [
       {
-        path: "elements/badge.tsx",
+        path: "ui/badge.tsx",
         type: "registry:example",
       },
     ],
@@ -3716,7 +3716,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["badge"],
     files: [
       {
-        path: "elements/badge.tsx",
+        path: "ui/badge.tsx",
         type: "registry:example",
       },
     ],
@@ -3732,7 +3732,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["badge"],
     files: [
       {
-        path: "elements/badge.tsx",
+        path: "ui/badge.tsx",
         type: "registry:example",
       },
     ],
@@ -3748,7 +3748,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["diff-viewer"],
     files: [
       {
-        path: "elements/diff-viewer.tsx",
+        path: "ui/diff-viewer.tsx",
         type: "registry:example",
       },
     ],
@@ -3785,7 +3785,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["diff-viewer"],
     files: [
       {
-        path: "elements/diff-viewer.tsx",
+        path: "ui/diff-viewer.tsx",
         type: "registry:example",
       },
     ],
@@ -3801,7 +3801,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["diff-viewer"],
     files: [
       {
-        path: "elements/diff-viewer.tsx",
+        path: "ui/diff-viewer.tsx",
         type: "registry:example",
       },
     ],
@@ -3817,7 +3817,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["diff-viewer"],
     files: [
       {
-        path: "elements/diff-viewer.tsx",
+        path: "ui/diff-viewer.tsx",
         type: "registry:example",
       },
     ],
@@ -3833,7 +3833,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["diff-viewer"],
     files: [
       {
-        path: "elements/diff-viewer.tsx",
+        path: "ui/diff-viewer.tsx",
         type: "registry:example",
       },
     ],
@@ -3849,7 +3849,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["dot-matrix"],
     files: [
       {
-        path: "elements/dot-matrix.tsx",
+        path: "ui/dot-matrix.tsx",
         type: "registry:example",
       },
     ],
@@ -3882,7 +3882,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["dot-matrix"],
     files: [
       {
-        path: "elements/dot-matrix.tsx",
+        path: "ui/dot-matrix.tsx",
         type: "registry:example",
       },
     ],
@@ -3898,7 +3898,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["dot-matrix"],
     files: [
       {
-        path: "elements/dot-matrix.tsx",
+        path: "ui/dot-matrix.tsx",
         type: "registry:example",
       },
     ],
@@ -3914,7 +3914,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["dot-matrix"],
     files: [
       {
-        path: "elements/dot-matrix.tsx",
+        path: "ui/dot-matrix.tsx",
         type: "registry:example",
       },
     ],
@@ -3930,7 +3930,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["number-roll"],
     files: [
       {
-        path: "elements/number-roll.tsx",
+        path: "ui/number-roll.tsx",
         type: "registry:example",
       },
     ],
@@ -3963,7 +3963,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["number-roll"],
     files: [
       {
-        path: "elements/number-roll.tsx",
+        path: "ui/number-roll.tsx",
         type: "registry:example",
       },
     ],
@@ -3979,7 +3979,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["number-roll"],
     files: [
       {
-        path: "elements/number-roll.tsx",
+        path: "ui/number-roll.tsx",
         type: "registry:example",
       },
     ],
@@ -3995,7 +3995,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["number-roll"],
     files: [
       {
-        path: "elements/number-roll.tsx",
+        path: "ui/number-roll.tsx",
         type: "registry:example",
       },
     ],
@@ -4011,7 +4011,7 @@ export const examples: Registry["items"] = [
     registryDependencies: ["direction"],
     files: [
       {
-        path: "elements/direction.tsx",
+        path: "ui/direction.tsx",
         type: "registry:example",
       },
     ],

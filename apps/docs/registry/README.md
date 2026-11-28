@@ -12,7 +12,7 @@ components and the list of installable items are not kept here.
 - `examples/_registry.ts` is the Library's list: one entry per demo, with its
   title, description, sidebar category, the registry item it shows in
   `registryDependencies`, and the export to render in `meta.export`.
-- `examples/elements/` holds the demo files, and `examples/lib/` the helpers
+- `examples/elements/` and `examples/ui/` hold the demo files, and `examples/lib/` the helpers
   they share.
 - `categories.ts` holds the sidebar groups, in order.
 - `schema.ts` holds the entry types.
