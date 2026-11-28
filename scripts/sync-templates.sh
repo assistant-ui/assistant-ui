@@ -390,14 +390,15 @@ done
 # A byte-equal copy anywhere else means someone duplicated instead of aliasing.
 redundant=()
 
-# templates/minimal and templates/nuxt ship real files on purpose, and
+# templates/minimal and templates/nuxt ship real files on purpose,
+# apps/docs/registry holds the source files its registry build serves, and
 # globals.d.ts declares an ambient module, which is not resolvable through a
 # path alias and has to sit in every TypeScript project's own scope. CSS is
 # excluded from the scan above for the same reason: an @import does not go
 # through tsconfig paths, so a byte-equal stylesheet is never redundant.
 is_exempt_copy() {
     case "$1" in
-    templates/minimal/* | templates/cloud-harness/* | templates/nuxt/* | */globals.d.ts) return 0 ;;
+    templates/minimal/* | templates/cloud-harness/* | templates/nuxt/* | apps/docs/registry/* | */globals.d.ts) return 0 ;;
     *) return 1 ;;
     esac
 }
