@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "utils",
+  "type": "registry:lib",
+  "title": "Utils",
+  "description": "The cn class name helper that every assistant-ui component imports from @/lib/utils.",
+  "dependencies": ["cn"],
+  "files": [
+    {
+      "path": "registry/assistant-ui/lib/utils.ts",
+      "content": "export { cn } from \"cn\";\n",
+      "type": "registry:lib",
+      "target": "lib/utils.ts"
+    }
+  ]
+}

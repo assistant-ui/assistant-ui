@@ -1,0 +1,4129 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "assistant-ui",
+  "homepage": "https://www.assistant-ui.com",
+  "items": [
+    {
+      "name": "badge",
+      "type": "registry:ui",
+      "title": "Badge",
+      "description": "Small label for status, categories, and metadata.",
+      "dependencies": ["class-variance-authority", "@base-ui/react"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/ui/badge.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/badge.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-model-picker",
+      "type": "registry:component",
+      "title": "Model picker",
+      "description": "The full list rather than the rail: grouped by family, priced, with what each one can do.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/model-picker.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/model-picker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-surfaces",
+      "type": "registry:component",
+      "title": "Elements Surfaces",
+      "description": "Shared design language for the elements family: surface, ink, and motion class recipes plus the shimmer utility.",
+      "dependencies": ["tw-shimmer@^0.4.14"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/surfaces.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/surfaces.tsx"
+        },
+        {
+          "path": "registry/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts"
+        }
+      ],
+      "css": {
+        "@import \"tw-shimmer\"": {}
+      }
+    },
+    {
+      "name": "elements-reasoning-panel",
+      "type": "registry:component",
+      "title": "Reasoning panel",
+      "description": "A collapsible trace that streams reasoning steps along a timeline, then settles into a summary.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/reasoning-panel.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/reasoning-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-collapsible-root",
+      "type": "registry:component",
+      "title": "Collapsible Root",
+      "description": "Ref-bearing disclosure root for assistant-ui components.",
+      "dependencies": ["@base-ui/react"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/collapsible-root.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/collapsible-root.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-range",
+      "type": "registry:component",
+      "title": "Elements Range",
+      "description": "Range normalization for the elements family: clamping a caller's counts, indexes, and shares to what the element can render.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/range.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/range.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-loading-state",
+      "type": "registry:component",
+      "title": "Loading state",
+      "description": "A pixel matrix that keeps time while the model has nothing to show yet.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/loading-state.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/loading-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-thinking-indicator",
+      "type": "registry:component",
+      "title": "Thinking indicator",
+      "description": "A live status line that names what the agent is doing right now, with elapsed time.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/thinking-indicator.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/thinking-indicator.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-streaming-text",
+      "type": "registry:component",
+      "title": "Streaming text",
+      "description": "Tokens arrive softly: the newest words land in blue and settle into ink.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/streaming-text.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/streaming-text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-typing-indicator",
+      "type": "registry:component",
+      "title": "Typing indicator",
+      "description": "The classic three dots, tuned to read as presence rather than noise.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/typing-indicator.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/typing-indicator.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-reasoning-effort",
+      "type": "registry:component",
+      "title": "Reasoning effort",
+      "description": "How hard to think, and how much of that budget the run actually spent.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/reasoning-effort.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/reasoning-effort.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-guardrail-notice",
+      "type": "registry:component",
+      "title": "Guardrail notice",
+      "description": "A refusal in its own shape, with the nearest thing it can do instead.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/guardrail-notice.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/guardrail-notice.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-pair",
+      "type": "registry:component",
+      "title": "Message pair",
+      "description": "A user bubble and a streaming assistant reply, with actions that appear on hover.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-pair.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-pair.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-branches",
+      "type": "registry:component",
+      "title": "Message branches",
+      "description": "Navigate between regenerated versions of the same answer without losing your place.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-branches.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-branches.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-actions",
+      "type": "registry:component",
+      "title": "Message actions",
+      "description": "Copy, rate, and regenerate. Each action confirms itself with a small state change.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-actions.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-actions.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-error-state",
+      "type": "registry:component",
+      "title": "Error state",
+      "description": "A quiet failure banner with a retry path, not a modal in your face.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/error-state.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/error-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-queue",
+      "type": "registry:component",
+      "title": "Message queue",
+      "description": "Turns you typed while a run was in flight, stacked and cancelable until it finishes.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-queue.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-queue.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-edit-message",
+      "type": "registry:component",
+      "title": "Edit a sent message",
+      "description": "Rewrite a turn in place as a new branch, told up front how many replies stay behind on the old one.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/edit-message.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/edit-message.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-feedback-dialog",
+      "type": "registry:component",
+      "title": "Feedback dialog",
+      "description": "A thumbs-down that asks why, so the signal arrives with a reason attached.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/feedback-dialog.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/feedback-dialog.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-stopped-run",
+      "type": "registry:component",
+      "title": "Stopped run",
+      "description": "You pressed stop. The half-written answer stays, and continuing is one tap away.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/stopped-run.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/stopped-run.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-day-separator",
+      "type": "registry:component",
+      "title": "Timestamps",
+      "description": "Chronology in a long thread: days marked, times on hover.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/day-separator.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/day-separator.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-speaker-identity",
+      "type": "registry:component",
+      "title": "Speaker identity",
+      "description": "Who is talking, once a thread holds more than a user and one model.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/speaker-identity.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/speaker-identity.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-regenerate-menu",
+      "type": "registry:component",
+      "title": "Regenerate with",
+      "description": "Fork the same turn to a different model instead of rolling the same dice.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/regenerate-menu.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/regenerate-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-confidence-marker",
+      "type": "registry:component",
+      "title": "Confidence",
+      "description": "Which claims came from a source, which were inferred, and which are guesses.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/confidence-marker.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/confidence-marker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-tool-call",
+      "type": "registry:component",
+      "title": "Tool call",
+      "description": "One tool invocation with its request and result tucked behind a disclosure.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-call.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-call.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-run-activity",
+      "type": "registry:component",
+      "title": "Run activity",
+      "description": "Ordered commentary and tools, with a live summary and a final answer that stays visible.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/run-activity.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/run-activity.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-tool-timeline",
+      "type": "registry:component",
+      "title": "Tool timeline",
+      "description": "A whole working session summarized as verbs, targets, and file stats.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-timeline.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-timeline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-terminal-block",
+      "type": "registry:component",
+      "title": "Terminal block",
+      "description": "Command output that streams line by line and ends with an exit status.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "https://www.assistant-ui.com/r/use-copy-to-clipboard.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/terminal-block.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/terminal-block.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-code-diff",
+      "type": "registry:component",
+      "title": "Code diff",
+      "description": "A unified diff with tinted additions and removals, sized for chat.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/code-diff.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/code-diff.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-reviewable-diff",
+      "type": "registry:component",
+      "title": "Reviewable diff",
+      "description": "The same diff, but each hunk is a decision: keep it, discard it, apply what survived.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-code-diff.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/reviewable-diff.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/reviewable-diff.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-file-tree",
+      "type": "registry:component",
+      "title": "File tree",
+      "description": "Everything a run touched, as a tree, with the churn spelled out per file.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/file-tree.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/file-tree.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-elicitation-form",
+      "type": "registry:component",
+      "title": "Elicitation form",
+      "description": "A server pausing mid-tool-call to ask you for the fields it still needs.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/elicitation-form.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/elicitation-form.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-receipt-focus",
+      "type": "registry:component",
+      "title": "Receipt focus",
+      "description": "Keeps focus on a receipt when the focused answer is replaced.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/receipt-focus.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/receipt-focus.ts"
+        },
+        {
+          "path": "registry/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-mcp-server-panel",
+      "type": "registry:component",
+      "title": "Server panel",
+      "description": "Which servers are connected, what each one brought, and which is still waiting on you.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/mcp-server-panel.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/mcp-server-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-tool-error",
+      "type": "registry:component",
+      "title": "Tool failure",
+      "description": "One call failed. The error, the attempt count, and a retry that doesn't restart the turn.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-error.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-error.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-permission-grant",
+      "type": "registry:component",
+      "title": "Permission grant",
+      "description": "Granting a capability rather than approving one action, with the reach spelled out.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/permission-grant.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/permission-grant.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-computer-use",
+      "type": "registry:component",
+      "title": "Computer use",
+      "description": "The screen the agent is driving, with a cursor trail and what it is doing right now.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/computer-use.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/computer-use.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-code-runner",
+      "type": "registry:component",
+      "title": "Code runner",
+      "description": "A snippet with a run button, and the output it produced attached below it.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/code-runner.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/code-runner.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-web-search",
+      "type": "registry:component",
+      "title": "Web search",
+      "description": "A search query and its results landing one by one as the agent reads.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/web-search.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/web-search.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-inline-citation",
+      "type": "registry:component",
+      "title": "Inline citation",
+      "description": "Numbered references inside a sentence, each with a hover preview of its source.",
+      "dependencies": ["@base-ui/react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/inline-citation.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/inline-citation.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-href",
+      "type": "registry:component",
+      "title": "Elements Href",
+      "description": "Link safety for the elements family: reducing a model's or a tool's URL to a target a browser can follow without running script, and deciding which URLs may load before the user acts.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/href.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/href.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-link-preview",
+      "type": "registry:component",
+      "title": "Link preview",
+      "description": "A returned URL unfurled into a card with enough context to decide whether to open it.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/link-preview.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/link-preview.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-image-generation",
+      "type": "registry:component",
+      "title": "Image generation",
+      "description": "A dot grid holds the frame while the image resolves out of a blur.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/image-generation.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/image-generation.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-image-gallery",
+      "type": "registry:component",
+      "title": "Image gallery",
+      "description": "A compact grid of returned images that opens each one in a shared lightbox.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "dialog"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/image-gallery.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/image-gallery.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-retrieval-chunks",
+      "type": "registry:component",
+      "title": "Retrieval chunks",
+      "description": "The passages a retrieval answer stands on, scored, before the answer itself arrives.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/retrieval-chunks.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/retrieval-chunks.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-document-reference",
+      "type": "registry:component",
+      "title": "Document reference",
+      "description": "A document the answer leans on, with the quoted passage and the page to jump to.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/document-reference.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/document-reference.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-memory-chips",
+      "type": "registry:component",
+      "title": "Memory",
+      "description": "What it now remembers about you, written during the turn and removable.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/memory-chips.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/memory-chips.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-research-report",
+      "type": "registry:component",
+      "title": "Research report",
+      "description": "An outline that fills in section by section, each carrying the sources behind it.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/research-report.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/research-report.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-map-answer",
+      "type": "registry:component",
+      "title": "Map",
+      "description": "A location answer: pins, a route between them, and the list they came from.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/map-answer.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/map-answer.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-geo-map",
+      "type": "registry:component",
+      "title": "Geo map",
+      "description": "Places and routes on a real tiled map, with an accessible list of every place.",
+      "dependencies": ["leaflet"],
+      "devDependencies": ["@types/leaflet"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/geo-map.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/geo-map.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-data-table",
+      "type": "registry:component",
+      "title": "Data table",
+      "description": "A tool's rows and columns with formatting, sorting, and a card layout in narrow columns.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/data-table.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/data-table.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-number-ticker",
+      "type": "registry:component",
+      "title": "Number ticker",
+      "description": "Digits that roll into place as a count updates in real time.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/number-ticker.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/number-ticker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-chart",
+      "type": "registry:component",
+      "title": "Chart",
+      "description": "Area, line, and bars, with points landing one at a time as the series streams in.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/chart.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/chart.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-media-player",
+      "type": "registry:component",
+      "title": "Media player",
+      "description": "Audio and video a tool returned, played inline without leaving the thread.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/media-player.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/media-player.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-web-preview",
+      "type": "registry:component",
+      "title": "Web preview",
+      "description": "Chrome for a sandboxed preview: a URL bar, reload, and open-in-new around a frame you isolate.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/web-preview.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/web-preview.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-diagram",
+      "type": "registry:component",
+      "title": "Diagram",
+      "description": "A drawn answer with zoom, reset, and a full-bleed view; you hand it the rendered graphic.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/diagram.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/diagram.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-flow-graph",
+      "type": "registry:component",
+      "title": "Flow graph",
+      "description": "Work as a graph rather than a list: branches that fan out and rejoin.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/flow-graph.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/flow-graph.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-activity-graph",
+      "type": "registry:component",
+      "title": "Activity graph",
+      "description": "A half-year of runs as a calendar of cells, dense where the work was.",
+      "dependencies": ["heat-graph@^0.0.26"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/activity-graph.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/activity-graph.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-math-block",
+      "type": "registry:component",
+      "title": "Math",
+      "description": "Rendered expressions with the working shown, one step at a time.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/math-block.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/math-block.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-spec-sheet",
+      "type": "registry:component",
+      "title": "Spec sheet",
+      "description": "The most common structured answer after a table: one object, labeled.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/spec-sheet.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/spec-sheet.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-comparison-card",
+      "type": "registry:component",
+      "title": "Comparison",
+      "description": "Two options weighed side by side, with the pick named and argued.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/comparison-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/comparison-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-timeline",
+      "type": "registry:component",
+      "title": "Timeline",
+      "description": "Events on a time axis, with what already happened and what is still coming.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/timeline.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/timeline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-job-progress",
+      "type": "registry:component",
+      "title": "Long job",
+      "description": "Work measured in minutes: weighted stages, an ETA, and a way out.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/job-progress.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/job-progress.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-score-breakdown",
+      "type": "registry:component",
+      "title": "Score breakdown",
+      "description": "A verdict with its arithmetic shown: criteria, weights, and what pulled it down.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/score-breakdown.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/score-breakdown.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-agent-plan",
+      "type": "registry:component",
+      "title": "Agent plan",
+      "description": "A checklist the agent works through, with progress you can glance.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/agent-plan.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/agent-plan.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-subagent-list",
+      "type": "registry:component",
+      "title": "Subagent list",
+      "description": "Parallel workers with their own progress, models, and completions.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/subagent-list.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/subagent-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "task-card",
+      "type": "registry:component",
+      "title": "Task card",
+      "description": "A runtime task card with nested transcripts, timing, results, and grouped task lanes.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-task-card.json",
+        "https://www.assistant-ui.com/r/elements-task.json",
+        "https://www.assistant-ui.com/r/markdown-text.json",
+        "https://www.assistant-ui.com/r/tool-fallback.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/task-card.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/task-card.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tool-fallback",
+      "type": "registry:component",
+      "title": "Tool Fallback",
+      "description": "Default renderer for tool calls that have no dedicated UI.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "lucide-react",
+        "tw-shimmer@^0.4.14"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json",
+        "button",
+        "textarea"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-fallback.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-fallback.aui.tsx"
+        }
+      ],
+      "css": {
+        "@import \"tw-shimmer\"": {},
+        "@custom-variant data-open (&:where([data-state=\"open\"], [data-open]:not([data-open=\"false\"])))": {},
+        "@custom-variant data-closed (&:where([data-state=\"closed\"], [data-closed]:not([data-closed=\"false\"])))": {},
+        "@keyframes collapsible-down": {
+          "from": {
+            "height": "0"
+          },
+          "to": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          }
+        },
+        "@keyframes collapsible-up": {
+          "from": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          },
+          "to": {
+            "height": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "markdown-text",
+      "type": "registry:component",
+      "title": "Markdown Text",
+      "description": "Render assistant markdown with headings, lists, links, and code blocks.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "@assistant-ui/react-markdown@^0.14.26",
+        "lucide-react",
+        "remark-gfm"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/tooltip-icon-button.json",
+        "https://www.assistant-ui.com/r/use-copy-to-clipboard.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/markdown-text.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/markdown-text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tooltip-icon-button",
+      "type": "registry:component",
+      "title": "Tooltip Icon Button",
+      "description": "Icon button with an accessible tooltip label, shared across the assistant UI components.",
+      "registryDependencies": ["tooltip", "button"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tooltip-icon-button.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tooltip-icon-button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-task",
+      "type": "registry:component",
+      "title": "Elements Task",
+      "description": "Shared task state, labels, timing, and elapsed time for task elements.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/task.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/task.ts"
+        },
+        {
+          "path": "registry/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-task-card",
+      "type": "registry:component",
+      "title": "Task card",
+      "description": "A delegated task with its state, timing, result, and transcript in one card.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/task-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/task-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-status",
+      "type": "registry:component",
+      "title": "Agent status",
+      "description": "A runtime task summary chip with an optional tray for every task in the thread.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-agent-status.json",
+        "https://www.assistant-ui.com/r/elements-task-card.json",
+        "https://www.assistant-ui.com/r/elements-task.json",
+        "popover"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/agent-status.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/agent-status.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-agent-status",
+      "type": "registry:component",
+      "title": "Agent status",
+      "description": "One pill that always answers: what is it doing, and for how long.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/agent-status.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/agent-status.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-approval-card",
+      "type": "registry:component",
+      "title": "Approval card",
+      "description": "Human in the loop: the agent asks before it runs anything with side effects.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/approval-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/approval-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-option-list",
+      "type": "registry:component",
+      "title": "Option list",
+      "description": "The agent asks a question with a few answers; the pick returns to it and stays as a receipt.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/option-list.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/option-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-question-flow",
+      "type": "registry:component",
+      "title": "Question flow",
+      "description": "A few short questions asked one at a time, answered together and kept as a receipt.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-option-list.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/question-flow.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/question-flow.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-recommendation-card",
+      "type": "registry:component",
+      "title": "Recommendation card",
+      "description": "The agent proposes a change with its confidence, and waits for a yes.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-receipt-focus.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/recommendation-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/recommendation-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-artifact-card",
+      "type": "registry:component",
+      "title": "Artifact card",
+      "description": "A generated document as a tangible object, written live and versioned.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/artifact-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/artifact-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-todo-list",
+      "type": "registry:component",
+      "title": "Todo list",
+      "description": "The agent's own working list, rewritten mid-run as it discovers what else is needed.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/todo-list.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/todo-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-agent-card",
+      "type": "registry:component",
+      "title": "Agent card",
+      "description": "Who you are about to talk to: its skills, its model, and the endpoint behind it.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/agent-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/agent-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-agent-handoff",
+      "type": "registry:component",
+      "title": "Handoff",
+      "description": "Control passing between agents, with the reason and what came along.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/agent-handoff.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/agent-handoff.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-background-inbox",
+      "type": "registry:component",
+      "title": "Background runs",
+      "description": "Work still going somewhere else, and the results waiting to be collected.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/background-inbox.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/background-inbox.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-checkpoint-history",
+      "type": "registry:component",
+      "title": "Checkpoints",
+      "description": "Points you can fall back to, with what each one would give back.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/checkpoint-history.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/checkpoint-history.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-schedule-card",
+      "type": "registry:component",
+      "title": "Schedule",
+      "description": "A run that repeats on its own, with its cadence and how it has been doing.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/schedule-card.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/schedule-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-trace-waterfall",
+      "type": "registry:component",
+      "title": "Trace waterfall",
+      "description": "Every span in a run on one time axis, nested, so you can see where it actually went.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/trace-waterfall.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/trace-waterfall.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-cost-meter",
+      "type": "registry:component",
+      "title": "Cost meter",
+      "description": "What the run spent, split by model, against the session total.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json",
+        "https://www.assistant-ui.com/r/elements-tokens.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/cost-meter.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/cost-meter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-tokens",
+      "type": "registry:component",
+      "title": "Elements Tokens",
+      "description": "Token count formatting for the elements family: a count in the unit that keeps it short, such as 48.2k or 912.5M.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/tokens.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/tokens.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-quota-banner",
+      "type": "registry:component",
+      "title": "Quota",
+      "description": "How much is left, when it comes back, and the way to get more.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/quota-banner.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/quota-banner.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-composer",
+      "type": "registry:component",
+      "title": "Composer",
+      "description": "The unified input: attachments, commands, mentions, models, voice, and context in one surface.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/composer.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/composer.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-draft-restore",
+      "type": "registry:component",
+      "title": "Draft restore",
+      "description": "Come back to a thread and the sentence you never sent is still waiting.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/draft-restore.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/draft-restore.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-context-breakdown",
+      "type": "registry:component",
+      "title": "Context breakdown",
+      "description": "Where the window actually went: prompt, tools, files, conversation, and what's left.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/context-breakdown.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/context-breakdown.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-prompt-library",
+      "type": "registry:component",
+      "title": "Prompt library",
+      "description": "Prompts you saved, searchable, with their variables shown before you insert one.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/prompt-library.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/prompt-library.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-command-palette",
+      "type": "registry:component",
+      "title": "Command palette",
+      "description": "Everything the app can do, one keystroke away and grouped by where it acts.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/command-palette.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/command-palette.tsx"
+        }
+      ]
+    },
+    {
+      "name": "voice-conversation",
+      "type": "registry:component",
+      "title": "Voice conversation",
+      "description": "The live call screen bound to the thread's voice session: orb, caption, transcript, mute, and end call.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-voice-conversation.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/voice-conversation.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/voice-conversation.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-voice-conversation",
+      "type": "registry:component",
+      "title": "Voice conversation",
+      "description": "A live call: the orb tracks your voice, the caption names the turn, the transcript follows.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/voice-conversation.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/voice-conversation.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-read-aloud",
+      "type": "registry:component",
+      "title": "Read aloud",
+      "description": "An answer played back, the spoken word lit as it goes, speed under your thumb.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/read-aloud.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/read-aloud.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-chat-panel",
+      "type": "registry:component",
+      "title": "Chat panel",
+      "description": "The whole family working together: a message, a pause, a streamed reply.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/chat-panel.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/chat-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-empty-state",
+      "type": "registry:component",
+      "title": "Empty state",
+      "description": "The first screen: a greeting, three ways in, and the composer front and center.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/empty-state.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/empty-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-scroll-anchor",
+      "type": "registry:component",
+      "title": "Scroll anchor",
+      "description": "Streaming never steals your scroll position; a pill offers the way back down.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/scroll-anchor.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/scroll-anchor.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-canvas-split",
+      "type": "registry:component",
+      "title": "Canvas",
+      "description": "The thread steps aside and the document takes the room, still being written as you read.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/canvas-split.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/canvas-split.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-connection-state",
+      "type": "registry:component",
+      "title": "Connection state",
+      "description": "The socket drops, the run keeps going on the server, and the stream is picked back up.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/connection-state.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/connection-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-shared-conversation",
+      "type": "registry:component",
+      "title": "Shared conversation",
+      "description": "A read-only transcript someone sent you, with a way to pick it up yourself.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/shared-conversation.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/shared-conversation.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-conversation-search",
+      "type": "registry:component",
+      "title": "Search in conversation",
+      "description": "Find inside a long thread, with every hit marked down the scrollbar.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/conversation-search.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/conversation-search.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-thread-search",
+      "type": "registry:component",
+      "title": "Thread search",
+      "description": "History you can actually get back into: pinned first, then grouped by when.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/thread-search.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/thread-search.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-launcher-bubble",
+      "type": "registry:component",
+      "title": "Launcher",
+      "description": "The floating entry point, and the panel it opens into.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/launcher-bubble.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/launcher-bubble.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-settings-panel",
+      "type": "registry:component",
+      "title": "Settings",
+      "description": "Model, system prompt, temperature, and what the assistant is allowed to do.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/settings-panel.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/settings-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-onboarding",
+      "type": "registry:component",
+      "title": "Onboarding",
+      "description": "First run: three moves that teach what this assistant is actually for.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/onboarding.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/onboarding.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-mobile-composer",
+      "type": "registry:component",
+      "title": "Mobile composer",
+      "description": "The bottom sheet: keyboard-aware, quick actions above, thumb-sized targets.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/mobile-composer.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/mobile-composer.tsx"
+        }
+      ]
+    },
+    {
+      "name": "thread",
+      "type": "registry:component",
+      "title": "Thread",
+      "description": "Chat container with message list, composer, auto scroll, and accessibility built in.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "registryDependencies": [
+        "button",
+        "skeleton",
+        "https://www.assistant-ui.com/r/attachment.json",
+        "https://www.assistant-ui.com/r/file.json",
+        "https://www.assistant-ui.com/r/follow-up-suggestions.json",
+        "https://www.assistant-ui.com/r/image.json",
+        "https://www.assistant-ui.com/r/markdown-text.json",
+        "https://www.assistant-ui.com/r/reasoning.json",
+        "https://www.assistant-ui.com/r/tooltip-icon-button.json",
+        "https://www.assistant-ui.com/r/tool-fallback.json",
+        "https://www.assistant-ui.com/r/tool-group.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/thread.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/thread.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tool-group",
+      "type": "registry:component",
+      "title": "Tool Group",
+      "description": "Collapsible wrapper around consecutive tool calls.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "lucide-react",
+        "class-variance-authority",
+        "tw-shimmer@^0.4.14"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-group.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-group.aui.tsx"
+        }
+      ],
+      "css": {
+        "@import \"tw-shimmer\"": {},
+        "@custom-variant data-open (&:where([data-state=\"open\"], [data-open]:not([data-open=\"false\"])))": {},
+        "@custom-variant data-closed (&:where([data-state=\"closed\"], [data-closed]:not([data-closed=\"false\"])))": {},
+        "@keyframes collapsible-down": {
+          "from": {
+            "height": "0"
+          },
+          "to": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          }
+        },
+        "@keyframes collapsible-up": {
+          "from": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          },
+          "to": {
+            "height": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "reasoning",
+      "type": "registry:component",
+      "title": "Reasoning",
+      "description": "Collapsible panel for assistant reasoning and thinking content.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-reasoning.json",
+        "https://www.assistant-ui.com/r/markdown-text.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/reasoning.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/reasoning.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-reasoning",
+      "type": "registry:component",
+      "title": "Reasoning Panel",
+      "description": "The props-driven reasoning disclosure: streaming preview, fades, and variants, no runtime required.",
+      "dependencies": [
+        "lucide-react",
+        "class-variance-authority",
+        "tw-shimmer@^0.4.14"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/reasoning.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/reasoning.tsx"
+        },
+        {
+          "path": "registry/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts"
+        }
+      ],
+      "css": {
+        "@import \"tw-shimmer\"": {},
+        "@custom-variant data-open (&:where([data-state=\"open\"], [data-open]:not([data-open=\"false\"])))": {},
+        "@custom-variant data-closed (&:where([data-state=\"closed\"], [data-closed]:not([data-closed=\"false\"])))": {},
+        "@keyframes collapsible-down": {
+          "from": {
+            "height": "0"
+          },
+          "to": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          }
+        },
+        "@keyframes collapsible-up": {
+          "from": {
+            "height": "var(--radix-collapsible-content-height, var(--collapsible-panel-height, auto))"
+          },
+          "to": {
+            "height": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "image",
+      "type": "registry:component",
+      "title": "Image",
+      "description": "Display image parts with preview, loading states, and a fullscreen dialog.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "lucide-react",
+        "class-variance-authority"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/image.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/image.tsx"
+        }
+      ]
+    },
+    {
+      "name": "follow-up-suggestions",
+      "type": "registry:component",
+      "title": "Follow Up Suggestions",
+      "description": "Prompt chips rendered from runtime generated follow up suggestions.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/follow-up-suggestions.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "file",
+      "type": "registry:component",
+      "title": "File",
+      "description": "Display file parts with icon, name, size, and a download button, playing audio and video inline.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "lucide-react",
+        "class-variance-authority"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-media-player.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/file.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/file.tsx"
+        }
+      ]
+    },
+    {
+      "name": "attachment",
+      "type": "registry:component",
+      "title": "Attachment",
+      "description": "Attach files from the composer and view them inside messages.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "registryDependencies": [
+        "dialog",
+        "tooltip",
+        "avatar",
+        "https://www.assistant-ui.com/r/tooltip-icon-button.json",
+        "https://www.assistant-ui.com/r/elements-attachment-state.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/attachment.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/attachment.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-attachment-state",
+      "type": "registry:component",
+      "title": "Elements Attachment State",
+      "description": "Shared attachment status and preview state.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/use-attachment-src.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/attachment-state.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/attachment-state.ts"
+        }
+      ]
+    },
+    {
+      "name": "assistant-modal",
+      "type": "registry:component",
+      "title": "Assistant Modal",
+      "description": "Floating chat bubble for support widgets and help desks, with a thread list and a resizable window.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "lucide-react",
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/thread.json",
+        "https://www.assistant-ui.com/r/thread-list.json",
+        "https://www.assistant-ui.com/r/tooltip-icon-button.json",
+        "https://www.assistant-ui.com/r/elements-modal-size.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/assistant-modal.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/assistant-modal.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-modal-size",
+      "type": "registry:component",
+      "title": "Elements Modal Size",
+      "description": "Shared resizing and stored size for the assistant modal.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/modal-size.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/modal-size.ts"
+        }
+      ]
+    },
+    {
+      "name": "thread-list",
+      "type": "registry:component",
+      "title": "Thread List",
+      "description": "Sidebar or dropdown for switching conversations, with search and active selection.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "registryDependencies": ["button", "input", "skeleton"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/thread-list.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/thread-list.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "assistant-sidebar",
+      "type": "registry:component",
+      "title": "Assistant Sidebar",
+      "description": "Side panel chat for copilot experiences and inline assistance.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "resizable",
+        "https://www.assistant-ui.com/r/thread.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/assistant-sidebar.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/assistant-sidebar.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-thread-list",
+      "type": "registry:component",
+      "title": "Thread list",
+      "description": "Conversation history with unread marks and actions that wait for hover.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/thread-list.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/thread-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "threadlist-sidebar",
+      "type": "registry:component",
+      "title": "Thread List Sidebar",
+      "description": "Sidebar shell that hosts the thread list beside a thread.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "sidebar",
+        "https://www.assistant-ui.com/r/thread-list.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/threadlist-sidebar.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/threadlist-sidebar.aui.tsx"
+        },
+        {
+          "path": "registry/assistant-ui/icons/github.tsx",
+          "type": "registry:component",
+          "target": "components/icons/github.tsx"
+        }
+      ]
+    },
+    {
+      "name": "voice",
+      "type": "registry:component",
+      "title": "Voice",
+      "description": "Realtime voice session controls with connect, mute, and a status indicator.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-voice.json",
+        "button",
+        "https://www.assistant-ui.com/r/tooltip-icon-button.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/voice.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/voice.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-voice",
+      "type": "registry:component",
+      "title": "Voice Orb",
+      "description": "The props-driven voice orb: five session states and four palettes, no runtime required.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/voice.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/voice.tsx"
+        }
+      ]
+    },
+    {
+      "name": "message-timing",
+      "type": "registry:component",
+      "title": "Message Timing",
+      "description": "Badge with streaming stats: time to first token, total time, and tokens per second.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": ["tooltip"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-timing.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-timing.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-timing",
+      "type": "registry:component",
+      "title": "Timing footer",
+      "description": "What the turn cost: time to first token, throughput, tokens, money.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-timing.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-timing.tsx"
+        }
+      ]
+    },
+    {
+      "name": "conversation-map",
+      "type": "registry:component",
+      "title": "Conversation Map",
+      "description": "Runtime-backed thread rail: a tick per turn, the turn being read marked and the ones on screen deepened, a hover preview, and a click that scrolls there.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-conversation-map.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/conversation-map.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/conversation-map.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-conversation-map",
+      "type": "registry:component",
+      "title": "Conversation map",
+      "description": "A rail of the whole thread: one tick per turn, the turn being read marked and the ones on screen deepened, and a hover preview of what it says.",
+      "dependencies": ["@base-ui/react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-range.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/conversation-map.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/conversation-map.tsx"
+        }
+      ]
+    },
+    {
+      "name": "context-display",
+      "type": "registry:component",
+      "title": "Context Display",
+      "description": "Token usage against a model's context window as a ring, bar, or text, with a hover popover.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "@assistant-ui/ai-sdk@^0.0.20"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-context-display.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/context-display.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/context-display.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-context-display",
+      "type": "registry:component",
+      "title": "Context Display Core",
+      "description": "The props-driven context usage display: ring, bar, and text presets with the usage popover, no runtime required.",
+      "registryDependencies": [
+        "tooltip",
+        "https://www.assistant-ui.com/r/elements-tokens.json",
+        "https://www.assistant-ui.com/r/elements-context-usage.json",
+        "https://www.assistant-ui.com/r/elements-context-display-state.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/context-display.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/context-display.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-context-display-state",
+      "type": "registry:component",
+      "title": "Elements Context Display State",
+      "description": "Shared context display state and reset behavior.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-context-usage.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/context-display-state.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/context-display-state.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-context-usage",
+      "type": "registry:component",
+      "title": "Elements Context Usage",
+      "description": "Shared usage colors and segment labels for context displays.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/context-usage.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/context-usage.ts"
+        }
+      ]
+    },
+    {
+      "name": "mcp-config",
+      "type": "registry:component",
+      "title": "MCP Config Dialog",
+      "description": "Dialog listing MCP connectors and custom servers, with OAuth and bearer auth controls.",
+      "dependencies": [
+        "@assistant-ui/react-mcp@^0.1.29",
+        "@assistant-ui/store@^0.3.25",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/badge.json",
+        "button",
+        "dialog",
+        "label",
+        "separator",
+        "https://www.assistant-ui.com/r/elements-mcp-config-state.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/mcp-config.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/mcp-config.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-mcp-config-state",
+      "type": "registry:component",
+      "title": "Elements MCP Config State",
+      "description": "Shared focus and announcement state for MCP config dialogs.",
+      "dependencies": [
+        "@assistant-ui/react-mcp@^0.1.29",
+        "@assistant-ui/store@^0.3.25"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/mcp-config-state.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/mcp-config-state.ts"
+        }
+      ]
+    },
+    {
+      "name": "elements-message-attachment",
+      "type": "registry:component",
+      "title": "Attachments in a message",
+      "description": "Files as received rather than staged: an image to open, a document with its page count.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/message-attachment.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/message-attachment.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-suggestions",
+      "type": "registry:component",
+      "title": "Follow-up suggestions",
+      "description": "Prompt pills that stagger in after a reply and invite the next turn.",
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/suggestions.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/suggestions.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-tool-group",
+      "type": "registry:component",
+      "title": "Parallel tools",
+      "description": "Calls that went out together, collapsed to one row until you want the detail.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/tool-group.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/tool-group.tsx"
+        }
+      ]
+    },
+    {
+      "name": "quote",
+      "type": "registry:component",
+      "title": "Quote",
+      "description": "Select and quote message text with a floating toolbar and a composer preview.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/quote.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/quote.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-quote-reply",
+      "type": "registry:component",
+      "title": "Quote reply",
+      "description": "Select a phrase in an answer and a toolbar offers to quote, explain, or rewrite it.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/quote-reply.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/quote-reply.tsx"
+        }
+      ]
+    },
+    {
+      "name": "sources",
+      "type": "registry:component",
+      "title": "Sources",
+      "description": "Display URL sources with a domain initial or an opt-in favicon, title, and an external link.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/badge.json",
+        "https://www.assistant-ui.com/r/elements-href.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/sources.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/sources.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-sources",
+      "type": "registry:component",
+      "title": "Sources",
+      "description": "Citations collapsed into a pill, expanding into scannable source cards.",
+      "dependencies": ["lucide-react"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-surfaces.json",
+        "https://www.assistant-ui.com/r/elements-href.json",
+        "https://www.assistant-ui.com/r/elements-collapsible-root.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/sources.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/sources.tsx"
+        }
+      ]
+    },
+    {
+      "name": "model-selector",
+      "type": "registry:component",
+      "title": "Model Selector",
+      "description": "Model picker with reasoning effort levels, search, and runtime integration.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-model-selector.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/model-selector.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/model-selector.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-model-selector",
+      "type": "registry:component",
+      "title": "Model Selector",
+      "description": "The props-driven model picker: search, groups, and reasoning effort levels, no runtime required.",
+      "dependencies": [
+        "lucide-react",
+        "class-variance-authority",
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "command",
+        "popover",
+        "https://www.assistant-ui.com/r/elements-model-selection.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/model-selector.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/model-selector.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-model-selection",
+      "type": "registry:component",
+      "title": "Elements Model Selection",
+      "description": "Shared model selection state and effort resolution for model selectors.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/utils/model-selection.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/model-selection.ts"
+        }
+      ]
+    },
+    {
+      "name": "composer-trigger-popover",
+      "type": "registry:component",
+      "title": "Composer Trigger Popover",
+      "description": "Character triggered picker for @ mentions, / commands, and similar popovers.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "lucide-react"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/composer-trigger-popover.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "directive-text",
+      "type": "registry:component",
+      "title": "Directive Text",
+      "description": "Render mention directives as inline chips in user messages.",
+      "dependencies": ["@assistant-ui/react@^0.15.38"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-directive-text.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/directive-text.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/directive-text.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-directive-text",
+      "type": "registry:component",
+      "title": "Directive Text",
+      "description": "The props-driven directive chip renderer: bring your own formatter, no runtime required.",
+      "registryDependencies": ["https://www.assistant-ui.com/r/badge.json"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/directive-text.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/directive-text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "syntax-highlighter",
+      "type": "registry:component",
+      "title": "Syntax Highlighter",
+      "description": "Code block highlighting powered by react-syntax-highlighter.",
+      "dependencies": [
+        "@assistant-ui/react-syntax-highlighter@^0.14.7",
+        "@assistant-ui/react-markdown@^0.14.26",
+        "react-syntax-highlighter",
+        "@types/react-syntax-highlighter"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/syntax-highlighter.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/syntax-highlighter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "shiki-highlighter",
+      "type": "registry:component",
+      "title": "Shiki Highlighter",
+      "description": "Code block highlighting powered by react-shiki.",
+      "dependencies": [
+        "react-shiki",
+        "shiki",
+        "@assistant-ui/react@^0.15.38",
+        "@assistant-ui/react-markdown@^0.14.26"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-shiki-highlighter.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/shiki-highlighter.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/shiki-highlighter.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-shiki-highlighter",
+      "type": "registry:component",
+      "title": "Shiki Highlighter",
+      "description": "The props-driven Shiki code block: streaming-aware highlighting, no runtime required.",
+      "dependencies": ["react-shiki", "shiki"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/shiki-highlighter.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/shiki-highlighter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "mermaid-diagram",
+      "type": "registry:component",
+      "title": "Mermaid Diagram",
+      "description": "Render Mermaid diagrams in messages, including while they stream.",
+      "dependencies": [
+        "@assistant-ui/react@^0.15.38",
+        "@assistant-ui/react-markdown@^0.14.26"
+      ],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/elements-mermaid-diagram.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/mermaid-diagram.aui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/mermaid-diagram.aui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-mermaid-diagram",
+      "type": "registry:component",
+      "title": "Mermaid Diagram",
+      "description": "The props-driven Mermaid renderer: zoom overlay, skeleton, and error fallback, no runtime required.",
+      "dependencies": ["beautiful-mermaid", "lucide-react"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/mermaid-diagram.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/mermaid-diagram.tsx"
+        }
+      ]
+    },
+    {
+      "name": "generative-ui",
+      "type": "registry:component",
+      "title": "Generative UI",
+      "description": "Styled component library for rendering generative UI output.",
+      "dependencies": ["@assistant-ui/generative-ui@^0.0.13", "zod"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/generative-ui-style.json",
+        "https://www.assistant-ui.com/r/elements-generative-markdown.json",
+        "https://www.assistant-ui.com/r/elements-mermaid-diagram.json",
+        "https://www.assistant-ui.com/r/elements-geo-map.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/generative-ui.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/generative-ui.tsx"
+        }
+      ]
+    },
+    {
+      "name": "elements-generative-markdown",
+      "type": "registry:component",
+      "title": "Generative Markdown",
+      "description": "Render streamed Markdown and nested generative UI content.",
+      "dependencies": ["react-markdown", "remark-gfm"],
+      "registryDependencies": [
+        "https://www.assistant-ui.com/r/generative-ui-style.json"
+      ],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/generative-markdown.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/generative-markdown.tsx"
+        }
+      ]
+    },
+    {
+      "name": "generative-ui-style",
+      "type": "registry:style",
+      "title": "Generative UI Style",
+      "description": "Theme variables and vocabulary CSS for generative UI output.",
+      "files": [],
+      "cssVars": {
+        "light": {
+          "--aui-success": "oklch(0.6 0.15 149)",
+          "--aui-warning": "oklch(0.68 0.16 70)",
+          "--aui-panel": "color-mix(in oklab, var(--foreground) 4%, transparent)"
+        },
+        "dark": {
+          "--aui-success": "oklch(0.72 0.17 149)",
+          "--aui-warning": "oklch(0.8 0.17 75)",
+          "--aui-panel": "color-mix(in oklab, var(--foreground) 6%, transparent)"
+        }
+      },
+      "css": {
+        "[data-aui]": {
+          "box-sizing": "border-box"
+        },
+        "[data-aui=\"header\"]": {
+          "margin": "0",
+          "font-size": "1.25rem",
+          "font-weight": "600",
+          "letter-spacing": "-0.01em",
+          "line-height": "1.2"
+        },
+        "[data-aui=\"text\"]": {
+          "line-height": "1.5"
+        },
+        "[data-aui=\"caption\"]": {
+          "margin": "0",
+          "font-size": "0.75rem",
+          "line-height": "1.4",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"sm\"], [data-aui=\"header\"][data-aui-size=\"sm\"]": {
+          "font-size": "0.75rem"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"md\"], [data-aui=\"header\"][data-aui-size=\"md\"]": {
+          "font-size": "0.875rem"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"lg\"], [data-aui=\"header\"][data-aui-size=\"lg\"]": {
+          "font-size": "1.125rem"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"xl\"], [data-aui=\"header\"][data-aui-size=\"xl\"]": {
+          "font-size": "1.25rem"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"2xl\"], [data-aui=\"header\"][data-aui-size=\"2xl\"]": {
+          "font-size": "1.5rem",
+          "font-weight": "600",
+          "letter-spacing": "-0.02em"
+        },
+        "[data-aui=\"text\"][data-aui-size=\"3xl\"], [data-aui=\"header\"][data-aui-size=\"3xl\"]": {
+          "font-size": "2.25rem",
+          "font-weight": "600",
+          "letter-spacing": "-0.02em"
+        },
+        "[data-aui=\"text\"][data-aui-weight=\"normal\"]": {
+          "font-weight": "400"
+        },
+        "[data-aui=\"text\"][data-aui-weight=\"medium\"]": {
+          "font-weight": "500"
+        },
+        "[data-aui=\"text\"][data-aui-weight=\"semibold\"]": {
+          "font-weight": "600"
+        },
+        "[data-aui=\"text\"][data-aui-weight=\"bold\"]": {
+          "font-weight": "700"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"emphasis\"]": {
+          "color": "var(--foreground)"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"secondary\"]": {
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"alpha-70\"]": {
+          "color": "color-mix(in oklab, var(--foreground) 70%, transparent)"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"white\"]": {
+          "color": "white"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"white-70\"]": {
+          "color": "color-mix(in oklab, white 70%, transparent)"
+        },
+        "[data-aui=\"text\"][data-aui-color=\"white-50\"]": {
+          "color": "color-mix(in oklab, white 50%, transparent)"
+        },
+        "[data-aui=\"fact\"]": {
+          "margin": "0"
+        },
+        "[data-aui=\"fact-label\"]": {
+          "margin": "0",
+          "font-size": "0.75rem",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"fact-value\"]": {
+          "margin": "0",
+          "font-size": "0.875rem",
+          "font-variant-numeric": "tabular-nums"
+        },
+        "[data-aui=\"row\"] > [data-aui=\"fact\"] > [data-aui=\"fact-value\"]": {
+          "font-size": "1.25rem",
+          "font-weight": "600",
+          "line-height": "1.3"
+        },
+        "[data-aui=\"card\"] [data-aui=\"row\"] > [data-aui=\"fact\"] > [data-aui=\"fact-value\"]": {
+          "font-size": "0.9375rem",
+          "font-weight": "500"
+        },
+        "[data-aui=\"fact-delta\"]": {
+          "display": "inline-flex",
+          "align-items": "center",
+          "gap": "0.125rem",
+          "margin": "0 0 0 0.375rem",
+          "padding": "0.125rem 0.375rem",
+          "border-radius": "9999px",
+          "font-size": "0.6875rem",
+          "font-weight": "500",
+          "vertical-align": "middle"
+        },
+        "[data-aui=\"fact-delta\"][data-aui-tone=\"good\"]": {
+          "background-color": "color-mix(in oklab, var(--aui-success) 15%, transparent)",
+          "color": "color-mix(in oklab, var(--aui-success) 55%, currentColor)"
+        },
+        "[data-aui=\"fact-delta\"][data-aui-tone=\"bad\"]": {
+          "background-color": "color-mix(in oklab, var(--destructive) 15%, transparent)",
+          "color": "color-mix(in oklab, var(--destructive) 55%, currentColor)"
+        },
+        "[data-aui=\"fact-delta\"][data-aui-tone=\"neutral\"]": {
+          "background-color": "var(--secondary)",
+          "color": "var(--secondary-foreground)"
+        },
+        "[data-aui=\"button\"], [data-aui=\"card-confirm\"], [data-aui=\"card-cancel\"]": {
+          "display": "inline-flex",
+          "align-items": "center",
+          "justify-content": "center",
+          "gap": "0.25rem",
+          "height": "var(--aui-control-height, 2.5rem)",
+          "padding": "0 var(--aui-button-padding-x, 1.25rem)",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "font-size": "var(--aui-control-font-size, 0.875rem)",
+          "font-weight": "500",
+          "border": "1px solid transparent",
+          "cursor": "pointer",
+          "background-color": "var(--secondary)",
+          "color": "var(--secondary-foreground)",
+          "transition": "background-color 0.15s ease",
+          "white-space": "nowrap",
+          "flex-shrink": "0"
+        },
+        "[data-aui=\"button\"]:focus-visible, [data-aui=\"card-confirm\"]:focus-visible, [data-aui=\"card-cancel\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"primary\"], [data-aui=\"card-confirm\"]": {
+          "background-color": "var(--primary)",
+          "color": "var(--primary-foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"primary\"]:hover, [data-aui=\"card-confirm\"]:hover": {
+          "background-color": "color-mix(in oklab, var(--primary) 90%, transparent)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"secondary\"]": {
+          "background-color": "var(--secondary)",
+          "color": "var(--secondary-foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"secondary\"]:hover": {
+          "background-color": "color-mix(in oklab, var(--secondary) 90%, transparent)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"outline\"]": {
+          "background-color": "transparent",
+          "color": "var(--foreground)",
+          "border-color": "color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"outline\"]:hover": {
+          "background-color": "var(--accent)",
+          "color": "var(--accent-foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"ghost\"], [data-aui=\"card-cancel\"]": {
+          "background-color": "transparent",
+          "color": "var(--foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"ghost\"]:hover, [data-aui=\"card-cancel\"]:hover": {
+          "background-color": "var(--accent)",
+          "color": "var(--accent-foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"danger\"]": {
+          "background-color": "var(--destructive)",
+          "color": "var(--primary-foreground)"
+        },
+        "[data-aui=\"button\"][data-aui-style=\"danger\"]:hover": {
+          "background-color": "color-mix(in oklab, var(--destructive) 90%, transparent)"
+        },
+        "[data-aui=\"button\"][data-aui-state=\"pending\"]": {
+          "background-color": "color-mix(in oklab, var(--secondary) 72%, transparent)",
+          "font-variant-numeric": "tabular-nums"
+        },
+        "[data-aui=\"button-undo-status\"]": {
+          "position": "absolute",
+          "width": "1px",
+          "height": "1px",
+          "padding": "0",
+          "margin": "-1px",
+          "overflow": "hidden",
+          "clip": "rect(0, 0, 0, 0)",
+          "white-space": "nowrap",
+          "border": "0"
+        },
+        "[data-aui=\"button\"][data-aui-block]": {
+          "width": "100%"
+        },
+        "[data-aui=\"select\"], [data-aui=\"input\"], [data-aui=\"datepicker\"]": {
+          "display": "block",
+          "width": "100%",
+          "min-width": "0",
+          "height": "var(--aui-control-height, 2.5rem)",
+          "padding": "0 var(--aui-field-padding-x, 0.875rem)",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "border": "1px solid var(--input)",
+          "background-color": "transparent",
+          "font-size": "var(--aui-control-font-size, 0.875rem)",
+          "color": "var(--foreground)"
+        },
+        "[data-aui=\"datepicker\"]": {
+          "max-width": "100%"
+        },
+        "[data-aui=\"input\"][data-aui-multiline]": {
+          "height": "auto",
+          "min-height": "2.5rem",
+          "padding": "0.625rem var(--aui-field-padding-x, 0.875rem)",
+          "line-height": "1.5",
+          "resize": "vertical"
+        },
+        "[data-aui=\"input\"]::placeholder": {
+          "color": "color-mix(in oklab, currentColor 45%, transparent)"
+        },
+        "[data-aui=\"select\"]:focus-visible, [data-aui=\"input\"]:focus-visible, [data-aui=\"datepicker\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"slider-field\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.375rem"
+        },
+        "[data-aui=\"slider-label\"]": {
+          "font-size": "var(--aui-control-font-size, 0.875rem)",
+          "font-weight": "500"
+        },
+        "[data-aui=\"slider\"]": {
+          "width": "100%",
+          "height": "1.25rem",
+          "margin": "0",
+          "cursor": "pointer",
+          "accent-color": "var(--foreground)",
+          "appearance": "none",
+          "background-color": "transparent"
+        },
+        "[data-aui=\"slider\"]::-webkit-slider-runnable-track": {
+          "height": "0.25rem",
+          "border-radius": "9999px",
+          "background-color": "var(--foreground)"
+        },
+        "[data-aui=\"slider\"]::-moz-range-track": {
+          "height": "0.25rem",
+          "border-radius": "9999px",
+          "background-color": "var(--foreground)"
+        },
+        "[data-aui=\"slider\"]::-webkit-slider-thumb": {
+          "width": "1rem",
+          "height": "1rem",
+          "margin-top": "-0.375rem",
+          "border-radius": "9999px",
+          "appearance": "none",
+          "background-color": "var(--foreground)"
+        },
+        "[data-aui=\"slider\"]::-moz-range-thumb": {
+          "width": "1rem",
+          "height": "1rem",
+          "border": "0",
+          "border-radius": "9999px",
+          "background-color": "var(--foreground)"
+        },
+        "[data-aui=\"slider\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"slider-value\"]": {
+          "font-size": "0.75rem",
+          "font-variant-numeric": "tabular-nums",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"checkbox\"]": {
+          "display": "inline-flex",
+          "align-items": "center",
+          "gap": "0.5rem",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"radiogroup-option\"], [data-aui=\"checkboxgroup-option\"]": {
+          "display": "flex",
+          "align-items": "flex-start",
+          "gap": "0.5rem",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"option-content\"]": {
+          "display": "flex",
+          "flex-direction": "column"
+        },
+        "[data-aui=\"option-description\"]": {
+          "font-size": "0.75rem",
+          "line-height": "1.4",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"checkbox\"] input, [data-aui=\"radiogroup-option\"] input, [data-aui=\"checkboxgroup-option\"] input": {
+          "accent-color": "var(--primary)",
+          "width": "1rem",
+          "height": "1rem",
+          "margin": "0",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"radiogroup-option\"] input, [data-aui=\"checkboxgroup-option\"] input": {
+          "margin-top": "0.125rem"
+        },
+        "[data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input": {
+          "width": "2.25rem",
+          "height": "1.25rem",
+          "border": "0",
+          "border-radius": "9999px",
+          "appearance": "none",
+          "background-color": "color-mix(in oklab, var(--foreground) 30%, transparent)",
+          "transition": "background-color 0.15s ease"
+        },
+        "[data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input::before": {
+          "content": "\"\"",
+          "display": "block",
+          "width": "1rem",
+          "height": "1rem",
+          "margin": "0.125rem",
+          "border-radius": "9999px",
+          "background-color": "var(--background)",
+          "transition": "transform 0.15s ease"
+        },
+        "[data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input:checked": {
+          "background-color": "var(--foreground)"
+        },
+        "[data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input:checked::before": {
+          "transform": "translateX(1rem)"
+        },
+        "[data-aui=\"checkbox\"] input:focus-visible, [data-aui=\"radiogroup-option\"] input:focus-visible, [data-aui=\"checkboxgroup-option\"] input:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"radiogroup\"], [data-aui=\"checkboxgroup\"]": {
+          "border": "none",
+          "margin": "0",
+          "padding": "0",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.25rem"
+        },
+        "[data-aui=\"checkboxgroup-progress\"]": {
+          "display": "flex",
+          "align-items": "center",
+          "gap": "0.625rem",
+          "margin-bottom": "0.25rem",
+          "font-size": "0.75rem",
+          "font-variant-numeric": "tabular-nums",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"checkboxgroup-progress-track\"]": {
+          "flex": "1",
+          "height": "0.375rem",
+          "border-radius": "9999px",
+          "background-color": "color-mix(in oklab, var(--foreground) 10%, transparent)",
+          "overflow": "hidden"
+        },
+        "[data-aui=\"checkboxgroup-progress-fill\"]": {
+          "display": "block",
+          "height": "100%",
+          "border-radius": "inherit",
+          "background-color": "var(--primary)",
+          "transition": "width 0.2s ease"
+        },
+        "fieldset[data-aui=\"answered\"]": {
+          "border": "0",
+          "margin": "0",
+          "padding": "0",
+          "min-inline-size": "0"
+        },
+        "fieldset[data-aui=\"answered\"] [data-aui=\"button\"], fieldset[data-aui=\"answered\"] [data-aui=\"card-confirm\"], fieldset[data-aui=\"answered\"] [data-aui=\"card-cancel\"], fieldset[data-aui=\"answered\"] [data-aui=\"select\"], fieldset[data-aui=\"answered\"] [data-aui=\"input\"], fieldset[data-aui=\"answered\"] [data-aui=\"datepicker\"], fieldset[data-aui=\"answered\"] [data-aui=\"checkbox\"], fieldset[data-aui=\"answered\"] [data-aui=\"radiogroup-option\"], fieldset[data-aui=\"answered\"] [data-aui=\"checkboxgroup-option\"]": {
+          "cursor": "not-allowed",
+          "opacity": "0.55"
+        },
+        "[data-aui=\"root\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.875rem",
+          "margin-block": "0.875rem"
+        },
+        "[data-gf-spec], [data-gf-widget]": {
+          "margin-block": "0.875rem"
+        },
+        "[data-aui=\"root\"]:empty": {
+          "display": "none"
+        },
+        "[data-aui=\"card\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.875rem",
+          "padding": "var(--aui-card-padding, 1rem 1.125rem)",
+          "border-radius": "var(--radius)",
+          "background-color": "var(--aui-panel, color-mix(in oklab, var(--foreground) 4%, transparent))"
+        },
+        "[data-aui=\"card\"] [data-aui=\"card\"]": {
+          "--aui-card-padding": "0",
+          "border-radius": "0",
+          "background-color": "transparent"
+        },
+        "[data-aui=\"card\"][data-aui-surface], [data-aui=\"carousel\"] [data-aui=\"card\"]": {
+          "--aui-card-padding": "1.25rem",
+          "background-color": "var(--card)",
+          "color": "var(--card-foreground)",
+          "border": "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
+          "border-radius": "var(--radius)",
+          "box-shadow": "none"
+        },
+        "[data-aui=\"card-title\"]": {
+          "margin": "0",
+          "font-size": "0.9375rem",
+          "font-weight": "600"
+        },
+        "[data-aui=\"card-footer\"]": {
+          "display": "flex",
+          "justify-content": "flex-end",
+          "gap": "0.5rem",
+          "padding-top": "0.75rem",
+          "border-top": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui-padding=\"0\"]": {
+          "padding": "0"
+        },
+        "[data-aui-padding=\"1\"]": {
+          "padding": "calc(1 * 4px)"
+        },
+        "[data-aui-padding=\"2\"]": {
+          "padding": "calc(2 * 4px)"
+        },
+        "[data-aui-padding=\"3\"]": {
+          "padding": "calc(3 * 4px)"
+        },
+        "[data-aui-padding=\"4\"]": {
+          "padding": "calc(4 * 4px)"
+        },
+        "[data-aui-padding=\"5\"]": {
+          "padding": "calc(5 * 4px)"
+        },
+        "[data-aui-padding=\"6\"]": {
+          "padding": "calc(6 * 4px)"
+        },
+        "[data-aui-padding=\"7\"]": {
+          "padding": "calc(7 * 4px)"
+        },
+        "[data-aui-padding=\"8\"]": {
+          "padding": "calc(8 * 4px)"
+        },
+        "[data-aui=\"row\"]": {
+          "display": "flex",
+          "flex-direction": "row",
+          "gap": "0.5rem"
+        },
+        "[data-aui=\"col\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.625rem"
+        },
+        "[data-aui=\"form\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.75rem",
+          "margin": "0"
+        },
+        "[data-aui=\"spacer\"]": {
+          "flex": "1"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"start\"], [data-aui=\"col\"][data-aui-align=\"start\"]": {
+          "align-items": "flex-start"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"center\"], [data-aui=\"col\"][data-aui-align=\"center\"]": {
+          "align-items": "center"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"end\"], [data-aui=\"col\"][data-aui-align=\"end\"]": {
+          "align-items": "flex-end"
+        },
+        "[data-aui=\"row\"][data-aui-justify=\"start\"]": {
+          "justify-content": "flex-start"
+        },
+        "[data-aui=\"row\"][data-aui-justify=\"center\"]": {
+          "justify-content": "center"
+        },
+        "[data-aui=\"row\"][data-aui-justify=\"end\"]": {
+          "justify-content": "flex-end"
+        },
+        "[data-aui=\"row\"][data-aui-justify=\"between\"]": {
+          "justify-content": "space-between"
+        },
+        "[data-aui-gap=\"0\"]": {
+          "gap": "0"
+        },
+        "[data-aui-gap=\"1\"]": {
+          "gap": "calc(1 * 4px)"
+        },
+        "[data-aui-gap=\"2\"]": {
+          "gap": "calc(2 * 4px)"
+        },
+        "[data-aui-gap=\"3\"]": {
+          "gap": "calc(3 * 4px)"
+        },
+        "[data-aui-gap=\"4\"]": {
+          "gap": "calc(4 * 4px)"
+        },
+        "[data-aui-gap=\"5\"]": {
+          "gap": "calc(5 * 4px)"
+        },
+        "[data-aui-gap=\"6\"]": {
+          "gap": "calc(6 * 4px)"
+        },
+        "[data-aui-gap=\"7\"]": {
+          "gap": "calc(7 * 4px)"
+        },
+        "[data-aui-gap=\"8\"]": {
+          "gap": "calc(8 * 4px)"
+        },
+        "[data-aui=\"box\"]": {
+          "display": "block"
+        },
+        "[data-aui=\"icon\"]": {
+          "display": "inline-block",
+          "vertical-align": "-0.125em",
+          "flex-shrink": "0"
+        },
+        "[data-aui=\"alert\"]": {
+          "border-width": "1px",
+          "border-style": "solid",
+          "border-radius": "var(--radius)",
+          "padding": "0.75rem 0.875rem"
+        },
+        "[data-aui=\"alert\"][data-aui-tone=\"info\"]": {
+          "border-color": "color-mix(in oklab, var(--primary) 45%, transparent)",
+          "background-color": "color-mix(in oklab, var(--primary) 8%, transparent)"
+        },
+        "[data-aui=\"alert\"][data-aui-tone=\"success\"]": {
+          "border-color": "color-mix(in oklab, var(--aui-success) 45%, transparent)",
+          "background-color": "color-mix(in oklab, var(--aui-success) 8%, transparent)"
+        },
+        "[data-aui=\"alert\"][data-aui-tone=\"warning\"]": {
+          "border-color": "color-mix(in oklab, var(--aui-warning) 45%, transparent)",
+          "background-color": "color-mix(in oklab, var(--aui-warning) 8%, transparent)"
+        },
+        "[data-aui=\"alert\"][data-aui-tone=\"danger\"]": {
+          "border-color": "color-mix(in oklab, var(--destructive) 45%, transparent)",
+          "background-color": "color-mix(in oklab, var(--destructive) 8%, transparent)"
+        },
+        "[data-aui=\"alert-title\"]": {
+          "margin": "0 0 0.25rem 0",
+          "font-weight": "500"
+        },
+        "[data-aui=\"alert-desc\"]": {
+          "margin": "0",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)",
+          "font-size": "0.8125rem"
+        },
+        "[data-aui=\"table\"]": {
+          "width": "100%",
+          "border-collapse": "collapse"
+        },
+        "[data-aui=\"table-col\"]": {
+          "text-align": "left",
+          "font-size": "0.75rem",
+          "font-weight": "500",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)",
+          "padding": "0.5rem 0.75rem",
+          "border-bottom": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"table\"] td": {
+          "font-size": "0.875rem",
+          "padding": "0.5rem 0.75rem",
+          "text-align": "left",
+          "font-variant-numeric": "tabular-nums"
+        },
+        "[data-aui=\"table-col\"][data-aui-align=\"end\"], [data-aui=\"table\"] td[data-aui-align=\"end\"]": {
+          "text-align": "end"
+        },
+        "[data-aui=\"table-sort\"]": {
+          "appearance": "none",
+          "padding": "0",
+          "border": "0",
+          "background-color": "transparent",
+          "color": "inherit",
+          "font-family": "inherit",
+          "font-size": "inherit",
+          "font-weight": "inherit",
+          "letter-spacing": "inherit",
+          "line-height": "inherit",
+          "text-align": "inherit",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"table-sort-direction\"]": {
+          "margin": "0 0 0 0.25rem"
+        },
+        "[data-aui=\"table-sort\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"table\"] tbody tr:not(:last-child) td": {
+          "border-bottom": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"chart\"]": {
+          "display": "block",
+          "width": "100%",
+          "height": "3rem",
+          "color": "var(--chart-1)"
+        },
+        "[data-aui=\"chart\"] polyline, [data-aui=\"chart\"] polygon": {
+          "stroke-width": "1.5"
+        },
+        "[data-aui=\"chart-zero\"]": {
+          "stroke": "var(--muted-foreground)",
+          "stroke-opacity": "0.5"
+        },
+        "[data-aui=\"chart\"][data-aui-color] [data-aui=\"chart-series\"]:only-child": {
+          "color": "inherit"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"emphasis\"]": {
+          "color": "var(--foreground)"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"secondary\"]": {
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"alpha-70\"]": {
+          "color": "color-mix(in oklab, var(--foreground) 70%, transparent)"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"white\"]": {
+          "color": "white"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"white-70\"]": {
+          "color": "color-mix(in oklab, white 70%, transparent)"
+        },
+        "[data-aui=\"chart\"][data-aui-color=\"white-50\"]": {
+          "color": "color-mix(in oklab, white 50%, transparent)"
+        },
+        "[data-aui=\"chart-frame\"]": {
+          "display": "grid",
+          "grid-template-columns": "auto 1fr",
+          "gap": "0.25rem"
+        },
+        "[data-aui=\"chart-frame\"] > [data-aui=\"chart-ticks\"]": {
+          "grid-column": "1",
+          "grid-row": "1",
+          "display": "flex",
+          "flex-direction": "column",
+          "justify-content": "space-between",
+          "text-align": "right"
+        },
+        "[data-aui=\"chart-frame\"] > [data-aui=\"chart-ticks\"], [data-aui=\"chart-frame\"] > [data-aui=\"chart-xlabels\"]": {
+          "font-size": "0.6875rem",
+          "color": "var(--muted-foreground)"
+        },
+        "[data-aui=\"chart-frame\"] > svg[data-aui=\"chart\"]": {
+          "grid-column": "2",
+          "grid-row": "1",
+          "height": "6.5rem"
+        },
+        "[data-aui=\"chart-frame\"] > [data-aui=\"chart-xlabels\"]": {
+          "grid-column": "2",
+          "grid-row": "2",
+          "display": "flex",
+          "justify-content": "space-between"
+        },
+        "[data-aui=\"chart-frame\"] > [data-aui=\"chart-legend\"]": {
+          "grid-column": "1 / -1",
+          "grid-row": "3",
+          "display": "flex",
+          "gap": "0.75rem",
+          "font-size": "0.75rem",
+          "color": "var(--muted-foreground)"
+        },
+        "[data-aui=\"chart-legend-item\"]": {
+          "display": "inline-flex",
+          "align-items": "center",
+          "gap": "0.25rem"
+        },
+        "[data-aui=\"chart-legend-swatch\"]": {
+          "display": "inline-block",
+          "width": "0.625rem",
+          "height": "0.625rem",
+          "border-radius": "calc(var(--radius) - 4px)",
+          "background-color": "var(--aui-series-color, currentColor)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-series=\"0\"]": {
+          "color": "var(--chart-1)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-series=\"1\"]": {
+          "color": "var(--chart-2)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-series=\"2\"]": {
+          "color": "var(--chart-3)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-series=\"3\"]": {
+          "color": "var(--chart-4)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-series=\"4\"]": {
+          "color": "var(--chart-5)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-series=\"0\"]": {
+          "--aui-series-color": "var(--chart-1)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-series=\"1\"]": {
+          "--aui-series-color": "var(--chart-2)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-series=\"2\"]": {
+          "--aui-series-color": "var(--chart-3)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-series=\"3\"]": {
+          "--aui-series-color": "var(--chart-4)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-series=\"4\"]": {
+          "--aui-series-color": "var(--chart-5)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"emphasis\"]": {
+          "color": "var(--foreground)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"emphasis\"]": {
+          "--aui-series-color": "var(--foreground)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"secondary\"]": {
+          "color": "color-mix(in oklab, var(--foreground) 62%, transparent)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"secondary\"]": {
+          "--aui-series-color": "color-mix(in oklab, var(--foreground) 62%, transparent)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"alpha-70\"]": {
+          "color": "color-mix(in oklab, var(--foreground) 70%, transparent)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"alpha-70\"]": {
+          "--aui-series-color": "color-mix(in oklab, var(--foreground) 70%, transparent)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"white\"]": {
+          "color": "white"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"white\"]": {
+          "--aui-series-color": "white"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"white-70\"]": {
+          "color": "color-mix(in oklab, white 70%, transparent)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"white-70\"]": {
+          "--aui-series-color": "color-mix(in oklab, white 70%, transparent)"
+        },
+        "[data-aui=\"chart-series\"][data-aui-color=\"white-50\"]": {
+          "color": "color-mix(in oklab, white 50%, transparent)"
+        },
+        "[data-aui=\"chart-legend-item\"][data-aui-color=\"white-50\"]": {
+          "--aui-series-color": "color-mix(in oklab, white 50%, transparent)"
+        },
+        "[data-aui=\"carousel-frame\"]": {
+          "min-width": "0"
+        },
+        "[data-aui=\"carousel\"]": {
+          "display": "flex",
+          "overflow-x": "auto",
+          "scroll-snap-type": "x mandatory",
+          "scroll-behavior": "smooth",
+          "gap": "0.75rem",
+          "padding-bottom": "0.5rem",
+          "scrollbar-width": "thin"
+        },
+        "[data-aui=\"carousel\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"carousel-slide\"]": {
+          "scroll-snap-align": "start",
+          "flex": "0 0 auto",
+          "min-width": "14rem"
+        },
+        "[data-aui=\"carousel-controls\"]": {
+          "display": "flex",
+          "justify-content": "flex-end",
+          "gap": "0.25rem",
+          "margin": "0.5rem 0 0"
+        },
+        "[data-aui=\"carousel-prev\"], [data-aui=\"carousel-next\"]": {
+          "display": "inline-flex",
+          "align-items": "center",
+          "justify-content": "center",
+          "width": "2rem",
+          "height": "2rem",
+          "padding": "0",
+          "border": "0",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "appearance": "none",
+          "background-color": "transparent",
+          "color": "inherit",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"carousel-prev\"]:hover, [data-aui=\"carousel-next\"]:hover": {
+          "background-color": "var(--muted)"
+        },
+        "[data-aui=\"carousel-prev\"]:focus-visible, [data-aui=\"carousel-next\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"carousel-prev\"]:disabled, [data-aui=\"carousel-next\"]:disabled": {
+          "opacity": "0.5",
+          "cursor": "default"
+        },
+        "@media (prefers-reduced-motion: reduce)": {
+          "[data-aui=\"carousel\"]": {
+            "scroll-behavior": "auto"
+          },
+          "[data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input, [data-aui=\"checkbox\"][data-aui-variant=\"switch\"] input::before": {
+            "transition": "none"
+          },
+          "[data-aui=\"button\"][data-aui-state=\"pending\"]": {
+            "transition": "none"
+          },
+          "[data-aui=\"checkboxgroup-progress-fill\"]": {
+            "transition": "none"
+          }
+        },
+        "[data-aui=\"listview\"]": {
+          "list-style": "none",
+          "margin": "0",
+          "padding": "0"
+        },
+        "[data-aui=\"listview-item\"] + [data-aui=\"listview-item\"]": {
+          "border-top": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"listview-item-trigger\"]": {
+          "padding": "0.75rem 0.875rem",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"listview-item-trigger\"]:hover": {
+          "background-color": "color-mix(in oklab, var(--muted) 50%, transparent)"
+        },
+        "[data-aui=\"listview-item-trigger\"] > button:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px",
+          "border-radius": "inherit"
+        },
+        "[data-aui=\"tabs\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.75rem",
+          "min-width": "0"
+        },
+        "[data-aui=\"tabs-list\"]": {
+          "display": "flex",
+          "gap": "0.25rem",
+          "overflow-x": "auto",
+          "border-bottom": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"tabs-tab\"]": {
+          "appearance": "none",
+          "border": "0",
+          "border-bottom": "2px solid transparent",
+          "margin-bottom": "-1px",
+          "padding": "0.5rem 0.75rem",
+          "background": "transparent",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)",
+          "font": "inherit",
+          "font-size": "0.875rem",
+          "font-weight": "500",
+          "white-space": "nowrap",
+          "cursor": "pointer"
+        },
+        "[data-aui=\"tabs-tab\"]:hover": {
+          "color": "inherit"
+        },
+        "[data-aui=\"tabs-tab\"][aria-selected=\"true\"]": {
+          "color": "inherit",
+          "border-bottom-color": "currentColor"
+        },
+        "[data-aui=\"tabs-tab\"]:focus-visible, [data-aui=\"tabs-panel\"]:focus-visible": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px",
+          "border-radius": "calc(var(--radius) - 4px)"
+        },
+        "[data-aui=\"steps\"], [data-aui=\"timeline\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "1rem",
+          "margin": "0",
+          "padding": "0",
+          "list-style": "none"
+        },
+        "[data-aui=\"steps\"]": {
+          "counter-reset": "aui-step"
+        },
+        "[data-aui=\"steps-item\"]": {
+          "position": "relative",
+          "min-height": "1.5rem",
+          "padding-inline-start": "2.25rem",
+          "counter-increment": "aui-step"
+        },
+        "[data-aui=\"steps-item\"]::before": {
+          "content": "counter(aui-step)",
+          "position": "absolute",
+          "top": "0",
+          "inset-inline-start": "0",
+          "display": "flex",
+          "align-items": "center",
+          "justify-content": "center",
+          "width": "1.5rem",
+          "height": "1.5rem",
+          "border-radius": "9999px",
+          "background-color": "var(--muted)",
+          "color": "var(--foreground)",
+          "font-size": "0.75rem",
+          "font-weight": "600",
+          "font-variant-numeric": "tabular-nums"
+        },
+        "[data-aui=\"timeline-item\"]": {
+          "position": "relative",
+          "padding-inline-start": "1.5rem"
+        },
+        "[data-aui=\"timeline-item\"]::before": {
+          "content": "\"\"",
+          "position": "absolute",
+          "top": "0.4375rem",
+          "inset-inline-start": "0.25rem",
+          "width": "0.5rem",
+          "height": "0.5rem",
+          "border-radius": "9999px",
+          "background-color": "currentColor"
+        },
+        "[data-aui=\"steps-item\"]:not(:last-child)::after, [data-aui=\"timeline-item\"]:not(:last-child)::after": {
+          "content": "\"\"",
+          "position": "absolute",
+          "bottom": "-0.875rem",
+          "width": "1px",
+          "background-color": "color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"steps-item\"]:not(:last-child)::after": {
+          "top": "1.875rem",
+          "inset-inline-start": "0.75rem"
+        },
+        "[data-aui=\"timeline-item\"]:not(:last-child)::after": {
+          "top": "1.125rem",
+          "inset-inline-start": "0.5rem"
+        },
+        "[data-aui=\"steps-title\"], [data-aui=\"timeline-title\"]": {
+          "font-weight": "600",
+          "line-height": "1.5"
+        },
+        "[data-aui=\"steps-detail\"], [data-aui=\"timeline-detail\"]": {
+          "margin-top": "0.125rem",
+          "font-size": "0.875rem",
+          "line-height": "1.5",
+          "color": "color-mix(in oklab, currentColor 70%, transparent)"
+        },
+        "[data-aui=\"timeline-time\"]": {
+          "font-size": "0.75rem",
+          "font-weight": "500",
+          "line-height": "1.4",
+          "font-variant-numeric": "tabular-nums",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"citation\"]": {
+          "position": "relative",
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.125rem",
+          "padding": "0.625rem 0.75rem",
+          "border": "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
+          "border-radius": "calc(var(--radius) - 2px)"
+        },
+        "[data-aui=\"citation-source\"]": {
+          "font-size": "0.75rem",
+          "line-height": "1.4",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "[data-aui=\"citation-title\"]": {
+          "color": "inherit",
+          "font-weight": "500",
+          "line-height": "1.4",
+          "text-decoration": "none"
+        },
+        "a[data-aui=\"citation-title\"]::after": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset": "0",
+          "border-radius": "calc(var(--radius) - 2px)"
+        },
+        "a[data-aui=\"citation-title\"]:hover": {
+          "text-decoration": "underline",
+          "text-underline-offset": "2px"
+        },
+        "a[data-aui=\"citation-title\"]:focus-visible": {
+          "outline": "none"
+        },
+        "a[data-aui=\"citation-title\"]:focus-visible::after": {
+          "outline": "2px solid var(--ring)",
+          "outline-offset": "2px"
+        },
+        "[data-aui=\"citation-snippet\"]": {
+          "display": "-webkit-box",
+          "overflow": "hidden",
+          "-webkit-box-orient": "vertical",
+          "-webkit-line-clamp": "3",
+          "font-size": "0.8125rem",
+          "line-height": "1.45",
+          "color": "color-mix(in oklab, currentColor 70%, transparent)"
+        },
+        "[data-aui=\"divider\"]": {
+          "border": "none",
+          "border-top": "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
+          "margin": "0.75rem 0"
+        },
+        "[data-aui=\"divider\"][data-aui-flush]": {
+          "margin": "0"
+        },
+        "[data-aui=\"card\"] > [data-aui=\"divider\"]": {
+          "margin": "0"
+        },
+        "[data-aui=\"diagram\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.375rem",
+          "margin": "0"
+        },
+        "[data-aui=\"diagram-code\"]": {
+          "margin": "0",
+          "padding": "0.75rem 0.875rem",
+          "overflow-x": "auto",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "background-color": "color-mix(in oklab, var(--muted) 60%, transparent)",
+          "font-family": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+          "font-size": "0.8125rem",
+          "line-height": "1.5"
+        },
+        "[data-aui=\"diagram-title\"]": {
+          "font-size": "0.75rem",
+          "line-height": "1.4",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)"
+        },
+        "ol[data-aui=\"map\"]": {
+          "display": "flex",
+          "flex-direction": "column",
+          "gap": "0.5rem",
+          "margin": "0",
+          "padding": "0",
+          "list-style": "none"
+        },
+        "[data-aui=\"map-place-label\"]": {
+          "color": "inherit",
+          "font-weight": "500",
+          "text-decoration": "underline",
+          "text-underline-offset": "2px"
+        },
+        "[data-aui=\"map-place-detail\"]": {
+          "font-size": "0.8125rem",
+          "line-height": "1.5",
+          "color": "color-mix(in oklab, currentColor 70%, transparent)"
+        },
+        "[data-aui=\"image\"]": {
+          "max-width": "100%",
+          "display": "block",
+          "border-radius": "calc(var(--radius) - 2px)"
+        },
+        "[data-aui=\"image\"][data-aui-size=\"sm\"]": {
+          "max-width": "8rem"
+        },
+        "[data-aui=\"image\"][data-aui-size=\"md\"]": {
+          "max-width": "16rem"
+        },
+        "[data-aui=\"image\"][data-aui-size=\"lg\"]": {
+          "max-width": "24rem"
+        },
+        "[data-aui=\"image\"][data-aui-round]": {
+          "width": "2.5rem",
+          "height": "2.5rem",
+          "border-radius": "9999px",
+          "object-fit": "cover",
+          "aspect-ratio": "1 / 1"
+        },
+        "[data-aui=\"image\"][data-aui-round][data-aui-size=\"sm\"]": {
+          "width": "2rem",
+          "height": "2rem"
+        },
+        "[data-aui=\"image\"][data-aui-round][data-aui-size=\"md\"]": {
+          "width": "2.5rem",
+          "height": "2.5rem"
+        },
+        "[data-aui=\"image\"][data-aui-round][data-aui-size=\"lg\"]": {
+          "width": "3.25rem",
+          "height": "3.25rem"
+        },
+        "[data-aui=\"row\"] > [data-aui=\"image\"]:not([data-aui-size=\"sm\"], [data-aui-sized], [data-aui-round])": {
+          "flex": "1 1 0",
+          "min-width": "max(5rem, 22%)",
+          "aspect-ratio": "4 / 3",
+          "object-fit": "cover"
+        },
+        "[data-aui=\"row\"] > [data-aui=\"image\"]:first-child:nth-last-child(n+4):not([data-aui-size=\"sm\"], [data-aui-sized], [data-aui-round]), [data-aui=\"row\"] > [data-aui=\"image\"]:first-child:nth-last-child(n+4) ~ [data-aui=\"image\"]:not([data-aui-size=\"sm\"], [data-aui-sized], [data-aui-round])": {
+          "min-width": "0"
+        },
+        "[data-aui=\"row\"] > [data-aui=\"image\"][data-aui-size=\"sm\"]:not([data-aui-round])": {
+          "flex": "none",
+          "width": "4.5rem",
+          "aspect-ratio": "1 / 1",
+          "object-fit": "cover"
+        },
+        "[data-aui=\"markdown\"]": {
+          "font-size": "0.875rem",
+          "line-height": "1.6"
+        },
+        "[data-aui=\"markdown\"] p": {
+          "margin": "0 0 0.5rem 0"
+        },
+        "[data-aui=\"markdown\"] p:last-child": {
+          "margin-bottom": "0"
+        },
+        "[data-aui=\"markdown\"] a": {
+          "color": "var(--primary)",
+          "text-decoration": "underline",
+          "text-underline-offset": "2px"
+        },
+        "[data-aui=\"markdown\"] code": {
+          "font-size": "0.8125em",
+          "background-color": "color-mix(in oklab, var(--muted) 60%, transparent)",
+          "padding": "0.125rem 0.375rem",
+          "border-radius": "calc(var(--radius) - 4px)",
+          "font-family": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace"
+        },
+        "[data-aui=\"markdown\"] pre": {
+          "background-color": "color-mix(in oklab, var(--muted) 60%, transparent)",
+          "padding": "0.75rem",
+          "border-radius": "calc(var(--radius) - 2px)",
+          "overflow-x": "auto"
+        },
+        "[data-aui=\"markdown\"] pre code": {
+          "background-color": "transparent",
+          "padding": "0"
+        },
+        "[data-aui=\"markdown\"] ul, [data-aui=\"markdown\"] ol": {
+          "padding-left": "1.25rem"
+        },
+        "[data-aui=\"markdown\"] ol": {
+          "list-style-type": "decimal"
+        },
+        "[data-aui=\"markdown\"] ul": {
+          "list-style-type": "disc"
+        },
+        "[data-aui=\"markdown\"] li": {
+          "margin": "0.25rem 0"
+        },
+        "[data-aui=\"markdown\"] h1, [data-aui=\"markdown\"] h2, [data-aui=\"markdown\"] h3": {
+          "margin": "0.75em 0 0.25em",
+          "font-weight": "600"
+        },
+        "[data-aui=\"markdown\"] h1": {
+          "font-size": "1.125em"
+        },
+        "[data-aui=\"markdown\"] h2": {
+          "font-size": "1.0625em"
+        },
+        "[data-aui=\"markdown\"] h3": {
+          "font-size": "1em"
+        },
+        "[data-aui=\"markdown\"] blockquote": {
+          "border-left": "2px solid color-mix(in oklab, var(--border) 60%, transparent)",
+          "padding-left": "0.75rem",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)",
+          "margin": "0.5em 0"
+        },
+        "[data-aui=\"markdown\"] table": {
+          "display": "block",
+          "max-width": "100%",
+          "overflow-x": "auto",
+          "border-collapse": "collapse",
+          "margin": "0.5rem 0",
+          "font-size": "0.8125rem"
+        },
+        "[data-aui=\"markdown\"] th, [data-aui=\"markdown\"] td": {
+          "padding": "0.375rem 0.75rem",
+          "vertical-align": "top"
+        },
+        "[data-aui=\"markdown\"] th:not([align]), [data-aui=\"markdown\"] td:not([align])": {
+          "text-align": "start"
+        },
+        "[data-aui=\"markdown\"] th": {
+          "font-weight": "500",
+          "border-bottom": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"markdown\"] tbody tr:not(:last-child) td": {
+          "border-bottom": "1px solid color-mix(in oklab, var(--border) 60%, transparent)"
+        },
+        "[data-aui=\"badge\"]": {
+          "display": "inline-flex",
+          "align-self": "flex-start",
+          "align-items": "center",
+          "gap": "0.25rem",
+          "border-radius": "9999px",
+          "padding": "0.125rem 0.5rem",
+          "font-size": "0.75rem",
+          "font-weight": "500",
+          "line-height": "1.4",
+          "font-variant-numeric": "tabular-nums",
+          "background-color": "var(--muted)",
+          "color": "color-mix(in oklab, currentColor 62%, transparent)",
+          "flex-shrink": "0",
+          "white-space": "nowrap"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"start\"] > [data-aui=\"badge\"], [data-aui=\"col\"][data-aui-align=\"start\"] > [data-aui=\"badge\"]": {
+          "align-self": "flex-start"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"center\"] > [data-aui=\"badge\"], [data-aui=\"col\"][data-aui-align=\"center\"] > [data-aui=\"badge\"]": {
+          "align-self": "center"
+        },
+        "[data-aui=\"row\"][data-aui-align=\"end\"] > [data-aui=\"badge\"], [data-aui=\"col\"][data-aui-align=\"end\"] > [data-aui=\"badge\"]": {
+          "align-self": "flex-end"
+        },
+        "[data-aui=\"badge\"][data-aui-variant=\"info\"]": {
+          "background-color": "color-mix(in oklab, var(--primary) 15%, transparent)",
+          "color": "var(--primary)"
+        },
+        "[data-aui=\"card\"][data-aui-background][data-aui-surface] [data-aui=\"badge\"]:not([data-aui-variant=\"info\"]):not([data-aui-variant=\"success\"]):not([data-aui-variant=\"warning\"]):not([data-aui-variant=\"danger\"])": {
+          "background-color": "var(--muted)",
+          "color": "var(--secondary-foreground)"
+        },
+        "[data-aui=\"card\"][data-aui-background][data-aui-surface] [data-aui=\"badge\"][data-aui-variant=\"info\"]": {
+          "background-color": "var(--primary)",
+          "color": "var(--primary-foreground)"
+        },
+        "[data-aui=\"badge\"][data-aui-variant=\"success\"]": {
+          "background-color": "color-mix(in oklab, var(--aui-success) 15%, transparent)",
+          "color": "color-mix(in oklab, var(--aui-success) 55%, currentColor)"
+        },
+        "[data-aui=\"badge\"][data-aui-variant=\"warning\"]": {
+          "background-color": "color-mix(in oklab, var(--aui-warning) 15%, transparent)",
+          "color": "color-mix(in oklab, var(--aui-warning) 55%, currentColor)"
+        },
+        "[data-aui=\"badge\"][data-aui-variant=\"danger\"]": {
+          "background-color": "color-mix(in oklab, var(--destructive) 15%, transparent)",
+          "color": "color-mix(in oklab, var(--destructive) 55%, currentColor)"
+        }
+      }
+    },
+    {
+      "name": "logos",
+      "type": "registry:component",
+      "title": "Logos",
+      "description": "Model provider logos as inline SVG components.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/logos.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/logos.tsx"
+        }
+      ]
+    },
+    {
+      "name": "heat-graph",
+      "type": "registry:component",
+      "title": "Heat Graph",
+      "description": "Activity heat map with month and weekday labels.",
+      "dependencies": ["heat-graph@^0.0.26"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/elements/heat-graph.tsx",
+          "type": "registry:component",
+          "target": "components/assistant-ui/elements/heat-graph.tsx"
+        },
+        {
+          "path": "registry/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+          "type": "registry:component",
+          "target": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts"
+        }
+      ]
+    },
+    {
+      "name": "utils",
+      "type": "registry:lib",
+      "title": "Utils",
+      "description": "The cn class name helper that every assistant-ui component imports from @/lib/utils.",
+      "dependencies": ["cn"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/lib/utils.ts",
+          "type": "registry:lib",
+          "target": "lib/utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-copy-to-clipboard",
+      "type": "registry:hook",
+      "title": "Use Copy To Clipboard",
+      "description": "Copy text to the clipboard with a temporary copied state.",
+      "files": [
+        {
+          "path": "registry/assistant-ui/hooks/use-copy-to-clipboard.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-copy-to-clipboard.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-attachment-src",
+      "type": "registry:hook",
+      "title": "Use Attachment Src",
+      "description": "Resolve an image attachment to a preview source URL.",
+      "dependencies": ["@assistant-ui/react@^0.15.38", "zustand"],
+      "files": [
+        {
+          "path": "registry/assistant-ui/hooks/use-attachment-src.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-attachment-src.ts"
+        }
+      ]
+    }
+  ]
+}

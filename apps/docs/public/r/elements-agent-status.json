@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "elements-agent-status",
+  "type": "registry:component",
+  "title": "Agent status",
+  "description": "One pill that always answers: what is it doing, and for how long.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "https://www.assistant-ui.com/r/elements-surfaces.json"
+  ],
+  "files": [
+    {
+      "path": "registry/assistant-ui/elements/agent-status.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps, ReactNode } from \"react\";\nimport { CheckIcon, PauseIcon, RotateCcwIcon, XIcon } from \"lucide-react\";\nimport { cn } from \"@/lib/utils\";\nimport { mono, paper } from \"./surfaces\";\n\nexport type AgentState = \"working\" | \"waiting\" | \"done\" | \"failed\";\n\nexport interface StatusStep {\n  state: AgentState;\n  label: string;\n}\n\nexport function AgentStatus({\n  state,\n  label,\n  elapsed,\n  trailing,\n  className,\n  ...props\n}: Omit<ComponentProps<\"span\">, \"children\" | \"state\" | \"label\" | \"elapsed\"> & {\n  state: AgentState;\n  label: string;\n  elapsed?: string | undefined;\n  trailing?: ReactNode | undefined;\n}) {\n  return (\n    <span\n      data-slot=\"agent-status\"\n      className={cn(\n        paper,\n        \"flex items-center gap-2.5 rounded-full py-1.5 ps-3.5 pe-1.5\",\n        className,\n      )}\n      {...props}\n    >\n      {state === \"done\" ? (\n        <CheckIcon aria-hidden className=\"size-3 shrink-0 text-emerald-500\" />\n      ) : state === \"failed\" ? (\n        <XIcon aria-hidden className=\"text-destructive size-3 shrink-0\" />\n      ) : (\n        <span\n          aria-hidden\n          className={cn(\n            \"size-1.5 shrink-0 rounded-full motion-reduce:animate-none\",\n            state === \"working\"\n              ? \"animate-pulse bg-blue-500 dark:bg-blue-400\"\n              : \"border-foreground/35 border\",\n          )}\n        />\n      )}\n      <span className=\"sr-only\">{state}</span>\n      <span\n        key={label}\n        className=\"fade-in blur-in-[2px] animate-in max-w-44 truncate text-xs duration-300 motion-reduce:animate-none\"\n      >\n        {label}\n      </span>\n      {elapsed !== undefined && state !== \"done\" && state !== \"failed\" && (\n        <span className={cn(mono, \"text-muted-foreground tabular-nums\")}>\n          {elapsed}\n        </span>\n      )}\n      <span\n        aria-hidden\n        data-slot=\"agent-status-trailing\"\n        className=\"text-muted-foreground flex size-6 items-center justify-center rounded-full\"\n      >\n        {trailing !== undefined ? (\n          trailing\n        ) : state === \"done\" || state === \"failed\" ? (\n          <RotateCcwIcon className=\"size-3\" />\n        ) : (\n          <PauseIcon className=\"size-3\" />\n        )}\n      </span>\n    </span>\n  );\n}\n",
+      "type": "registry:component",
+      "target": "components/assistant-ui/elements/agent-status.tsx"
+    }
+  ]
+}

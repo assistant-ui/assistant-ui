@@ -203,6 +203,7 @@ const config: NextConfig = {
       "./app/(blocks)/blocks/demos/**/[!.]*",
       "./app/(blocks)/blocks/demos/**/.env.example",
     ],
+    "/library/components/*": ["./registry/assistant-ui/*/*.{ts,tsx}"],
     "/api/doc/chat": REPO_SOURCE_TRACE,
     "/api/xulux/chat": REPO_SOURCE_TRACE,
     "/api/xulux/demo-download": REPO_SOURCE_TRACE,

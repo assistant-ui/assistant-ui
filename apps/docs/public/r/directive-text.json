@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "directive-text",
+  "type": "registry:component",
+  "title": "Directive Text",
+  "description": "Render mention directives as inline chips in user messages.",
+  "dependencies": ["@assistant-ui/react@^0.15.38"],
+  "registryDependencies": [
+    "https://www.assistant-ui.com/r/elements-directive-text.json"
+  ],
+  "files": [
+    {
+      "path": "registry/assistant-ui/elements/directive-text.aui.tsx",
+      "content": "\"use client\";\n\nimport { memo } from \"react\";\nimport type { TextMessagePartComponent } from \"@assistant-ui/react\";\nimport type { DirectiveFormatter } from \"@assistant-ui/react\";\nimport { defaultDirectiveFormatter } from \"@assistant-ui/react\";\nimport {\n  createDirectiveText as createDirectiveTextBase,\n  type CreateDirectiveTextOptions,\n} from \"./directive-text\";\n\nexport type {\n  CreateDirectiveTextOptions,\n  DirectiveTextFormatter,\n  DirectiveTextSegment,\n} from \"./directive-text\";\n\n/** Creates a `Text` message part component that parses directive syntax and renders inline chips. */\nexport function createDirectiveText(\n  formatter: DirectiveFormatter,\n  options?: CreateDirectiveTextOptions,\n): TextMessagePartComponent {\n  return createDirectiveTextBase(formatter, options);\n}\n\n/** `Text` message part component that renders directive syntax as inline chips. */\nexport const DirectiveText: TextMessagePartComponent = memo(\n  createDirectiveTextBase(defaultDirectiveFormatter),\n);\n",
+      "type": "registry:component",
+      "target": "components/assistant-ui/elements/directive-text.aui.tsx"
+    }
+  ]
+}

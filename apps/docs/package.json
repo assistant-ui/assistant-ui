@@ -16,6 +16,7 @@
     "generate:agent-skills": "tsx ./scripts/generate-agent-skills.mts",
     "generate:source-snapshot": "tsx ./scripts/generate-source-snapshot.mts",
     "generate:section-indexes": "tsx ./scripts/generate-section-indexes.mts",
+    "registry:build": "tsx ./scripts/build-registry.mts",
     "verify:repo-source-traces": "tsx ./scripts/check-repo-source-traces.mts",
     "check:bundle-budget": "tsx ./scripts/check-bundle-budget.mts",
     "check:html-budget": "tsx ./scripts/check-html-budget.mts",

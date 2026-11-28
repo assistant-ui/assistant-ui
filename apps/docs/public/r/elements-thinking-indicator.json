@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "elements-thinking-indicator",
+  "type": "registry:component",
+  "title": "Thinking indicator",
+  "description": "A live status line that names what the agent is doing right now, with elapsed time.",
+  "registryDependencies": [
+    "https://www.assistant-ui.com/r/elements-surfaces.json"
+  ],
+  "files": [
+    {
+      "path": "registry/assistant-ui/elements/thinking-indicator.tsx",
+      "content": "\"use client\";\n\nimport type { ComponentProps } from \"react\";\nimport { cn } from \"@/lib/utils\";\nimport { mono, ShimmerLabel } from \"./surfaces\";\n\nexport function ThinkingIndicator({\n  label,\n  elapsed,\n  className,\n  ...props\n}: Omit<ComponentProps<\"div\">, \"children\" | \"label\" | \"elapsed\"> & {\n  label: string;\n  elapsed?: string;\n}) {\n  return (\n    <div\n      data-slot=\"thinking-indicator\"\n      className={cn(\n        \"text-muted-foreground flex items-center gap-2.5 text-sm\",\n        className,\n      )}\n\n      {...props}\n    >\n      <span\n        aria-hidden\n        className=\"size-1.5 shrink-0 animate-pulse rounded-full bg-blue-500 motion-reduce:animate-none dark:bg-blue-400\"\n      />\n      <ShimmerLabel\n        key={label}\n        className=\"fade-in slide-in-from-bottom-1 animate-in relative inline-block min-w-0 truncate leading-tight duration-300\"\n      >\n        {label}\n      </ShimmerLabel>\n      {elapsed !== undefined && (\n        <span\n          className={cn(mono, \"text-muted-foreground shrink-0 tabular-nums\")}\n        >\n          {elapsed}\n        </span>\n      )}\n    </div>\n  );\n}\n",
+      "type": "registry:component",
+      "target": "components/assistant-ui/elements/thinking-indicator.tsx"
+    }
+  ]
+}

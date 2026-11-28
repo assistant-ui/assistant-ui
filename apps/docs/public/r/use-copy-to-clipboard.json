@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-copy-to-clipboard",
+  "type": "registry:hook",
+  "title": "Use Copy To Clipboard",
+  "description": "Copy text to the clipboard with a temporary copied state.",
+  "files": [
+    {
+      "path": "registry/assistant-ui/hooks/use-copy-to-clipboard.ts",
+      "content": "\"use client\";\n\nimport { useEffect, useRef, useState } from \"react\";\n\nexport type UseCopyToClipboardOptions = {\n  copiedDuration?: number;\n};\n\nexport const useCopyToClipboard = ({\n  copiedDuration = 3000,\n}: UseCopyToClipboardOptions = {}) => {\n  const [isCopied, setIsCopied] = useState<boolean>(false);\n  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(\n    undefined,\n  );\n  const scopeGenerationRef = useRef(0);\n\n  useEffect(\n    () => () => {\n      scopeGenerationRef.current += 1;\n      if (copiedTimerRef.current === undefined) return;\n\n      clearTimeout(copiedTimerRef.current);\n      copiedTimerRef.current = undefined;\n      setIsCopied(false);\n    },\n    [],\n  );\n\n  const copyToClipboard = (value: string) => {\n    if (!value || typeof navigator === \"undefined\" || !navigator.clipboard) {\n      return;\n    }\n\n    const scopeGeneration = scopeGenerationRef.current;\n    navigator.clipboard.writeText(value).then(\n      () => {\n        if (scopeGeneration !== scopeGenerationRef.current) return;\n\n        if (copiedTimerRef.current !== undefined) {\n          clearTimeout(copiedTimerRef.current);\n        }\n        setIsCopied(true);\n        copiedTimerRef.current = setTimeout(() => {\n          copiedTimerRef.current = undefined;\n          setIsCopied(false);\n        }, copiedDuration);\n      },\n      () => {},\n    );\n  };\n\n  return { isCopied, copyToClipboard };\n};\n",
+      "type": "registry:hook",
+      "target": "hooks/use-copy-to-clipboard.ts"
+    }
+  ]
+}
