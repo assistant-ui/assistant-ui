@@ -2,16 +2,15 @@ import { cacheLife } from "next/cache";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { registry as publishedItems } from "../../registry/src/registry";
-import {
-  registryCategories,
-  registryFallbackCategories,
-} from "@/registry/categories";
+import { libraryCategories, registryCategories } from "@/registry/categories";
+import { Primitives } from "@/registry/__primitives__";
 import { Starters } from "@/registry/__starters__";
 import { examples } from "@/registry/examples/_registry";
 import type { RegistryItem } from "@/registry/schema";
 import { skillDescriptions } from "@/registry/skills";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
+import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 
 export type RegistryFile = {
   /** Where the file lands in a project that installs the item. */
@@ -38,9 +37,13 @@ export type LibraryItem = {
   title: string;
   description: string;
   category: string;
+  /** The theme of the item's demo, which orders the Elements group. */
+  theme: string | null;
   section: LibrarySectionSlug;
   /** What a reader runs to get the item, when a command can. */
   command: string | null;
+  /** A page elsewhere on the site that says more about the item. */
+  link?: { label: string; href: string };
   /** The item's demos, the first being the one a page opens on. */
   examples: { name: string; label: string | null }[];
 };
@@ -55,6 +58,7 @@ export type LibraryCategory = {
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
   { slug: "examples", name: "Examples" },
+  { slug: "packages", name: "Packages" },
   { slug: "utilities", name: "Utilities" },
   { slug: "skills", name: "Skills" },
 ] as const;
@@ -69,12 +73,29 @@ export function getLibrarySection(slug: string) {
 
 type PublishedItem = (typeof publishedItems)[number];
 
+const primitiveDemoName = (slug: string) => `primitive-${slug}-demo`;
+
+/** Primitive demos are the docs samples, which have no entry in the examples list. */
+const primitiveExamples: RegistryItem[] = Primitives.flatMap((primitive) =>
+  primitive.sample
+    ? [
+        {
+          name: primitiveDemoName(primitive.slug),
+          type: "registry:example",
+          title: primitive.title,
+          files: [],
+          meta: { runtime: true },
+        },
+      ]
+    : [],
+);
+
 export function getRegistryExamples(): readonly RegistryItem[] {
-  return examples;
+  return [...examples, ...primitiveExamples];
 }
 
 export function getRegistryExample(name: string): RegistryItem | undefined {
-  return examples.find((example) => example.name === name);
+  return getRegistryExamples().find((example) => example.name === name);
 }
 
 const variantLabels = new Map(
@@ -85,16 +106,16 @@ const variantLabels = new Map(
   ),
 );
 
-function fallbackCategory(item: PublishedItem): string {
+function categoryOf(item: PublishedItem): string {
   if (item.type === "registry:ui") return "ui";
   if (item.type === "registry:hook") return "hooks";
   if (item.type === "registry:style") return "styles";
   if (item.type === "registry:lib") return "helpers";
-  if (item.type !== "registry:component") return "pages-and-backends";
   const files = item.files ?? [];
-  return files.every((file) => file.path.includes("/utils/"))
-    ? "helpers"
-    : "more-components";
+  if (files.every((file) => file.path.includes("/utils/"))) return "helpers";
+  return files.some((file) => file.path.includes("/assistant-ui/"))
+    ? "elements"
+    : "pages-and-backends";
 }
 
 function toLibraryItem(item: PublishedItem): LibraryItem {
@@ -106,7 +127,8 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     ? getRegistryExample(first.meta.variantOf)
     : first;
 
-  const category = primary?.categories?.[0] ?? fallbackCategory(item);
+  const theme = primary?.categories?.[0];
+  const category = categoryOf(item);
 
   return {
     name: item.name,
@@ -114,6 +136,7 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     title: item.title ?? item.name,
     description: item.description ?? "",
     category,
+    theme: theme ?? null,
     section: UTILITY_CATEGORIES.includes(category) ? "utilities" : "components",
     command: `npx assistant-ui@latest add ${item.name}`,
     examples: demos.map((demo) => ({
@@ -145,6 +168,7 @@ function skillItems(): LibraryItem[] {
     description:
       skillDescriptions[skill.name] ?? firstSentence(skill.description),
     category: SKILLS_CATEGORY.slug,
+    theme: null,
     section: "skills",
     command: `npx skills add assistant-ui/skills --skill ${skill.name}`,
     examples: [],
@@ -163,17 +187,59 @@ function starterItems(): LibraryItem[] {
     title: starter.title,
     description: starter.description,
     category: starter.kind === "template" ? "templates" : "example-apps",
+    theme: null,
     section: "examples",
     command: starter.command,
     examples: [],
   }));
 }
 
-/** Every registry app item in its order, then the starters and the skills. */
+function primitiveItems(): LibraryItem[] {
+  return Primitives.map((primitive) => ({
+    name: `primitive-${primitive.slug}`,
+    slug: `primitive-${primitive.slug}`,
+    title: primitive.title,
+    description: primitive.description,
+    category: "primitives",
+    theme: null,
+    section: "components",
+    command: "npm install @assistant-ui/react",
+    link: { label: "Docs", href: `/docs/primitives/${primitive.slug}` },
+    examples: primitive.sample
+      ? [{ name: primitiveDemoName(primitive.slug), label: null }]
+      : [],
+  }));
+}
+
+const PACKAGES_CATEGORY = { name: "Packages", slug: "packages" } as const;
+
+const packages = Object.entries(SUB_PROJECT_REGISTRY).flatMap(
+  ([slug, project]) =>
+    "oss" in project ? [{ slug, project, npm: project.oss.npm }] : [],
+);
+
+function packageItems(): LibraryItem[] {
+  return packages.map(({ slug, project, npm }) => ({
+    name: slug,
+    slug,
+    title: project.title,
+    description: project.description,
+    category: PACKAGES_CATEGORY.slug,
+    theme: null,
+    section: "packages",
+    command: `npm install ${npm}`,
+    link: { label: "Live page", href: `/${slug}` },
+    examples: [],
+  }));
+}
+
+/** Registry app items, then primitives, starters, packages and skills. */
 export function getLibraryItems(): LibraryItem[] {
   return [
     ...publishedItems.map(toLibraryItem),
+    ...primitiveItems(),
     ...starterItems(),
+    ...packageItems(),
     ...skillItems(),
   ];
 }
@@ -190,11 +256,18 @@ export function getLibraryItem(
 export function getLibraryCategories(
   section: LibrarySectionSlug,
 ): LibraryCategory[] {
-  const items = getLibraryItems().filter((item) => item.section === section);
+  const themes = registryCategories.map((category) => category.slug);
+  const themeOrder = (item: LibraryItem) => {
+    const index = item.theme ? themes.indexOf(item.theme) : -1;
+    return index === -1 ? themes.length : index;
+  };
+  const items = getLibraryItems()
+    .filter((item) => item.section === section)
+    .sort((a, b) => themeOrder(a) - themeOrder(b));
   return [
-    ...registryCategories,
-    ...registryFallbackCategories,
+    ...libraryCategories,
     ...STARTER_CATEGORIES,
+    PACKAGES_CATEGORY,
     SKILLS_CATEGORY,
   ]
     .map((category) => ({
@@ -210,6 +283,8 @@ export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
   if (item.section === "examples") return getStarterFiles(item.name);
+  if (item.section === "packages") return getPackageFiles(item.name);
+  if (item.category === "primitives") return getPrimitiveFiles(item.name);
   if (item.section !== "skills") return getRegistryItem(item.name);
 
   const skill = getSkill(item.name);
@@ -226,6 +301,72 @@ export async function getLibraryItemFiles(
         content: file.content.trimEnd(),
       })),
     ],
+  };
+}
+
+async function readRepoFile(...segments: string[]) {
+  // Routes that read these files list them in `outputFileTracingIncludes`.
+  const content = await fs.readFile(
+    path.join(/* turbopackIgnore: true */ process.cwd(), ...segments),
+    "utf8",
+  );
+  return content.trimEnd();
+}
+
+/** A package's README, read from its folder. */
+async function getPackageFiles(
+  slug: string,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const entry = packages.find((item) => item.slug === slug);
+  if (!entry) return null;
+  return {
+    name: slug,
+    title: entry.project.title,
+    files: [
+      {
+        target: "README.md",
+        content: await readRepoFile(
+          "..",
+          "..",
+          entry.project.path,
+          "README.md",
+        ),
+      },
+    ],
+  };
+}
+
+/** A primitive's docs sample, which is how it is used. */
+async function getPrimitiveFiles(
+  name: string,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const primitive = Primitives.find(
+    (entry) => `primitive-${entry.slug}` === name,
+  );
+  if (!primitive) return null;
+  return {
+    name,
+    title: primitive.title,
+    files: primitive.sample
+      ? [
+          {
+            target: primitive.sample,
+            content: await readRepoFile(
+              "components",
+              "pages",
+              "docs",
+              "samples",
+              primitive.sample,
+            ),
+          },
+        ]
+      : [],
   };
 }
 

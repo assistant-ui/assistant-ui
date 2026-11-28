@@ -11,7 +11,7 @@ export async function BlockDisplay({ item }: { item: LibraryItem }) {
   if (!files) return null;
 
   const rendered =
-    item.section === "skills"
+    item.section === "skills" || item.section === "packages"
       ? Object.fromEntries(
           files.files.map((file) => [
             file.target,

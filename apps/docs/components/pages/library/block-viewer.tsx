@@ -187,7 +187,6 @@ function BlockViewerProvider({
 
 function BlockViewerToolbar() {
   const {
-    item,
     command,
     rendered,
     examples,
@@ -296,7 +295,7 @@ function BlockViewerToolbar() {
           variant="outline"
           size="default"
           className="max-w-full gap-1.5 px-2.5 font-mono text-xs font-normal"
-          disabled={command === null || item.files.length === 0}
+          disabled={command === null}
           onClick={() => {
             if (command !== null) copyToClipboard(command);
           }}
@@ -414,7 +413,7 @@ function BlockViewerCode() {
         </CodeBlock>
       ) : (
         <p className="text-muted-foreground p-4 text-sm">
-          This item adds styles only, so it has no files to show.
+          This item has no files to show.
         </p>
       )}
     </div>

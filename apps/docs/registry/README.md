@@ -14,7 +14,7 @@ components and the list of installable items are not kept here.
   `registryDependencies`, and the export to render in `meta.export`.
 - `examples/elements/` and `examples/ui/` hold the demo files, and `examples/lib/` the helpers
   they share.
-- `categories.ts` holds the sidebar groups, in order.
+- `categories.ts` holds the sidebar groups and the themes that order the Elements group.
 - `schema.ts` holds the entry types.
 
 A Library page takes its preview from the demo, and its Code tab and install

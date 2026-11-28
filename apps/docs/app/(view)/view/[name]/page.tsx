@@ -27,6 +27,7 @@ export default async function ViewPage(props: {
       name={example.name}
       replay={example.meta?.replay === true}
       wide={example.meta?.wide === true}
+      runtime={example.meta?.runtime === true}
     />
   );
 }

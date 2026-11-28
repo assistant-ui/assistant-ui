@@ -33,6 +33,8 @@ export type RegistryItemMeta = {
   /** The preview plays a scripted story once and can be replayed. */
   replay?: boolean;
   connection?: string;
+  /** The preview needs a runtime around it. */
+  runtime?: boolean;
 };
 
 export type RegistryItemCssVars = {

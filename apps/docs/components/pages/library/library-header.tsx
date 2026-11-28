@@ -20,6 +20,7 @@ const GITHUB_URL =
 const NAV_ITEMS: readonly { label: string; href?: string }[] = [
   { label: "Components", href: "/library/components" },
   { label: "Examples", href: "/library/examples" },
+  { label: "Packages", href: "/library/packages" },
   { label: "Utilities", href: "/library/utilities" },
   { label: "Skills", href: "/library/skills" },
 ];

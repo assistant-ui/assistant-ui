@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowUpRightIcon } from "lucide-react";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { createOgMetadata } from "@/lib/og";
 import {
@@ -53,6 +55,15 @@ export default async function LibraryComponentPage(props: {
         <p className="text-muted-foreground mt-1 max-w-[60ch] text-[14px] leading-relaxed text-pretty">
           {component.description}
         </p>
+        {component.link && (
+          <Link
+            href={component.link.href}
+            className="text-foreground mt-2 inline-flex items-center gap-1 text-[13px] underline underline-offset-4 hover:no-underline"
+          >
+            {component.link.label}
+            <ArrowUpRightIcon aria-hidden className="size-3.5" />
+          </Link>
+        )}
       </header>
       <div className="mt-5">
         <BlockDisplay item={component} />

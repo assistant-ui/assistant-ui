@@ -1,3 +1,4 @@
+/** The themes demos are filed under. Elements are listed in this order. */
 export const registryCategories = [
   {
     name: "Reasoning",
@@ -66,12 +67,13 @@ export const registryCategories = [
   },
 ];
 
-/** Groups for registry items that have no demo to take a group from. */
-export const registryFallbackCategories = [
-  { name: "More components", slug: "more-components" },
+/** The Library's sidebar groups, in order. */
+export const libraryCategories = [
+  { name: "Elements", slug: "elements" },
   { name: "UI", slug: "ui" },
-  { name: "Hooks", slug: "hooks" },
-  { name: "Styles", slug: "styles" },
-  { name: "Helpers", slug: "helpers" },
+  { name: "Primitives", slug: "primitives" },
   { name: "Pages and backends", slug: "pages-and-backends" },
+  { name: "Styles", slug: "styles" },
+  { name: "Hooks", slug: "hooks" },
+  { name: "Helpers", slug: "helpers" },
 ] as const;

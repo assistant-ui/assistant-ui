@@ -207,6 +207,8 @@ const config: NextConfig = {
       "../../packages/ui/src/components/react/**/*.{ts,tsx}",
       "../../packages/ui/src/{hooks,lib}/*.ts",
       "../registry/{app,templates}/**/*.{ts,tsx}",
+      "../../packages/*/README.md",
+      "./components/pages/docs/samples/*-primitive.tsx",
       "../../{templates,examples}/*/*",
       "../../{templates,examples}/*/!(node_modules|dist)/**/*",
     ],

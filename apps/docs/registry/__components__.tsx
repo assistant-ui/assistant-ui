@@ -982,4 +982,54 @@ export const Components: Record<string, ComponentType> = {
       (m) => m.EveAskQuestionDemo,
     ),
   ),
+  "primitive-action-bar-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/action-bar-primitive").then(
+      (m) => m.ActionBarPrimitiveSample,
+    ),
+  ),
+  "primitive-branch-picker-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/branch-picker-primitive").then(
+      (m) => m.BranchPickerPrimitiveSample,
+    ),
+  ),
+  "primitive-chain-of-thought-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/chain-of-thought-primitive").then(
+      (m) => m.ChainOfThoughtPrimitiveSample,
+    ),
+  ),
+  "primitive-composer-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/composer-primitive").then(
+      (m) => m.ComposerPrimitiveSample,
+    ),
+  ),
+  "primitive-error-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/error-primitive").then(
+      (m) => m.ErrorPrimitiveSample,
+    ),
+  ),
+  "primitive-message-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/message-primitive").then(
+      (m) => m.MessagePrimitiveSample,
+    ),
+  ),
+  "primitive-selection-toolbar-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/selection-toolbar-primitive").then(
+      (m) => m.SelectionToolbarPrimitiveSample,
+    ),
+  ),
+  "primitive-suggestion-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/suggestion-primitive").then(
+      (m) => m.SuggestionPrimitiveSample,
+    ),
+  ),
+  "primitive-thread-list-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/thread-list-primitive").then(
+      (m) => m.ThreadListPrimitiveSample,
+    ),
+  ),
+  "primitive-thread-demo": dynamic(() =>
+    import("@/components/pages/docs/samples/thread-primitive").then(
+      (m) => m.ThreadPrimitiveSample,
+    ),
+  ),
 };
