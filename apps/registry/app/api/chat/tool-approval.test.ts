@@ -7,7 +7,15 @@ import {
   type UIMessageChunk,
 } from "ai";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { z } from "zod";
 
 const state = vi.hoisted(() => ({
@@ -200,6 +208,10 @@ const sendInvented = (path: string) => {
   const message = invented();
   return chat(path, [userMessage, message], message);
 };
+
+beforeAll(async () => {
+  await Promise.all(routes.map(({ path }) => loadRoute(path)));
+});
 
 beforeEach(() => {
   state.models.length = 0;
