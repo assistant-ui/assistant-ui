@@ -42,7 +42,7 @@ import { REGISTRY_PREVIEW_PATH } from "@/lib/embedded-paths";
 import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
-type View = "preview" | "code" | "example";
+type View = "preview" | "code";
 
 export type BlockViewerExample = {
   /** The example the preview frames. */
@@ -54,8 +54,6 @@ export type BlockViewerItem = {
   item: RegistryItemWithFiles;
   /** Null when no command installs the item. */
   command: string | null;
-  /** A third tab beside Preview and Code, when the item has one. */
-  example?: ReactNode;
   /** Each file drawn as a page, by its target. Shown in place of a demo. */
   rendered?: Record<string, ReactNode>;
   tree: FileTree[];
@@ -65,7 +63,6 @@ type BlockViewerContext = {
   item: RegistryItemWithFiles;
   command: string | null;
   rendered: Record<string, ReactNode> | null;
-  hasExample: boolean;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
   /** Null when the item has no demo, so there is nothing to preview. */
@@ -159,7 +156,6 @@ function BlockViewerProvider({
         item: current.item,
         command: current.command,
         rendered: current.rendered ?? null,
-        hasExample: current.example !== undefined,
         tree: current.tree,
         examples,
         example,
@@ -194,7 +190,6 @@ function BlockViewerToolbar() {
     item,
     command,
     rendered,
-    hasExample,
     examples,
     example,
     setExample,
@@ -216,7 +211,6 @@ function BlockViewerToolbar() {
             Preview
           </TabsTrigger>
           <TabsTrigger value="code">Code</TabsTrigger>
-          {hasExample && <TabsTrigger value="example">Example</TabsTrigger>}
         </TabsList>
       </Tabs>
       {example && examples.length > 1 && (
@@ -342,7 +336,7 @@ function BlockViewerRendered() {
   const { activeFile, rendered } = useBlockViewer();
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-xl border group-[:not([data-view=preview])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-xl border group-data-[view=code]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -358,7 +352,7 @@ function BlockViewerView() {
   if (rendered) return <BlockViewerRendered />;
 
   return (
-    <div className="relative h-[min(70vh,560px)] group-[:not([data-view=preview])]/block-view-wrapper:hidden md:h-(--height)">
+    <div className="relative h-[min(70vh,560px)] group-data-[view=code]/block-view-wrapper:hidden md:h-(--height)">
       <div aria-hidden className={cn("absolute inset-0 md:end-3", dots)} />
       <ResizablePanelGroup orientation="horizontal" className="relative z-10">
         <ResizablePanel
@@ -388,7 +382,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-xl border group-[:not([data-view=code])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-xl border group-data-[view=preview]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -523,11 +517,6 @@ export function BlockViewer({
       <BlockViewerToolbar />
       <BlockViewerView />
       <BlockViewerCode />
-      {item.example !== undefined && (
-        <div className="border-foreground/10 bg-background overflow-y-auto rounded-xl border p-6 group-[:not([data-view=example])]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:p-8">
-          {item.example}
-        </div>
-      )}
     </BlockViewerProvider>
   );
 }

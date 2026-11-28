@@ -1,5 +1,4 @@
 import { BlockViewer } from "@/components/pages/library/block-viewer";
-import { SkillExample } from "@/components/pages/library/skill-example";
 import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
 import {
   createFileTreeForRegistryItemFiles,
@@ -30,9 +29,7 @@ export async function BlockDisplay({ item }: { item: LibraryItem }) {
         tree: createFileTreeForRegistryItemFiles(files.files, {
           foldersFirst: item.section === "examples",
         }),
-        ...(rendered
-          ? { rendered, example: <SkillExample name={item.name} /> }
-          : {}),
+        ...(rendered ? { rendered } : {}),
       }}
     />
   );
