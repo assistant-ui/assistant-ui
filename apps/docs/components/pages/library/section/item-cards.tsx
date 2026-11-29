@@ -45,14 +45,21 @@ export function CopyCommand({
   );
 }
 
-/** An app running on a page of its own, live and usable at full size across the row. */
+/** The width the framed page lays out at before it is scaled into its card. */
+const FRAME_WIDTH = 1280;
+
+/** An app running on a page of its own, scaled down into a card. */
 function LiveFrameCard({ item, frame }: { item: IndexItem; frame: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
   const [near, setNear] = useState(false);
 
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
+    const resize = new ResizeObserver(([entry]) => {
+      if (entry) setScale(entry.contentRect.width / FRAME_WIDTH);
+    });
     const visible = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -62,37 +69,45 @@ function LiveFrameCard({ item, frame }: { item: IndexItem; frame: string }) {
       },
       { rootMargin: "240px 0px" },
     );
+    resize.observe(box);
     visible.observe(box);
-    return () => visible.disconnect();
+    return () => {
+      resize.disconnect();
+      visible.disconnect();
+    };
   }, []);
 
   return (
-    <div className="flex min-w-0 flex-col md:col-span-2 xl:col-span-3">
+    <Link href={item.href} className="group flex min-w-0 flex-col">
       <div
         ref={boxRef}
-        className="border-foreground/10 rounded-document bg-background relative h-[34rem] overflow-hidden border"
+        className="border-foreground/10 group-hover:border-foreground/25 rounded-document bg-background relative aspect-[16/10] overflow-hidden border transition-colors"
       >
-        {near && (
+        {near && scale > 0 && (
           <iframe
             src={frame}
-            title={`${item.title} demo`}
+            title={`${item.title} preview`}
+            tabIndex={-1}
+            aria-hidden
             loading="lazy"
-            className="absolute inset-0 size-full border-none"
+            className="pointer-events-none absolute start-0 top-0 origin-top-left border-none"
+            style={{
+              width: FRAME_WIDTH,
+              height: FRAME_WIDTH / 1.6,
+              transform: `scale(${scale})`,
+            }}
           />
         )}
       </div>
-      <Link
-        href={item.href}
-        className="mt-3.5 self-start text-[13.5px] font-medium underline-offset-4 hover:underline"
-      >
-        <h3>{item.title}</h3>
-      </Link>
+      <h3 className="mt-3.5 text-[13.5px] font-medium underline-offset-4 group-hover:underline">
+        {item.title}
+      </h3>
       {item.description && (
         <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
           {item.description}
         </p>
       )}
-    </div>
+    </Link>
   );
 }
 

@@ -369,6 +369,20 @@ export const LIBRARY_BLOCKS: readonly LibraryBlock[] = [
       entry: "app/memory/page.tsx",
     },
   },
+  {
+    slug: "chat",
+    title: "Chat",
+    description:
+      "A general chat with a sidebar of chats, replies that think in steps and stream in, versions to page through, and a message box with files, models and dictation.",
+    githubLink:
+      "https://github.com/assistant-ui/assistant-ui/tree/main/apps/docs/components/pages/library/demos/blocks/chat",
+    previewUrl: "/blocks/demos/chat",
+    source: {
+      directory: "apps/docs/components/pages/library/demos/blocks/chat",
+      include: ["app", "components", "lib", ".env.example", "README.md"],
+      entry: "app/chat/page.tsx",
+    },
+  },
 ];
 
 export function getLibraryBlock(slug: string): LibraryBlock | undefined {

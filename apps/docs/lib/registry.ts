@@ -690,18 +690,59 @@ export async function getBlockElements(
   const block = getLibraryBlock(slug);
   if (!block) return [];
   const files = await readBlockSource(block.source);
-  return blockElements(files, ELEMENTS).flatMap((match) => {
-    const element = getElement(match.slug);
-    const item =
-      element &&
-      publishedItems.find(
-        (entry) => entry.name === elementRegistryName(element),
-      );
-    if (!element || !item) return [];
-    const { section, slug: itemSlug } = toLibraryItem(item);
-    return [{ ...element, ...match, href: `/library/${section}/${itemSlug}` }];
-  });
+  const links = blockElements(files, ELEMENTS).flatMap(
+    (match): BlockElementLink[] => {
+      const element = getElement(match.slug);
+      const item =
+        element &&
+        publishedItems.find(
+          (entry) => entry.name === elementRegistryName(element),
+        );
+      if (!element || !item) return [];
+      const { section, slug: itemSlug } = toLibraryItem(item);
+      return [
+        { ...element, ...match, href: `/library/${section}/${itemSlug}` },
+      ];
+    },
+  );
+
+  // The /elements catalog names each element by one file, so an element
+  // imported by another file (a static Thread list) or missing from it
+  // (Reasoning panel) is found through the Library's own items.
+  const linked = new Set(links.map((link) => link.href));
+  const imported = new Set(
+    files.flatMap((file) =>
+      [...file.code.matchAll(ELEMENT_IMPORT_PATH)].map(([, stem]) => stem!),
+    ),
+  );
+  for (const stem of imported) {
+    if (SHARED_STYLE_FILES.has(stem)) continue;
+    const item = publishedItems.find((entry) =>
+      entry.files?.some((file) => file.path.endsWith(`/elements/${stem}.tsx`)),
+    );
+    if (!item) continue;
+    const library = toLibraryItem(item);
+    const href = `/library/${library.section}/${library.slug}`;
+    if (library.section !== "components" || linked.has(href)) continue;
+    linked.add(href);
+    links.push({
+      slug: library.slug,
+      title: library.title,
+      description: library.description,
+      section: library.section,
+      kind: "element",
+      names: [stem],
+      href,
+    });
+  }
+  return links;
 }
+
+/** Element files that hold shared styles rather than an element. */
+const SHARED_STYLE_FILES = new Set(["surfaces"]);
+
+const ELEMENT_IMPORT_PATH =
+  /["']@\/components\/assistant-ui\/elements\/([\w.-]+)["']/g;
 
 /** A template or example folder, read from the repository. */
 async function getStarterFiles(
