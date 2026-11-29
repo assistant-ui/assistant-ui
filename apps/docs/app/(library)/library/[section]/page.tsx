@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getIndexSection } from "@/components/pages/library/section/data";
-import {
-  SectionCards,
-  SectionHeader,
-} from "@/components/pages/library/section/section-layouts";
+import { SectionBrowser } from "@/components/pages/library/section/section-browser";
 import { createOgMetadata } from "@/lib/og";
 import { getLibrarySection } from "@/lib/registry";
 
@@ -31,8 +28,7 @@ export default async function LibrarySectionPage(props: {
   const section = await getIndexSection(slug);
   return (
     <div className="pb-24">
-      <SectionHeader section={section} />
-      <SectionCards section={section} />
+      <SectionBrowser section={section} />
     </div>
   );
 }

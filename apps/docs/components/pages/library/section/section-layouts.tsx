@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   TextCard,
@@ -52,20 +53,39 @@ export function SectionCards({ section }: { section: IndexSection }) {
   );
 }
 
-export function SectionHeader({ section }: { section: IndexSection }) {
+export function SectionHeader({
+  section,
+  shownCount = null,
+  actions,
+}: {
+  section: IndexSection;
+  /** How many items a search or filter leaves, while one is applied. */
+  shownCount?: number | null;
+  /** Controls on the right of the title, under it on a phone. */
+  actions?: ReactNode;
+}) {
   return (
     <header className="mb-8">
-      <div className="flex items-baseline gap-3">
-        <h1 className="font-display tracking-section text-2xl font-[550]">
-          {section.name}
-        </h1>
-        <span className="text-muted-foreground text-[13px] tabular-nums">
-          {section.count}
-        </span>
+      <div className="flex flex-col gap-x-10 gap-y-5 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display tracking-section text-2xl font-[550]">
+              {section.name}
+            </h1>
+            <span className="text-muted-foreground text-[13px] tabular-nums">
+              {shownCount === null
+                ? section.count
+                : `${shownCount} of ${section.count}`}
+            </span>
+          </div>
+          <p className="text-muted-foreground mt-1 text-[14px] leading-relaxed text-pretty">
+            {section.description}
+          </p>
+        </div>
+        {actions ? (
+          <div className="flex w-full shrink-0 md:mt-1 md:w-80">{actions}</div>
+        ) : null}
       </div>
-      <p className="text-muted-foreground mt-1 text-[14px] leading-relaxed text-pretty">
-        {section.description}
-      </p>
       {section.categories.length > 1 && (
         <nav
           aria-label={`${section.name} groups`}
