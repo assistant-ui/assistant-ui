@@ -205,10 +205,11 @@ const kill = (pid: number) => {
 
 /**
  * Runs Claude Code headless in `projectDir` with the docs folder readable and
- * nothing else of this machine: its shell runs in Claude Code's sandbox with
- * reads of the home directory's private folders denied, writes limited to the
- * run folder, and network limited to package registries and localhost. It
- * gets a scrubbed environment and a PATH with only node, npm, npx and pnpm.
+ * nothing else of this machine: its shell runs in Claude Code's sandbox and
+ * reads nothing in the home directory but its tools and CLI preference files,
+ * with writes limited to the run folder and network limited to package
+ * registries and localhost. It gets a scrubbed environment and a PATH with
+ * only node, npm, npx, pnpm and corepack.
  * Every process it starts is tracked and killed when it ends.
  */
 export async function runAgent(opts: {
@@ -407,8 +408,8 @@ export async function runAgent(opts: {
       "--strict-mcp-config",
       "--disable-slash-commands",
       "--tools",
-      // TaskStop stops a server the agent ran in the background: in the sandbox, `pkill` can't list
-      // processes, and `-p` waits for the server.
+      // TaskStop lets the agent stop a server it ran in the background, to restart it say: in the
+      // sandbox, `pkill` can't list processes.
       "Bash,Read,Write,Edit,Glob,Grep,TaskStop",
       ...(docsDir ? ["--add-dir", docsDir] : []),
       "--output-format",
