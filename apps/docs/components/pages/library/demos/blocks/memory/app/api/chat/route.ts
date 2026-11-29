@@ -12,8 +12,8 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
-import data from "../../data.json";
-import { scriptedReply } from "../../lib/scripted-model";
+import data from "../../memory/data.json";
+import { scriptedReply } from "../../../lib/scripted-model";
 
 const SYSTEM = `You are a helpful assistant with a memory of the user that lasts across chats. The saved memories are listed below; use them without being asked, and never say you cannot remember earlier chats.
 

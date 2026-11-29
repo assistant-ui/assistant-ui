@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { MemoryChat } from "./components/memory-chat";
+import { MemoryChat } from "../../components/memory-chat";
 
 export const metadata: Metadata = { title: "Memory" };
 

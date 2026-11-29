@@ -6,7 +6,7 @@ A chat that remembers you across chats, built on the Memory element. When you sh
 
 | Concern | Where it lives |
 |---|---|
-| The page | `page.tsx` |
+| The page | `app/memory/page.tsx` |
 | Runtime, header | `components/memory-chat.tsx` |
 | Messages and reply actions | `components/memory-thread.tsx` |
 | The message box, its @ list of memories, and the chip a picked memory becomes | `components/memory-composer.tsx` |
@@ -14,8 +14,8 @@ A chat that remembers you across chats, built on the Memory element. When you sh
 | The `save_memory` and `forget_memory` tools, run in the browser, and what they draw | `components/memory-tools.tsx` |
 | The saved memories, kept in the browser's storage | `lib/memory-store.ts` |
 | The scripted model the route answers with when it has no key | `lib/scripted-model.ts` |
-| The chat route and its instructions | `api/chat/route.ts` |
-| The model and the suggestions | `data.json` |
+| The chat route and its instructions | `app/api/chat/route.ts` |
+| The model and the suggestions | `app/memory/data.json` |
 
 The saved memories reach the model as instructions on every request, so a new chat starts with them.
 

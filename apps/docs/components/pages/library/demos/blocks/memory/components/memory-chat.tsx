@@ -15,7 +15,7 @@ import { BrainIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
-import data from "../data.json";
+import data from "../app/memory/data.json";
 import { useMemories } from "../lib/memory-store";
 import { MEMORY_PANEL_ID, MemoryPanel } from "./memory-panel";
 import { MemoryThread } from "./memory-thread";

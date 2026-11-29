@@ -365,16 +365,8 @@ export const LIBRARY_BLOCKS: readonly LibraryBlock[] = [
     previewUrl: "/blocks/demos/memory",
     source: {
       directory: "apps/docs/components/pages/library/demos/blocks/memory",
-      include: [
-        "api",
-        "components",
-        "lib",
-        ".env.example",
-        "README.md",
-        "data.json",
-        "page.tsx",
-      ],
-      entry: "components/memory-chat.tsx",
+      include: ["app", "components", "lib", ".env.example", "README.md"],
+      entry: "app/memory/page.tsx",
     },
   },
 ];
