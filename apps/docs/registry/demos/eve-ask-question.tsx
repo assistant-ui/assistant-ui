@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
-import { eveAskQuestionToolkit } from "../../../../../registry/templates/eve/components/eve-ask-question";
+import { eveAskQuestionToolkit } from "../../../registry/templates/eve/components/eve-ask-question";
 import { RuntimeDemo } from "@/components/demo/elements/aui/surface";
 
 const EveAskQuestion = eveAskQuestionToolkit.ask_question.render;

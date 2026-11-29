@@ -1,4 +1,1 @@
-export {
-  default,
-  metadata,
-} from "@/components/pages/library/demos/blocks/memory/app/memory/page";
+export { default, metadata } from "@/registry/blocks/memory/app/memory/page";

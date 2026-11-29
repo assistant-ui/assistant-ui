@@ -18,7 +18,7 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
-import { getLibraryBlock, LIBRARY_BLOCKS } from "./blocks";
+import { getLibraryBlock, LIBRARY_BLOCKS } from "@/registry/registry";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import { source } from "./source";
 
@@ -806,7 +806,7 @@ async function getLibraryDemoFile(
     const short = item.name.slice("elements-".length);
     candidates.push({
       target: `demo/${short}.tsx`,
-      segments: ["components", "pages", "library", "demos", `${short}.tsx`],
+      segments: ["registry", "demos", `${short}.tsx`],
     });
   }
   if (item.category === "ui") {

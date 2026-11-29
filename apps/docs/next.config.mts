@@ -212,7 +212,7 @@ const config: NextConfig = {
       "../registry/{app,templates}/**/*.{ts,tsx}",
       "../../packages/*/README.md",
       "./components/demo/elements/*.tsx",
-      "./components/pages/library/demos/*.tsx",
+      "./registry/demos/*.tsx",
       "./components/pages/docs/samples/*.tsx",
       "./content/docs/*/manual-installation.mdx",
     ],

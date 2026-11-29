@@ -193,31 +193,43 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
     ),
   ),
   direction: dynamic(() =>
-    import("./demos/direction").then((m) => m.DirectionDemo),
+    import("@/registry/demos/direction").then((m) => m.DirectionDemo),
   ),
   "eve-ask-question": dynamic(() =>
-    import("./demos/eve-ask-question").then((m) => m.EveAskQuestionDemo),
+    import("@/registry/demos/eve-ask-question").then(
+      (m) => m.EveAskQuestionDemo,
+    ),
   ),
   "elements-collapsible-root": dynamic(() =>
-    import("./demos/collapsible-root").then((m) => m.CollapsibleRootDemo),
+    import("@/registry/demos/collapsible-root").then(
+      (m) => m.CollapsibleRootDemo,
+    ),
   ),
   "elements-context-display": dynamic(() =>
-    import("./demos/context-display").then((m) => m.ContextDisplayDemo),
+    import("@/registry/demos/context-display").then(
+      (m) => m.ContextDisplayDemo,
+    ),
   ),
   "elements-directive-text": dynamic(() =>
-    import("./demos/directive-text").then((m) => m.DirectiveTextDemo),
+    import("@/registry/demos/directive-text").then((m) => m.DirectiveTextDemo),
   ),
   "elements-generative-markdown": dynamic(() =>
-    import("./demos/generative-markdown").then((m) => m.GenerativeMarkdownDemo),
+    import("@/registry/demos/generative-markdown").then(
+      (m) => m.GenerativeMarkdownDemo,
+    ),
   ),
   "elements-mermaid-diagram": dynamic(() =>
-    import("./demos/mermaid-diagram").then((m) => m.MermaidDiagramDemo),
+    import("@/registry/demos/mermaid-diagram").then(
+      (m) => m.MermaidDiagramDemo,
+    ),
   ),
   "elements-reasoning": dynamic(() =>
-    import("./demos/reasoning").then((m) => m.ReasoningDemo),
+    import("@/registry/demos/reasoning").then((m) => m.ReasoningDemo),
   ),
   "elements-shiki-highlighter": dynamic(() =>
-    import("./demos/shiki-highlighter").then((m) => m.ShikiHighlighterDemo),
+    import("@/registry/demos/shiki-highlighter").then(
+      (m) => m.ShikiHighlighterDemo,
+    ),
   ),
   "primitive-action-bar": primitiveSample(() =>
     import("@/components/pages/docs/samples/action-bar-primitive").then(
