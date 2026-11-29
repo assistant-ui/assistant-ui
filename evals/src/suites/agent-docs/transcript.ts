@@ -18,7 +18,7 @@ export interface TranscriptSummary {
   finalMessage: string;
   /** Why the agent didn't finish: its answer was an error (a plan's usage limit) or it never answered. Null when it did. */
   agentError: string | null;
-  /** Tool calls Claude Code refused (a permission check, the sandbox), each one's message: the harness in the agent's way. */
+  /** Tool calls Claude Code itself refused (its permission and tool checks), each one's message: the harness in the agent's way. A command the sandbox stops fails with the OS's error instead and isn't counted. */
   refusals: string[];
 }
 
@@ -103,7 +103,9 @@ export function summarizeTranscript(
           typeof block.content === "string"
             ? block.content
             : (block.content ?? []).map((c: any) => c.text ?? "").join(" ");
-        if (REFUSAL.test(text)) summary.refusals.push(text.slice(0, 200));
+        // A command that ran and failed starts with its exit code, whatever it printed.
+        if (!/^Exit code \d+/.test(text) && REFUSAL.test(text))
+          summary.refusals.push(text.slice(0, 200));
       }
       continue;
     }

@@ -32,7 +32,7 @@ test("summarizeTranscript finds the docs pages, node_modules lookups and the clo
       }),
       tool("Bash", { command: "curl -s https://example.com/x" }),
       tool("Bash", { command: "curl -s http://127.0.0.1:3000/" }),
-      // Claude Code refusing a call counts; a command that failed doesn't.
+      // Claude Code refusing a call counts; a command that failed doesn't, even when its output reads like one.
       {
         type: "user",
         message: {
@@ -49,6 +49,11 @@ test("summarizeTranscript finds the docs pages, node_modules lookups and the clo
               content: [
                 { type: "text", text: "Exit code 1\nnpm ERR! 404 Not Found" },
               ],
+            },
+            {
+              type: "tool_result",
+              is_error: true,
+              content: "Exit code 1\nError: this deployment requires approval",
             },
           ],
         },
