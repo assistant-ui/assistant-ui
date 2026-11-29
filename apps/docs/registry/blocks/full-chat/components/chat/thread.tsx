@@ -20,20 +20,16 @@ import {
   EmptyStateSuggestions,
 } from "@/components/assistant-ui/elements/empty-state";
 import { GenerationLoader } from "@/components/assistant-ui/elements/loading-state";
-import { Onboarding } from "@/components/assistant-ui/elements/onboarding";
-import {
-  ghostButton,
-  paper,
-} from "@/components/assistant-ui/elements/surfaces";
+import { paper } from "@/components/assistant-ui/elements/surfaces";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useStore } from "../../lib/store";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
 import { FAMILIES } from "../../lib/tools";
 import { cn } from "@/lib/utils";
 import { ChatComposer } from "./composer";
-import { findOpen, tourStep } from "./overlays";
+import { findOpen } from "./overlays";
 import { AssistantReply } from "./reply";
 import { UserMessage } from "./user-message";
-import { iconButton } from "./ui";
 
 export function ChatThread() {
   const viewport = useRef<HTMLDivElement>(null);
@@ -59,15 +55,17 @@ export function ChatThread() {
             </ThreadPrimitive.Messages>
           </div>
           <ThreadPrimitive.ViewportFooter className="bg-background sticky bottom-0 mt-auto flex flex-col pb-4">
-            <ThreadPrimitive.ScrollToBottom
-              aria-label="Scroll to the newest message"
-              className={cn(
-                ghostButton,
-                paper,
-                "absolute -top-11 size-8 self-center disabled:invisible",
-              )}
-            >
-              <ArrowDownIcon className="size-4" />
+            <ThreadPrimitive.ScrollToBottom asChild>
+              <TooltipIconButton
+                tooltip="Scroll to the newest message"
+                side="top"
+                className={cn(
+                  paper,
+                  "absolute -top-9 self-center rounded-full disabled:invisible",
+                )}
+              >
+                <ArrowDownIcon />
+              </TooltipIconButton>
             </ThreadPrimitive.ScrollToBottom>
             <ChatComposer />
           </ThreadPrimitive.ViewportFooter>
@@ -80,26 +78,6 @@ export function ChatThread() {
 
 /* Welcome ------------------------------------------------------------ */
 
-const ONBOARDED = "fullchat.onboarded";
-
-const STEPS = [
-  {
-    title: "Ask anything",
-    body: "Type a question, or press / to see everything this assistant can do.",
-    example: "Explain how a heat pump works, in plain words.",
-  },
-  {
-    title: "Let it show you",
-    body: "Charts, tables, maps, plans and code appear right in the chat when they say it better than words.",
-    example: "/chart",
-  },
-  {
-    title: "Stay in control",
-    body: "Approve actions before they run, edit any message to try another way, and page through versions.",
-    example: "Edit a sent message",
-  },
-] as const;
-
 const STARTERS = [
   CORE_SCENARIOS[0],
   ...FAMILIES.map((family) => family.scenarios[0]),
@@ -107,37 +85,8 @@ const STARTERS = [
 
 function Welcome() {
   const aui = useAui();
-  const step = useStore(tourStep);
-
-  useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(ONBOARDED)) tourStep.set(0);
-    } catch {
-      // Without storage, skip the tour rather than show it on every visit.
-    }
-  }, []);
-
-  const finish = () => {
-    tourStep.set(null);
-    try {
-      window.localStorage.setItem(ONBOARDED, "1");
-    } catch {
-      // The tour simply shows again next time.
-    }
-  };
-
   return (
-    <div className="my-auto flex flex-col items-center gap-8 pb-8">
-      {step !== null && (
-        <Onboarding
-          steps={STEPS}
-          index={step}
-          onNext={() =>
-            step + 1 < STEPS.length ? tourStep.set(step + 1) : finish()
-          }
-          onSkip={finish}
-        />
-      )}
+    <div className="my-auto flex flex-col items-center pb-8">
       <EmptyState>
         <EmptyStateGreeting>What can I help with?</EmptyStateGreeting>
         <EmptyStateSuggestions>
@@ -348,14 +297,13 @@ function FindBar({
           setActive((index + delta + hits.length) % Math.max(1, hits.length))
         }
       />
-      <button
-        type="button"
+      <TooltipIconButton
+        tooltip="Close find (Esc)"
         aria-label="Close find"
         onClick={close}
-        className={iconButton}
       >
         <XIcon />
-      </button>
+      </TooltipIconButton>
     </div>
   );
 }

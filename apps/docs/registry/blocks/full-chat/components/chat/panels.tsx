@@ -7,39 +7,27 @@ import {
   CommandPalette,
   type PaletteCommand,
 } from "@/components/assistant-ui/elements/command-palette";
-import { ContextBreakdown } from "@/components/assistant-ui/elements/context-breakdown";
-import { CostMeter } from "@/components/assistant-ui/elements/cost-meter";
 import { DaySeparator } from "@/components/assistant-ui/elements/day-separator";
-import {
-  McpServerPanel,
-  type McpServer,
-} from "@/components/assistant-ui/elements/mcp-server-panel";
-import { ModelPicker } from "@/components/assistant-ui/elements/model-picker";
 import { PromptLibrary } from "@/components/assistant-ui/elements/prompt-library";
-import { ReasoningEffort } from "@/components/assistant-ui/elements/reasoning-effort";
 import { ScrollAnchor } from "@/components/assistant-ui/elements/scroll-anchor";
-import { SettingsPanel } from "@/components/assistant-ui/elements/settings-panel";
 import { SharedConversation } from "@/components/assistant-ui/elements/shared-conversation";
 import { field } from "@/components/assistant-ui/elements/surfaces";
 import { ThreadSearch } from "@/components/assistant-ui/elements/thread-search";
 import { usePreviews } from "../../lib/activity";
-import { EFFORTS, findModel, isEffort, MODELS } from "../../lib/models";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
-import { updateSettings, useSettings, type Settings } from "../../lib/settings";
-import { useStore } from "../../lib/store";
 import { FAMILIES } from "../../lib/tools";
-import { costOf, dollars, useUsage } from "../../lib/usage";
 import { cn } from "@/lib/utils";
 import {
   closeOverlay,
   findOpen,
+  openDev,
   openOverlay,
+  openPage,
   openSettings,
-  SETTINGS_TABS,
-  settingsTab,
-  tourStep,
+  showChat,
   useOverlay,
 } from "./overlays";
+import { DevPanel } from "./dev-panel";
 import { Sheet } from "./sheet";
 import { useChats } from "./sidebar";
 import { primaryButton } from "./ui";
@@ -90,12 +78,12 @@ export function Panels({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         {open === "voice" && <VoiceMode onEnd={closeOverlay} />}
       </Sheet>
       <Sheet
-        open={open === "settings"}
+        open={open === "dev"}
         onOpenChange={change}
-        title="Settings"
-        className="max-w-lg"
+        title="Dev"
+        className="max-w-3xl"
       >
-        <Settings />
+        <DevPanel />
       </Sheet>
       <Sheet open={open === "share"} onOpenChange={change} title="Share chat">
         <Share />
@@ -117,6 +105,19 @@ export function Panels({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
 /* Commands ----------------------------------------------------------- */
 
+/** Commands that leave a page open; every other one acts on the chat, so it comes back. */
+const STAY_ON_PAGE = new Set([
+  "search-chats",
+  "models",
+  "settings",
+  "usage",
+  "connectors",
+  "dev",
+  "tour",
+  "sidebar",
+  "theme",
+]);
+
 function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const aui = useAui();
   const { resolvedTheme, setTheme } = useTheme();
@@ -134,10 +135,8 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
     settings: () => openSettings("general"),
     usage: () => openSettings("usage"),
     connectors: () => openSettings("connectors"),
-    tour: () => {
-      aui.threads().switchToNewThread();
-      tourStep.set(0);
-    },
+    dev: () => openDev(),
+    tour: () => openPage("getting-started"),
     history: () => openOverlay("history"),
     sidebar: onToggleSidebar,
     theme: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
@@ -168,6 +167,7 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
     },
     { id: "usage", label: "Usage and cost", group: "Settings", keys: [] },
     { id: "connectors", label: "Connectors", group: "Settings", keys: [] },
+    { id: "dev", label: "Dev", group: "Settings", keys: [] },
     { id: "tour", label: "Getting started", group: "View", keys: [] },
     { id: "history", label: "This chat, by day", group: "View", keys: [] },
     {
@@ -195,6 +195,7 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
       onActiveChange={setActive}
       onRun={(id) => {
         closeOverlay();
+        if (!STAY_ON_PAGE.has(id)) showChat();
         if (id.startsWith("prompt:")) {
           const scenario = PROMPTS.find((entry) => `prompt:${entry.id}` === id);
           if (scenario) aui.thread().append(scenario.prompt);
@@ -240,6 +241,7 @@ function Prompts() {
           if (!scenario) return;
           aui.composer().setText(scenario.prompt);
           closeOverlay();
+          showChat();
           requestAnimationFrame(() =>
             document
               .querySelector<HTMLElement>("[data-composer-input]")
@@ -248,322 +250,6 @@ function Prompts() {
         }}
       />
     </div>
-  );
-}
-
-/* Usage -------------------------------------------------------------- */
-
-function Usage() {
-  const usage = useUsage();
-  const mainId = useAuiState((s) => s.threads.mainThreadId);
-  const chars = useAuiState((s) =>
-    s.thread.messages.reduce(
-      (sum, message) =>
-        sum +
-        message.content.reduce(
-          (inner, part) =>
-            inner +
-            (part.type === "text" || part.type === "reasoning"
-              ? part.text.length
-              : 0),
-          0,
-        ),
-      0,
-    ),
-  );
-  const tools = useAuiState((s) =>
-    s.thread.messages.reduce(
-      (sum, message) =>
-        sum +
-        message.content.reduce(
-          (inner, part) =>
-            inner +
-            (part.type === "tool-call"
-              ? part.argsText.length + JSON.stringify(part.result ?? "").length
-              : 0),
-          0,
-        ),
-      0,
-    ),
-  );
-  const files = useAuiState((s) =>
-    s.thread.messages.reduce(
-      (sum, message) =>
-        sum +
-        message.content.reduce(
-          (inner, part) =>
-            inner +
-            (part.type === "text"
-              ? [
-                  ...part.text.matchAll(/<attachment[\s\S]*?<\/attachment>/g),
-                ].reduce((total, [match]) => total + match.length, 0)
-              : 0),
-          0,
-        ),
-      0,
-    ),
-  );
-  const { systemPrompt, model } = useSettings();
-
-  const entries = Object.values(usage);
-  const session = entries.reduce((sum, entry) => sum + costOf(entry), 0);
-  const last = entries
-    .filter((entry) => entry.threadId === mainId)
-    .sort((a, b) => b.at - a.at)[0];
-  const byModel = MODELS.map((entry) => {
-    const mine = entries.filter((item) => item.model === entry.id);
-    const input = mine.reduce((sum, item) => sum + item.inputTokens, 0);
-    const output = mine.reduce((sum, item) => sum + item.outputTokens, 0);
-    const cost = mine.reduce((sum, item) => sum + costOf(item), 0);
-    return {
-      model: entry.name,
-      inputTokens: input,
-      outputTokens: output,
-      cost,
-      used: mine.length,
-    };
-  }).filter((line) => line.used > 0);
-
-  return (
-    <div className="flex flex-col gap-3">
-      <CostMeter
-        className="max-w-none"
-        runCost={last ? dollars(costOf(last)) : "$0.00"}
-        sessionCost={dollars(session)}
-        lines={byModel.map((line) => ({
-          model: line.model,
-          inputTokens: line.inputTokens,
-          outputTokens: line.outputTokens,
-          cost: dollars(line.cost),
-          share: session === 0 ? 0 : line.cost / session,
-        }))}
-      />
-      <ContextBreakdown
-        className="max-w-none"
-        limit={Number.parseInt(findModel(model).context, 10) * 1000}
-        segments={[
-          {
-            label: "System prompt",
-            tokens: Math.round((900 + systemPrompt.length) / 4),
-            tint: "bg-foreground/45",
-          },
-          { label: "Tools", tokens: 5800, tint: "bg-foreground/25" },
-          {
-            label: "Files",
-            tokens: Math.round(files / 4),
-            tint: "bg-blue-500/60 dark:bg-blue-400/60",
-          },
-          {
-            label: "Conversation",
-            tokens: Math.round((chars - files + tools) / 4),
-            tint: "bg-blue-500 dark:bg-blue-400",
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-/* Settings ----------------------------------------------------------- */
-
-const TOGGLES: {
-  key: keyof Settings & string;
-  label: string;
-  detail: string;
-}[] = [
-  {
-    key: "memory",
-    label: "Memory",
-    detail: "Remember facts you share across chats",
-  },
-  {
-    key: "followUps",
-    label: "Follow-up suggestions",
-    detail: "Offer next questions under replies",
-  },
-  {
-    key: "timing",
-    label: "Reply timing",
-    detail: "Show speed and time under each reply",
-  },
-];
-
-const CONNECTORS: McpServer[] = [
-  {
-    id: "github",
-    name: "GitHub",
-    transport: "http",
-    status: "needs-auth",
-    tools: ["search_issues", "create_pull_request", "get_file"],
-  },
-  {
-    id: "calendar",
-    name: "Calendar",
-    transport: "http",
-    status: "needs-auth",
-    tools: ["list_events", "create_event"],
-  },
-  {
-    id: "files",
-    name: "Local files",
-    transport: "stdio",
-    status: "connected",
-    tools: ["read_file", "list_directory", "search_files"],
-  },
-];
-
-/** Every setting, in tabs; the nav user and the palette open it on a tab. */
-function Settings() {
-  const tab = useStore(settingsTab);
-  const tabs = useRef<HTMLDivElement>(null);
-  return (
-    <div className="flex flex-col gap-3">
-      <div
-        ref={tabs}
-        role="tablist"
-        aria-label="Settings"
-        className={cn(field, "flex gap-0.5 rounded-full p-0.5")}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-          event.preventDefault();
-          const at = SETTINGS_TABS.findIndex((entry) => entry.key === tab);
-          const step = event.key === "ArrowRight" ? 1 : -1;
-          const next =
-            SETTINGS_TABS[
-              (at + step + SETTINGS_TABS.length) % SETTINGS_TABS.length
-            ]!;
-          settingsTab.set(next.key);
-          tabs.current
-            ?.querySelector<HTMLElement>(`#settings-tab-${next.key}`)
-            ?.focus();
-        }}
-      >
-        {SETTINGS_TABS.map((entry) => (
-          <button
-            key={entry.key}
-            id={`settings-tab-${entry.key}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === entry.key}
-            aria-controls="settings-tab-panel"
-            tabIndex={tab === entry.key ? 0 : -1}
-            onClick={() => settingsTab.set(entry.key)}
-            className={cn(
-              "focus-visible:ring-foreground/20 flex-1 rounded-full py-1 text-xs font-medium transition-[background-color,color] duration-150 outline-none focus-visible:ring-1",
-              tab === entry.key
-                ? "bg-background text-foreground/90"
-                : "text-muted-foreground hover:text-foreground/70",
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-      <div
-        id="settings-tab-panel"
-        role="tabpanel"
-        aria-labelledby={`settings-tab-${tab}`}
-      >
-        {tab === "general" && <General />}
-        {tab === "model" && <ModelSettings />}
-        {tab === "usage" && <Usage />}
-        {tab === "connectors" && <Connectors />}
-      </div>
-    </div>
-  );
-}
-
-function General() {
-  const current = useSettings();
-  return (
-    <SettingsPanel
-      className="max-w-none [&>div:first-child]:hidden"
-      model={findModel(current.model).name}
-      models={MODELS.map((entry) => entry.name)}
-      systemPrompt={current.systemPrompt}
-      temperature={current.temperature}
-      toggles={TOGGLES.map((toggle) => ({
-        ...toggle,
-        on: Boolean(current[toggle.key]),
-      }))}
-      onSystemPromptChange={(systemPrompt) => updateSettings({ systemPrompt })}
-      onTemperatureChange={(temperature) => updateSettings({ temperature })}
-      onToggle={(key) => {
-        const toggle = TOGGLES.find((entry) => entry.key === key);
-        if (toggle) updateSettings({ [toggle.key]: !current[toggle.key] });
-      }}
-    />
-  );
-}
-
-function ModelSettings() {
-  const current = useSettings();
-  const lastReasoning = useAuiState((s) => {
-    const last = s.thread.messages.findLast(
-      (message) => message.role === "assistant",
-    );
-    const usage = last?.metadata.custom?.["usage"] as
-      | { reasoning?: number }
-      | undefined;
-    return usage?.reasoning ?? 0;
-  });
-  const model = findModel(current.model);
-  return (
-    <div className="flex flex-col gap-3">
-      <ModelPicker
-        className="max-w-none"
-        models={MODELS.map((entry) => ({
-          id: entry.id,
-          name: entry.name,
-          family: entry.family,
-          context: entry.context,
-          price: entry.price,
-          capabilities: entry.capabilities,
-        }))}
-        selectedId={current.model}
-        onSelect={(id) => updateSettings({ model: id })}
-      />
-      {model.reasoning && (
-        <ReasoningEffort
-          className="max-w-none"
-          levels={EFFORTS}
-          selectedKey={current.effort}
-          spent={lastReasoning}
-          onSelect={(key) => {
-            if (isEffort(key)) updateSettings({ effort: key });
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Connectors() {
-  const [servers, setServers] = useState(CONNECTORS);
-  const [expanded, setExpanded] = useState<string>();
-  return (
-    <McpServerPanel
-      className="max-w-none"
-      servers={servers}
-      {...(expanded !== undefined ? { expandedId: expanded } : {})}
-      onToggle={(id) => setExpanded((open) => (open === id ? undefined : id))}
-      onAuthorize={(id) => {
-        setServers((all) =>
-          all.map((server) =>
-            server.id === id ? { ...server, status: "connecting" } : server,
-          ),
-        );
-        setTimeout(
-          () =>
-            setServers((all) =>
-              all.map((server) =>
-                server.id === id ? { ...server, status: "connected" } : server,
-              ),
-            ),
-          1200,
-        );
-      }}
-    />
   );
 }
 
@@ -658,6 +344,7 @@ function SearchChats() {
       onSelect={(id) => {
         aui.threads().switchToThread(id);
         closeOverlay();
+        showChat();
       }}
     />
   );

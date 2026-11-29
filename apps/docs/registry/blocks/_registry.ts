@@ -184,11 +184,23 @@ export const blocks: RegistryItem[] = [
     title: "Full chat",
     description:
       "A complete chat app from every Element: saved chats, a composer with commands, files, models and voice, replies that think, branch and read aloud, and tools that answer with charts, maps, plans, approvals and code.",
+    meta: { preview: "/view/blocks/full-chat" },
     dependencies: [
       "@assistant-ui/react",
       "@assistant-ui/ai-sdk",
       "@base-ui/react",
       "@ai-sdk/openai",
+      "@ai-sdk/anthropic",
+      "@ai-sdk/google",
+      "@ai-sdk/google-vertex",
+      "@ai-sdk/xai",
+      "@ai-sdk/mistral",
+      "@ai-sdk/groq",
+      "@ai-sdk/deepseek",
+      "@ai-sdk/cohere",
+      "@ai-sdk/deepinfra",
+      "@ai-sdk/cerebras",
+      "@ai-sdk/moonshotai",
       "ai",
       "assistant-stream",
       "lucide-react",
@@ -196,7 +208,6 @@ export const blocks: RegistryItem[] = [
       "zod",
     ],
     registryDependencies: [
-      "https://r.assistant-ui.com/elements-thread-list.json",
       "https://r.assistant-ui.com/elements-thread-search.json",
       "https://r.assistant-ui.com/elements-background-inbox.json",
       "https://r.assistant-ui.com/elements-connection-state.json",
@@ -300,6 +311,7 @@ export const blocks: RegistryItem[] = [
       "https://r.assistant-ui.com/elements-speaker-identity.json",
       "https://r.assistant-ui.com/elements-schedule-card.json",
       "use-mobile",
+      "https://r.assistant-ui.com/tooltip-icon-button.json",
     ],
     files: [
       {
@@ -318,14 +330,19 @@ export const blocks: RegistryItem[] = [
         target: "app/api/help/route.ts",
       },
       {
+        path: "blocks/full-chat/app/api/models/route.ts",
+        type: "registry:page",
+        target: "app/api/models/route.ts",
+      },
+      {
         path: "blocks/full-chat/app/api/tone/route.ts",
         type: "registry:page",
         target: "app/api/tone/route.ts",
       },
       {
-        path: "blocks/full-chat/components/chat/chat-app.tsx",
+        path: "blocks/full-chat/components/chat/activity.tsx",
         type: "registry:component",
-        target: "components/chat/chat-app.tsx",
+        target: "components/chat/activity.tsx",
       },
       {
         path: "blocks/full-chat/components/chat/branches.tsx",
@@ -338,9 +355,29 @@ export const blocks: RegistryItem[] = [
         target: "components/chat/canvas-pane.tsx",
       },
       {
+        path: "blocks/full-chat/components/chat/chat-app.tsx",
+        type: "registry:component",
+        target: "components/chat/chat-app.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/chat/chat-list.tsx",
+        type: "registry:component",
+        target: "components/chat/chat-list.tsx",
+      },
+      {
         path: "blocks/full-chat/components/chat/composer.tsx",
         type: "registry:component",
         target: "components/chat/composer.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/chat/confirm-dialog.tsx",
+        type: "registry:component",
+        target: "components/chat/confirm-dialog.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/chat/dev-panel.tsx",
+        type: "registry:component",
+        target: "components/chat/dev-panel.tsx",
       },
       {
         path: "blocks/full-chat/components/chat/header.tsx",
@@ -358,6 +395,11 @@ export const blocks: RegistryItem[] = [
         target: "components/chat/menu.tsx",
       },
       {
+        path: "blocks/full-chat/components/chat/model-settings.tsx",
+        type: "registry:component",
+        target: "components/chat/model-settings.tsx",
+      },
+      {
         path: "blocks/full-chat/components/chat/nav-user.tsx",
         type: "registry:component",
         target: "components/chat/nav-user.tsx",
@@ -366,6 +408,11 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/components/chat/overlays.ts",
         type: "registry:component",
         target: "components/chat/overlays.ts",
+      },
+      {
+        path: "blocks/full-chat/components/chat/pages.tsx",
+        type: "registry:component",
+        target: "components/chat/pages.tsx",
       },
       {
         path: "blocks/full-chat/components/chat/panels.tsx",
@@ -381,6 +428,11 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/components/chat/reply.tsx",
         type: "registry:component",
         target: "components/chat/reply.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/chat/select.tsx",
+        type: "registry:component",
+        target: "components/chat/select.tsx",
       },
       {
         path: "blocks/full-chat/components/chat/sheet.tsx",
@@ -418,26 +470,6 @@ export const blocks: RegistryItem[] = [
         target: "components/tools/agents.tsx",
       },
       {
-        path: "blocks/full-chat/components/tools/index.tsx",
-        type: "registry:component",
-        target: "components/tools/index.tsx",
-      },
-      {
-        path: "blocks/full-chat/components/tools/knowledge.tsx",
-        type: "registry:component",
-        target: "components/tools/knowledge.tsx",
-      },
-      {
-        path: "blocks/full-chat/components/tools/structured.tsx",
-        type: "registry:component",
-        target: "components/tools/structured.tsx",
-      },
-      {
-        path: "blocks/full-chat/components/tools/tool-use.tsx",
-        type: "registry:component",
-        target: "components/tools/tool-use.tsx",
-      },
-      {
         path: "blocks/full-chat/components/tools/agents/asking.tsx",
         type: "registry:component",
         target: "components/tools/agents/asking.tsx",
@@ -458,9 +490,24 @@ export const blocks: RegistryItem[] = [
         target: "components/tools/agents/team.tsx",
       },
       {
+        path: "blocks/full-chat/components/tools/index.tsx",
+        type: "registry:component",
+        target: "components/tools/index.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/tools/knowledge.tsx",
+        type: "registry:component",
+        target: "components/tools/knowledge.tsx",
+      },
+      {
         path: "blocks/full-chat/components/tools/knowledge/parse.ts",
         type: "registry:component",
         target: "components/tools/knowledge/parse.ts",
+      },
+      {
+        path: "blocks/full-chat/components/tools/structured.tsx",
+        type: "registry:component",
+        target: "components/tools/structured.tsx",
       },
       {
         path: "blocks/full-chat/components/tools/structured/data.tsx",
@@ -481,6 +528,11 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/components/tools/structured/shared.tsx",
         type: "registry:component",
         target: "components/tools/structured/shared.tsx",
+      },
+      {
+        path: "blocks/full-chat/components/tools/tool-use.tsx",
+        type: "registry:component",
+        target: "components/tools/tool-use.tsx",
       },
       {
         path: "blocks/full-chat/components/tools/tool-use/answered.tsx",
@@ -523,9 +575,29 @@ export const blocks: RegistryItem[] = [
         target: "lib/canvas.ts",
       },
       {
+        path: "blocks/full-chat/lib/catalog.ts",
+        type: "registry:lib",
+        target: "lib/catalog.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/chat-list.ts",
+        type: "registry:lib",
+        target: "lib/chat-list.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/dev-manifest.json",
+        type: "registry:file",
+        target: "lib/dev-manifest.json",
+      },
+      {
         path: "blocks/full-chat/lib/images.ts",
         type: "registry:lib",
         target: "lib/images.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/modelpedia.ts",
+        type: "registry:lib",
+        target: "lib/modelpedia.ts",
       },
       {
         path: "blocks/full-chat/lib/models.ts",
@@ -538,29 +610,14 @@ export const blocks: RegistryItem[] = [
         target: "lib/next-model.ts",
       },
       {
+        path: "blocks/full-chat/lib/providers.ts",
+        type: "registry:lib",
+        target: "lib/providers.ts",
+      },
+      {
         path: "blocks/full-chat/lib/saved-chats.ts",
         type: "registry:lib",
         target: "lib/saved-chats.ts",
-      },
-      {
-        path: "blocks/full-chat/lib/settings.ts",
-        type: "registry:lib",
-        target: "lib/settings.ts",
-      },
-      {
-        path: "blocks/full-chat/lib/tone.ts",
-        type: "registry:lib",
-        target: "lib/tone.ts",
-      },
-      {
-        path: "blocks/full-chat/lib/store.ts",
-        type: "registry:lib",
-        target: "lib/store.ts",
-      },
-      {
-        path: "blocks/full-chat/lib/usage.ts",
-        type: "registry:lib",
-        target: "lib/usage.ts",
       },
       {
         path: "blocks/full-chat/lib/scripted/core.ts",
@@ -571,6 +628,21 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/lib/scripted/engine.ts",
         type: "registry:lib",
         target: "lib/scripted/engine.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/settings.ts",
+        type: "registry:lib",
+        target: "lib/settings.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/store.ts",
+        type: "registry:lib",
+        target: "lib/store.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/tone.ts",
+        type: "registry:lib",
+        target: "lib/tone.ts",
       },
       {
         path: "blocks/full-chat/lib/tools/agents.ts",
@@ -601,6 +673,21 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/lib/tools/types.ts",
         type: "registry:lib",
         target: "lib/tools/types.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/usage.ts",
+        type: "registry:lib",
+        target: "lib/usage.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/visits.ts",
+        type: "registry:lib",
+        target: "lib/visits.ts",
+      },
+      {
+        path: "blocks/full-chat/scripts/dev-manifest.mjs",
+        type: "registry:file",
+        target: "scripts/dev-manifest.mjs",
       },
     ],
   },

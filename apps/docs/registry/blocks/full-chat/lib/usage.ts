@@ -1,4 +1,5 @@
 import { findModel } from "./models";
+import { settings } from "./settings";
 import { createStore, useStore } from "./store";
 
 export interface ReplyUsage {
@@ -49,10 +50,10 @@ export function recordUsage(
 export function costOf(
   usage: Pick<ReplyUsage, "model" | "inputTokens" | "outputTokens">,
 ) {
-  const model = findModel(usage.model);
+  const model = findModel(usage.model, settings.get().models);
   return (
-    (usage.inputTokens * model.inputPerMillion +
-      usage.outputTokens * model.outputPerMillion) /
+    (usage.inputTokens * (model.inputPerMillion ?? 0) +
+      usage.outputTokens * (model.outputPerMillion ?? 0)) /
     1_000_000
   );
 }

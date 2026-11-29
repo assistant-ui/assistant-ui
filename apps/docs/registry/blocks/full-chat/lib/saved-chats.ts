@@ -87,7 +87,10 @@ const toMetadata = (row: ChatRow) => ({
   status: row.status,
   title: row.title,
   lastMessageAt: row.lastMessageAt,
-  custom: row.preview ? { preview: row.preview } : undefined,
+  custom: {
+    createdAt: row.createdAt,
+    ...(row.preview ? { preview: row.preview } : {}),
+  },
 });
 
 /** The typed text of a saved user message, without attached files. */
@@ -105,8 +108,14 @@ function userText(message: unknown) {
     .trim();
 }
 
-const shorten = (text: string) =>
-  text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text;
+/** A chat's name: its opening words, cut at a word, since its row scrolls to show the rest. */
+const shorten = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= 80) return line;
+  const cut = line.slice(0, 80);
+  const space = cut.lastIndexOf(" ");
+  return (space > 40 ? cut.slice(0, space) : cut).replace(/[\s,.;:!?-]+$/, "");
+};
 
 let lastOrder = 0;
 const nextOrder = () => (lastOrder = Math.max(Date.now(), lastOrder + 1));
@@ -249,3 +258,16 @@ export const savedChats: RemoteThreadListAdapter = {
   },
   unstable_useAdapters: useMessageHistory,
 };
+
+/** How many chats and messages this browser has saved. */
+export async function savedCounts() {
+  const [chats, messages] = await Promise.all([
+    transact<number>(["chats"], "readonly", (tx) =>
+      tx.objectStore("chats").count(),
+    ),
+    transact<number>(["messages"], "readonly", (tx) =>
+      tx.objectStore("messages").count(),
+    ),
+  ]);
+  return { chats, messages };
+}

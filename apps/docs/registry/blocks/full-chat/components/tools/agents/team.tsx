@@ -191,8 +191,8 @@ export const RunInBackground: ToolCallMessagePartComponent<
       result={
         state === "done"
           ? job?.collected
-            ? "Collected from the Background inbox"
-            : "Ready in your Background inbox"
+            ? "Collected from Activity"
+            : "Ready under Activity, the bell"
           : state === "failed"
             ? "The job stopped before it finished"
             : undefined

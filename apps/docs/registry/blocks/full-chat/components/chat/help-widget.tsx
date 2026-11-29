@@ -21,7 +21,7 @@ import { createStore, useStore } from "../../lib/store";
 import { cn } from "@/lib/utils";
 
 const transport = new AssistantChatTransport({
-  api: "/blocks/demos/full-chat/api/help",
+  api: "/view/blocks/full-chat/api/help",
 });
 
 const PROMPTS = [

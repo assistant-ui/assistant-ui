@@ -1,17 +1,20 @@
-import { openai } from "@ai-sdk/openai";
 import {
-  APICallError,
   convertToModelMessages,
+  createUIMessageStream,
   createUIMessageStreamResponse,
   isStepCount,
   streamText,
   toUIMessageStream,
-  type TextStreamPart,
-  type ToolSet,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
-import { findModel, isEffort } from "../../../lib/models";
+import { EFFORTS, findModel, isEffort } from "../../../lib/models";
+import { lookupModel } from "../../../lib/modelpedia";
+import {
+  hasAnyKey,
+  languageModel,
+  unlessKeyRefused,
+} from "../../../lib/providers";
 import { scriptedReply } from "../../../lib/scripted/engine";
 import { LIVE_TOOLS } from "../../../lib/tools";
 
@@ -29,6 +32,7 @@ const bodySchema = z.object({
     z.looseObject({ role: z.string(), parts: z.array(z.unknown()) }),
   ),
   model: z.string().optional(),
+  provider: z.string().optional(),
   effort: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
   systemPrompt: z.string().max(8000).optional(),
@@ -42,36 +46,52 @@ export async function POST(req: Request) {
     });
   }
   const messages = body.data.messages as unknown as UIMessage[];
-  const model = findModel(body.data.model);
+  const model =
+    (await lookupModel(body.data.model, body.data.provider)) ??
+    findModel(body.data.model);
   const effort = isEffort(body.data.effort) ? body.data.effort : "medium";
   const scripted = () =>
     createUIMessageStreamResponse({
       stream: scriptedReply(messages, {
         model: model.id,
+        reasoning: model.reasoning,
         effort,
         signal: req.signal,
       }),
     });
 
   // Any route file under app/ is a public endpoint on the site that serves it, so the model is used only when switched on.
-  if (
-    process.env["BLOCKS_LIVE_API"] !== "true" ||
-    !process.env["OPENAI_API_KEY"]
-  )
+  if (process.env["BLOCKS_LIVE_API"] !== "true" || !hasAnyKey())
     return scripted();
 
+  const picked = await languageModel(model);
+  if ("problem" in picked) {
+    return createUIMessageStreamResponse({
+      stream: createUIMessageStream({
+        execute: ({ writer }) => {
+          writer.write({ type: "error", errorText: picked.problem });
+        },
+      }),
+    });
+  }
+
   const custom = body.data.systemPrompt?.trim();
+  const budget = EFFORTS.find((level) => level.key === effort)?.budget ?? 8000;
   const result = streamText({
     abortSignal: req.signal,
-    model: openai(model.id),
+    model: picked.model,
     system: custom ? `${SYSTEM}\n\n${custom}` : SYSTEM,
     messages: await convertToModelMessages(messages.map(withQuote)),
-    tools: LIVE_TOOLS,
-    stopWhen: isStepCount(6),
+    ...(model.tools ? { tools: LIVE_TOOLS, stopWhen: isStepCount(6) } : {}),
     ...(model.reasoning
       ? {
+          // Each provider reads only its own entry.
           providerOptions: {
             openai: { reasoningSummary: "auto", reasoningEffort: effort },
+            anthropic: { thinking: { type: "enabled", budgetTokens: budget } },
+            google: {
+              thinkingConfig: { includeThoughts: true, thinkingBudget: budget },
+            },
           },
         }
       : { temperature: body.data.temperature ?? 0.7 }),
@@ -122,44 +142,4 @@ function withQuote(message: UIMessage): UIMessage {
       ...message.parts,
     ],
   };
-}
-
-/** A key OpenAI turns away, for a bad key or no credits, counts as no key. */
-function isKeyRefused(error: unknown): boolean {
-  if (!APICallError.isInstance(error)) return false;
-  return (
-    error.statusCode === 401 ||
-    /insufficient_quota/.test(error.responseBody ?? "")
-  );
-}
-
-/** Waits for the model's first output, and returns null when that is a refused key. */
-async function unlessKeyRefused<TOOLS extends ToolSet>(
-  stream: ReadableStream<TextStreamPart<TOOLS>>,
-) {
-  const reader = stream.getReader();
-  const head: TextStreamPart<TOOLS>[] = [];
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value.type === "error" && isKeyRefused(value.error)) {
-      await reader.cancel();
-      return null;
-    }
-    head.push(value);
-    if (value.type !== "start" && value.type !== "start-step") break;
-  }
-  return new ReadableStream<TextStreamPart<TOOLS>>({
-    start(controller) {
-      for (const part of head) controller.enqueue(part);
-    },
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) controller.close();
-      else controller.enqueue(value);
-    },
-    cancel(reason) {
-      return reader.cancel(reason);
-    },
-  });
 }

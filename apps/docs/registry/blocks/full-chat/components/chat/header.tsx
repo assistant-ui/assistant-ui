@@ -13,10 +13,9 @@ import {
   ConnectionState,
   type ConnectionPhase,
 } from "@/components/assistant-ui/elements/connection-state";
-import { cn } from "@/lib/utils";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { findOpen, openOverlay } from "./overlays";
 import { CHAT_SIDEBAR_ID } from "./sidebar";
-import { iconButton } from "./ui";
 
 export function ChatHeader({
   sidebarOpen,
@@ -34,60 +33,69 @@ export function ChatHeader({
 
   return (
     <header className="relative flex h-12 shrink-0 items-center gap-1 px-3">
-      <button
-        type="button"
-        aria-label={sidebarOpen ? "Hide chats" : "Show chats"}
-        aria-expanded={sidebarOpen}
-        aria-controls={CHAT_SIDEBAR_ID}
-        onClick={onToggleSidebar}
-        className={iconButton}
-      >
-        <PanelLeftIcon />
-      </button>
+      {!sidebarOpen && (
+        <SidebarToggle
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={onToggleSidebar}
+        />
+      )}
       <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
         {title || "New chat"}
       </h1>
       <span className="flex-1" />
       {!empty && (
         <>
-          <button
-            type="button"
+          <TooltipIconButton
+            tooltip="Find in chat (⌘F)"
             aria-label="Find in chat"
-            title="Find in chat (⌘F)"
             onClick={() => findOpen.set(true)}
-            className={iconButton}
           >
             <SearchIcon />
-          </button>
-          <button
-            type="button"
-            aria-label="Chat history"
+          </TooltipIconButton>
+          <TooltipIconButton
+            tooltip="Chat history"
             onClick={() => openOverlay("history")}
-            className={cn(iconButton, "max-sm:hidden")}
+            className="max-sm:hidden"
           >
             <ClockIcon />
-          </button>
-          <button
-            type="button"
-            aria-label="Share chat"
+          </TooltipIconButton>
+          <TooltipIconButton
+            tooltip="Share chat"
             onClick={() => openOverlay("share")}
-            className={iconButton}
           >
             <ShareIcon />
-          </button>
+          </TooltipIconButton>
         </>
       )}
-      <button
-        type="button"
+      <TooltipIconButton
+        tooltip="Commands (⌘K)"
         aria-label="Commands"
-        title="Commands (⌘K)"
         onClick={() => openOverlay("palette")}
-        className={cn(iconButton, "max-sm:hidden")}
+        className="max-sm:hidden"
       >
         <CommandIcon />
-      </button>
+      </TooltipIconButton>
       <Connection />
     </header>
+  );
+}
+
+export function SidebarToggle({
+  sidebarOpen,
+  onToggleSidebar,
+}: {
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+}) {
+  return (
+    <TooltipIconButton
+      tooltip={sidebarOpen ? "Hide chats (⌘B)" : "Show chats (⌘B)"}
+      aria-label={sidebarOpen ? "Hide chats" : "Show chats"}
+      aria-controls={CHAT_SIDEBAR_ID}
+      onClick={onToggleSidebar}
+    >
+      <PanelLeftIcon />
+    </TooltipIconButton>
   );
 }
 

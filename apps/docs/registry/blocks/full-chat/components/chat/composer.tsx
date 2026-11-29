@@ -16,6 +16,7 @@ import {
   CompassIcon,
   PenLineIcon,
   QuoteIcon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   WrenchIcon,
   XIcon,
@@ -40,6 +41,7 @@ import {
   ComposerContext,
   ComposerInput,
   ComposerMenu,
+  ComposerMenuItem,
   ComposerModelItem,
   ComposerModelTrigger,
   ComposerPersonItem,
@@ -57,10 +59,8 @@ import { DraftRestore } from "@/components/assistant-ui/elements/draft-restore";
 import { MessageQueue } from "@/components/assistant-ui/elements/message-queue";
 import { MobileComposer } from "@/components/assistant-ui/elements/mobile-composer";
 import { QuotaBanner } from "@/components/assistant-ui/elements/quota-banner";
-import {
-  field,
-  ghostButton,
-} from "@/components/assistant-ui/elements/surfaces";
+import { field } from "@/components/assistant-ui/elements/surfaces";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   countSent,
@@ -70,12 +70,12 @@ import {
   useSentToday,
   writeDraft,
 } from "../../lib/activity";
-import { MODELS } from "../../lib/models";
+import { findModel, priceLabel } from "../../lib/models";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
 import { updateSettings, useSettings } from "../../lib/settings";
 import { FAMILIES } from "../../lib/tools";
 import { cn } from "@/lib/utils";
-import { openPrompts, openUsage, openVoice } from "./overlays";
+import { openPrompts, openSettings, openUsage, openVoice } from "./overlays";
 
 export const attachments = new CompositeAttachmentAdapter([
   new SimpleImageAttachmentAdapter(),
@@ -206,12 +206,13 @@ function useUsage() {
       0,
     ),
   );
-  const { systemPrompt } = useSettings();
+  const { systemPrompt, model, models } = useSettings();
+  const contextWindow = findModel(model, models).contextWindow;
   return {
     system: Math.max(1, Math.round((900 + systemPrompt.length) / 4000)),
     tools: 6,
     messages: Math.round(chars / 4000),
-    total: 400,
+    total: Math.round((contextWindow ?? 128_000) / 1000),
   };
 }
 
@@ -272,7 +273,7 @@ function DesktopComposer() {
       s.threads.threadItems.find((item) => item.id === s.threads.mainThreadId)
         ?.status !== "regular",
   );
-  const { model } = useSettings();
+  const { model, models } = useSettings();
   const { canSend, send } = useSend();
   const addFiles = useAddFiles();
   const usage = useUsage();
@@ -332,7 +333,7 @@ function DesktopComposer() {
     inputRef.current?.focus();
   };
 
-  const current = MODELS.find((entry) => entry.id === model) ?? MODELS[0]!;
+  const current = findModel(model, models);
 
   return (
     <Composer ref={rootRef} className="max-w-none">
@@ -376,14 +377,14 @@ function DesktopComposer() {
         aria-label="Models"
         aria-hidden={!modelsOpen}
         inert={!modelsOpen}
-        className="w-64"
+        className="max-h-80 w-72 overflow-y-auto"
       >
-        {MODELS.map((entry) => (
+        {models.map((entry) => (
           <ComposerModelItem
             key={entry.id}
             entry={{
               name: entry.name,
-              meta: entry.reasoning ? "thinks" : "fast",
+              meta: priceLabel(entry),
             }}
             selected={entry.id === model}
             role="menuitemradio"
@@ -394,6 +395,17 @@ function DesktopComposer() {
             }}
           />
         ))}
+        <ComposerMenuItem
+          role="menuitem"
+          className="text-muted-foreground"
+          onClick={() => {
+            setModelsOpen(false);
+            openSettings("model");
+          }}
+        >
+          <SlidersHorizontalIcon className="size-3.5 shrink-0" />
+          <span className="flex-1 text-start">Choose models…</span>
+        </ComposerMenuItem>
       </ComposerMenu>
       <ComposerBar
         dragActive={dragging}
@@ -418,14 +430,13 @@ function DesktopComposer() {
           >
             <QuoteIcon className="mt-0.5 size-3.5 shrink-0" />
             <span className="line-clamp-2 flex-1">{quote.text}</span>
-            <button
-              type="button"
-              aria-label="Remove quote"
+            <TooltipIconButton
+              tooltip="Remove quote"
+              side="top"
               onClick={() => aui.composer().setQuote(undefined)}
-              className={cn(ghostButton, "size-5 [&_svg]:size-3")}
             >
               <XIcon />
-            </button>
+            </TooltipIconButton>
           </div>
         )}
         {files.length > 0 && (
@@ -504,14 +515,13 @@ function DesktopComposer() {
               />
             )}
             {voice && (
-              <button
-                type="button"
-                aria-label="Talk with voice"
+              <TooltipIconButton
+                tooltip="Talk with voice"
+                side="top"
                 onClick={openVoice}
-                className={cn(ghostButton, "size-8 [&_svg]:size-4")}
               >
                 <AudioLinesIcon />
-              </button>
+              </TooltipIconButton>
             )}
             <ComposerSend
               streaming={running && !text.trim()}

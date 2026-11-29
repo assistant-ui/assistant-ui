@@ -1,4 +1,3 @@
-import { openai } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
   createUIMessageStream,
@@ -9,6 +8,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { DEFAULT_MODEL } from "../../../lib/models";
+import { languageModel, unlessKeyRefused } from "../../../lib/providers";
 
 export const maxDuration = 30;
 
@@ -59,20 +59,23 @@ export async function POST(req: Request) {
   const messages = body.data.messages as unknown as UIMessage[];
 
   // Any route file under app/ is a public endpoint on the site that serves it, so the model is used only when switched on.
-  if (
-    process.env["BLOCKS_LIVE_API"] === "true" &&
-    process.env["OPENAI_API_KEY"]
-  ) {
+  const picked =
+    process.env["BLOCKS_LIVE_API"] === "true"
+      ? await languageModel(DEFAULT_MODEL)
+      : null;
+  if (picked && "model" in picked) {
     const result = streamText({
       abortSignal: req.signal,
-      model: openai(DEFAULT_MODEL.id),
+      model: picked.model,
       system: SYSTEM,
       messages: await convertToModelMessages(messages),
       maxRetries: 0,
     });
-    return createUIMessageStreamResponse({
-      stream: toUIMessageStream({ stream: result.stream }),
-    });
+    const stream = await unlessKeyRefused(result.stream);
+    if (stream)
+      return createUIMessageStreamResponse({
+        stream: toUIMessageStream({ stream }),
+      });
   }
 
   const question = (messages.findLast((m) => m.role === "user")?.parts ?? [])

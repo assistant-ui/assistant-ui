@@ -1043,7 +1043,7 @@ const background: Scenario = {
       },
     },
     say(
-      "The link check is running in the background. Keep chatting; it will show up in your Background inbox when it finishes, in about half a minute.",
+      "The link check is running in the background. Keep chatting; it will show up under the bell in the sidebar when it finishes, in about half a minute.",
     ),
   ],
   followUps: ["What else can run in the background?"],

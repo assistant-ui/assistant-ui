@@ -16,24 +16,37 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { loadSent, setPreview, touchChat } from "../../lib/activity";
 import { useStore } from "../../lib/store";
 import { canvas } from "../../lib/canvas";
+import { loadChatListPrefs } from "../../lib/chat-list";
+import { visit } from "../../lib/visits";
+import { findModel } from "../../lib/models";
 import { takeNextModel } from "../../lib/next-model";
 import { savedChats } from "../../lib/saved-chats";
 import { loadSettings, settings } from "../../lib/settings";
+import { BackgroundDelivery } from "./activity";
 import { CanvasPane } from "./canvas-pane";
 import { attachments } from "./composer";
 import { ChatHeader } from "./header";
 import { HelpWidget } from "./help-widget";
-import { findOpen, openOverlay, openSettings } from "./overlays";
+import {
+  findOpen,
+  openOverlay,
+  openSettings,
+  showChat,
+  usePage,
+} from "./overlays";
+import { Page } from "./pages";
 import { Panels } from "./panels";
 import { ChatSidebar } from "./sidebar";
 import { ChatThread } from "./thread";
 
 const transport = new AssistantChatTransport({
-  api: "/blocks/demos/full-chat/api/chat",
+  api: "/view/blocks/full-chat/api/chat",
   body: () => {
     const current = settings.get();
+    const model = findModel(takeNextModel() ?? current.model, current.models);
     return {
-      model: takeNextModel() ?? current.model,
+      model: model.id,
+      provider: model.provider,
       effort: current.effort,
       temperature: current.temperature,
       systemPrompt: current.systemPrompt,
@@ -77,16 +90,28 @@ export function ChatApp() {
   const [open, setOpen] = useState<boolean | null>(null);
   const sidebarOpen = open ?? !isMobile;
   const document = useStore(canvas);
+  const page = usePage();
   const toggleSidebar = () => setOpen(!sidebarOpen);
+
+  // An artifact needs the room, so on a narrow window opening one folds the sidebar away.
+  useEffect(
+    () =>
+      canvas.subscribe(() => {
+        if (canvas.get() && window.innerWidth < 1280) setOpen(false);
+      }),
+    [],
+  );
 
   useEffect(() => {
     loadSettings();
+    loadChatListPrefs();
     loadSent();
   }, []);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatActivity />
+      <BackgroundDelivery />
       <Shortcuts onToggleSidebar={toggleSidebar} />
       <div className="bg-background relative flex h-svh overflow-hidden">
         {sidebarOpen && (
@@ -98,16 +123,26 @@ export function ChatApp() {
             }}
           />
         )}
-        <main className="relative flex min-w-0 flex-1 flex-col">
-          <ChatHeader
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={toggleSidebar}
-          />
-          <div className="relative flex min-h-0 flex-1">
-            <ChatThread />
-            {document && <CanvasPane overlay={isMobile} />}
-          </div>
+        <main className="relative flex min-w-80 flex-1 flex-col">
+          {page ? (
+            <Page
+              page={page}
+              sidebarOpen={sidebarOpen}
+              onToggleSidebar={toggleSidebar}
+            />
+          ) : (
+            <>
+              <ChatHeader
+                sidebarOpen={sidebarOpen}
+                onToggleSidebar={toggleSidebar}
+              />
+              <div className="relative flex min-h-0 flex-1">
+                <ChatThread />
+              </div>
+            </>
+          )}
         </main>
+        {document && !page && <CanvasPane overlay={isMobile} />}
       </div>
       <Panels onToggleSidebar={toggleSidebar} />
       <HelpWidget />
@@ -118,6 +153,7 @@ export function ChatApp() {
 /** Notes when the open chat last had a message, and what it began with. */
 function ChatActivity() {
   const mainId = useAuiState((s) => s.threads.mainThreadId);
+  const page = usePage();
   const count = useAuiState((s) => s.thread.messages.length);
   const first = useAuiState((s) => {
     const message = s.thread.messages.find((entry) => entry.role === "user");
@@ -135,6 +171,10 @@ function ChatActivity() {
     if (first) setPreview(mainId, first);
   }, [mainId, first]);
 
+  useEffect(() => {
+    visit(page ? { kind: "page", key: page } : { kind: "chat", id: mainId });
+  }, [page, mainId]);
+
   return null;
 }
 
@@ -150,10 +190,17 @@ function Shortcuts({ onToggleSidebar }: { onToggleSidebar: () => void }) {
       };
       if (key === "k" && event.shiftKey) run(() => openOverlay("search"));
       else if (key === "k") run(() => openOverlay("palette"));
-      else if (key === "f" && !event.shiftKey) run(() => findOpen.set(true));
+      else if (key === "f" && !event.shiftKey)
+        run(() => {
+          showChat();
+          findOpen.set(true);
+        });
       else if (key === "b") run(onToggleSidebar);
       else if (key === "o" && event.shiftKey)
-        run(() => aui.threads().switchToNewThread());
+        run(() => {
+          aui.threads().switchToNewThread();
+          showChat();
+        });
       else if (key === "/") run(() => openOverlay("prompts"));
       else if (key === ",") run(() => openSettings());
     };

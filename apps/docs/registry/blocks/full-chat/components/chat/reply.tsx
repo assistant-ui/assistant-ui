@@ -40,7 +40,7 @@ import { TypingIndicator } from "@/components/assistant-ui/elements/typing-indic
 import { TOOL_UIS } from "../tools";
 import { ToolFallbackUI, ToolGroupUI } from "../tools/tool-use";
 import { recordSpan, useTrace } from "../../lib/activity";
-import { findModel, MODELS } from "../../lib/models";
+import { findModel, priceLabel } from "../../lib/models";
 import { nextModel } from "../../lib/next-model";
 import { useSettings } from "../../lib/settings";
 import { recordUsage } from "../../lib/usage";
@@ -63,8 +63,9 @@ export function AssistantReply() {
       s.message.status?.type === "incomplete" &&
       s.message.status.reason === "cancelled",
   );
+  const { models } = useSettings();
   const thinks = useAuiState(
-    (s) => findModel(modelOf(s.message.metadata)).reasoning,
+    (s) => findModel(modelOf(s.message.metadata), models).reasoning,
   );
   const id = useAuiState((s) => s.message.id);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -434,12 +435,20 @@ function StoppedReply() {
   );
 }
 
+const errorText = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "message" in error &&
+  typeof error.message === "string"
+    ? error.message
+    : String(error ?? "");
+
 function ReplyError() {
   const aui = useAui();
   const error = useAuiState((s) =>
     s.message.status?.type === "incomplete" &&
     s.message.status.reason === "error"
-      ? String(s.message.status.error ?? "") || "Something went wrong."
+      ? errorText(s.message.status.error) || "Something went wrong."
       : "",
   );
   const [retrying, setRetrying] = useState(false);
@@ -488,6 +497,7 @@ function ReplyActions({
   onPanel: (panel: Panel) => void;
 }) {
   const aui = useAui();
+  const { models } = useSettings();
   const [copied, setCopied] = useState(false);
   const submitted = useAuiState(
     (s) => s.message.metadata.submittedFeedback?.type,
@@ -585,10 +595,10 @@ function ReplyActions({
       {panel === "regen" && (
         <RegenerateMenu
           className="max-w-xs"
-          options={MODELS.map((entry) => ({
+          options={models.map((entry) => ({
             id: entry.id,
             label: entry.name,
-            detail: entry.reasoning ? "thinks first" : "faster",
+            detail: priceLabel(entry),
           }))}
           open
           currentId={model ?? ""}

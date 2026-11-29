@@ -1,0 +1,1907 @@
+{
+  "elements": [
+    {
+      "kind": "element",
+      "name": "activity-graph",
+      "title": "Activity graph",
+      "file": "components/assistant-ui/elements/activity-graph.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "agent-card",
+      "title": "Agent card",
+      "file": "components/assistant-ui/elements/agent-card.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "agent-handoff",
+      "title": "Agent handoff",
+      "file": "components/assistant-ui/elements/agent-handoff.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "agent-plan",
+      "title": "Agent plan",
+      "file": "components/assistant-ui/elements/agent-plan.tsx",
+      "usedByApp": ["components/tools/agents/planning.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "agent-status",
+      "title": "Agent status",
+      "file": "components/assistant-ui/elements/agent-status.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "approval-card",
+      "title": "Approval card",
+      "file": "components/assistant-ui/elements/approval-card.tsx",
+      "usedByApp": ["components/tools/agents/asking.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "artifact-card",
+      "title": "Artifact card",
+      "file": "components/assistant-ui/elements/artifact-card.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "attachment-state",
+      "title": "Attachment state",
+      "file": "components/assistant-ui/elements/attachment-state.ts",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "background-inbox",
+      "title": "Background inbox",
+      "file": "components/assistant-ui/elements/background-inbox.tsx",
+      "usedByApp": ["components/chat/activity.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "canvas-split",
+      "title": "Canvas split",
+      "file": "components/assistant-ui/elements/canvas-split.tsx",
+      "usedByApp": ["components/chat/canvas-pane.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "chart",
+      "title": "Chart",
+      "file": "components/assistant-ui/elements/chart.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "chat-panel",
+      "title": "Chat panel",
+      "file": "components/assistant-ui/elements/chat-panel.tsx",
+      "usedByApp": ["components/chat/help-widget.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "checkpoint-history",
+      "title": "Checkpoint history",
+      "file": "components/assistant-ui/elements/checkpoint-history.tsx",
+      "usedByApp": ["components/tools/tool-use/coding.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "code-diff",
+      "title": "Code diff",
+      "file": "components/assistant-ui/elements/code-diff.tsx",
+      "usedByApp": [
+        "components/tools/tool-use/answered.tsx",
+        "components/tools/tool-use/coding.tsx"
+      ],
+      "usedByElements": ["components/assistant-ui/elements/reviewable-diff.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "code-runner",
+      "title": "Code runner",
+      "file": "components/assistant-ui/elements/code-runner.tsx",
+      "usedByApp": ["components/tools/tool-use/run.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "collapsible-root",
+      "title": "Collapsible root",
+      "file": "components/assistant-ui/elements/collapsible-root.tsx",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/reasoning-panel.tsx",
+        "components/assistant-ui/elements/reasoning.tsx",
+        "components/assistant-ui/elements/run-activity.tsx",
+        "components/assistant-ui/elements/sources.tsx",
+        "components/assistant-ui/elements/tool-call.tsx",
+        "components/assistant-ui/elements/tool-timeline.tsx"
+      ]
+    },
+    {
+      "kind": "element",
+      "name": "command-palette",
+      "title": "Command palette",
+      "file": "components/assistant-ui/elements/command-palette.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "comparison-card",
+      "title": "Comparison card",
+      "file": "components/assistant-ui/elements/comparison-card.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "composer",
+      "title": "Composer",
+      "file": "components/assistant-ui/elements/composer.tsx",
+      "usedByApp": ["components/chat/composer.tsx", "components/chat/menu.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "computer-use",
+      "title": "Computer use",
+      "file": "components/assistant-ui/elements/computer-use.tsx",
+      "usedByApp": ["components/tools/tool-use/run.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "confidence-marker",
+      "title": "Confidence marker",
+      "file": "components/assistant-ui/elements/confidence-marker.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "connection-state",
+      "title": "Connection state",
+      "file": "components/assistant-ui/elements/connection-state.tsx",
+      "usedByApp": ["components/chat/header.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "context-breakdown",
+      "title": "Context breakdown",
+      "file": "components/assistant-ui/elements/context-breakdown.tsx",
+      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "context-display",
+      "title": "Context display",
+      "file": "components/assistant-ui/elements/context-display.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "conversation-map",
+      "title": "Conversation map",
+      "file": "components/assistant-ui/elements/conversation-map.tsx",
+      "usedByApp": ["components/chat/thread.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "conversation-search",
+      "title": "Conversation search",
+      "file": "components/assistant-ui/elements/conversation-search.tsx",
+      "usedByApp": ["components/chat/thread.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "cost-meter",
+      "title": "Cost meter",
+      "file": "components/assistant-ui/elements/cost-meter.tsx",
+      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "data-table",
+      "title": "Data table",
+      "file": "components/assistant-ui/elements/data-table.tsx",
+      "usedByApp": [
+        "components/chat/dev-panel.tsx",
+        "components/tools/structured/data.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "day-separator",
+      "title": "Day separator",
+      "file": "components/assistant-ui/elements/day-separator.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "diagram",
+      "title": "Diagram",
+      "file": "components/assistant-ui/elements/diagram.tsx",
+      "usedByApp": ["components/tools/structured/drawing.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "directive-text",
+      "title": "Directive text",
+      "file": "components/assistant-ui/elements/directive-text.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "document-reference",
+      "title": "Document reference",
+      "file": "components/assistant-ui/elements/document-reference.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "draft-restore",
+      "title": "Draft restore",
+      "file": "components/assistant-ui/elements/draft-restore.tsx",
+      "usedByApp": ["components/chat/composer.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "edit-message",
+      "title": "Edit message",
+      "file": "components/assistant-ui/elements/edit-message.tsx",
+      "usedByApp": ["components/chat/user-message.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "elicitation-form",
+      "title": "Elicitation form",
+      "file": "components/assistant-ui/elements/elicitation-form.tsx",
+      "usedByApp": ["components/tools/tool-use/answered.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "empty-state",
+      "title": "Empty state",
+      "file": "components/assistant-ui/elements/empty-state.tsx",
+      "usedByApp": ["components/chat/thread.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "error-state",
+      "title": "Error state",
+      "file": "components/assistant-ui/elements/error-state.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "feedback-dialog",
+      "title": "Feedback dialog",
+      "file": "components/assistant-ui/elements/feedback-dialog.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "file-tree",
+      "title": "File tree",
+      "file": "components/assistant-ui/elements/file-tree.tsx",
+      "usedByApp": ["components/tools/tool-use/coding.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "file",
+      "title": "File",
+      "file": "components/assistant-ui/elements/file.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "flow-canvas",
+      "title": "Flow canvas",
+      "file": "components/assistant-ui/elements/flow-canvas.tsx",
+      "usedByApp": [],
+      "usedByElements": ["components/assistant-ui/elements/flow.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "flow-expand",
+      "title": "Flow expand",
+      "file": "components/assistant-ui/elements/flow-expand.tsx",
+      "usedByApp": [],
+      "usedByElements": ["components/assistant-ui/elements/flow.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "flow-graph",
+      "title": "Flow graph",
+      "file": "components/assistant-ui/elements/flow-graph.tsx",
+      "usedByApp": ["components/tools/structured/drawing.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "flow",
+      "title": "Flow",
+      "file": "components/assistant-ui/elements/flow.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "generative-markdown",
+      "title": "Generative markdown",
+      "file": "components/assistant-ui/elements/generative-markdown.tsx",
+      "usedByApp": [],
+      "usedByElements": ["components/assistant-ui/elements/generative-ui.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "generative-ui",
+      "title": "Generative ui",
+      "file": "components/assistant-ui/elements/generative-ui.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "geo-map",
+      "title": "Geo map",
+      "file": "components/assistant-ui/elements/geo-map.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": ["components/assistant-ui/elements/generative-ui.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "guardrail-notice",
+      "title": "Guardrail notice",
+      "file": "components/assistant-ui/elements/guardrail-notice.tsx",
+      "usedByApp": [
+        "components/chat/reply.tsx",
+        "components/tools/agents/team.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "heat-graph",
+      "title": "Heat graph",
+      "file": "components/assistant-ui/elements/heat-graph.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "image-gallery",
+      "title": "Image gallery",
+      "file": "components/assistant-ui/elements/image-gallery.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "image-generation",
+      "title": "Image generation",
+      "file": "components/assistant-ui/elements/image-generation.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "image",
+      "title": "Image",
+      "file": "components/assistant-ui/elements/image.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "inline-citation",
+      "title": "Inline citation",
+      "file": "components/assistant-ui/elements/inline-citation.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "job-progress",
+      "title": "Job progress",
+      "file": "components/assistant-ui/elements/job-progress.tsx",
+      "usedByApp": ["components/tools/structured/media.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "launcher-bubble",
+      "title": "Launcher bubble",
+      "file": "components/assistant-ui/elements/launcher-bubble.tsx",
+      "usedByApp": ["components/chat/help-widget.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "link-preview",
+      "title": "Link preview",
+      "file": "components/assistant-ui/elements/link-preview.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "loading-state",
+      "title": "Loading state",
+      "file": "components/assistant-ui/elements/loading-state.tsx",
+      "usedByApp": [
+        "components/chat/model-settings.tsx",
+        "components/chat/thread.tsx",
+        "components/tools/agents/shared.tsx",
+        "components/tools/knowledge.tsx",
+        "components/tools/structured/shared.tsx",
+        "components/tools/tool-use/shared.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "logos",
+      "title": "Logos",
+      "file": "components/assistant-ui/elements/logos.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "map-answer",
+      "title": "Map answer",
+      "file": "components/assistant-ui/elements/map-answer.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "markdown-text",
+      "title": "Markdown text",
+      "file": "components/assistant-ui/elements/markdown-text.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "math-block",
+      "title": "Math block",
+      "file": "components/assistant-ui/elements/math-block.tsx",
+      "usedByApp": ["components/tools/structured/drawing.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "mcp-server-panel",
+      "title": "Mcp server panel",
+      "file": "components/assistant-ui/elements/mcp-server-panel.tsx",
+      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "media-player",
+      "title": "Media player",
+      "file": "components/assistant-ui/elements/media-player.tsx",
+      "usedByApp": ["components/tools/structured/media.tsx"],
+      "usedByElements": ["components/assistant-ui/elements/file.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "memory-chips",
+      "title": "Memory chips",
+      "file": "components/assistant-ui/elements/memory-chips.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "mermaid-diagram",
+      "title": "Mermaid diagram",
+      "file": "components/assistant-ui/elements/mermaid-diagram.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-actions",
+      "title": "Message actions",
+      "file": "components/assistant-ui/elements/message-actions.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-attachment",
+      "title": "Message attachment",
+      "file": "components/assistant-ui/elements/message-attachment.tsx",
+      "usedByApp": ["components/chat/user-message.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-branches",
+      "title": "Message branches",
+      "file": "components/assistant-ui/elements/message-branches.tsx",
+      "usedByApp": ["components/chat/branches.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-pair",
+      "title": "Message pair",
+      "file": "components/assistant-ui/elements/message-pair.tsx",
+      "usedByApp": ["components/chat/help-widget.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-queue",
+      "title": "Message queue",
+      "file": "components/assistant-ui/elements/message-queue.tsx",
+      "usedByApp": ["components/chat/composer.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "message-timing",
+      "title": "Message timing",
+      "file": "components/assistant-ui/elements/message-timing.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "mobile-composer",
+      "title": "Mobile composer",
+      "file": "components/assistant-ui/elements/mobile-composer.tsx",
+      "usedByApp": ["components/chat/composer.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "model-picker",
+      "title": "Model picker",
+      "file": "components/assistant-ui/elements/model-picker.tsx",
+      "usedByApp": ["components/chat/model-settings.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "model-selector",
+      "title": "Model selector",
+      "file": "components/assistant-ui/elements/model-selector.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "number-ticker",
+      "title": "Number ticker",
+      "file": "components/assistant-ui/elements/number-ticker.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "onboarding",
+      "title": "Onboarding",
+      "file": "components/assistant-ui/elements/onboarding.tsx",
+      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "option-list",
+      "title": "Option list",
+      "file": "components/assistant-ui/elements/option-list.tsx",
+      "usedByApp": ["components/tools/agents/asking.tsx"],
+      "usedByElements": ["components/assistant-ui/elements/question-flow.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "permission-grant",
+      "title": "Permission grant",
+      "file": "components/assistant-ui/elements/permission-grant.tsx",
+      "usedByApp": ["components/tools/tool-use/answered.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "prompt-library",
+      "title": "Prompt library",
+      "file": "components/assistant-ui/elements/prompt-library.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "question-flow",
+      "title": "Question flow",
+      "file": "components/assistant-ui/elements/question-flow.tsx",
+      "usedByApp": ["components/tools/agents/asking.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "quota-banner",
+      "title": "Quota banner",
+      "file": "components/assistant-ui/elements/quota-banner.tsx",
+      "usedByApp": ["components/chat/composer.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "quote-reply",
+      "title": "Quote reply",
+      "file": "components/assistant-ui/elements/quote-reply.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "read-aloud",
+      "title": "Read aloud",
+      "file": "components/assistant-ui/elements/read-aloud.tsx",
+      "usedByApp": ["components/chat/read-aloud.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "reasoning-effort",
+      "title": "Reasoning effort",
+      "file": "components/assistant-ui/elements/reasoning-effort.tsx",
+      "usedByApp": ["components/chat/model-settings.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "reasoning-panel",
+      "title": "Reasoning panel",
+      "file": "components/assistant-ui/elements/reasoning-panel.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "reasoning",
+      "title": "Reasoning",
+      "file": "components/assistant-ui/elements/reasoning.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "receipt-focus",
+      "title": "Receipt focus",
+      "file": "components/assistant-ui/elements/receipt-focus.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/approval-card.tsx",
+        "components/assistant-ui/elements/elicitation-form.tsx",
+        "components/assistant-ui/elements/option-list.tsx",
+        "components/assistant-ui/elements/permission-grant.tsx",
+        "components/assistant-ui/elements/question-flow.tsx",
+        "components/assistant-ui/elements/recommendation-card.tsx"
+      ]
+    },
+    {
+      "kind": "element",
+      "name": "recommendation-card",
+      "title": "Recommendation card",
+      "file": "components/assistant-ui/elements/recommendation-card.tsx",
+      "usedByApp": ["components/tools/agents/asking.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "regenerate-menu",
+      "title": "Regenerate menu",
+      "file": "components/assistant-ui/elements/regenerate-menu.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "research-report",
+      "title": "Research report",
+      "file": "components/assistant-ui/elements/research-report.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "retrieval-chunks",
+      "title": "Retrieval chunks",
+      "file": "components/assistant-ui/elements/retrieval-chunks.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "reviewable-diff",
+      "title": "Reviewable diff",
+      "file": "components/assistant-ui/elements/reviewable-diff.tsx",
+      "usedByApp": ["components/tools/tool-use/answered.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "run-activity",
+      "title": "Run activity",
+      "file": "components/assistant-ui/elements/run-activity.tsx",
+      "usedByApp": ["components/tools/tool-use/run.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "schedule-card",
+      "title": "Schedule card",
+      "file": "components/assistant-ui/elements/schedule-card.tsx",
+      "usedByApp": ["components/tools/agents/asking.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "score-breakdown",
+      "title": "Score breakdown",
+      "file": "components/assistant-ui/elements/score-breakdown.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "scroll-anchor",
+      "title": "Scroll anchor",
+      "file": "components/assistant-ui/elements/scroll-anchor.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "settings-panel",
+      "title": "Settings panel",
+      "file": "components/assistant-ui/elements/settings-panel.tsx",
+      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "shared-conversation",
+      "title": "Shared conversation",
+      "file": "components/assistant-ui/elements/shared-conversation.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "shiki-highlighter",
+      "title": "Shiki highlighter",
+      "file": "components/assistant-ui/elements/shiki-highlighter.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "sources",
+      "title": "Sources",
+      "file": "components/assistant-ui/elements/sources.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "speaker-identity",
+      "title": "Speaker identity",
+      "file": "components/assistant-ui/elements/speaker-identity.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "spec-sheet",
+      "title": "Spec sheet",
+      "file": "components/assistant-ui/elements/spec-sheet.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "stopped-run",
+      "title": "Stopped run",
+      "file": "components/assistant-ui/elements/stopped-run.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "streaming-text",
+      "title": "Streaming text",
+      "file": "components/assistant-ui/elements/streaming-text.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "subagent-list",
+      "title": "Subagent list",
+      "file": "components/assistant-ui/elements/subagent-list.tsx",
+      "usedByApp": ["components/tools/agents/planning.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "suggestions",
+      "title": "Suggestions",
+      "file": "components/assistant-ui/elements/suggestions.tsx",
+      "usedByApp": [
+        "components/chat/help-widget.tsx",
+        "components/chat/reply.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "surfaces",
+      "title": "Surfaces",
+      "file": "components/assistant-ui/elements/surfaces.tsx",
+      "usedByApp": [
+        "components/chat/activity.tsx",
+        "components/chat/chat-list.tsx",
+        "components/chat/composer.tsx",
+        "components/chat/confirm-dialog.tsx",
+        "components/chat/dev-panel.tsx",
+        "components/chat/model-settings.tsx",
+        "components/chat/nav-user.tsx",
+        "components/chat/panels.tsx",
+        "components/chat/select.tsx",
+        "components/chat/sheet.tsx",
+        "components/chat/sidebar.tsx",
+        "components/chat/thread.tsx",
+        "components/chat/ui.ts",
+        "components/chat/user-message.tsx",
+        "components/tools/agents/asking.tsx",
+        "components/tools/agents/team.tsx"
+      ],
+      "usedByElements": [
+        "components/assistant-ui/elements/activity-graph.tsx",
+        "components/assistant-ui/elements/agent-card.tsx",
+        "components/assistant-ui/elements/agent-handoff.tsx",
+        "components/assistant-ui/elements/agent-plan.tsx",
+        "components/assistant-ui/elements/agent-status.tsx",
+        "components/assistant-ui/elements/approval-card.tsx",
+        "components/assistant-ui/elements/artifact-card.tsx",
+        "components/assistant-ui/elements/background-inbox.tsx",
+        "components/assistant-ui/elements/canvas-split.tsx",
+        "components/assistant-ui/elements/chart.tsx",
+        "components/assistant-ui/elements/chat-panel.tsx",
+        "components/assistant-ui/elements/checkpoint-history.tsx",
+        "components/assistant-ui/elements/code-diff.tsx",
+        "components/assistant-ui/elements/code-runner.tsx",
+        "components/assistant-ui/elements/command-palette.tsx",
+        "components/assistant-ui/elements/comparison-card.tsx",
+        "components/assistant-ui/elements/composer.tsx",
+        "components/assistant-ui/elements/computer-use.tsx",
+        "components/assistant-ui/elements/confidence-marker.tsx",
+        "components/assistant-ui/elements/connection-state.tsx",
+        "components/assistant-ui/elements/context-breakdown.tsx",
+        "components/assistant-ui/elements/conversation-map.tsx",
+        "components/assistant-ui/elements/conversation-search.tsx",
+        "components/assistant-ui/elements/cost-meter.tsx",
+        "components/assistant-ui/elements/data-table.tsx",
+        "components/assistant-ui/elements/day-separator.tsx",
+        "components/assistant-ui/elements/diagram.tsx",
+        "components/assistant-ui/elements/document-reference.tsx",
+        "components/assistant-ui/elements/draft-restore.tsx",
+        "components/assistant-ui/elements/edit-message.tsx",
+        "components/assistant-ui/elements/elicitation-form.tsx",
+        "components/assistant-ui/elements/empty-state.tsx",
+        "components/assistant-ui/elements/error-state.tsx",
+        "components/assistant-ui/elements/feedback-dialog.tsx",
+        "components/assistant-ui/elements/file-tree.tsx",
+        "components/assistant-ui/elements/flow-graph.tsx",
+        "components/assistant-ui/elements/geo-map.tsx",
+        "components/assistant-ui/elements/guardrail-notice.tsx",
+        "components/assistant-ui/elements/image-gallery.tsx",
+        "components/assistant-ui/elements/image-generation.tsx",
+        "components/assistant-ui/elements/inline-citation.tsx",
+        "components/assistant-ui/elements/job-progress.tsx",
+        "components/assistant-ui/elements/launcher-bubble.tsx",
+        "components/assistant-ui/elements/link-preview.tsx",
+        "components/assistant-ui/elements/loading-state.tsx",
+        "components/assistant-ui/elements/map-answer.tsx",
+        "components/assistant-ui/elements/math-block.tsx",
+        "components/assistant-ui/elements/mcp-server-panel.tsx",
+        "components/assistant-ui/elements/media-player.tsx",
+        "components/assistant-ui/elements/memory-chips.tsx",
+        "components/assistant-ui/elements/message-actions.tsx",
+        "components/assistant-ui/elements/message-attachment.tsx",
+        "components/assistant-ui/elements/message-branches.tsx",
+        "components/assistant-ui/elements/message-pair.tsx",
+        "components/assistant-ui/elements/message-queue.tsx",
+        "components/assistant-ui/elements/message-timing.tsx",
+        "components/assistant-ui/elements/mobile-composer.tsx",
+        "components/assistant-ui/elements/model-picker.tsx",
+        "components/assistant-ui/elements/number-ticker.tsx",
+        "components/assistant-ui/elements/onboarding.tsx",
+        "components/assistant-ui/elements/option-list.tsx",
+        "components/assistant-ui/elements/permission-grant.tsx",
+        "components/assistant-ui/elements/prompt-library.tsx",
+        "components/assistant-ui/elements/question-flow.tsx",
+        "components/assistant-ui/elements/quota-banner.tsx",
+        "components/assistant-ui/elements/quote-reply.tsx",
+        "components/assistant-ui/elements/read-aloud.tsx",
+        "components/assistant-ui/elements/reasoning-effort.tsx",
+        "components/assistant-ui/elements/reasoning-panel.tsx",
+        "components/assistant-ui/elements/recommendation-card.tsx",
+        "components/assistant-ui/elements/regenerate-menu.tsx",
+        "components/assistant-ui/elements/research-report.tsx",
+        "components/assistant-ui/elements/retrieval-chunks.tsx",
+        "components/assistant-ui/elements/reviewable-diff.tsx",
+        "components/assistant-ui/elements/run-activity.tsx",
+        "components/assistant-ui/elements/schedule-card.tsx",
+        "components/assistant-ui/elements/score-breakdown.tsx",
+        "components/assistant-ui/elements/scroll-anchor.tsx",
+        "components/assistant-ui/elements/settings-panel.tsx",
+        "components/assistant-ui/elements/shared-conversation.tsx",
+        "components/assistant-ui/elements/sources.tsx",
+        "components/assistant-ui/elements/speaker-identity.tsx",
+        "components/assistant-ui/elements/spec-sheet.tsx",
+        "components/assistant-ui/elements/stopped-run.tsx",
+        "components/assistant-ui/elements/subagent-list.tsx",
+        "components/assistant-ui/elements/suggestions.tsx",
+        "components/assistant-ui/elements/task-card.tsx",
+        "components/assistant-ui/elements/terminal-block.tsx",
+        "components/assistant-ui/elements/thinking-indicator.tsx",
+        "components/assistant-ui/elements/thread-list.tsx",
+        "components/assistant-ui/elements/thread-search.tsx",
+        "components/assistant-ui/elements/timeline.tsx",
+        "components/assistant-ui/elements/todo-list.tsx",
+        "components/assistant-ui/elements/tool-call.tsx",
+        "components/assistant-ui/elements/tool-error.tsx",
+        "components/assistant-ui/elements/tool-group.tsx",
+        "components/assistant-ui/elements/tool-timeline.tsx",
+        "components/assistant-ui/elements/trace-waterfall.tsx",
+        "components/assistant-ui/elements/typing-indicator.tsx",
+        "components/assistant-ui/elements/voice-conversation.tsx",
+        "components/assistant-ui/elements/web-preview.tsx",
+        "components/assistant-ui/elements/web-search.tsx"
+      ]
+    },
+    {
+      "kind": "element",
+      "name": "syntax-highlighter",
+      "title": "Syntax highlighter",
+      "file": "components/assistant-ui/elements/syntax-highlighter.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "task-card",
+      "title": "Task card",
+      "file": "components/assistant-ui/elements/task-card.tsx",
+      "usedByApp": ["components/tools/agents/team.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "terminal-block",
+      "title": "Terminal block",
+      "file": "components/assistant-ui/elements/terminal-block.tsx",
+      "usedByApp": ["components/tools/tool-use/coding.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "thinking-indicator",
+      "title": "Thinking indicator",
+      "file": "components/assistant-ui/elements/thinking-indicator.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "thread-list",
+      "title": "Thread list",
+      "file": "components/assistant-ui/elements/thread-list.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "thread-search",
+      "title": "Thread search",
+      "file": "components/assistant-ui/elements/thread-search.tsx",
+      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "timeline",
+      "title": "Timeline",
+      "file": "components/assistant-ui/elements/timeline.tsx",
+      "usedByApp": ["components/tools/structured/data.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "todo-list",
+      "title": "Todo list",
+      "file": "components/assistant-ui/elements/todo-list.tsx",
+      "usedByApp": ["components/tools/agents/planning.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "tool-call",
+      "title": "Tool call",
+      "file": "components/assistant-ui/elements/tool-call.tsx",
+      "usedByApp": [
+        "components/tools/tool-use/fallback.tsx",
+        "components/tools/tool-use/run.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "tool-error",
+      "title": "Tool error",
+      "file": "components/assistant-ui/elements/tool-error.tsx",
+      "usedByApp": ["components/tools/tool-use/shared.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "tool-group",
+      "title": "Tool group",
+      "file": "components/assistant-ui/elements/tool-group.tsx",
+      "usedByApp": ["components/tools/tool-use/fallback.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "tool-timeline",
+      "title": "Tool timeline",
+      "file": "components/assistant-ui/elements/tool-timeline.tsx",
+      "usedByApp": ["components/tools/tool-use/coding.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "tooltip-icon-button",
+      "title": "Tooltip icon button",
+      "file": "components/assistant-ui/elements/tooltip-icon-button.tsx",
+      "usedByApp": [
+        "components/chat/activity.tsx",
+        "components/chat/chat-list.tsx",
+        "components/chat/composer.tsx",
+        "components/chat/dev-panel.tsx",
+        "components/chat/header.tsx",
+        "components/chat/sheet.tsx",
+        "components/chat/sidebar.tsx",
+        "components/chat/thread.tsx"
+      ],
+      "usedByElements": ["components/assistant-ui/elements/markdown-text.tsx"]
+    },
+    {
+      "kind": "element",
+      "name": "trace-waterfall",
+      "title": "Trace waterfall",
+      "file": "components/assistant-ui/elements/trace-waterfall.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "typing-indicator",
+      "title": "Typing indicator",
+      "file": "components/assistant-ui/elements/typing-indicator.tsx",
+      "usedByApp": ["components/chat/reply.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "voice-conversation",
+      "title": "Voice conversation",
+      "file": "components/assistant-ui/elements/voice-conversation.tsx",
+      "usedByApp": ["components/chat/voice-mode.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "voice",
+      "title": "Voice",
+      "file": "components/assistant-ui/elements/voice.tsx",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "web-preview",
+      "title": "Web preview",
+      "file": "components/assistant-ui/elements/web-preview.tsx",
+      "usedByApp": ["components/tools/structured/media.tsx"],
+      "usedByElements": []
+    },
+    {
+      "kind": "element",
+      "name": "web-search",
+      "title": "Web search",
+      "file": "components/assistant-ui/elements/web-search.tsx",
+      "usedByApp": ["components/tools/knowledge.tsx"],
+      "usedByElements": []
+    }
+  ],
+  "support": [
+    {
+      "kind": "util",
+      "name": "context-display-state",
+      "title": "Context display state",
+      "file": "components/assistant-ui/utils/context-display-state.ts",
+      "usedByApp": [],
+      "usedByElements": ["components/assistant-ui/elements/context-display.tsx"]
+    },
+    {
+      "kind": "util",
+      "name": "context-usage",
+      "title": "Context usage",
+      "file": "components/assistant-ui/utils/context-usage.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/context-display.tsx",
+        "components/assistant-ui/utils/context-display-state.ts"
+      ]
+    },
+    {
+      "kind": "util",
+      "name": "href",
+      "title": "Href",
+      "file": "components/assistant-ui/utils/href.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/data-table.tsx",
+        "components/assistant-ui/elements/image-gallery.tsx",
+        "components/assistant-ui/elements/image.tsx",
+        "components/assistant-ui/elements/inline-citation.tsx",
+        "components/assistant-ui/elements/link-preview.tsx",
+        "components/assistant-ui/elements/markdown-text.tsx",
+        "components/assistant-ui/elements/media-player.tsx",
+        "components/assistant-ui/elements/message-attachment.tsx",
+        "components/assistant-ui/elements/sources.tsx"
+      ]
+    },
+    {
+      "kind": "util",
+      "name": "mcp-config-state",
+      "title": "Mcp config state",
+      "file": "components/assistant-ui/utils/mcp-config-state.ts",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "util",
+      "name": "modal-size",
+      "title": "Modal size",
+      "file": "components/assistant-ui/utils/modal-size.ts",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "util",
+      "name": "model-selection",
+      "title": "Model selection",
+      "file": "components/assistant-ui/utils/model-selection.ts",
+      "usedByApp": [],
+      "usedByElements": ["components/assistant-ui/elements/model-selector.tsx"]
+    },
+    {
+      "kind": "util",
+      "name": "range",
+      "title": "Range",
+      "file": "components/assistant-ui/utils/range.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/agent-plan.tsx",
+        "components/assistant-ui/elements/chart.tsx",
+        "components/assistant-ui/elements/composer.tsx",
+        "components/assistant-ui/elements/computer-use.tsx",
+        "components/assistant-ui/elements/context-breakdown.tsx",
+        "components/assistant-ui/elements/conversation-map.tsx",
+        "components/assistant-ui/elements/cost-meter.tsx",
+        "components/assistant-ui/elements/data-table.tsx",
+        "components/assistant-ui/elements/file-tree.tsx",
+        "components/assistant-ui/elements/flow-graph.tsx",
+        "components/assistant-ui/elements/image-gallery.tsx",
+        "components/assistant-ui/elements/job-progress.tsx",
+        "components/assistant-ui/elements/math-block.tsx",
+        "components/assistant-ui/elements/message-pair.tsx",
+        "components/assistant-ui/elements/onboarding.tsx",
+        "components/assistant-ui/elements/option-list.tsx",
+        "components/assistant-ui/elements/quota-banner.tsx",
+        "components/assistant-ui/elements/read-aloud.tsx",
+        "components/assistant-ui/elements/reasoning-effort.tsx",
+        "components/assistant-ui/elements/reasoning-panel.tsx",
+        "components/assistant-ui/elements/retrieval-chunks.tsx",
+        "components/assistant-ui/elements/score-breakdown.tsx",
+        "components/assistant-ui/elements/settings-panel.tsx",
+        "components/assistant-ui/elements/spec-sheet.tsx",
+        "components/assistant-ui/elements/streaming-text.tsx",
+        "components/assistant-ui/elements/subagent-list.tsx",
+        "components/assistant-ui/elements/terminal-block.tsx",
+        "components/assistant-ui/elements/timeline.tsx",
+        "components/assistant-ui/elements/todo-list.tsx",
+        "components/assistant-ui/elements/tool-timeline.tsx",
+        "components/assistant-ui/elements/trace-waterfall.tsx",
+        "components/assistant-ui/elements/voice-conversation.tsx",
+        "components/assistant-ui/elements/web-search.tsx"
+      ]
+    },
+    {
+      "kind": "util",
+      "name": "task",
+      "title": "Task",
+      "file": "components/assistant-ui/utils/task.ts",
+      "usedByApp": [],
+      "usedByElements": []
+    },
+    {
+      "kind": "util",
+      "name": "tokens",
+      "title": "Tokens",
+      "file": "components/assistant-ui/utils/tokens.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/context-display.tsx",
+        "components/assistant-ui/elements/cost-meter.tsx"
+      ]
+    },
+    {
+      "kind": "util",
+      "name": "useIsomorphicLayoutEffect",
+      "title": "UseIsomorphicLayoutEffect",
+      "file": "components/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/data-table.tsx",
+        "components/assistant-ui/elements/heat-graph.tsx",
+        "components/assistant-ui/elements/question-flow.tsx",
+        "components/assistant-ui/elements/reasoning.tsx",
+        "components/assistant-ui/elements/receipt-focus.ts",
+        "components/assistant-ui/elements/surfaces.tsx",
+        "components/assistant-ui/utils/task.ts"
+      ]
+    },
+    {
+      "kind": "hook",
+      "name": "use-copy-to-clipboard",
+      "title": "Use copy to clipboard",
+      "file": "hooks/use-copy-to-clipboard.ts",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/markdown-text.tsx",
+        "components/assistant-ui/elements/terminal-block.tsx"
+      ]
+    },
+    {
+      "kind": "hook",
+      "name": "use-mobile",
+      "title": "Use mobile",
+      "file": "hooks/use-mobile.ts",
+      "usedByApp": [
+        "components/chat/chat-app.tsx",
+        "components/chat/composer.tsx",
+        "components/chat/dev-panel.tsx"
+      ],
+      "usedByElements": []
+    },
+    {
+      "kind": "ui",
+      "name": "button",
+      "title": "Button",
+      "file": "components/ui/button.tsx",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/flow-expand.tsx",
+        "components/assistant-ui/elements/tooltip-icon-button.tsx",
+        "components/ui/dialog.tsx"
+      ]
+    },
+    {
+      "kind": "ui",
+      "name": "dialog",
+      "title": "Dialog",
+      "file": "components/ui/dialog.tsx",
+      "usedByApp": [],
+      "usedByElements": [
+        "components/assistant-ui/elements/flow-expand.tsx",
+        "components/assistant-ui/elements/image-gallery.tsx"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "name": "@ai-sdk/openai",
+      "range": "^4.0.102",
+      "dev": false,
+      "installed": "4.0.102",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@assistant-ui/ai-sdk",
+      "range": "^0.0.20",
+      "dev": false,
+      "installed": "0.0.20",
+      "usedIn": ["app"],
+      "files": 2
+    },
+    {
+      "name": "@assistant-ui/react",
+      "range": "^0.15.38",
+      "dev": false,
+      "installed": "0.15.38",
+      "usedIn": ["app", "elements"],
+      "files": 37
+    },
+    {
+      "name": "@base-ui/react",
+      "range": "^1.9.0",
+      "dev": false,
+      "installed": "1.9.0",
+      "usedIn": ["app", "elements"],
+      "files": 12
+    },
+    {
+      "name": "@hugeicons/core-free-icons",
+      "range": "^4.4.0",
+      "dev": false,
+      "installed": "4.4.0",
+      "usedIn": ["elements"],
+      "files": 1
+    },
+    {
+      "name": "@hugeicons/react",
+      "range": "^1.1.10",
+      "dev": false,
+      "installed": "1.1.10",
+      "usedIn": ["elements"],
+      "files": 1
+    },
+    {
+      "name": "ai",
+      "range": "^7.0.184",
+      "dev": false,
+      "installed": "7.0.153",
+      "usedIn": ["app"],
+      "files": 11
+    },
+    {
+      "name": "assistant-stream",
+      "range": "^0.3.59",
+      "dev": false,
+      "installed": "0.3.59",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "class-variance-authority",
+      "range": "^0.7.1",
+      "dev": false,
+      "installed": "0.7.1",
+      "usedIn": ["elements"],
+      "files": 6
+    },
+    {
+      "name": "cn",
+      "range": "^0.5.2",
+      "dev": false,
+      "installed": "0.5.0",
+      "usedIn": ["elements"],
+      "files": 2
+    },
+    {
+      "name": "heat-graph",
+      "range": "^0.0.26",
+      "dev": false,
+      "installed": "0.0.26",
+      "usedIn": ["elements"],
+      "files": 2
+    },
+    {
+      "name": "leaflet",
+      "range": "^1.9.4",
+      "dev": false,
+      "installed": "1.9.4",
+      "usedIn": ["elements"],
+      "files": 1
+    },
+    {
+      "name": "lucide-react",
+      "range": "^1.84.0",
+      "dev": false,
+      "installed": "1.61.0",
+      "usedIn": ["app", "elements"],
+      "files": 94
+    },
+    {
+      "name": "next",
+      "range": "16.4.6",
+      "dev": false,
+      "installed": "16.4.5",
+      "usedIn": ["app", "config", "scripts"],
+      "files": 2
+    },
+    {
+      "name": "next-themes",
+      "range": "^0.4.6",
+      "dev": false,
+      "installed": "0.4.6",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "react",
+      "range": "19.3.1",
+      "dev": false,
+      "installed": "19.3.1",
+      "usedIn": ["app", "elements"],
+      "files": 166
+    },
+    {
+      "name": "react-dom",
+      "range": "19.3.1",
+      "dev": false,
+      "installed": "19.3.1",
+      "usedIn": ["elements"],
+      "files": 3
+    },
+    {
+      "name": "shadcn",
+      "range": "^4.23.1",
+      "dev": false,
+      "installed": null,
+      "usedIn": ["styles"],
+      "files": 0
+    },
+    {
+      "name": "tw-animate-css",
+      "range": "^1.4.0",
+      "dev": false,
+      "installed": "1.4.0",
+      "usedIn": ["styles"],
+      "files": 0
+    },
+    {
+      "name": "tw-shimmer",
+      "range": "^0.4.14",
+      "dev": false,
+      "installed": "0.4.14",
+      "usedIn": ["styles"],
+      "files": 0
+    },
+    {
+      "name": "zod",
+      "range": "^4.6.7",
+      "dev": false,
+      "installed": "4.6.7",
+      "usedIn": ["app"],
+      "files": 6
+    },
+    {
+      "name": "@ai-sdk/anthropic",
+      "range": "^4.0.88",
+      "dev": false,
+      "installed": "4.0.88",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/cerebras",
+      "range": "^3.0.78",
+      "dev": false,
+      "installed": "3.0.78",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/cohere",
+      "range": "^4.0.69",
+      "dev": false,
+      "installed": "4.0.69",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/deepinfra",
+      "range": "^3.0.78",
+      "dev": false,
+      "installed": "3.0.78",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/deepseek",
+      "range": "^3.0.73",
+      "dev": false,
+      "installed": "3.0.73",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/google",
+      "range": "^4.0.105",
+      "dev": false,
+      "installed": "4.0.105",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/google-vertex",
+      "range": "^5.0.122",
+      "dev": false,
+      "installed": "5.0.122",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/groq",
+      "range": "^4.0.70",
+      "dev": false,
+      "installed": "4.0.70",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/mistral",
+      "range": "^4.0.72",
+      "dev": false,
+      "installed": "4.0.72",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/moonshotai",
+      "range": "^3.0.78",
+      "dev": false,
+      "installed": "3.0.78",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@ai-sdk/xai",
+      "range": "^5.0.30",
+      "dev": false,
+      "installed": "5.0.30",
+      "usedIn": ["app"],
+      "files": 1
+    },
+    {
+      "name": "@tailwindcss/postcss",
+      "range": "^4",
+      "dev": true,
+      "installed": "4.3.3",
+      "usedIn": ["config"],
+      "files": 0
+    },
+    {
+      "name": "@types/leaflet",
+      "range": "^1.9.23",
+      "dev": true,
+      "installed": null,
+      "usedIn": ["types"],
+      "files": 0
+    },
+    {
+      "name": "@types/node",
+      "range": "^20",
+      "dev": true,
+      "installed": "26.6.5",
+      "usedIn": ["types"],
+      "files": 0
+    },
+    {
+      "name": "@types/react",
+      "range": "^19",
+      "dev": true,
+      "installed": "19.3.0",
+      "usedIn": ["types"],
+      "files": 0
+    },
+    {
+      "name": "@types/react-dom",
+      "range": "^19",
+      "dev": true,
+      "installed": "19.3.0",
+      "usedIn": ["types"],
+      "files": 0
+    },
+    {
+      "name": "eslint",
+      "range": "^9",
+      "dev": true,
+      "installed": null,
+      "usedIn": ["config", "scripts"],
+      "files": 0
+    },
+    {
+      "name": "eslint-config-next",
+      "range": "16.4.6",
+      "dev": true,
+      "installed": null,
+      "usedIn": ["config"],
+      "files": 0
+    },
+    {
+      "name": "prettier",
+      "range": "^3.10.1",
+      "dev": true,
+      "installed": null,
+      "usedIn": ["scripts"],
+      "files": 0
+    },
+    {
+      "name": "prettier-plugin-tailwindcss",
+      "range": "^0.8.1",
+      "dev": true,
+      "installed": null,
+      "usedIn": ["config"],
+      "files": 0
+    },
+    {
+      "name": "tailwindcss",
+      "range": "^4",
+      "dev": true,
+      "installed": "4.3.3",
+      "usedIn": ["styles"],
+      "files": 0
+    },
+    {
+      "name": "typescript",
+      "range": "^5",
+      "dev": true,
+      "installed": "7.0.2",
+      "usedIn": ["scripts", "types"],
+      "files": 0
+    }
+  ],
+  "runtime": [
+    {
+      "package": "@assistant-ui/ai-sdk",
+      "name": "AssistantChatTransport",
+      "kind": "value",
+      "files": [
+        "components/chat/chat-app.tsx",
+        "components/chat/help-widget.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/ai-sdk",
+      "name": "useChatRuntime",
+      "kind": "value",
+      "files": [
+        "components/chat/chat-app.tsx",
+        "components/chat/help-widget.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "AssistantRuntimeProvider",
+      "kind": "value",
+      "files": [
+        "components/chat/chat-app.tsx",
+        "components/chat/help-widget.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "Attachment",
+      "kind": "type",
+      "files": ["components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "AuiIf",
+      "kind": "value",
+      "files": ["components/chat/thread.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "CompositeAttachmentAdapter",
+      "kind": "value",
+      "files": ["components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "FeedbackAdapter",
+      "kind": "type",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "MessagePrimitive",
+      "kind": "value",
+      "files": ["components/chat/reply.tsx", "components/chat/user-message.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "RemoteThreadListAdapter",
+      "kind": "type",
+      "files": ["lib/saved-chats.ts"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "SimpleImageAttachmentAdapter",
+      "kind": "value",
+      "files": ["components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "SimpleTextAttachmentAdapter",
+      "kind": "value",
+      "files": ["components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "TextMessagePartComponent",
+      "kind": "type",
+      "files": ["components/chat/reply.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "ThreadHistoryAdapter",
+      "kind": "type",
+      "files": ["lib/saved-chats.ts"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "ThreadPrimitive",
+      "kind": "value",
+      "files": ["components/chat/help-widget.tsx", "components/chat/thread.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "ToolCallMessagePartComponent",
+      "kind": "type",
+      "files": [
+        "components/tools/agents.tsx",
+        "components/tools/agents/asking.tsx",
+        "components/tools/agents/planning.tsx",
+        "components/tools/agents/team.tsx",
+        "components/tools/index.tsx",
+        "components/tools/knowledge.tsx",
+        "components/tools/structured.tsx",
+        "components/tools/tool-use.tsx",
+        "components/tools/tool-use/answered.tsx",
+        "components/tools/tool-use/coding.tsx",
+        "components/tools/tool-use/fallback.tsx",
+        "components/tools/tool-use/run.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "ToolCallMessagePartProps",
+      "kind": "type",
+      "files": [
+        "components/tools/knowledge.tsx",
+        "components/tools/structured/data.tsx",
+        "components/tools/structured/drawing.tsx",
+        "components/tools/structured/media.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "useAui",
+      "kind": "value",
+      "files": [
+        "components/chat/activity.tsx",
+        "components/chat/branches.tsx",
+        "components/chat/chat-app.tsx",
+        "components/chat/composer.tsx",
+        "components/chat/help-widget.tsx",
+        "components/chat/nav-user.tsx",
+        "components/chat/pages.tsx",
+        "components/chat/panels.tsx",
+        "components/chat/read-aloud.tsx",
+        "components/chat/reply.tsx",
+        "components/chat/sidebar.tsx",
+        "components/chat/thread.tsx",
+        "components/chat/user-message.tsx",
+        "components/chat/voice-mode.tsx",
+        "components/tools/agents/team.tsx",
+        "components/tools/knowledge.tsx",
+        "components/tools/tool-use/shared.tsx",
+        "lib/saved-chats.ts"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "useAuiState",
+      "kind": "value",
+      "files": [
+        "components/chat/activity.tsx",
+        "components/chat/branches.tsx",
+        "components/chat/chat-app.tsx",
+        "components/chat/composer.tsx",
+        "components/chat/header.tsx",
+        "components/chat/help-widget.tsx",
+        "components/chat/nav-user.tsx",
+        "components/chat/pages.tsx",
+        "components/chat/panels.tsx",
+        "components/chat/reply.tsx",
+        "components/chat/sidebar.tsx",
+        "components/chat/thread.tsx",
+        "components/chat/user-message.tsx",
+        "components/chat/voice-mode.tsx",
+        "components/tools/agents/team.tsx",
+        "components/tools/tool-use/fallback.tsx",
+        "components/tools/tool-use/shared.tsx"
+      ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "useRemoteThreadListRuntime",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "WebSpeechDictationAdapter",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx", "components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "WebSpeechSynthesisAdapter",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "assistant-stream",
+      "name": "createAssistantStream",
+      "kind": "value",
+      "files": ["lib/saved-chats.ts"]
+    }
+  ]
+}

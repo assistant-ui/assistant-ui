@@ -401,9 +401,16 @@ function blockItems(): LibraryItem[] {
       label: "Source",
       href: `${DOCS_REGISTRY_SOURCE}/blocks/${block.name}`,
     },
-    // Each block runs on a page of its own under app/(blocks)/blocks/demos.
+    // A block runs on a page of its own: the one its meta names, or app/(blocks)/blocks/demos/<name>.
     examples: [
-      { name: block.name, label: null, src: `/blocks/demos/${block.name}` },
+      {
+        name: block.name,
+        label: null,
+        src:
+          typeof block.meta?.["preview"] === "string"
+            ? block.meta["preview"]
+            : `/blocks/demos/${block.name}`,
+      },
     ],
   }));
 }

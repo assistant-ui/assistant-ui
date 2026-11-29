@@ -5,7 +5,7 @@ import {
   type UIMessage,
   type UIMessageStreamWriter,
 } from "ai";
-import { findModel, type Effort } from "../models";
+import type { Effort } from "../models";
 import { SCENARIOS } from "../tools";
 import type { Scenario, ScriptStep } from "../tools/types";
 import { CORE_SCENARIOS, continueSteps, fallbackSteps } from "./core";
@@ -129,16 +129,17 @@ const PACE: Record<Effort, number> = { low: 14, medium: 24, high: 36 };
 
 export interface ScriptedOptions {
   model: string;
+  /** Whether the model thinks before it answers. */
+  reasoning: boolean;
   effort: Effort;
   signal: AbortSignal;
 }
 
 export function scriptedReply(
   messages: UIMessage[],
-  { model, effort, signal }: ScriptedOptions,
+  { model, reasoning: thinks, effort, signal }: ScriptedOptions,
 ) {
   const { steps, followUps } = plan(messages);
-  const thinks = findModel(model).reasoning;
   const inputTokens = Math.round(
     messages.reduce((sum, message) => sum + textOf(message).length, 0) / 4 +
       600,

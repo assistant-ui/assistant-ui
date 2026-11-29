@@ -1,9 +1,9 @@
 "use client";
 
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { Dialog } from "@base-ui/react/dialog";
 import {
   ChevronsUpDownIcon,
+  CodeXmlIcon,
   CpuIcon,
   GaugeIcon,
   PlugIcon,
@@ -12,20 +12,19 @@ import {
   UserIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { field, paper } from "@/components/assistant-ui/elements/surfaces";
-import { findModel } from "../../lib/models";
-import { useSettings } from "../../lib/settings";
+import { field } from "@/components/assistant-ui/elements/surfaces";
+import { useCurrentModel } from "../../lib/settings";
 import { useSessionCost } from "../../lib/usage";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "./confirm-dialog";
 import { Menu } from "./menu";
-import { openSettings } from "./overlays";
-import { primaryButton, quietButton } from "./ui";
+import { openDev, openSettings, showChat } from "./overlays";
 
 /** Who is using the chat, at the foot of the sidebar; every setting opens from here. */
 export function NavUser({ onPicked }: { onPicked: () => void }) {
   const aui = useAui();
   const ids = useAuiState((s) => s.threads.threadIds);
-  const model = findModel(useSettings().model);
+  const model = useCurrentModel();
   const cost = useSessionCost();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -65,6 +64,15 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
             onSelect: settings("connectors"),
           },
           {
+            label: "Dev",
+            icon: <CodeXmlIcon />,
+            separated: true,
+            onSelect: () => {
+              openDev();
+              onPicked();
+            },
+          },
+          {
             label: "Clear all chats",
             icon: <Trash2Icon />,
             separated: true,
@@ -100,43 +108,24 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
         )}
       </Menu>
 
-      <Dialog.Root open={confirming} onOpenChange={setConfirming}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 z-50 bg-black/20 duration-150" />
-          <Dialog.Popup
-            className={cn(
-              paper,
-              "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-[20px] p-4 duration-150 outline-none",
-            )}
-          >
-            <Dialog.Title className="text-[13.5px] font-medium tracking-normal">
-              Clear all chats?
-            </Dialog.Title>
-            <Dialog.Description className="text-muted-foreground text-[13px] leading-relaxed">
-              {ids.length === 1
-                ? "Your one chat is deleted from this browser."
-                : `All ${ids.length} chats are deleted from this browser.`}{" "}
-              This can&apos;t be undone.
-            </Dialog.Description>
-            <div className="flex items-center justify-end gap-2">
-              <Dialog.Close className={quietButton}>Cancel</Dialog.Close>
-              <button
-                type="button"
-                className={primaryButton}
-                onClick={() => {
-                  const chats = [...ids];
-                  aui.threads().switchToNewThread();
-                  for (const id of chats) aui.threads().item({ id }).delete();
-                  setConfirming(false);
-                  onPicked();
-                }}
-              >
-                Clear chats
-              </button>
-            </div>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Clear all chats?"
+        description={`${
+          ids.length === 1
+            ? "Your one chat is deleted from this browser."
+            : `All ${ids.length} chats are deleted from this browser.`
+        } This can't be undone.`}
+        action="Clear chats"
+        onConfirm={() => {
+          const chats = [...ids];
+          aui.threads().switchToNewThread();
+          showChat();
+          for (const id of chats) aui.threads().item({ id }).delete();
+          onPicked();
+        }}
+      />
     </div>
   );
 }

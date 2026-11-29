@@ -78,5 +78,5 @@ export function toneUrl(
   for (const frequency of frequencies) params.append("f", String(frequency));
   params.set("s", String(seconds));
   params.set("t", together ? "1" : "0");
-  return `/blocks/demos/full-chat/api/tone?${params}`;
+  return `/view/blocks/full-chat/api/tone?${params}`;
 }
