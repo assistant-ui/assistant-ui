@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
+import { readBlockSource } from "@/components/pages/blocks/block-source";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
@@ -11,6 +12,7 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
+import { BLOCKS, getBlock } from "./blocks";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import { source } from "./source";
 
@@ -47,7 +49,7 @@ export type LibraryItem = {
   /** A page elsewhere on the site that says more about the item. */
   link?: { label: string; href: string };
   /** The item's demos, the first being the one a page opens on. */
-  examples: { name: string; label: string | null }[];
+  examples: { name: string; label: string | null; src?: string }[];
   /** A still of the item, shown in the preview when it has no demo. */
   screenshot?: string;
 };
@@ -371,6 +373,26 @@ function starterItem(starter: Starter): LibraryItem {
   };
 }
 
+const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
+
+/** The Blocks page's apps, listed from its own data. */
+function blockItems(): LibraryItem[] {
+  return BLOCKS.map((block) => ({
+    name: block.slug,
+    slug: block.slug,
+    title: block.title,
+    description: block.description,
+    category: BLOCKS_CATEGORY.slug,
+    theme: null,
+    section: "examples",
+    command: null,
+    link: { label: "Source", href: block.githubLink },
+    examples: block.previewUrl
+      ? [{ name: block.slug, label: null, src: block.previewUrl }]
+      : [],
+  }));
+}
+
 /** The primitives' docs pages, which the Library lists with their samples. */
 function primitivePages() {
   return source
@@ -427,7 +449,8 @@ function packageItems(): LibraryItem[] {
 export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
-  if (section === "examples") return (await getStarters()).map(starterItem);
+  if (section === "examples")
+    return [...blockItems(), ...(await getStarters()).map(starterItem)];
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
   return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
@@ -457,6 +480,7 @@ export async function getLibraryCategories(
   );
   return [
     ...REGISTRY_CATEGORIES,
+    BLOCKS_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
     SKILLS_CATEGORY,
@@ -541,6 +565,7 @@ export async function getSetupSteps(): Promise<{
 export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
+  if (item.category === BLOCKS_CATEGORY.slug) return getBlockFiles(item.name);
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
@@ -629,6 +654,25 @@ async function getPrimitiveFiles(
             },
           ]
         : [],
+  };
+}
+
+/** A block's folder, read the way the Blocks page reads it. */
+async function getBlockFiles(
+  slug: string,
+): Promise<RegistryItemWithFiles | null> {
+  const block = getBlock(slug);
+  if (!block) return null;
+  const files = await readBlockSource(block.source);
+  const ordered = [...files].sort(
+    (a, b) =>
+      Number(b.path === block.source.entry) -
+      Number(a.path === block.source.entry),
+  );
+  return {
+    name: block.slug,
+    title: block.title,
+    files: ordered.map((file) => ({ target: file.path, content: file.code })),
   };
 }
 

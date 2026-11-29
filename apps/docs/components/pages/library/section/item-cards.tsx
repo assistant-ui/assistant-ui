@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -44,6 +45,72 @@ export function CopyCommand({
   );
 }
 
+/** The width the framed page lays out at before it is scaled into its card. */
+const FRAME_WIDTH = 1280;
+
+/** An app running on a page of its own, scaled down into a card. */
+function LiveFrameCard({ item, frame }: { item: IndexItem; frame: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+  const [near, setNear] = useState(false);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const resize = new ResizeObserver(([entry]) => {
+      if (entry) setScale(entry.contentRect.width / FRAME_WIDTH);
+    });
+    const visible = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true);
+          visible.disconnect();
+        }
+      },
+      { rootMargin: "240px 0px" },
+    );
+    resize.observe(box);
+    visible.observe(box);
+    return () => {
+      resize.disconnect();
+      visible.disconnect();
+    };
+  }, []);
+
+  return (
+    <Link href={item.href} className="group flex min-w-0 flex-col">
+      <div
+        ref={boxRef}
+        className="border-foreground/10 group-hover:border-foreground/25 rounded-document bg-background relative aspect-[16/10] overflow-hidden border transition-colors"
+      >
+        {near && scale > 0 && (
+          <iframe
+            src={frame}
+            title={`${item.title} preview`}
+            tabIndex={-1}
+            aria-hidden
+            loading="lazy"
+            className="pointer-events-none absolute start-0 top-0 origin-top-left border-none"
+            style={{
+              width: FRAME_WIDTH,
+              height: FRAME_WIDTH / 1.6,
+              transform: `scale(${scale})`,
+            }}
+          />
+        )}
+      </div>
+      <h3 className="mt-3.5 text-[13.5px] font-medium underline-offset-4 group-hover:underline">
+        {item.title}
+      </h3>
+      {item.description && (
+        <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
+          {item.description}
+        </p>
+      )}
+    </Link>
+  );
+}
+
 /** A live preview, or the item's still when it has no demo. */
 export function VisualCard({ item }: { item: IndexItem }) {
   if (item.demo)
@@ -60,6 +127,7 @@ export function VisualCard({ item }: { item: IndexItem }) {
         </DemoCard>
       </div>
     );
+  if (item.frame) return <LiveFrameCard item={item} frame={item.frame} />;
   if (!item.screenshot) return null;
 
   return (

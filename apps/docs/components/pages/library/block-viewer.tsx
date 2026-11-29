@@ -60,7 +60,12 @@ export type BlockViewerExample = {
   /** The example the preview frames. */
   name: string;
   label: string | null;
+  /** The address the preview frames, when it is not the example's page under /view. */
+  src?: string;
 };
+
+const previewSrc = (example: BlockViewerExample) =>
+  example.src ?? `${REGISTRY_PREVIEW_PATH}${example.name}`;
 
 export type BlockViewerItem = {
   item: RegistryItemWithFiles;
@@ -304,11 +309,7 @@ function BlockViewerToolbar() {
             disabled={!example}
             onClick={() => {
               if (!example) return;
-              window.open(
-                `${REGISTRY_PREVIEW_PATH}${example.name}`,
-                "_blank",
-                "noopener,noreferrer",
-              );
+              window.open(previewSrc(example), "_blank", "noopener,noreferrer");
             }}
             className={control}
           >
@@ -377,7 +378,7 @@ function BlockViewerIframe() {
       key={`${example.name}:${iframeKey}`}
       // react-grab marks same-origin frames before hydration in development.
       suppressHydrationWarning
-      src={`${REGISTRY_PREVIEW_PATH}${example.name}`}
+      src={previewSrc(example)}
       title={`${example.label ?? "Component"} preview`}
       loading="lazy"
       allow="microphone; clipboard-write"
@@ -415,7 +416,7 @@ function BlockViewerShot() {
 }
 
 function BlockViewerView() {
-  const { resizablePanelRef, rendered, screenshot } = useBlockViewer();
+  const { resizablePanelRef, rendered, example } = useBlockViewer();
   if (rendered) return <BlockViewerRendered />;
 
   return (
@@ -428,7 +429,7 @@ function BlockViewerView() {
           minSize="30%"
           className="border-foreground/10 bg-background relative overflow-hidden rounded-xl border"
         >
-          {screenshot ? <BlockViewerShot /> : <BlockViewerIframe />}
+          {example ? <BlockViewerIframe /> : <BlockViewerShot />}
         </ResizablePanel>
         <ResizableHandle
           aria-label="Resize preview"

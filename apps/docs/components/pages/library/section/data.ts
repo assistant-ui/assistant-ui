@@ -31,7 +31,8 @@ async function buildSection(slug: LibrarySectionSlug): Promise<ThemedSection> {
     name: category.name,
     slug: category.slug,
     items: category.items.map((item): IndexItem => {
-      const demo = item.examples[0]?.name ?? null;
+      const first = item.examples[0];
+      const demo = first && !first.src ? first.name : null;
       if (item.theme) themes.set(item.slug, item.theme);
       return {
         slug: item.slug,
@@ -42,6 +43,7 @@ async function buildSection(slug: LibrarySectionSlug): Promise<ThemedSection> {
         demo,
         wide: demo !== null && wide.has(demo),
         screenshot: item.screenshot ?? null,
+        frame: first?.src ?? null,
       };
     }),
   }));

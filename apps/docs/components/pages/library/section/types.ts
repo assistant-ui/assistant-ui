@@ -11,6 +11,8 @@ export type IndexItem = {
   /** The preview fills its frame instead of sitting in the center. */
   wide: boolean;
   screenshot: string | null;
+  /** A page of its own the item runs on, framed live in its card. */
+  frame: string | null;
 };
 
 export type IndexCategory = {
@@ -29,4 +31,4 @@ export type IndexSection = {
 };
 
 export const hasVisual = (item: IndexItem) =>
-  item.demo !== null || item.screenshot !== null;
+  item.demo !== null || item.frame !== null || item.screenshot !== null;
