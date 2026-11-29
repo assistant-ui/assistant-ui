@@ -318,6 +318,11 @@ export const blocks: RegistryItem[] = [
         target: "app/api/help/route.ts",
       },
       {
+        path: "blocks/full-chat/app/api/tone/route.ts",
+        type: "registry:page",
+        target: "app/api/tone/route.ts",
+      },
+      {
         path: "blocks/full-chat/components/chat/chat-app.tsx",
         type: "registry:component",
         target: "components/chat/chat-app.tsx",
@@ -541,6 +546,11 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/lib/settings.ts",
         type: "registry:lib",
         target: "lib/settings.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/tone.ts",
+        type: "registry:lib",
+        target: "lib/tone.ts",
       },
       {
         path: "blocks/full-chat/lib/store.ts",

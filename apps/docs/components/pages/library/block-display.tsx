@@ -1,4 +1,7 @@
-import { BlockViewer } from "@/components/pages/library/block-viewer";
+import {
+  BlockViewer,
+  type BlockViewerElements,
+} from "@/components/pages/library/block-viewer";
 import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
 import {
   createFileTreeForRegistryItemFiles,
@@ -6,7 +9,14 @@ import {
   type LibraryItem,
 } from "@/lib/registry";
 
-export async function BlockDisplay({ item }: { item: LibraryItem }) {
+export async function BlockDisplay({
+  item,
+  elements,
+}: {
+  item: LibraryItem;
+  /** A block's Elements, used and not, for the toolbar's Elements menu. */
+  elements?: BlockViewerElements;
+}) {
   const files = await getLibraryItemFiles(item);
   if (!files) return null;
 
@@ -32,6 +42,7 @@ export async function BlockDisplay({ item }: { item: LibraryItem }) {
         }),
         ...(rendered ? { rendered } : {}),
         ...(item.screenshot ? { screenshot: item.screenshot } : {}),
+        ...(elements ? { elements } : {}),
       }}
     />
   );

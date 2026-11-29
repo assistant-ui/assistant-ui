@@ -727,19 +727,40 @@ export function getBlockElements(name: string): BlockElementLink[] {
       throw new Error(
         `Block "${name}" depends on "${itemName}", which is not a published registry item`,
       );
-    const library = toLibraryItem(item);
-    return [
-      {
-        slug: library.slug,
-        title: library.title,
-        description: library.description,
-        section: library.section,
-        kind: "element" as const,
-        names: [itemName],
-        href: `/library/${library.section}/${library.slug}`,
-      },
-    ];
+    return [toElementLink(item)];
   });
+}
+
+function toElementLink(item: PublishedItem): BlockElementLink {
+  const library = toLibraryItem(item);
+  return {
+    slug: library.slug,
+    title: library.title,
+    description: library.description,
+    section: library.section,
+    kind: "element",
+    names: [item.name],
+    href: `/library/${library.section}/${library.slug}`,
+  };
+}
+
+/** The Library's Elements a block does not use, directly or through another Element, by title. */
+export function getUnusedBlockElements(name: string): BlockElementLink[] {
+  const used = new Set<string>();
+  const visit = (itemName: string) => {
+    if (used.has(itemName)) return;
+    used.add(itemName);
+    const item = publishedItems.find((entry) => entry.name === itemName);
+    for (const dependency of item?.registryDependencies ?? []) {
+      const dependencyName = ASSISTANT_UI_REGISTRY_URL.exec(dependency)?.[1];
+      if (dependencyName) visit(dependencyName);
+    }
+  };
+  for (const link of getBlockElements(name)) link.names.forEach(visit);
+  return publishedItems
+    .filter((item) => categoryOf(item) === "elements" && !used.has(item.name))
+    .map(toElementLink)
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /** A template or example folder, read from the repository. */

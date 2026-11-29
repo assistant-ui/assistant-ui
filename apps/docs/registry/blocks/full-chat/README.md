@@ -9,6 +9,7 @@ A complete chat app built from every Elements-style element: saved chats with se
 | The page | `app/full-chat/page.tsx` |
 | The chat route: the real model with its tools, or the scripted model | `app/api/chat/route.ts` |
 | The help launcher's route | `app/api/help/route.ts` |
+| The tones the media player plays, as WAV files | `app/api/tone/route.ts`, `lib/tone.ts` |
 | Runtime, saved chats, layout, keyboard shortcuts | `components/chat/chat-app.tsx` |
 | Sidebar: chats, background jobs, getting started, prompts, help | `components/chat/sidebar.tsx` |
 | The person at the foot of the sidebar, with every setting | `components/chat/nav-user.tsx` |

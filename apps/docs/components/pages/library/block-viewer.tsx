@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   createContext,
   useContext,
   useMemo,
@@ -14,6 +15,7 @@ import {
 import {
   CheckIcon,
   ChevronRightIcon,
+  ComponentIcon,
   CopyIcon,
   DownloadIcon,
   FileIcon,
@@ -29,6 +31,7 @@ import {
   usePanelRef,
   type PanelImperativeHandle,
 } from "react-resizable-panels";
+import Link from "next/link";
 import { toast } from "sonner";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
@@ -40,7 +43,10 @@ import { CodeBlock } from "@/components/ui/code-block";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -51,6 +57,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { REGISTRY_PREVIEW_PATH } from "@/lib/embedded-paths";
+import type { BlockElementLink } from "@/components/pages/blocks/sections";
 import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +74,11 @@ export type BlockViewerExample = {
 const previewSrc = (example: BlockViewerExample) =>
   example.src ?? `${REGISTRY_PREVIEW_PATH}${example.name}`;
 
+export type BlockViewerElements = {
+  used: readonly BlockElementLink[];
+  unused: readonly BlockElementLink[];
+};
+
 export type BlockViewerItem = {
   item: RegistryItemWithFiles;
   /** Null when no command installs the item. */
@@ -76,6 +88,8 @@ export type BlockViewerItem = {
   /** A still, shown in the preview when the item has no demo. */
   screenshot?: string;
   tree: FileTree[];
+  /** A block's Elements, listed from the toolbar. */
+  elements?: BlockViewerElements;
 };
 
 type BlockViewerContext = {
@@ -84,6 +98,7 @@ type BlockViewerContext = {
   rendered: Record<string, ReactNode> | null;
   screenshot: string | null;
   tree: FileTree[];
+  elements: BlockViewerElements | null;
   examples: readonly BlockViewerExample[];
   /** Null when the item has no demo, so there is nothing to preview. */
   example: BlockViewerExample | null;
@@ -182,6 +197,7 @@ function BlockViewerProvider({
         rendered: current.rendered ?? null,
         screenshot: current.screenshot ?? null,
         tree: current.tree,
+        elements: current.elements ?? null,
         examples,
         example,
         setExample: setExampleName,
@@ -226,6 +242,7 @@ function BlockViewerToolbar() {
     command,
     rendered,
     screenshot,
+    elements,
     examples,
     example,
     setExample,
@@ -328,6 +345,7 @@ function BlockViewerToolbar() {
             <RotateCwIcon />
           </TooltipIconButton>
         </div>
+        {elements && <BlockViewerElementsMenu elements={elements} />}
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={command === null}
@@ -366,6 +384,64 @@ function BlockViewerToolbar() {
         </DropdownMenu>
       </div>
     </div>
+  );
+}
+
+/** The Elements a block is built from, then the ones it does not use yet. */
+function BlockViewerElementsMenu({
+  elements,
+}: {
+  elements: BlockViewerElements;
+}) {
+  const groups = [
+    { label: "In this block", links: elements.used },
+    { label: "Not used", links: elements.unused },
+  ].filter((group) => group.links.length > 0);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <TooltipIconButton
+            tooltip="Elements"
+            className="border-foreground/10 size-8 rounded-md border"
+          />
+        }
+      >
+        <ComponentIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="max-h-[min(28rem,var(--available-height))] w-80 overflow-y-auto"
+      >
+        {groups.map((group, index) => (
+          <Fragment key={group.label}>
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="flex justify-between">
+                {group.label}
+                <span className="tabular-nums">{group.links.length}</span>
+              </DropdownMenuLabel>
+              {group.links.map((link) => (
+                <DropdownMenuItem
+                  key={link.slug}
+                  render={
+                    <Link
+                      href={link.href ?? `/library/components/${link.slug}`}
+                    />
+                  }
+                >
+                  <span className="min-w-0 flex-1 truncate">{link.title}</span>
+                  <span className="text-muted-foreground max-w-[45%] truncate font-mono text-[11px]">
+                    {link.names[0]}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

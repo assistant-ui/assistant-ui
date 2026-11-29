@@ -10,6 +10,7 @@ import {
   getLibraryCategories,
   getLibraryItem,
   getLibraryItems,
+  getUnusedBlockElements,
   LIBRARY_SECTIONS,
 } from "@/lib/registry";
 
@@ -45,8 +46,8 @@ export default async function LibraryComponentPage(props: {
   const component = await getLibraryItem(section, name);
   if (!component) notFound();
 
-  const elements =
-    component.section === "blocks" ? getBlockElements(component.name) : [];
+  const isBlock = component.section === "blocks";
+  const elements = isBlock ? getBlockElements(component.name) : [];
   const category = (await getLibraryCategories(component.section)).find(
     (entry) => entry.slug === component.category,
   );
@@ -80,7 +81,17 @@ export default async function LibraryComponentPage(props: {
         </p>
       </header>
       <div className="mt-5">
-        <BlockDisplay item={component} />
+        <BlockDisplay
+          item={component}
+          {...(isBlock
+            ? {
+                elements: {
+                  used: elements,
+                  unused: getUnusedBlockElements(component.name),
+                },
+              }
+            : {})}
+        />
       </div>
       {elements.length > 0 && (
         <div className="mt-4">
