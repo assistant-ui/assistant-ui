@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 
 export function CodeBox({
@@ -28,11 +29,10 @@ export function CodeBox({
         <pre className="max-h-56 min-w-0 flex-1 overflow-auto p-3 font-mono text-xs leading-relaxed">
           <code>{code}</code>
         </pre>
-        <button
-          type="button"
-          aria-label={`Copy: ${label}`}
+        <TooltipIconButton
+          tooltip={`Copy: ${label}`}
           onClick={() => copyToClipboard(code)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 m-1.5 grid size-7 shrink-0 place-items-center rounded-sm transition-colors outline-none focus-visible:ring-1"
+          className="m-1.5 size-7"
         >
           {isCopied ? (
             <CheckIcon className="size-3.5" />
@@ -42,7 +42,7 @@ export function CodeBox({
           <span className="sr-only" aria-live="polite">
             {isCopied ? "Copied" : ""}
           </span>
-        </button>
+        </TooltipIconButton>
       </div>
     </div>
   );

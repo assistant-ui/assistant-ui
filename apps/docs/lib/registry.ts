@@ -526,7 +526,12 @@ export async function getLibraryItemFiles(
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
-  if (item.section !== "skills") return getRegistryItem(item.name);
+  if (item.section !== "skills") {
+    const registry = await getRegistryItem(item.name);
+    if (!registry) return null;
+    const demo = await getLibraryDemoFile(item);
+    return demo ? { ...registry, files: [demo, ...registry.files] } : registry;
+  }
 
   const skill = getSkill(item.name);
   if (!skill) return null;
@@ -637,30 +642,110 @@ async function getStarterFiles(
   return { name: starter.name, title: starter.title, files };
 }
 
-/** An item of the registry app, with the source of each file it installs. */
+/**
+ * The registry item name a dependency installs, when that dependency is in
+ * this repository's registry. Bare shadcn names that are not published here
+ * are skipped: their source is not part of the item's install tree.
+ */
+function assistantUiRegistryDepName(dep: string): string | null {
+  if (dep.startsWith("https://r.assistant-ui.com/")) {
+    return dep
+      .replace("https://r.assistant-ui.com/", "")
+      .replace(/^(?:base|native)\//, "")
+      .replace(/\.json$/, "");
+  }
+  return publishedItems.some((entry) => entry.name === dep) ? dep : null;
+}
+
+/** The preview source for a Library item, when the docs ship one. */
+async function getLibraryDemoFile(
+  item: LibraryItem,
+): Promise<RegistryFile | null> {
+  const candidates: { target: string; segments: string[] }[] = [];
+  const demoKey = item.examples[0]?.name.split("/")[0];
+  if (demoKey) {
+    candidates.push({
+      target: `demo/${demoKey}.tsx`,
+      segments: ["components", "demo", "elements", `${demoKey}.tsx`],
+    });
+  }
+  if (item.name.startsWith("elements-")) {
+    const short = item.name.slice("elements-".length);
+    candidates.push({
+      target: `demo/${short}.tsx`,
+      segments: ["components", "pages", "library", "demos", `${short}.tsx`],
+    });
+  }
+  if (item.category === "ui") {
+    candidates.push({
+      target: `demo/${item.name}.tsx`,
+      segments: ["components", "pages", "docs", "samples", `${item.name}.tsx`],
+    });
+  }
+
+  for (const candidate of candidates) {
+    const content = await tryReadRepoFile(...candidate.segments);
+    if (content !== null) return { target: candidate.target, content };
+  }
+  return null;
+}
+
+async function tryReadRepoFile(...segments: string[]) {
+  try {
+    return await readRepoFile(...segments);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An item of the registry app, with the source of each file it installs and
+ * each assistant-ui registry dependency that install pulls in.
+ */
 export async function getRegistryItem(
   name: string,
 ): Promise<RegistryItemWithFiles | null> {
   "use cache";
   cacheLife("max");
 
-  const item = publishedItems.find((entry) => entry.name === name);
-  if (!item) return null;
+  const root = publishedItems.find((entry) => entry.name === name);
+  if (!root) return null;
 
-  const files = await Promise.all(
-    (item.files ?? []).map(async (file) => ({
-      target: file.target ?? file.path,
-      content: await readRepoFile(
-        "..",
-        "registry",
-        file.sourcePath ?? file.path,
-      ),
-    })),
-  );
+  const visited = new Set<string>();
+  const seenTargets = new Set<string>();
+  const files: RegistryFile[] = [];
+
+  async function addItem(itemName: string) {
+    if (visited.has(itemName)) return;
+    visited.add(itemName);
+    const item = publishedItems.find((entry) => entry.name === itemName);
+    if (!item) return;
+
+    for (const file of item.files ?? []) {
+      const target = file.target ?? file.path;
+      if (seenTargets.has(target)) continue;
+      seenTargets.add(target);
+      files.push({
+        target,
+        content: await readRepoFile(
+          "..",
+          "registry",
+          file.sourcePath ?? file.path,
+        ),
+      });
+    }
+
+    for (const dep of item.registryDependencies ?? []) {
+      const depName = assistantUiRegistryDepName(dep);
+      if (depName) await addItem(depName);
+    }
+  }
+
+  await addItem(name);
 
   return {
-    name: item.name,
-    ...(item.title ? { title: item.title } : {}),
+    name: root.name,
+    ...(root.title ? { title: root.title } : {}),
     files,
   };
 }

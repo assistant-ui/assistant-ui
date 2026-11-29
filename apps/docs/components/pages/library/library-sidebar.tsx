@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { XIcon } from "lucide-react";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -46,17 +47,16 @@ function FilterInput({
         className="h-8 px-2.5 pe-7 text-[13px] md:text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value && (
-        <button
-          type="button"
-          aria-label="Clear filter"
+        <TooltipIconButton
+          tooltip="Clear filter"
           onClick={() => {
             onValueChange("");
             inputRef.current?.focus();
           }}
-          className="text-muted-foreground hover:text-foreground absolute end-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-sm transition-colors"
+          className="absolute end-1 top-1/2 size-5 -translate-y-1/2"
         >
           <XIcon className="size-3.5" />
-        </button>
+        </TooltipIconButton>
       )}
     </div>
   );

@@ -14,6 +14,8 @@ import {
 import {
   CheckIcon,
   ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
   FileIcon,
   FolderIcon,
   FullscreenIcon,
@@ -27,10 +29,20 @@ import {
   usePanelRef,
   type PanelImperativeHandle,
 } from "react-resizable-panels";
+import { toast } from "sonner";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import {
+  downloadFilesZip,
+  downloadTextFile,
+} from "@/components/pages/library/download-files";
 import { DeferredHighlight } from "@/components/shared/deferred-highlight";
-import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -147,6 +159,8 @@ function BlockViewerProvider({
     examples.find((entry) => entry.name === exampleName) ?? examples[0] ?? null;
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
+    current.item.files.find((file) => !file.target.startsWith("demo/"))
+      ?.target ??
     current.item.files[0]?.target ??
     null;
 
@@ -185,8 +199,19 @@ function BlockViewerProvider({
   );
 }
 
+function copyWithToast(text: string, copied: string) {
+  // Confirm only once the write lands, so a blocked clipboard never claims a copy.
+  Promise.resolve()
+    .then(() => navigator.clipboard.writeText(text))
+    .then(
+      () => toast.success(copied),
+      () => toast.error("Could not copy. Select the text and copy it instead."),
+    );
+}
+
 function BlockViewerToolbar() {
   const {
+    item,
     command,
     rendered,
     examples,
@@ -197,10 +222,11 @@ function BlockViewerToolbar() {
     resizablePanelRef,
     setIframeKey,
   } = useBlockViewer();
-  const { copyToClipboard, isCopied } = useCopyToClipboard({
-    copiedDuration: 2000,
-  });
   const [viewport, setViewport] = useState<string>(VIEWPORTS[0].size);
+  const agentPrompt =
+    command !== null
+      ? `Add ${item.title ?? item.name} with \`${command}\``
+      : null;
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2 md:pe-3">
@@ -291,23 +317,42 @@ function BlockViewerToolbar() {
             <RotateCwIcon />
           </TooltipIconButton>
         </div>
-        <Button
-          variant="outline"
-          size="default"
-          className="max-w-full gap-1.5 px-2.5 font-mono text-xs font-normal"
-          disabled={command === null}
-          onClick={() => {
-            if (command !== null) copyToClipboard(command);
-          }}
-        >
-          {isCopied ? <CheckIcon /> : <TerminalIcon />}
-          <span className="truncate">
-            {command ?? "Not offered by assistant-ui create"}
-          </span>
-          <span className="sr-only" aria-live="polite">
-            {isCopied ? "Copied" : ""}
-          </span>
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={command === null}
+            render={
+              <TooltipIconButton
+                tooltip="Install"
+                disabled={command === null}
+                className="border-foreground/10 size-8 rounded-md border"
+              />
+            }
+          >
+            <TerminalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem
+              disabled={command === null}
+              onClick={() => {
+                if (command === null) return;
+                copyWithToast(command, "Install command copied.");
+              }}
+            >
+              <TerminalIcon />
+              Copy install command
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={agentPrompt === null}
+              onClick={() => {
+                if (agentPrompt === null) return;
+                copyWithToast(agentPrompt, "Agent prompt copied.");
+              }}
+            >
+              <CopyIcon />
+              Copy agent prompt
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
@@ -374,6 +419,9 @@ function BlockViewerView() {
 
 function BlockViewerCode() {
   const { activeFile, item } = useBlockViewer();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    copiedDuration: 1500,
+  });
 
   const file = useMemo(
     () => item.files.find((entry) => entry.target === activeFile),
@@ -386,31 +434,49 @@ function BlockViewerCode() {
         <BlockViewerFileTree />
       </div>
       {file ? (
-        <CodeBlock
-          key={file.target}
-          className="[&>figcaption>span]:text-foreground/80 my-0 min-w-0 flex-1 rounded-none border-0 bg-transparent dark:bg-transparent [&>figcaption]:h-12 [&>figcaption]:ps-4 [&>figcaption]:pe-3 [&>figcaption>span]:text-[13px]"
-          title={
-            <span className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="border-foreground/10 flex h-12 shrink-0 items-center justify-between gap-2 border-b ps-4 pe-2">
+            <span className="text-foreground/80 flex min-w-0 items-center gap-2 text-[13px]">
               <FileIcon aria-hidden className="size-4 shrink-0 opacity-70" />
-              <span className="truncate">{file.target}</span>
+              <span className="truncate font-mono">{file.target}</span>
             </span>
-          }
-          copyText={file.content}
-          lineNumbers
-          viewportClassName="h-[min(60vh,560px)] overflow-y-auto md:h-[calc(var(--height)-3rem)]"
-        >
-          <DeferredHighlight
-            language={
-              LANGUAGES[file.target.slice(file.target.lastIndexOf(".") + 1)] ??
-              "plaintext"
-            }
-            theme={{ light: "catppuccin-latte", dark: "catppuccin-mocha" }}
-            addDefaultStyles={false}
-            showLanguage={false}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <TooltipIconButton
+                tooltip="Download file"
+                onClick={() => downloadTextFile(file.target, file.content)}
+                className={control}
+              >
+                <DownloadIcon />
+              </TooltipIconButton>
+              <TooltipIconButton
+                tooltip="Copy code"
+                onClick={() => copyToClipboard(file.content)}
+                className={control}
+              >
+                {isCopied ? <CheckIcon /> : <CopyIcon />}
+              </TooltipIconButton>
+            </div>
+          </div>
+          <CodeBlock
+            key={file.target}
+            className="my-0 min-h-0 flex-1 rounded-none border-0 bg-transparent dark:bg-transparent [&>button]:hidden"
+            lineNumbers
+            viewportClassName="h-[min(60vh,560px)] overflow-y-auto md:h-[calc(var(--height)-3rem)]"
           >
-            {file.content}
-          </DeferredHighlight>
-        </CodeBlock>
+            <DeferredHighlight
+              language={
+                LANGUAGES[
+                  file.target.slice(file.target.lastIndexOf(".") + 1)
+                ] ?? "plaintext"
+              }
+              theme={{ light: "catppuccin-latte", dark: "catppuccin-mocha" }}
+              addDefaultStyles={false}
+              showLanguage={false}
+            >
+              {file.content}
+            </DeferredHighlight>
+          </CodeBlock>
+        </div>
       ) : (
         <p className="text-muted-foreground p-4 text-sm">
           This item has no files to show.
@@ -425,8 +491,16 @@ function BlockViewerFileTree() {
 
   return (
     <>
-      <div className="border-foreground/10 text-muted-foreground flex h-12 shrink-0 items-center border-b px-4 text-sm font-medium">
+      <div className="border-foreground/10 text-muted-foreground flex h-12 shrink-0 items-center justify-between gap-2 border-b ps-4 pe-2 text-sm font-medium">
         Files
+        <TooltipIconButton
+          tooltip="Download zip"
+          disabled={item.files.length === 0}
+          onClick={() => downloadFilesZip(item.name, item.files)}
+          className={control}
+        >
+          <DownloadIcon />
+        </TooltipIconButton>
       </div>
       <nav
         aria-label={`${item.title ?? item.name} files`}
@@ -442,9 +516,16 @@ function BlockViewerFileTree() {
   );
 }
 
+function folderContains(folder: FileTree, filePath: string | null): boolean {
+  if (!filePath || !folder.children) return false;
+  return folder.children.some((child) =>
+    child.children ? folderContains(child, filePath) : child.path === filePath,
+  );
+}
+
 function Tree({ item, depth }: { item: FileTree; depth: number }) {
   const { activeFile, setActiveFile, setView, rendered } = useBlockViewer();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => folderContains(item, activeFile));
   const indent = { paddingInlineStart: `${depth * 1.25 + 1}rem` };
 
   if (!item.children) {

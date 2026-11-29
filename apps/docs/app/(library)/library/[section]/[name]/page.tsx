@@ -56,7 +56,7 @@ export default async function LibraryComponentPage(props: {
         <h1 className="font-display tracking-section mt-2 text-2xl font-[550]">
           {component.title}
         </h1>
-        <p className="text-muted-foreground mt-1 max-w-[60ch] text-[14px] leading-relaxed text-pretty">
+        <p className="text-muted-foreground mt-1 max-w-full text-[14px] leading-relaxed text-pretty">
           {component.description}
         </p>
         {component.link && (
