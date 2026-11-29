@@ -9,6 +9,7 @@ export const BLOCK_PREVIEW_PATHS: readonly string[] = [
   "/blocks/demos/images",
   "/blocks/demos/memory",
   "/blocks/demos/chat",
+  "/blocks/demos/full-chat",
 ];
 
 /** Every page under it is a registry example the Library frames. */
