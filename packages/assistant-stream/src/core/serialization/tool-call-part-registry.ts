@@ -1,4 +1,7 @@
-import type { ToolCallStreamController } from "../modules/tool-call";
+import {
+  truncateToolCall,
+  type ToolCallStreamController,
+} from "../modules/tool-call";
 
 export const createToolCallPartRegistry = () => {
   const toolCallControllers = new Map<string, ToolCallStreamController>();
@@ -51,7 +54,7 @@ export const createToolCallPartRegistry = () => {
       toolCallControllers.delete(toolCallId);
       closedToolCallArgs.delete(toolCallController);
       toolCallsWithArgsText.delete(toolCallController);
-      toolCallController.__internal_truncate();
+      truncateToolCall(toolCallController);
     },
     setResponse: (
       toolCallController: ToolCallStreamController,

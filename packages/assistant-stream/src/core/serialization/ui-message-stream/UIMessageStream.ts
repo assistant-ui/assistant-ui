@@ -11,7 +11,10 @@ import { generateId } from "../../utils/generateId";
 import { createToolCallPartRegistry } from "../tool-call-part-registry";
 import { createChunkNormalizer } from "./chunk-normalizer";
 import type { AssistantStreamController } from "../../modules/assistant-stream";
-import type { TextStreamController } from "../../modules/text";
+import {
+  truncateTextPart,
+  type TextStreamController,
+} from "../../modules/text";
 import type { ToolCallApproval } from "../../utils/types";
 
 export type { UIMessageStreamChunk, UIMessageStreamDataChunk };
@@ -59,8 +62,7 @@ export class UIMessageStreamDecoder extends PipeableTransformStream<
       };
       const truncateTextParts = () => {
         for (const kind of ["text", "reasoning"] as const) {
-          for (const part of textParts[kind].values())
-            part.__internal_truncate();
+          for (const part of textParts[kind].values()) truncateTextPart(part);
           textParts[kind].clear();
           delete activeTextIds[kind];
         }

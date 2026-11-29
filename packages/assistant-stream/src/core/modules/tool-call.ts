@@ -21,8 +21,6 @@ export type ToolCallStreamController = {
   setResponse(response: ToolResponseLike<ReadonlyJSONValue>): void;
   /** Sets the call's approval gate, replacing any earlier one. Ignored once the part is closed. */
   setApproval(approval: ToolCallApproval): void;
-  /** Discards the call, closing its part without `part-finish`; later writes are ignored. */
-  __internal_truncate(): void;
   close(): void;
 };
 
@@ -174,4 +172,14 @@ export const createToolCallStreamController = (
     AssistantStreamChunk,
     ToolCallStreamControllerImpl
   >((controller) => new ToolCallStreamControllerImpl(controller, options));
+};
+
+/**
+ * Discards a tool call without emitting `part-finish`. The truncation stays
+ * off the public controller type, so internal callers reach it through this.
+ */
+export const truncateToolCall = (
+  controller: ToolCallStreamController,
+): void => {
+  (controller as ToolCallStreamControllerImpl).__internal_truncate();
 };

@@ -6,8 +6,6 @@ import { createControllerStreamPair } from "../utils/stream/createControllerStre
 export type TextStreamController = {
   append(textDelta: string, providerMetadata?: PartProviderMetadata): void;
   close(providerMetadata?: PartProviderMetadata): void; // TODO reason? error?
-  /** Discards the part without emitting `part-finish`; later appends are ignored. */
-  __internal_truncate(): void;
 };
 
 type TextStreamOptions = {
@@ -86,4 +84,12 @@ export const createTextStreamController = (options: TextStreamOptions = {}) => {
     AssistantStreamChunk,
     TextStreamControllerImpl
   >((controller) => new TextStreamControllerImpl(controller, options));
+};
+
+/**
+ * Discards a text part without emitting `part-finish`. The truncation stays
+ * off the public controller type, so internal callers reach it through this.
+ */
+export const truncateTextPart = (controller: TextStreamController): void => {
+  (controller as TextStreamControllerImpl).__internal_truncate();
 };

@@ -72,7 +72,13 @@ type AssistantMessageStepUsage = {
 declare class AssistantMessageStream {
   readonly readable: ReadableStream<AssistantMessage>;
   constructor(readable: ReadableStream<AssistantMessage>);
-  static fromAssistantStream(stream: AssistantStream): AssistantMessageStream;
+  static fromAssistantStream(stream: AssistantStream, options?: {
+    initialMessage?: undefined;
+    pathSpace?: undefined;
+  } | {
+    initialMessage: AssistantMessage;
+    pathSpace: "relative" | "absolute";
+  }): AssistantMessageStream;
   unstable_result(): Promise<AssistantMessage>;
   [Symbol.asyncIterator](): AsyncIterator<AssistantMessage, any, any>;
   tee(): [
@@ -881,7 +887,6 @@ type TextStatus = {
 type TextStreamController = {
   append(textDelta: string, providerMetadata?: PartProviderMetadata): void;
   close(providerMetadata?: PartProviderMetadata): void;
-  __internal_truncate(): void;
 };
 
 type ThreadMessageLike = {
@@ -1011,7 +1016,6 @@ type ToolCallStreamController = {
   argsText: TextStreamController;
   setResponse(response: ToolResponseLike<ReadonlyJSONValue>): void;
   setApproval(approval: ToolCallApproval): void;
-  __internal_truncate(): void;
   close(): void;
 };
 
