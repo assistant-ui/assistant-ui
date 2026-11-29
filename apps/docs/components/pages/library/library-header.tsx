@@ -18,7 +18,7 @@ const GITHUB_URL =
   "https://github.com/assistant-ui/assistant-ui/tree/main/apps/registry";
 
 const navItem =
-  "flex h-7 shrink-0 items-center rounded-md px-2 text-sm transition-colors";
+  "flex h-7 shrink-0 items-center rounded-md px-1.5 text-sm transition-colors sm:px-2";
 
 export function LibraryHeader({
   sections,
@@ -52,7 +52,7 @@ export function LibraryHeader({
         {/* Below sm the tabs take a row of their own, so none is cut off beside the actions. */}
         <nav
           aria-label="Library"
-          className="order-last -mx-2 flex h-10 w-[calc(100%+1rem)] [scrollbar-width:none] items-center gap-0.5 overflow-x-auto sm:order-none sm:mx-0 sm:ms-6 sm:h-12 sm:w-auto sm:flex-1 sm:gap-1 [&::-webkit-scrollbar]:hidden"
+          className="order-last -mx-1.5 flex h-10 w-[calc(100%+0.75rem)] [scrollbar-width:none] items-center gap-0.5 overflow-x-auto sm:order-none sm:mx-0 sm:ms-6 sm:h-12 sm:w-auto sm:flex-1 sm:gap-1 [&::-webkit-scrollbar]:hidden"
         >
           {sections.map((section) => {
             const href = `/library/${section.slug}`;
