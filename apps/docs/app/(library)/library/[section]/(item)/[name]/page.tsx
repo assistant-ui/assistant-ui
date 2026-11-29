@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRightIcon } from "lucide-react";
+import { BlockElements } from "@/components/pages/blocks/sections";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { createOgMetadata } from "@/lib/og";
 import {
+  getBlockElements,
   getLibraryCategories,
   getLibraryItem,
   getLibraryItems,
@@ -43,6 +45,10 @@ export default async function LibraryComponentPage(props: {
   const component = await getLibraryItem(section, name);
   if (!component) notFound();
 
+  const elements =
+    component.section === "blocks"
+      ? await getBlockElements(component.name)
+      : [];
   const category = (await getLibraryCategories(component.section)).find(
     (entry) => entry.slug === component.category,
   );
@@ -72,6 +78,11 @@ export default async function LibraryComponentPage(props: {
       <div className="mt-5">
         <BlockDisplay item={component} />
       </div>
+      {elements.length > 0 && (
+        <div className="mt-4">
+          <BlockElements elements={elements} />
+        </div>
+      )}
     </article>
   );
 }

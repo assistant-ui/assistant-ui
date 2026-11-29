@@ -1,0 +1,25 @@
+{
+  "model": "gpt-6-luna",
+  "suggestions": [
+    {
+      "title": "Plan my dinners",
+      "label": "I'm vegetarian and cook for two",
+      "prompt": "I'm vegetarian and I cook for my partner and me most nights. Plan five weeknight dinners that take under 30 minutes."
+    },
+    {
+      "title": "Build a training plan",
+      "label": "half marathon in March",
+      "prompt": "I'm training for my first half marathon in March. I can run three times a week. Where should I start?"
+    },
+    {
+      "title": "Set how I like answers",
+      "label": "short, metric units",
+      "prompt": "Call me Alex. Keep your answers short, and always use metric units."
+    },
+    {
+      "title": "Ask what it knows",
+      "label": "everything saved so far",
+      "prompt": "What do you remember about me?"
+    }
+  ]
+}

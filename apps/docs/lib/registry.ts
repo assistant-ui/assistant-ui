@@ -4,11 +4,17 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
-import { readBlockSource } from "@/components/pages/blocks/block-source";
+import {
+  blockElements,
+  readBlockSource,
+} from "@/components/pages/blocks/block-source";
+import type { BlockElementLink } from "@/components/pages/blocks/sections";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
+  ELEMENTS,
   elementRegistryName,
+  getElement,
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
@@ -675,6 +681,26 @@ async function getBlockFiles(
     title: block.title,
     files: ordered.map((file) => ({ target: file.path, content: file.code })),
   };
+}
+
+/** The elements a block renders, each linked to its page in the Library. */
+export async function getBlockElements(
+  slug: string,
+): Promise<BlockElementLink[]> {
+  const block = getBlock(slug);
+  if (!block) return [];
+  const files = await readBlockSource(block.source);
+  return blockElements(files, ELEMENTS).flatMap((match) => {
+    const element = getElement(match.slug);
+    const item =
+      element &&
+      publishedItems.find(
+        (entry) => entry.name === elementRegistryName(element),
+      );
+    if (!element || !item) return [];
+    const { section, slug: itemSlug } = toLibraryItem(item);
+    return [{ ...element, ...match, href: `/library/${section}/${itemSlug}` }];
+  });
 }
 
 /** A template or example folder, read from the repository. */
