@@ -1,14 +1,13 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { demoCanvasClass } from "@/components/demo/utils/canvas";
-import { LibraryDemo } from "@/components/pages/library/library-demo";
-import { CopyCommand } from "@/components/pages/library/section/item-cards";
+import { InstallButton } from "@/components/pages/library/landing/install-button";
+import { LibraryPicker } from "@/components/pages/library/landing/library-picker";
+import { SectionGlyph } from "@/components/pages/library/landing/section-glyph";
 import type {
   IndexItem,
   IndexSection,
 } from "@/components/pages/library/section/types";
+import { typeDeck, typePage } from "@/components/shared/type";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function LibraryLanding({
@@ -18,92 +17,71 @@ export function LibraryLanding({
   sections: IndexSection[];
   featured: IndexItem[];
 }) {
-  const [active, setActive] = useState(featured[0]?.slug);
-  const item = featured.find((entry) => entry.slug === active) ?? featured[0];
   const total = sections.reduce((count, section) => count + section.count, 0);
+  const components = sections.find((section) => section.slug === "components");
+  const groups = (components?.categories ?? [])
+    .map((category) => ({
+      name: category.name,
+      items: category.items.filter((item) => item.demo && !item.wide),
+    }))
+    .filter((group) => group.items.length > 0);
+  const initial = featured[0]?.slug ?? groups[0]?.items[0]?.slug;
 
   return (
-    <div className="mx-auto max-w-5xl pb-24">
-      <header>
-        <h1 className="font-display tracking-section text-2xl font-[550]">
-          Library
-        </h1>
-        <p className="text-muted-foreground mt-1 text-[14px] leading-relaxed text-pretty">
-          {total} things to install: components, examples, packages, utilities
-          and skills.
-        </p>
-      </header>
-
-      {item?.demo && (
-        <>
-          <div className="border-foreground/10 rounded-document mt-8 overflow-hidden border">
-            <div
-              className={cn(demoCanvasClass, "h-[440px] rounded-none border-0")}
+    <>
+      <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:gap-16">
+        <header className="max-w-2xl">
+          <h1 className={typePage}>
+            Every piece of the chat, one command away.
+          </h1>
+          <p className={cn(typeDeck, "mt-4 max-w-[52ch]")}>
+            {total} components, examples, packages, utilities and skills, each
+            with its source and the command that installs it.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Button
+              size="lg"
+              nativeButton={false}
+              render={<Link href="/library/components" />}
             >
-              <LibraryDemo key={item.slug} demo={item.demo} />
-            </div>
-            <div className="border-foreground/10 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t px-4 py-3">
-              <Link
-                href={item.href}
-                className="shrink-0 text-[13.5px] font-medium underline-offset-4 hover:underline"
-              >
-                {item.title}
-              </Link>
-              <p className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]">
-                {item.description}
-              </p>
-              {item.command && (
-                <CopyCommand command={item.command} label={item.title} />
-              )}
-            </div>
+              Browse components
+            </Button>
+            <InstallButton command="npx assistant-ui@latest init" />
           </div>
-          <div
-            role="group"
-            aria-label="Preview"
-            className="mt-3 flex flex-wrap gap-1"
-          >
-            {featured.map((entry) => {
-              const pressed = entry.slug === item.slug;
-              return (
-                <button
-                  key={entry.slug}
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => setActive(entry.slug)}
-                  className={cn(
-                    "rounded-control h-7 px-2 text-[13px] transition-colors",
-                    pressed
-                      ? "bg-foreground/[0.06] text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {entry.title}
-                </button>
-              );
-            })}
+        </header>
+        {initial && (
+          <div className="min-w-0">
+            <LibraryPicker groups={groups} initial={initial} />
           </div>
-        </>
-      )}
+        )}
+      </div>
 
-      <ul className="border-foreground/10 mt-14 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 lg:grid-cols-5">
+      <ul className="border-foreground/10 mt-16 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 md:mt-20 lg:grid-cols-5">
         {sections.map((section) => (
           <li key={section.slug}>
-            <Link href={section.href} className="group block">
-              <span className="flex items-baseline gap-2 text-sm font-medium">
-                <span className="underline-offset-4 group-hover:underline">
-                  {section.name}
+            <Link
+              href={section.href}
+              data-nav-glyph-motion
+              className="group/navlink flex flex-col gap-3"
+            >
+              <SectionGlyph section={section.slug} />
+              <span>
+                <span className="flex items-baseline gap-2 text-sm font-medium">
+                  <span className="underline-offset-4 group-hover/navlink:underline">
+                    {section.name}
+                  </span>
+                  <span className="text-muted-foreground text-xs font-normal tabular-nums">
+                    {section.count}
+                  </span>
                 </span>
-                <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                  {section.count}
+                <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
+                  {section.description}
                 </span>
-              </span>
-              <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
-                {section.description}
               </span>
             </Link>
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

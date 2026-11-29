@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default async function LibraryPage() {
   return (
-    <PageFrame className="pt-6 md:pt-8">
+    <PageFrame className="pt-14 pb-24 md:pt-20">
       <LibraryLanding {...await getIndexSections()} />
     </PageFrame>
   );

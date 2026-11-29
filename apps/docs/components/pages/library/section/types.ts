@@ -1,3 +1,5 @@
+import type { LibrarySectionSlug } from "@/lib/registry";
+
 export type IndexItem = {
   slug: string;
   title: string;
@@ -18,7 +20,7 @@ export type IndexCategory = {
 };
 
 export type IndexSection = {
-  slug: string;
+  slug: LibrarySectionSlug;
   name: string;
   description: string;
   href: string;
