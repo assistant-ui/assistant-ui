@@ -20,23 +20,12 @@ import {
   ComposerToolbar,
 } from "@/components/assistant-ui/elements/composer";
 import { floating, mono } from "@/components/assistant-ui/elements/surfaces";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useMemories } from "../lib/memory-store";
+import { MemoryMention } from "./memory-mention";
 
-/** A memory picked with @, drawn in the message box like Directive text draws it in a sent message. */
-function MemoryChip({ directiveId, directiveType, label }: DirectiveChipProps) {
-  return (
-    <Badge
-      variant="secondary"
-      data-directive-type={directiveType}
-      data-directive-id={directiveId}
-      className="items-baseline px-1.5 py-0.5 text-[13px] leading-none [&_svg]:self-center"
-    >
-      <BrainIcon />
-      {label}
-    </Badge>
-  );
+function MemoryChip({ directiveId, label }: DirectiveChipProps) {
+  return <MemoryMention id={directiveId} label={label} />;
 }
 
 export function MemoryComposer() {

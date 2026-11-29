@@ -2,7 +2,6 @@
 
 import {
   AuiIf,
-  defaultDirectiveFormatter,
   ErrorPrimitive,
   MessagePrimitive,
   SuggestionPrimitive,
@@ -11,9 +10,8 @@ import {
   useAuiState,
   type TextMessagePartComponent,
 } from "@assistant-ui/react";
-import { ArrowDownIcon, BrainIcon } from "lucide-react";
+import { ArrowDownIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { createDirectiveText } from "@/components/assistant-ui/elements/directive-text.aui";
 import {
   MessageActions,
   type Reaction,
@@ -26,15 +24,11 @@ import {
   ghostButton,
   paper,
 } from "@/components/assistant-ui/elements/surfaces";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { forgetMemories, useMemories } from "../lib/memory-store";
 import { MemoryComposer } from "./memory-composer";
+import { MessageWithMentions } from "./memory-mention";
+import { ReplyMenu } from "./reply-menu";
 
 export function MemoryThread() {
   return (
@@ -96,10 +90,6 @@ function Message() {
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 }
 
-const MemoryDirectiveText = createDirectiveText(defaultDirectiveFormatter, {
-  iconMap: { memory: BrainIcon },
-});
-
 function UserMessage() {
   return (
     <MessagePrimitive.Root className="flex justify-end">
@@ -109,7 +99,7 @@ function UserMessage() {
           "max-w-[85%] rounded-2xl px-3.5 py-2 text-sm wrap-break-word whitespace-pre-wrap",
         )}
       >
-        <MessagePrimitive.Parts components={{ Text: MemoryDirectiveText }} />
+        <MessagePrimitive.Parts components={{ Text: MessageWithMentions }} />
       </div>
     </MessagePrimitive.Root>
   );
@@ -221,44 +211,44 @@ function ReplyActions() {
         moreOpen && "opacity-100",
       )}
     >
-      <MessageActions
-        copied={copied}
-        reaction={reaction}
-        regenerating={false}
-        onCopy={() => {
-          void navigator.clipboard.writeText(aui.message().getCopyText()).then(
-            () => setCopied(true),
-            () => {},
-          );
-        }}
-        onReactionChange={(next) => {
-          setReaction(next);
-          if (next)
-            aui.message().submitFeedback({
-              type: next === "up" ? "positive" : "negative",
-            });
-        }}
-        onRegenerate={() => aui.message().reload()}
-        onMore={() => setMoreOpen(true)}
-      />
-      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
-        <DropdownMenuTrigger
-          aria-hidden
-          tabIndex={-1}
-          className="pointer-events-none absolute end-0 bottom-0 size-7"
+      <ReplyMenu
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        items={[
+          {
+            label: "Forget what this reply saved",
+            disabled: stillSaved.length === 0,
+            onSelect: () => forgetMemories(stillSaved.map((saved) => saved.id)),
+          },
+          {
+            label: "Start a new chat",
+            onSelect: () => aui.threads().switchToNewThread(),
+          },
+        ]}
+      >
+        <MessageActions
+          copied={copied}
+          reaction={reaction}
+          regenerating={false}
+          onCopy={() => {
+            void navigator.clipboard
+              .writeText(aui.message().getCopyText())
+              .then(
+                () => setCopied(true),
+                () => {},
+              );
+          }}
+          onReactionChange={(next) => {
+            setReaction(next);
+            if (next)
+              aui.message().submitFeedback({
+                type: next === "up" ? "positive" : "negative",
+              });
+          }}
+          onRegenerate={() => aui.message().reload()}
+          onMore={() => setMoreOpen((open) => !open)}
         />
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem
-            disabled={stillSaved.length === 0}
-            onClick={() => forgetMemories(stillSaved.map((saved) => saved.id))}
-          >
-            Forget what this reply saved
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => aui.threads().switchToNewThread()}>
-            Start a new chat
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </ReplyMenu>
     </div>
   );
 }

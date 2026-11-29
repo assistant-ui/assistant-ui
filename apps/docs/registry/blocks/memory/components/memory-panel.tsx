@@ -2,9 +2,9 @@
 
 import { XIcon } from "lucide-react";
 import { MemoryChips } from "@/components/assistant-ui/elements/memory-chips";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { forgetAll, forgetMemories, useMemories } from "../lib/memory-store";
+import { iconButton, textButton } from "./memory-ui";
 
 export const MEMORY_PANEL_ID = "memory-panel";
 
@@ -19,15 +19,14 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
     >
       <div className="flex h-12 shrink-0 items-center justify-between px-4">
         <h2 className="text-sm font-medium">Memory</h2>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <button
+          type="button"
           aria-label="Close memory"
           onClick={onClose}
-          className="text-muted-foreground"
+          className={iconButton}
         >
           <XIcon />
-        </Button>
+        </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
         <p className="text-muted-foreground text-sm">
@@ -49,14 +48,13 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className={cn("shrink-0 p-3", memories.length === 0 && "hidden")}>
-        <Button
-          variant="ghost"
-          size="sm"
+        <button
+          type="button"
           onClick={forgetAll}
-          className="text-muted-foreground w-full"
+          className={cn(textButton, "w-full")}
         >
           Forget everything
-        </Button>
+        </button>
       </div>
     </aside>
   );

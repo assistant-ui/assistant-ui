@@ -11,13 +11,13 @@ import {
 } from "@assistant-ui/react";
 import { PanelLeftIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { touchChat } from "../lib/chat-times";
 import { getModel } from "../lib/model-choice";
 import { attachments } from "./chat-composer";
 import { CHAT_SIDEBAR_ID, ChatSidebar } from "./chat-sidebar";
 import { ChatThread } from "./chat-thread";
+import { iconButton } from "./chat-ui";
 
 const transport = new AssistantChatTransport({
   api: "/blocks/demos/chat/api/chat",
@@ -62,17 +62,16 @@ export function Chat() {
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <button
+              type="button"
               aria-label={sidebarOpen ? "Hide chats" : "Show chats"}
               aria-expanded={sidebarOpen}
               aria-controls={CHAT_SIDEBAR_ID}
               onClick={() => setOpen(!sidebarOpen)}
-              className="text-muted-foreground"
+              className={iconButton}
             >
               <PanelLeftIcon />
-            </Button>
+            </button>
             <ChatTitle />
           </header>
           <div className="min-h-0 flex-1">

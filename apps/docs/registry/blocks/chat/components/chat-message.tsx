@@ -28,13 +28,8 @@ import {
   type Segment,
 } from "@/components/assistant-ui/elements/streaming-text";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { ReplyMenu } from "./reply-menu";
 
 export function ChatMessage() {
   const role = useAuiState((s) => s.message.role);
@@ -362,41 +357,40 @@ function ReplyActions() {
         moreOpen && "opacity-100",
       )}
     >
-      <MessageActions
-        copied={copied}
-        reaction={reaction}
-        regenerating={false}
-        onCopy={() => {
-          void navigator.clipboard.writeText(aui.message().getCopyText()).then(
-            () => setCopied(true),
-            () => {},
-          );
-        }}
-        onReactionChange={(next) => {
-          setReaction(next);
-          if (next)
-            aui.message().submitFeedback({
-              type: next === "up" ? "positive" : "negative",
-            });
-        }}
-        onRegenerate={() => aui.message().reload()}
-        onMore={() => setMoreOpen(true)}
-      />
-      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
-        <DropdownMenuTrigger
-          aria-hidden
-          tabIndex={-1}
-          className="pointer-events-none absolute end-0 bottom-0 size-7"
+      <ReplyMenu
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        items={[
+          { label: "Read aloud", onSelect: () => aui.message().speak() },
+          {
+            label: "Delete reply",
+            onSelect: () => void aui.message().delete(),
+          },
+        ]}
+      >
+        <MessageActions
+          copied={copied}
+          reaction={reaction}
+          regenerating={false}
+          onCopy={() => {
+            void navigator.clipboard
+              .writeText(aui.message().getCopyText())
+              .then(
+                () => setCopied(true),
+                () => {},
+              );
+          }}
+          onReactionChange={(next) => {
+            setReaction(next);
+            if (next)
+              aui.message().submitFeedback({
+                type: next === "up" ? "positive" : "negative",
+              });
+          }}
+          onRegenerate={() => aui.message().reload()}
+          onMore={() => setMoreOpen((open) => !open)}
         />
-        <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onClick={() => aui.message().speak()}>
-            Read aloud
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void aui.message().delete()}>
-            Delete reply
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </ReplyMenu>
     </div>
   );
 }

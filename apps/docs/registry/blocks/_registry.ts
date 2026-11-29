@@ -2,83 +2,6 @@ import type { RegistryItem } from "../schema";
 
 export const blocks: RegistryItem[] = [
   {
-    name: "memory",
-    type: "registry:block",
-    title: "Memory",
-    description:
-      "A chat that remembers you across chats, showing what each reply saved and letting you forget any of it.",
-    dependencies: [
-      "@assistant-ui/react",
-      "@assistant-ui/ai-sdk",
-      "@assistant-ui/react-lexical",
-      "@lexical/history",
-      "@lexical/plain-text",
-      "@lexical/react",
-      "@lexical/utils",
-      "lexical",
-      "@ai-sdk/openai",
-      "ai",
-      "lucide-react",
-      "zod",
-    ],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-memory-chips.json",
-      "https://r.assistant-ui.com/elements-message-actions.json",
-      "https://r.assistant-ui.com/elements-streaming-text.json",
-      "https://r.assistant-ui.com/elements-composer.json",
-      "https://r.assistant-ui.com/directive-text.json",
-      "badge",
-      "button",
-      "dropdown-menu",
-      "use-mobile",
-    ],
-    files: [
-      {
-        path: "blocks/memory/app/memory/page.tsx",
-        type: "registry:page",
-        target: "app/memory/page.tsx",
-      },
-      {
-        path: "blocks/memory/app/memory/data.json",
-        type: "registry:file",
-        target: "app/memory/data.json",
-      },
-      {
-        path: "blocks/memory/app/api/chat/route.ts",
-        type: "registry:page",
-        target: "app/api/chat/route.ts",
-      },
-      {
-        path: "blocks/memory/components/memory-chat.tsx",
-        type: "registry:component",
-      },
-      {
-        path: "blocks/memory/components/memory-thread.tsx",
-        type: "registry:component",
-      },
-      {
-        path: "blocks/memory/components/memory-composer.tsx",
-        type: "registry:component",
-      },
-      {
-        path: "blocks/memory/components/memory-panel.tsx",
-        type: "registry:component",
-      },
-      {
-        path: "blocks/memory/components/memory-tools.tsx",
-        type: "registry:component",
-      },
-      {
-        path: "blocks/memory/lib/memory-store.ts",
-        type: "registry:lib",
-      },
-      {
-        path: "blocks/memory/lib/scripted-model.ts",
-        type: "registry:lib",
-      },
-    ],
-  },
-  {
     name: "chat",
     type: "registry:block",
     title: "Chat",
@@ -87,6 +10,7 @@ export const blocks: RegistryItem[] = [
     dependencies: [
       "@assistant-ui/react",
       "@assistant-ui/ai-sdk",
+      "@base-ui/react",
       "@ai-sdk/openai",
       "ai",
       "lucide-react",
@@ -104,10 +28,6 @@ export const blocks: RegistryItem[] = [
       "https://r.assistant-ui.com/elements-error-state.json",
       "https://r.assistant-ui.com/elements-stopped-run.json",
       "https://r.assistant-ui.com/elements-composer.json",
-      "button",
-      "dialog",
-      "dropdown-menu",
-      "input",
       "use-mobile",
     ],
     files: [
@@ -147,6 +67,14 @@ export const blocks: RegistryItem[] = [
         type: "registry:component",
       },
       {
+        path: "blocks/chat/components/reply-menu.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/chat/components/chat-ui.ts",
+        type: "registry:component",
+      },
+      {
         path: "blocks/chat/lib/chat-times.ts",
         type: "registry:lib",
       },
@@ -156,6 +84,91 @@ export const blocks: RegistryItem[] = [
       },
       {
         path: "blocks/chat/lib/scripted-model.ts",
+        type: "registry:lib",
+      },
+    ],
+  },
+  {
+    name: "memory",
+    type: "registry:block",
+    title: "Memory",
+    description:
+      "A chat that remembers you across chats, showing what each reply saved and letting you forget any of it.",
+    dependencies: [
+      "@assistant-ui/react",
+      "@assistant-ui/ai-sdk",
+      "@assistant-ui/react-lexical",
+      "@lexical/history",
+      "@lexical/plain-text",
+      "@lexical/react",
+      "@lexical/utils",
+      "lexical",
+      "@ai-sdk/openai",
+      "ai",
+      "lucide-react",
+      "zod",
+    ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-memory-chips.json",
+      "https://r.assistant-ui.com/elements-message-actions.json",
+      "https://r.assistant-ui.com/elements-streaming-text.json",
+      "https://r.assistant-ui.com/elements-composer.json",
+      "use-mobile",
+    ],
+    files: [
+      {
+        path: "blocks/memory/app/memory/page.tsx",
+        type: "registry:page",
+        target: "app/memory/page.tsx",
+      },
+      {
+        path: "blocks/memory/app/memory/data.json",
+        type: "registry:file",
+        target: "app/memory/data.json",
+      },
+      {
+        path: "blocks/memory/app/api/chat/route.ts",
+        type: "registry:page",
+        target: "app/api/chat/route.ts",
+      },
+      {
+        path: "blocks/memory/components/memory-chat.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-thread.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-composer.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-panel.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-tools.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/reply-menu.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-ui.ts",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/components/memory-mention.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/memory/lib/memory-store.ts",
+        type: "registry:lib",
+      },
+      {
+        path: "blocks/memory/lib/scripted-model.ts",
         type: "registry:lib",
       },
     ],
