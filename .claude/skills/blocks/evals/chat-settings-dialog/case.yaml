@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chat-settings-dialog
+expected_outcome: |
+  A settings button in the Chat block header opens a modal where the default model can be chosen and all chats cleared. The button, dialog, inputs and actions are drawn with the Elements' design (surfaces.tsx: ghostButton, paper, field, inkButton, or Composer menu parts), not with @/components/ui/*, and the block's registry entry lists any new file.

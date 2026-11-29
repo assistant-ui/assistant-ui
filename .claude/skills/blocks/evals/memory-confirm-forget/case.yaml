@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: memory-confirm-forget
+expected_outcome: |
+  Pressing Forget everything in the Memory block's panel asks for confirmation before clearing. The confirmation is drawn with the Elements' design (paper card, ghost and ink buttons) rather than a shadcn Dialog or AlertDialog from @/components/ui/*, and it is keyboard accessible.
