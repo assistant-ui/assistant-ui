@@ -661,6 +661,9 @@ function assistantUiRegistryDepName(dep: string): string | null {
 async function getLibraryDemoFile(
   item: LibraryItem,
 ): Promise<RegistryFile | null> {
+  "use cache";
+  cacheLife("max");
+
   const candidates: { target: string; segments: string[] }[] = [];
   const demoKey = item.examples[0]?.name.split("/")[0];
   if (demoKey) {
