@@ -690,6 +690,9 @@ function fileTarget(file: {
 async function getBlockFiles(
   name: string,
 ): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
   const block = getDocsBlock(name);
   if (!block) return null;
   const files = [...(block.files ?? [])].sort(
