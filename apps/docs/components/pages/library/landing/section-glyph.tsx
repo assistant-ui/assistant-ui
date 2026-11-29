@@ -92,6 +92,7 @@ function GlyphSkills() {
 
 export function SectionGlyph({ section }: { section: LibrarySectionSlug }) {
   if (section === "components") return <NavGlyph kind="elements" />;
+  if (section === "blocks") return <NavGlyph kind="playground" />;
   if (section === "examples") return <NavGlyph kind="examples" />;
   if (section === "packages") return <NavGlyph kind="packages" />;
   if (section === "utilities") return <GlyphUtilities />;

@@ -72,6 +72,7 @@ export type LibraryDemo = {
 /** The Library's tabs. Support files nobody previews sit under Utilities. */
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
+  { slug: "blocks", name: "Blocks" },
   { slug: "examples", name: "Examples" },
   { slug: "packages", name: "Packages" },
   { slug: "utilities", name: "Utilities" },
@@ -384,7 +385,7 @@ function blockItems(): LibraryItem[] {
     description: block.description,
     category: BLOCKS_CATEGORY.slug,
     theme: null,
-    section: "examples",
+    section: "blocks",
     command: null,
     link: { label: "Source", href: block.githubLink },
     examples: block.previewUrl
@@ -449,8 +450,8 @@ function packageItems(): LibraryItem[] {
 export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
-  if (section === "examples")
-    return [...blockItems(), ...(await getStarters()).map(starterItem)];
+  if (section === "blocks") return blockItems();
+  if (section === "examples") return (await getStarters()).map(starterItem);
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
   return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
@@ -565,7 +566,7 @@ export async function getSetupSteps(): Promise<{
 export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
-  if (item.category === BLOCKS_CATEGORY.slug) return getBlockFiles(item.name);
+  if (item.section === "blocks") return getBlockFiles(item.name);
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);

@@ -27,7 +27,8 @@ export async function BlockDisplay({ item }: { item: LibraryItem }) {
         item: files,
         command: item.command,
         tree: createFileTreeForRegistryItemFiles(files.files, {
-          foldersFirst: item.section === "examples",
+          foldersFirst:
+            item.section === "examples" || item.section === "blocks",
         }),
         ...(rendered ? { rendered } : {}),
         ...(item.screenshot ? { screenshot: item.screenshot } : {}),
