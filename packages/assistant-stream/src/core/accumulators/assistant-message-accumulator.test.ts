@@ -1452,24 +1452,83 @@ describe("AssistantMessageAccumulator step-reset", () => {
     ).toEqual(["SEED-1", "SEED-2", "OK"]);
   });
 
-  it("retains the failed step's metadata entry after a reset", async () => {
+  it("removes discarded step metadata before a fresh retry step starts", async () => {
+    const usage = { inputTokens: 10, outputTokens: 5 };
     const messages = await collectStream([
       { type: "step-start", path: [], messageId: "s1" },
       { type: "part-start", path: [0], part: { type: "text" } },
       { type: "text-delta", path: [0], textDelta: "BAD" },
       { type: "step-reset", path: [] },
+      { type: "step-start", path: [], messageId: "s2" },
+      { type: "part-start", path: [1], part: { type: "text" } },
+      { type: "text-delta", path: [1], textDelta: "OK" },
+      {
+        type: "step-finish",
+        path: [],
+        finishReason: "stop",
+        usage,
+        isContinued: false,
+      },
       {
         type: "message-finish",
         path: [],
         finishReason: "stop",
-        usage: { inputTokens: 0, outputTokens: 0 },
+        usage,
       },
     ]);
 
     const message = messages.at(-1)!;
-    expect(message.parts).toEqual([]);
-    expect(message.metadata.steps).toEqual([
-      expect.objectContaining({ state: "started", messageId: "s1" }),
+    expect(message.parts).toEqual([
+      expect.objectContaining({ type: "text", text: "OK" }),
     ]);
+    expect(message.metadata.steps).toEqual([
+      {
+        state: "finished",
+        messageId: "s2",
+        finishReason: "stop",
+        usage,
+        isContinued: false,
+      },
+    ]);
+  });
+
+  it("does not leave a started step when the retry has no new step-start", async () => {
+    const usage = { inputTokens: 10, outputTokens: 5 };
+    const messages = await collectStream([
+      { type: "step-start", path: [], messageId: "s1" },
+      { type: "part-start", path: [0], part: { type: "text" } },
+      { type: "text-delta", path: [0], textDelta: "BAD" },
+      { type: "step-reset", path: [] },
+      { type: "part-start", path: [1], part: { type: "text" } },
+      { type: "text-delta", path: [1], textDelta: "OK" },
+      {
+        type: "step-finish",
+        path: [],
+        finishReason: "stop",
+        usage,
+        isContinued: false,
+      },
+      {
+        type: "message-finish",
+        path: [],
+        finishReason: "stop",
+        usage,
+      },
+    ]);
+
+    const message = messages.at(-1)!;
+    expect(message.parts).toEqual([
+      expect.objectContaining({ type: "text", text: "OK" }),
+    ]);
+    expect(message.metadata.steps).toEqual([
+      {
+        state: "finished",
+        messageId: expect.any(String),
+        finishReason: "stop",
+        usage,
+        isContinued: false,
+      },
+    ]);
+    expect(message.metadata.steps[0]?.messageId).not.toBe("s1");
   });
 });

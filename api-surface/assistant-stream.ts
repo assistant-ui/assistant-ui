@@ -72,13 +72,7 @@ type AssistantMessageStepUsage = {
 declare class AssistantMessageStream {
   readonly readable: ReadableStream<AssistantMessage>;
   constructor(readable: ReadableStream<AssistantMessage>);
-  static fromAssistantStream(stream: AssistantStream, options?: {
-    initialMessage?: undefined;
-    pathSpace?: undefined;
-  } | {
-    initialMessage: AssistantMessage;
-    pathSpace: "absolute" | "relative";
-  }): AssistantMessageStream;
+  static fromAssistantStream(stream: AssistantStream): AssistantMessageStream;
   unstable_result(): Promise<AssistantMessage>;
   [Symbol.asyncIterator](): AsyncIterator<AssistantMessage, any, any>;
   tee(): [

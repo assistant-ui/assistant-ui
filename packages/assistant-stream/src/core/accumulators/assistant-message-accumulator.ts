@@ -487,6 +487,19 @@ const handleStepFinish = (
   };
 };
 
+const handleStepReset = (message: AssistantMessage): AssistantMessage => {
+  const steps = message.metadata.steps.slice();
+  if (steps.at(-1)?.state !== "started") return message;
+  steps.pop();
+  return {
+    ...message,
+    metadata: {
+      ...message.metadata,
+      steps,
+    },
+  };
+};
+
 const handleErrorChunk = (
   message: AssistantMessage,
   chunk: AssistantStreamChunk & { type: "error" },
@@ -692,6 +705,7 @@ export class AssistantMessageAccumulator extends TransformStream<
             message = handleStepFinish(message, chunk);
             break;
           case "step-reset": {
+            message = handleStepReset(message);
             const keep = mapPartIndex(stepStart);
             if (nextStreamPart > stepStart) {
               const last = discarded.at(-1);

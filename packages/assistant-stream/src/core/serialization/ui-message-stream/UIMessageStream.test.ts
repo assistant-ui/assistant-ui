@@ -2699,7 +2699,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
     expect(message.parts).toEqual([
       expect.objectContaining({ type: "text", text: "OK" }),
     ]);
-    expect(message.metadata.steps.length).toBeGreaterThanOrEqual(1);
+    expect(message.metadata.steps).toEqual([]);
   });
 
   it("reset preserves a completed earlier step and compacts the retry's index", async () => {
