@@ -4,6 +4,7 @@ import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import {
   AssistantRuntimeProvider,
   AuiConfig,
+  type FeedbackAdapter,
   Suggestions,
   ThreadListPrimitive,
   Tools,
@@ -12,12 +13,12 @@ import {
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { BrainIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
-import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import data from "../data.json";
 import { useMemories } from "../lib/memory-store";
 import { MEMORY_PANEL_ID, MemoryPanel } from "./memory-panel";
+import { MemoryThread } from "./memory-thread";
 import { memoryInstructions, toolkit } from "./memory-tools";
 
 const transport = new AssistantChatTransport({
@@ -29,9 +30,13 @@ const config = AuiConfig({
   suggestions: Suggestions(data.suggestions),
 });
 
+/** Ratings from the reply actions. Send them to your analytics here. */
+const feedback: FeedbackAdapter = { submit: () => {} };
+
 export function MemoryChat() {
   const runtime = useChatRuntime({
     transport,
+    adapters: { feedback },
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
   });
   const isMobile = useIsMobile();
@@ -41,14 +46,14 @@ export function MemoryChat() {
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
       <MemoryInstructions />
-      <div className="memory-block relative flex h-full">
+      <div className="relative flex h-full">
         <div className="flex min-w-0 flex-1 flex-col">
           <Header
             panelOpen={panelOpen}
             onTogglePanel={() => setOpen(!panelOpen)}
           />
           <div className="min-h-0 flex-1">
-            <Thread />
+            <MemoryThread />
           </div>
         </div>
         {panelOpen && <MemoryPanel onClose={() => setOpen(false)} />}

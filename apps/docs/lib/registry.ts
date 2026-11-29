@@ -18,7 +18,7 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
-import { BLOCKS, getBlock } from "./blocks";
+import { getLibraryBlock, LIBRARY_BLOCKS } from "./blocks";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import { source } from "./source";
 
@@ -382,9 +382,9 @@ function starterItem(starter: Starter): LibraryItem {
 
 const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
 
-/** The Blocks page's apps, listed from its own data. */
+/** The blocks built in the Library's own demos folder. */
 function blockItems(): LibraryItem[] {
-  return BLOCKS.map((block) => ({
+  return LIBRARY_BLOCKS.map((block) => ({
     name: block.slug,
     slug: block.slug,
     title: block.title,
@@ -668,7 +668,7 @@ async function getPrimitiveFiles(
 async function getBlockFiles(
   slug: string,
 ): Promise<RegistryItemWithFiles | null> {
-  const block = getBlock(slug);
+  const block = getLibraryBlock(slug);
   if (!block) return null;
   const files = await readBlockSource(block.source);
   const ordered = [...files].sort(
@@ -687,7 +687,7 @@ async function getBlockFiles(
 export async function getBlockElements(
   slug: string,
 ): Promise<BlockElementLink[]> {
-  const block = getBlock(slug);
+  const block = getLibraryBlock(slug);
   if (!block) return [];
   const files = await readBlockSource(block.source);
   return blockElements(files, ELEMENTS).flatMap((match) => {

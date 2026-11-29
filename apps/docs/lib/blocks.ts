@@ -342,15 +342,24 @@ export const BLOCKS: readonly Block[] = [
       "A browser with speech synthesis for reading a reply aloud.",
     ],
   },
+];
+
+export function getBlock(slug: string): Block | undefined {
+  return BLOCKS.find((block) => block.slug === slug);
+}
+
+/** A block built in the Library's own demos folder. Only the Library lists these; the Blocks page does not. */
+export type LibraryBlock = Pick<
+  Block,
+  "slug" | "title" | "description" | "githubLink" | "previewUrl" | "source"
+>;
+
+export const LIBRARY_BLOCKS: readonly LibraryBlock[] = [
   {
     slug: "memory",
     title: "Memory",
     description:
       "A chat that remembers you across chats, showing what each reply saved and letting you forget any of it.",
-    image: {
-      light: "/screenshot/blocks/memory-light.webp",
-      dark: "/screenshot/blocks/memory-dark.webp",
-    },
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/apps/docs/components/pages/library/demos/blocks/memory",
     previewUrl: "/blocks/demos/memory",
@@ -362,74 +371,14 @@ export const BLOCKS: readonly Block[] = [
         "lib",
         ".env.example",
         "README.md",
-        "block.css",
         "data.json",
-        "layout.tsx",
         "page.tsx",
       ],
       entry: "components/memory-chat.tsx",
     },
-    stack: [
-      { name: "assistant-ui", package: "@assistant-ui/react" },
-      { name: "AI SDK", package: "ai" },
-      { name: "shadcn/ui", package: "shadcn" },
-      { name: "Tailwind CSS", package: "tailwindcss" },
-    ],
-    useCases: [
-      "An assistant that keeps what it learns about a person between chats.",
-      "A pattern for any fact a model writes during a turn that the person should see and be able to undo.",
-    ],
-    capabilities: [
-      {
-        title: "Saving",
-        description:
-          "When you share something that will still matter, the model calls save_memory before it answers, and the reply shows the saved facts in the Memory element.",
-      },
-      {
-        title: "Updating",
-        description:
-          "A fact that changes an earlier one replaces it and is marked as updated, rather than saved a second time.",
-      },
-      {
-        title: "Forgetting",
-        description:
-          "Any fact can be forgotten from the reply that saved it or from the panel, and asking the model to forget something calls forget_memory.",
-      },
-      {
-        title: "Memory panel",
-        description:
-          "Everything saved, with this visit's facts marked as new and a button to forget everything. On a phone it covers the chat.",
-      },
-      {
-        title: "Across chats",
-        description:
-          "The saved facts reach the model as instructions on every request, so a new chat starts knowing them.",
-      },
-    ],
-    requirements: [
-      "React 19 and Tailwind CSS 4. The block's CSS file sets the shadcn/ui neutral colors the classes use.",
-      "The Thread and Memory elements, and the shadcn/ui button.",
-      "An OpenAI key for a real model, set in data.json. Without one the route answers from a script.",
-      "Somewhere to keep memories per person. The block keeps them in the browser's storage.",
-    ],
-    env: {
-      note: "Without both, the route answers from a script.",
-      variables: [
-        {
-          name: "OPENAI_API_KEY",
-          required: false,
-          description: "The key the route answers with.",
-        },
-        {
-          name: "BLOCKS_LIVE_API",
-          required: false,
-          description: 'Set to "true" to let the route run.',
-        },
-      ],
-    },
   },
 ];
 
-export function getBlock(slug: string): Block | undefined {
-  return BLOCKS.find((block) => block.slug === slug);
+export function getLibraryBlock(slug: string): LibraryBlock | undefined {
+  return LIBRARY_BLOCKS.find((block) => block.slug === slug);
 }

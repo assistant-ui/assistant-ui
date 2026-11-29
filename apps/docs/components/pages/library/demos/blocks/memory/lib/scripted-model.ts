@@ -21,7 +21,11 @@ export function scriptedReply(messages: UIMessage[], system = "") {
   return createUIMessageStream({
     execute: async ({ writer }) => {
       const last = messages.at(-1);
-      const request = textOf(messages.findLast((m) => m.role === "user"));
+      const asked = textOf(messages.findLast((m) => m.role === "user"));
+      const mentioned = [...asked.matchAll(MEMORY_DIRECTIVE)].map(
+        ([, , id]) => id!,
+      );
+      const request = asked.replace(MEMORY_DIRECTIVE, "@$1");
       const memories = memoriesIn(system, last);
 
       writer.write({ type: "start" });
@@ -30,7 +34,7 @@ export function scriptedReply(messages: UIMessage[], system = "") {
       if (last?.role === "assistant") {
         await say(writer, answer(request, memories, toolsRunIn(last)));
       } else {
-        const forget = forgetIds(request, memories);
+        const forget = forgetIds(request, memories, mentioned);
         const facts = forget ? [] : factsIn(request, memories);
         if (forget) callTool(writer, "forget_memory", { ids: forget });
         else if (facts.length > 0)
@@ -45,6 +49,9 @@ export function scriptedReply(messages: UIMessage[], system = "") {
 }
 
 /* Reading the request -------------------------------------------------- */
+
+/** A memory picked from the @ list in the message box. */
+const MEMORY_DIRECTIVE = /:memory\[([^\]]*)\]\{name=([^}]+)\}/g;
 
 function textOf(message: UIMessage | undefined) {
   return (message?.parts ?? [])
@@ -186,9 +193,15 @@ function factsIn(request: string, memories: readonly Memory[]): Fact[] {
 const words = (text: string) =>
   new Set(text.toLowerCase().match(/[a-z]{4,}/g) ?? []);
 
-function forgetIds(request: string, memories: readonly Memory[]) {
+function forgetIds(
+  request: string,
+  memories: readonly Memory[],
+  mentioned: readonly string[],
+) {
   const asked = request.match(/\bforget\b(.*)/i);
   if (!asked || memories.length === 0) return null;
+  const picked = memories.filter((memory) => mentioned.includes(memory.id));
+  if (picked.length > 0) return picked.map((memory) => memory.id);
   if (/\b(everything|all)\b/i.test(asked[1]!))
     return memories.map((memory) => memory.id);
   const target = asked[1]!
