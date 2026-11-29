@@ -268,8 +268,9 @@ export async function runAgent(opts: {
       ? `~/Library/Preferences/${cli}-nodejs`
       : `~/.config/${cli}-nodejs`,
   );
-  // Short, so the sandbox keeps it as the shell's $TMPDIR; under one parent the shell can't read, so
-  // trials running side by side can't see each other's.
+  // Short, so the sandbox keeps it as the shell's $TMPDIR (a longer one falls back to `sessionTmp`,
+  // which the shell can't read); under one parent the shell can't read, so trials running side by
+  // side can't see each other's.
   const tmpRoot = "/tmp/aui-ad";
   mkdirSync(tmpRoot, { recursive: true });
   const tmp = mkdtempSync(`${tmpRoot}/`);
@@ -277,8 +278,10 @@ export async function runAgent(opts: {
   const privateDirs =
     process.env.AGENT_DOCS_PRIVATE_DIRS?.split(",").filter(Boolean) ?? [];
   // Where every other Claude Code session of this user keeps its temp files (named as Claude Code
-  // names it); this trial's are under `tmp`.
+  // names it); this trial's are under `tmp`. Made now, as Claude Code makes it, since the sandbox
+  // fences a folder by its real path only when it exists.
   const sessionTmp = `/tmp/claude-${process.getuid?.() ?? 0}`;
+  mkdirSync(sessionTmp, { recursive: true, mode: 0o700 });
   const settings = {
     permissions: {
       allow: ["Read", "Edit", "Write", "Glob", "Grep", "Bash", "TaskStop"],
