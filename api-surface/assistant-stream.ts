@@ -77,7 +77,7 @@ declare class AssistantMessageStream {
     pathSpace?: undefined;
   } | {
     initialMessage: AssistantMessage;
-    pathSpace: "relative" | "absolute";
+    pathSpace: "absolute" | "relative";
   }): AssistantMessageStream;
   unstable_result(): Promise<AssistantMessage>;
   [Symbol.asyncIterator](): AsyncIterator<AssistantMessage, any, any>;
