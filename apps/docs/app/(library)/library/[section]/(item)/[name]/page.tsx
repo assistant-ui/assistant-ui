@@ -54,8 +54,23 @@ export default async function LibraryComponentPage(props: {
   return (
     <article>
       <header>
-        {category && (
-          <p className="text-muted-foreground text-[13px]">{category.name}</p>
+        {(category || component.link) && (
+          <div className="flex items-baseline gap-4">
+            {category && (
+              <p className="text-muted-foreground text-[13px]">
+                {category.name}
+              </p>
+            )}
+            {component.link && (
+              <Link
+                href={component.link.href}
+                className="text-foreground ms-auto inline-flex items-center gap-1 text-[13px] underline underline-offset-4 hover:no-underline"
+              >
+                {component.link.label}
+                <ArrowUpRightIcon aria-hidden className="size-3.5" />
+              </Link>
+            )}
+          </div>
         )}
         <h1 className="font-display tracking-section mt-2 text-2xl font-[550]">
           {component.title}
@@ -63,15 +78,6 @@ export default async function LibraryComponentPage(props: {
         <p className="text-muted-foreground mt-1 max-w-full text-[14px] leading-relaxed text-pretty">
           {component.description}
         </p>
-        {component.link && (
-          <Link
-            href={component.link.href}
-            className="text-foreground mt-2 inline-flex items-center gap-1 text-[13px] underline underline-offset-4 hover:no-underline"
-          >
-            {component.link.label}
-            <ArrowUpRightIcon aria-hidden className="size-3.5" />
-          </Link>
-        )}
       </header>
       <div className="mt-5">
         <BlockDisplay item={component} />
