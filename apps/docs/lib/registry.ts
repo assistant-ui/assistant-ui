@@ -4,21 +4,15 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
-import {
-  blockElements,
-  readBlockSource,
-} from "@/components/pages/blocks/block-source";
 import type { BlockElementLink } from "@/components/pages/blocks/sections";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
-  ELEMENTS,
   elementRegistryName,
-  getElement,
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
-import { getLibraryBlock, LIBRARY_BLOCKS } from "@/registry/registry";
+import { registry as docsRegistry } from "@/registry/registry";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import { source } from "./source";
 
@@ -383,20 +377,34 @@ function starterItem(starter: Starter): LibraryItem {
 const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
 
 /** The blocks built in the Library's own demos folder. */
+const docsBlocks = docsRegistry.items.filter(
+  (item) => item.type === "registry:block",
+);
+
+const getDocsBlock = (name: string) =>
+  docsBlocks.find((block) => block.name === name);
+
+const DOCS_REGISTRY_SOURCE =
+  "https://github.com/assistant-ui/assistant-ui/tree/main/apps/docs/registry";
+
 function blockItems(): LibraryItem[] {
-  return LIBRARY_BLOCKS.map((block) => ({
-    name: block.slug,
-    slug: block.slug,
-    title: block.title,
-    description: block.description,
+  return docsBlocks.map((block) => ({
+    name: block.name,
+    slug: block.name,
+    title: block.title ?? block.name,
+    description: block.description ?? "",
     category: BLOCKS_CATEGORY.slug,
     theme: null,
     section: "blocks",
     command: null,
-    link: { label: "Source", href: block.githubLink },
-    examples: block.previewUrl
-      ? [{ name: block.slug, label: null, src: block.previewUrl }]
-      : [],
+    link: {
+      label: "Source",
+      href: `${DOCS_REGISTRY_SOURCE}/blocks/${block.name}`,
+    },
+    // Each block runs on a page of its own under app/(blocks)/blocks/demos.
+    examples: [
+      { name: block.name, label: null, src: `/blocks/demos/${block.name}` },
+    ],
   }));
 }
 
@@ -664,85 +672,72 @@ async function getPrimitiveFiles(
   };
 }
 
-/** A block's folder, read the way the Blocks page reads it. */
+/** Where a registry file lands in a project, as the shadcn CLI places it. */
+function fileTarget(file: {
+  path: string;
+  type: string;
+  target?: string | undefined;
+}) {
+  if (file.target) return file.target;
+  const name = path.basename(file.path);
+  if (file.type === "registry:component") return `components/${name}`;
+  if (file.type === "registry:lib") return `lib/${name}`;
+  if (file.type === "registry:hook") return `hooks/${name}`;
+  return name;
+}
+
+/** A block's files from the docs registry, its page first. */
 async function getBlockFiles(
-  slug: string,
+  name: string,
 ): Promise<RegistryItemWithFiles | null> {
-  const block = getLibraryBlock(slug);
+  const block = getDocsBlock(name);
   if (!block) return null;
-  const files = await readBlockSource(block.source);
-  const ordered = [...files].sort(
+  const files = [...(block.files ?? [])].sort(
     (a, b) =>
-      Number(b.path === block.source.entry) -
-      Number(a.path === block.source.entry),
+      Number(fileTarget(b).endsWith("/page.tsx")) -
+      Number(fileTarget(a).endsWith("/page.tsx")),
   );
   return {
-    name: block.slug,
-    title: block.title,
-    files: ordered.map((file) => ({ target: file.path, content: file.code })),
+    name: block.name,
+    title: block.title ?? block.name,
+    files: await Promise.all(
+      files.map(async (file) => ({
+        target: fileTarget(file),
+        content: await readRepoFile("registry", ...file.path.split("/")),
+      })),
+    ),
   };
 }
 
-/** The elements a block renders, each linked to its page in the Library. */
-export async function getBlockElements(
-  slug: string,
-): Promise<BlockElementLink[]> {
-  const block = getLibraryBlock(slug);
+const ASSISTANT_UI_REGISTRY_URL =
+  /^https:\/\/r\.assistant-ui\.com\/(.+)\.json$/;
+
+/** The assistant-ui items a block depends on, each linked to its page in the Library. */
+export function getBlockElements(name: string): BlockElementLink[] {
+  const block = getDocsBlock(name);
   if (!block) return [];
-  const files = await readBlockSource(block.source);
-  const links = blockElements(files, ELEMENTS).flatMap(
-    (match): BlockElementLink[] => {
-      const element = getElement(match.slug);
-      const item =
-        element &&
-        publishedItems.find(
-          (entry) => entry.name === elementRegistryName(element),
-        );
-      if (!element || !item) return [];
-      const { section, slug: itemSlug } = toLibraryItem(item);
-      return [
-        { ...element, ...match, href: `/library/${section}/${itemSlug}` },
-      ];
-    },
-  );
-
-  // The /elements catalog names each element by one file, so an element
-  // imported by another file (a static Thread list) or missing from it
-  // (Reasoning panel) is found through the Library's own items.
-  const linked = new Set(links.map((link) => link.href));
-  const imported = new Set(
-    files.flatMap((file) =>
-      [...file.code.matchAll(ELEMENT_IMPORT_PATH)].map(([, stem]) => stem!),
-    ),
-  );
-  for (const stem of imported) {
-    if (SHARED_STYLE_FILES.has(stem)) continue;
-    const item = publishedItems.find((entry) =>
-      entry.files?.some((file) => file.path.endsWith(`/elements/${stem}.tsx`)),
-    );
-    if (!item) continue;
+  return (block.registryDependencies ?? []).flatMap((dependency) => {
+    const itemName = ASSISTANT_UI_REGISTRY_URL.exec(dependency)?.[1];
+    if (!itemName) return [];
+    const item = publishedItems.find((entry) => entry.name === itemName);
+    if (!item)
+      throw new Error(
+        `Block "${name}" depends on "${itemName}", which is not a published registry item`,
+      );
     const library = toLibraryItem(item);
-    const href = `/library/${library.section}/${library.slug}`;
-    if (library.section !== "components" || linked.has(href)) continue;
-    linked.add(href);
-    links.push({
-      slug: library.slug,
-      title: library.title,
-      description: library.description,
-      section: library.section,
-      kind: "element",
-      names: [stem],
-      href,
-    });
-  }
-  return links;
+    return [
+      {
+        slug: library.slug,
+        title: library.title,
+        description: library.description,
+        section: library.section,
+        kind: "element" as const,
+        names: [itemName],
+        href: `/library/${library.section}/${library.slug}`,
+      },
+    ];
+  });
 }
-
-/** Element files that hold shared styles rather than an element. */
-const SHARED_STYLE_FILES = new Set(["surfaces"]);
-
-const ELEMENT_IMPORT_PATH =
-  /["']@\/components\/assistant-ui\/elements\/([\w.-]+)["']/g;
 
 /** A template or example folder, read from the repository. */
 async function getStarterFiles(
@@ -802,11 +797,16 @@ async function getLibraryDemoFile(
       segments: ["components", "demo", "elements", `${demoKey}.tsx`],
     });
   }
-  if (item.name.startsWith("elements-")) {
-    const short = item.name.slice("elements-".length);
+  const example = docsRegistry.items.find(
+    (entry) =>
+      entry.type === "registry:example" &&
+      entry.registryDependencies?.includes(item.name),
+  );
+  const exampleFile = example?.files?.[0];
+  if (exampleFile) {
     candidates.push({
-      target: `demo/${short}.tsx`,
-      segments: ["registry", "demos", `${short}.tsx`],
+      target: `demo/${path.basename(exampleFile.path)}`,
+      segments: ["registry", ...exampleFile.path.split("/")],
     });
   }
   if (item.category === "ui") {

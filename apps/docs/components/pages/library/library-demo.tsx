@@ -193,41 +193,43 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
     ),
   ),
   direction: dynamic(() =>
-    import("@/registry/demos/direction").then((m) => m.DirectionDemo),
+    import("@/registry/demos/ui/direction").then((m) => m.DirectionDemo),
   ),
   "eve-ask-question": dynamic(() =>
-    import("@/registry/demos/eve-ask-question").then(
+    import("@/registry/demos/pages-and-backends/eve-ask-question").then(
       (m) => m.EveAskQuestionDemo,
     ),
   ),
   "elements-collapsible-root": dynamic(() =>
-    import("@/registry/demos/collapsible-root").then(
+    import("@/registry/demos/elements/collapsible-root").then(
       (m) => m.CollapsibleRootDemo,
     ),
   ),
   "elements-context-display": dynamic(() =>
-    import("@/registry/demos/context-display").then(
+    import("@/registry/demos/elements/context-display").then(
       (m) => m.ContextDisplayDemo,
     ),
   ),
   "elements-directive-text": dynamic(() =>
-    import("@/registry/demos/directive-text").then((m) => m.DirectiveTextDemo),
+    import("@/registry/demos/elements/directive-text").then(
+      (m) => m.DirectiveTextDemo,
+    ),
   ),
   "elements-generative-markdown": dynamic(() =>
-    import("@/registry/demos/generative-markdown").then(
+    import("@/registry/demos/elements/generative-markdown").then(
       (m) => m.GenerativeMarkdownDemo,
     ),
   ),
   "elements-mermaid-diagram": dynamic(() =>
-    import("@/registry/demos/mermaid-diagram").then(
+    import("@/registry/demos/elements/mermaid-diagram").then(
       (m) => m.MermaidDiagramDemo,
     ),
   ),
   "elements-reasoning": dynamic(() =>
-    import("@/registry/demos/reasoning").then((m) => m.ReasoningDemo),
+    import("@/registry/demos/elements/reasoning").then((m) => m.ReasoningDemo),
   ),
   "elements-shiki-highlighter": dynamic(() =>
-    import("@/registry/demos/shiki-highlighter").then(
+    import("@/registry/demos/elements/shiki-highlighter").then(
       (m) => m.ShikiHighlighterDemo,
     ),
   ),

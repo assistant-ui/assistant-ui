@@ -46,9 +46,7 @@ export default async function LibraryComponentPage(props: {
   if (!component) notFound();
 
   const elements =
-    component.section === "blocks"
-      ? await getBlockElements(component.name)
-      : [];
+    component.section === "blocks" ? getBlockElements(component.name) : [];
   const category = (await getLibraryCategories(component.section)).find(
     (entry) => entry.slug === component.category,
   );
