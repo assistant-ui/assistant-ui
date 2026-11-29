@@ -16,7 +16,7 @@ export function InstallButton({ command }: { command: string }) {
       variant="ghost"
       onClick={() => copyToClipboard(command)}
       aria-label={`Copy install command: ${command}`}
-      className="border-border h-auto min-h-9 max-w-full justify-start py-1.5 text-start font-mono font-normal whitespace-normal [font-variant-ligatures:none]"
+      className="border-border h-auto min-h-9 max-w-full justify-start rounded-full py-1.5 text-start font-mono font-normal whitespace-normal [font-variant-ligatures:none]"
     >
       <span className="[overflow-wrap:anywhere]">{command}</span>
       {isCopied ? (

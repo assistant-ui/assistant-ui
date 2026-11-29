@@ -31,15 +31,14 @@ export function LibraryLanding({
     <>
       <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:gap-16">
         <header className="max-w-2xl">
-          <h1 className={typePage}>
-            Every piece of the chat, one command away.
-          </h1>
+          <h1 className={typePage}>The frontend library for AI agents.</h1>
           <p className={cn(typeDeck, "mt-4 max-w-[52ch]")}>
             {total} components, examples, packages, utilities and skills, each
             with its source and the command that installs it.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button
+              className="rounded-full"
               size="lg"
               nativeButton={false}
               render={<Link href="/library/components" />}
