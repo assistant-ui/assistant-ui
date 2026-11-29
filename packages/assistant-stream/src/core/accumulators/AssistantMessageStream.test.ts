@@ -247,20 +247,6 @@ describe("AssistantMessageStream", () => {
     });
   });
 
-  it("rejects seeded composition without an explicit path space", () => {
-    const source = new ReadableStream<AssistantStreamChunk>({
-      start(controller) {
-        controller.close();
-      },
-    });
-
-    expect(() =>
-      AssistantMessageStream.fromAssistantStream(source, {
-        initialMessage: seededMessage,
-      } as never),
-    ).toThrow(/pathSpace/);
-  });
-
   it("cancels and unlocks the source when iteration stops early", async () => {
     const cancel = vi.fn();
     const readable = new ReadableStream<AssistantMessage>({

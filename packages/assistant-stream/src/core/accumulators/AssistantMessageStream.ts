@@ -53,12 +53,6 @@ export class AssistantMessageStream {
     }
 
     const { initialMessage, pathSpace } = options;
-    if (pathSpace !== "relative" && pathSpace !== "absolute") {
-      throw new TypeError(
-        "AssistantMessageStream.fromAssistantStream requires pathSpace when initialMessage is provided.",
-      );
-    }
-
     const initialOffset =
       pathSpace === "relative" ? initialMessage.parts.length : 0;
     return new AssistantMessageStream(
