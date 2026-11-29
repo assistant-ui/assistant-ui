@@ -20,13 +20,15 @@ export default async function LibrarySectionLayout(props: {
   const section = getLibrarySection(slug);
   if (!section) notFound();
 
-  const categories = getLibraryCategories(section.slug).map((category) => ({
-    name: category.name,
-    components: category.items.map((item) => ({
-      slug: item.slug,
-      title: item.title,
-    })),
-  }));
+  const categories = (await getLibraryCategories(section.slug)).map(
+    (category) => ({
+      name: category.name,
+      components: category.items.map((item) => ({
+        slug: item.slug,
+        title: item.title,
+      })),
+    }),
+  );
 
   return (
     <PageFrame pad="sub" className="pt-6 md:pt-8">

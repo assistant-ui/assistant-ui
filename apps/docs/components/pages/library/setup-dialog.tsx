@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SetupPage, SetupProviders } from "@/registry/__setup__";
+import type { SetupProvider } from "@/lib/registry";
 
 const REGISTRY_ENTRY = JSON.stringify(
   {
@@ -69,11 +69,16 @@ function QuickStart() {
   );
 }
 
-function ManualSetup() {
-  const [providerName, setProviderName] = useState(SetupProviders[0]?.name);
+function ManualSetup({
+  providers,
+  page,
+}: {
+  providers: readonly SetupProvider[];
+  page: string;
+}) {
+  const [providerName, setProviderName] = useState(providers[0]?.name);
   const provider =
-    SetupProviders.find((entry) => entry.name === providerName) ??
-    SetupProviders[0];
+    providers.find((entry) => entry.name === providerName) ?? providers[0];
 
   return (
     <ol className="flex min-w-0 flex-col gap-5">
@@ -110,7 +115,7 @@ function ManualSetup() {
               aria-label="Model provider"
               className={`${tabsList} max-w-full justify-start overflow-x-auto *:flex-none`}
             >
-              {SetupProviders.map((entry) => (
+              {providers.map((entry) => (
                 <TabsTrigger key={entry.name} value={entry.name}>
                   {entry.name}
                 </TabsTrigger>
@@ -134,26 +139,33 @@ function ManualSetup() {
         </Step>
       )}
       <Step index={4} title="Use it in your app">
-        <CodeBox label="Page" file="/app/page.tsx" code={SetupPage} />
+        <CodeBox label="Page" file="/app/page.tsx" code={page} />
       </Step>
     </ol>
   );
 }
 
-const PATHS = [
-  {
-    name: "Quick start",
-    intro: "The assistant-ui CLI adds a chat to an existing project.",
-    content: <QuickStart />,
-  },
-  {
-    name: "Manual setup",
-    intro: "Without the assistant-ui CLI, install with the shadcn CLI.",
-    content: <ManualSetup />,
-  },
-] as const;
+/** `providers` and `page` are the installation guide's, read at build time. */
+export function SetupDialog({
+  providers,
+  page,
+}: {
+  providers: readonly SetupProvider[];
+  page: string;
+}) {
+  const paths = [
+    {
+      name: "Quick start",
+      intro: "The assistant-ui CLI adds a chat to an existing project.",
+      content: <QuickStart />,
+    },
+    {
+      name: "Manual setup",
+      intro: "Without the assistant-ui CLI, install with the shadcn CLI.",
+      content: <ManualSetup providers={providers} page={page} />,
+    },
+  ];
 
-export function SetupDialog() {
   return (
     <Dialog>
       <DialogTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-1">
@@ -167,15 +179,15 @@ export function SetupDialog() {
             assistant-ui&rdquo;. To do it by hand, follow one of these.
           </DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue={PATHS[0].name} className="min-w-0 gap-3">
+        <Tabs defaultValue={paths[0]!.name} className="min-w-0 gap-3">
           <TabsList className={tabsList}>
-            {PATHS.map((path) => (
+            {paths.map((path) => (
               <TabsTrigger key={path.name} value={path.name}>
                 {path.name}
               </TabsTrigger>
             ))}
           </TabsList>
-          {PATHS.map((path) => (
+          {paths.map((path) => (
             <TabsContent
               key={path.name}
               value={path.name}

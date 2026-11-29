@@ -12,10 +12,11 @@ import {
   headerSlashClassName,
 } from "@/components/shared/header-chrome";
 import { useScrolled } from "@/hooks/use-scrolled";
+import type { SetupProvider } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
 const GITHUB_URL =
-  "https://github.com/assistant-ui/assistant-ui/tree/main/apps/docs/registry";
+  "https://github.com/assistant-ui/assistant-ui/tree/main/apps/registry";
 
 const NAV_ITEMS: readonly { label: string; href?: string }[] = [
   { label: "Components", href: "/library/components" },
@@ -28,7 +29,11 @@ const NAV_ITEMS: readonly { label: string; href?: string }[] = [
 const navItem =
   "flex h-7 items-center rounded-md px-2 text-sm transition-colors";
 
-export function LibraryHeader() {
+export function LibraryHeader({
+  setup,
+}: {
+  setup: { providers: SetupProvider[]; page: string };
+}) {
   const pathname = usePathname();
   const scrolled = useScrolled();
 
@@ -95,7 +100,7 @@ export function LibraryHeader() {
           githubLabel="View on GitHub"
           githubClassName="hidden sm:flex"
         >
-          <SetupDialog />
+          <SetupDialog providers={setup.providers} page={setup.page} />
           <McpDialog />
           <Button size="sm">Create</Button>
         </HeaderActions>

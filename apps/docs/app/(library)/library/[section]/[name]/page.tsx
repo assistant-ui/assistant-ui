@@ -8,10 +8,14 @@ import {
   getLibraryCategories,
   getLibraryItem,
   getLibraryItems,
+  LIBRARY_SECTIONS,
 } from "@/lib/registry";
 
-export function generateStaticParams() {
-  return getLibraryItems().map((item) => ({
+export async function generateStaticParams() {
+  const items = await Promise.all(
+    LIBRARY_SECTIONS.map((section) => getLibraryItems(section.slug)),
+  );
+  return items.flat().map((item) => ({
     section: item.section,
     name: item.slug,
   }));
@@ -21,7 +25,7 @@ export async function generateMetadata(props: {
   params: Promise<{ section: string; name: string }>;
 }): Promise<Metadata> {
   const { section, name } = await props.params;
-  const component = getLibraryItem(section, name);
+  const component = await getLibraryItem(section, name);
   if (!component) return { title: "Not Found" };
 
   const description = component.description;
@@ -36,10 +40,10 @@ export default async function LibraryComponentPage(props: {
   params: Promise<{ section: string; name: string }>;
 }) {
   const { section, name } = await props.params;
-  const component = getLibraryItem(section, name);
+  const component = await getLibraryItem(section, name);
   if (!component) notFound();
 
-  const category = getLibraryCategories(component.section).find(
+  const category = (await getLibraryCategories(component.section)).find(
     (entry) => entry.slug === component.category,
   );
 

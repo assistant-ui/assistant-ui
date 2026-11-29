@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { MAIN_CONTENT_PROPS } from "@/components/shared/skip-link";
-import { SampleScope } from "@/registry/examples/lib/sample-scope";
+import { SampleScope } from "@/components/pages/docs/samples/sample-scope";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 

@@ -8,7 +8,8 @@ export default async function LibrarySectionPage(props: {
 }): Promise<never> {
   const { section: slug } = await props.params;
   const section = getLibrarySection(slug);
-  const first = section && getLibraryCategories(section.slug)[0]?.items[0];
+  const first =
+    section && (await getLibraryCategories(section.slug))[0]?.items[0];
   if (!section || !first) notFound();
   redirect(`/library/${section.slug}/${first.slug}`);
 }
