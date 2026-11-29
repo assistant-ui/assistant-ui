@@ -29,7 +29,7 @@ import {
 } from "@/components/assistant-ui/elements/streaming-text";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { cn } from "@/lib/utils";
-import { ReplyMenu } from "./reply-menu";
+import { Menu } from "./menu";
 
 export function ChatMessage() {
   const role = useAuiState((s) => s.message.role);
@@ -357,9 +357,10 @@ function ReplyActions() {
         moreOpen && "opacity-100",
       )}
     >
-      <ReplyMenu
+      <Menu
         open={moreOpen}
         onOpenChange={setMoreOpen}
+        label="More actions"
         items={[
           { label: "Read aloud", onSelect: () => aui.message().speak() },
           {
@@ -390,7 +391,7 @@ function ReplyActions() {
           onRegenerate={() => aui.message().reload()}
           onMore={() => setMoreOpen((open) => !open)}
         />
-      </ReplyMenu>
+      </Menu>
     </div>
   );
 }

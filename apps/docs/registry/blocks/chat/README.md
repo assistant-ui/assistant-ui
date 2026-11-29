@@ -7,14 +7,18 @@ A general chat built from Elements: a sidebar of chats, replies that think in st
 | Concern | Where it lives |
 |---|---|
 | The page | `app/chat/page.tsx` |
-| The models and the suggestions, with the scripted replies | `app/chat/data.json` |
+| The person in the sidebar, the models, and the suggestions with their scripted replies | `app/chat/data.json` |
 | The chat route and its instructions | `app/api/chat/route.ts` |
 | Runtime, header, sidebar toggle, chat names | `components/chat.tsx` |
 | The sidebar of chats, with new, rename and delete | `components/chat-sidebar.tsx` |
+| The person at the foot of the sidebar, and clearing all chats | `components/nav-user.tsx` |
+| The menu under a reply and the account menu, in the Composer element's panel | `components/menu.tsx` |
+| The round icon button | `components/chat-ui.ts` |
 | The conversation and the empty state | `components/chat-thread.tsx` |
 | Your messages and the replies | `components/chat-message.tsx` |
 | The message box | `components/chat-composer.tsx` |
 | The model the next message goes to | `lib/model-choice.ts` |
+| When each chat last had a message | `lib/chat-times.ts` |
 | The scripted model the route answers with when it has no key | `lib/scripted-model.ts` |
 
 ## Elements

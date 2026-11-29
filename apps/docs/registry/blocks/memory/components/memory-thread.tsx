@@ -4,7 +4,6 @@ import {
   AuiIf,
   ErrorPrimitive,
   MessagePrimitive,
-  SuggestionPrimitive,
   ThreadPrimitive,
   useAui,
   useAuiState,
@@ -24,7 +23,14 @@ import {
   ghostButton,
   paper,
 } from "@/components/assistant-ui/elements/surfaces";
+import {
+  EmptyState,
+  EmptyStateGreeting,
+  EmptyStateSuggestion,
+  EmptyStateSuggestions,
+} from "@/components/assistant-ui/elements/empty-state";
 import { cn } from "@/lib/utils";
+import data from "../app/memory/data.json";
 import { forgetMemories, useMemories } from "../lib/memory-store";
 import { MemoryComposer } from "./memory-composer";
 import { MessageWithMentions } from "./memory-mention";
@@ -63,24 +69,23 @@ export function MemoryThread() {
 }
 
 function Welcome() {
+  const aui = useAui();
   return (
-    <div className="my-auto flex flex-col gap-4 px-1 pb-6">
-      <p className="text-2xl font-medium tracking-tight">
-        What should I remember?
-      </p>
-      <div className="flex flex-col">
-        <ThreadPrimitive.Suggestions>
-          {() => (
-            <SuggestionPrimitive.Trigger
-              send
-              className="hover:bg-foreground/[0.04] focus-visible:ring-foreground/20 -mx-2 flex items-baseline gap-2 truncate rounded-lg px-2 py-2 text-start text-sm outline-none focus-visible:ring-1"
+    <div className="my-auto flex justify-center pb-8">
+      <EmptyState>
+        <EmptyStateGreeting>What should I remember?</EmptyStateGreeting>
+        <EmptyStateSuggestions>
+          {data.suggestions.map((suggestion, index) => (
+            <EmptyStateSuggestion
+              key={suggestion.title}
+              index={index}
+              onClick={() => aui.thread().append(suggestion.prompt)}
             >
-              <SuggestionPrimitive.Title />
-              <SuggestionPrimitive.Description className="text-muted-foreground truncate" />
-            </SuggestionPrimitive.Trigger>
-          )}
-        </ThreadPrimitive.Suggestions>
-      </div>
+              {suggestion.title}
+            </EmptyStateSuggestion>
+          ))}
+        </EmptyStateSuggestions>
+      </EmptyState>
     </div>
   );
 }

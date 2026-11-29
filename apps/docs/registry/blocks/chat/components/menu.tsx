@@ -1,27 +1,41 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import {
   ComposerMenu,
   ComposerMenuItem,
 } from "@/components/assistant-ui/elements/composer";
 
-export type ReplyMenuItem = {
+export type MenuItem = {
   label: string;
+  icon?: LucideIcon;
+  /** Draws a hairline above the item, to start a new group. */
+  separated?: boolean;
   disabled?: boolean;
   onSelect: () => void;
 };
 
-/** The More menu under a reply, in the Composer element's menu panel. */
-export function ReplyMenu({
+/**
+ * A menu in the Composer element's panel, opening above what it wraps. It
+ * focuses the first item, moves with the arrow keys, and closes on Escape or
+ * a press outside, giving focus back to whatever opened it.
+ */
+export function Menu({
   open,
   onOpenChange,
+  label,
   items,
+  header,
+  className,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  items: readonly ReplyMenuItem[];
+  label: string;
+  items: readonly MenuItem[];
+  header?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -29,6 +43,10 @@ export function ReplyMenu({
 
   useEffect(() => {
     if (!open) return;
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     menuRef.current
       ?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")
       ?.focus();
@@ -39,11 +57,7 @@ export function ReplyMenu({
       if (event.key !== "Escape") return;
       event.preventDefault();
       onOpenChange(false);
-      rootRef.current
-        ?.querySelector<HTMLButtonElement>(
-          '[aria-label="More response actions"]',
-        )
-        ?.focus();
+      opener?.focus();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -60,10 +74,10 @@ export function ReplyMenu({
         ref={menuRef}
         open={open}
         role="menu"
-        aria-label="More actions"
+        aria-label={label}
         aria-hidden={!open}
         inert={!open}
-        className="w-52"
+        className={className ?? "w-52"}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
@@ -79,19 +93,30 @@ export function ReplyMenu({
           buttons[(index + step + buttons.length) % buttons.length]?.focus();
         }}
       >
+        {header}
         {items.map((item) => (
-          <ComposerMenuItem
-            key={item.label}
-            role="menuitem"
-            disabled={item.disabled}
-            className="focus-visible:bg-foreground/[0.06] outline-none disabled:pointer-events-none disabled:opacity-40"
-            onClick={() => {
-              onOpenChange(false);
-              item.onSelect();
-            }}
-          >
-            {item.label}
-          </ComposerMenuItem>
+          <Fragment key={item.label}>
+            {item.separated && (
+              <div
+                role="separator"
+                className="bg-foreground/[0.06] my-1 h-px"
+              />
+            )}
+            <ComposerMenuItem
+              role="menuitem"
+              disabled={item.disabled}
+              className="focus-visible:bg-foreground/[0.06] outline-none disabled:pointer-events-none disabled:opacity-40"
+              onClick={() => {
+                onOpenChange(false);
+                item.onSelect();
+              }}
+            >
+              {item.icon && (
+                <item.icon className="text-muted-foreground size-3.5 shrink-0" />
+              )}
+              {item.label}
+            </ComposerMenuItem>
+          </Fragment>
         ))}
       </ComposerMenu>
     </div>

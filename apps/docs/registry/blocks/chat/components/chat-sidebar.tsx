@@ -13,6 +13,7 @@ import { ThreadList } from "@/components/assistant-ui/elements/thread-list";
 import { cn } from "@/lib/utils";
 import { useChatTimes } from "../lib/chat-times";
 import { iconButton } from "./chat-ui";
+import { NavUser } from "./nav-user";
 
 export const CHAT_SIDEBAR_ID = "chat-sidebar";
 
@@ -118,6 +119,7 @@ export function ChatSidebar({
           </p>
         )}
       </div>
+      <NavUser onCleared={onPicked} />
 
       <RenameChat
         chat={renaming}
@@ -167,7 +169,7 @@ function RenameChat({
               onClose();
             }}
           >
-            <Dialog.Title className="text-[13.5px] font-medium">
+            <Dialog.Title className="text-[13.5px] font-medium tracking-normal">
               Rename chat
             </Dialog.Title>
             <input

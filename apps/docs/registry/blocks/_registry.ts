@@ -67,7 +67,11 @@ export const blocks: RegistryItem[] = [
         type: "registry:component",
       },
       {
-        path: "blocks/chat/components/reply-menu.tsx",
+        path: "blocks/chat/components/menu.tsx",
+        type: "registry:component",
+      },
+      {
+        path: "blocks/chat/components/nav-user.tsx",
         type: "registry:component",
       },
       {
@@ -110,6 +114,7 @@ export const blocks: RegistryItem[] = [
     ],
     registryDependencies: [
       "https://r.assistant-ui.com/elements-memory-chips.json",
+      "https://r.assistant-ui.com/elements-empty-state.json",
       "https://r.assistant-ui.com/elements-message-actions.json",
       "https://r.assistant-ui.com/elements-streaming-text.json",
       "https://r.assistant-ui.com/elements-composer.json",

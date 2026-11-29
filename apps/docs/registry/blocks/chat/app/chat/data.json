@@ -1,7 +1,19 @@
 {
+  "user": {
+    "name": "Alex Rivera",
+    "email": "alex@example.com"
+  },
   "models": [
-    { "id": "gpt-6-luna", "name": "GPT-6 Luna", "meta": "default" },
-    { "id": "gpt-6-astra", "name": "GPT-6 Astra", "meta": "" }
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "meta": "default"
+    },
+    {
+      "id": "gpt-6-astra",
+      "name": "GPT-6 Astra",
+      "meta": ""
+    }
   ],
   "suggestions": [
     {

@@ -67,6 +67,7 @@ The folders mirror where shadcn installs each file (`app/...` by target, `compon
 - `ComposerPrimitive.TriggerPopover` renders its static children while closed; put labels inside `TriggerPopoverItems`.
 - Any `lib/registry.ts` function that reads files needs `"use cache"` and `cacheLife("max")`, or the page fails prerendering.
 - The first visit after a compile can load before hydration; reload before testing.
+- The docs site styles bare headings (`h1`–`h3` get its weight and negative letter-spacing), and Base UI's `Dialog.Title` renders an `h2`. Give every heading in a block its Elements look explicitly: `text-[13.5px] font-medium tracking-normal`.
 
 ## Check before you finish
 

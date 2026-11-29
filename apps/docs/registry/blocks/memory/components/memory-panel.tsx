@@ -15,10 +15,10 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
     <aside
       id={MEMORY_PANEL_ID}
       aria-label="Memory"
-      className="bg-background absolute inset-0 z-20 flex flex-col md:static md:w-80 md:shrink-0 md:border-l"
+      className="bg-background md:border-border/60 absolute inset-0 z-20 flex flex-col md:static md:w-80 md:shrink-0 md:border-l"
     >
       <div className="flex h-12 shrink-0 items-center justify-between px-4">
-        <h2 className="text-sm font-medium">Memory</h2>
+        <h2 className="text-[13.5px] font-medium tracking-normal">Memory</h2>
         <button
           type="button"
           aria-label="Close memory"
@@ -29,7 +29,7 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-[13px] leading-relaxed">
           What the assistant knows about you. It reads this in every chat, and
           saves to it as you talk.
         </p>
@@ -42,7 +42,7 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
             onForget={(id) => forgetMemories([id])}
           />
         ) : (
-          <p className="text-muted-foreground/70 text-sm">
+          <p className="text-muted-foreground text-[13px] leading-relaxed">
             Nothing saved yet. Tell it about yourself, then start a new chat.
           </p>
         )}

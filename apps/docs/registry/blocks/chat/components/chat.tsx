@@ -90,7 +90,7 @@ function ChatTitle() {
         ?.title ?? "",
   );
   return (
-    <h1 className="text-muted-foreground truncate text-sm">
+    <h1 className="truncate text-[13.5px] font-medium tracking-normal">
       {title || "New chat"}
     </h1>
   );

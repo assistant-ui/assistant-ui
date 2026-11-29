@@ -27,6 +27,7 @@ Typing @ lists the saved memories. A picked memory becomes a chip in the message
 | Element | Where it is used |
 |---|---|
 | Memory | What a reply saved, and everything in the Memory panel |
+| Empty state | The greeting and suggestions in a new chat |
 | Message pair | The look of each turn: the message in a bubble, the reply below it with its actions on hover |
 | Streaming text | The words of each reply, fading in as they arrive |
 | Message actions | Copy, rate, regenerate, and a More menu to forget what a reply saved |

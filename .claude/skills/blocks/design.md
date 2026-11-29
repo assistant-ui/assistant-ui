@@ -27,13 +27,16 @@ Each recipe names the block file to copy it from, so the code stays in one place
 The Composer element's `ComposerMenu` panel with `ComposerMenuItem` rows, opening above its trigger. It moves focus to the first item, arrows between items, closes on Escape (returning focus to the trigger) and on a press outside. Give items `outline-none focus-visible:bg-foreground/[0.06]` so keyboard focus looks like the hover state, not the browser's outline.
 
 **Dialogs** (`RenameChat` in `blocks/chat/components/chat-sidebar.tsx`)
-Base UI's `Dialog` (`@base-ui/react/dialog`) for focus trapping and Escape, drawn like the Feedback dialog element: popup `paper` with `rounded-[20px] p-4`, title `text-[13.5px] font-medium`, input `field` with `rounded-xl px-3 py-2.5 text-[13.5px] outline-none focus-visible:ring-1 focus-visible:ring-foreground/20`, then Cancel and an ink Save. Select an input's text on focus when it holds a value to replace.
+Base UI's `Dialog` (`@base-ui/react/dialog`) for focus trapping and Escape, drawn like the Feedback dialog element: popup `paper` with `rounded-[20px] p-4`, title `text-[13.5px] font-medium tracking-normal`, input `field` with `rounded-xl px-3 py-2.5 text-[13.5px] outline-none focus-visible:ring-1 focus-visible:ring-foreground/20`, then Cancel and an ink Save. Select an input's text on focus when it holds a value to replace.
 
 **List rows** (the New chat row in `blocks/chat/components/chat-sidebar.tsx`)
 Match the Thread list element: `rounded-xl px-3 py-2 text-[13.5px]`, `field` when selected (with `aria-current`), `hover:bg-foreground/[0.03]` otherwise, icons `text-muted-foreground size-3.5`.
 
 **Chips** (`blocks/memory/components/memory-mention.tsx`)
 The Memory element's pill: `inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-400/15 dark:text-blue-300` for something new or picked; `field` with `text-muted-foreground` for something existing. Draw the same chip wherever the same thing appears (message box and sent message), even if that means not using an Element that draws it differently.
+
+**Titles**
+Elements titles are `text-[13.5px] font-medium` in the normal text color, with secondary text muted at 12–13px or as a `mono` label. On a heading element (a page or header `h1`, a dialog title) add `tracking-normal`, or the site's heading letter-spacing leaks in.
 
 **Panels and labels**
 A side panel is the background with a `border-l` (`md:static md:w-80`, covering the chat with `absolute inset-0` on phones); section labels use `mono` with `text-muted-foreground`.

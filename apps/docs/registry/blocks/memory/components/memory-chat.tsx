@@ -5,7 +5,6 @@ import {
   AssistantRuntimeProvider,
   AuiConfig,
   type FeedbackAdapter,
-  Suggestions,
   ThreadListPrimitive,
   Tools,
   useAssistantInstructions,
@@ -14,7 +13,6 @@ import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { BrainIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import data from "../app/memory/data.json";
 import { useMemories } from "../lib/memory-store";
 import { MEMORY_PANEL_ID, MemoryPanel } from "./memory-panel";
 import { MemoryThread } from "./memory-thread";
@@ -27,7 +25,6 @@ const transport = new AssistantChatTransport({
 
 const config = AuiConfig({
   tools: Tools({ toolkit }),
-  suggestions: Suggestions(data.suggestions),
 });
 
 /** Ratings from the reply actions. Send them to your analytics here. */
