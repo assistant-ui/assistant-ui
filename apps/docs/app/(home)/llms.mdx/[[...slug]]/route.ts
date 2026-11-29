@@ -1,5 +1,5 @@
-import { cacheLife } from "next/cache";
-import { redirect } from "next/navigation";
+import { unstable_cache } from "@farm.js/core/cache";
+import { redirect } from "@farm.js/core/navigation";
 import { docsMarkdownRedirect } from "@/lib/docs-fallback";
 import {
   getDocsMarkdown,
@@ -11,11 +11,13 @@ import { createMarkdownResponse } from "@/lib/markdown-response";
 import { elementsMarkdownPages } from "@/lib/elements-markdown";
 import { source } from "@/lib/source";
 
-async function getMarkdown(slug: string[] | undefined) {
-  "use cache";
-  cacheLife("max");
-  return getDocsMarkdown(slug, { flavor: "base", platform: "react" });
-}
+const getMarkdown = unstable_cache(
+  async function getMarkdown(slug: string[] | undefined) {
+    return getDocsMarkdown(slug, { flavor: "base", platform: "react" });
+  },
+  ["app/(home)/llms.mdx/[[...slug]]/route.ts#getMarkdown"],
+  { revalidate: false },
+);
 
 export async function GET(
   _req: Request,

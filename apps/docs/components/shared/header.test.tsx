@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantPanelProvider } from "@/components/pages/docs/assistant/context";
 import { Header } from "./header";
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/docs",
 }));

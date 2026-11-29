@@ -4,17 +4,20 @@ import type { ComponentProps, ReactNode } from "react";
 import * as runtime from "react/jsx-runtime";
 import { prerender } from "react-dom/static";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import rehypeCode from "@farming-labs/next/mdx-plugins/rehype-code";
+import { rehypeCode } from "fumadocs-core/mdx-plugins/rehype-code";
 import rehypeDocsCode from "./rehype-docs-code.mjs";
 import { docsCodeOptions, withDocsCodeBlock } from "./docs-code";
 
 // The on-disk highlight cache lives in memory here.
 const disk = vi.hoisted(() => new Map<string, string>());
 
-vi.mock("next/cache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/cache")>()),
-  cacheLife: () => {},
+// Farm's unstable_cache keeps results across cases, so each render reaches the
+// disk cache here.
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: <T,>(fn: T) => fn,
 }));
+
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:fs/promises")>()),
   readFile: async (file: string) => {

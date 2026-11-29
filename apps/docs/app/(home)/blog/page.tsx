@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { createOgMetadata } from "@/lib/og";
@@ -9,6 +9,8 @@ import { sceneFor } from "@/components/pages/blog/scenes";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage, typeSection } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 const title = "Blog";
 const description = "Announcements and writing from the assistant-ui team.";

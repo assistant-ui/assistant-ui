@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { watch, type FSWatcher } from "node:fs";
 import { DocsBuildCache, docsBuildCacheDigest } from "@farming-labs/docs/build";
 import { dirname, resolve, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import glob from "fast-glob";
 import matter from "gray-matter";
 import {
@@ -88,14 +89,14 @@ async function createContentProcessor() {
     { default: remarkGfm },
     { remarkStructure },
     { VFile },
-    { default: remarkHeading },
+    { createCanonicalDocsRemarkHeading: remarkHeading },
   ] = await Promise.all([
     import("remark"),
     import("remark-mdx"),
     import("remark-gfm"),
     import("fumadocs-core/mdx-plugins/remark-structure"),
     import("vfile"),
-    import("@farming-labs/next/mdx-plugins/remark-heading"),
+    import("@farming-labs/farmjs/vite"),
   ]);
   const processor = remark()
     .use(remarkMdx)
@@ -136,6 +137,7 @@ async function compileContent(
     'import { createContentSource } from "../lib/content-source";',
   ];
   const data: Record<string, string> = {};
+  const loaded: string[] = [];
   for (const { collection, files } of collections) {
     const pages = [];
     const metadata = [];
@@ -180,8 +182,10 @@ async function compileContent(
         : await compile();
       pages.push({ path, metadata: page.metadata });
       search[path] = page.search;
+      const pending = lite && !lite.compiled.has(`${collection}/${path}`);
+      if (!pending) loaded.push(`../${relative(root, absolute)}`);
       modules.push(
-        lite && !lite.compiled.has(`${collection}/${path}`)
+        pending
           ? `${serializeSourceLiteral(path)}: () => import("../lib/content-lite").then((module) => module.pendingPage(${serializeSourceLiteral(collection)}, ${serializeSourceLiteral(path)}))`
           : `${serializeSourceLiteral(path)}: () => import(${serializeSourceLiteral(`../${relative(root, absolute)}`)})`,
       );
@@ -190,7 +194,13 @@ async function compileContent(
       `export const ${collection} = createContentSource(${serializeSourceLiteral(collection)}, ${serializeSourceLiteral(pages)}, ${serializeSourceLiteral(metadata)}, {${modules.join(",\n")}}, () => import("./content-data/${collection}").then((module) => module.default));`,
     );
     data[collection] = `export default ${serializeSourceLiteral(search)};\n`;
+    loaded.push(`./content-data/${collection}`);
   }
+  // Every page and search module is loaded through import() on each call, so an edit to one
+  // reaches the next render without re-evaluating this index and every route that imports it.
+  output.push(
+    `if (import.meta.hot) import.meta.hot.accept(${serializeSourceLiteral(loaded)}, () => {});`,
+  );
   return { content: `${output.join("\n")}\n`, data };
 }
 
@@ -202,6 +212,11 @@ async function writeIfChanged(destination: string, output: string) {
 export type ContentManifestOptions = {
   /** Compile only the pages listed in LITE_PAGES_FILE; dev only. */
   onDemand?: boolean;
+  /**
+   * The docs app directory, whose compiler sources key the cache. Farm loads
+   * its config from a bundled copy, so a caller inside the config passes it.
+   */
+  appRoot?: string;
 };
 
 export async function generateContentManifest(
@@ -212,10 +227,12 @@ export async function generateContentManifest(
   const lite = options.onDemand
     ? { compiled: new Set(await readLitePages(root)) }
     : undefined;
+  const appRoot =
+    options.appRoot ?? fileURLToPath(new URL("../..", import.meta.url));
   const inputs = await Promise.all([
-    readFile(new URL(import.meta.url), "utf8"),
-    readFile(new URL("../../content.config.ts", import.meta.url), "utf8"),
-    readFile(new URL("../../../../pnpm-lock.yaml", import.meta.url), "utf8"),
+    readFile(resolve(appRoot, "scripts/content/manifest.mts"), "utf8"),
+    readFile(resolve(appRoot, "content.config.ts"), "utf8"),
+    readFile(resolve(appRoot, "../../pnpm-lock.yaml"), "utf8"),
   ]);
   const compiler = docsBuildCacheDigest(
     JSON.stringify([process.version, ...inputs]),
@@ -224,12 +241,12 @@ export async function generateContentManifest(
     JSON.stringify([compiler, collections, lite ? [...lite.compiled] : null]),
   );
   const cache = new DocsBuildCache<Awaited<ReturnType<typeof compileContent>>>(
-    resolve(root, ".next/cache/aui-content-manifest.json"),
+    resolve(root, ".farm/cache/aui-content-manifest.json"),
     { maxEntries: 1 },
   );
   const result = await cache.compile("manifest", fingerprint, async () => {
     const pages = new DocsBuildCache<CompiledPage>(
-      resolve(root, ".next/cache/aui-content-pages.json"),
+      resolve(root, ".farm/cache/aui-content-pages.json"),
     );
     const compiled = await compileContent(
       root,
@@ -293,6 +310,10 @@ export function watchContentManifest(
     );
     watcher.on("close", () => liteWatcher.close());
   }
+  watcher.on("close", () => {
+    clearTimeout(timer);
+    watchers.delete(root);
+  });
   watchers.set(root, watcher);
   return watcher;
 }

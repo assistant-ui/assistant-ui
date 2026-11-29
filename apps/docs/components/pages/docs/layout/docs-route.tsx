@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import type * as PageTree from "fumadocs-core/page-tree";
 import { getPageTreePeers } from "fumadocs-core/page-tree";
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect } from "@farm.js/core/navigation";
 import { ArrowUpRight } from "lucide-react";
 import {
   DocsBody,
@@ -123,12 +123,14 @@ export async function DocsRoutePage({
   return (
     <DocsPageShell
       toc={
-        <TableOfContents
-          items={toc}
-          githubEditUrl={githubEditUrl}
-          markdownUrl={markdownUrl}
-          platformAwareMarkdown={platformAware}
-        />
+        toc.length > 0 ? (
+          <TableOfContents
+            items={toc}
+            githubEditUrl={githubEditUrl}
+            markdownUrl={markdownUrl}
+            platformAwareMarkdown={platformAware}
+          />
+        ) : undefined
       }
     >
       <DocsBody data-page-content="">
@@ -209,7 +211,9 @@ export function docsRouteMetadata({
 
   return {
     title,
-    description: page.data.description,
+    ...(page.data.description != null
+      ? { description: page.data.description }
+      : {}),
     ...createOgMetadata(title, page.data.description),
   };
 }

@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import NextImage from "next/image";
+import { firstLoadAssets, matchPageRoute } from "./farm-page-assets.mts";
+
+describe("Farm production assets", () => {
+  it("rejects images that still require Next's optimizer", () => {
+    const image = renderToStaticMarkup(
+      createElement(NextImage, {
+        src: "/example.png",
+        alt: "Example",
+        width: 100,
+        height: 100,
+      }),
+    );
+    expect(() =>
+      firstLoadAssets(image + '<script src="/boot.js"></script>', {
+        boot: { file: "boot.js" },
+      }),
+    ).toThrow("Next.js image optimizer");
+  });
+  it("counts preload, bootstrap and static imports once, excluding deferred chunks", () => {
+    const manifest = {
+      boot: { file: "boot.js", imports: ["shared"] },
+      runtime: { file: "runtime.js", imports: ["shared"] },
+      shared: { file: "shared.js" },
+      island: { file: "island.js", imports: ["shared"] },
+      deferred: { file: "deferred.js" },
+    };
+    expect(
+      firstLoadAssets(
+        '<link rel="modulepreload" href="/island.js"><link rel="modulepreload" href="/shared.js"><script type="module" src="/boot.js" data-farm-runtime="/runtime.js"></script><script>import("/deferred.js")</script>',
+        manifest,
+      ),
+    ).toEqual(["boot.js", "island.js", "runtime.js", "shared.js"]);
+  });
+  it("rejects an untraceable entry or an HTML response with no client modules", () => {
+    expect(() =>
+      firstLoadAssets('<script src="/missing.js"></script>', {}),
+    ).toThrow("missing from the Vite manifest");
+    expect(() => firstLoadAssets("<h1>Oops</h1>", {})).toThrow(
+      "no first-load JavaScript",
+    );
+  });
+  it.each([
+    ["/", "/"],
+    ["/docs", "/docs/[[...slug]]"],
+    ["/docs/a/b", "/docs/[[...slug]]"],
+    ["/diagrammatic/docs/charts", "/[site]/docs/[[...slug]]"],
+    ["/elements/thread", "/elements/[slug]"],
+  ])("groups %s under %s for the route's union budget", (path, expected) => {
+    expect(
+      matchPageRoute(path, [
+        "/elements/[slug]",
+        "/docs/[[...slug]]",
+        "/[site]/docs/[[...slug]]",
+        "/",
+      ]),
+    ).toBe(expected);
+  });
+});

@@ -1,6 +1,6 @@
-// HTML weight budget for every prerendered page. A reader downloads and parses
-// the whole document before the page is usable, and the flight data inside it
-// repeats much of the markup, so one heavy prop (a page tree, a stylesheet,
+// HTML weight budget for every production page. A reader downloads and parses
+// the document and its serialized component props, so one heavy prop
+// (a page tree, a stylesheet,
 // highlighted code for a hidden tab) costs twice and lands on every page that
 // shares it. Pages over the budget fail the build; move the weight out of the
 // document (a cached asset, a lazy fetch, a client-only render) instead of
@@ -12,14 +12,7 @@ export const HTML_BUDGET_BYTES = 1_500_000;
 export const HTML_BUDGET_EXCEPTIONS: Record<
   string,
   { bytes: number; reason: string }
-> = {
-  // Measured 4.83 MB: the inline world map. assistant-ui#10883 cuts it to
-  // about 1.15 MB.
-  "/diagrammatic/docs/charts/dot-world-map": {
-    bytes: 5_100_000,
-    reason: "inline dot world map (assistant-ui#10883)",
-  },
-};
+> = {};
 
 export type PageWeight = { route: string; bytes: number };
 
@@ -92,8 +85,7 @@ export function formatHtmlBudgetReport(
   if (results.length === 0) {
     return {
       ok: false,
-      report:
-        "Prerendered HTML against budget: no prerendered pages found under .next/server.",
+      report: "Production HTML against budget: no measured pages found.",
     };
   }
   const sizes = results.map((r) => r.bytes);
@@ -103,7 +95,7 @@ export function formatHtmlBudgetReport(
     .slice(0, 25)
     .reduce((total, r) => total + r.bytes, 0);
   lines.push(
-    `Prerendered HTML against budget (${MB(budget)} per page): ${results.length} pages, median ${MB(median(sizes))}, max ${MB(sizes[0]!)}, heaviest 25 total ${MB(topTotal)}`,
+    `Production HTML against budget (${MB(budget)} per page): ${results.length} pages, median ${MB(median(sizes))}, max ${MB(sizes[0]!)}, heaviest 25 total ${MB(topTotal)}`,
     `Heaviest ${top.length}:`,
   );
   for (const r of top) {
@@ -129,9 +121,9 @@ export function formatHtmlBudgetReport(
   if (!ok && over.length > 0) {
     lines.push(
       "",
-      "A page is over its HTML budget. Open its file, under .next/server/app",
-      "(or .next/server/route-cache/APP_PAGE/<hash>/$ in an adapter build), and",
-      "find the largest self.__next_f.push rows and inline <svg>/<style> blocks;",
+      "A page is over its HTML budget. Inspect its production HTML response",
+      "and the measurements in .farm/diagnostics/production-pages.json.",
+      "Find the largest serialized props and inline <svg>/<style> blocks;",
       "then move that weight out of the document: a cached stylesheet or asset,",
       "a fetch when the reader asks for it, or a client-only render. Add an",
       "exception in scripts/html-budget.mts only with a reason and a follow-up.",

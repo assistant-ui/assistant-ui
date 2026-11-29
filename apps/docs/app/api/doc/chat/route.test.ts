@@ -11,7 +11,11 @@ const mocks = vi.hoisted(() => ({
   captureRefusal: vi.fn(async () => {}),
 }));
 
-vi.mock("@/lib/accounts-auth", () => ({ getSession: mocks.getSession }));
+vi.mock("@/lib/accounts-auth", () => ({
+  getSession: mocks.getSession,
+  // The session refresh in front of the route is aui-auth's, tested in lib/auth-origin.test.ts.
+  withDocsSession: <T>(route: T) => route,
+}));
 
 vi.mock("@/lib/anonymous-session", async (importOriginal) => ({
   ...(await importOriginal()),

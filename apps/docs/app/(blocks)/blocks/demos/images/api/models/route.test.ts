@@ -8,9 +8,9 @@ import {
   vi,
 } from "vitest";
 
-vi.mock("next/cache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/cache")>()),
-  cacheLife: vi.fn(),
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: <T>(fn: T) => fn,
 }));
 
 vi.mock("next/server", async (importOriginal) => ({

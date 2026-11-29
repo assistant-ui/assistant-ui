@@ -1,7 +1,15 @@
 import "server-only";
 
-import { type AuiJson, resolveEnvironment } from "aui-auth";
-import { createNextAuth, type NextAuth } from "aui-auth/next";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { headers } from "@farm.js/core/headers";
+import {
+  type AuiJson,
+  type AuthConfig,
+  createAuth,
+  pathMatcher,
+  requestOrigin,
+  resolveEnvironment,
+} from "aui-auth";
 import aui from "@/aui.json";
 
 /**
@@ -10,20 +18,91 @@ import aui from "@/aui.json";
  * rotates. Nothing is stored here. Production is the origin client
  * `https://www.assistant-ui.com` (aui.json), proven by the Vercel deployment;
  * tokens for the registered `urn:aui:assistant-ui-demo` still verify. Previews
- * and `next dev` sign in as `assistant-ui-demo-dev` through accounts.aui.dev.
+ * and `farm dev` sign in as `assistant-ui-demo-dev` through accounts.aui.dev.
  *
- * Signing in is optional on this site, so every page is public and the proxy
- * only refreshes the session in front of the routes that read it.
+ * Signing in is optional on this site, so every page is public and only the
+ * routes that read the session refresh it, through `withDocsSession`.
  */
-let created: NextAuth | null | undefined;
+const isApi = pathMatcher(["/api/:path*"]);
+
+// What `withDocsSession` resolved for the route it wraps. A refreshed token is
+// read by that route in the same request, as the Next proxy handed it on in the
+// request's cookie header.
+const routeSession = new AsyncLocalStorage<{
+  cookieHeader: string;
+  secure: boolean;
+}>();
+
+/** The aui-auth binding for this app: aui-auth's Web core, with no Next APIs. */
+export function createDocsAuth(config: AuthConfig) {
+  const core = createAuth(config);
+
+  async function handle(request: Request): Promise<Response> {
+    return (
+      (await core.handle(request)) ?? new Response("Not found", { status: 404 })
+    );
+  }
+
+  /**
+   * What the Next proxy did in front of a session route: verifies the access
+   * token, refreshes it within a minute of expiry, hands the route the rotated
+   * cookies and sets them on its response. Every page is public, so a
+   * signed-out visitor goes through with no session.
+   */
+  function withSession<Rest extends unknown[]>(
+    route: (request: Request, ...rest: Rest) => Response | Promise<Response>,
+  ) {
+    return async (request: Request, ...rest: Rest): Promise<Response> => {
+      const result = await core.guard(request, {
+        isPublic: () => true,
+        isApi,
+      });
+      if (result.kind === "respond") return result.response;
+      const response = await routeSession.run(
+        {
+          cookieHeader: result.cookieHeader,
+          secure: requestOrigin(request).startsWith("https:"),
+        },
+        () => route(request, ...rest),
+      );
+      if (result.setCookies.length === 0) return response;
+      // A fetched or streamed response can carry immutable headers.
+      const withCookies = new Response(response.body, response);
+      for (const cookie of result.setCookies)
+        withCookies.headers.append("set-cookie", cookie);
+      return withCookies;
+    };
+  }
+
+  /** The session of this request, or null. */
+  async function session() {
+    const resolved = routeSession.getStore();
+    if (resolved)
+      return core.sessionFromCookieHeader(
+        resolved.cookieHeader,
+        resolved.secure,
+      );
+    const requestHeaders = headers();
+    const secure = (requestHeaders.get("x-forwarded-proto") ?? "")
+      .split(",")
+      .some((protocol) => protocol.trim() === "https");
+    return core.sessionFromCookieHeader(requestHeaders.get("cookie"), secure);
+  }
+
+  return { core, GET: handle, POST: handle, withSession, auth: session };
+}
+
+export type DocsAuth = ReturnType<typeof createDocsAuth>;
+
+let created: DocsAuth | null | undefined;
 
 // Docs is a public site that happens to offer sign-in, so a process that
-// cannot name its environment (`next start` outside Vercel without
-// `AUI_ENV`) serves every page as a signed-out visitor rather than failing.
-export function docsAuth(): NextAuth | null {
+// cannot name its environment (`farm start` outside Vercel without `AUI_ENV`)
+// serves every page as a signed-out visitor rather than failing.
+export function docsAuth(): DocsAuth | null {
   if (created === undefined) {
     try {
-      created = createNextAuth(aui as AuiJson, { public: ["/:path*"] });
+      created = createDocsAuth(resolveEnvironment(aui as AuiJson));
     } catch (error) {
       console.error("[auth] sign-in is not configured", error);
       created = null;
@@ -35,10 +114,25 @@ export function docsAuth(): NextAuth | null {
 /** The accounts origin this process signs in through, for accounts API calls; null when sign-in is off. */
 export function accountsIssuer(): string | null {
   const auth = docsAuth();
-  return auth ? resolveEnvironment(aui as AuiJson).issuer : null;
+  return auth ? auth.core.issuer : null;
 }
 
-/** The session of this request, or null. The proxy refreshed it already. */
+/**
+ * Wraps a route that reads the session, so an expiring session is refreshed in
+ * front of it. A deployment without sign-in runs the route as it is.
+ */
+export function withDocsSession<Rest extends unknown[]>(
+  route: (request: Request, ...rest: Rest) => Response | Promise<Response>,
+) {
+  return (request: Request, ...rest: Rest): Promise<Response> => {
+    const auth = docsAuth();
+    return auth
+      ? auth.withSession(route)(request, ...rest)
+      : Promise.resolve(route(request, ...rest));
+  };
+}
+
+/** The session of this request, or null. `withDocsSession` refreshed it already. */
 export async function getSession() {
   const auth = docsAuth();
   return auth ? auth.auth() : null;

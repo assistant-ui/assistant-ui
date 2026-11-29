@@ -1,3 +1,4 @@
+import { Link } from "@farm.js/core/client";
 import type { ComponentType, ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { getLLMText } from "./get-llm-text";
@@ -267,4 +268,12 @@ describe("findAgentMarkdownProblems", () => {
       "empty-section Props",
     ]);
   });
+});
+
+it("keeps native Farm links in agent markdown", async () => {
+  const markdown = await render(() => (
+    <Link href="/docs/runtimes">Runtimes</Link>
+  ));
+  expect(markdown).toContain("[Runtimes](/docs/runtimes)");
+  expect(markdown).not.toMatch(/^- href/m);
 });
