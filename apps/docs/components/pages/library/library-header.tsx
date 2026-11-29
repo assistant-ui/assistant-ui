@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { McpDialog } from "@/components/pages/library/mcp-dialog";
 import { SetupDialog } from "@/components/pages/library/setup-dialog";
-import { Button } from "@/components/ui/button";
 import { HeaderActions } from "@/components/shared/header-actions";
 import { HeaderBrandLink } from "@/components/shared/header-brand-link";
 import {
@@ -18,20 +17,14 @@ import { cn } from "@/lib/utils";
 const GITHUB_URL =
   "https://github.com/assistant-ui/assistant-ui/tree/main/apps/registry";
 
-const NAV_ITEMS: readonly { label: string; href?: string }[] = [
-  { label: "Components", href: "/library/components" },
-  { label: "Examples", href: "/library/examples" },
-  { label: "Packages", href: "/library/packages" },
-  { label: "Utilities", href: "/library/utilities" },
-  { label: "Skills", href: "/library/skills" },
-];
-
 const navItem =
-  "flex h-7 items-center rounded-md px-2 text-sm transition-colors";
+  "flex h-7 shrink-0 items-center rounded-md px-2 text-sm transition-colors";
 
 export function LibraryHeader({
+  sections,
   setup,
 }: {
+  sections: readonly { slug: string; name: string }[];
   setup: { providers: SetupProvider[]; page: string };
 }) {
   const pathname = usePathname();
@@ -41,11 +34,11 @@ export function LibraryHeader({
     <header className="sticky top-0 z-50 w-full shrink-0">
       <div
         className={cn(
-          "relative flex h-12 w-full items-center justify-between gap-2 px-4",
+          "relative flex w-full flex-wrap items-center justify-between gap-x-2 px-4",
           headerBarClassName(scrolled, "mx-auto max-w-7xl"),
         )}
       >
-        <div className="flex min-w-0 items-center">
+        <div className="flex h-12 min-w-0 items-center">
           <HeaderBrandLink showLabel={false} />
           <span className={headerSlashClassName}>/</span>
           <Link
@@ -54,46 +47,33 @@ export function LibraryHeader({
           >
             Library
           </Link>
-          <nav
-            aria-label="Library"
-            className="ms-3 flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto sm:ms-6 sm:gap-1 [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
-          >
-            {NAV_ITEMS.map((item) => {
-              if (!item.href) {
-                return (
-                  <span
-                    key={item.label}
-                    aria-disabled="true"
-                    title="Coming soon"
-                    className={cn(
-                      navItem,
-                      "text-muted-foreground/50 cursor-default",
-                    )}
-                  >
-                    {item.label}
-                  </span>
-                );
-              }
-              const active =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    navItem,
-                    active
-                      ? "text-foreground font-medium"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
         </div>
+
+        {/* Below sm the tabs take a row of their own, so none is cut off beside the actions. */}
+        <nav
+          aria-label="Library"
+          className="order-last -mx-2 flex h-10 w-[calc(100%+1rem)] [scrollbar-width:none] items-center gap-0.5 overflow-x-auto sm:order-none sm:mx-0 sm:ms-6 sm:h-12 sm:w-auto sm:flex-1 sm:gap-1 [&::-webkit-scrollbar]:hidden"
+        >
+          {sections.map((section) => {
+            const href = `/library/${section.slug}`;
+            const active = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={section.slug}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  navItem,
+                  active
+                    ? "text-foreground font-medium"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {section.name}
+              </Link>
+            );
+          })}
+        </nav>
 
         <HeaderActions
           githubHref={GITHUB_URL}
@@ -102,7 +82,6 @@ export function LibraryHeader({
         >
           <SetupDialog providers={setup.providers} page={setup.page} />
           <McpDialog />
-          <Button size="sm">Create</Button>
         </HeaderActions>
       </div>
     </header>
