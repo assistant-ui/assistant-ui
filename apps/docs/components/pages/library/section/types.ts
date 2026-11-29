@@ -1,0 +1,30 @@
+export type IndexItem = {
+  slug: string;
+  title: string;
+  description: string;
+  href: string;
+  command: string | null;
+  /** The item's first preview, a key `LibraryDemo` answers to. */
+  demo: string | null;
+  /** The preview fills its frame instead of sitting in the center. */
+  wide: boolean;
+  screenshot: string | null;
+};
+
+export type IndexCategory = {
+  name: string;
+  slug: string;
+  items: IndexItem[];
+};
+
+export type IndexSection = {
+  slug: string;
+  name: string;
+  description: string;
+  href: string;
+  count: number;
+  categories: IndexCategory[];
+};
+
+export const hasVisual = (item: IndexItem) =>
+  item.demo !== null || item.screenshot !== null;

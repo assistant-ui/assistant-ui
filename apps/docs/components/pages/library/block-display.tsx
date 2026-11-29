@@ -30,6 +30,7 @@ export async function BlockDisplay({ item }: { item: LibraryItem }) {
           foldersFirst: item.section === "examples",
         }),
         ...(rendered ? { rendered } : {}),
+        ...(item.screenshot ? { screenshot: item.screenshot } : {}),
       }}
     />
   );

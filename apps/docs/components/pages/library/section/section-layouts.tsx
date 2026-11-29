@@ -1,0 +1,90 @@
+import Link from "next/link";
+import {
+  TextCard,
+  VisualCard,
+} from "@/components/pages/library/section/item-cards";
+import { cn } from "@/lib/utils";
+import { hasVisual, type IndexSection } from "./types";
+
+const textGridClass = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+
+export function SectionCards({ section }: { section: IndexSection }) {
+  const single = section.categories.length === 1;
+
+  return (
+    <div className="flex flex-col gap-14">
+      {section.categories.map((category) => {
+        const visual = category.items.filter(hasVisual);
+        const plain = category.items.filter((item) => !hasVisual(item));
+        return (
+          <section
+            key={category.slug}
+            id={category.slug}
+            aria-label={category.name}
+            className="scroll-mt-20"
+          >
+            {!single && (
+              <div className="border-foreground/10 mb-6 flex items-baseline gap-3 border-t pt-5">
+                <h2 className="text-sm font-medium">{category.name}</h2>
+                <span className="text-muted-foreground ms-auto text-xs tabular-nums">
+                  {category.items.length}
+                </span>
+              </div>
+            )}
+            {visual.length > 0 && (
+              <div className="grid gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
+                {visual.map((item) => (
+                  <VisualCard key={item.slug} item={item} />
+                ))}
+              </div>
+            )}
+            {plain.length > 0 && (
+              <div className={cn(textGridClass, visual.length > 0 && "mt-12")}>
+                {plain.map((item) => (
+                  <TextCard key={item.slug} item={item} />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SectionHeader({ section }: { section: IndexSection }) {
+  return (
+    <header className="mb-8">
+      <div className="flex items-baseline gap-3">
+        <h1 className="font-display tracking-section text-2xl font-[550]">
+          {section.name}
+        </h1>
+        <span className="text-muted-foreground text-[13px] tabular-nums">
+          {section.count}
+        </span>
+      </div>
+      <p className="text-muted-foreground mt-1 text-[14px] leading-relaxed text-pretty">
+        {section.description}
+      </p>
+      {section.categories.length > 1 && (
+        <nav
+          aria-label={`${section.name} groups`}
+          className="-mx-2 mt-4 flex flex-wrap gap-x-1"
+        >
+          {section.categories.map((category) => (
+            <Link
+              key={category.slug}
+              href={`#${category.slug}`}
+              className="text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground rounded-control flex h-7 items-center gap-1.5 px-2 text-[13px] transition-colors"
+            >
+              {category.name}
+              <span className="text-xs tabular-nums">
+                {category.items.length}
+              </span>
+            </Link>
+          ))}
+        </nav>
+      )}
+    </header>
+  );
+}

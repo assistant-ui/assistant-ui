@@ -68,6 +68,8 @@ export type BlockViewerItem = {
   command: string | null;
   /** Each file drawn as a page, by its target. Shown in place of a demo. */
   rendered?: Record<string, ReactNode>;
+  /** A still, shown in the preview when the item has no demo. */
+  screenshot?: string;
   tree: FileTree[];
 };
 
@@ -75,6 +77,7 @@ type BlockViewerContext = {
   item: RegistryItemWithFiles;
   command: string | null;
   rendered: Record<string, ReactNode> | null;
+  screenshot: string | null;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
   /** Null when the item has no demo, so there is nothing to preview. */
@@ -148,7 +151,9 @@ function BlockViewerProvider({
   children: ReactNode;
 }) {
   const [view, setView] = useState<View>(
-    examples.length > 0 || current.rendered ? "preview" : "code",
+    examples.length > 0 || current.rendered || current.screenshot
+      ? "preview"
+      : "code",
   );
   const [exampleName, setExampleName] = useState(examples[0]?.name);
   const [chosenFile, setChosenFile] = useState<string | null>(null);
@@ -170,6 +175,7 @@ function BlockViewerProvider({
         item: current.item,
         command: current.command,
         rendered: current.rendered ?? null,
+        screenshot: current.screenshot ?? null,
         tree: current.tree,
         examples,
         example,
@@ -214,6 +220,7 @@ function BlockViewerToolbar() {
     item,
     command,
     rendered,
+    screenshot,
     examples,
     example,
     setExample,
@@ -232,7 +239,10 @@ function BlockViewerToolbar() {
     <div className="flex w-full flex-wrap items-center gap-2 md:pe-3">
       <Tabs value={view} onValueChange={(value) => setView(value as View)}>
         <TabsList className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8">
-          <TabsTrigger value="preview" disabled={!example && !rendered}>
+          <TabsTrigger
+            value="preview"
+            disabled={!example && !rendered && !screenshot}
+          >
             Preview
           </TabsTrigger>
           <TabsTrigger value="code">Code</TabsTrigger>
@@ -270,7 +280,7 @@ function BlockViewerToolbar() {
                 key={entry.label}
                 tooltip={entry.label}
                 aria-pressed={viewport === entry.size}
-                disabled={!example}
+                disabled={!example && !screenshot}
                 onClick={() => {
                   setView("preview");
                   setViewport(entry.size);
@@ -391,8 +401,21 @@ function BlockViewerRendered() {
   );
 }
 
+function BlockViewerShot() {
+  const { item, screenshot } = useBlockViewer();
+  if (!screenshot) return null;
+
+  return (
+    <img
+      src={screenshot}
+      alt={item.title ?? item.name}
+      className="bg-background relative z-20 h-full w-full object-contain object-top"
+    />
+  );
+}
+
 function BlockViewerView() {
-  const { resizablePanelRef, rendered } = useBlockViewer();
+  const { resizablePanelRef, rendered, screenshot } = useBlockViewer();
   if (rendered) return <BlockViewerRendered />;
 
   return (
@@ -405,7 +428,7 @@ function BlockViewerView() {
           minSize="30%"
           className="border-foreground/10 bg-background relative overflow-hidden rounded-xl border"
         >
-          <BlockViewerIframe />
+          {screenshot ? <BlockViewerShot /> : <BlockViewerIframe />}
         </ResizablePanel>
         <ResizableHandle
           aria-label="Resize preview"

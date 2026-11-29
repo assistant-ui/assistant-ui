@@ -1,7 +1,23 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { LibraryLanding } from "@/components/pages/library/landing/library-landing";
+import { getIndexSections } from "@/components/pages/library/section/data";
+import { PageFrame } from "@/components/shared/page-frame";
+import { createOgMetadata } from "@/lib/og";
 
-export const instant = false;
+const title = "Library";
+const description =
+  "Every component, example, package, utility and skill assistant-ui ships, each with its source and the command that installs it.";
 
-export default function LibraryPage(): never {
-  redirect("/library/components");
+export const metadata: Metadata = {
+  title,
+  description,
+  ...createOgMetadata(title, description),
+};
+
+export default async function LibraryPage() {
+  return (
+    <PageFrame className="pt-6 md:pt-8">
+      <LibraryLanding {...await getIndexSections()} />
+    </PageFrame>
+  );
 }
