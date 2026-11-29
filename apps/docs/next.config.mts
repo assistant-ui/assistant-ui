@@ -203,6 +203,17 @@ const config: NextConfig = {
       "./app/(blocks)/blocks/demos/**/[!.]*",
       "./app/(blocks)/blocks/demos/**/.env.example",
     ],
+    // The Examples tab is not here: a glob over templates/ or examples/ also
+    // matches their node_modules, and the tracer follows those links into every
+    // installed package, which ran the build out of memory.
+    "/library/*/*": [
+      "../../packages/ui/src/components/react/**/*.{ts,tsx}",
+      "../../packages/ui/src/{hooks,lib}/*.ts",
+      "../registry/{app,templates}/**/*.{ts,tsx}",
+      "../../packages/*/README.md",
+      "./components/pages/docs/samples/*-primitive.tsx",
+      "./content/docs/*/manual-installation.mdx",
+    ],
     "/api/doc/chat": REPO_SOURCE_TRACE,
     "/api/xulux/chat": REPO_SOURCE_TRACE,
     "/api/xulux/demo-download": REPO_SOURCE_TRACE,
