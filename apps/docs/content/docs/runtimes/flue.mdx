@@ -11,7 +11,7 @@ Pick the Flue runtime when:
 
 - Your agent runs on Flue and is mounted with `createAgentRouter`.
 - You want the conversation to survive a browser reload, since Flue keeps the history on the server.
-- You want Flue text, reasoning, tool calls, files, and `data-*` parts rendered by the standard thread without writing a converter.
+- You want Flue text, reasoning, tool calls, and files rendered by the standard thread without writing a converter. `data-*` parts arrive as data parts, which the thread shows once you register a renderer for each name with `makeAssistantDataUI`.
 
 ## Architecture
 
@@ -35,6 +35,19 @@ Flue has no thread list, so titles, enumeration, and deletion stay with the appl
 <Step>
 
 ### Mount the agent
+
+The server runs on `@flue/runtime` and is built with the `flue()` Vite plugin from `@flue/vite`, which compiles `"use agent"` modules:
+
+<InstallCommand npm={["@flue/runtime", "@flue/vite", "hono", "vite"]} />
+
+```ts title="vite.config.ts"
+import { flue } from "@flue/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [flue()],
+});
+```
 
 The agent selects the model and reads the provider key from the server environment, so the key never reaches the browser:
 
@@ -176,7 +189,7 @@ import { useFlueRuntimeExtras } from "@assistant-ui/flue";
 function FailedSends() {
   const { failedSends } = useFlueRuntimeExtras();
   if (failedSends.length === 0) return null;
-  return <p>{failedSends.length} message(s) could not be delivered.</p>;
+  return <p>{failedSends.length} message(s) could not be confirmed as delivered.</p>;
 }
 ```
 
@@ -184,7 +197,7 @@ function FailedSends() {
 | --- | --- |
 | `status` | The connection and run status of the conversation. |
 | `historyReady` | Whether the stored history has loaded. |
-| `failedSends` | Sends whose admission never reached the client, so they can be shown instead of silently lost. |
+| `failedSends` | Sends whose admission never reached the client, because the server rejected them or the response was lost, so they can be shown instead of silently dropped. |
 | `settlements` | The final outcome of each tracked submission. |
 | `messages` | The raw Flue messages before conversion. |
 | `error` | The last conversation error. |
