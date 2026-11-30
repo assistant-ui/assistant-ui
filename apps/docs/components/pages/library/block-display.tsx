@@ -41,7 +41,7 @@ export async function BlockDisplay({
             item.section === "examples" || item.section === "blocks",
         }),
         ...(rendered ? { rendered } : {}),
-        ...(item.screenshot ? { screenshot: item.screenshot } : {}),
+        ...(item.picture ? { picture: item.picture } : {}),
         ...(elements ? { elements } : {}),
       }}
     />

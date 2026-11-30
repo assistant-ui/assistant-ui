@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CheckIcon, CopyIcon } from "lucide-react";
+import { useTheme } from "next-themes";
 import { DemoCard } from "@/components/pages/elements/demo-card";
 import { LibraryDemo } from "@/components/pages/library/library-demo";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
+import type { ExamplePicture } from "@/lib/registry";
+import type { Themed } from "@/registry/demos/examples/_registry";
 import type { IndexItem } from "./types";
 
 export function CopyCommand({
@@ -128,18 +131,51 @@ export function VisualCard({ item }: { item: IndexItem }) {
       </div>
     );
   if (item.frame) return <LiveFrameCard item={item} frame={item.frame} />;
-  if (!item.screenshot) return null;
+  if (!item.picture) return null;
+
+  return <PictureCard item={item} picture={item.picture} />;
+}
+
+const CARD_SIZES = "(min-width: 1280px) 400px, (min-width: 768px) 50vw, 100vw";
+
+/** A still in each theme; a recording plays over it while the card is hovered or focused. */
+function PictureCard({
+  item,
+  picture,
+}: {
+  item: IndexItem;
+  picture: ExamplePicture;
+}) {
+  const [playing, setPlaying] = useState(false);
+  const recording = picture.recording;
+  const play = recording ? () => setPlaying(true) : undefined;
+  const stop = recording ? () => setPlaying(false) : undefined;
 
   return (
-    <Link href={item.href} className="group flex min-w-0 flex-col">
+    <Link
+      href={item.href}
+      onPointerEnter={play}
+      onPointerLeave={stop}
+      onFocus={play}
+      onBlur={stop}
+      className="group flex min-w-0 flex-col"
+    >
       <div className="border-foreground/10 group-hover:border-foreground/25 rounded-document relative aspect-[16/10] overflow-hidden border transition-colors">
         <Image
-          src={item.screenshot}
+          src={picture.still.light}
           alt=""
           fill
-          sizes="(min-width: 1280px) 400px, (min-width: 768px) 50vw, 100vw"
-          className="object-cover object-top"
+          sizes={CARD_SIZES}
+          className="object-cover object-top dark:hidden"
         />
+        <Image
+          src={picture.still.dark}
+          alt=""
+          fill
+          sizes={CARD_SIZES}
+          className="hidden object-cover object-top dark:block"
+        />
+        {recording && playing && <RecordingLoop src={recording.preview} />}
       </div>
       <h3 className="mt-3.5 text-[13.5px] font-medium underline-offset-4 group-hover:underline">
         {item.title}
@@ -150,6 +186,27 @@ export function VisualCard({ item }: { item: IndexItem }) {
         </p>
       )}
     </Link>
+  );
+}
+
+/** The card's recording in the current theme, looping while it is mounted. */
+function RecordingLoop({ src }: { src: Themed }) {
+  const mode = useTheme().resolvedTheme === "dark" ? "dark" : "light";
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return null;
+
+  return (
+    <video
+      key={mode}
+      src={src[mode]}
+      autoPlay
+      muted
+      loop
+      playsInline
+      aria-hidden
+      tabIndex={-1}
+      className="absolute inset-0 size-full object-cover object-top"
+    />
   );
 }
 

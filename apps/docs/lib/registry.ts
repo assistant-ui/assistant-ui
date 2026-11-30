@@ -16,6 +16,10 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
+import {
+  type ExamplePicture,
+  examplePicture,
+} from "@/registry/demos/examples/_registry";
 import { registry as docsRegistry } from "@/registry/registry";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import {
@@ -42,6 +46,8 @@ export type FileTree = {
   children?: FileTree[];
 };
 
+export type { ExamplePicture };
+
 export type LibraryItem = {
   /** The registry app's item name, which the install command takes. */
   name: string;
@@ -58,8 +64,8 @@ export type LibraryItem = {
   link?: { label: string; href: string };
   /** The item's demos, the first being the one a page opens on. */
   examples: { name: string; label: string | null; src?: string }[];
-  /** A still of the item, shown in the preview when it has no demo. */
-  screenshot?: string;
+  /** A still of the item, and its recording, shown in the preview when it has no demo. */
+  picture?: ExamplePicture;
 };
 
 export type LibraryCategory = {
@@ -355,22 +361,8 @@ async function getStarters(): Promise<Starter[]> {
     );
 }
 
-/**
- * Stills in `public/screenshot`, keyed by the starter's folder. The block
- * viewer shows one when the starter has no live demo.
- */
-const STARTER_SCREENSHOTS: Record<string, string> = {
-  langchain: "/screenshot/chat-langchain.png",
-  "with-article-assistant": "/screenshot/examples/article-assistant.png",
-  "with-artifacts": "/screenshot/examples/artifacts.png",
-  "with-expo": "/screenshot/examples/expo.png",
-  "with-generative-ui": "/screenshot/examples/generative-ui.png",
-  "with-interactables": "/screenshot/examples/interactables.png",
-  "with-react-hook-form": "/screenshot/examples/form-demo.png",
-};
-
 function starterItem(starter: Starter): LibraryItem {
-  const screenshot = STARTER_SCREENSHOTS[starter.name];
+  const picture = examplePicture(starter.name);
   return {
     name: starter.name,
     slug: starter.name,
@@ -381,7 +373,7 @@ function starterItem(starter: Starter): LibraryItem {
     section: "examples",
     command: starter.command,
     examples: [],
-    ...(screenshot ? { screenshot } : {}),
+    ...(picture ? { picture } : {}),
   };
 }
 

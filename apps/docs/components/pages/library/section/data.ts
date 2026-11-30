@@ -43,7 +43,7 @@ async function buildSection(slug: LibrarySectionSlug): Promise<ThemedSection> {
         command: item.command,
         demo,
         wide: demo !== null && wide.has(demo),
-        screenshot: item.screenshot ?? null,
+        picture: item.picture ?? null,
         frame: first?.src ?? null,
       };
     }),

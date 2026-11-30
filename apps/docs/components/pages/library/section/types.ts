@@ -1,4 +1,4 @@
-import type { LibrarySectionSlug } from "@/lib/registry";
+import type { ExamplePicture, LibrarySectionSlug } from "@/lib/registry";
 
 export type IndexItem = {
   slug: string;
@@ -10,7 +10,7 @@ export type IndexItem = {
   demo: string | null;
   /** The preview fills its frame instead of sitting in the center. */
   wide: boolean;
-  screenshot: string | null;
+  picture: ExamplePicture | null;
   /** A page of its own the item runs on, framed live in its card. */
   frame: string | null;
 };
@@ -31,4 +31,4 @@ export type IndexSection = {
 };
 
 export const hasVisual = (item: IndexItem) =>
-  item.demo !== null || item.frame !== null || item.screenshot !== null;
+  item.demo !== null || item.frame !== null || item.picture !== null;

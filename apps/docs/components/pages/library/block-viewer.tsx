@@ -6,6 +6,7 @@ import {
   useContext,
   useMemo,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type Dispatch,
   type ReactNode,
@@ -32,6 +33,7 @@ import {
   type PanelImperativeHandle,
 } from "react-resizable-panels";
 import Link from "next/link";
+import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
@@ -58,7 +60,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { REGISTRY_PREVIEW_PATH } from "@/lib/embedded-paths";
 import type { BlockElementLink } from "@/components/pages/blocks/sections";
-import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
+import type {
+  ExamplePicture,
+  FileTree,
+  RegistryItemWithFiles,
+} from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
 type View = "preview" | "code";
@@ -85,8 +91,8 @@ export type BlockViewerItem = {
   command: string | null;
   /** Each file drawn as a page, by its target. Shown in place of a demo. */
   rendered?: Record<string, ReactNode>;
-  /** A still, shown in the preview when the item has no demo. */
-  screenshot?: string;
+  /** A still and its recording, shown in the preview when the item has no demo. */
+  picture?: ExamplePicture;
   tree: FileTree[];
   /** A block's Elements, listed from the toolbar. */
   elements?: BlockViewerElements;
@@ -96,7 +102,7 @@ type BlockViewerContext = {
   item: RegistryItemWithFiles;
   command: string | null;
   rendered: Record<string, ReactNode> | null;
-  screenshot: string | null;
+  picture: ExamplePicture | null;
   tree: FileTree[];
   elements: BlockViewerElements | null;
   examples: readonly BlockViewerExample[];
@@ -171,7 +177,7 @@ function BlockViewerProvider({
   children: ReactNode;
 }) {
   const [view, setView] = useState<View>(
-    examples.length > 0 || current.rendered || current.screenshot
+    examples.length > 0 || current.rendered || current.picture
       ? "preview"
       : "code",
   );
@@ -195,7 +201,7 @@ function BlockViewerProvider({
         item: current.item,
         command: current.command,
         rendered: current.rendered ?? null,
-        screenshot: current.screenshot ?? null,
+        picture: current.picture ?? null,
         tree: current.tree,
         elements: current.elements ?? null,
         examples,
@@ -241,7 +247,7 @@ function BlockViewerToolbar() {
     item,
     command,
     rendered,
-    screenshot,
+    picture,
     elements,
     examples,
     example,
@@ -263,7 +269,7 @@ function BlockViewerToolbar() {
         <TabsList className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8">
           <TabsTrigger
             value="preview"
-            disabled={!example && !rendered && !screenshot}
+            disabled={!example && !rendered && !picture}
           >
             Preview
           </TabsTrigger>
@@ -302,7 +308,7 @@ function BlockViewerToolbar() {
                 key={entry.label}
                 tooltip={entry.label}
                 aria-pressed={viewport === entry.size}
-                disabled={!example && !screenshot}
+                disabled={!example && !picture}
                 onClick={() => {
                   setView("preview");
                   setViewport(entry.size);
@@ -478,16 +484,46 @@ function BlockViewerRendered() {
   );
 }
 
+const subscribeNever = () => () => {};
+
+/** The item's still in each theme, with its recording over it once the theme is known in the browser. */
 function BlockViewerShot() {
-  const { item, screenshot } = useBlockViewer();
-  if (!screenshot) return null;
+  const { item, picture } = useBlockViewer();
+  const mode = useTheme().resolvedTheme === "dark" ? "dark" : "light";
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  if (!picture) return null;
+  const label = item.title ?? item.name;
 
   return (
-    <img
-      src={screenshot}
-      alt={item.title ?? item.name}
-      className="bg-background relative z-20 h-full w-full object-contain object-top"
-    />
+    <>
+      <img
+        src={picture.still.light}
+        alt={label}
+        className="bg-background relative z-20 h-full w-full object-contain object-top dark:hidden"
+      />
+      <img
+        src={picture.still.dark}
+        alt={label}
+        className="bg-background relative z-20 hidden h-full w-full object-contain object-top dark:block"
+      />
+      {picture.recording && mounted && (
+        <video
+          key={mode}
+          src={picture.recording.video[mode]}
+          poster={picture.still[mode]}
+          controls
+          muted
+          loop
+          playsInline
+          aria-label={`${label} recording`}
+          className="bg-background absolute inset-0 z-20 h-full w-full object-contain object-top"
+        />
+      )}
+    </>
   );
 }
 
