@@ -2,7 +2,7 @@ import type { Metadata } from "@farm.js/core";
 import { Link } from "@farm.js/core/client";
 import { ArrowRightIcon } from "lucide-react";
 import { DemoCard } from "@/components/pages/elements/demo-card";
-import { ElementDemo } from "@/components/pages/elements/element-demos";
+import { CardDemo } from "@/components/pages/elements/card-demo";
 import {
   ELEMENT_COUNT,
   getElement,
@@ -239,7 +239,7 @@ export default function ShopPage() {
                           </SetupPromptTrigger>
                         }
                       >
-                        <ElementDemo demo={element.slug} />
+                        <CardDemo demo={element.slug} />
                       </DemoCard>
                     </li>,
                   ]

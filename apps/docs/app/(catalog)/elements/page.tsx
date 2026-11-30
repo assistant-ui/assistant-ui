@@ -3,7 +3,7 @@ import { Link } from "@farm.js/core/client";
 import { createOgMetadata } from "@/lib/og";
 import { Button } from "@/components/ui/button";
 import { DemoCard } from "@/components/pages/elements/demo-card";
-import { ElementDemo } from "@/components/pages/elements/element-demos";
+import { CardDemo } from "@/components/pages/elements/card-demo";
 import {
   SectionHeader,
   SectionIndex,
@@ -99,7 +99,7 @@ export default function ElementsPage() {
                           ),
                         })}
                   >
-                    <ElementDemo demo={element.slug} />
+                    <CardDemo demo={element.slug} />
                   </DemoCard>
                 );
               })}
