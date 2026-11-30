@@ -14,9 +14,9 @@ A complete chat app built from every Elements-style element: saved chats with se
 | Every active chat model from Modelpedia, cached for a day | `app/api/models/route.ts`, `lib/modelpedia.ts`, `lib/catalog.ts` |
 | Which provider runs a model: its own key, or the AI Gateway | `lib/providers.ts` |
 | Runtime, saved chats, layout, keyboard shortcuts | `components/chat/chat-app.tsx` |
-| Sidebar: chats, background jobs, prompts, help, and the pages below | `components/chat/sidebar.tsx` |
+| Sidebar: chats, background jobs, and the Marketplace | `components/chat/sidebar.tsx` |
 | The chat list: Pinned, Recents and Archived sections that fold, a sort menu, and each chat's menu (pin, rename, archive, delete); the confirm dialog | `components/chat/chat-list.tsx`, `lib/chat-list.ts`, `components/chat/confirm-dialog.tsx` |
-| The person at the foot of the sidebar, with every setting | `components/chat/nav-user.tsx` |
+| The person at the foot of the sidebar: getting started, prompts, help and every setting | `components/chat/nav-user.tsx` |
 | Header, connection state | `components/chat/header.tsx` |
 | Conversation, welcome, conversation map, find in chat | `components/chat/thread.tsx` |
 | Replies: thinking, text, quotes, actions, feedback, timing, trace, follow-ups | `components/chat/reply.tsx` |

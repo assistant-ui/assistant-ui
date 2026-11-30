@@ -2,10 +2,13 @@
 
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
+  BookOpenIcon,
   ChevronsUpDownIcon,
   CodeXmlIcon,
   CpuIcon,
+  FlagIcon,
   GaugeIcon,
+  LifeBuoyIcon,
   PlugIcon,
   Settings2Icon,
   Trash2Icon,
@@ -13,19 +16,28 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { field } from "@/components/assistant-ui/elements/surfaces";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useCurrentModel } from "../../lib/settings";
 import { useSessionCost } from "../../lib/usage";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
+import { helpOpen } from "./help-widget";
 import { Menu } from "./menu";
-import { openDev, openSettings, showChat } from "./overlays";
+import {
+  openDev,
+  openPage,
+  openPrompts,
+  openSettings,
+  showChat,
+} from "./overlays";
 
-/** Who is using the chat, at the foot of the sidebar; every setting opens from here. */
+/** Who is using the chat, at the foot of the sidebar; help and every setting open from here. */
 export function NavUser({ onPicked }: { onPicked: () => void }) {
   const aui = useAui();
   const ids = useAuiState((s) => s.threads.threadIds);
   const model = useCurrentModel();
   const cost = useSessionCost();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const settings = (tab: Parameters<typeof openSettings>[0]) => () => {
@@ -42,8 +54,35 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
         className="w-full"
         items={[
           {
+            label: "Getting started",
+            icon: <FlagIcon />,
+            onSelect: () => {
+              openPage("getting-started");
+              onPicked();
+            },
+          },
+          {
+            label: "Prompt library",
+            icon: <BookOpenIcon />,
+            onSelect: () => {
+              openPrompts();
+              onPicked();
+            },
+          },
+          // The help widget is a desktop corner panel.
+          ...(isMobile
+            ? []
+            : [
+                {
+                  label: "Help",
+                  icon: <LifeBuoyIcon />,
+                  onSelect: () => helpOpen.set(true),
+                },
+              ]),
+          {
             label: "Settings",
             icon: <Settings2Icon />,
+            separated: true,
             onSelect: settings("general"),
           },
           {

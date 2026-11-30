@@ -7,8 +7,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArchiveRestoreIcon,
-  BookOpenIcon,
-  LifeBuoyIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -32,7 +30,6 @@ import {
 } from "../../lib/chat-list";
 import { step, useVisits } from "../../lib/visits";
 import { cn } from "@/lib/utils";
-import { helpOpen } from "./help-widget";
 import {
   ChatRowItem,
   SidebarSection,
@@ -47,7 +44,6 @@ import {
   openOverlay,
   isPageKey,
   openPage,
-  openPrompts,
   PAGES,
   showChat,
   usePage,
@@ -263,52 +259,6 @@ export function ChatSidebar({
             No chats yet.
           </p>
         )}
-      </div>
-      <div className="border-border/60 flex shrink-0 flex-col border-t p-2">
-        <SidebarSection
-          title="Settings"
-          open={!prefs.collapsed.includes("settings")}
-          onToggle={() => toggleSection("settings")}
-        >
-          <PageRow
-            pageKey="getting-started"
-            current={page}
-            onPicked={onPicked}
-          />
-          <button
-            type="button"
-            className={cn(rowButton, "hover:bg-foreground/[0.03]")}
-            onClick={() => {
-              openPrompts();
-              onPicked();
-            }}
-          >
-            <BookOpenIcon className="text-muted-foreground size-3.5 shrink-0" />
-            Prompt library
-          </button>
-          <button
-            type="button"
-            className={cn(
-              rowButton,
-              "hover:bg-foreground/[0.03] max-md:hidden",
-            )}
-            onClick={() => helpOpen.set(!helpOpen.get())}
-          >
-            <LifeBuoyIcon className="text-muted-foreground size-3.5 shrink-0" />
-            Help
-          </button>
-          {PAGES.filter(
-            (entry) =>
-              entry.key !== "getting-started" && entry.key !== "marketplace",
-          ).map((entry) => (
-            <PageRow
-              key={entry.key}
-              pageKey={entry.key}
-              current={page}
-              onPicked={onPicked}
-            />
-          ))}
-        </SidebarSection>
       </div>
       <NavUser onPicked={onPicked} />
 

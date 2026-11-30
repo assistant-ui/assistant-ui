@@ -15,7 +15,7 @@ export type SortKey = (typeof SORTS)[number]["key"];
 export const isSort = (value: unknown): value is SortKey =>
   SORTS.some((sort) => sort.key === value);
 
-export type Section = "pinned" | "recents" | "archived" | "settings";
+export type Section = "pinned" | "recents" | "archived";
 
 /** The sidebar's width in pixels: where it starts, and how far it can be dragged. */
 export const SIDEBAR_WIDTH = { initial: 256, min: 208, max: 420 } as const;

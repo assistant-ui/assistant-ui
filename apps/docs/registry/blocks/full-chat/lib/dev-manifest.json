@@ -1334,7 +1334,8 @@
       "usedByApp": [
         "components/chat/chat-app.tsx",
         "components/chat/composer.tsx",
-        "components/chat/dev-panel.tsx"
+        "components/chat/dev-panel.tsx",
+        "components/chat/nav-user.tsx"
       ],
       "usedByElements": []
     },
