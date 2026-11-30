@@ -212,21 +212,43 @@ function TraceRecorder() {
 }
 
 /** The model's thinking as steps: each summary sits under a **title**. */
+/** One step per title: the Reasoning panel keys its steps by title, and a reply that thinks again after a tool can repeat one. */
+function uniqueSteps(steps: readonly ReasoningStep[]): ReasoningStep[] {
+  const byTitle = new Map<string, ReasoningStep>();
+  for (const step of steps) {
+    const seen = byTitle.get(step.title);
+    byTitle.set(
+      step.title,
+      seen
+        ? {
+            title: step.title,
+            body: [seen.body, step.body].filter(Boolean).join("\n\n"),
+          }
+        : step,
+    );
+  }
+  return [...byTitle.values()];
+}
+
 function toSteps(text: string): ReasoningStep[] {
   const titled = [...text.matchAll(/\*\*(.+?)\*\*\s*([\s\S]*?)(?=\*\*|$)/g)];
   if (titled.length > 0)
-    return titled.map(([, title, body]) => ({
-      title: title!.trim(),
-      body: body!.trim(),
-    }));
-  return text
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph) => {
-      const [first = "", ...rest] = paragraph.split(/(?<=[.!?])\s+/);
-      return { title: first, body: rest.join(" ") };
-    });
+    return uniqueSteps(
+      titled.map(([, title, body]) => ({
+        title: title!.trim(),
+        body: body!.trim(),
+      })),
+    );
+  return uniqueSteps(
+    text
+      .split(/\n{2,}/)
+      .map((paragraph) => paragraph.trim())
+      .filter(Boolean)
+      .map((paragraph) => {
+        const [first = "", ...rest] = paragraph.split(/(?<=[.!?])\s+/);
+        return { title: first, body: rest.join(" ") };
+      }),
+  );
 }
 
 function ReplyReasoning() {

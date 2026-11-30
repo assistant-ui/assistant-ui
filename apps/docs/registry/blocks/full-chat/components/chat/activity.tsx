@@ -9,7 +9,6 @@ import {
   type BackgroundRun,
 } from "@/components/assistant-ui/elements/background-inbox";
 import { floating, mono } from "@/components/assistant-ui/elements/surfaces";
-import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
   backgroundJobs,
   collectBackgroundJob,
@@ -18,6 +17,7 @@ import {
 import { createStore, useStore } from "../../lib/store";
 import { cn } from "@/lib/utils";
 import { showChat } from "./overlays";
+import { rowButton } from "./ui";
 
 /** A collected job whose chat is still opening; switching chats finishes a moment later. */
 const delivering = createStore<BackgroundJob | null>(null);
@@ -55,8 +55,8 @@ export function BackgroundDelivery() {
   return null;
 }
 
-/** The bell: work handed off to run in the background, collected back into its chat from here. */
-export function ActivityButton({ onPicked }: { onPicked: () => void }) {
+/** A sidebar row: work handed off to run in the background, collected back into its chat from here. */
+export function ActivityRow({ onPicked }: { onPicked: () => void }) {
   const aui = useAui();
   const jobs = useStore(backgroundJobs);
   const ids = useAuiState((s) => s.threads.threadIds);
@@ -68,30 +68,24 @@ export function ActivityButton({ onPicked }: { onPicked: () => void }) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        render={
-          <TooltipIconButton
-            tooltip="Activity"
-            aria-label={
-              waiting.length > 0
-                ? `Activity, ${waiting.length} in the background`
-                : "Activity"
-            }
-            className="relative"
-          />
-        }
+        className={cn(
+          rowButton,
+          "hover:bg-foreground/[0.03] data-popup-open:bg-foreground/[0.03]",
+        )}
       >
-        <BellIcon />
+        <BellIcon className="text-muted-foreground size-3.5 shrink-0" />
+        <span className="flex-1">Activity</span>
         {waiting.length > 0 && (
-          <span
-            aria-hidden
-            className="bg-foreground/70 absolute end-0.5 top-0.5 size-1.5 rounded-full"
-          />
+          <span className={cn(mono, "text-muted-foreground tabular-nums")}>
+            {waiting.length}
+            <span className="sr-only"> in the background</span>
+          </span>
         )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
           side="bottom"
-          align="end"
+          align="start"
           sideOffset={6}
           className="z-50 outline-none"
         >
