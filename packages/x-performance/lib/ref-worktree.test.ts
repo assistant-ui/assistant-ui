@@ -267,6 +267,27 @@ describe("changedPackages", () => {
     expect(changedPackages(base, head)).toEqual([]);
   });
 
+  it("ignores a types-only fallback array when no runtime entry could match it", () => {
+    const base = tree({ ".": a });
+    const head = tree({
+      ".": a,
+      "./special": [{ types: "./dist/special.d.ts" }],
+    });
+    expect(changedPackages(head, base)).toEqual([]);
+    expect(changedPackages(base, head)).toEqual([]);
+  });
+
+  it("detects a redirect in a fallback array with one runtime entry", () => {
+    const target = (file: string) => [
+      { types: "./dist/special.d.ts" },
+      { default: file },
+    ];
+    const base = tree({ ".": a, "./special": target(a) });
+    const head = tree({ ".": a, "./special": target(b) });
+    expect(changedPackages(head, base)).toEqual(["@assistant-ui/tap"]);
+    expect(changedPackages(base, head)).toEqual(["@assistant-ui/tap"]);
+  });
+
   it("detects a types-only subpath shadowing a wildcard at runtime", () => {
     const base = tree({ ".": a, "./*": b });
     const head = tree({

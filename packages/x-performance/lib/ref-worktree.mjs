@@ -123,11 +123,12 @@ const isTypeCondition = (key) => key === "types" || key.startsWith("types@");
 const hasRuntimeTarget = (target) =>
   target === null ||
   typeof target !== "object" ||
-  Array.isArray(target) ||
-  Object.entries(target).some(
-    ([condition, value]) =>
-      !isTypeCondition(condition) && hasRuntimeTarget(value),
-  );
+  (Array.isArray(target)
+    ? target.some(hasRuntimeTarget)
+    : Object.entries(target).some(
+        ([condition, value]) =>
+          !isTypeCondition(condition) && hasRuntimeTarget(value),
+      ));
 
 const runtimeResolution = (key, value) => {
   if (isTypeCondition(key)) return undefined;
