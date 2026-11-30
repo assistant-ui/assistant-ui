@@ -117,20 +117,54 @@ minimumReleaseAgeExclude:
 trustPolicy: no-downgrade
 # Exact releases the policy flags, each checked on the registry before trusting it.
 trustPolicyExclude:
-  - 'vercel@68.0.0'
   - '@pierre/theme@2.1.0'
   - '@flue/vite@2.3.1'
   - '@flue/sdk@2.3.1'
   - '@flue/runtime@2.3.1'
   - '@flue/react@2.3.1'
+  - '@vercel/backends@22.0.1'
+  - '@vercel/build-utils@15.0.1'
+  - '@vercel/cervel@0.1.87'
+  - '@vercel/cli-auth@0.3.12'
   - '@vercel/cli-config@0.3.1'
+  - '@vercel/cli-config@0.3.3'
   - '@vercel/cli-exec@1.0.1'
+  - '@vercel/container@22.0.1'
+  - '@vercel/detect-agent@1.2.7'
+  - '@vercel/elysia@22.0.1'
+  - '@vercel/error-utils@2.2.1'
+  - '@vercel/express@22.0.1'
+  - '@vercel/fastify@22.0.1'
+  - '@vercel/gatsby-plugin-vercel-analytics@1.0.12'
+  - '@vercel/gatsby-plugin-vercel-builder@2.2.79'
+  - '@vercel/go@25.0.1'
+  - '@vercel/h3@22.0.1'
+  - '@vercel/hono@22.0.1'
+  - '@vercel/hydrogen@23.0.1'
+  - '@vercel/koa@22.0.1'
+  - '@vercel/nestjs@22.0.1'
+  - '@vercel/next@26.0.1'
+  - '@vercel/node@27.0.1'
   - '@vercel/oidc@3.8.10'
+  - '@vercel/python-analysis@0.15.2'
+  - '@vercel/python@28.0.1'
+  - '@vercel/redwood@24.0.1'
+  - '@vercel/remix-builder@27.0.1'
+  - '@vercel/ruby@24.0.1'
+  - '@vercel/rust@23.0.1'
+  - '@vercel/static-build@24.0.1'
+  - '@vercel/static-config@3.4.4'
+  - '@vercel/vc-native-darwin-arm64@65.2.0'
+  - '@vercel/vc-native-darwin-x64@65.2.0'
+  - '@vercel/vc-native-linux-arm64@65.2.0'
+  - '@vercel/vc-native-linux-x64@65.2.0'
+  - '@vercel/vc-native-win32-x64@65.2.0'
   - chokidar@4.0.3
   - chromium-bidi@157.0.8090-0
   - semver@6.3.1
   - ua-parser-js@1.0.41
   - undici@5.29.0
+  - vercel@65.2.0
 # Drop entries on add, update and remove once the locked version is gone.
 trustPolicyExcludePrune: true
 
@@ -144,6 +178,7 @@ allowBuilds:
   core-js: false
   core-js-pure: false
   cpu-features: false
+  esbuild@0.27.0: true
   esbuild@0.28.2: true
   node-liblzma: false
   protobufjs: false

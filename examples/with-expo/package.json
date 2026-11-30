@@ -56,7 +56,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-7": "npm:typescript@~7.0.2",
-    "vercel": "^68.0.0",
+    "vercel": "^65.2.0",
     "vitest": "^5.1.2"
   },
   "private": true
