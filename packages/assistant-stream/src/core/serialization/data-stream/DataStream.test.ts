@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DataStreamDecoder, DataStreamEncoder } from "./DataStream";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
+import { createAssistantStreamResponse } from "../../modules/assistant-stream-response";
+import { AssistantMessageStream } from "../../accumulators/AssistantMessageStream";
 import { createAssistantStreamController } from "../../modules/assistant-stream";
 import { toolResultStream } from "../../tool/toolResultStream";
 import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
@@ -115,6 +117,58 @@ const encodeChunks = async (chunks: AssistantStreamChunk[]) => {
     );
   return output.join("").trimEnd().split("\n");
 };
+
+describe("data stream step reset", () => {
+  it("preserves earlier text and drops the failed attempt through a response round trip", async () => {
+    const response = createAssistantStreamResponse((controller) => {
+      controller.appendText("kept");
+      controller.enqueue({ type: "step-start", path: [], messageId: "s2" });
+      controller.appendText("failed");
+      controller.enqueue({ type: "step-reset", path: [] });
+      controller.appendText("retry");
+    });
+    const message = await AssistantMessageStream.fromAssistantStream(
+      response.body!.pipeThrough(new DataStreamDecoder()),
+    ).unstable_result();
+    expect(message.parts).toEqual([
+      expect.objectContaining({ type: "text", text: "kept" }),
+      expect.objectContaining({ type: "text", text: "retry" }),
+    ]);
+  });
+
+  it("encodes only live tool results when a retry reuses a discarded id", async () => {
+    const call = {
+      type: "tool-call",
+      toolName: "weather",
+      toolCallId: "w1",
+    } as const;
+    const lines = await encodeChunks([
+      {
+        type: "part-start",
+        path: [],
+        part: { ...call, toolCallId: "earlier" },
+      },
+      { type: "step-start", path: [], messageId: "s2" },
+      { type: "part-start", path: [], part: call },
+      {
+        type: "part-start",
+        path: [],
+        part: { ...call, toolCallId: "abandoned" },
+      },
+      { type: "step-reset", path: [] },
+      { type: "part-start", path: [], part: call },
+      { type: "result", path: [1], result: "stale", isError: false },
+      { type: "result", path: [0], result: "kept", isError: false },
+      { type: "result", path: [3], result: "retry", isError: false },
+    ]);
+    expect(lines).toContain("aui-step-reset:null");
+    const chunks = await decodeLines(lines);
+    expect(chunks.filter((chunk) => chunk.type === "result")).toEqual([
+      expect.objectContaining({ path: [0], result: "kept" }),
+      expect.objectContaining({ path: [3], result: "retry" }),
+    ]);
+  });
+});
 
 describe("DataStreamEncoder streamed tool-call args", () => {
   it("marks the final args frame when args finish", async () => {

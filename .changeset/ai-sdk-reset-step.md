@@ -2,4 +2,4 @@
 "assistant-stream": patch
 ---
 
-AI SDK v7 `reset-step` chunks are now handled: the reset step's text, reasoning and tool call parts are discarded from the message, pending tool calls are dropped, and late results are suppressed, while the content and tool results of earlier steps are kept. Already-started tool executions may continue, but their results do not re-enter the stream.
+handle AI SDK v7 `reset-step` by discarding the failed step's parts and queued tool calls. earlier steps keep their content and pending tool results. tools already running may finish, and the stream ignores results from their discarded executions. data stream responses carry resets in an `aui-step-reset` frame that requires an updated decoder.

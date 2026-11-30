@@ -117,6 +117,7 @@ const VALUE_RULES: Record<DataStreamStreamChunkType, ValueRule> = {
   [DataStreamStreamChunkType.StartStep]: objectWith({
     messageId: isString,
   }),
+  [DataStreamStreamChunkType.AuiStepReset]: (value) => value === null,
   [DataStreamStreamChunkType.ReasoningDelta]: isString,
   [DataStreamStreamChunkType.Source]: objectWith({
     parentId: optional(isString),
@@ -200,6 +201,7 @@ export class DataStreamEncoder
   constructor() {
     super((readable) => {
       const openToolCallArgs = new Map<string, boolean>();
+      const currentStepToolCallIds = new Set<string>();
       const finishToolCallArgs = (
         controller: TransformStreamDefaultController<DataStreamChunk>,
         toolCallId: string,
@@ -243,6 +245,7 @@ export class DataStreamEncoder
                   value,
                 });
                 openToolCallArgs.set(part.toolCallId, false);
+                currentStepToolCallIds.add(part.toolCallId);
               }
               if (part.type === "source") {
                 const { type, ...value } = part;
@@ -370,6 +373,7 @@ export class DataStreamEncoder
               break;
             }
             case "step-start": {
+              currentStepToolCallIds.clear();
               const { type, ...value } = chunk;
               controller.enqueue({
                 type: DataStreamStreamChunkType.StartStep,
@@ -468,8 +472,13 @@ export class DataStreamEncoder
             }
 
             case "step-reset": {
-              // The data-stream wire format has no reset frame; the chunk only
-              // originates from the ui-message-stream decoder.
+              for (const id of currentStepToolCallIds)
+                openToolCallArgs.delete(id);
+              currentStepToolCallIds.clear();
+              controller.enqueue({
+                type: DataStreamStreamChunkType.AuiStepReset,
+                value: null,
+              });
               break;
             }
 
@@ -501,6 +510,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
     const strict = options.strict ?? true;
     super((readable) => {
       const toolCallPartRegistry = createToolCallPartRegistry();
+      const currentStepToolCallIds = new Set<string>();
       const warnedDroppedArgs = new Set<string>();
       const loggedDrops = new Set<string>();
       const logDropped = (key: string, message: string) => {
@@ -593,6 +603,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
                   ...(providerExecuted && { providerExecuted: true }),
                 }),
               );
+              currentStepToolCallIds.add(toolCallId);
               break;
             }
 
@@ -690,12 +701,13 @@ export class DataStreamDecoder extends PipeableTransformStream<
               const args = value.args ?? undefined;
               const toolCallController =
                 toolCallPartRegistry.tryGet(toolCallId) ??
-                toolCallPartRegistry.start(toolCallId, () =>
-                  controller.addToolCallPart({
+                toolCallPartRegistry.start(toolCallId, () => {
+                  currentStepToolCallIds.add(toolCallId);
+                  return controller.addToolCallPart({
                     toolCallId,
                     toolName,
-                  }),
-                );
+                  });
+                });
 
               if (
                 args !== undefined &&
@@ -722,6 +734,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
               break;
 
             case DataStreamStreamChunkType.StartStep:
+              currentStepToolCallIds.clear();
               controller.enqueue({
                 ...value,
                 type: "step-start",
@@ -738,6 +751,12 @@ export class DataStreamDecoder extends PipeableTransformStream<
                 type: "step-finish",
                 path: [],
               });
+              break;
+            case DataStreamStreamChunkType.AuiStepReset:
+              for (const id of currentStepToolCallIds)
+                toolCallPartRegistry.discard(id);
+              currentStepToolCallIds.clear();
+              controller.enqueue({ type: "step-reset", path: [] });
               break;
             case DataStreamStreamChunkType.Data:
               controller.enqueue({

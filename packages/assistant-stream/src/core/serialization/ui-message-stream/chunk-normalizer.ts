@@ -188,7 +188,6 @@ export const createChunkNormalizer = (): {
       }
       if (chunk.type === "tool-input-start") {
         if (typeof chunk.toolCallId !== "string") return;
-        discardedToolCallIds.delete(chunk.toolCallId);
         if (pendingTools.has(chunk.toolCallId)) return;
         const tool = createPendingTool(chunk.toolCallId, chunk.toolName);
         markProviderExecuted(tool, chunk);

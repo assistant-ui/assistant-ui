@@ -2096,6 +2096,7 @@ describe("unstable_toolResultStream step-reset", () => {
 
   const drainStream = async (
     output: ReadableStream<AssistantStreamChunk>,
+    onChunk?: (chunk: AssistantStreamChunk) => void,
   ): Promise<AssistantStreamChunk[]> => {
     const reader = output.getReader();
     const chunks: AssistantStreamChunk[] = [];
@@ -2104,6 +2105,7 @@ describe("unstable_toolResultStream step-reset", () => {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
+        onChunk?.(value);
       }
     } finally {
       reader.releaseLock();
@@ -2157,6 +2159,7 @@ describe("unstable_toolResultStream step-reset", () => {
   it("suppresses a started execution's result after reset without un-running it", async () => {
     const toolResult = promiseWithResolvers<string>();
     const started = promiseWithResolvers<void>();
+    const ended = promiseWithResolvers<void>();
     const execute = vi.fn(() => {
       started.resolve();
       return toolResult.promise;
@@ -2175,6 +2178,7 @@ describe("unstable_toolResultStream step-reset", () => {
           },
           new AbortController().signal,
           async () => {},
+          { onExecutionEnd: () => ended.resolve() },
         ),
       )
       .getReader();
@@ -2203,7 +2207,7 @@ describe("unstable_toolResultStream step-reset", () => {
     expect(reset.value?.type).toBe("step-reset");
 
     toolResult.resolve("boom");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await ended.promise;
     input.enqueue({
       type: "message-finish",
       path: [],
@@ -2227,6 +2231,7 @@ describe("unstable_toolResultStream step-reset", () => {
   it("does not emit a discarded execution's part-finish after the reset", async () => {
     const toolResult = promiseWithResolvers<string>();
     const started = promiseWithResolvers<void>();
+    const ended = promiseWithResolvers<void>();
     const execute = vi.fn(() => {
       started.resolve();
       return toolResult.promise;
@@ -2245,6 +2250,7 @@ describe("unstable_toolResultStream step-reset", () => {
           },
           new AbortController().signal,
           async () => {},
+          { onExecutionEnd: () => ended.resolve() },
         ),
       )
       .getReader();
@@ -2285,7 +2291,7 @@ describe("unstable_toolResultStream step-reset", () => {
     expect(reset.value?.type).toBe("step-reset");
 
     toolResult.resolve("late");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await ended.promise;
     input.enqueue({
       type: "message-finish",
       path: [],
@@ -2307,8 +2313,50 @@ describe("unstable_toolResultStream step-reset", () => {
     expect(chunks.some((chunk) => chunk.type === "message-finish")).toBe(true);
   });
 
+  it("ignores a discarded path's late result after the retry reuses its tool call id", async () => {
+    const call = {
+      type: "tool-call",
+      toolName: "weather",
+      toolCallId: "w1",
+    } as const;
+    const chunks = await drainStream(
+      createAssistantStream((controller) => {
+        controller.enqueue({ type: "part-start", path: [], part: call });
+        controller.enqueue({ type: "step-reset", path: [] });
+        controller.enqueue({ type: "part-start", path: [], part: call });
+        controller.enqueue({
+          type: "result",
+          path: [0],
+          result: "stale",
+          isError: false,
+        });
+        controller.enqueue({ type: "part-finish", path: [0] });
+        controller.enqueue({
+          type: "result",
+          path: [1],
+          result: "fresh",
+          isError: false,
+        });
+        controller.enqueue({ type: "part-finish", path: [1] });
+      }).pipeThrough(
+        unstable_toolResultStream(
+          {},
+          new AbortController().signal,
+          async () => {},
+        ),
+      ),
+    );
+    expect(chunks.filter((chunk) => chunk.type === "result")).toEqual([
+      expect.objectContaining({ path: [1], result: "fresh" }),
+    ]);
+    expect(chunks.filter((chunk) => chunk.type === "part-finish")).toEqual([
+      expect.objectContaining({ path: [1] }),
+    ]);
+  });
+
   it("keeps earlier-step executions and only drops the current step's", async () => {
-    const weatherExecute = vi.fn(() => "sunny");
+    const weather = promiseWithResolvers<string>();
+    const weatherExecute = vi.fn(() => weather.promise);
     const dangerExecute = vi.fn(() => "never");
     const inputChunks: AssistantStreamChunk[] = [
       { type: "step-start", path: [], messageId: "s1" },
@@ -2361,13 +2409,25 @@ describe("unstable_toolResultStream step-reset", () => {
           async () => {},
         ),
       ),
+      (chunk) => {
+        if (chunk.type === "step-reset") weather.resolve("sunny");
+      },
     );
 
     expect(weatherExecute).toHaveBeenCalledTimes(1);
     expect(dangerExecute).not.toHaveBeenCalled();
     const results = chunks.filter((chunk) => chunk.type === "result");
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ result: "sunny" });
+    expect(results[0]).toMatchObject({ path: [0], result: "sunny" });
+    const afterReset = chunks.slice(
+      chunks.findIndex((c) => c.type === "step-reset") + 1,
+    );
+    expect(afterReset).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "result", path: [0], result: "sunny" }),
+        expect.objectContaining({ type: "part-finish", path: [0] }),
+      ]),
+    );
     expect(chunks.filter((chunk) => chunk.type === "part-finish")).toHaveLength(
       1,
     );

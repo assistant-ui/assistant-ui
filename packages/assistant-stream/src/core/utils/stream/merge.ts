@@ -272,6 +272,7 @@ export const createMergeStream = () => {
     // Part starts and message-level boundaries wait for earlier writes; later chunks wait for them.
     const waitForPartWrites =
       chunk.type === "part-start" ||
+      chunk.type === "step-start" ||
       chunk.type === "step-finish" ||
       chunk.type === "step-reset" ||
       chunk.type === "message-finish" ||

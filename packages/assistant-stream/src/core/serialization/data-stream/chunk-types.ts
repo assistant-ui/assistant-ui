@@ -51,6 +51,7 @@ export const DataStreamStreamChunkType = {
   AuiDataPart: "aui-data",
   AuiReasoningPartStart: "aui-reasoning-part-start",
   AuiToolCallApproval: "aui-tool-call-approval",
+  AuiStepReset: "aui-step-reset",
 } as const;
 export type DataStreamStreamChunkType =
   (typeof DataStreamStreamChunkType)[keyof typeof DataStreamStreamChunkType];
@@ -130,6 +131,7 @@ type DataStreamStreamChunkValue = {
   };
 
   // aui-extensions
+  [DataStreamStreamChunkType.AuiStepReset]: null;
   [DataStreamStreamChunkType.AuiUpdateStateOperations]: GorpStreamOperation[];
   [DataStreamStreamChunkType.AuiTextDelta]: {
     textDelta: string;

@@ -2529,6 +2529,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
       },
       { type: "reset-step" },
       { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
+      { type: "tool-output-available", toolCallId: "w1", output: "late" },
       {
         type: "tool-input-available",
         toolCallId: "w1",
@@ -2547,6 +2548,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
           c.type === "result",
       )
       .map((c) => c.result);
+    expect(payloads).not.toContain("late");
     expect(payloads.at(-1)).toEqual({ ok: true });
   });
 
@@ -2683,6 +2685,26 @@ describe("UIMessageStreamDecoder reset-step", () => {
     expect(payloads).toEqual([]);
     expect(chunks.some((c) => c.type === "message-finish")).toBe(true);
   });
+
+  it.each(["text", "reasoning"])(
+    "starts a fresh implicit %s part on retry",
+    async (kind) => {
+      const message = await decodeLastMessage([
+        { type: "start", messageId: "msg_1" },
+        { type: `${kind}-delta`, delta: "kept" },
+        { type: "finish-step", usage },
+        { type: "start-step" },
+        { type: `${kind}-delta`, delta: "failed" },
+        { type: "reset-step" },
+        { type: `${kind}-delta`, delta: "retry" },
+        { type: "finish", finishReason: "stop", usage },
+      ]);
+      expect(message.parts).toEqual([
+        expect.objectContaining({ type: kind, text: "kept" }),
+        expect.objectContaining({ type: kind, text: "retry" }),
+      ]);
+    },
+  );
 
   it("reset removes the failed step's text and keeps only the retry", async () => {
     const message = await decodeLastMessage([
