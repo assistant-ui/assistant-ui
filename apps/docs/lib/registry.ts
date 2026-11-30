@@ -16,6 +16,7 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
+import { getAppOSExampleSrc } from "./appos-examples";
 import {
   type ExamplePicture,
   examplePicture,
@@ -361,8 +362,20 @@ async function getStarters(): Promise<Starter[]> {
     );
 }
 
+/** Where the Library runs an example that is packed for appOS, at /view/examples/<name>. */
+const liveExamplePath = (name: string) =>
+  getAppOSExampleSrc(name) ? `/view/examples/${name}` : null;
+
+/** The examples the Library runs live: those packed for appOS. */
+export async function getLiveExampleNames(): Promise<string[]> {
+  return (await getStarters())
+    .map((starter) => starter.name)
+    .filter((name) => liveExamplePath(name) !== null);
+}
+
 function starterItem(starter: Starter): LibraryItem {
   const picture = examplePicture(starter.name);
+  const live = liveExamplePath(starter.name);
   return {
     name: starter.name,
     slug: starter.name,
@@ -372,7 +385,7 @@ function starterItem(starter: Starter): LibraryItem {
     theme: null,
     section: "examples",
     command: starter.command,
-    examples: [],
+    examples: live ? [{ name: starter.name, label: null, src: live }] : [],
     ...(picture ? { picture } : {}),
   };
 }
