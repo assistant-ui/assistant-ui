@@ -18,9 +18,13 @@ const SHARED_BUILD_INPUTS = [
 
 export const APP_BUILD_INPUTS = [
   ...SHARED_BUILD_INPUTS,
+  "apps/docs/aui.json",
   "apps/docs/components",
   "apps/docs/content",
+  "apps/docs/hooks",
   "apps/docs/lib",
+  "apps/docs/mdx-components.tsx",
+  "apps/docs/runtimes",
   "apps/docs/styles",
   "examples",
   "templates",
