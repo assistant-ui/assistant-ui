@@ -810,9 +810,9 @@ function MyComponent() {
 
 ### Part indices and IDs
 
-Converted message content is a projection for display. Conversion drops empty or whitespace-only assistant text, reasoning with no text or summary unless it is redacted, and malformed image, file, source, and data parts. When messages are joined, tool results merge into their matching tool calls. Every part index refers to the converted message, including indices in `s.message.parts` and `GroupPart.indices`.
+Converted message content is a projection for display. Conversion drops empty or whitespace-only assistant text, reasoning with no text or summary unless it is redacted, and malformed image, file, source, and data parts. When messages are joined, tool results merge into their matching tool calls, a repeated `toolCallId` merges into the first call, and reasoning parts that share a `parentId` merge into the first one, which keeps its `id`. Every part index refers to the converted message, including indices in `s.message.parts` and `GroupPart.indices`.
 
-To look up a displayed part in your store, set its `id` in `convertMessage` to the stored part ID or encode its position in the stored message as an ID. For tool calls, use `toolCallId`. If several stored messages were joined, use `getExternalStoreMessages(s.message)` to find the stored message first, or encode the stored message ID into the part ID.
+To look up a displayed part in your store, set the `id` of each part type that accepts one in `convertMessage` to the stored part ID or encode its position in the stored message as an ID. For tool calls, use `toolCallId`. If several stored messages were joined, use `getExternalStoreMessages(s.message)` to find the stored message first, or encode the stored message ID into the part ID. The legacy audio part has no `id`; store audio as a `file` part with an `audio/*` `mimeType` to look it up.
 
 ```tsx
 const convertMessage = (message: MyMessage): ThreadMessageLike => ({
