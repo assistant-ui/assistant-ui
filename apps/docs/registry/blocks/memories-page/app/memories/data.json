@@ -1,0 +1,58 @@
+{
+  "memories": [
+    {
+      "text": "Vegetarian, and allergic to cashews",
+      "daysAgo": 0,
+      "source": {
+        "chatId": "chat-weeknight-dinners",
+        "title": "Weeknight dinners"
+      }
+    },
+    {
+      "text": "Lives in Lisbon, works remotely",
+      "daysAgo": 1,
+      "source": {
+        "chatId": "chat-coworking-spots",
+        "title": "Coworking spots in Lisbon"
+      }
+    },
+    {
+      "text": "Prefers TypeScript and pnpm for new projects",
+      "daysAgo": 3,
+      "source": { "chatId": "chat-monorepo-setup", "title": "Monorepo setup" }
+    },
+    {
+      "text": "Cooks for two most nights",
+      "daysAgo": 5,
+      "source": {
+        "chatId": "chat-weeknight-dinners",
+        "title": "Weeknight dinners"
+      }
+    },
+    {
+      "text": "Training for a half marathon in March",
+      "daysAgo": 9,
+      "source": {
+        "chatId": "chat-running-plan",
+        "title": "12-week running plan"
+      }
+    },
+    {
+      "text": "Likes short answers with the key point first",
+      "daysAgo": 14
+    },
+    {
+      "text": "Learning Portuguese, around A2 level",
+      "daysAgo": 21,
+      "source": {
+        "chatId": "chat-portuguese-practice",
+        "title": "Portuguese practice"
+      }
+    },
+    {
+      "text": "Has a cat called Miso",
+      "daysAgo": 40,
+      "source": { "chatId": "chat-cat-food", "title": "Switching cat food" }
+    }
+  ]
+}

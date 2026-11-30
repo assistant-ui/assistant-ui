@@ -18,6 +18,7 @@ import {
   QuoteIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
+  ImageIcon,
   WrenchIcon,
   XIcon,
   ZapIcon,
@@ -71,7 +72,15 @@ import {
   useSentToday,
   writeDraft,
 } from "../../lib/activity";
-import { SKILLS, useAdded } from "../../lib/marketplace";
+import {
+  SKILLS,
+  useAdded,
+} from "@/registry/blocks/marketplace-page/lib/marketplace";
+import { PICTURE_KINDS } from "@/registry/blocks/images-page/lib/picture-kinds";
+import {
+  madePrompt,
+  useCustomTools,
+} from "@/registry/blocks/tools-page/lib/custom-tools";
 import { findModel, priceLabel } from "../../lib/models";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
 import { updateSettings, useSettings } from "../../lib/settings";
@@ -126,6 +135,16 @@ export const COMMANDS: readonly (ComposerCommand & { prompt: string })[] = [
     prompt: "",
   },
 ];
+
+/** Kinds of picture, each a / command that asks for one, unless a scenario already has its name. */
+const PICTURE_COMMANDS = PICTURE_KINDS.filter(
+  (kind) => !COMMANDS.some((command) => command.name === kind.command),
+).map((kind) => ({
+  name: kind.command,
+  description: kind.title,
+  icon: ImageIcon,
+  prompt: `Make a picture: ${kind.prompt}`,
+}));
 
 const PEOPLE: readonly ComposerPerson[] = [
   { name: "Researcher", role: "agent" },
@@ -290,6 +309,7 @@ function DesktopComposer() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const added = useAdded();
+  const madeTools = useCustomTools();
   const commands = useMemo(
     () => [
       ...SKILLS.flatMap((skill) =>
@@ -304,9 +324,22 @@ function DesktopComposer() {
             ]
           : [],
       ),
+      ...madeTools.flatMap((tool) =>
+        tool.on && !COMMANDS.some((command) => command.name === tool.name)
+          ? [
+              {
+                name: tool.name,
+                description: tool.description,
+                icon: WrenchIcon,
+                prompt: madePrompt(tool),
+              },
+            ]
+          : [],
+      ),
       ...COMMANDS,
+      ...PICTURE_COMMANDS,
     ],
-    [added],
+    [added, madeTools],
   );
   const slash = useSlashMatches(text, commands);
   const mentions = useMentionMatches(text, PEOPLE);

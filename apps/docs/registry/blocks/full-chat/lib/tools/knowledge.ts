@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { IMAGES } from "../images";
+import { pictureTool } from "./make-picture";
 import type { Scenario, ToolFamily } from "./types";
 
 const shown = async () => ({ shown: true });
@@ -85,6 +86,7 @@ const liveTools = {
     }),
     execute: shown,
   }),
+  generate_image: pictureTool(),
 };
 
 const CAFFEINE_SOURCES = [
@@ -443,6 +445,27 @@ const imageAgain: Scenario = {
   ],
 };
 
+const pictureWithoutKey: Scenario = {
+  id: "picture-without-key",
+  title: "Make a picture without a key",
+  prompt: "Make a picture: a paper boat on a pond",
+  match: /^make a picture:/i,
+  steps: [
+    {
+      kind: "tool",
+      tool: "generate_image",
+      input: {},
+      runMs: 600,
+      error:
+        "Pictures come from OpenAI's image model, which isn't switched on here. Set OPENAI_API_KEY and set BLOCKS_LIVE_API to true in .env.local to make them.",
+    },
+    {
+      kind: "say",
+      text: "I couldn't make that picture: this app isn't connected to an image model. Once an OpenAI key is set, ask again and the picture shows up here and on the Images page.",
+    },
+  ],
+};
+
 const memory: Scenario = {
   id: "remember-diet",
   title: "Remember a diet",
@@ -751,6 +774,7 @@ export const knowledgeFamily: ToolFamily = {
     documents,
     image,
     imageAgain,
+    pictureWithoutKey,
     memory,
     map,
     route,

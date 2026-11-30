@@ -5,7 +5,11 @@ import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
 import type { BlockElementLink } from "@/components/pages/blocks/sections";
-import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
+import {
+  LIBRARY_ITEM_DEMOS,
+  LIBRARY_PACKAGE_DEMOS,
+  LIBRARY_SKILL_DEMOS,
+} from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
   elementRegistryName,
@@ -14,6 +18,10 @@ import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
 import { registry as docsRegistry } from "@/registry/registry";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
+import {
+  SKILL_GROUPS,
+  SKILL_INFO,
+} from "@/components/pages/library/skills/skill-info";
 import { source } from "./source";
 
 export type RegistryFile = {
@@ -229,14 +237,17 @@ function skillItems(): LibraryItem[] {
   return getSkills().map((skill) => ({
     name: skill.name,
     slug: skill.name,
-    title: skill.name,
+    title: SKILL_INFO[skill.name]?.title ?? skill.name,
     description:
       SKILL_DESCRIPTIONS[skill.name] ?? firstSentence(skill.description),
-    category: SKILLS_CATEGORY.slug,
+    category: SKILL_INFO[skill.name]?.group ?? SKILLS_CATEGORY.slug,
     theme: null,
     section: "skills",
     command: `npx skills add assistant-ui/skills --skill ${skill.name}`,
-    examples: [],
+    examples: (LIBRARY_SKILL_DEMOS[skill.name] ?? []).map((demo) => ({
+      name: demo.key,
+      label: null,
+    })),
   }));
 }
 
@@ -374,7 +385,8 @@ function starterItem(starter: Starter): LibraryItem {
   };
 }
 
-const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
+const BLOCKS_CATEGORY = { name: "Apps", slug: "blocks" } as const;
+const PAGE_BLOCKS_CATEGORY = { name: "Pages", slug: "block-pages" } as const;
 
 /** The blocks built in the Library's own demos folder. */
 const docsBlocks = docsRegistry.items.filter(
@@ -393,7 +405,11 @@ function blockItems(): LibraryItem[] {
     slug: block.name,
     title: block.title ?? block.name,
     description: block.description ?? "",
-    category: BLOCKS_CATEGORY.slug,
+    // A page block (`meta.kind: "page"`) is one page of an app, which the full chat block also uses.
+    category:
+      block.meta?.["kind"] === "page"
+        ? PAGE_BLOCKS_CATEGORY.slug
+        : BLOCKS_CATEGORY.slug,
     theme: null,
     section: "blocks",
     command: null,
@@ -448,6 +464,16 @@ const packages = Object.entries(SUB_PROJECT_REGISTRY).flatMap(
     "oss" in project ? [{ slug, project, npm: project.oss.npm }] : [],
 );
 
+/** A package's demos, labelled as tabs when it has more than one; a framed one runs on its own /view page. */
+function packageDemos(slug: string): LibraryItem["examples"] {
+  const demos = LIBRARY_PACKAGE_DEMOS[slug] ?? [];
+  return demos.map((demo) => ({
+    name: demo.key,
+    label: demos.length > 1 ? (demo.label ?? demo.key) : null,
+    ...(demo.framed ? { src: `/view/${demo.key}` } : {}),
+  }));
+}
+
 function packageItems(): LibraryItem[] {
   return packages.map(({ slug, project, npm }) => ({
     name: slug,
@@ -459,7 +485,7 @@ function packageItems(): LibraryItem[] {
     section: "packages",
     command: `npm install ${npm}`,
     link: { label: "Live page", href: `/${slug}` },
-    examples: [],
+    examples: packageDemos(slug),
   }));
 }
 
@@ -503,8 +529,10 @@ export async function getLibraryCategories(
   return [
     ...REGISTRY_CATEGORIES,
     BLOCKS_CATEGORY,
+    PAGE_BLOCKS_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
+    ...SKILL_GROUPS.map((group) => ({ name: group.title, slug: group.id })),
     SKILLS_CATEGORY,
   ]
     .map((category) => ({
@@ -520,6 +548,8 @@ export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = [
     ...(await getLibraryItems("components")),
     ...(await getLibraryItems("utilities")),
+    ...(await getLibraryItems("packages")),
+    ...(await getLibraryItems("skills")),
   ];
   const names = new Set(
     items.flatMap((item) => item.examples.map((example) => example.name)),
@@ -650,14 +680,14 @@ async function getPackageFiles(
   };
 }
 
-/** A primitive's docs sample, which is how it is used. */
+/** A primitive's demo file, which shows how it is used. */
 async function getPrimitiveFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles> {
   "use cache";
   cacheLife("max");
 
-  const sample = `${item.name.replace(/^primitive-/, "")}-primitive.tsx`;
+  const demo = `${item.name.replace(/^primitive-/, "")}.tsx`;
   return {
     name: item.name,
     title: item.title,
@@ -665,13 +695,12 @@ async function getPrimitiveFiles(
       item.examples.length > 0
         ? [
             {
-              target: sample,
+              target: demo,
               content: await readRepoFile(
-                "components",
-                "pages",
-                "docs",
-                "samples",
-                sample,
+                "registry",
+                "demos",
+                "primitives",
+                demo,
               ),
             },
           ]

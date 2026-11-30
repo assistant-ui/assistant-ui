@@ -43,7 +43,7 @@ import { recordSpan, useTrace } from "../../lib/activity";
 import { findModel, priceLabel } from "../../lib/models";
 import { nextModel } from "../../lib/next-model";
 import { useSettings } from "../../lib/settings";
-import { recordUsage } from "../../lib/usage";
+import { recordUsage } from "@/registry/blocks/usage-page/lib/usage";
 import { cn } from "@/lib/utils";
 import { Menu } from "./menu";
 import { Branches } from "./branches";

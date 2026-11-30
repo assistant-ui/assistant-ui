@@ -191,7 +191,7 @@
       "name": "context-breakdown",
       "title": "Context breakdown",
       "file": "components/assistant-ui/elements/context-breakdown.tsx",
-      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByApp": ["components/usage/usage.tsx"],
       "usedByElements": []
     },
     {
@@ -223,7 +223,7 @@
       "name": "cost-meter",
       "title": "Cost meter",
       "file": "components/assistant-ui/elements/cost-meter.tsx",
-      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByApp": ["components/usage/usage.tsx"],
       "usedByElements": []
     },
     {
@@ -290,7 +290,10 @@
       "name": "elicitation-form",
       "title": "Elicitation form",
       "file": "components/assistant-ui/elements/elicitation-form.tsx",
-      "usedByApp": ["components/tools/tool-use/answered.tsx"],
+      "usedByApp": [
+        "components/tools/made.tsx",
+        "components/tools/tool-use/answered.tsx"
+      ],
       "usedByElements": []
     },
     {
@@ -298,7 +301,10 @@
       "name": "empty-state",
       "title": "Empty state",
       "file": "components/assistant-ui/elements/empty-state.tsx",
-      "usedByApp": ["components/chat/thread.tsx"],
+      "usedByApp": [
+        "components/chat/thread.tsx",
+        "components/images-page/make-picture.tsx"
+      ],
       "usedByElements": []
     },
     {
@@ -405,7 +411,7 @@
       "name": "heat-graph",
       "title": "Heat graph",
       "file": "components/assistant-ui/elements/heat-graph.tsx",
-      "usedByApp": [],
+      "usedByApp": ["components/profile/profile.tsx"],
       "usedByElements": []
     },
     {
@@ -429,7 +435,7 @@
       "name": "image",
       "title": "Image",
       "file": "components/assistant-ui/elements/image.tsx",
-      "usedByApp": [],
+      "usedByApp": ["components/tools/knowledge.tsx"],
       "usedByElements": []
     },
     {
@@ -470,8 +476,8 @@
       "title": "Loading state",
       "file": "components/assistant-ui/elements/loading-state.tsx",
       "usedByApp": [
-        "components/chat/model-settings.tsx",
         "components/chat/thread.tsx",
+        "components/models/model-settings.tsx",
         "components/tools/agents/shared.tsx",
         "components/tools/knowledge.tsx",
         "components/tools/structured/shared.tsx",
@@ -516,7 +522,7 @@
       "name": "mcp-server-panel",
       "title": "Mcp server panel",
       "file": "components/assistant-ui/elements/mcp-server-panel.tsx",
-      "usedByApp": ["components/chat/marketplace.tsx"],
+      "usedByApp": ["components/marketplace/marketplace.tsx"],
       "usedByElements": []
     },
     {
@@ -604,7 +610,7 @@
       "name": "model-picker",
       "title": "Model picker",
       "file": "components/assistant-ui/elements/model-picker.tsx",
-      "usedByApp": ["components/chat/model-settings.tsx"],
+      "usedByApp": ["components/models/model-settings.tsx"],
       "usedByElements": []
     },
     {
@@ -628,7 +634,7 @@
       "name": "onboarding",
       "title": "Onboarding",
       "file": "components/assistant-ui/elements/onboarding.tsx",
-      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByApp": ["components/welcome/welcome.tsx"],
       "usedByElements": []
     },
     {
@@ -652,7 +658,7 @@
       "name": "prompt-library",
       "title": "Prompt library",
       "file": "components/assistant-ui/elements/prompt-library.tsx",
-      "usedByApp": ["components/chat/panels.tsx"],
+      "usedByApp": [],
       "usedByElements": []
     },
     {
@@ -692,7 +698,7 @@
       "name": "reasoning-effort",
       "title": "Reasoning effort",
       "file": "components/assistant-ui/elements/reasoning-effort.tsx",
-      "usedByApp": ["components/chat/model-settings.tsx"],
+      "usedByApp": ["components/models/model-settings.tsx"],
       "usedByElements": []
     },
     {
@@ -803,7 +809,7 @@
       "name": "settings-panel",
       "title": "Settings panel",
       "file": "components/assistant-ui/elements/settings-panel.tsx",
-      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByApp": ["components/settings/general-settings.tsx"],
       "usedByElements": []
     },
     {
@@ -892,8 +898,6 @@
         "components/chat/composer.tsx",
         "components/chat/confirm-dialog.tsx",
         "components/chat/dev-panel.tsx",
-        "components/chat/marketplace.tsx",
-        "components/chat/model-settings.tsx",
         "components/chat/nav-user.tsx",
         "components/chat/panels.tsx",
         "components/chat/select.tsx",
@@ -902,6 +906,19 @@
         "components/chat/thread.tsx",
         "components/chat/ui.ts",
         "components/chat/user-message.tsx",
+        "components/commands/commands-page.tsx",
+        "components/images-page/image-viewer.tsx",
+        "components/images-page/images-page.tsx",
+        "components/images-page/make-picture.tsx",
+        "components/marketplace/marketplace.tsx",
+        "components/memories/memories-page.tsx",
+        "components/models/model-settings.tsx",
+        "components/profile/profile.tsx",
+        "components/prompts/prompt-editor.tsx",
+        "components/prompts/prompts-page.tsx",
+        "components/tools-page/tool-editor.tsx",
+        "components/tools-page/tools-page.tsx",
+        "components/tools-page/your-tools.tsx",
         "components/tools/agents/asking.tsx",
         "components/tools/agents/team.tsx"
       ],
@@ -1120,10 +1137,10 @@
         "components/chat/composer.tsx",
         "components/chat/dev-panel.tsx",
         "components/chat/header.tsx",
-        "components/chat/marketplace.tsx",
         "components/chat/sheet.tsx",
         "components/chat/sidebar.tsx",
-        "components/chat/thread.tsx"
+        "components/chat/thread.tsx",
+        "components/marketplace/marketplace.tsx"
       ],
       "usedByElements": ["components/assistant-ui/elements/markdown-text.tsx"]
     },
@@ -1386,7 +1403,7 @@
       "dev": false,
       "installed": "0.15.38",
       "usedIn": ["app", "elements"],
-      "files": 37
+      "files": 38
     },
     {
       "name": "@base-ui/react",
@@ -1394,7 +1411,7 @@
       "dev": false,
       "installed": "1.9.0",
       "usedIn": ["app", "elements"],
-      "files": 13
+      "files": 17
     },
     {
       "name": "@hugeicons/core-free-icons",
@@ -1418,7 +1435,7 @@
       "dev": false,
       "installed": "7.0.153",
       "usedIn": ["app"],
-      "files": 11
+      "files": 12
     },
     {
       "name": "assistant-stream",
@@ -1426,7 +1443,7 @@
       "dev": false,
       "installed": "0.3.59",
       "usedIn": ["app"],
-      "files": 1
+      "files": 2
     },
     {
       "name": "class-variance-authority",
@@ -1466,7 +1483,7 @@
       "dev": false,
       "installed": "1.61.0",
       "usedIn": ["app", "elements"],
-      "files": 95
+      "files": 104
     },
     {
       "name": "next",
@@ -1490,7 +1507,7 @@
       "dev": false,
       "installed": "19.3.1",
       "usedIn": ["app", "elements"],
-      "files": 167
+      "files": 182
     },
     {
       "name": "react-dom",
@@ -1530,7 +1547,7 @@
       "dev": false,
       "installed": "4.6.7",
       "usedIn": ["app"],
-      "files": 6
+      "files": 8
     },
     {
       "name": "@ai-sdk/anthropic",
@@ -1730,6 +1747,12 @@
     },
     {
       "package": "@assistant-ui/react",
+      "name": "ActionBarPrimitive",
+      "kind": "value",
+      "files": ["components/tools/knowledge.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
       "name": "AssistantRuntime",
       "kind": "type",
       "files": ["components/chat/chat-app.tsx"]
@@ -1748,6 +1771,12 @@
       "name": "Attachment",
       "kind": "type",
       "files": ["components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "AuiConfig",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
     },
     {
       "package": "@assistant-ui/react",
@@ -1826,6 +1855,7 @@
         "components/tools/agents/team.tsx",
         "components/tools/index.tsx",
         "components/tools/knowledge.tsx",
+        "components/tools/made.tsx",
         "components/tools/structured.tsx",
         "components/tools/tool-use.tsx",
         "components/tools/tool-use/answered.tsx",
@@ -1844,6 +1874,30 @@
         "components/tools/structured/drawing.tsx",
         "components/tools/structured/media.tsx"
       ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "Toolkit",
+      "kind": "type",
+      "files": ["components/tools/made.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "Tools",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "WebSpeechDictationAdapter",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx", "components/chat/composer.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "WebSpeechSynthesisAdapter",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
     },
     {
       "package": "@assistant-ui/react",
@@ -1908,22 +1962,22 @@
       "files": ["components/chat/chat-app.tsx"]
     },
     {
-      "package": "@assistant-ui/react",
-      "name": "WebSpeechDictationAdapter",
-      "kind": "value",
-      "files": ["components/chat/chat-app.tsx", "components/chat/composer.tsx"]
-    },
-    {
-      "package": "@assistant-ui/react",
-      "name": "WebSpeechSynthesisAdapter",
-      "kind": "value",
-      "files": ["components/chat/chat-app.tsx"]
+      "package": "assistant-stream",
+      "name": "FrontendTools",
+      "kind": "type",
+      "files": ["app/api/chat/route.ts"]
     },
     {
       "package": "assistant-stream",
       "name": "createAssistantStream",
       "kind": "value",
       "files": ["lib/saved-chats.ts"]
+    },
+    {
+      "package": "assistant-stream",
+      "name": "frontendTools",
+      "kind": "value",
+      "files": ["app/api/chat/route.ts"]
     }
   ]
 }

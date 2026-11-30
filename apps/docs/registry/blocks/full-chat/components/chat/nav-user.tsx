@@ -3,6 +3,7 @@
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   BookOpenIcon,
+  BrainIcon,
   ChevronsUpDownIcon,
   CodeXmlIcon,
   CommandIcon,
@@ -18,14 +19,13 @@ import { useState } from "react";
 import { field } from "@/components/assistant-ui/elements/surfaces";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCurrentModel } from "../../lib/settings";
-import { useSessionCost } from "../../lib/usage";
+import { useSessionCost } from "@/registry/blocks/usage-page/lib/usage";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { helpOpen } from "./help-widget";
 import { Menu } from "./menu";
 import {
   openDev,
-  openOverlay,
   openPage,
   openPrompts,
   openSettings,
@@ -55,6 +55,22 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
         className="w-full"
         items={[
           {
+            label: "Profile",
+            icon: <UserIcon />,
+            onSelect: () => {
+              openPage("profile");
+              onPicked();
+            },
+          },
+          {
+            label: "Memories",
+            icon: <BrainIcon />,
+            onSelect: () => {
+              openPage("memories");
+              onPicked();
+            },
+          },
+          {
             label: "Getting started",
             icon: <FlagIcon />,
             onSelect: () => {
@@ -63,7 +79,7 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
             },
           },
           {
-            label: "Prompt library",
+            label: "Prompts",
             icon: <BookOpenIcon />,
             onSelect: () => {
               openPrompts();
@@ -73,9 +89,8 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
           {
             label: "Commands",
             icon: <CommandIcon />,
-            ...(isMobile ? {} : { detail: "⌘K" }),
             onSelect: () => {
-              openOverlay("palette");
+              openPage("commands");
               onPicked();
             },
           },

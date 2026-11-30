@@ -1,0 +1,92 @@
+{
+  "groups": [
+    { "id": "everyday", "label": "Everyday" },
+    { "id": "knowledge", "label": "Knowledge" },
+    { "id": "agents", "label": "Agents" },
+    { "id": "tool-use", "label": "Tool use" }
+  ],
+  "prompts": [
+    {
+      "id": "explain-heat-pump",
+      "title": "Explain a heat pump",
+      "prompt": "Explain how a heat pump works, in plain words.",
+      "group": "everyday"
+    },
+    {
+      "id": "short-story",
+      "title": "Write a short story",
+      "prompt": "Write a short story about a lighthouse keeper.",
+      "group": "everyday",
+      "command": "story"
+    },
+    {
+      "id": "packing-list",
+      "title": "Pack for a hike",
+      "prompt": "Give me a packing list for a weekend hike.",
+      "group": "everyday"
+    },
+    {
+      "id": "caffeine-search",
+      "title": "Search how much caffeine is safe",
+      "prompt": "How much caffeine is safe to have in a day?",
+      "group": "knowledge",
+      "command": "web-search"
+    },
+    {
+      "id": "four-day-week-report",
+      "title": "Research the four-day week",
+      "prompt": "Put together a research brief on whether four-day work weeks actually work.",
+      "group": "knowledge",
+      "command": "research-report"
+    },
+    {
+      "id": "lisbon-stay",
+      "title": "Pick where to stay in Lisbon",
+      "prompt": "Where should I stay in Lisbon for a first visit?",
+      "group": "knowledge",
+      "command": "map"
+    },
+    {
+      "id": "ebike-shortlist",
+      "title": "Shortlist a commuter e-bike",
+      "prompt": "Find me the best commuter e-bike under $2,000. I ride 12 miles each way with a few hills.",
+      "group": "agents",
+      "command": "plan"
+    },
+    {
+      "id": "portugal-places",
+      "title": "Choose places in Portugal",
+      "prompt": "I have a week in Portugal in May. Help me choose where to go.",
+      "group": "agents",
+      "command": "options"
+    },
+    {
+      "id": "dark-mode-announcement",
+      "title": "Draft a launch announcement",
+      "prompt": "Draft a launch announcement for dark mode in Ledger, our invoicing app. Friendly, under 200 words.",
+      "group": "agents",
+      "command": "artifact"
+    },
+    {
+      "id": "fix-failing-test",
+      "title": "Fix a failing test",
+      "prompt": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?",
+      "group": "tool-use",
+      "command": "terminal"
+    },
+    {
+      "id": "review-hunks",
+      "title": "Review a change hunk by hunk",
+      "prompt": "Tidy up the error handling in `src/api/client.ts`, but let me approve each change.",
+      "group": "tool-use",
+      "command": "review"
+    },
+    {
+      "id": "deploy-staging",
+      "title": "Deploy to staging",
+      "prompt": "Deploy the web app to staging.",
+      "group": "tool-use",
+      "command": "elicitation"
+    }
+  ]
+}

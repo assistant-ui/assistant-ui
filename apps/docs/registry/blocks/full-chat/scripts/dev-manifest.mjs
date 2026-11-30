@@ -22,7 +22,24 @@ function walk(dir) {
   });
 }
 
-const APP = ["app", "components/chat", "components/tools", "lib", "hooks"];
+const APP = [
+  "app",
+  "components/chat",
+  "components/tools",
+  "components/welcome",
+  "components/profile",
+  "components/settings",
+  "components/models",
+  "components/usage",
+  "components/marketplace",
+  "components/commands",
+  "components/prompts",
+  "components/memories",
+  "components/images-page",
+  "components/tools-page",
+  "lib",
+  "hooks",
+];
 const INSTALLED = ["components/assistant-ui", "components/ui"];
 const appFiles = APP.flatMap(walk);
 const installedFiles = INSTALLED.flatMap(walk);

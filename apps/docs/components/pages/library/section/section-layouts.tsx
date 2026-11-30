@@ -4,17 +4,25 @@ import {
   TextCard,
   VisualCard,
 } from "@/components/pages/library/section/item-cards";
+import { SkillCard } from "@/components/pages/library/skills/skill-card";
+import { groupSkills } from "@/components/pages/library/skills/skill-info";
+import { UtilityCard } from "@/components/pages/library/utilities/utility-card";
 import { cn } from "@/lib/utils";
 import { hasVisual, type IndexSection } from "./types";
 
 const textGridClass = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export function SectionCards({ section }: { section: IndexSection }) {
-  const single = section.categories.length === 1;
+  const skills = section.slug === "skills";
+  const utilities = section.slug === "utilities";
+  const categories = skills
+    ? groupSkills(section.categories)
+    : section.categories;
+  const single = categories.length === 1;
 
   return (
     <div className="flex flex-col gap-14">
-      {section.categories.map((category) => {
+      {categories.map((category) => {
         const visual = category.items.filter(hasVisual);
         const plain = category.items.filter((item) => !hasVisual(item));
         return (
@@ -32,19 +40,37 @@ export function SectionCards({ section }: { section: IndexSection }) {
                 </span>
               </div>
             )}
-            {visual.length > 0 && (
-              <div className="grid gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
-                {visual.map((item) => (
-                  <VisualCard key={item.slug} item={item} />
+            {skills ? (
+              <ul className={textGridClass}>
+                {category.items.map((item) => (
+                  <SkillCard key={item.slug} item={item} />
                 ))}
-              </div>
-            )}
-            {plain.length > 0 && (
-              <div className={cn(textGridClass, visual.length > 0 && "mt-12")}>
-                {plain.map((item) => (
-                  <TextCard key={item.slug} item={item} />
+              </ul>
+            ) : utilities ? (
+              <ul className={textGridClass}>
+                {category.items.map((item) => (
+                  <UtilityCard key={item.slug} item={item} />
                 ))}
-              </div>
+              </ul>
+            ) : (
+              <>
+                {visual.length > 0 && (
+                  <div className="grid gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
+                    {visual.map((item) => (
+                      <VisualCard key={item.slug} item={item} />
+                    ))}
+                  </div>
+                )}
+                {plain.length > 0 && (
+                  <div
+                    className={cn(textGridClass, visual.length > 0 && "mt-12")}
+                  >
+                    {plain.map((item) => (
+                      <TextCard key={item.slug} item={item} />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </section>
         );

@@ -2,17 +2,17 @@
 
 import { useAui, useAuiState } from "@assistant-ui/react";
 import { useTheme } from "next-themes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import {
   CommandPalette,
   type PaletteCommand,
 } from "@/components/assistant-ui/elements/command-palette";
 import { DaySeparator } from "@/components/assistant-ui/elements/day-separator";
-import { PromptLibrary } from "@/components/assistant-ui/elements/prompt-library";
 import { ScrollAnchor } from "@/components/assistant-ui/elements/scroll-anchor";
 import { SharedConversation } from "@/components/assistant-ui/elements/shared-conversation";
 import { field } from "@/components/assistant-ui/elements/surfaces";
 import { ThreadSearch } from "@/components/assistant-ui/elements/thread-search";
+import { COMMANDS } from "@/registry/blocks/commands-page/lib/commands";
 import { usePreviews } from "../../lib/activity";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
 import { FAMILIES } from "../../lib/tools";
@@ -42,7 +42,7 @@ const textOf = (content: readonly { type: string; text?: string }[]) =>
     .trim();
 
 /** Scenarios a person would start; ones that only answer a button press have no command. */
-const PROMPTS = [
+export const PROMPTS = [
   ...CORE_SCENARIOS.filter((scenario) => scenario.id !== "greeting"),
   ...FAMILIES.flatMap((family) =>
     family.scenarios.filter((scenario) => scenario.command !== undefined),
@@ -65,14 +65,6 @@ export function Panels({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         className="max-w-lg"
       >
         <Palette onToggleSidebar={onToggleSidebar} />
-      </Sheet>
-      <Sheet
-        open={open === "prompts"}
-        onOpenChange={change}
-        title="Prompt library"
-        bare
-      >
-        <Prompts />
       </Sheet>
       <Sheet open={open === "voice"} onOpenChange={change} title="Voice" bare>
         {open === "voice" && <VoiceMode onEnd={closeOverlay} />}
@@ -105,7 +97,7 @@ export function Panels({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
 /* Commands ----------------------------------------------------------- */
 
-/** Commands that leave a page open; every other one acts on the chat, so it comes back. */
+/** Commands that leave a page or panel open; every other one acts on the chat, so it comes back. */
 const STAY_ON_PAGE = new Set([
   "search-chats",
   "models",
@@ -113,75 +105,59 @@ const STAY_ON_PAGE = new Set([
   "usage",
   "marketplace",
   "dev",
+  "palette",
   "tour",
   "sidebar",
   "theme",
 ]);
 
-function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+/** Runs a command from the commands list, or a `prompt:<id>` scenario, by id. */
+export function useRunCommand(onToggleSidebar: () => void) {
   const aui = useAui();
   const { resolvedTheme, setTheme } = useTheme();
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState("new-chat");
-
   const actions: Record<string, () => void> = {
     "new-chat": () => aui.threads().switchToNewThread(),
     "search-chats": () => openOverlay("search"),
     find: () => findOpen.set(true),
-    prompts: () => openOverlay("prompts"),
+    prompts: () => openPage("prompts"),
     voice: () => openOverlay("voice"),
     share: () => openOverlay("share"),
     models: () => openSettings("model"),
     settings: () => openSettings("general"),
     usage: () => openSettings("usage"),
     marketplace: () => openPage("marketplace"),
+    tools: () => openPage("tools"),
+    memories: () => openPage("memories"),
     dev: () => openDev(),
+    palette: () => openOverlay("palette"),
+    commands: () => openPage("commands"),
+    profile: () => openPage("profile"),
+    images: () => openPage("images"),
     tour: () => openPage("getting-started"),
     history: () => openOverlay("history"),
     sidebar: onToggleSidebar,
     theme: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
   };
+  return (id: string) => {
+    closeOverlay();
+    if (!STAY_ON_PAGE.has(id)) showChat();
+    if (id.startsWith("prompt:")) {
+      const scenario = PROMPTS.find((entry) => `prompt:${entry.id}` === id);
+      if (scenario) aui.thread().append(scenario.prompt);
+      return;
+    }
+    actions[id]?.();
+  };
+}
+
+function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+  const run = useRunCommand(onToggleSidebar);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState("new-chat");
   const commands: PaletteCommand[] = [
-    { id: "new-chat", label: "New chat", group: "Chat", keys: ["⌘", "⇧", "O"] },
-    {
-      id: "search-chats",
-      label: "Search chats",
-      group: "Chat",
-      keys: ["⌘", "⇧", "K"],
-    },
-    { id: "find", label: "Find in this chat", group: "Chat", keys: ["⌘", "F"] },
-    {
-      id: "prompts",
-      label: "Open the prompt library",
-      group: "Chat",
-      keys: ["⌘", "/"],
-    },
-    { id: "voice", label: "Talk with voice", group: "Chat", keys: [] },
-    { id: "share", label: "Share this chat", group: "Chat", keys: [] },
-    { id: "models", label: "Choose a model", group: "Settings", keys: [] },
-    {
-      id: "settings",
-      label: "Open settings",
-      group: "Settings",
-      keys: ["⌘", ","],
-    },
-    { id: "usage", label: "Usage and cost", group: "Settings", keys: [] },
-    {
-      id: "marketplace",
-      label: "Marketplace",
-      group: "Settings",
-      keys: [],
-    },
-    { id: "dev", label: "Dev", group: "Settings", keys: [] },
-    { id: "tour", label: "Getting started", group: "View", keys: [] },
-    { id: "history", label: "This chat, by day", group: "View", keys: [] },
-    {
-      id: "sidebar",
-      label: "Show or hide chats",
-      group: "View",
-      keys: ["⌘", "B"],
-    },
-    { id: "theme", label: "Switch light and dark", group: "View", keys: ["D"] },
+    ...COMMANDS.filter((command) => command.id !== "palette").map(
+      ({ id, label, group, keys }) => ({ id, label, group, keys: [...keys] }),
+    ),
     ...PROMPTS.map((scenario) => ({
       id: `prompt:${scenario.id}`,
       label: scenario.title,
@@ -198,63 +174,8 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
       activeId={active}
       onQueryChange={setQuery}
       onActiveChange={setActive}
-      onRun={(id) => {
-        closeOverlay();
-        if (!STAY_ON_PAGE.has(id)) showChat();
-        if (id.startsWith("prompt:")) {
-          const scenario = PROMPTS.find((entry) => `prompt:${entry.id}` === id);
-          if (scenario) aui.thread().append(scenario.prompt);
-          return;
-        }
-        actions[id]?.();
-      }}
+      onRun={run}
     />
-  );
-}
-
-function Prompts() {
-  const aui = useAui();
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(PROMPTS[0]?.id ?? "");
-  const prompts = useMemo(
-    () =>
-      PROMPTS.map((scenario) => ({
-        id: scenario.id,
-        name: scenario.title,
-        body: scenario.prompt,
-        variables: [] as string[],
-      })),
-    [],
-  );
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    list.current
-      ?.querySelector('[role="option"][aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
-  return (
-    <div ref={list}>
-      <PromptLibrary
-        className="max-w-none [&_[role=listbox]]:max-h-[min(22rem,50vh)] [&_[role=listbox]]:overflow-y-auto"
-        prompts={prompts}
-        query={query}
-        selectedId={selected}
-        onQueryChange={setQuery}
-        onSelect={setSelected}
-        onInsert={(id) => {
-          const scenario = PROMPTS.find((entry) => entry.id === id);
-          if (!scenario) return;
-          aui.composer().setText(scenario.prompt);
-          closeOverlay();
-          showChat();
-          requestAnimationFrame(() =>
-            document
-              .querySelector<HTMLElement>("[data-composer-input]")
-              ?.focus(),
-          );
-        }}
-      />
-    </div>
   );
 }
 

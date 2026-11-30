@@ -3,6 +3,14 @@ import type { RegistryItem } from "../schema";
 /** The Library's previews of registry items that have no /elements demo. */
 export const demos: RegistryItem[] = [
   {
+    name: "attachment-state-demo",
+    type: "registry:example",
+    registryDependencies: ["elements-attachment-state"],
+    files: [
+      { path: "demos/elements/attachment-state.tsx", type: "registry:example" },
+    ],
+  },
+  {
     name: "collapsible-root-demo",
     type: "registry:example",
     registryDependencies: ["elements-collapsible-root"],
@@ -46,6 +54,14 @@ export const demos: RegistryItem[] = [
     ],
   },
   {
+    name: "receipt-focus-demo",
+    type: "registry:example",
+    registryDependencies: ["elements-receipt-focus"],
+    files: [
+      { path: "demos/elements/receipt-focus.tsx", type: "registry:example" },
+    ],
+  },
+  {
     name: "reasoning-demo",
     type: "registry:example",
     registryDependencies: ["elements-reasoning"],
@@ -63,6 +79,12 @@ export const demos: RegistryItem[] = [
     ],
   },
   {
+    name: "surfaces-demo",
+    type: "registry:example",
+    registryDependencies: ["elements-surfaces"],
+    files: [{ path: "demos/elements/surfaces.tsx", type: "registry:example" }],
+  },
+  {
     name: "direction-demo",
     type: "registry:example",
     registryDependencies: ["direction"],
@@ -75,6 +97,62 @@ export const demos: RegistryItem[] = [
     files: [
       {
         path: "demos/pages-and-backends/eve-ask-question.tsx",
+        type: "registry:example",
+      },
+    ],
+  },
+  {
+    name: "ai-sdk-quick-start-demo",
+    type: "registry:example",
+    registryDependencies: ["chat/b/ai-sdk-quick-start/json"],
+    files: [
+      {
+        path: "demos/pages-and-backends/ai-sdk-quick-start.tsx",
+        type: "registry:example",
+      },
+      {
+        path: "demos/pages-and-backends/ai-sdk-route.ts",
+        type: "registry:lib",
+      },
+    ],
+  },
+  {
+    name: "ai-sdk-backend-demo",
+    type: "registry:example",
+    registryDependencies: ["ai-sdk-backend"],
+    files: [
+      {
+        path: "demos/pages-and-backends/ai-sdk-backend.tsx",
+        type: "registry:example",
+      },
+      {
+        path: "demos/pages-and-backends/ai-sdk-route.ts",
+        type: "registry:lib",
+      },
+    ],
+  },
+  {
+    name: "ai-sdk-backend-resumable-demo",
+    type: "registry:example",
+    registryDependencies: ["ai-sdk-backend-resumable"],
+    files: [
+      {
+        path: "demos/pages-and-backends/ai-sdk-backend-resumable.tsx",
+        type: "registry:example",
+      },
+      {
+        path: "demos/pages-and-backends/ai-sdk-route.ts",
+        type: "registry:lib",
+      },
+    ],
+  },
+  {
+    name: "eve-chat-demo",
+    type: "registry:example",
+    registryDependencies: ["eve-chat"],
+    files: [
+      {
+        path: "demos/pages-and-backends/eve-chat.tsx",
         type: "registry:example",
       },
     ],

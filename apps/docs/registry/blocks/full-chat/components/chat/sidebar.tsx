@@ -240,6 +240,8 @@ export function ChatSidebar({
           <SquarePenIcon className="text-muted-foreground size-3.5 shrink-0" />
           New chat
         </button>
+        <PageRow pageKey="images" current={page} onPicked={onPicked} />
+        <PageRow pageKey="tools" current={page} onPicked={onPicked} />
         <PageRow pageKey="marketplace" current={page} onPicked={onPicked} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-3">

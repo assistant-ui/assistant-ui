@@ -7,6 +7,7 @@ import {
   toUIMessageStream,
   type UIMessage,
 } from "ai";
+import { frontendTools, type FrontendTools } from "assistant-stream/ai-sdk";
 import { z } from "zod";
 import { EFFORTS, findModel, isEffort } from "../../../lib/models";
 import { lookupModel } from "../../../lib/modelpedia";
@@ -17,8 +18,9 @@ import {
 } from "../../../lib/providers";
 import { scriptedReply } from "../../../lib/scripted/engine";
 import { LIVE_TOOLS } from "../../../lib/tools";
+import { pictureTool } from "../../../lib/tools/make-picture";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const SYSTEM = `You are a helpful assistant in a chat app.
 
@@ -36,6 +38,10 @@ const bodySchema = z.object({
   effort: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
   systemPrompt: z.string().max(8000).optional(),
+  memories: z.array(z.string().max(500)).max(200).optional(),
+  disabledTools: z.array(z.string().max(100)).max(100).optional(),
+  /** The tools the person made and turned on, as JSON Schema, sent by the runtime's toolkit. */
+  tools: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(req: Request) {
@@ -50,6 +56,11 @@ export async function POST(req: Request) {
     (await lookupModel(body.data.model, body.data.provider)) ??
     findModel(body.data.model);
   const effort = isEffort(body.data.effort) ? body.data.effort : "medium";
+  const made = Object.fromEntries(
+    Object.entries(body.data.tools ?? {}).filter(
+      ([name]) => !Object.hasOwn(LIVE_TOOLS, name),
+    ),
+  );
   const scripted = () =>
     createUIMessageStreamResponse({
       stream: scriptedReply(messages, {
@@ -57,6 +68,7 @@ export async function POST(req: Request) {
         reasoning: model.reasoning,
         effort,
         signal: req.signal,
+        madeTools: made,
       }),
     });
 
@@ -76,13 +88,33 @@ export async function POST(req: Request) {
   }
 
   const custom = body.data.systemPrompt?.trim();
+  const remembered = body.data.memories ?? [];
+  const system = [
+    SYSTEM,
+    ...(remembered.length > 0
+      ? [
+          `What you remember about the person:\n${remembered.map((fact) => `• ${fact}`).join("\n")}`,
+        ]
+      : []),
+    ...(custom ? [custom] : []),
+  ].join("\n\n");
+  const off = new Set(body.data.disabledTools);
+  const tools = {
+    ...madeTools(made),
+    ...Object.fromEntries(
+      Object.entries({
+        ...LIVE_TOOLS,
+        generate_image: pictureTool(messages),
+      }).filter(([name]) => !off.has(name)),
+    ),
+  };
   const budget = EFFORTS.find((level) => level.key === effort)?.budget ?? 8000;
   const result = streamText({
     abortSignal: req.signal,
     model: picked.model,
-    system: custom ? `${SYSTEM}\n\n${custom}` : SYSTEM,
-    messages: await convertToModelMessages(messages.map(withQuote)),
-    ...(model.tools ? { tools: LIVE_TOOLS, stopWhen: isStepCount(6) } : {}),
+    system,
+    messages: await convertToModelMessages(messages.map(withQuote), { tools }),
+    ...(model.tools ? { tools, stopWhen: isStepCount(6) } : {}),
     ...(model.reasoning
       ? {
           // Each provider reads only its own entry.
@@ -104,7 +136,7 @@ export async function POST(req: Request) {
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream,
-      tools: LIVE_TOOLS,
+      tools,
       messageMetadata: ({ part }) => {
         if (part.type === "start") return { model: model.id };
         if (part.type === "finish")
@@ -142,4 +174,14 @@ function withQuote(message: UIMessage): UIMessage {
       ...message.parts,
     ],
   };
+}
+
+/** The tools the person made, for the model; they run in the browser, so the model only gets their schemas. */
+function madeTools(tools: Record<string, unknown>) {
+  try {
+    return frontendTools(tools as FrontendTools);
+  } catch {
+    // A malformed tool from the browser is left out rather than failing the reply.
+    return {};
+  }
 }

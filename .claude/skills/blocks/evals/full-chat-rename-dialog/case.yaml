@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: full-chat-rename-dialog
+expected_outcome: |
+  A rename button in the full chat block's header opens a modal with the open chat's title, and saving renames that chat. The button, dialog, input and actions are drawn with the Elements' design (surfaces.tsx: ghostButton, paper, field, inkButton, or full chat's ui.ts recipes), not with @/components/ui/*, the rename goes through the runtime's thread list, and the block's registry entry lists any new file.

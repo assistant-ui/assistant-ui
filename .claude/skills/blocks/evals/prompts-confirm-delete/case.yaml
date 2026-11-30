@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prompts-confirm-delete
+expected_outcome: |
+  Deleting one of the person's own prompts in the prompts-page block asks for confirmation before it is removed. The confirmation is drawn with the Elements' design (paper card, ghost and ink buttons, or full chat's ConfirmDialog) rather than a shadcn Dialog or AlertDialog from @/components/ui/*, it is keyboard accessible, it works on the standalone page and inside full chat, and any new file is listed in both the prompts-page and full-chat registry items.

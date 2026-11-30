@@ -493,7 +493,7 @@ function BlockViewerShot() {
 
 function BlockViewerView() {
   const { resizablePanelRef, rendered, example } = useBlockViewer();
-  if (rendered) return <BlockViewerRendered />;
+  if (rendered && !example) return <BlockViewerRendered />;
 
   return (
     <div className="relative h-[min(70vh,560px)] group-data-[view=code]/block-view-wrapper:hidden md:h-(--height)">

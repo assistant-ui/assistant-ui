@@ -1,0 +1,94 @@
+{
+  "images": [
+    {
+      "id": "lighthouse",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmNmIyN2EiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3YTVjOGYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0wIDUxMlYzODBMMTgwIDM0MEwzMDAgNDAwTDUxMiAzNjBWNTEyWiIgZmlsbD0iIzNiMmY0NSIvPjxwYXRoIGQ9Ik0yMjYgMzYwaDI4bC02LTE1MGgtMTZ6IiBmaWxsPSIjZjRlZmU2Ii8+PHJlY3QgeD0iMjIyIiB5PSIxOTYiIHdpZHRoPSIzNiIgaGVpZ2h0PSIxOCIgZmlsbD0iIzNiMmY0NSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIwNCIgcj0iNyIgZmlsbD0iI2ZmZTdhMyIvPjwvc3ZnPg==",
+      "alt": "A lighthouse on a cliff at dusk, soft orange sky",
+      "prompt": "A lighthouse on a cliff at dusk, soft orange sky",
+      "createdAt": "2026-11-29T09:40:00Z",
+      "chatId": "chat-coastal-weekend-ideas",
+      "chatTitle": "Coastal weekend ideas"
+    },
+    {
+      "id": "fox",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmYmU3YzYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNlN2E5NmIiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxlbGxpcHNlIGN4PSIyNTYiIGN5PSIzMjAiIHJ4PSIxNTAiIHJ5PSI5MCIgZmlsbD0iI2Q5NjkyZiIvPjxjaXJjbGUgY3g9IjE3MCIgY3k9IjI5MCIgcj0iNTIiIGZpbGw9IiNlOTgwM2YiLz48cGF0aCBkPSJNMTM1IDI1NWwxMi00MGwyNiAzMnpNMTkwIDI0OGwyMi0zNmwxMCA0MHoiIGZpbGw9IiNkOTY5MmYiLz48cGF0aCBkPSJNMzgwIDMyMHE2MC0xMCA0MCA3MHEtNDAgMTAtODAtMzB6IiBmaWxsPSIjZjRlZmU2Ii8+PC9zdmc+",
+      "alt": "A paper-cut fox curled up asleep in autumn leaves",
+      "prompt": "A paper-cut fox curled up asleep in autumn leaves",
+      "createdAt": "2026-11-29T08:12:00Z",
+      "chatId": "chat-bedtime-story-for-theo",
+      "chatTitle": "Bedtime story for Theo"
+    },
+    {
+      "id": "mountains",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNjOWQ4ZWMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM0YjZhOWIiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxjaXJjbGUgY3g9IjM4MCIgY3k9IjEzMCIgcj0iNDAiIGZpbGw9IiNmNGYxZGUiLz48cGF0aCBkPSJNMCAzNjBMMTIwIDI0MEwyMzAgMzQwTDM0MCAyMjBMNTEyIDM4MFY1MTJIMFoiIGZpbGw9IiM2Yzg2YjMiLz48cGF0aCBkPSJNMCA0MzBMMTUwIDMzMEwyODAgNDIwTDQwMCAzNDBMNTEyIDQyMFY1MTJIMFoiIGZpbGw9IiMzMzQ5NmUiLz48L3N2Zz4=",
+      "alt": "Layered blue mountains under a pale moon, minimal poster",
+      "prompt": "Layered blue mountains under a pale moon, minimal poster",
+      "createdAt": "2026-11-28T19:05:00Z",
+      "chatId": "chat-poster-for-the-hiking-club",
+      "chatTitle": "Poster for the hiking club"
+    },
+    {
+      "id": "logo",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iI2Y1ZWNkZiIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMTcwIiBmaWxsPSIjOGE1YTNiIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxNDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y1ZWNkZiIgc3Ryb2tlLXdpZHRoPSI2Ii8+PHBhdGggZD0iTTE4NiAyODBxNzAtMTEwIDE0MCAweiIgZmlsbD0iI2Y1ZWNkZiIvPjxwYXRoIGQ9Ik0yMTYgMjYydi0yME0yNTYgMjUydi0zME0yOTYgMjYydi0yMCIgc3Ryb2tlPSIjOGE1YTNiIiBzdHJva2Utd2lkdGg9IjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==",
+      "alt": "A round logo for a bakery called Crumb, warm brown and cream",
+      "prompt": "A round logo for a bakery called Crumb, warm brown and cream",
+      "createdAt": "2026-11-28T15:30:00Z",
+      "chatId": "chat-crumb-bakery-branding",
+      "chatTitle": "Crumb bakery branding"
+    },
+    {
+      "id": "desert",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM5ZmQzZjAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmN2UwYjUiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxjaXJjbGUgY3g9IjEzMCIgY3k9IjEyMCIgcj0iNDQiIGZpbGw9IiNmZmYzYzQiLz48cGF0aCBkPSJNMCA0MDBRMTQwIDMwMCAzMDAgMzgwVDUxMiAzNTBWNTEySDBaIiBmaWxsPSIjZThiMzZkIi8+PHBhdGggZD0iTTAgNDYwUTIwMCAzOTAgNTEyIDQ1MFY1MTJIMFoiIGZpbGw9IiNkNDlhNTIiLz48cGF0aCBkPSJNMzYwIDM4MFYyOTBNMzYwIDMzMGgtMjZ2LTI2TTM2MCAzMTZoMjR2LTMwIiBzdHJva2U9IiM0ZjhhNGIiIHN0cm9rZS13aWR0aD0iMTYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIvPjwvc3ZnPg==",
+      "alt": "Sand dunes at noon with one cactus, flat illustration",
+      "prompt": "Sand dunes at noon with one cactus, flat illustration",
+      "createdAt": "2026-11-24T12:00:00Z",
+      "chatId": "chat-coastal-weekend-ideas",
+      "chatTitle": "Coastal weekend ideas"
+    },
+    {
+      "id": "room",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iI2VmZTNkMCIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjE5MCIgcj0iMTAwIiBmaWxsPSIjOWNjM2Q1Ii8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMTkwIiByPSIxMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzdiNWI0NSIgc3Ryb2tlLXdpZHRoPSIxMiIvPjxyZWN0IHg9IjEyMCIgeT0iMzMwIiB3aWR0aD0iMjcyIiBoZWlnaHQ9IjkwIiByeD0iMzAiIGZpbGw9IiNjMDZjNGMiLz48cmVjdCB4PSIxMDAiIHk9IjQyMCIgd2lkdGg9IjMxMiIgaGVpZ2h0PSIyMCIgZmlsbD0iIzdiNWI0NSIvPjxwYXRoIGQ9Ik00MjAgNDIwVjI1ME00MDAgMjUwaDQwbC0xMC00MGgtMjB6IiBzdHJva2U9IiM3YjViNDUiIHN0cm9rZS13aWR0aD0iNiIgZmlsbD0iI2Y2ZDU4YSIvPjwvc3ZnPg==",
+      "alt": "A cozy reading nook with a round window and a lamp",
+      "prompt": "A cozy reading nook with a round window and a lamp",
+      "createdAt": "2026-11-24T10:20:00Z",
+      "chatId": "chat-apartment-makeover",
+      "chatTitle": "Apartment makeover"
+    },
+    {
+      "id": "jellyfish",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxMjNhNWMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwNTBkMWMiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxwYXRoIGQ9Ik0xOTAgMjQwYTcwIDYwIDAgMCAxIDE0MCAweiIgZmlsbD0iI2IyOGZmMCIgb3BhY2l0eT0iLjg1Ii8+PHBhdGggZD0iTTIwMCAyNDBxMTAgNjAtMTAgMTIwTTI0MCAyNDBxLTEwIDgwIDEwIDE1ME0yODAgMjQwcTE1IDcwLTUgMTMwTTMyMCAyNDBxLTEwIDUwIDEwIDEwMCIgc3Ryb2tlPSIjYjI4ZmYwIiBzdHJva2Utd2lkdGg9IjUiIGZpbGw9Im5vbmUiIG9wYWNpdHk9Ii43Ii8+PGNpcmNsZSBjeD0iMzgwIiBjeT0iMTIwIiByPSI0IiBmaWxsPSIjY2ZlOGZmIi8+PGNpcmNsZSBjeD0iMTEwIiBjeT0iMzkwIiByPSIzIiBmaWxsPSIjY2ZlOGZmIi8+PC9zdmc+",
+      "alt": "Glowing jellyfish drifting in deep water",
+      "prompt": "Glowing jellyfish drifting in deep water",
+      "createdAt": "2026-11-12T22:45:00Z",
+      "chatId": "chat-screensaver-ideas",
+      "chatTitle": "Screensaver ideas"
+    },
+    {
+      "id": "chart",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iI2VlZjVlZSIvPjxyZWN0IHg9IjEyMCIgeT0iMjkwIiB3aWR0aD0iNTYiIGhlaWdodD0iMTEwIiByeD0iMTAiIGZpbGw9IiM4Y2M0OWEiLz48cmVjdCB4PSIyMDAiIHk9IjIyMCIgd2lkdGg9IjU2IiBoZWlnaHQ9IjE4MCIgcng9IjEwIiBmaWxsPSIjNWFhODc0Ii8+PHJlY3QgeD0iMjgwIiB5PSIxNzAiIHdpZHRoPSI1NiIgaGVpZ2h0PSIyMzAiIHJ4PSIxMCIgZmlsbD0iIzJmOGE1NSIvPjxyZWN0IHg9IjM2MCIgeT0iMTIwIiB3aWR0aD0iNTYiIGhlaWdodD0iMjgwIiByeD0iMTAiIGZpbGw9IiMxZDZiNDAiLz48cmVjdCB4PSIxMDAiIHk9IjQwMCIgd2lkdGg9IjMzNiIgaGVpZ2h0PSI4IiByeD0iNCIgZmlsbD0iIzFkNmI0MCIvPjwvc3ZnPg==",
+      "alt": "A clean bar chart icon in green for the quarterly update",
+      "prompt": "A clean bar chart icon in green for the quarterly update",
+      "createdAt": "2026-11-12T14:10:00Z",
+      "chatId": "chat-q4-planning",
+      "chatTitle": "Q4 planning"
+    },
+    {
+      "id": "planet",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMzYTFmNWMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNkNDZhOGMiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0idXJsKCNnKSIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1MCIgcj0iMTAwIiBmaWxsPSIjZjJhNjVhIi8+PGVsbGlwc2UgY3g9IjI1NiIgY3k9IjI1MCIgcng9IjE4MCIgcnk9IjM2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZGUzYzAiIHN0cm9rZS13aWR0aD0iMTAiIHRyYW5zZm9ybT0icm90YXRlKC0xNSAyNTYgMjUwKSIvPjxjaXJjbGUgY3g9IjkwIiBjeT0iOTAiIHI9IjMiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI0MzAiIGN5PSI0MTAiIHI9IjMiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI0MjAiIGN5PSI4MCIgcj0iMiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==",
+      "alt": "A ringed planet over a purple sky, retro sci-fi",
+      "prompt": "A ringed planet over a purple sky, retro sci-fi",
+      "createdAt": "2026-10-18T20:00:00Z",
+      "chatId": "chat-screensaver-ideas",
+      "chatTitle": "Screensaver ideas"
+    },
+    {
+      "id": "garden",
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iI2RmZWVmMiIvPjxyZWN0IHg9IjAiIHk9IjM4MCIgd2lkdGg9IjUxMiIgaGVpZ2h0PSIxMzIiIGZpbGw9IiNiN2E1OGYiLz48cGF0aCBkPSJNMTEwIDM4MGwxNC05MGg3MmwxNCA5MHpNMzAwIDM4MGwxNC05MGg3MmwxNCA5MHoiIGZpbGw9IiNjODY5M2YiLz48cGF0aCBkPSJNMTYwIDI5MHEtMzAtOTAgMC0xMjBxMzAgNDAgMCAxMjB6TTM1MCAyOTBxLTQwLTYwLTEwLTExMHE0MCA1MCAxMCAxMTB6TTM2MCAyOTBxMzAtNzAgNjAtNzBxLTEwIDYwLTYwIDcweiIgZmlsbD0iIzVkOWM1YSIvPjwvc3ZnPg==",
+      "alt": "A small herb garden in terracotta pots on a windowsill",
+      "prompt": "A small herb garden in terracotta pots on a windowsill",
+      "createdAt": "2026-09-30T08:30:00Z",
+      "chatId": "chat-apartment-makeover",
+      "chatTitle": "Apartment makeover"
+    }
+  ]
+}

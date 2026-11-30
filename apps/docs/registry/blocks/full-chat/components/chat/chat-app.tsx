@@ -3,6 +3,8 @@
 import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import {
   AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
   useAui,
   useAuiEvent,
   useRemoteThreadListRuntime,
@@ -27,7 +29,16 @@ import {
 import { useStore } from "../../lib/store";
 import { canvas } from "../../lib/canvas";
 import { loadChatListPrefs } from "../../lib/chat-list";
-import { loadMarketplace } from "../../lib/marketplace";
+import { loadMarketplace } from "@/registry/blocks/marketplace-page/lib/marketplace";
+import {
+  loadMemories,
+  memories,
+  rememberFacts,
+} from "@/registry/blocks/memories-page/lib/memories";
+import {
+  disabledTools,
+  loadToolSettings,
+} from "@/registry/blocks/tools-page/lib/tool-settings";
 import { visit } from "../../lib/visits";
 import { findModel } from "../../lib/models";
 import { takeNextModel } from "../../lib/next-model";
@@ -41,6 +52,7 @@ import { HelpWidget } from "./help-widget";
 import {
   findOpen,
   openOverlay,
+  openPrompts,
   openSettings,
   showChat,
   usePage,
@@ -49,6 +61,7 @@ import { Page } from "./pages";
 import { Panels } from "./panels";
 import { ChatSidebar } from "./sidebar";
 import { ChatThread } from "./thread";
+import { useMadeToolkit } from "../tools/made";
 
 const transport = new AssistantChatTransport({
   api: "/view/blocks/full-chat/api/chat",
@@ -61,6 +74,10 @@ const transport = new AssistantChatTransport({
       effort: current.effort,
       temperature: current.temperature,
       systemPrompt: current.systemPrompt,
+      memories: current.memory
+        ? memories.get().memories.map((memory) => memory.text)
+        : [],
+      disabledTools: [...disabledTools.get()],
     };
   },
 });
@@ -97,6 +114,11 @@ export function ChatApp() {
     runtimeHook: useChatThreadRuntime,
     adapter: savedChats,
   });
+  const toolkit = useMadeToolkit();
+  const config = useMemo(
+    () => AuiConfig({ tools: Tools({ toolkit }) }),
+    [toolkit],
+  );
   const isMobile = useIsMobile();
   const [open, setOpen] = useState<boolean | null>(null);
   const sidebarOpen = open ?? !isMobile;
@@ -117,11 +139,13 @@ export function ChatApp() {
     loadSettings();
     loadChatListPrefs();
     loadMarketplace();
+    loadMemories();
+    loadToolSettings();
     loadSent();
   }, []);
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
       <ChatActivity runtime={runtime} />
       <BackgroundDelivery />
       <Shortcuts onToggleSidebar={toggleSidebar} />
@@ -170,6 +194,21 @@ function statusOf(status: ThreadMessage["status"] | undefined): ChatStatus {
   return "unread";
 }
 
+/** Facts a reply's `remember` calls added or changed; ones it says were known before are left alone. */
+function rememberedIn(message: ThreadMessage | undefined): string[] {
+  if (message?.role !== "assistant") return [];
+  return message.content.flatMap((part) => {
+    if (part.type !== "tool-call" || part.toolName !== "remember") return [];
+    const facts = (part.args as { facts?: unknown }).facts;
+    if (!Array.isArray(facts)) return [];
+    return facts.flatMap((fact: { text?: unknown; change?: unknown }) =>
+      typeof fact.text === "string" && fact.change !== "existing"
+        ? [fact.text]
+        : [],
+    );
+  });
+}
+
 /** Notes when the open chat last had a message, what it began with, and how runs ended unseen. */
 function ChatActivity({ runtime }: { runtime: AssistantRuntime }) {
   const mainId = useAuiState((s) => s.threads.mainThreadId);
@@ -197,8 +236,18 @@ function ChatActivity({ runtime }: { runtime: AssistantRuntime }) {
 
   // Every chat's run, open or not, reports here when it ends.
   useAuiEvent({ scope: "*", event: "thread.runEnd" }, ({ threadId }) => {
-    if (page === null && threadId === mainId) return;
     const last = runtime.threads.getById(threadId).getState().messages.at(-1);
+    if (settings.get().memory) {
+      const facts = rememberedIn(last);
+      if (facts.length > 0) {
+        const item = runtime.threads.getItemById(threadId).getState();
+        rememberFacts(facts, {
+          ...(item.remoteId ? { chatId: item.remoteId } : {}),
+          ...(item.title ? { title: item.title } : {}),
+        });
+      }
+    }
+    if (page === null && threadId === mainId) return;
     setChatStatus(threadId, statusOf(last?.status));
   });
 
@@ -232,7 +281,7 @@ function Shortcuts({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           aui.threads().switchToNewThread();
           showChat();
         });
-      else if (key === "/") run(() => openOverlay("prompts"));
+      else if (key === "/") run(openPrompts);
       else if (key === ",") run(() => openSettings());
     };
     window.addEventListener("keydown", onKey);

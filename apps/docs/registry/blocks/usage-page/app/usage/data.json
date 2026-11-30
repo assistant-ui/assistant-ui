@@ -1,0 +1,36 @@
+{
+  "mainThreadId": "sample-thread",
+  "chars": 18400,
+  "tools": 4200,
+  "files": 3100,
+  "sample": [
+    {
+      "model": "gpt-6.2-sol",
+      "threadId": "earlier-thread",
+      "inputTokens": 3120,
+      "outputTokens": 860,
+      "at": 1764400000000
+    },
+    {
+      "model": "gpt-6-luna",
+      "threadId": "earlier-thread",
+      "inputTokens": 1840,
+      "outputTokens": 410,
+      "at": 1764400060000
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "threadId": "sample-thread",
+      "inputTokens": 4960,
+      "outputTokens": 1290,
+      "at": 1764400300000
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "threadId": "sample-thread",
+      "inputTokens": 6230,
+      "outputTokens": 1540,
+      "at": 1764400420000
+    }
+  ]
+}

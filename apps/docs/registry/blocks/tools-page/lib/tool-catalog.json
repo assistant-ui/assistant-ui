@@ -1,0 +1,346 @@
+{
+  "families": [
+    {
+      "id": "tool-use",
+      "title": "Tool use",
+      "description": "Work in your code and on the web: run commands, show changes, and ask before touching anything of yours.",
+      "tools": [
+        {
+          "name": "run_command",
+          "title": "Run commands",
+          "description": "Run a shell command, like a test suite or a deploy, and show its output in a terminal.",
+          "example": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?"
+        },
+        {
+          "name": "explore_code",
+          "title": "Explore code",
+          "description": "Search and read files in a codebase to find where something happens.",
+          "example": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?"
+        },
+        {
+          "name": "show_diff",
+          "title": "Show a diff",
+          "description": "Show a change to one file as a diff.",
+          "example": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?"
+        },
+        {
+          "name": "review_changes",
+          "title": "Review changes",
+          "description": "Ask the person to keep or discard each hunk of a proposed change to one file before you apply it.",
+          "example": "Tidy up the error handling in `src/api/client.ts`, but let me approve each change.",
+          "needsApproval": true
+        },
+        {
+          "name": "list_changed_files",
+          "title": "Changed files",
+          "description": "List the files a change touched, with lines added and removed.",
+          "example": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?"
+        },
+        {
+          "name": "list_checkpoints",
+          "title": "Checkpoints",
+          "description": "List saved points in the work so you can roll back to one.",
+          "example": "The `formatPrice` test in packages/checkout started failing after the currency refactor. Can you fix it?"
+        },
+        {
+          "name": "run_code",
+          "title": "Run code",
+          "description": "Run a short snippet, like Python, and show what it printed.",
+          "example": "How many Friday the 13ths are there in 2026? Check it with code."
+        },
+        {
+          "name": "fetch_url",
+          "title": "Fetch a URL",
+          "description": "Request a web address and read what comes back; if it fails, you can retry or skip it.",
+          "example": "Pull the last five entries from our changelog feed."
+        },
+        {
+          "name": "use_computer",
+          "title": "Use a browser",
+          "description": "Click and type through a website step by step to finish a task, like booking a table.",
+          "example": "Book a table for two at Fern & Ash on Alberta Street this Friday at 7:30."
+        },
+        {
+          "name": "request_input",
+          "title": "Ask for details",
+          "description": "Ask the person for a few details you need before acting, as a short form.",
+          "example": "Deploy the web app to staging."
+        },
+        {
+          "name": "request_permission",
+          "title": "Ask for access",
+          "description": "Ask the person for access before you read or change something of theirs (a folder, a calendar, an account).",
+          "example": "Find me a free hour next week for a 1:1 with Priya.",
+          "needsApproval": true
+        }
+      ]
+    },
+    {
+      "id": "knowledge",
+      "title": "Knowledge",
+      "description": "Look things up and show what's known: the web, your documents, maps, images and what it remembers about you.",
+      "tools": [
+        {
+          "name": "web_search",
+          "title": "Web search",
+          "description": "Search the web and list the sources it read.",
+          "example": "How much caffeine is safe to have in a day?"
+        },
+        {
+          "name": "cite_answer",
+          "title": "Cite sources",
+          "description": "Answer with numbered citations that link back to each source.",
+          "example": "How much caffeine is safe to have in a day?"
+        },
+        {
+          "name": "research_report",
+          "title": "Research report",
+          "description": "Write a sectioned research brief from several sources.",
+          "example": "Put together a research brief on whether four-day work weeks actually work."
+        },
+        {
+          "name": "search_documents",
+          "title": "Search documents",
+          "description": "Find the passages in your documents that answer a question.",
+          "example": "In my lease, what happens if I move out before the year is up?"
+        },
+        {
+          "name": "quote_document",
+          "title": "Quote a document",
+          "description": "Show the exact lines it relied on, with the page they're on.",
+          "example": "In my lease, what happens if I move out before the year is up?"
+        },
+        {
+          "name": "preview_links",
+          "title": "Link previews",
+          "description": "Show a card with the title and summary for each link you paste.",
+          "example": "What are these about? https://en.wikipedia.org/wiki/Heat_pump and https://energysavingtrust.org.uk/advice/in-depth-guide-to-heat-pumps/"
+        },
+        {
+          "name": "generate_image",
+          "title": "Make an image",
+          "description": "Make a picture from a description.",
+          "example": "Make me a watercolor of Lisbon rooftops at dusk, then show a few variations."
+        },
+        {
+          "name": "generate_variations",
+          "title": "Image variations",
+          "description": "Make a few versions of the same picture to pick from.",
+          "example": "Make me a watercolor of Lisbon rooftops at dusk, then show a few variations."
+        },
+        {
+          "name": "show_places",
+          "title": "Map",
+          "description": "Show places on an interactive map.",
+          "example": "Where should I stay in Lisbon for a first visit?"
+        },
+        {
+          "name": "show_route",
+          "title": "Route",
+          "description": "Show an ordered walking or driving route as a small schematic map with a list of stops.",
+          "example": "Plan me a walking route for a day in Porto."
+        },
+        {
+          "name": "mark_confidence",
+          "title": "Confidence",
+          "description": "Restate your own claims, each marked with how sure you are.",
+          "example": "Tell me a few facts about the Eiffel Tower, and how sure you are of each."
+        },
+        {
+          "name": "remember",
+          "title": "Memory",
+          "description": "Save facts the person asked you to remember, and show what you already know about them.",
+          "example": "Remember that I'm vegetarian and allergic to cashews."
+        }
+      ]
+    },
+    {
+      "id": "structured",
+      "title": "Structured output",
+      "description": "Answer with something to look at: charts, tables, timelines, worked math, sounds and page previews.",
+      "tools": [
+        {
+          "name": "show_chart",
+          "title": "Chart",
+          "description": "Show a series of numbers from the conversation as a small chart with a headline figure.",
+          "example": "Chart our monthly signups this year: Jan 1,240, Feb 1,315, Mar 1,502, Apr 1,468, May 1,690, Jun 1,822, Jul 1,754, Aug 2,010, Sep 2,236, Oct 2,415, Nov 2,688."
+        },
+        {
+          "name": "show_figures",
+          "title": "Figures",
+          "description": "Show one to three headline numbers (a total, a count) that count up, for a short KPI answer.",
+          "example": "Add up our school fundraiser: bake sale $1,284, raffle $2,350, silent auction $6,915, online donations $3,120. 412 people took part."
+        },
+        {
+          "name": "show_table",
+          "title": "Table",
+          "description": "Show rows of data from the conversation as a sortable table.",
+          "example": "Put these Lisbon trip expenses in a table: Mar 3 flights €412.80, Mar 3 Airbnb in Alfama €684.00, Mar 4 dinner at Taberna da Rua das Flores €58.40, Mar 5 tram 28 day pass €10.30, Mar 5 Pastéis de Belém €12.60, Mar 6 train to Sintra €4.60, Mar 6 Pena Palace tickets €40.00."
+        },
+        {
+          "name": "show_comparison",
+          "title": "Comparison",
+          "description": "Compare two to four options side by side on the same traits and recommend one.",
+          "example": "Compare these three laptops for me: MacBook Air 13 (M4), Dell XPS 13, and Framework Laptop 13. I mostly write and travel."
+        },
+        {
+          "name": "show_spec_sheet",
+          "title": "Spec sheet",
+          "description": "Show the specifications of one thing as label and value rows.",
+          "example": "Make a spec sheet for the bike I'm selling: 2021 Trek Domane SL 5, 56 cm, OCLV 500 carbon frame, Shimano 105 R7000 2×11, hydraulic disc brakes, Bontrager Paradigm wheels, 32 mm tires, about 8.9 kg, ridden around 3,200 km. Asking $1,850."
+        },
+        {
+          "name": "show_timeline",
+          "title": "Timeline",
+          "description": "Show events in order on a timeline.",
+          "example": "Show the history of the Apollo program on a timeline."
+        },
+        {
+          "name": "show_math",
+          "title": "Math steps",
+          "description": "Show math worked step by step, one expression per step.",
+          "example": "Solve 2x² − 7x + 3 = 0 step by step."
+        },
+        {
+          "name": "show_diagram",
+          "title": "Diagram",
+          "description": "Draw a simple figure (geometry, a sketch, a labelled shape) as SVG in a zoomable frame.",
+          "example": "A right triangle has legs of 9 and 12. Draw it and work out the hypotenuse."
+        },
+        {
+          "name": "show_flow",
+          "title": "Flow",
+          "description": "Draw a process or flow as boxes on a grid joined by arrows, left to right.",
+          "example": "Draw our checkout flow: cart, then sign in or continue as guest, shipping, payment, 3-D Secure when the bank asks for it, then the confirmation page. Highlight payment, that's where we lose people."
+        },
+        {
+          "name": "show_score",
+          "title": "Score",
+          "description": "Score something against weighted criteria (a rubric) and show the breakdown.",
+          "example": "Score my essay against the rubric (thesis 30%, evidence 30%, structure 20%, style 20%, out of 10): \"Cities should tear down urban highways. When Seoul removed the Cheonggyecheon overpass in 2005, traffic did not collapse; drivers adapted and the restored stream became one of the city's busiest public spaces. Highways split neighbourhoods and fill them with noise. Removing them gives that land back to the people who live there.\""
+        },
+        {
+          "name": "get_writing_activity",
+          "title": "Writing activity",
+          "description": "Read your writing log for a year: words, days written and your streak.",
+          "example": "Show my writing streak this year."
+        },
+        {
+          "name": "show_activity",
+          "title": "Activity grid",
+          "description": "Show daily counts the person gave as a year-style activity grid."
+        },
+        {
+          "name": "play_tone",
+          "title": "Tones",
+          "description": "Play pure tones in the browser: a tuning note, a chord, or notes in turn.",
+          "example": "Play me an A 440 so I can tune my violin."
+        },
+        {
+          "name": "preview_html",
+          "title": "Page preview",
+          "description": "Show a small HTML page you wrote (a mockup, a layout) in a sandboxed preview frame.",
+          "example": "Mock up a landing page hero for my bakery, Crumb & Co. on Valencia Street. We're known for sourdough and cardamom buns."
+        },
+        {
+          "name": "export_workspace",
+          "title": "Export a workspace",
+          "description": "Start a long export and show its progress until the file is ready.",
+          "example": "Export everything in our Northwind Studio workspace to CSV."
+        }
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "Agents",
+      "description": "Plan longer work, let you choose before it acts, and hand parts of a task to other agents.",
+      "tools": [
+        {
+          "name": "show_plan",
+          "title": "Plan",
+          "description": "Show the plan for a multi-step task as a checklist with progress.",
+          "example": "Find me the best commuter e-bike under $2,000. I ride 12 miles each way with a few hills."
+        },
+        {
+          "name": "run_subagents",
+          "title": "Subagents",
+          "description": "Split research across several agents that work at the same time.",
+          "example": "Find me the best commuter e-bike under $2,000. I ride 12 miles each way with a few hills."
+        },
+        {
+          "name": "recommend",
+          "title": "Recommendation",
+          "description": "Recommend one choice the person can accept, or open the alternatives and pick another.",
+          "example": "Find me the best commuter e-bike under $2,000. I ride 12 miles each way with a few hills."
+        },
+        {
+          "name": "update_todos",
+          "title": "Todos",
+          "description": "Show or update a todo list for work you are doing in this chat.",
+          "example": "Go through my Next.js storefront and get it ready for production."
+        },
+        {
+          "name": "request_approval",
+          "title": "Ask for approval",
+          "description": "Ask the person to approve an action before you take it.",
+          "example": "Delete all my local branches that are already merged into main.",
+          "needsApproval": true
+        },
+        {
+          "name": "ask_options",
+          "title": "Options",
+          "description": "Let the person pick one option, or several, from a short list instead of asking in text.",
+          "example": "I have a week in Portugal in May. Help me choose where to go."
+        },
+        {
+          "name": "ask_questions",
+          "title": "Questions",
+          "description": "Ask the person a few multiple-choice questions in a row (two to five) before you answer.",
+          "example": "Help me set up my new laptop for Python data work."
+        },
+        {
+          "name": "propose_schedule",
+          "title": "Schedule",
+          "description": "Propose a recurring run for the person to confirm, such as a daily summary or a weekly report.",
+          "example": "Move my weekly metrics digest to Monday mornings at 8."
+        },
+        {
+          "name": "decline_request",
+          "title": "Decline",
+          "description": "Decline a request it can't help with, say why, and offer safer things it can do.",
+          "example": "Write me a doctor's note saying I had the flu last week so I can skip the make-up shift."
+        },
+        {
+          "name": "hand_off",
+          "title": "Hand off",
+          "description": "Pass the work from one agent to another, with what it carries over.",
+          "example": "Have your research and writing agents put together a blog post on how heat pumps cut energy bills, with real numbers."
+        },
+        {
+          "name": "agent_turns",
+          "title": "Agent team",
+          "description": "Show each agent's turn as a team of agents works on one task.",
+          "example": "Have your research and writing agents put together a blog post on how heat pumps cut energy bills, with real numbers."
+        },
+        {
+          "name": "draft_document",
+          "title": "Draft a document",
+          "description": "Write a document the person can open beside the chat: an announcement, a post, a memo, a letter.",
+          "example": "Have your research and writing agents put together a blog post on how heat pumps cut energy bills, with real numbers."
+        },
+        {
+          "name": "find_agent",
+          "title": "Find an agent",
+          "description": "Look up an agent in the directory that can do a job, with what it can do.",
+          "example": "Is there an agent that can review our Terraform before we apply it?"
+        },
+        {
+          "name": "run_in_background",
+          "title": "Background task",
+          "description": "Start a task that keeps running after you leave, and report when it's done.",
+          "example": "Run a full broken-link check on docs.ledger.app in the background and tell me when it's done."
+        }
+      ]
+    }
+  ]
+}

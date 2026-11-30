@@ -259,6 +259,24 @@ export const savedChats: RemoteThreadListAdapter = {
   unstable_useAdapters: useMessageHistory,
 };
 
+/** A date as YYYY-MM-DD in the person's own time zone. */
+export const dayOf = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/** Messages the person sent each day, across every chat saved in this browser, by the day each was first saved. */
+export async function sentPerDay() {
+  const rows = await transact<MessageRow[]>(["messages"], "readonly", (tx) =>
+    tx.objectStore("messages").getAll(),
+  );
+  const days: Record<string, number> = {};
+  for (const row of rows) {
+    if ((row.content as { role?: string }).role !== "user") continue;
+    const day = dayOf(new Date(row.order));
+    days[day] = (days[day] ?? 0) + 1;
+  }
+  return days;
+}
+
 /** How many chats and messages this browser has saved. */
 export async function savedCounts() {
   const [chats, messages] = await Promise.all([
@@ -270,4 +288,97 @@ export async function savedCounts() {
     ),
   ]);
   return { chats, messages };
+}
+
+/** A picture from a chat saved in this browser. */
+export interface SavedImage {
+  id: string;
+  src: string;
+  alt: string;
+  prompt?: string;
+  createdAt: number;
+  chatId: string;
+  chatTitle?: string;
+}
+
+type SavedPart = {
+  type?: string;
+  toolName?: string;
+  mediaType?: string;
+  url?: string;
+  filename?: string;
+  input?: { prompt?: unknown };
+  output?: { images?: unknown; src?: unknown };
+};
+
+const toolNameOf = (part: SavedPart) =>
+  part.type === "dynamic-tool"
+    ? part.toolName
+    : part.type?.replace(/^tool-/, "");
+
+/** Every picture in the chats saved in this browser, the person's image files and the image tools' results, newest first. */
+export async function savedImages(): Promise<SavedImage[]> {
+  const [chats, rows] = await Promise.all([
+    transact<ChatRow[]>(["chats"], "readonly", (tx) =>
+      tx.objectStore("chats").getAll(),
+    ),
+    transact<MessageRow[]>(["messages"], "readonly", (tx) =>
+      tx.objectStore("messages").getAll(),
+    ),
+  ]);
+  const titles = new Map(chats.map((chat) => [chat.remoteId, chat.title]));
+  const images: SavedImage[] = [];
+  for (const row of rows) {
+    const parts = (row.content as { parts?: SavedPart[] }).parts ?? [];
+    const chatTitle = titles.get(row.remoteId);
+    const base = {
+      createdAt: row.order,
+      chatId: row.remoteId,
+      ...(chatTitle ? { chatTitle } : {}),
+    };
+    parts.forEach((part, index) => {
+      if (
+        part.type === "file" &&
+        part.mediaType?.startsWith("image/") &&
+        part.url
+      ) {
+        images.push({
+          ...base,
+          id: `${row.key}:${index}`,
+          src: part.url,
+          alt: part.filename ?? "Attached image",
+        });
+        return;
+      }
+      const tool = toolNameOf(part);
+      const prompt =
+        typeof part.input?.prompt === "string" ? part.input.prompt : undefined;
+      if (tool === "generate_image") {
+        if (typeof part.output?.src !== "string") return;
+        images.push({
+          ...base,
+          id: `${row.key}:${index}`,
+          src: part.output.src,
+          alt: prompt ?? "Generated image",
+          ...(prompt ? { prompt } : {}),
+        });
+        return;
+      }
+      if (tool !== "generate_variations") return;
+      const results = Array.isArray(part.output?.images)
+        ? part.output.images
+        : [];
+      results.forEach((result: { src?: unknown; alt?: unknown }, n) => {
+        if (typeof result.src !== "string") return;
+        images.push({
+          ...base,
+          id: `${row.key}:${index}:${n}`,
+          src: result.src,
+          alt: typeof result.alt === "string" ? result.alt : "Generated image",
+          ...(prompt ? { prompt } : {}),
+        });
+      });
+    });
+  }
+  return images.sort((a, b) => b.createdAt - a.createdAt);
 }

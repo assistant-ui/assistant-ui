@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ActionBarPrimitive,
   useAui,
   type ToolCallMessagePartComponent,
   type ToolCallMessagePartProps,
@@ -19,6 +20,7 @@ import {
   ImageGallery,
   type GalleryImage,
 } from "@/components/assistant-ui/elements/image-gallery";
+import { Image } from "@/components/assistant-ui/elements/image";
 import { ImageGeneration } from "@/components/assistant-ui/elements/image-generation";
 import {
   Citation,
@@ -54,6 +56,7 @@ import {
   strings,
   type SourceData,
 } from "./knowledge/parse";
+import { FailedTool } from "./tool-use/shared";
 
 type Props = ToolCallMessagePartProps<unknown, unknown>;
 
@@ -257,19 +260,49 @@ const QuoteDocumentTool = (props: Props) => {
   );
 };
 
+const AGAIN = "Make another version of that image.";
+
 const GenerateImageTool = (props: Props) => {
   const aui = useAui();
+  const prompt = str(obj(props.args)["prompt"]) ?? "";
+  if (props.isError)
+    return (
+      <FailedTool
+        name="generate_image"
+        target={prompt || "picture"}
+        result={props.result}
+      />
+    );
+  const src = str(obj(props.result)["src"]);
+  if (src) {
+    const alt = prompt || "The picture that was made";
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <Image.Root size="lg" className="rounded-2xl">
+          <Image.Zoom src={src} alt={alt}>
+            <Image.Preview
+              src={src}
+              alt={alt}
+              className="max-h-[60dvh] w-auto max-w-full"
+            />
+          </Image.Zoom>
+        </Image.Root>
+        <ActionBarPrimitive.Root hideWhenRunning>
+          <Image.Actions
+            part={{ type: "image", image: src }}
+            onRegenerate={() => aui.thread().append(AGAIN)}
+            className="p-0"
+          />
+        </ActionBarPrimitive.Root>
+      </div>
+    );
+  }
   const done = props.result !== undefined;
   return (
     <ImageGeneration
-      prompt={str(obj(props.args)["prompt"]) ?? ""}
-      generating={!done}
-      {...(done
-        ? {
-            onRegenerate: () =>
-              aui.thread().append("Make another version of that image."),
-          }
-        : {})}
+      prompt={prompt}
+      generating={!done && props.status.type === "running"}
+      {...(done ? { onRegenerate: () => aui.thread().append(AGAIN) } : {})}
     />
   );
 };

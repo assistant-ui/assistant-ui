@@ -1,20 +1,38 @@
 "use client";
 
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { useState } from "react";
-import { ContextBreakdown } from "@/components/assistant-ui/elements/context-breakdown";
-import { CostMeter } from "@/components/assistant-ui/elements/cost-meter";
-import { Onboarding } from "@/components/assistant-ui/elements/onboarding";
-import { SettingsPanel } from "@/components/assistant-ui/elements/settings-panel";
-import { findModel } from "../../lib/models";
-import { updateSettings, useSettings, type Settings } from "../../lib/settings";
-import { costOf, dollars, useUsage } from "../../lib/usage";
+import { useEffect, useState } from "react";
+import { CommandsPage } from "@/registry/blocks/commands-page/components/commands/commands-page";
+import {
+  ImagesPage,
+  type ChatImage,
+} from "@/registry/blocks/images-page/components/images-page/images-page";
+import { MemoriesPage } from "@/registry/blocks/memories-page/components/memories/memories-page";
+import { PromptsPage } from "@/registry/blocks/prompts-page/components/prompts/prompts-page";
+import { ToolsPage } from "@/registry/blocks/tools-page/components/tools-page/tools-page";
+import toolCatalog from "@/registry/blocks/tools-page/lib/tool-catalog.json";
+import { MarketplacePage } from "@/registry/blocks/marketplace-page/components/marketplace/marketplace";
+import { ModelSettings } from "@/registry/blocks/models-page/components/models/model-settings";
+import { Profile } from "@/registry/blocks/profile-page/components/profile/profile";
+import { GeneralSettings } from "@/registry/blocks/settings-page/components/settings/general-settings";
+import { Usage } from "@/registry/blocks/usage-page/components/usage/usage";
+import { Welcome } from "@/registry/blocks/welcome-page/components/welcome/welcome";
+import { cn } from "@/lib/utils";
+import { savedImages } from "../../lib/saved-chats";
+import { updateSettings, useSettings } from "../../lib/settings";
+import { FAMILIES } from "../../lib/tools";
 import { HiddenSidebarNav } from "./header";
-import { MarketplacePage } from "./marketplace";
-import { ModelSettings } from "./model-settings";
-import { PAGES, showChat, type PageKey } from "./overlays";
+import { showChat, type PageKey } from "./overlays";
+import { PROMPTS, useRunCommand } from "./panels";
 
-/** A page shown in place of the chat: Getting started, or one of the settings. */
+const WIDE_PAGES: readonly PageKey[] = [
+  "marketplace",
+  "profile",
+  "images",
+  "tools",
+];
+
+/** A page shown in place of the chat, from its own page block. */
 export function Page({
   page,
   sidebarOpen,
@@ -24,84 +42,54 @@ export function Page({
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
 }) {
-  const label = PAGES.find((entry) => entry.key === page)?.label ?? "";
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-1 px-3">
         {!sidebarOpen && <HiddenSidebarNav onToggleSidebar={onToggleSidebar} />}
-        {page !== "marketplace" && (
-          <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
-            {label}
-          </h1>
-        )}
       </header>
       <div
         key={page}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4"
       >
-        {page === "getting-started" ? (
-          <GettingStarted />
-        ) : page === "marketplace" ? (
-          <div className="mx-auto flex w-full max-w-3xl flex-col pt-4 pb-16">
-            <MarketplacePage />
-          </div>
-        ) : (
-          <div className="mx-auto flex w-full max-w-2xl flex-col pt-4 pb-16">
-            {page === "general" && <General />}
-            {page === "model" && <ModelTab />}
-            {page === "usage" && <Usage />}
-          </div>
-        )}
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-1 flex-col pt-4 pb-16",
+            WIDE_PAGES.includes(page) ? "max-w-3xl" : "max-w-2xl",
+          )}
+        >
+          {page === "getting-started" && <GettingStarted />}
+          {page === "marketplace" && <MarketplacePage />}
+          {page === "profile" && <Profile />}
+          {page === "general" && <GeneralSettings />}
+          {page === "model" && <ModelTab />}
+          {page === "usage" && <UsageTab />}
+          {page === "commands" && (
+            <CommandsTab onToggleSidebar={onToggleSidebar} />
+          )}
+          {page === "prompts" && <PromptsTab />}
+          {page === "memories" && <MemoriesTab />}
+          {page === "images" && <ImagesTab />}
+          {page === "tools" && <ToolsTab />}
+        </div>
       </div>
     </>
   );
 }
 
-/* Getting started ---------------------------------------------------- */
-
-const STEPS = [
-  {
-    title: "Ask anything",
-    body: "Type a question, or press / to see everything this assistant can do.",
-    example: "Explain how a heat pump works, in plain words.",
-  },
-  {
-    title: "Let it show you",
-    body: "Charts, tables, maps, plans and code appear right in the chat when they say it better than words.",
-    example: "/chart",
-  },
-  {
-    title: "Stay in control",
-    body: "Approve actions before they run, edit any message to try another way, and page through versions.",
-    example: "Edit a sent message",
-  },
-] as const;
-
-/** The tour, one step at a time; finishing or skipping it opens a new chat. */
 function GettingStarted() {
   const aui = useAui();
-  const [step, setStep] = useState(0);
-  const start = () => {
-    aui.threads().switchToNewThread();
-    showChat();
-  };
   return (
-    <div className="my-auto flex justify-center py-10">
-      <Onboarding
-        steps={STEPS}
-        index={step}
-        onNext={() => (step + 1 < STEPS.length ? setStep(step + 1) : start())}
-        onSkip={start}
-      />
-    </div>
+    <Welcome
+      onStart={() => {
+        aui.threads().switchToNewThread();
+        showChat();
+      }}
+    />
   );
 }
 
-/* Usage -------------------------------------------------------------- */
-
-function Usage() {
-  const usage = useUsage();
-  const mainId = useAuiState((s) => s.threads.mainThreadId);
+function UsageTab() {
+  const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const chars = useAuiState((s) =>
     s.thread.messages.reduce(
       (sum, message) =>
@@ -149,114 +137,12 @@ function Usage() {
       0,
     ),
   );
-  const { systemPrompt, model } = useSettings();
-
-  const entries = Object.values(usage);
-  const session = entries.reduce((sum, entry) => sum + costOf(entry), 0);
-  const last = entries
-    .filter((entry) => entry.threadId === mainId)
-    .sort((a, b) => b.at - a.at)[0];
-  const { models } = useSettings();
-  const byModel = [...new Set(entries.map((item) => item.model))]
-    .map((id) => {
-      const entry = findModel(id, models);
-      const mine = entries.filter((item) => item.model === id);
-      const input = mine.reduce((sum, item) => sum + item.inputTokens, 0);
-      const output = mine.reduce((sum, item) => sum + item.outputTokens, 0);
-      const cost = mine.reduce((sum, item) => sum + costOf(item), 0);
-      return {
-        model: entry.name,
-        inputTokens: input,
-        outputTokens: output,
-        cost,
-        used: mine.length,
-      };
-    })
-    .filter((line) => line.used > 0);
-
   return (
-    <div className="flex flex-col gap-3">
-      <CostMeter
-        className="max-w-none"
-        runCost={last ? dollars(costOf(last)) : "$0.00"}
-        sessionCost={dollars(session)}
-        lines={byModel.map((line) => ({
-          model: line.model,
-          inputTokens: line.inputTokens,
-          outputTokens: line.outputTokens,
-          cost: dollars(line.cost),
-          share: session === 0 ? 0 : line.cost / session,
-        }))}
-      />
-      <ContextBreakdown
-        className="max-w-none"
-        limit={findModel(model, models).contextWindow ?? 128_000}
-        segments={[
-          {
-            label: "System prompt",
-            tokens: Math.round((900 + systemPrompt.length) / 4),
-            tint: "bg-foreground/45",
-          },
-          { label: "Tools", tokens: 5800, tint: "bg-foreground/25" },
-          {
-            label: "Files",
-            tokens: Math.round(files / 4),
-            tint: "bg-blue-500/60 dark:bg-blue-400/60",
-          },
-          {
-            label: "Conversation",
-            tokens: Math.round((chars - files + tools) / 4),
-            tint: "bg-blue-500 dark:bg-blue-400",
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-/* Settings ----------------------------------------------------------- */
-
-const TOGGLES: {
-  key: keyof Settings & string;
-  label: string;
-  detail: string;
-}[] = [
-  {
-    key: "memory",
-    label: "Memory",
-    detail: "Remember facts you share across chats",
-  },
-  {
-    key: "followUps",
-    label: "Follow-up suggestions",
-    detail: "Offer next questions under replies",
-  },
-  {
-    key: "timing",
-    label: "Reply timing",
-    detail: "Show speed and time under each reply",
-  },
-];
-
-function General() {
-  const current = useSettings();
-  return (
-    <SettingsPanel
-      className="max-w-none [&>div:first-child]:hidden"
-      model={findModel(current.model, current.models).name}
-      models={current.models.map((entry) => entry.name)}
-      systemPrompt={current.systemPrompt}
-      temperature={current.temperature}
-      toggles={TOGGLES.map((toggle) => ({
-        ...toggle,
-        on: Boolean(current[toggle.key]),
-      }))}
-      onSystemPromptChange={(systemPrompt) => updateSettings({ systemPrompt })}
-      onTemperatureChange={(temperature) => updateSettings({ temperature })}
-      onToggle={(key) => {
-        const toggle = TOGGLES.find((entry) => entry.key === key);
-        if (toggle) updateSettings({ [toggle.key]: !current[toggle.key] });
-      }}
+    <Usage
+      mainThreadId={mainThreadId}
+      chars={chars}
+      tools={tools}
+      files={files}
     />
   );
 }
@@ -272,4 +158,122 @@ function ModelTab() {
     return usage?.reasoning ?? 0;
   });
   return <ModelSettings lastReasoning={lastReasoning} />;
+}
+
+/** Puts text in the composer of the open chat and goes back to it. */
+function useDraft() {
+  const aui = useAui();
+  return (text: string) => {
+    aui.composer().setText(text);
+    showChat();
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-composer-input]")?.focus(),
+    );
+  };
+}
+
+/** Opens a saved chat by the id it is saved under. */
+function useOpenChat() {
+  const aui = useAui();
+  return (chatId: string) => {
+    const item = aui
+      .threads()
+      .getState()
+      .threadItems.find(
+        (entry) => entry.remoteId === chatId || entry.id === chatId,
+      );
+    if (!item) return;
+    aui.threads().switchToThread(item.id);
+    showChat();
+  };
+}
+
+const PROMPT_GROUPS = [
+  { id: "everyday", label: "Everyday" },
+  ...FAMILIES.map((family) => ({ id: family.id, label: family.label })),
+];
+
+const FAMILY_OF = new Map(
+  FAMILIES.flatMap((family) =>
+    family.scenarios.map((scenario) => [scenario.id, family.id] as const),
+  ),
+);
+
+const PROMPT_ITEMS = PROMPTS.map(({ id, title, prompt, command }) => ({
+  id,
+  title,
+  prompt,
+  group: FAMILY_OF.get(id) ?? "everyday",
+  ...(command ? { command } : {}),
+}));
+
+function CommandsTab({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+  return <CommandsPage onRun={useRunCommand(onToggleSidebar)} />;
+}
+
+function PromptsTab() {
+  const draft = useDraft();
+  return (
+    <PromptsPage
+      prompts={PROMPT_ITEMS}
+      groups={PROMPT_GROUPS}
+      onUse={(item) => draft(item.prompt)}
+    />
+  );
+}
+
+function MemoriesTab() {
+  const { memory } = useSettings();
+  const openChat = useOpenChat();
+  return (
+    <MemoriesPage
+      enabled={memory}
+      onEnabledChange={(on) => updateSettings({ memory: on })}
+      onOpenChat={openChat}
+    />
+  );
+}
+
+function ImagesTab() {
+  const aui = useAui();
+  const openChat = useOpenChat();
+  const [images, setImages] = useState<ChatImage[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    savedImages().then(
+      (list) => live && setImages(list),
+      () => live && setImages([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!images) return null;
+  return (
+    <ImagesPage
+      images={images}
+      onOpenChat={openChat}
+      onMake={(prompt) => {
+        const text = `Make a picture: ${prompt}`;
+        showChat();
+        if (aui.thread().getState().messages.length === 0) {
+          aui.thread().append(text);
+          return;
+        }
+        const before = aui.threads().getState().mainThreadId;
+        // switchToNewThread returns before the new chat becomes the main thread.
+        const stop = aui.subscribe(() => {
+          if (aui.threads().getState().mainThreadId === before) return;
+          stop();
+          aui.thread().append(text);
+        });
+        aui.threads().switchToNewThread();
+      }}
+    />
+  );
+}
+
+function ToolsTab() {
+  const draft = useDraft();
+  return <ToolsPage families={toolCatalog.families} onTry={draft} />;
 }

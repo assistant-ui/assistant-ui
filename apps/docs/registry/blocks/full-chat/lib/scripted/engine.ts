@@ -9,6 +9,7 @@ import type { Effort } from "../models";
 import { SCENARIOS } from "../tools";
 import type { Scenario, ScriptStep } from "../tools/types";
 import { CORE_SCENARIOS, continueSteps, fallbackSteps } from "./core";
+import { madeToolAnswer, madeToolFor, madeToolSteps } from "./made-tools";
 
 /*
  * The scripted model. The chat route answers with it when no model key is
@@ -92,7 +93,7 @@ interface Plan {
   followUps: readonly string[];
 }
 
-function plan(messages: UIMessage[]): Plan {
+function plan(messages: UIMessage[], madeTools: Record<string, unknown>): Plan {
   const last = messages.at(-1);
   const userIndex = messages.findLastIndex((m) => m.role === "user");
   const request = textOf(messages[userIndex]);
@@ -101,6 +102,24 @@ function plan(messages: UIMessage[]): Plan {
   // The person answered a tool in its UI, and the run picks up from there.
   if (last?.role === "assistant") {
     const answered = last.parts.filter(isToolUIPart).at(-1);
+    const answeredName = answered ? getToolName(answered) : "";
+    if (answered && Object.hasOwn(madeTools, answeredName)) {
+      if (answered.state === "output-error")
+        return {
+          steps: [
+            {
+              kind: "say",
+              text: `${answeredName} didn't work: ${answered.errorText}`,
+            },
+          ],
+          followUps: [],
+        };
+      if (answered.state === "output-available")
+        return {
+          steps: madeToolAnswer(answeredName, answered.output),
+          followUps: [],
+        };
+    }
     if (answered && answered.state === "output-available") {
       const steps = scenario?.answer?.(getToolName(answered), answered.output);
       return {
@@ -115,6 +134,14 @@ function plan(messages: UIMessage[]): Plan {
       messages.slice(0, userIndex).findLast((m) => m.role === "assistant"),
     );
     return { steps: continueSteps(stopped, ALL), followUps: [] };
+  }
+
+  const made = madeToolFor(request, madeTools);
+  const byCommand =
+    scenario?.command !== undefined &&
+    request.trim().toLowerCase().startsWith(`/${scenario.command}`);
+  if (made && !byCommand) {
+    return { steps: madeToolSteps(made, madeTools[made]), followUps: [] };
   }
 
   if (scenario) {
@@ -133,13 +160,15 @@ export interface ScriptedOptions {
   reasoning: boolean;
   effort: Effort;
   signal: AbortSignal;
+  /** The tools the person made and turned on, as the runtime sent them. */
+  madeTools?: Record<string, unknown>;
 }
 
 export function scriptedReply(
   messages: UIMessage[],
-  { model, reasoning: thinks, effort, signal }: ScriptedOptions,
+  { model, reasoning: thinks, effort, signal, madeTools = {} }: ScriptedOptions,
 ) {
-  const { steps, followUps } = plan(messages);
+  const { steps, followUps } = plan(messages, madeTools);
   const inputTokens = Math.round(
     messages.reduce((sum, message) => sum + textOf(message).length, 0) / 4 +
       600,
