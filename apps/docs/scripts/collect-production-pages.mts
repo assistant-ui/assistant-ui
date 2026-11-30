@@ -230,6 +230,17 @@ try {
     );
   throw error;
 } finally {
+  const peaks = servers.flatMap(({ child }) => {
+    try {
+      const status = readFileSync(`/proc/${child.pid}/status`, "utf8");
+      const kB = Number(/^VmHWM:\s+(\d+) kB$/m.exec(status)?.[1]);
+      return Number.isFinite(kB) ? [`${(kB / 1024 ** 2).toFixed(2)} GB`] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (peaks.length > 0)
+    console.log(`Built servers' peak memory: ${peaks.join(", ")}.`);
   for (const { child } of servers) child.kill("SIGTERM");
   await Promise.allSettled(servers.map(({ closed }) => closed));
 }
