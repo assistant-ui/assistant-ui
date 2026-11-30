@@ -1475,7 +1475,6 @@
     "TS2304 const sessionId = await createSession();",
     "TS2304 const stateDelta = validateSessionState(parsed.stateDelta);",
     "TS2304 resolveStateDelta: (_req, delta) => validateSessionState(delta),",
-    "TS2304 return checkpointId;",
     "TS2552 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS2552 send(messages, {"
   ],

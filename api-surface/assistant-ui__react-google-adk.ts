@@ -103,6 +103,7 @@ declare class AdkEventAccumulator {
 }
 
 type AdkEventActions = {
+  rewindBeforeInvocationId?: string | undefined;
   stateDelta?: Record<string, unknown> | undefined;
   artifactDelta?: Record<string, number> | undefined;
   transferToAgent?: string | undefined;
@@ -313,6 +314,8 @@ type AdkSessionAdapterResult = {
 };
 
 type AdkStreamCallback = (messages: AdkMessage[], config: AdkSendMessageConfig & {
+  replacement?: "edit" | "reload" | undefined;
+  onRewind?: (() => void) | undefined;
   abortSignal: AbortSignal;
   initialize: () => Promise<{
     remoteId: string;
