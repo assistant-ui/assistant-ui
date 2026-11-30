@@ -69,6 +69,7 @@ type ThreadMessageLikePart =
 
 export type ThreadMessageLike = {
   readonly role: "assistant" | "user" | "system";
+  /** External-store conversion projects content for display, so part indices refer to the converted message and stored part lookups use the host's `id` from `convertMessage` or `toolCallId` for tool calls. */
   readonly content: string | readonly ThreadMessageLikePart[];
   readonly id?: string | undefined;
   readonly createdAt?: Date | undefined;
