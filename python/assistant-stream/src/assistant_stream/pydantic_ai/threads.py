@@ -53,8 +53,8 @@ class ThreadStore(Protocol):
     `list` returns the owner's threads, most recently updated first; an owner
     of None means threads written without an owner.
     Stores that also implement `CancellableThreadStore` let a cancel reach a
-    run on another worker, and stores that implement `ClaimingThreadStore`
-    let a run that dies after claiming a thread give it back exactly.
+    run on another worker. A successful conditional install makes the new run
+    current, even if its producer stops before streaming.
     """
 
     async def get(self, thread_id: str) -> ThreadRecord | None: ...
@@ -94,10 +94,10 @@ class ClaimingThreadStore(ThreadStore, Protocol):
 
     `claim` writes like `put_if_stream` and returns `(written, previous)`,
     where `previous` is the record stored when it checked `expected`, or None
-    when there was none. The check and the write are one atomic step, so
-    `previous` is exactly what the write replaced. All built-in stores
-    implement it. Without it, a run that dies after claiming a thread gives
-    it back from an earlier read.
+    when there was none. The check and the write are one atomic step. A
+    successful install transfers ownership to the replacement. On a miss,
+    the caller can retry with the returned record. All built-in stores
+    implement it.
     """
 
     async def claim(
