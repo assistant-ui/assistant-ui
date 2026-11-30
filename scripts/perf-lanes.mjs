@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { isExcludedPackageTest } from "../../../scripts/lib/package-test-inputs.mjs";
-import { REF_PACKAGE_DIRS } from "./ref-packages.mjs";
+import { isExcludedPackageTest } from "./lib/package-test-inputs.mjs";
+import { REF_PACKAGE_DIRS } from "../packages/x-performance/lib/ref-packages.mjs";
 
 const paths = readFileSync(0, "utf8").split("\0");
 const measured = Object.values(REF_PACKAGE_DIRS);
