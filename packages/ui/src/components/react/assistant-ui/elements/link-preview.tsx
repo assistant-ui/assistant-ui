@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { hostOf, safeHref } from "../utils/href";
+import { canPreload, hostOf, safeHref } from "../utils/href";
 import { field, mono, paper } from "./surfaces";
 
 export interface LinkPreviewProps extends Omit<
@@ -17,6 +17,8 @@ export interface LinkPreviewProps extends Omit<
   siteName?: string | undefined;
   favicon?: string | undefined;
   layout?: "card" | "compact" | undefined;
+  /** Origins `image` and `favicon` may load from; others are not shown. Same-page paths, `data:image/` and `blob:` URLs always load. */
+  imageOrigins?: readonly string[] | undefined;
 }
 
 export function LinkPreview({
@@ -28,6 +30,7 @@ export function LinkPreview({
   siteName,
   favicon,
   layout = "card",
+  imageOrigins,
   className,
   ...props
 }: LinkPreviewProps) {
@@ -37,9 +40,9 @@ export function LinkPreview({
   const host = hostOf(href);
   const site = siteName ?? host;
   const label = title || host || safeUrl || "Untitled link";
-  const hasImage = image !== undefined && image !== "" && failedImage !== image;
+  const hasImage = canPreload(image, imageOrigins) && failedImage !== image;
   const hasFavicon =
-    favicon !== undefined && favicon !== "" && failedFavicon !== favicon;
+    canPreload(favicon, imageOrigins) && failedFavicon !== favicon;
 
   const imageFrame = hasImage ? (
     <div
@@ -50,12 +53,17 @@ export function LinkPreview({
         layout === "card" ? "aspect-video w-full" : "size-16",
       )}
     >
-      <img
-        src={image}
-        alt={imageAlt ?? ""}
-        className="size-full object-cover"
-        onError={() => setFailedImage(image)}
-      />
+      {/* A picture wrapper marks a deliberate native img for the Next.js lint, because
+         next/image needs per-host config for runtime URLs and only exists in Next.js. */}
+      <picture className="contents">
+        <img
+          src={image}
+          alt={imageAlt ?? ""}
+          referrerPolicy="no-referrer"
+          className="size-full object-cover"
+          onError={() => setFailedImage(image)}
+        />
+      </picture>
     </div>
   ) : null;
 
@@ -75,13 +83,16 @@ export function LinkPreview({
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
         <div className="flex min-w-0 items-center gap-1.5">
           {hasFavicon ? (
-            <img
-              data-slot="link-preview-favicon"
-              src={favicon}
-              alt=""
-              className="size-4 shrink-0 rounded-sm object-cover"
-              onError={() => setFailedFavicon(favicon)}
-            />
+            <picture className="contents">
+              <img
+                data-slot="link-preview-favicon"
+                src={favicon}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="size-4 shrink-0 rounded-sm object-cover"
+                onError={() => setFailedFavicon(favicon)}
+              />
+            </picture>
           ) : (
             <span
               aria-hidden

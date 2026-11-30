@@ -26,11 +26,11 @@
     "@lucide/svelte": "^1.73.0",
     "ai": "^7.0.173",
     "react": "^19.3.1",
-    "svelte": "^5.57.3"
+    "svelte": "^5.59.2"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^8.0.1",
-    "@sveltejs/kit": "^3.2.0",
+    "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.0",

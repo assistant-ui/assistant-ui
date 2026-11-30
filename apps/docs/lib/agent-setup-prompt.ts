@@ -13,11 +13,14 @@ export const agentSetupPrompt = (
   products: readonly string[] = [],
   notes?: string,
 ) => {
-  const prompt =
+  // The prompt names the command: an agent that only hears "install and set up
+  // assistant-ui" installs from what it already knows and never starts the setup.
+  const command =
     products.length === 0 ||
     (products.length === 1 && products[0] === "assistant-ui")
-      ? AGENT_SETUP_PROMPT
-      : `${AGENT_SETUP_PROMPT} with \`${AGENT_SETUP_COMMAND} --products ${products.join(",")}\``;
+      ? AGENT_SETUP_COMMAND
+      : `${AGENT_SETUP_COMMAND} --products ${products.join(",")}`;
+  const prompt = `${AGENT_SETUP_PROMPT} with \`${command}\``;
   return notes?.trim() ? `${prompt}. ${notes.trim()}` : prompt;
 };
 
@@ -43,4 +46,4 @@ export const agentSetupFallback = (command = AGENT_SETUP_COMMAND) =>
 export const AGENT_SETUP_FALLBACK = agentSetupFallback();
 
 /** What agents read first wherever they look for setup instructions. */
-export const AGENT_SETUP_HINT = `When the user asks you to "${AGENT_SETUP_PROMPT}" (or "${LEGACY_AGENT_SETUP_PROMPTS[0]}"), run \`${AGENT_SETUP_COMMAND}\`. Run it in the background and read its output: it keeps running as the guided setup's stream and opens the user's browser when it needs their input. ${AGENT_SETUP_FALLBACK}`;
+export const AGENT_SETUP_HINT = `When the user asks you to "${AGENT_SETUP_PROMPT}" (or "${LEGACY_AGENT_SETUP_PROMPTS[0]}"), run \`${AGENT_SETUP_COMMAND}\`. Run it in the background and read its output: it keeps running as the guided setup's stream and opens the user's browser when it needs their input. With nobody to answer (CI, a background job, an evaluation run), add \`--unattended\`. ${AGENT_SETUP_FALLBACK}`;

@@ -2,6 +2,8 @@ import "react";
 
 import { StatewireClient } from "statewire";
 
+declare const AGENT_ABANDON_MS: number;
+
 declare const AGENT_HEARTBEAT_MS = 5000;
 
 declare const AGENT_PRESENCE_MS = 15000;
@@ -125,6 +127,7 @@ declare namespace Checkout {
     browser?: {
       lastSeenAt: number | null;
       connected: boolean;
+      awakeSince?: number;
     };
     plans: Plan[];
     steps: Step[];
@@ -285,6 +288,7 @@ declare const GUIDE_TEXT_KEYS: readonly [
   "stream.ask.recently-opened",
   "stream.ask.browser-closed",
   "stream.ask.no-browser",
+  "stream.unattended",
   "wait.waiting",
   "done.next",
   "need.plan.question",
@@ -317,6 +321,7 @@ type Guide = {
 type GuideContext = {
   started: "agent" | "agent-stream" | "user";
   opened: boolean;
+  unattended?: boolean;
 };
 
 type GuideStep = {
@@ -339,6 +344,14 @@ type NeedOption = {
   label: string;
   description?: string;
 };
+
+declare const OFFICIAL_SETUP_APPS: readonly [
+  "https://setup.assistant-ui.com"
+];
+
+declare const OFFICIAL_SETUP_SERVERS: readonly [
+  "https://checkout.assistant-ui.com"
+];
 
 declare const OPTION_ICONS: readonly [
   "code",
@@ -428,6 +441,7 @@ type RunAgentSetupOptions = {
   command: string;
   name?: string;
   canOpen?: boolean;
+  unattended?: boolean;
   open?: (url: string) => void;
   onSession?: (session: SetupSession) => void;
   write?: (text: string) => void;
@@ -442,6 +456,7 @@ type RunSetupCommandOptions = {
     setupAppUrl: string;
     canOpen?: boolean;
   };
+  servers?: readonly string[];
 };
 
 type SetupSession = {
@@ -512,7 +527,7 @@ declare const askSeed: (rest: readonly string[], flags: Parsed["flags"]) => Chec
 declare const classifyChoiceAnswer: (input: Checkout.Input, answer: string) => ChoiceAnswerKind;
 
 declare namespace entry_cli_exports {
-  export { CODING_AGENTS, CodingAgent, HELP, RunSetupCommandOptions, askSeed, detectAgentKind, diffEvents, findCommand, isDirectInvocation, main, parseSetupUrl, runCodingAgent, runSetupCommand, upsertEnvLine, waitForStart, writeEnvSecret };
+  export { CODING_AGENTS, CodingAgent, HELP, OFFICIAL_SETUP_APPS, OFFICIAL_SETUP_SERVERS, RunSetupCommandOptions, askSeed, detectAgentKind, diffEvents, findCommand, isDirectInvocation, main, noBrowserReason, parseSetupUrl, parseTrustedSetupUrl, runCodingAgent, runSetupCommand, stopWhenClosed, upsertEnvLine, waitForStart, writeEnvSecret };
 }
 
 declare const connectCheckout: (url: string) => Promise<CheckoutClient>;
@@ -523,14 +538,14 @@ declare const detectAgentKind: (env?: NodeJS.ProcessEnv) => string | undefined;
 
 declare const diffEvents: (before: Checkout.State, after: Checkout.State, guide: Pick<Guide, "texts">) => StreamEvent[];
 
-declare const findCommand: (commands: readonly string[], env?: NodeJS.ProcessEnv) => string | undefined;
+declare const findCommand: (commands: readonly string[], env?: NodeJS.ProcessEnv, cwd?: string, home?: string) => string | undefined;
 
 declare const finishProposed: (state: Checkout.State) => boolean;
 
 declare const followedUpSinceProposal: (state: Checkout.State) => boolean;
 
 declare namespace entry_host_exports {
-  export { Checkout, CheckoutHost };
+  export { AGENT_ABANDON_MS, Checkout, CheckoutHost };
 }
 
 declare namespace entry_root_exports {
@@ -561,6 +576,8 @@ declare const isValidModelAnswer: (input: Checkout.Input, answer: string) => boo
 
 declare const main: (argv: readonly string[]) => Promise<void>;
 
+declare const noBrowserReason: (env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform) => "ci" | "no-display" | "ssh" | undefined;
+
 declare const openInputs: (state: Checkout.State) => Checkout.Input[];
 
 declare const parseChoiceAnswer: (answer: string) => {
@@ -579,6 +596,8 @@ declare const parseMultipleAnswer: (answer: string) => string[] | undefined;
 declare const parsePreviewUrl: (value: string | undefined) => URL | undefined;
 
 declare const parseSetupUrl: (value: string) => string;
+
+declare const parseTrustedSetupUrl: (value: string, origins: readonly string[], what?: string) => string;
 
 declare const planNeedsReview: (state: Checkout.State) => boolean;
 
@@ -606,6 +625,8 @@ declare const stepProgress: (state: Checkout.State) => {
   total: number;
   done: number;
 };
+
+declare const stopWhenClosed: (client: Pick<CheckoutClient, "state" | "subscribe">, stop: () => void, delayMs?: number) => () => void;
 
 declare const upsertEnvLine: (content: string, key: string, value: string) => string;
 

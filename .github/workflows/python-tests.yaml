@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - "python/**"
+      - "apps/docs/content/**/*.md*"
+      - "apps/docs/lib/python-blocks.py"
       - ".github/workflows/python-tests.yaml"
       - "scripts/python-test-selection.test.mjs"
   pull_request:
     branches: [main]
     paths:
       - "python/**"
+      - "apps/docs/content/**/*.md*"
+      - "apps/docs/lib/python-blocks.py"
       - ".github/workflows/python-tests.yaml"
       - "scripts/python-test-selection.test.mjs"
 
@@ -50,6 +54,17 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-start-period 5s
+          --health-start-interval 1s
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: ${{ matrix.package == 'assistant-stream' && 'redis:8-alpine' || '' }} # ratchet:exclude
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-start-period 10s
           --health-start-interval 1s
           --health-interval 5s
           --health-timeout 3s
@@ -94,6 +109,11 @@ jobs:
           if git rev-parse --verify --quiet "${BASE_REF}^{commit}" > /dev/null &&
             git diff --quiet --no-renames "$BASE_REF" HEAD -- "${paths[@]}"; then
             run=false
+            if [ "$PACKAGE" = assistant-stream ]; then
+              # Check sample inputs separately so sibling package exclusions do not hide their READMEs.
+              samples=(':(glob)apps/docs/content/**/*.md*' apps/docs/lib/python-blocks.py ':(glob)python/*/README*.md')
+              git diff --quiet --no-renames "$BASE_REF" HEAD -- "${samples[@]}" || run=true
+            fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
@@ -113,4 +133,5 @@ jobs:
         env:
           # The Postgres thread store cases skip without a database.
           DATABASE_URL: ${{ matrix.package == 'assistant-stream' && 'postgresql://postgres:postgres@127.0.0.1:5432/assistant_stream' || '' }}
+          REDIS_URL: ${{ matrix.package == 'assistant-stream' && 'redis://127.0.0.1:6379' || '' }}
         run: uv run pytest

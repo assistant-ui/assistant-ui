@@ -29,7 +29,7 @@ const reject = (reason: Checkout.RejectionReason, message: string) =>
  */
 const MAX_STATE_BYTES = 512 * 1024;
 
-/** Commands that still run on a full setup: they replace or end it, or keep a connection alive. */
+/** Commands that still run on a full setup: they end it or keep a connection alive, and a create still answers `already-created`. */
 const RUNS_WHEN_FULL = new Set<string>([
   "checkout/create",
   "agent/hello",
@@ -41,6 +41,19 @@ const RUNS_WHEN_FULL = new Set<string>([
   "browser/heartbeat",
   "browser/bye",
 ]);
+
+/**
+ * How long a setup waits for its agent's stream to come back before it ends.
+ * A stream sends a heartbeat every few seconds while it runs, so silence this
+ * long means the agent stopped it, or its machine or sandbox went away.
+ */
+export const AGENT_ABANDON_MS = 60 * 60 * 1000;
+/**
+ * A gap between two setup page heartbeats longer than this means the page's
+ * machine slept or the tab was gone. Longer than the minute a browser
+ * throttles a background tab's timers to.
+ */
+const PAGE_GAP_MS = 5 * 60 * 1000;
 
 const capStateSize = <T extends object>(state: object, handlers: T): T =>
   Object.fromEntries(
@@ -61,6 +74,18 @@ const capStateSize = <T extends object>(state: object, handlers: T): T =>
       },
     ]),
   ) as T;
+
+const guideOrigin = (guide: string | undefined) => {
+  if (!guide) return undefined;
+  try {
+    const url = new URL(guide);
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.origin
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const useCheckoutHost = (restored: unknown) => {
   const [state] = useStatewireState<Checkout.State>(() => {
@@ -118,6 +143,22 @@ const useCheckoutHost = (restored: unknown) => {
       throw reject("input-closed", `input "${inputId}" is ${input.status}`);
     }
     return input;
+  };
+
+  /**
+   * A guide the browser proposes with a product, kept only when it is served
+   * from the origin of a guide the agent's CLI created the setup with. Any
+   * link holder can send `checkout/add-product`, and the agent fetches every
+   * guide while planning.
+   */
+  const trustedGuide = (guide: string | undefined) => {
+    const origin = guideOrigin(guide);
+    if (origin === undefined) return undefined;
+    return state.products.some(
+      (product) => product.guide && guideOrigin(product.guide) === origin,
+    )
+      ? guide
+      : undefined;
   };
 
   const touchAgent = () => {
@@ -239,6 +280,31 @@ const useCheckoutHost = (restored: unknown) => {
     }
   };
 
+  /**
+   * Ends a setup whose agent stream has been gone for `AGENT_ABANDON_MS`, so
+   * it is not left half-finished. It ends only while the setup page has been
+   * awake that whole time: a laptop that slept with both the agent and the
+   * page on it shows the same silence, and its setup resumes on wake.
+   */
+  const endIfAbandoned = () => {
+    if (state.createdAt === null || isClosed(state)) return;
+    const { lastSeenAt } = state.agent;
+    const pageAwakeSince = state.browser?.awakeSince;
+    const now = Date.now();
+    if (
+      lastSeenAt === null ||
+      pageAwakeSince === undefined ||
+      now - lastSeenAt < AGENT_ABANDON_MS ||
+      now - pageAwakeSince < AGENT_ABANDON_MS
+    )
+      return;
+    state.status = "cancelled";
+    dismissOpenInputs();
+    log(
+      "Setup ended: your coding agent's setup connection stopped over an hour ago. Ask your agent to run setup again.",
+    );
+  };
+
   const log = (text: string, stepId?: string) => {
     state.log.push({
       id: `l${state.log.length + 1}`,
@@ -268,8 +334,20 @@ const useCheckoutHost = (restored: unknown) => {
 
   const handlers: Checkout.Commands = {
     "checkout/create": ({ id, products, instructions }) => {
-      if (state.id === id) {
-        throw reject("already-created", "the setup already exists");
+      // The agent's CLI creates the setup the moment it opens a new link,
+      // before anyone else knows the link. A later create would let any
+      // link holder rewrite the products, guides and instructions the agent
+      // reads, so a link holds one setup; another setup takes a new link.
+      if (typeof id !== "string" || id === "") {
+        throw reject("invalid-input", "a setup needs an id");
+      }
+      if (state.createdAt !== null || state.id !== null) {
+        throw reject(
+          "already-created",
+          state.id === id
+            ? "the setup already exists"
+            : "this link already holds a setup; open a new link for another",
+        );
       }
       const fresh = initialCheckoutState();
       if (!isAgentPresent(state)) state.agent = fresh.agent;
@@ -342,10 +420,11 @@ const useCheckoutHost = (restored: unknown) => {
         );
       }
       if (!state.products.some((entry) => entry.slug === product.slug)) {
+        const guide = trustedGuide(product.guide);
         state.products.push({
           slug: product.slug,
           name: product.name,
-          ...(product.guide !== undefined && { guide: product.guide }),
+          ...(guide !== undefined && { guide }),
         });
       }
       input.status = "answered";
@@ -368,6 +447,7 @@ const useCheckoutHost = (restored: unknown) => {
     },
     "agent/ack": ({ messageId }) => {
       requireOpen();
+      touchAgent();
       const message = state.log.find(
         (entry) => entry.id === messageId && entry.role === "user",
       );
@@ -449,7 +529,17 @@ const useCheckoutHost = (restored: unknown) => {
       state.agent.connected = false;
     },
     "browser/heartbeat": () => {
-      state.browser = { lastSeenAt: Date.now(), connected: true };
+      const now = Date.now();
+      const previous = state.browser?.lastSeenAt ?? null;
+      // Kept in the setup's state, so the run survives the worker hibernating between beats.
+      const awakeSince =
+        previous === null ||
+        !state.browser?.connected ||
+        now - previous > PAGE_GAP_MS
+          ? now
+          : (state.browser.awakeSince ?? previous);
+      state.browser = { lastSeenAt: now, connected: true, awakeSince };
+      endIfAbandoned();
     },
     "browser/bye": () => {
       if (state.browser) state.browser.connected = false;
@@ -474,6 +564,7 @@ const useCheckoutHost = (restored: unknown) => {
     },
     "agent/add-step": ({ title, detail, product, active }) => {
       requireInstalling();
+      touchAgent();
       if (product !== undefined && product.trim() === "") {
         throw reject(
           "invalid-input",
@@ -493,6 +584,7 @@ const useCheckoutHost = (restored: unknown) => {
     },
     "agent/step": ({ stepId, status, note }) => {
       requireInstalling();
+      touchAgent();
       const step = findStep(stepId);
       updateStep(step, status, note);
     },

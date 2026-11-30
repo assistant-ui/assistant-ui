@@ -157,7 +157,7 @@ export namespace Checkout {
 
   export type State = {
     version: 2;
-    /** The id the browser gave the current checkout; a create with another id replaces it on the same link. */
+    /** The id the agent's CLI gave the setup when it created it; a link holds one setup, so it never changes. */
     id: string | null;
     status: Status;
     completion?: Completion;
@@ -182,6 +182,8 @@ export namespace Checkout {
       lastSeenAt: number | null;
       /** False once the page said goodbye; heartbeats set it again. */
       connected: boolean;
+      /** When the page's current run of heartbeats began, with no gap long enough to be a sleep. Absent on hosts older than abandoned-setup ending. */
+      awakeSince?: number;
     };
     /** Every revision in order; the last one is current. */
     plans: Plan[];
