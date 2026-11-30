@@ -736,6 +736,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
               },
               undefined,
               beforeEdit,
+              { replacement: "edit" },
             ).finally(() => {
               if (sentTruncationRef.current === lookup)
                 sentTruncationRef.current = null;
@@ -810,6 +811,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
                 },
                 undefined,
                 beforeReloadState,
+                { replacement: "reload" },
               ).finally(() => {
                 if (sentTruncationRef.current === lookup)
                   sentTruncationRef.current = null;

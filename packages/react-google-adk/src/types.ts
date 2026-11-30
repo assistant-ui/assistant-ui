@@ -38,6 +38,7 @@ export type AdkEventPart = {
 };
 
 export type AdkEventActions = {
+  rewindBeforeInvocationId?: string | undefined;
   stateDelta?: Record<string, unknown> | undefined;
   artifactDelta?: Record<string, number> | undefined;
   transferToAgent?: string | undefined;
@@ -264,6 +265,7 @@ export type AdkStructuredEvent =
 export type AdkStreamCallback = (
   messages: AdkMessage[],
   config: AdkSendMessageConfig & {
+    replacement?: "edit" | "reload" | undefined;
     abortSignal: AbortSignal;
     initialize: () => Promise<{
       remoteId: string;

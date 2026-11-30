@@ -1,9 +1,9 @@
 import { SSEEventDecoder } from "assistant-stream/utils";
-import { raceWithAbortSignal } from "@assistant-ui/core/internal";
+import { isRecord, raceWithAbortSignal } from "@assistant-ui/core/internal";
 import { contentToParts } from "./contentToParts";
 import { parseAdkEventValue } from "./parseAdkEvent";
 import { toAdkFunctionResponse } from "./toAdkFunctionResponse";
-import { trimTrailingSlashes } from "./trimTrailingSlashes";
+import { adkSessionsUrl, trimTrailingSlashes } from "./adkUrls";
 import { ADK_MESSAGE_ID_METADATA_KEY } from "./messageIdMetadataKey";
 import type {
   AdkEvent,
@@ -70,35 +70,81 @@ export type CreateAdkStreamOptions = {
 export function createAdkStream(
   options: CreateAdkStreamOptions,
 ): AdkStreamCallback {
-  if (options.appName === "") {
-    throw new Error(
-      'createAdkStream direct mode requires a non-empty "appName".',
-    );
-  }
-
-  const isDirect = options.appName != null;
-  if (isDirect && (options.userId == null || options.userId === "")) {
-    throw new Error(
-      'createAdkStream direct mode requires "userId" when "appName" is provided.',
-    );
+  const { appName, userId } = options;
+  let sessionsUrl: string | undefined;
+  if (appName != null) {
+    if (!appName) {
+      throw new Error(
+        'createAdkStream direct mode requires a non-empty "appName".',
+      );
+    }
+    if (!userId) {
+      throw new Error(
+        'createAdkStream direct mode requires "userId" when "appName" is provided.',
+      );
+    }
+    sessionsUrl = adkSessionsUrl(options.api, appName, userId);
   }
 
   return async function* (messages, config) {
-    const headers = await resolveHeaders(options.headers, config.abortSignal);
-    const messageId = messages.find((message) => message.type === "human")?.id;
+    const request = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await resolveHeaders(options.headers, config.abortSignal)),
+      },
+      signal: config.abortSignal,
+    };
 
+    let messageId = messages.find((message) => message.type === "human")?.id;
     let url: string;
     let body: unknown;
 
-    if (isDirect) {
-      // Direct mode: POST to ADK server's /run_sse
+    if (sessionsUrl !== undefined) {
       url = `${trimTrailingSlashes(options.api)}/run_sse`;
+      if (config.replacement && !config.checkpointId) {
+        throw new Error(
+          "A direct ADK edit or regeneration requires an invocation ID.",
+        );
+      }
       const { externalId } = await config.initialize();
+      let newMessage = messagesToContent(messages);
+      if (config.checkpointId != null) {
+        if (!externalId)
+          throw new Error("An ADK session ID is required to rewind.");
+        const rewind = await fetch(
+          `${sessionsUrl}/${encodeURIComponent(externalId)}/rewind`,
+          {
+            ...request,
+            body: JSON.stringify({
+              rewindBeforeInvocationId: config.checkpointId,
+            }),
+          },
+        );
+        if (!rewind.ok)
+          throw new Error(
+            `ADK session rewind failed: ${rewind.status} ${rewind.statusText}`,
+          );
+        if (config.replacement || messages.length === 0) {
+          const input = await readInvocationInput(rewind, config.checkpointId);
+          if (messages.length === 0) {
+            newMessage = { role: "user", parts: input.parts };
+            messageId = input.messageId;
+          } else {
+            newMessage.parts.unshift(
+              ...input.parts.filter((part) => part.functionResponse),
+            );
+          }
+        } else {
+          void rewind.body?.cancel().catch(() => undefined);
+        }
+        config.abortSignal.throwIfAborted();
+      }
       body = {
-        appName: options.appName,
-        userId: options.userId,
+        appName,
+        userId,
         sessionId: externalId,
-        newMessage: messagesToContent(messages),
+        newMessage,
         streaming: true,
         ...(config.stateDelta != null && { stateDelta: config.stateDelta }),
         ...(messageId !== undefined && {
@@ -106,7 +152,6 @@ export function createAdkStream(
         }),
       };
     } else {
-      // Proxy mode: POST in parseAdkRequest-compatible format
       url = options.api;
       const { remoteId, externalId } = await config.initialize();
       body = {
@@ -116,10 +161,8 @@ export function createAdkStream(
     }
 
     const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      ...request,
       body: JSON.stringify(body),
-      signal: config.abortSignal,
     });
 
     if (!response.ok) {
@@ -134,6 +177,33 @@ export function createAdkStream(
 }
 
 // ── Internal helpers ──
+
+async function readInvocationInput(response: Response, invocationId: string) {
+  const session: unknown = await response.json();
+  const raw: unknown =
+    isRecord(session) && Array.isArray(session.events)
+      ? session.events.find(
+          (event: unknown) =>
+            isRecord(event) &&
+            event.author === "user" &&
+            event.invocationId === invocationId &&
+            event.content,
+        )
+      : undefined;
+  const input =
+    raw === undefined
+      ? undefined
+      : parseAdkEventValue(raw, "Invalid ADK invocation input");
+  if (!input || !input.content?.parts?.length) {
+    throw new Error(
+      "The rewound ADK session is missing the invocation's user input.",
+    );
+  }
+  const storedId = input.customMetadata?.[ADK_MESSAGE_ID_METADATA_KEY];
+  const messageId =
+    typeof storedId === "string" && storedId ? storedId : input.id;
+  return { parts: input.content.parts, messageId };
+}
 
 function validateEventStreamContentType(response: Response): void {
   const contentType = response.headers.get("Content-Type");

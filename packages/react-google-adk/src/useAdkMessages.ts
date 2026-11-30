@@ -74,6 +74,7 @@ type QueuedAdkSend = {
 type RunExecutor = (run: () => Promise<void>) => Promise<void>;
 
 type SendOptions = {
+  replacement?: Parameters<AdkStreamCallback>[1]["replacement"];
   onFirstEvent?: (() => void) | undefined;
   chain?: object | undefined;
 };
@@ -226,7 +227,11 @@ const useAdkMessagesInternal = ({
       config: AdkSendMessageConfig,
       executeWithRun?: RunExecutor,
       rollbackState?: AdkThreadState,
-      { onFirstEvent: onFirstEventForSend, chain }: SendOptions = {},
+      {
+        onFirstEvent: onFirstEventForSend,
+        chain,
+        replacement,
+      }: SendOptions = {},
     ) => {
       const newMessagesWithId = newMessages.map((m) =>
         m.id ? m : { ...m, id: generateId() },
@@ -294,6 +299,7 @@ const useAdkMessagesInternal = ({
           const response = await openAbortableIterable(
             stream(messages, {
               ...config,
+              ...(replacement && { replacement }),
               abortSignal: abortController.signal,
               initialize: async () => {
                 return await aui.threadListItem.initialize();

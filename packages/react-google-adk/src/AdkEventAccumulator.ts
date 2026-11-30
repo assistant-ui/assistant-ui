@@ -233,6 +233,11 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   if (result.actions) {
     const a = result.actions as Record<string, unknown>;
     const na: Record<string, unknown> = { ...a };
+    if (
+      "rewind_before_invocation_id" in a &&
+      !("rewindBeforeInvocationId" in a)
+    )
+      na.rewindBeforeInvocationId = a.rewind_before_invocation_id;
     if ("state_delta" in a && !("stateDelta" in a))
       na.stateDelta = a.state_delta;
     if ("artifact_delta" in a && !("artifactDelta" in a))
