@@ -50,6 +50,8 @@ on:
       - "scripts/source-mapped-tsconfigs.test.mjs"
       - "scripts/check-skills-commit.mjs"
       - "scripts/check-skills-commit.test.mjs"
+      - "scripts/check-vendored-tarballs.mjs"
+      - "scripts/check-vendored-tarballs.test.mjs"
       - "scripts/deploy-examples-changes.mjs"
       - "scripts/deploy-examples-changes.test.mjs"
       - "scripts/checkout-worker-release.mjs"
@@ -58,6 +60,7 @@ on:
       - "scripts/api-reference-inputs.test.mjs"
       - "scripts/app-build-inputs.mjs"
       - "scripts/app-build-inputs.test.mjs"
+      - "scripts/article-appos-cache.test.mjs"
       - "scripts/vscode-test-bed.test.mjs"
       - ".github/workflows/vscode-test-bed.yaml"
       - "scripts/root-install-selection.test.mjs"
@@ -175,7 +178,11 @@ jobs:
           node-version-file: package.json
 
       - name: Test the shared script helpers
-        run: node --test scripts/lib/*.test.mjs
+        run: node --test "scripts/lib/!(review-*).test.mjs"
+
+      - name: Test review policy helpers on main
+        if: github.event_name == 'push'
+        run: node --test "scripts/lib/review-*.test.mjs"
 
       - name: Test VS Code workflow input coverage
         run: node --test scripts/vscode-test-bed.test.mjs
@@ -209,6 +216,12 @@ jobs:
 
       - name: Verify adapters avoid banned state patterns
         run: node scripts/check-adapter-architecture.mjs
+
+      - name: Test the vendored archive checker
+        run: node --test scripts/check-vendored-tarballs.test.mjs
+
+      - name: Verify vendored archives match their provenance
+        run: node scripts/check-vendored-tarballs.mjs
 
       - name: Test scheduled failure issue reporting
         run: node --test scripts/scheduled-failure-issue.test.mjs scripts/react18-weekly.test.mjs
@@ -528,6 +541,10 @@ jobs:
       - name: Install dependencies
         if: steps.app_build_inputs.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
+
+      - name: Test article appOS cache
+        if: steps.app_build_inputs.outputs.run == 'true'
+        run: node --test scripts/article-appos-cache.test.mjs
 
       - name: Restore main's coverage Turbo cache, shard 0
         if: github.event_name == 'pull_request' && steps.app_build_inputs.outputs.run == 'true'

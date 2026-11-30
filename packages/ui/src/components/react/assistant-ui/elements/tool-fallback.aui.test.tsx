@@ -230,7 +230,8 @@ describe("ToolFallback", () => {
       { type: "requires-action", reason: "interrupt" },
       "Waiting on tool: test-tool",
     ],
-    [{ type: "incomplete", reason: "error" }, "Failed tool: test-tool"],
+    [{ type: "incomplete", reason: "error" }, "Interrupted tool: test-tool"],
+    [{ type: "incomplete", reason: "length" }, "Interrupted tool: test-tool"],
     [{ type: "incomplete", reason: "cancelled" }, "Cancelled tool: test-tool"],
     [{ type: "complete" }, "Used tool: test-tool"],
   ] as const)("names the %o call", (status, label) => {
@@ -240,16 +241,27 @@ describe("ToolFallback", () => {
   });
 
   it.each([
-    ["thrown", { result: "Error: connect ECONNREFUSED" }],
+    [
+      "thrown",
+      { status: { type: "complete" }, result: "Error: connect ECONNREFUSED" },
+    ],
     [
       "denied",
       {
+        status: { type: "complete" },
         approval: { id: "approval-1", approved: false },
         result: { error: "Tool approval denied" },
       },
     ],
+    [
+      "cut off after an error result",
+      {
+        status: { type: "incomplete", reason: "error" },
+        result: "Error: connect ECONNREFUSED",
+      },
+    ],
   ] as const)("names a %s call as failed", (_, props) => {
-    renderTool({ status: { type: "complete" }, isError: true, ...props });
+    renderTool({ isError: true, ...props });
 
     expect(
       screen.getByRole("button", { name: "Failed tool: test-tool" }),

@@ -14,10 +14,10 @@ The Python `assistant-stream` package ships the server side for Pydantic AI as `
 ## Install
 
 ```sh
-pip install "assistant-stream[pydantic-ai]>=0.0.37" uvicorn
+pip install "assistant-stream[pydantic-ai]>=0.0.37" "pydantic-ai-slim[openai]" uvicorn
 ```
 
-Add the `redis` and `postgres` extras for production: `"assistant-stream[pydantic-ai,redis,postgres]"`. The adapter needs `assistant-stream` 0.0.37 or later and Python 3.11 or later.
+`pydantic-ai-slim[openai]` is for the OpenAI model below; install the extra for your own provider instead. Add the `redis` and `postgres` extras for production: `"assistant-stream[pydantic-ai,redis,postgres]"`. The adapter needs `assistant-stream` 0.0.37 or later and Python 3.11 or later.
 
 ## Server
 
@@ -27,7 +27,8 @@ from starlette.applications import Starlette
 from assistant_stream.pydantic_ai import DurableAGUI, SqliteThreadStore
 
 agent = Agent("openai:gpt-5.4-mini", instructions="You are a helpful assistant.")
-durable = DurableAGUI(agent, threads=SqliteThreadStore("threads.db"))
+threads = SqliteThreadStore("threads.db")
+durable = DurableAGUI(agent, threads=threads)
 
 app = Starlette(routes=durable.routes())
 ```
@@ -84,7 +85,7 @@ durable = DurableAGUI(
 )
 ```
 
-`run_context` opens a resource for exactly one run, such as an MCP session. It returns an async context manager. The run enters it when it starts and exits it when the run finishes or is cancelled, in the task that runs it, so it stays open after the browser disconnects. It can yield a dict of extra `run_stream` arguments, which override `run_options`.
+`run_context` opens a resource for exactly one run, such as an MCP session. It returns an async context manager. The run enters it when it starts and exits it when the run finishes or is cancelled, in the task that runs it, so it stays open after the browser disconnects. It can yield a dict of extra `run_stream` arguments, which override `run_options`. `MCPToolset` needs Pydantic AI's MCP extra: `pip install "pydantic-ai-slim[mcp]"`.
 
 ```python
 from contextlib import asynccontextmanager
@@ -264,6 +265,7 @@ The example runs this way when `NEXT_PUBLIC_ASSISTANT_BASE_URL` is set. It uses 
 | `streams` | every AG-UI frame of the active run | in memory (default) | Redis |
 
 ```python title="main.py"
+import os
 from contextlib import asynccontextmanager
 
 from redis.asyncio import Redis
@@ -277,8 +279,8 @@ from assistant_stream.resumable import (
 
 @asynccontextmanager
 async def lifespan(app):
-    threads = await PostgresThreadStore.connect(DATABASE_URL)  # creates aui_threads
-    redis = Redis.from_url(REDIS_URL)
+    threads = await PostgresThreadStore.connect(os.environ["DATABASE_URL"])  # creates aui_threads
+    redis = Redis.from_url(os.environ["REDIS_URL"])
     streams = create_resumable_stream_context(
         store=create_redis_resumable_stream_store(redis),
         ttl_ms=60 * 60 * 1000,
@@ -298,6 +300,8 @@ app = Starlette(lifespan=lifespan)
 To use your own pool, pass it to `PostgresThreadStore(pool)` and call `await threads.setup()` once. Any other database works through the `ThreadStore` protocol: `get`, `put`, `list(owner=, limit=)`, and `put_if_current`, which writes a record only if the stored record has the same `stream_id` and must do so atomically (a conditional `UPDATE`). It's how a run that was replaced leaves its replacement's transcript alone. The protocol also requires `put_if_stream(thread_id, record, expected=)`, which atomically writes a record only when the stored `stream_id` matches `expected`, with `None` matching a missing record or an unset stream, so concurrent starts can claim the thread.
 
 A store can also implement `CancellableThreadStore`, which every built-in store does. It has two methods. `request_cancel(thread_id, stream_id)` atomically sets `cancel_requested` on the record, only while that stream's run is still running, and returns whether it did. `run_state(thread_id)` returns `(stream_id, cancel_requested)` and should read only those two fields, because each running run polls it. Without these methods, a cancel reaches only the worker that received it.
+
+A store can also implement `ClaimingThreadStore`, which every built-in store does. Its one method, `claim(thread_id, record, expected=)`, writes like `put_if_stream` and returns `(written, previous)`, where `previous` is the record that was stored when it checked `expected`, or `None` if there was none. The read and the write must be one atomic step (a transaction that locks the row, for example). A run that stops right after it claims the thread, before it starts streaming, uses `previous` to give the thread back exactly as it was, so a run that finished or was asked to cancel before the claim keeps that state. Without `claim`, the thread is given back from an earlier read, and only while the replaced run is still running.
 
 Use Redis and Postgres as soon as more than one worker serves the app. Any worker can then replay a run, whichever worker started it.
 
