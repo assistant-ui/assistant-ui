@@ -3,7 +3,7 @@ import { parseAst } from "vite";
 
 export type ViteManifest = Record<string, { file: string; imports?: string[] }>;
 
-function staticImports(code: string): string[] {
+export function staticImports(code: string): string[] {
   return parseAst(code).body.flatMap((node) =>
     (node.type === "ImportDeclaration" ||
       node.type === "ExportAllDeclaration" ||
@@ -17,7 +17,7 @@ function staticImports(code: string): string[] {
 export function firstLoadAssets(
   html: string,
   manifest: ViteManifest,
-  readClientModule: (file: string) => string | undefined = () => undefined,
+  clientModuleImports: (file: string) => string[] | undefined = () => undefined,
 ): string[] {
   const byFile = new Map(
     Object.values(manifest).map((entry) => [entry.file, entry]),
@@ -38,13 +38,13 @@ export function firstLoadAssets(
     }
     // Farm 0.2 serves client chunks that Vite's manifest does not list,
     // so such a module is followed through its own static imports on disk.
-    const code = readClientModule(file);
-    if (code === undefined)
+    const imports = clientModuleImports(file);
+    if (imports === undefined)
       throw new Error(
         `First-load module ${file} is missing from the Vite manifest and the built output.`,
       );
     files.add(file);
-    for (const specifier of staticImports(code)) {
+    for (const specifier of imports) {
       if (specifier.startsWith("/")) visit(specifier.slice(1));
       else if (specifier.startsWith("."))
         visit(path.posix.join(path.posix.dirname(file), specifier));

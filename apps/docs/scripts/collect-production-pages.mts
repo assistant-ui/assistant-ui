@@ -13,6 +13,7 @@ import {
 import {
   firstLoadAssets,
   matchPageRoute,
+  staticImports,
   type ViteManifest,
 } from "./farm-page-assets.mts";
 import {
@@ -123,20 +124,21 @@ try {
   const manifest = JSON.parse(
     await readFile(path.join(FARM_ROOT, "client/.vite/manifest.json"), "utf8"),
   ) as ViteManifest;
-  const clientModules = new Map<string, string | undefined>();
-  const readClientModule = (file: string) => {
-    if (!clientModules.has(file)) {
+  // Each page walks the same chunks, so each one is read and parsed once.
+  const clientImports = new Map<string, string[] | undefined>();
+  const clientModuleImports = (file: string) => {
+    if (!clientImports.has(file)) {
       try {
-        clientModules.set(
+        clientImports.set(
           file,
-          readFileSync(path.join(PUBLIC_ROOT, file), "utf8"),
+          staticImports(readFileSync(path.join(PUBLIC_ROOT, file), "utf8")),
         );
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        clientModules.set(file, undefined);
+        clientImports.set(file, undefined);
       }
     }
-    return clientModules.get(file);
+    return clientImports.get(file);
   };
   console.log(
     `Checking ${routes.length} production pages on ${origins.length} built servers.`,
@@ -178,7 +180,7 @@ try {
             firstLoadChunkPaths: firstLoadAssets(
               html,
               manifest,
-              readClientModule,
+              clientModuleImports,
             ),
           },
         };

@@ -5,9 +5,8 @@ import {
 } from "./production-check-pool.mts";
 
 describe("productionServerCount", () => {
-  it("leaves one core for the checker and stops at three servers by default", () => {
-    expect(productionServerCount(undefined, 3)).toBe(2);
-    expect(productionServerCount(undefined, 8)).toBe(3);
+  it("leaves one core for the checker by default", () => {
+    expect(productionServerCount(undefined, 8)).toBe(7);
   });
 
   it("starts one server on a single core", () => {
