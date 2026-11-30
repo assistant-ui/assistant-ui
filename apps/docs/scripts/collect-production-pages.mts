@@ -1,9 +1,15 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { DIAGNOSTICS_ROOT, FARM_ROOT, SERVER_ROOT } from "./farm-output.mts";
+import {
+  DIAGNOSTICS_ROOT,
+  FARM_ROOT,
+  PUBLIC_ROOT,
+  SERVER_ROOT,
+} from "./farm-output.mts";
 import {
   firstLoadAssets,
   matchPageRoute,
@@ -117,6 +123,21 @@ try {
   const manifest = JSON.parse(
     await readFile(path.join(FARM_ROOT, "client/.vite/manifest.json"), "utf8"),
   ) as ViteManifest;
+  const clientModules = new Map<string, string | undefined>();
+  const readClientModule = (file: string) => {
+    if (!clientModules.has(file)) {
+      try {
+        clientModules.set(
+          file,
+          readFileSync(path.join(PUBLIC_ROOT, file), "utf8"),
+        );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        clientModules.set(file, undefined);
+      }
+    }
+    return clientModules.get(file);
+  };
   console.log(
     `Checking ${routes.length} production pages on ${origins.length} built servers.`,
   );
@@ -154,7 +175,11 @@ try {
             route,
             pattern,
             bytes: Buffer.byteLength(html),
-            firstLoadChunkPaths: firstLoadAssets(html, manifest),
+            firstLoadChunkPaths: firstLoadAssets(
+              html,
+              manifest,
+              readClientModule,
+            ),
           },
         };
       } catch (error) {

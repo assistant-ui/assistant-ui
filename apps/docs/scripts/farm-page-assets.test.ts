@@ -35,10 +35,33 @@ describe("Farm production assets", () => {
       ),
     ).toEqual(["boot.js", "island.js", "runtime.js", "shared.js"]);
   });
+  it("follows the static imports of a client module the manifest does not list", () => {
+    const manifest = {
+      boot: { file: "boot.js", imports: ["shared"] },
+      shared: { file: "chunks/shared.js" },
+    };
+    const output: Record<string, string> = {
+      "chunks/styles-h1bc887e6.js":
+        'import{a as b}from"./shared.js";import"/boot.js";export*from"./tokens-h2.js";const later=()=>import("./deferred.js");',
+      "chunks/tokens-h2.js": "export const tokens=1;",
+    };
+    expect(
+      firstLoadAssets(
+        '<script type="module" src="/chunks/styles-h1bc887e6.js"></script>',
+        manifest,
+        (file) => output[file],
+      ),
+    ).toEqual([
+      "boot.js",
+      "chunks/shared.js",
+      "chunks/styles-h1bc887e6.js",
+      "chunks/tokens-h2.js",
+    ]);
+  });
   it("rejects an untraceable entry or an HTML response with no client modules", () => {
     expect(() =>
       firstLoadAssets('<script src="/missing.js"></script>', {}),
-    ).toThrow("missing from the Vite manifest");
+    ).toThrow("missing from the Vite manifest and the built output");
     expect(() => firstLoadAssets("<h1>Oops</h1>", {})).toThrow(
       "no first-load JavaScript",
     );

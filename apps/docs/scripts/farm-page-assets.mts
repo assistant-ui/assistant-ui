@@ -1,8 +1,23 @@
+import path from "node:path";
+import { parseAst } from "vite";
+
 export type ViteManifest = Record<string, { file: string; imports?: string[] }>;
+
+function staticImports(code: string): string[] {
+  return parseAst(code).body.flatMap((node) =>
+    (node.type === "ImportDeclaration" ||
+      node.type === "ExportAllDeclaration" ||
+      node.type === "ExportNamedDeclaration") &&
+    typeof node.source?.value === "string"
+      ? [node.source.value]
+      : [],
+  );
+}
 
 export function firstLoadAssets(
   html: string,
   manifest: ViteManifest,
+  readClientModule: (file: string) => string | undefined = () => undefined,
 ): string[] {
   const byFile = new Map(
     Object.values(manifest).map((entry) => [entry.file, entry]),
@@ -11,15 +26,28 @@ export function firstLoadAssets(
   const visit = (file: string) => {
     if (files.has(file)) return;
     const entry = byFile.get(file);
-    if (!entry)
+    if (entry) {
+      files.add(file);
+      for (const key of entry.imports ?? []) {
+        const imported = manifest[key];
+        if (!imported)
+          throw new Error(`Vite manifest import ${key} is missing.`);
+        visit(imported.file);
+      }
+      return;
+    }
+    // Farm 0.2 serves client chunks that Vite's manifest does not list,
+    // so such a module is followed through its own static imports on disk.
+    const code = readClientModule(file);
+    if (code === undefined)
       throw new Error(
-        `First-load module ${file} is missing from the Vite manifest.`,
+        `First-load module ${file} is missing from the Vite manifest and the built output.`,
       );
     files.add(file);
-    for (const key of entry.imports ?? []) {
-      const imported = manifest[key];
-      if (!imported) throw new Error(`Vite manifest import ${key} is missing.`);
-      visit(imported.file);
+    for (const specifier of staticImports(code)) {
+      if (specifier.startsWith("/")) visit(specifier.slice(1));
+      else if (specifier.startsWith("."))
+        visit(path.posix.join(path.posix.dirname(file), specifier));
     }
   };
   for (const [tag] of html.matchAll(/<(?:script|link|img)\b[^>]*>/g)) {
