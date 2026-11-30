@@ -1,4 +1,13 @@
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 
 // Read through process.cwd() at request time, which the bundler cannot follow.
@@ -9,6 +18,33 @@ const RUNTIME_FILES = [
   "components/diagrammatic/examples",
   "components/demo/elements",
 ];
+
+// generate:source-snapshot deletes and rewrites this tree on every run, so the
+// function can share its files; the other entries are sources an editor may
+// rewrite in place, which a hard link would carry into the build output.
+const LINKED_RUNTIME_FILES = new Set(["generated/.repo-source"]);
+const LINK_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "ENOTSUP", "EMLINK"]);
+
+function linkTree(source: string, destination: string) {
+  mkdirSync(destination, { recursive: true });
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
+    if (entry.isDirectory()) {
+      linkTree(from, to);
+    } else if (!entry.isFile()) {
+      cpSync(from, to, { verbatimSymlinks: true });
+    } else {
+      try {
+        linkSync(from, to);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "";
+        if (!LINK_FALLBACK_CODES.has(code)) throw error;
+        copyFileSync(from, to);
+      }
+    }
+  }
+}
 
 /** Copies the files server code reads from disk into the Vercel function, whose root is its working directory. */
 export const shipRepoSource = {
@@ -53,7 +89,13 @@ export const shipRepoSource = {
         throw new Error(
           `${file} is missing. Run \`pnpm generate:source-snapshot\` before \`farm build\`.`,
         );
-      cpSync(source, path.join(functionRoot, file), { recursive: true });
+      const destination = path.join(functionRoot, file);
+      if (LINKED_RUNTIME_FILES.has(file)) {
+        rmSync(destination, { recursive: true, force: true });
+        linkTree(source, destination);
+      } else {
+        cpSync(source, destination, { recursive: true });
+      }
     }
   },
 };
