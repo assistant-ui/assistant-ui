@@ -135,6 +135,8 @@ Note, this does not apply to packages like `@assistant-ui/docs-site` or `@assist
 
 Python packages under `python/` take no changeset. Leave their `pyproject.toml` version alone too: a maintainer bumps it in a release pull request right before publishing to PyPI, and the Changeset Semver Check fails a pull request that changes it alongside other package edits.
 
+The `assistant-ui` CLI ships the files copied from `templates/cloud-harness/`. Adding, editing, or deleting one requires an `assistant-ui` changeset. Files excluded by the starter copy script do not count.
+
 Create a changeset by running:
 
 ```sh
