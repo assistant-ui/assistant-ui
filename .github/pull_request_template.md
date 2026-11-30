@@ -18,7 +18,7 @@ Closes #
 
 ## Verification
 
-<!-- Exact focused tests and checks. A bug fix confirms the reproduction fails without the fix and passes with it; a refactor confirms api-surface/ and existing test assertions are unchanged; a perf change attaches x-performance numbers. -->
+<!-- Exact focused tests and checks. A bug fix confirms the reproduction fails without the fix and passes with it; a refactor confirms api-surface/ and existing test assertions are unchanged; a perf change attaches x-performance numbers for package code, or its own before and after measurement for scripts, workflows and apps. -->
 
 ## Screenshots
 
