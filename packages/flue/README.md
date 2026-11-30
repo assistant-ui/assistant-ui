@@ -4,10 +4,10 @@ Connect a durable [Flue](https://flueframework.com/) conversation to assistant-u
 
 ## Install
 
-`@flue/sdk` is a peer dependency, so install it next to the adapter:
+`@flue/react` and `@flue/sdk` are peer dependencies, so install them next to the adapter:
 
 ```sh
-pnpm add @assistant-ui/flue @flue/sdk
+pnpm add @assistant-ui/flue @flue/react @flue/sdk
 ```
 
 ## Usage
