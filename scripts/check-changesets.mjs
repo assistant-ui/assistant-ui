@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { committedRangeChangedFiles } from "./lib/changed-files.mjs";
 import { parseReleaseLine, readChangesetSource } from "./lib/changesets.mjs";
+import {
+  cloudHarnessTemplate,
+  isCloudHarnessTemplateEntry,
+} from "./lib/cloud-harness-template.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { hasOption } from "./lib/script-options.mjs";
 import { readJson, readWorkspaceManifestEntries } from "./lib/workspace.mjs";
+import { pendingChangesets } from "./pending-changesets.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -26,6 +31,7 @@ const DEPENDENCY_KEYS = new Set([
   "peerDependencies",
 ]);
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
 
 const visible = (text) =>
@@ -102,13 +108,11 @@ export function readWorkspacePackages(root) {
   return byName;
 }
 
-function readChangesetBumps(root, files = null) {
+function readChangesetBumps(root, files = pendingChangesets(root)) {
   const changesetDir = path.join(root, ".changeset");
   const bumps = [];
   const errors = [];
-  for (const file of readdirSync(changesetDir).sort()) {
-    if (!file.endsWith(".md") || file === "README.md") continue;
-    if (files && !files.has(file)) continue;
+  for (const file of files.sort()) {
     const changeset = readChangesetReleases(
       readFileSync(path.join(changesetDir, file), "utf8"),
     );
@@ -211,8 +215,29 @@ function matchesFilesEntry(relative, entry) {
   return path.matchesGlob(relative, pattern);
 }
 
+function matchesReleaseFiles(relative, pkg) {
+  return (
+    pkg.releaseFiles.some(
+      (entry) => !entry.startsWith("!") && matchesFilesEntry(relative, entry),
+    ) &&
+    !pkg.releaseFiles.some(
+      (entry) => entry.startsWith("!") && matchesFilesEntry(relative, entry),
+    )
+  );
+}
+
 export function isReleaseRelevantPackageFile(file, pkg) {
   const packageRoot = path.posix.dirname(pkg.manifest);
+  if (
+    pkg.manifest === "packages/cli/package.json" &&
+    file.startsWith(`${cloudHarnessTemplate}/`)
+  ) {
+    const relative = file.slice(cloudHarnessTemplate.length + 1);
+    return (
+      relative.split("/").every(isCloudHarnessTemplateEntry) &&
+      matchesReleaseFiles(file, pkg)
+    );
+  }
   if (!file.startsWith(`${packageRoot}/`)) return false;
 
   const relative = file.slice(packageRoot.length + 1);
@@ -226,14 +251,7 @@ export function isReleaseRelevantPackageFile(file, pkg) {
     return false;
   }
 
-  return (
-    pkg.releaseFiles.some(
-      (entry) => !entry.startsWith("!") && matchesFilesEntry(relative, entry),
-    ) &&
-    !pkg.releaseFiles.some(
-      (entry) => entry.startsWith("!") && matchesFilesEntry(relative, entry),
-    )
-  );
+  return matchesReleaseFiles(relative, pkg);
 }
 
 export function findMissingPackageChangesets(
@@ -298,25 +316,50 @@ export function findChangedManifestFields(base, head, workspacePackageNames) {
     .sort();
 }
 
-function runGit(root, args) {
-  return execFileSync("git", args, {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-function listTreeFiles(root, ref) {
-  return new Set(
-    runGit(root, ["ls-tree", "-r", "-z", "--name-only", ref])
-      .split("\0")
-      .filter(Boolean),
+function readManifestsAt(root, ref, packages) {
+  const tree = execFileSync(
+    "git",
+    ["ls-tree", "-r", "-z", "--name-only", ref],
+    {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
   );
-}
+  const treeFiles = new Set(tree.split("\0"));
+  const files = packages
+    .map((pkg) => pkg.manifest)
+    .filter((file) => treeFiles.has(file));
+  const manifests = new Map();
+  if (!files.length) return manifests;
 
-function readManifestAt(root, ref, file, treeFiles) {
-  if (!treeFiles.has(file)) return null;
-  return JSON.parse(runGit(root, ["show", `${ref}:${file}`]));
+  const batch = execFileSync(
+    "git",
+    ["cat-file", "-z", "--batch=%(objecttype) %(objectsize)"],
+    {
+      cwd: root,
+      input: files.map((file) => `${ref}:${file}\0`).join(""),
+      // Git frames each blob with a type/size line and a trailing newline.
+      maxBuffer: files.length * (MAX_MANIFEST_BYTES + 64),
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  let offset = 0;
+  for (const file of files) {
+    const newline = batch.indexOf(10, offset);
+    const header = batch.toString("utf8", offset, newline);
+    const match = /^blob (\d+)$/.exec(header);
+    if (!match) throw new Error(`Could not read manifest ${ref}:${file}.`);
+    const size = Number(match[1]);
+    if (size > MAX_MANIFEST_BYTES)
+      throw new Error(
+        `Manifest ${ref}:${file} exceeds ${MAX_MANIFEST_BYTES} bytes.`,
+      );
+    const end = newline + 1 + size;
+    manifests.set(file, JSON.parse(batch.toString("utf8", newline + 1, end)));
+    offset = end + 1;
+  }
+  return manifests;
 }
 
 function gitFailure(error) {
@@ -349,10 +392,9 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
   const sourceFiles = changedFiles.filter((file) =>
     releasable.some((pkg) => isReleaseRelevantPackageFile(file, pkg)),
   );
-  const changesetFiles = new Set(
-    changedFiles
-      .filter((file) => path.posix.dirname(file) === ".changeset")
-      .map((file) => path.posix.basename(file)),
+  const changedPaths = new Set(changedFiles);
+  const changesetFiles = pendingChangesets(root).filter((file) =>
+    changedPaths.has(`.changeset/${file}`),
   );
   const changesets = readChangesetBumps(root, changesetFiles);
   const bumpedNames = new Set(
@@ -375,19 +417,24 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
   );
   if (unbumpedManifests.length > 0) {
     try {
-      const forkPointFiles = listTreeFiles(root, forkPoint);
-      const headFiles = listTreeFiles(root, headSha);
+      const headManifests = readManifestsAt(root, headSha, [
+        ...workspacePackages.values(),
+      ]);
       const workspacePackageNames = new Set();
-      for (const pkg of workspacePackages.values()) {
-        const manifest = readManifestAt(root, headSha, pkg.manifest, headFiles);
+      for (const manifest of headManifests.values()) {
         if (typeof manifest?.name === "string") {
           workspacePackageNames.add(manifest.name);
         }
       }
+      const baseManifests = readManifestsAt(
+        root,
+        forkPoint,
+        unbumpedManifests.map(([, pkg]) => pkg),
+      );
       for (const [name, pkg] of unbumpedManifests) {
         const fields = findChangedManifestFields(
-          readManifestAt(root, forkPoint, pkg.manifest, forkPointFiles),
-          readManifestAt(root, headSha, pkg.manifest, headFiles),
+          baseManifests.get(pkg.manifest),
+          headManifests.get(pkg.manifest),
           workspacePackageNames,
         );
         if (fields.length === 0) continue;

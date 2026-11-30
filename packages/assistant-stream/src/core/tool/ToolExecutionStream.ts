@@ -105,6 +105,17 @@ export class ToolExecutionStream extends PipeableTransformStream<
     >();
     let isStepOpen = false;
     let nextPartIndex = 0;
+    const currentStepExecutions = new Map<symbol, string>();
+
+    const forgetExecution = (executionId: symbol, path: string) => {
+      toolCallPromises.delete(executionId);
+      toolCallControllers.delete(executionId);
+      toolCallIdsWithBackendResult.delete(executionId);
+      toolCallIdsWithApproval.delete(executionId);
+      providerExecutedIds.delete(executionId);
+      executionIdsByPath.delete(path);
+      currentStepExecutions.delete(executionId);
+    };
 
     const finishPart = (
       chunk: AssistantMetaStreamChunk & { type: "part-finish" },
@@ -115,18 +126,12 @@ export class ToolExecutionStream extends PipeableTransformStream<
         ? toolCallPromises.get(executionId)
         : undefined;
       const cleanup = () => {
-        if (!executionId) return;
-        toolCallPromises.delete(executionId);
-        toolCallControllers.delete(executionId);
-        toolCallIdsWithBackendResult.delete(executionId);
-        toolCallIdsWithApproval.delete(executionId);
-        providerExecutedIds.delete(executionId);
-        executionIdsByPath.delete(pathKey(chunk.path));
+        if (executionId) forgetExecution(executionId, pathKey(chunk.path));
       };
       if (toolCallPromise) {
         toolCallPromise.then(() => {
+          if (!toolCallControllers.has(executionId!)) return;
           cleanup();
-
           enqueueIfOpen(controller, chunk);
         });
       } else {
@@ -165,7 +170,10 @@ export class ToolExecutionStream extends PipeableTransformStream<
         async transform(chunk, controller) {
           const executionId = executionIdsByPath.get(pathKey(chunk.path));
 
-          if (chunk.type === "step-start") isStepOpen = true;
+          if (chunk.type === "step-start") {
+            isStepOpen = true;
+            currentStepExecutions.clear();
+          }
           if (chunk.type === "step-finish" || chunk.type === "message-finish") {
             isStepOpen = false;
             runPendingExecutions(controller);
@@ -191,6 +199,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
                 >();
                 const executionId = Symbol();
                 executionIdsByPath.set(String(partIndex), executionId);
+                currentStepExecutions.set(executionId, String(partIndex));
                 toolCallControllers.set(executionId, reader);
                 if (chunk.part.providerExecuted)
                   providerExecutedIds.add(executionId);
@@ -318,6 +327,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
                       );
                     }
 
+                    if (!toolCallControllers.has(executionId!)) return;
                     if (c === undefined) return;
 
                     const result = new ToolResponse({
@@ -351,6 +361,8 @@ export class ToolExecutionStream extends PipeableTransformStream<
                       );
                     }
 
+                    if (!toolCallControllers.has(executionId!)) return;
+
                     const result = new ToolResponse({
                       result: String(e),
                       isError: true,
@@ -382,6 +394,15 @@ export class ToolExecutionStream extends PipeableTransformStream<
             case "tool-call-approval": {
               if (chunk.meta.type !== "tool-call" || !executionId) break;
               toolCallIdsWithApproval.add(executionId);
+              break;
+            }
+
+            case "step-reset": {
+              for (const [executionId, path] of currentStepExecutions) {
+                pendingExecutions.delete(executionId);
+                heldPartFinishes.delete(executionId);
+                forgetExecution(executionId, path);
+              }
               break;
             }
 

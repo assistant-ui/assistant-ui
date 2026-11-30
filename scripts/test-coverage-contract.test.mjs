@@ -258,6 +258,43 @@ test("the push trigger watches the paths the detector compares", () => {
 });
 
 const { manifests } = readWorkspaceManifestEntries(root);
+const unroutedWorkspaceTestInputs = [];
+
+test("workspace test:coverage $TURBO_ROOT$ inputs are routed by coverage path filters", () => {
+  const allowlist = new Set(unroutedWorkspaceTestInputs);
+  const workspaceTestInputs = manifests.flatMap(({ manifest }) => {
+    const turboConfig = path.join(root, path.dirname(manifest), "turbo.json");
+    if (!existsSync(turboConfig)) return [];
+    const inputs =
+      JSON.parse(readFileSync(turboConfig, "utf8")).tasks?.["test:coverage"]
+        ?.inputs ?? [];
+    return inputs
+      .filter((input) => input.startsWith("$TURBO_ROOT$/"))
+      .map((input) => ({
+        workspace: path.dirname(manifest).replaceAll("\\", "/"),
+        input: input.slice("$TURBO_ROOT$/".length),
+      }));
+  });
+  assert(
+    workspaceTestInputs.length > 0,
+    "workspace $TURBO_ROOT$ test:coverage inputs are discovered",
+  );
+  const discovered = new Set(workspaceTestInputs.map(({ input }) => input));
+  for (const input of allowlist) {
+    assert(
+      discovered.has(input),
+      `stale allowlisted workspace test:coverage input: $TURBO_ROOT$/${input}`,
+    );
+  }
+  for (const { workspace, input } of workspaceTestInputs) {
+    assert.equal(
+      matchesMainPush(input),
+      !allowlist.has(input),
+      `${workspace}/turbo.json: $TURBO_ROOT$/${input}`,
+    );
+  }
+});
+
 const turbo = path.join(root, "node_modules/.bin/turbo");
 const turboReady =
   existsSync(turbo) &&

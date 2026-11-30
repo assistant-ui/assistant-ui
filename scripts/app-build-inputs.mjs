@@ -18,6 +18,7 @@ const SHARED_BUILD_INPUTS = [
 
 export const APP_BUILD_INPUTS = [
   ...SHARED_BUILD_INPUTS,
+  "apps/docs/components/pages/docs/fumadocs/install/packaged-file-url.ts",
   "apps/docs/content",
   "examples",
   "templates",

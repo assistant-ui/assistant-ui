@@ -642,6 +642,8 @@ type AssistantStreamChunk = {
   };
   readonly isContinued: boolean;
 } | {
+  readonly type: "step-reset";
+} | {
   readonly type: "message-finish";
   readonly finishReason: "content-filter" | "error" | "length" | "other" | "stop" | "tool-calls" | "unknown";
   readonly usage: {
@@ -4767,6 +4769,7 @@ type Suggestion = {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type SuggestionAdapter = {
@@ -4794,6 +4797,7 @@ type SuggestionConfig = string | {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type SuggestionMeta = {
@@ -4811,6 +4815,7 @@ type SuggestionState = {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 declare const Suggestions: Resource<ClientOutput<"suggestions">, [
@@ -5901,6 +5906,7 @@ type ThreadSuggestion = {
   title?: string;
   label?: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type ThreadSystemMessage = MessageCommonProps & {
@@ -6610,6 +6616,7 @@ type UseComposerIfProps = RequireAtLeastOne<ComposerIfFilters>;
 
 type UseSuggestionTriggerOptions = {
   prompt: string;
+  custom?: Record<string, unknown> | undefined;
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
 };

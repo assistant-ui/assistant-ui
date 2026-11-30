@@ -271,9 +271,25 @@ export type SetupTab = {
   id: string;
   label: string;
   caption: string;
+  excerptNote?: string;
   docs: string;
   html: string;
 };
+
+function renderInlineCode(text: string) {
+  return text.split("`").map((part, index) =>
+    index % 2 === 1 ? (
+      <code
+        key={index}
+        className="text-foreground/80 font-mono text-xs [font-variant-ligatures:none]"
+      >
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
 
 function SetupPanel({ tabs }: { tabs: SetupTab[] }) {
   const cycle = useAutoCycle(tabs.length);
@@ -355,7 +371,14 @@ function SetupPanel({ tabs }: { tabs: SetupTab[] }) {
           key={`caption-${activeTab?.id ?? "none"}`}
           className="animate-in fade-in-0 relative flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-6 pt-4 pb-6 text-xs duration-500 md:px-10"
         >
-          <p className="text-muted-foreground">{activeTab?.caption}</p>
+          <div className="flex flex-col gap-1">
+            <p className="text-muted-foreground">{activeTab?.caption}</p>
+            {activeTab?.excerptNote ? (
+              <p className="text-muted-foreground">
+                {renderInlineCode(activeTab.excerptNote)}
+              </p>
+            ) : null}
+          </div>
           {activeTab ? (
             <Link
               href={activeTab.docs}

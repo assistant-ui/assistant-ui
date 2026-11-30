@@ -1,45 +1,39 @@
 import { isRecord } from "@assistant-ui/core/internal";
 
+const renameField = (
+  fields: Record<string, unknown>,
+  from: string,
+  to: string,
+) => {
+  if (!(from in fields)) return;
+  if (!(to in fields)) fields[to] = fields[from];
+  delete fields[from];
+};
+
 export const normalizeAdkPart = (
   part: Record<string, unknown>,
 ): Record<string, unknown> => {
-  const result: Record<string, unknown> = { ...part };
-  if ("function_call" in part && !("functionCall" in part))
-    result.functionCall = part.function_call;
-  if ("function_response" in part && !("functionResponse" in part))
-    result.functionResponse = part.function_response;
-  if ("inline_data" in part && !("inlineData" in part))
-    result.inlineData = part.inline_data;
-  if ("file_data" in part && !("fileData" in part))
-    result.fileData = part.file_data;
+  const result = { ...part };
+  renameField(result, "function_call", "functionCall");
+  renameField(result, "function_response", "functionResponse");
+  renameField(result, "inline_data", "inlineData");
+  renameField(result, "file_data", "fileData");
+  renameField(result, "executable_code", "executableCode");
+  renameField(result, "code_execution_result", "codeExecutionResult");
   if (isRecord(result.inlineData)) {
-    const data = result.inlineData;
-    result.inlineData = {
-      ...data,
-      ...(typeof data.data === "string" && {
-        data: data.data.replaceAll("-", "+").replaceAll("_", "/"),
-      }),
-      ...("mime_type" in data &&
-        !("mimeType" in data) && { mimeType: data.mime_type }),
-      ...("display_name" in data &&
-        !("displayName" in data) && { displayName: data.display_name }),
-    };
+    const data = { ...result.inlineData };
+    renameField(data, "mime_type", "mimeType");
+    renameField(data, "display_name", "displayName");
+    if (typeof data.data === "string")
+      data.data = data.data.replaceAll("-", "+").replaceAll("_", "/");
+    result.inlineData = data;
   }
   if (isRecord(result.fileData)) {
-    const data = result.fileData;
-    result.fileData = {
-      ...data,
-      ...("mime_type" in data &&
-        !("mimeType" in data) && { mimeType: data.mime_type }),
-      ...("file_uri" in data &&
-        !("fileUri" in data) && { fileUri: data.file_uri }),
-      ...("display_name" in data &&
-        !("displayName" in data) && { displayName: data.display_name }),
-    };
+    const data = { ...result.fileData };
+    renameField(data, "mime_type", "mimeType");
+    renameField(data, "file_uri", "fileUri");
+    renameField(data, "display_name", "displayName");
+    result.fileData = data;
   }
-  if ("executable_code" in part && !("executableCode" in part))
-    result.executableCode = part.executable_code;
-  if ("code_execution_result" in part && !("codeExecutionResult" in part))
-    result.codeExecutionResult = part.code_execution_result;
   return result;
 };
