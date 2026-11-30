@@ -67,10 +67,21 @@ export interface CustomTool {
   on: boolean;
 }
 
-/** Two tools to start from, so the page and the / menu have something to try. */
-const EXAMPLES: CustomTool[] = [
-  {
-    id: "example-weather",
+const example = (
+  tool: Omit<CustomTool, "id" | "on" | "reply" | "question" | "url"> &
+    Partial<Pick<CustomTool, "reply" | "question" | "url">>,
+): CustomTool => ({
+  id: `example-${tool.name}`,
+  reply: "",
+  question: "",
+  url: "",
+  on: true,
+  ...tool,
+});
+
+/** Ready-made tools the Tools page offers to add, one or more of each kind. */
+export const EXAMPLES: readonly CustomTool[] = [
+  example({
     name: "get_weather",
     description: "Get today's weather for a city.",
     inputs: [
@@ -84,12 +95,8 @@ const EXAMPLES: CustomTool[] = [
     ],
     kind: "reply",
     reply: "It's 21°C and sunny in {city}, with a light breeze from the west.",
-    question: "",
-    url: "",
-    on: true,
-  },
-  {
-    id: "example-budget",
+  }),
+  example({
     name: "ask_budget",
     description:
       "Ask the person how much they want to spend before suggesting options.",
@@ -103,14 +110,78 @@ const EXAMPLES: CustomTool[] = [
       },
     ],
     kind: "ask",
-    reply: "",
     question: "What's your budget for {item}?",
-    url: "",
-    on: true,
-  },
+  }),
+  example({
+    name: "lookup_order",
+    description: "Find where an order is and when it arrives.",
+    inputs: [
+      {
+        name: "order_id",
+        type: "text",
+        description: "The order number",
+        required: true,
+        example: "A1042",
+      },
+    ],
+    kind: "reply",
+    reply: "Order {order_id} shipped yesterday and arrives on Thursday.",
+  }),
+  example({
+    name: "confirm_action",
+    description:
+      "Ask the person to confirm before doing something that can't be undone.",
+    inputs: [
+      {
+        name: "action",
+        type: "text",
+        description: "What is about to happen",
+        required: true,
+        example: "delete last year's drafts",
+      },
+    ],
+    kind: "ask",
+    question: "Should I go ahead and {action}?",
+  }),
+  example({
+    name: "pick_date",
+    description: "Ask the person which day works for something.",
+    inputs: [
+      {
+        name: "event",
+        type: "text",
+        description: "What is being planned",
+        required: true,
+        example: "the team lunch",
+      },
+    ],
+    kind: "ask",
+    question: "Which day works for {event}?",
+  }),
+  example({
+    name: "echo_inputs",
+    description:
+      "Send a message to httpbin.org, which sends it straight back, to see a URL tool work.",
+    inputs: [
+      {
+        name: "message",
+        type: "text",
+        description: "Anything to send",
+        required: true,
+        example: "Hello from the tools block",
+      },
+    ],
+    kind: "url",
+    url: "https://httpbin.org/post",
+  }),
 ];
 
-const tools = createStore<readonly CustomTool[]>(EXAMPLES);
+/** The examples a first visit starts with, so the / menu has something to try. */
+const STARTERS = EXAMPLES.filter(
+  (tool) => tool.name === "get_weather" || tool.name === "ask_budget",
+);
+
+const tools = createStore<readonly CustomTool[]>(STARTERS);
 
 export const useCustomTools = () => useStore(tools);
 
@@ -119,7 +190,7 @@ export function loadCustomTools() {
     const saved = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
     if (Array.isArray(saved)) tools.set(saved as CustomTool[]);
   } catch {
-    // Unreadable or blocked storage keeps the examples.
+    // Unreadable or blocked storage keeps the starters.
   }
 }
 
@@ -149,12 +220,21 @@ export const setToolOn = (id: string, on: boolean) =>
     tools.get().map((entry) => (entry.id === id ? { ...entry, on } : entry)),
   );
 
-export const blankTool = (): CustomTool => ({
+/** Adds a ready-made tool, turned on. */
+export const addExample = (tool: CustomTool) => saveTool({ ...tool, on: true });
+
+/** A tool's name as people read it: get_weather is "Get weather". */
+export const titleOf = (name: string) => {
+  const words = name.replace(/_/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export const blankTool = (kind: ToolKind = "reply"): CustomTool => ({
   id: crypto.randomUUID(),
   name: "",
   description: "",
   inputs: [],
-  kind: "reply",
+  kind,
   reply: "",
   question: "",
   url: "",

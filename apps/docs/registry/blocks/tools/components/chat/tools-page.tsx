@@ -1,18 +1,33 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import {
-  HammerIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
+  GlobeIcon,
+  MessageCircleQuestionMarkIcon,
+  MessageSquareTextIcon,
   PencilIcon,
   PlusIcon,
+  PowerIcon,
+  PowerOffIcon,
+  SearchIcon,
   Trash2Icon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { field, mono } from "@/components/assistant-ui/elements/surfaces";
+import {
+  field,
+  mono,
+  paper,
+} from "@/components/assistant-ui/elements/surfaces";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
+  addExample,
   blankInput,
   blankTool,
+  EXAMPLES,
   INPUT_TYPES,
   isInputType,
   isToolKind,
@@ -20,114 +35,132 @@ import {
   removeTool,
   saveTool,
   setToolOn,
+  titleOf,
   TOOL_KINDS,
   useCustomTools,
   type CustomTool,
   type ToolInput,
+  type ToolKind,
 } from "../../lib/custom-tools";
 import { TAKEN_NAMES } from "../../lib/tool-prompts";
 import { cn } from "@/lib/utils";
+import { itemClass, popupClass } from "./chat-list";
 import { ConfirmDialog } from "./confirm-dialog";
 import { editingTool, useEditingTool } from "./overlays";
 import { Select } from "./select";
 import { Sheet } from "./sheet";
 import { primaryButton, quietButton } from "./ui";
 
-const kindLabel = (kind: CustomTool["kind"]) =>
-  TOOL_KINDS.find((entry) => entry.value === kind)?.label ?? kind;
+const KIND_ICONS: Record<ToolKind, LucideIcon> = {
+  reply: MessageSquareTextIcon,
+  ask: MessageCircleQuestionMarkIcon,
+  url: GlobeIcon,
+};
 
-/** The tools you made, which the model can call, and the built-in ones beside them. */
+/** Your tools, which the model can call, and ready-made ones to add. */
 export function ToolsPage() {
   const tools = useCustomTools();
   const editing = useEditingTool();
   const [deleting, setDeleting] = useState<CustomTool>();
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matches = (tool: CustomTool) =>
+    !needle ||
+    titleOf(tool.name).toLowerCase().includes(needle) ||
+    tool.name.includes(needle) ||
+    tool.description.toLowerCase().includes(needle);
+  const mine = tools.filter(matches);
+  const examples = EXAMPLES.filter(
+    (entry) =>
+      !tools.some((tool) => tool.id === entry.id || tool.name === entry.name),
+  ).filter(matches);
   const open = tools.find((tool) => tool.id === editing);
+  // "new:ask" opens a blank tool of that kind.
+  const newKind = editing?.split(":")[1];
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-start justify-between gap-4">
-        <p className="text-muted-foreground max-w-md text-[13px] leading-relaxed">
-          The model calls these when a message needs one. Make your own: give it
-          a name, what it does, and the inputs the model fills in.
-        </p>
-        <button
-          type="button"
-          className={cn(primaryButton, "shrink-0 gap-1.5")}
-          onClick={() => editingTool.set("new")}
-        >
-          <PlusIcon className="size-3.5" />
-          New tool
-        </button>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-[22px] leading-tight font-medium tracking-normal">
+            Tools
+          </h1>
+          <p className="text-muted-foreground text-[13.5px]">
+            Make tools the assistant can call when a message needs one.
+          </p>
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label
+            className={cn(
+              field,
+              "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full px-3.5 sm:w-60 sm:flex-none",
+            )}
+          >
+            <SearchIcon className="text-muted-foreground size-3.5 shrink-0" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search tools"
+              aria-label="Search tools"
+              className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+            />
+          </label>
+          <AddMenu />
+        </div>
       </div>
 
-      <Section label="your tools" count={tools.length}>
-        {tools.length === 0 ? (
-          <p className="text-muted-foreground px-3 py-2 text-[13px]">
-            You haven&apos;t made a tool yet.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-0.5" aria-label="Your tools">
-            {tools.map((tool) => (
-              <li
-                key={tool.id}
-                className="hover:bg-foreground/[0.03] flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors"
-              >
-                <HammerIcon className="text-muted-foreground size-3.5 shrink-0" />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span
-                      className={cn(
-                        mono,
-                        "text-foreground/90 truncate text-xs",
-                      )}
-                    >
-                      {tool.name}
-                    </span>
-                    <span className="text-muted-foreground shrink-0 text-xs">
-                      {kindLabel(tool.kind)}
-                    </span>
-                  </span>
-                  <span className="text-muted-foreground truncate text-[13px]">
-                    {tool.description}
-                  </span>
-                </span>
-                <Switch
-                  on={tool.on}
-                  label={`Let the model use ${tool.name}`}
-                  onChange={(on) => setToolOn(tool.id, on)}
-                />
-                <TooltipIconButton
-                  tooltip="Edit"
-                  aria-label={`Edit ${tool.name}`}
-                  onClick={() => editingTool.set(tool.id)}
-                >
-                  <PencilIcon />
-                </TooltipIconButton>
-                <TooltipIconButton
-                  tooltip="Delete"
-                  aria-label={`Delete ${tool.name}`}
-                  onClick={() => setDeleting(tool)}
-                >
-                  <Trash2Icon />
-                </TooltipIconButton>
-              </li>
+      <Section title="Your tools">
+        {mine.length > 0 ? (
+          <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
+            {mine.map((tool) => (
+              <ToolRow key={tool.id} tool={tool}>
+                <ToolMenu tool={tool} onDelete={() => setDeleting(tool)} />
+              </ToolRow>
             ))}
           </ul>
+        ) : (
+          <p className="text-muted-foreground text-[13px]">
+            {needle
+              ? "None of your tools match."
+              : "No tools yet. Add an example below, or make your own with Add."}
+          </p>
         )}
       </Section>
+
+      {examples.length > 0 && (
+        <Section title="Examples">
+          <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
+            {examples.map((tool) => (
+              <ToolRow key={tool.id} tool={tool}>
+                <TooltipIconButton
+                  tooltip="Add"
+                  aria-label={`Add ${titleOf(tool.name)}`}
+                  onClick={() => addExample(tool)}
+                >
+                  <PlusIcon />
+                </TooltipIconButton>
+              </ToolRow>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Sheet
         open={editing !== null}
         onOpenChange={(next) => {
           if (!next) editingTool.set(null);
         }}
-        title={open ? `Edit ${open.name}` : "New tool"}
+        title={open ? `Edit ${titleOf(open.name)}` : "New tool"}
         className="max-w-xl"
       >
         {editing !== null && (
           <ToolEditor
             key={editing}
-            initial={open ?? blankTool()}
+            initial={
+              open ??
+              blankTool(newKind && isToolKind(newKind) ? newKind : "reply")
+            }
             others={tools}
             onDone={() => editingTool.set(null)}
           />
@@ -150,25 +183,155 @@ export function ToolsPage() {
   );
 }
 
-function Section({
-  label,
-  count,
-  children,
-}: {
-  label: string;
-  count: number;
-  children: ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2" aria-label={label}>
-      <div className="flex items-baseline justify-between gap-3 px-1">
-        <span className={cn(mono, "text-muted-foreground")}>{label}</span>
-        <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {count}
-        </span>
-      </div>
+    <section className="flex flex-col gap-3" aria-label={title}>
+      <h2 className="text-[15px] font-medium tracking-normal">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** A tool as a row: its kind as an icon tile, its name and what it does, and one action. */
+function ToolRow({
+  tool,
+  children,
+}: {
+  tool: CustomTool;
+  children: ReactNode;
+}) {
+  const Icon = KIND_ICONS[tool.kind];
+  return (
+    <li className="flex min-w-0 items-center gap-3 py-2">
+      <span
+        className={cn(
+          paper,
+          "flex size-10 shrink-0 items-center justify-center rounded-xl",
+          !tool.on && "opacity-50",
+        )}
+      >
+        <Icon className="text-foreground/70 size-4" />
+      </span>
+      <span
+        className={cn("flex min-w-0 flex-1 flex-col", !tool.on && "opacity-60")}
+      >
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[14px] font-medium">
+            {titleOf(tool.name)}
+          </span>
+          {!tool.on && (
+            <span className="text-muted-foreground shrink-0 text-xs">Off</span>
+          )}
+        </span>
+        <span className="text-muted-foreground truncate text-[13px]">
+          {tool.description}
+        </span>
+      </span>
+      {children}
+    </li>
+  );
+}
+
+/** What can be done to one of your tools. */
+function ToolMenu({
+  tool,
+  onDelete,
+}: {
+  tool: CustomTool;
+  onDelete: () => void;
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        render={
+          <TooltipIconButton
+            tooltip="More"
+            aria-label={`Options for ${titleOf(tool.name)}`}
+          />
+        }
+      >
+        <EllipsisIcon />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner
+          side="bottom"
+          align="end"
+          sideOffset={4}
+          className="z-50 outline-none"
+        >
+          <Menu.Popup className={cn(popupClass, "w-44")}>
+            <Menu.Item
+              className={itemClass}
+              onClick={() => editingTool.set(tool.id)}
+            >
+              <PencilIcon className="text-muted-foreground size-3.5 shrink-0" />
+              Edit
+            </Menu.Item>
+            <Menu.Item
+              className={itemClass}
+              onClick={() => setToolOn(tool.id, !tool.on)}
+            >
+              {tool.on ? (
+                <PowerOffIcon className="text-muted-foreground size-3.5 shrink-0" />
+              ) : (
+                <PowerIcon className="text-muted-foreground size-3.5 shrink-0" />
+              )}
+              {tool.on ? "Turn off" : "Turn on"}
+            </Menu.Item>
+            <Menu.Separator className="bg-foreground/[0.06] mx-2 my-1 h-px" />
+            <Menu.Item className={itemClass} onClick={onDelete}>
+              <Trash2Icon className="text-muted-foreground size-3.5 shrink-0" />
+              Delete
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/** The Add button: a new tool of each kind. */
+function AddMenu() {
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        className={cn(primaryButton, "h-9 shrink-0 gap-1.5 px-4 text-[13px]")}
+      >
+        Add
+        <ChevronDownIcon className="size-3.5" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          className="z-50 outline-none"
+        >
+          <Menu.Popup className={cn(popupClass, "w-60")}>
+            <Menu.Group>
+              <Menu.GroupLabel
+                className={cn(mono, "text-muted-foreground px-2.5 pt-1 pb-1.5")}
+              >
+                new tool
+              </Menu.GroupLabel>
+              {TOOL_KINDS.map((kind) => {
+                const Icon = KIND_ICONS[kind.value];
+                return (
+                  <Menu.Item
+                    key={kind.value}
+                    className={itemClass}
+                    onClick={() => editingTool.set(`new:${kind.value}`)}
+                  >
+                    <Icon className="text-muted-foreground size-3.5 shrink-0" />
+                    {kind.label}
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Group>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

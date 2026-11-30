@@ -1,6 +1,6 @@
 # Tools
 
-A chat app for the tools you make. The Tools page makes them, and the / menu, the prompt library and the empty chat offer them. It starts with two: `get_weather`, which replies with text, and `ask_budget`, which asks you in the chat.
+A chat app for the tools you make. The Tools page makes them, and the / menu, the prompt library and the empty chat offer them. It starts with two, `get_weather`, which replies with text, and `ask_budget`, which asks you in the chat; the Tools page offers more examples to add, and an Add menu to make your own of each kind.
 
 ## Making a tool
 
@@ -24,7 +24,7 @@ Tools are saved in the browser. The runtime registers the ones that are on as a 
 | Calling a URL for a "Call a URL" tool | `app/api/tool/route.ts` |
 | Tools you make: their definitions, storage and schemas | `lib/custom-tools.ts` |
 | Your tools as a toolkit, and how each one runs and shows in a reply | `components/chat/custom-toolkit.tsx` |
-| The Tools page and the tool editor | `components/chat/tools-page.tsx`, `pages.tsx` |
+| The Tools page (your tools, examples to add, search, the Add menu) and the tool editor | `components/chat/tools-page.tsx`, `pages.tsx` |
 | What the / menu, prompt library, palette and empty chat offer | `lib/tool-prompts.ts` |
 | Runtime, saved chats, layout, keyboard shortcuts | `components/chat/chat-app.tsx` |
 | Sidebar: history, sort, search, the Tools page, chats | `components/chat/sidebar.tsx`, `chat-list.tsx` |
