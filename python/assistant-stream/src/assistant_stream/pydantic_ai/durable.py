@@ -28,7 +28,7 @@ from collections.abc import (
 )
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import replace
-from typing import Any, Generic, cast
+from typing import Any, Generic, TypeVar, cast
 
 from ag_ui.core import Message, RunAgentInput
 from pydantic import ValidationError
@@ -64,6 +64,7 @@ DEFAULT_STREAM_TTL_MS = 60 * 60 * 1000
 DEFAULT_CANCEL_POLL_INTERVAL = 1.0
 KEEPALIVE_LINE = b": ping\n\n"
 
+_T = TypeVar("_T")
 _MaybeAwaitable = Any | Awaitable[Any]
 RunOptions = Callable[[Request, RunAgentInput], _MaybeAwaitable]
 """Returns keyword arguments for `AGUIAdapter.run_stream` (deps, model_settings, ...)."""
@@ -313,9 +314,9 @@ class DurableAGUI(Generic[AgentDepsT]):
             try:
                 self._tokens[stream_id] = token
                 producer_started.set()
-                interrupted_install = await asyncio.shield(ready)
+                interrupted_install = await _wait_without_cancelling(ready)
                 if interrupted_install is not None:
-                    await asyncio.shield(interrupted_install)
+                    await _wait_without_cancelling(interrupted_install)
                     return
                 if not claimed:
                     return
@@ -409,7 +410,7 @@ class DurableAGUI(Generic[AgentDepsT]):
 
                 installing = asyncio.create_task(install())
                 try:
-                    accepted = await asyncio.shield(installing)
+                    accepted = await _wait_without_cancelling(installing)
                 except asyncio.CancelledError:
                     installing.add_done_callback(
                         lambda task: None if task.cancelled() else task.exception()
@@ -640,6 +641,12 @@ class SSEResponse(StreamingResponse):
             close = getattr(self.body_iterator, "aclose", None)
             if close is not None:
                 await close()
+
+
+async def _wait_without_cancelling(future: asyncio.Future[_T]) -> _T:
+    if not future.done():
+        await asyncio.wait({future})
+    return future.result()
 
 
 async def _stop(task: asyncio.Task[None]) -> None:
