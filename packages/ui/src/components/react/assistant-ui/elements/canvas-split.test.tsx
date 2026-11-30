@@ -10,8 +10,7 @@ afterEach(() => {
 const body = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-slot="canvas-split-body"]')!;
 
-const caretOnLastLine = "*:last:after:animate-pulse";
-const caretWhenEmpty = "empty:before:animate-pulse";
+const writingCaret = "[&:not(:has(*)),&>:last-child]:after:animate-pulse";
 
 describe("CanvasSplitBody", () => {
   it("draws the writing caret after the last line instead of in its own row", () => {
@@ -27,7 +26,7 @@ describe("CanvasSplitBody", () => {
       "canvas-split-line",
       "canvas-split-line",
     ]);
-    expect(body(container).classList.contains(caretOnLastLine)).toBe(true);
+    expect(body(container).classList.contains(writingCaret)).toBe(true);
 
     rerender(
       <CanvasSplitBody>
@@ -37,13 +36,23 @@ describe("CanvasSplitBody", () => {
     );
 
     expect([...body(container).children]).toEqual(lines);
-    expect(body(container).classList.contains(caretOnLastLine)).toBe(false);
+    expect(body(container).classList.contains(writingCaret)).toBe(false);
+  });
+
+  it("anchors the writing caret to the body when it contains only text", () => {
+    const { container } = render(
+      <CanvasSplitBody writing>Draft</CanvasSplitBody>,
+    );
+
+    expect(body(container).textContent).toBe("Draft");
+    expect(body(container).matches(":not(:has(*))")).toBe(true);
+    expect(body(container).classList.contains(writingCaret)).toBe(true);
   });
 
   it("shows the caret alone before the first line arrives", () => {
     const { container } = render(<CanvasSplitBody writing />);
 
     expect(body(container).matches(":empty")).toBe(true);
-    expect(body(container).classList.contains(caretWhenEmpty)).toBe(true);
+    expect(body(container).classList.contains(writingCaret)).toBe(true);
   });
 });

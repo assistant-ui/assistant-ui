@@ -178,7 +178,7 @@ export function ThreadSearch({
           placeholder="Search threads"
           aria-label="Search threads"
           role="combobox"
-          aria-expanded={true}
+          aria-expanded={matches.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={

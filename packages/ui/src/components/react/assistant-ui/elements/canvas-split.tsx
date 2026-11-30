@@ -163,8 +163,10 @@ export function CanvasSplitBody({
       data-slot="canvas-split-body"
       className={cn(
         "flex min-h-[9rem] flex-1 flex-col gap-1.5 overflow-y-auto p-4",
-        writing &&
-          "empty:before:bg-foreground/70 *:last:after:bg-foreground/70 *:last:after:ms-0.5 *:last:after:inline-block *:last:after:h-[1.05em] *:last:after:w-[2px] *:last:after:animate-pulse *:last:after:rounded-full *:last:after:align-text-bottom empty:before:h-[1.05em] empty:before:w-[2px] empty:before:animate-pulse empty:before:rounded-full motion-reduce:*:last:after:animate-none motion-reduce:empty:before:animate-none",
+        writing && [
+          "not-has-[*]:block not-empty:not-has-[*]:after:ms-0.5 *:last:after:ms-0.5",
+          "[&:not(:has(*)),&>:last-child]:after:bg-foreground/70 [&:not(:has(*)),&>:last-child]:after:inline-block [&:not(:has(*)),&>:last-child]:after:h-[1.05em] [&:not(:has(*)),&>:last-child]:after:w-[2px] [&:not(:has(*)),&>:last-child]:after:animate-pulse [&:not(:has(*)),&>:last-child]:after:rounded-full [&:not(:has(*)),&>:last-child]:after:align-text-bottom motion-reduce:[&:not(:has(*)),&>:last-child]:after:animate-none",
+        ],
         className,
       )}
       {...props}
