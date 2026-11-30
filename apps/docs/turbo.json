@@ -27,7 +27,8 @@
         ".output/**",
         "build/**"
       ],
-      "passThroughEnv": ["DOCS_BUILD_CPUS"]
+      "passThroughEnv": ["DOCS_BUILD_CPUS"],
+      "cache": false
     },
     "generate:type-docs": {
       "dependsOn": ["^build"],
