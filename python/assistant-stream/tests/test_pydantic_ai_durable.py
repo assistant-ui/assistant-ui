@@ -622,6 +622,112 @@ def test_concurrent_distinct_runs_cancel_the_superseded_producer(
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))
 
 
+@pytest.mark.parametrize("kind", THREAD_BACKENDS)
+def test_replacement_retries_after_another_replacement_claims_the_thread(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        threads = await _shared_threads(kind, tmp_path)
+        prompts = []
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo):
+            prompt = messages[-1].parts[-1].content
+            prompts.append(prompt)
+            yield f"Answer to {prompt}"
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)), threads=threads
+        )
+        claim = threads.claim
+
+        async def interleave_claim(thread_id, record, *, expected):
+            if record.run_id == "last" and expected == "6-thread.first":
+                middle = await _start_run(
+                    durable, _run_input("thread", [_user("Middle")], "middle")
+                )
+                assert _text(_frames(await _drain(middle))) == "Answer to Middle"
+            return await claim(thread_id, record, expected=expected)
+
+        monkeypatch.setattr(threads, "claim", interleave_claim)
+        try:
+            first = await _start_run(
+                durable, _run_input("thread", [_user("First")], "first")
+            )
+            await _drain(first)
+            question = _user("Last")
+            last = await _start_run(durable, _run_input("thread", [question], "last"))
+            assert last.status_code == 200
+            frames = _frames(await _drain(last))
+            saved = await durable.get_thread("thread")
+            assert saved is not None and saved["runId"] == "last"
+            assert saved["running"] is False
+            assert saved["messages"][0] == question
+            assert _assistant_texts(saved) == [_text(frames)] == ["Answer to Last"]
+            assert prompts == ["First", "Middle", "Last"]
+        finally:
+            await _drop(threads)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+@pytest.mark.parametrize("kind", THREAD_BACKENDS)
+def test_replacement_refused_at_claim_opens_nothing_and_emits_no_frames(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        threads = await _shared_threads(kind, tmp_path)
+        store = create_in_memory_resumable_stream_store()
+        model = Model()
+        model.gate.set()
+        opened = []
+        appended = []
+        producers = []
+
+        @asynccontextmanager
+        async def per_run(request: Request, run_input: RunAgentInput):
+            opened.append(run_input.run_id)
+            yield
+
+        streams = create_resumable_stream_context(
+            store=store,
+            on_append=lambda _, size: appended.append(size),
+            wait_until=producers.append,
+        )
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=model.stream)),
+            threads=threads,
+            streams=streams,
+            owner=_user_header,
+            run_context=per_run,
+        )
+        other = ThreadRecord(
+            owner="bob", run_id="other", stream_id="other", running=True
+        )
+        claim = threads.claim
+
+        async def change_owner(thread_id, record, *, expected):
+            await threads.put(thread_id, other)
+            return await claim(thread_id, record, expected=expected)
+
+        monkeypatch.setattr(threads, "claim", change_owner)
+        try:
+            await threads.put("thread", ThreadRecord(owner="alice", stream_id="first"))
+            await store.acquire("other")
+            response = await _start_run_as(
+                durable, _run_input("thread", [_user("Last")], "last"), "alice"
+            )
+            await asyncio.gather(*producers)
+            assert response.status_code == 404
+            assert opened == []
+            assert model.calls == 0
+            assert appended == []
+            assert await threads.get("thread") == other
+        finally:
+            await _drop(threads)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
 @pytest.mark.parametrize("kind", ["memory", "sqlite"])
 def test_dead_producer_does_not_reclaim_a_concurrent_run(
     kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

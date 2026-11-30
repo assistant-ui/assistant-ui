@@ -243,8 +243,6 @@ class DurableAGUI(Generic[AgentDepsT]):
         producer_task: asyncio.Task[None] | None = None
         producer = False
         settled = False
-        admitted: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        published = asyncio.Event()
 
         on_acquire = self.streams._on_acquire
         wait_until = self.streams._wait_until
@@ -266,8 +264,6 @@ class DurableAGUI(Generic[AgentDepsT]):
         async def settle(new_messages: Sequence[ModelMessage]) -> None:
             nonlocal settled
             settled = True
-            if admitted.done() and admitted.result():
-                await published.wait()
             await self.threads.put_if_current(
                 thread_id,
                 ThreadRecord(
@@ -289,7 +285,6 @@ class DurableAGUI(Generic[AgentDepsT]):
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on
             # another worker, shows up only in the shared thread record.
-            await published.wait()
             run_state = getattr(self.threads, "run_state", None)
             while not token.cancelled:
                 await asyncio.sleep(interval)
@@ -315,7 +310,6 @@ class DurableAGUI(Generic[AgentDepsT]):
             try:
                 producer_started.set()
                 await asyncio.shield(ready)
-                admitted.set_result(True)
                 async with AsyncExitStack() as stack:
                     run_kwargs = dict(options)
                     if self._cancel_poll_interval is not None:
@@ -323,7 +317,6 @@ class DurableAGUI(Generic[AgentDepsT]):
                             watch_for_cancel(self._cancel_poll_interval)
                         )
                         stack.push_async_callback(_stop, watcher)
-                    # A run cancelled or refused before it starts opens nothing.
                     if self._run_context is not None and not token.cancelled:
                         extra = await stack.enter_async_context(
                             self._run_context(request, run_input)
@@ -344,10 +337,8 @@ class DurableAGUI(Generic[AgentDepsT]):
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
-                if not admitted.done():
-                    admitted.set_result(False)
                 self._tokens.pop(stream_id, None)
-                if not settled:
+                if ready.done() and ready.exception() is None and not settled:
                     await settle([])
 
         try:
@@ -367,69 +358,66 @@ class DurableAGUI(Generic[AgentDepsT]):
                 claim = getattr(self.threads, "claim", None)
                 prepare = getattr(self.threads, "prepare_claim", None) if claim else None
 
+                def producer_stopped() -> bool:
+                    return producer_task is not None and (
+                        producer_task.done() or producer_task.cancelling() > 0
+                    )
+
                 async def write_if_stream(
-                    new: ThreadRecord, expected: str | None
+                    new: ThreadRecord, current: ThreadRecord | None
                 ) -> tuple[bool, ThreadRecord | None]:
-                    if prepare is not None:
-                        return await prepare(thread_id, new, previous=previous)
+                    expected = current.stream_id if current is not None else None
                     if claim is not None:
                         return await claim(thread_id, new, expected=expected)
                     if await self.threads.put_if_stream(
                         thread_id, new, expected=expected
                     ):
-                        return True, previous
+                        return True, current
                     return False, await self.threads.get(thread_id)
 
                 previous = await self.threads.get(thread_id)
-                claimed = False
-                while not (
-                    settled or (producer_task is not None and producer_task.done())
-                ):
-                    if previous is not None and previous.owner != owner:
-                        token.cancel()
-                        published.set()
-                        ready.set_result(None)
-                        return _not_found()
-                    claimed, previous = await write_if_stream(
-                        record, previous.stream_id if previous is not None else None
-                    )
-                    if claimed:
-                        break
-                if prepare is not None and claimed and previous is not None:
-                    ready.set_result(None)
-                    if await asyncio.shield(admitted):
-                        installed, displaced = await claim(
-                            thread_id, record, expected=previous.stream_id
-                        )
-                        if not installed:
-                            token.cancel()
-                        elif displaced is not None and displaced.running and displaced.stream_id:
-                            self._cancel_local(displaced.stream_id)
-                elif settled or (producer_task is not None and producer_task.done()):
-                    self._tokens.pop(stream_id, None)
-                    await settle([])
-                    if not claimed:
+                while True:
+                    if producer_stopped():
+                        self._tokens.pop(stream_id, None)
                         if previous is None or (
                             previous.owner == owner
                             and not await self._is_running(previous)
                         ):
-                            await write_if_stream(
-                                replace(record, running=False),
-                                previous.stream_id if previous is not None else None,
-                            )
-                    # Without `claim`, `previous` is an earlier read that may be stale.
-                    elif previous is not None and (
-                        claim is not None or await self._is_running(previous)
-                    ):
-                        await write_if_stream(previous, stream_id)
-                elif previous is not None and previous.running and previous.stream_id:
-                    self._cancel_local(previous.stream_id)
-                published.set()
-                if not ready.done():
-                    ready.set_result(None)
+                            stopped = replace(record, running=False)
+                            if prepare is not None:
+                                await prepare(thread_id, stopped, previous=previous)
+                            else:
+                                await write_if_stream(stopped, previous)
+                        break
+                    if previous is not None and previous.owner != owner:
+                        ready.set_exception(RuntimeError("Thread not found"))
+                        return _not_found()
+                    if prepare is not None:
+                        prepared, previous = await prepare(
+                            thread_id, record, previous=previous
+                        )
+                        if not prepared:
+                            continue
+                        if previous is not None and producer_stopped():
+                            break
+                    if prepare is None or previous is not None:
+                        installed, previous = await write_if_stream(record, previous)
+                        if not installed:
+                            continue
+                    if producer_stopped():
+                        if previous is not None and (
+                            claim is not None or await self._is_running(previous)
+                        ):
+                            await write_if_stream(previous, record)
+                        else:
+                            await settle([])
+                    else:
+                        if previous is not None and previous.running and previous.stream_id:
+                            self._cancel_local(previous.stream_id)
+                        ready.set_result(None)
+                    break
         except BaseException as error:
             token.cancel()
-            published.set()
             if producer and not ready.done():
                 ready.set_exception(error)
             raise
