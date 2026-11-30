@@ -239,12 +239,12 @@ jobs:
         with:
           name: coverage-${{ matrix.shard }}
           path: |
-            packages/*/coverage/
-            apps/*/coverage/
-            examples/*/coverage/
-            templates/*/coverage/
+            packages/*/coverage/coverage-summary.json
+            apps/*/coverage/coverage-summary.json
+            examples/*/coverage/coverage-summary.json
+            templates/*/coverage/coverage-summary.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 1
 
   coverage:
     name: Test Coverage
