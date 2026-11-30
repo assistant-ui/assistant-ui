@@ -299,6 +299,8 @@ function fakeClient({
                 (page) => page.pageInfo.endCursor === variables.after,
               ) + 1;
         assert.ok(authorListPages[index], `Unrecorded page ${variables.after}`);
+        if (authorListPages[index] instanceof Error)
+          throw authorListPages[index];
         return {
           repository: { pullRequests: structuredClone(authorListPages[index]) },
         };
@@ -2074,6 +2076,30 @@ test("the 10 minute sweep also evaluates authors at or over the open pull reques
       evaluated,
     );
   }
+});
+
+test("a failed open pull request cap sweep still evaluates the labelled pull requests", async () => {
+  const recording = fakeClient({
+    pages: [
+      {
+        nodes: [{ number: 12, isDraft: false }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    ],
+    authorListPages: [apiError(500)],
+  });
+  assert.equal(
+    await main(
+      eventOptions(recording.client, "schedule", { schedule: "*/10 * * * *" }),
+    ),
+    1,
+  );
+  assert.deepEqual(
+    recording.calls
+      .filter(({ query }) => query?.includes("query ReviewTierPullRequest("))
+      .map(({ variables }) => variables.number),
+    [12],
+  );
 });
 
 test("the review tier workflow contains the daily sweep cron", () => {
