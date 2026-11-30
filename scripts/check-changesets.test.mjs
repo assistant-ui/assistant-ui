@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -1040,6 +1042,86 @@ test("copied cloud harness starter files require an assistant-ui changeset", (t)
     parseErrors: [],
     missingChangesets: [],
   });
+});
+
+test("dependency changeset generation attributes a bundled starter manifest to the CLI", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "aui-deps-changeset-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "scripts"), { recursive: true });
+  cpSync(
+    path.join(repoRoot, "scripts", "lib"),
+    path.join(root, "scripts", "lib"),
+    { recursive: true },
+  );
+  for (const file of ["check-changesets.mjs", "generate-deps-changeset.sh"]) {
+    cpSync(
+      path.join(repoRoot, "scripts", file),
+      path.join(root, "scripts", file),
+    );
+  }
+  mkdirSync(path.join(root, ".changeset"));
+  const write = (file, content) => {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  };
+  const starterManifest = {
+    name: "assistant-ui-starter-cloud-harness",
+    version: "0.1.0",
+    private: true,
+    devDependencies: { typescript: "^7.0.0" },
+  };
+  write("pnpm-workspace.yaml", "packages:\n  - packages/*\n  - templates/*\n");
+  const cliManifest = {
+    name: "assistant-ui",
+    version: "1.0.0",
+    files: ["templates/cloud-harness"],
+    dependencies: { react: "^19.3.0" },
+  };
+  write("packages/cli/package.json", JSON.stringify(cliManifest));
+  write(
+    "templates/cloud-harness/package.json",
+    JSON.stringify(starterManifest),
+  );
+  git(root, "init", "-q", "-b", "main");
+  const base = commitAll(root, "base");
+  git(root, "update-ref", "refs/remotes/origin/main", base);
+
+  starterManifest.devDependencies.typescript = "^7.0.1";
+  write(
+    "templates/cloud-harness/package.json",
+    JSON.stringify(starterManifest),
+  );
+  const result = spawnSync(
+    "bash",
+    [path.join(root, "scripts", "generate-deps-changeset.sh")],
+    { cwd: root, encoding: "utf8" },
+  );
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const changesets = readdirSync(path.join(root, ".changeset")).filter((file) =>
+    file.endsWith(".md"),
+  );
+  assert.equal(changesets.length, 1);
+  const expected =
+    '---\n"assistant-ui": patch\n---\n\nchore: update dependencies\n';
+  assert.equal(
+    readFileSync(path.join(root, ".changeset", changesets[0]), "utf8"),
+    expected,
+  );
+
+  cliManifest.dependencies.react = "^19.3.1";
+  write("packages/cli/package.json", JSON.stringify(cliManifest));
+  const rerun = spawnSync(
+    "bash",
+    [path.join(root, "scripts", "generate-deps-changeset.sh")],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.equal(
+    readFileSync(path.join(root, ".changeset", changesets[0]), "utf8"),
+    expected,
+  );
 });
 
 test("published code outside src requires a changeset", () => {
