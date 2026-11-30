@@ -2,6 +2,14 @@
 
 Connect a durable [Flue](https://flueframework.com/) conversation to assistant-ui.
 
+## Install
+
+`@flue/sdk` is a peer dependency, so install it next to the adapter:
+
+```sh
+pnpm add @assistant-ui/flue @flue/sdk
+```
+
 ## Usage
 
 ```tsx
@@ -29,11 +37,7 @@ export function RuntimeProvider({
 }
 ```
 
-Install `@flue/sdk` directly and pass a memoized Flue client when the conversation needs authentication or custom headers:
-
-```sh
-pnpm add @flue/sdk
-```
+Pass a memoized Flue client when the conversation needs authentication or custom headers:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";

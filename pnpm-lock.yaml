@@ -2805,6 +2805,9 @@ importers:
       '@flue/runtime':
         specifier: ^2.3.0
         version: 2.3.0(@aws-sdk/credential-provider-node@3.972.88)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(typescript@7.0.2)(undici@5.29.0)(ws@8.22.0)(zod@4.6.7)
+      '@flue/sdk':
+        specifier: ^2.3.0
+        version: 2.3.0
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)
@@ -5342,9 +5345,6 @@ importers:
       '@flue/react':
         specifier: ^2.3.0
         version: 2.3.0(@flue/sdk@2.3.0)(react@19.3.1)
-      '@flue/sdk':
-        specifier: ^2.3.0
-        version: 2.3.0
     devDependencies:
       '@assistant-ui/store':
         specifier: workspace:*
@@ -5355,6 +5355,9 @@ importers:
       '@assistant-ui/x-react18':
         specifier: workspace:*
         version: link:../x-react18
+      '@flue/sdk':
+        specifier: ^2.3.0
+        version: 2.3.0
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
