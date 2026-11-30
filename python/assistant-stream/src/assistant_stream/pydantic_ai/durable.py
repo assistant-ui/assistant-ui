@@ -311,6 +311,7 @@ class DurableAGUI(Generic[AgentDepsT]):
 
         async def make_stream() -> AsyncIterator[bytes]:
             try:
+                self._tokens[stream_id] = token
                 producer_started.set()
                 interrupted_install = await asyncio.shield(ready)
                 if interrupted_install is not None:
@@ -354,7 +355,6 @@ class DurableAGUI(Generic[AgentDepsT]):
                 self.streams, _on_acquire=acquire, _wait_until=track_producer
             ).run(stream_id, make_stream)
             if producer:
-                self._tokens[stream_id] = token
                 record = ThreadRecord(
                     messages=input_messages,
                     stream_id=stream_id,
@@ -387,7 +387,6 @@ class DurableAGUI(Generic[AgentDepsT]):
                     previous = await self.threads.get(thread_id)
                     while not ready.done():
                         if producer_stopped():
-                            self._tokens.pop(stream_id, None)
                             if previous is None or (
                                 previous.owner == owner
                                 and not await self._is_running(previous)
@@ -412,6 +411,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 try:
                     accepted = await asyncio.shield(installing)
                 except asyncio.CancelledError:
+                    installing.add_done_callback(
+                        lambda task: None if task.cancelled() else task.exception()
+                    )
                     ready.set_result(installing)
                     raise
                 ready.set_result(None)
@@ -420,6 +422,8 @@ class DurableAGUI(Generic[AgentDepsT]):
         except BaseException as error:
             if producer and not ready.done():
                 ready.set_exception(error)
+                # A producer cancelled before entry never awaits ready.
+                ready.exception()
             raise
         return SSEResponse(self._keepalive(body))
 

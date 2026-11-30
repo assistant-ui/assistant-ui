@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import socket
@@ -837,6 +838,84 @@ def test_failed_install_releases_the_producer_and_allows_the_next_post(
             await _drop(threads)
 
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+@pytest.mark.parametrize("kind", ["memory", "sqlite"])
+@pytest.mark.parametrize(
+    ("cancel_at", "read_fails"),
+    [("registration", False), ("read", False), (None, True), ("read", True)],
+)
+def test_failed_start_releases_resources_when_producer_never_enters(
+    kind: str,
+    cancel_at: str | None,
+    read_fails: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reports = []
+
+    async def scenario():
+        asyncio.get_running_loop().set_exception_handler(
+            lambda _, context: reports.append(context["message"])
+        )
+        threads = await _shared_threads(kind, tmp_path)
+        producers = []
+        reading = asyncio.Event()
+        release = asyncio.Event()
+        install_done = asyncio.Event()
+        get = threads.get
+
+        def cancel_at_registration(task: asyncio.Task[None]) -> None:
+            producers.append(task)
+            if len(producers) == 1:
+                task.cancel()
+                if cancel_at == "registration":
+                    start.cancel()
+
+        async def interrupt_get(thread_id):
+            record = await get(thread_id)
+            if producers:
+                if cancel_at == "read":
+                    asyncio.current_task().add_done_callback(lambda _: install_done.set())
+                    reading.set()
+                    await release.wait()
+                if read_fails:
+                    raise RuntimeError("install read failed")
+            return record
+
+        monkeypatch.setattr(threads, "get", interrupt_get)
+        streams = create_resumable_stream_context(
+            store=create_in_memory_resumable_stream_store(),
+            wait_until=cancel_at_registration,
+        )
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=Model().stream)),
+            threads=threads,
+            streams=streams,
+        )
+        start = asyncio.create_task(
+            _start_run(durable, _run_input("thread", [_user("Hi")], "run"))
+        )
+        if cancel_at == "read":
+            await reading.wait()
+            start.cancel()
+        if cancel_at is None:
+            with pytest.raises(RuntimeError, match="install read failed"):
+                await start
+        else:
+            with pytest.raises(asyncio.CancelledError):
+                await start
+        if reading.is_set():
+            release.set()
+            await install_done.wait()
+        await asyncio.gather(*producers, return_exceptions=True)
+        assert producers[0].cancelled()
+        return durable._tokens
+
+    tokens = asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+    gc.collect()
+    assert reports == []
+    assert tokens == {}
 
 
 @pytest.mark.parametrize("kind", ["memory", "sqlite"])
