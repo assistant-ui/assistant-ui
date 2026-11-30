@@ -163,17 +163,15 @@ export function CanvasSplitBody({
       data-slot="canvas-split-body"
       className={cn(
         "flex min-h-[9rem] flex-1 flex-col gap-1.5 overflow-y-auto p-4",
+        writing && [
+          "not-has-[*]:block not-empty:not-has-[*]:after:ms-0.5 *:last:after:ms-0.5",
+          "[&:not(:has(*)),&>:last-child]:after:bg-foreground/70 [&:not(:has(*)),&>:last-child]:after:inline-block [&:not(:has(*)),&>:last-child]:after:h-[1.05em] [&:not(:has(*)),&>:last-child]:after:w-[2px] [&:not(:has(*)),&>:last-child]:after:animate-pulse [&:not(:has(*)),&>:last-child]:after:rounded-full [&:not(:has(*)),&>:last-child]:after:align-text-bottom motion-reduce:[&:not(:has(*)),&>:last-child]:after:animate-none",
+        ],
         className,
       )}
       {...props}
     >
       {children}
-      {writing && (
-        <span
-          aria-hidden
-          className="bg-foreground/70 h-[1.05em] w-[2px] animate-pulse rounded-full motion-reduce:animate-none"
-        />
-      )}
     </div>
   );
 }

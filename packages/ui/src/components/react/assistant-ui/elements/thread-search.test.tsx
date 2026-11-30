@@ -68,6 +68,7 @@ describe("ThreadSearch", () => {
     const migration = screen.getByRole("option", { name: /Migration/ });
 
     expect(input.getAttribute("aria-controls")).toBe(listbox.id);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
     expect(input.getAttribute("aria-activedescendant")).toBe(pinned.id);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
@@ -143,7 +144,7 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("keeps the empty status outside the expanded listbox", () => {
+  it("keeps the empty status outside the collapsed listbox", () => {
     render(
       <ThreadSearch threads={threads} query="missing" activeId="pinned" />,
     );
@@ -152,10 +153,23 @@ describe("ThreadSearch", () => {
     const listbox = screen.getByRole("listbox", { name: "Threads" });
     const status = screen.getByRole("status");
 
-    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(listbox.children).toHaveLength(0);
     expect(listbox.contains(status)).toBe(false);
     expect(status.textContent).toBe("No thread matches “missing”");
+  });
+
+  it("hides the empty listbox so it adds no gap above the status", () => {
+    render(
+      <ThreadSearch threads={threads} query="missing" activeId="pinned" />,
+    );
+
+    const listbox = screen.getByRole("listbox", { name: "Threads" });
+    const input = screen.getByRole("combobox", { name: "Search threads" });
+
+    expect(listbox.matches(":empty")).toBe(true);
+    expect(listbox.classList.contains("empty:hidden")).toBe(true);
+    expect(input.getAttribute("aria-controls")).toBe(listbox.id);
   });
 
   it("says there are no threads yet when the list is empty", () => {
