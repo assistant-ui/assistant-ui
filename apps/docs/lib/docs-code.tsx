@@ -14,10 +14,10 @@ import { codeTokenClasses } from "./code-token-classes";
 
 const themes = { light: "catppuccin-latte", dark: "catppuccin-mocha" };
 
-// Bump `v` when the options below change. farm.config.ts sets the package
-// versions, so an upgrade of the highlighting stack drops cached highlights.
+// farm.config.ts sets the package versions and a hash of this file and
+// code-token-classes.ts, so any change to the highlighting stack drops cached
+// highlights.
 const CACHE_SALT = JSON.stringify({
-  v: 2,
   themes,
   versions: process.env.DOCS_CODE_VERSIONS,
 });
@@ -77,24 +77,41 @@ const plain = (tree: Root): Root =>
     ),
   );
 
+async function persist(file: string, contents: string) {
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, contents);
+  } catch {}
+}
+
 // Highlighted trees persist in .farm/cache, so a rebuild or a dev restart
 // skips shiki for every block it has seen. A miss or a read-only disk just
-// highlights again.
+// highlights again. A seed hit is written to the cache too, so the deployed
+// function ships exactly the highlights its pages used.
 async function highlightCached(lang: string, meta: string, code: string) {
   const key = createHash("sha256")
     .update(JSON.stringify([CACHE_SALT, lang, meta, code]))
     .digest("hex");
-  const file = path.join(CACHE_DIR, key.slice(0, 2), `${key}.json`);
+  const entry = path.join(key.slice(0, 2), `${key}.json`);
+  const file = path.join(CACHE_DIR, entry);
   try {
     return JSON.parse(await readFile(file, "utf8")) as Root;
   } catch {}
+  // The build's page check points this at the previous build's highlights;
+  // production leaves it unset.
+  const seedDir = process.env.DOCS_CODE_SEED_DIR;
+  if (seedDir) {
+    try {
+      const seeded = await readFile(path.join(seedDir, entry), "utf8");
+      const result = JSON.parse(seeded) as Root;
+      await persist(file, seeded);
+      return result;
+    } catch {}
+  }
   const tree = codeTree(lang, meta, code);
   await highlightTree(tree, undefined);
   const result = plain(tree);
-  try {
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(result));
-  } catch {}
+  await persist(file, JSON.stringify(result));
   return result;
 }
 

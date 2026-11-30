@@ -4,6 +4,7 @@ import runtime from "./farm.runtime";
 import { runtimeConfig } from "./scripts/runtime-config.mts";
 import { MOVED_DOCS_REDIRECTS } from "./lib/moved-docs";
 import { APPS_DOCUMENT_HEADERS } from "./lib/apex-redirect";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@farm.js/core";
@@ -58,13 +59,14 @@ const authOrigin = (() => {
   }
 })();
 
-// lib/docs-code.tsx keeps highlighted code blocks in .farm/cache and keys
-// them on these versions, so an upgrade drops the old highlights. Farm loads
-// this file from a bundled copy, so paths start at the app root, not at
-// `import.meta.url`.
+// lib/docs-code.tsx keeps highlighted code blocks in .farm/cache, and the
+// build's page check reuses the previous build's; both key them on these
+// versions and on the highlighting code, so a change to either drops the old
+// highlights. Farm loads this file from a bundled copy, so paths start at the
+// app root, not at `import.meta.url`.
 function codeHighlightVersions() {
-  return ["@shikijs/transformers", "fumadocs-core", "shiki"]
-    .map((name) => {
+  const versions = ["@shikijs/transformers", "fumadocs-core", "shiki"].map(
+    (name) => {
       const file = path.join(
         process.cwd(),
         "node_modules",
@@ -72,8 +74,12 @@ function codeHighlightVersions() {
         "package.json",
       );
       return `${name}@${JSON.parse(readFileSync(file, "utf8")).version}`;
-    })
-    .join(" ");
+    },
+  );
+  const code = createHash("sha256");
+  for (const file of ["lib/docs-code.tsx", "lib/code-token-classes.ts"])
+    code.update(readFileSync(path.join(process.cwd(), file)));
+  return [...versions, `code@${code.digest("hex").slice(0, 16)}`].join(" ");
 }
 
 // The playground AI Builder renders same-origin preview routes inside an iframe.

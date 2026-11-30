@@ -21,6 +21,10 @@ import {
   productionServerCount,
 } from "./production-check-pool.mts";
 import { expectedPageStatus, MISSING_PAGE } from "./production-routes.mts";
+import {
+  CODE_HIGHLIGHT_STORE,
+  saveCodeHighlights,
+} from "./code-highlight-store.mts";
 
 const entry = path.join(SERVER_ROOT, "index.mjs");
 
@@ -37,6 +41,7 @@ function startServer() {
         PORT: "0",
         HOST: "127.0.0.1",
         NODE_ENV: "production",
+        DOCS_CODE_SEED_DIR: CODE_HIGHLIGHT_STORE,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -224,6 +229,13 @@ try {
   await writeFile(path.join(DIAGNOSTICS_ROOT, "llms-full.txt"), markdown);
   console.log(
     `Checked ${pages.length} production HTML responses and full agent markdown.`,
+  );
+  const highlights = await saveCodeHighlights(
+    path.join(SERVER_ROOT, ".farm/cache/docs-code"),
+    CODE_HIGHLIGHT_STORE,
+  );
+  console.log(
+    `Kept ${highlights.used} code highlights for the next build's check.`,
   );
 } catch (error) {
   for (const [index, { log }] of servers.entries())
