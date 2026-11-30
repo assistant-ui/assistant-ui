@@ -240,13 +240,16 @@ export async function generateContentManifest(
   const fingerprint = docsBuildCacheDigest(
     JSON.stringify([compiler, collections, lite ? [...lite.compiled] : null]),
   );
+  // Vercel's build cache restores node_modules, so the next deployment reuses
+  // these; it never restores .farm.
+  const cacheDir = resolve(root, "node_modules/.cache/docs-content");
   const cache = new DocsBuildCache<Awaited<ReturnType<typeof compileContent>>>(
-    resolve(root, ".farm/cache/aui-content-manifest.json"),
+    resolve(cacheDir, "manifest.json"),
     { maxEntries: 1 },
   );
   const result = await cache.compile("manifest", fingerprint, async () => {
     const pages = new DocsBuildCache<CompiledPage>(
-      resolve(root, ".farm/cache/aui-content-pages.json"),
+      resolve(cacheDir, "pages.json"),
     );
     const compiled = await compileContent(
       root,
