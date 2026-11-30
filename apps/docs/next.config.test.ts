@@ -145,6 +145,8 @@ describe("docs Next config composition", () => {
     ["/changelog/unknown/2.mdx", "text/markdown"],
     ["/components/unknown.md", "*/*"],
     ["/demos/unknown.mdx", "text/markdown"],
+    ["/library/section/unknown.md", "*/*"],
+    ["/view/unknown.mdx", "text/markdown"],
   ])(
     "rewrites %s with Accept %s to the markdown 404 before the dynamic page routes match",
     async (pathname, accept) => {
@@ -172,6 +174,30 @@ describe("docs Next config composition", () => {
         pathname: "/missing.md",
         query: { path: pathname },
       });
+    },
+  );
+
+  it.each([
+    ["/library/section/item", "*/*"],
+    ["/library/section/item", "text/markdown"],
+    ["/view/item", "*/*"],
+    ["/view/item", "text/markdown"],
+  ])(
+    "does not rewrite non-markdown %s with Accept %s in beforeFiles",
+    async (pathname, accept) => {
+      const rewrites = await config.rewrites!();
+      const beforeFiles = Array.isArray(rewrites)
+        ? rewrites
+        : (rewrites.beforeFiles ?? []);
+      const request = { headers: { accept } } as IncomingMessage;
+      const query = {};
+      const matches = beforeFiles.filter(
+        (rule) =>
+          Boolean(getPathMatch(rule.source, { strict: true })(pathname)) &&
+          Boolean(matchHas(request, query, rule.has, rule.missing)),
+      );
+
+      expect(matches).toEqual([]);
     },
   );
 
