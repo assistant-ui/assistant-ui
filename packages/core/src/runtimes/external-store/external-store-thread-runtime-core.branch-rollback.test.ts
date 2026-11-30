@@ -21,14 +21,21 @@ const msgs = ExportedMessageRepository.fromArray([
   { id: "x2", role: "user", content: "other second" },
   { id: "z", role: "user", content: "root edit" },
 ]).messages.map(({ message }) => message);
-const m = Object.fromEntries(msgs.map((x) => [x.id, x])) as Record<
-  string,
-  ThreadMessage
->;
-const { u1, a1, u2, a2, edit, ae, u3, x1, y1, x2, z } = m as Record<
-  string,
-  ThreadMessage
->;
+type FixtureId =
+  | "u1"
+  | "a1"
+  | "u2"
+  | "a2"
+  | "edit"
+  | "ae"
+  | "u3"
+  | "x1"
+  | "y1"
+  | "x2"
+  | "z";
+const { u1, a1, u2, a2, edit, ae, u3, x1, y1, x2, z } = Object.fromEntries(
+  msgs.map((x) => [x.id, x]),
+) as Record<FixtureId, ThreadMessage>;
 
 const make = () => {
   const setMessages = vi.fn<(messages: readonly ThreadMessage[]) => void>();
