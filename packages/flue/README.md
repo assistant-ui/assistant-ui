@@ -1,7 +1,5 @@
 # `@assistant-ui/flue`
 
-> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
-
 Connect a durable [Flue](https://flueframework.com/) conversation to assistant-ui.
 
 ## Usage

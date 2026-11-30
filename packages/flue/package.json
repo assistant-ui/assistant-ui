@@ -1,7 +1,6 @@
 {
   "name": "@assistant-ui/flue",
   "version": "0.0.0",
-  "private": true,
   "description": "Flue runtime adapter for assistant-ui",
   "keywords": [
     "flue",
@@ -39,11 +38,12 @@
   },
   "dependencies": {
     "@assistant-ui/core": "workspace:^",
-    "@assistant-ui/store": "workspace:^",
     "@flue/react": "^2.3.0",
     "@flue/sdk": "^2.3.0"
   },
   "peerDependencies": {
+    "@assistant-ui/store": "workspace:^",
+    "@assistant-ui/tap": "workspace:^",
     "@types/react": "*",
     "react": "^18 || ^19"
   },
@@ -53,6 +53,7 @@
     }
   },
   "devDependencies": {
+    "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
     "@testing-library/react": "^16.3.3",
@@ -61,6 +62,10 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vitest": "^5.0.5"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "homepage": "https://www.assistant-ui.com/",
   "repository": {
