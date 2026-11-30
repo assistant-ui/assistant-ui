@@ -42,13 +42,14 @@ export interface ChatAction {
   onSelect: () => void;
 }
 
-const popupClass = cn(
+/** The floating menu panel and its rows, shared by every menu in the block. */
+export const popupClass = cn(
   floating,
   "flex origin-(--transform-origin) flex-col gap-0.5 rounded-2xl p-1.5 outline-none",
   "transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 motion-reduce:transition-none",
 );
 
-const itemClass =
+export const itemClass =
   "flex w-full cursor-default items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] outline-none select-none data-highlighted:bg-foreground/[0.04]";
 
 /** A sidebar group under a label like the Thread list element's, folded open or shut. */

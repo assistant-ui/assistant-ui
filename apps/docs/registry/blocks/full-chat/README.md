@@ -23,6 +23,7 @@ A complete chat app built from every Elements-style element: saved chats with se
 | Your messages: edit, files, quotes | `components/chat/user-message.tsx` |
 | The message box, the phone composer, queue, draft, allowance | `components/chat/composer.tsx` |
 | Getting started, settings, model, usage and connectors, each a page in place of the chat | `components/chat/pages.tsx` |
+| The Marketplace: skills (added ones become / commands), plugins (a skill with its connectors) and connectors (MCP servers, shown on the Connectors page once added) | `components/chat/marketplace.tsx`, `lib/marketplace.ts` |
 | Palette, prompts, voice, share, search, history, Dev, each a panel over the chat | `components/chat/panels.tsx` |
 | Choosing which models to use, from every model Modelpedia lists | `components/chat/model-settings.tsx` |
 | Dev: every Element, runtime API, package and tool the app uses, and what it stores | `components/chat/dev-panel.tsx`, `lib/dev-manifest.json`, `scripts/dev-manifest.mjs` |

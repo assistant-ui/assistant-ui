@@ -20,6 +20,7 @@ import {
   SparklesIcon,
   WrenchIcon,
   XIcon,
+  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -70,6 +71,7 @@ import {
   useSentToday,
   writeDraft,
 } from "../../lib/activity";
+import { SKILLS, useAdded } from "../../lib/marketplace";
 import { findModel, priceLabel } from "../../lib/models";
 import { CORE_SCENARIOS } from "../../lib/scripted/core";
 import { updateSettings, useSettings } from "../../lib/settings";
@@ -287,7 +289,26 @@ function DesktopComposer() {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const slash = useSlashMatches(text, COMMANDS);
+  const added = useAdded();
+  const commands = useMemo(
+    () => [
+      ...SKILLS.flatMap((skill) =>
+        added[skill.id]
+          ? [
+              {
+                name: skill.command,
+                description: skill.name,
+                icon: ZapIcon,
+                prompt: skill.prompt,
+              },
+            ]
+          : [],
+      ),
+      ...COMMANDS,
+    ],
+    [added],
+  );
+  const slash = useSlashMatches(text, commands);
   const mentions = useMentionMatches(text, PEOPLE);
   const menu =
     dismissed === text
@@ -325,7 +346,7 @@ function DesktopComposer() {
         openPrompts();
         return;
       }
-      setText(COMMANDS.find((entry) => entry.name === command.name)!.prompt);
+      setText(commands.find((entry) => entry.name === command.name)!.prompt);
     } else if (menu === "mention") {
       const person = mentions[index];
       if (person) setText(applyMention(text, person.name));

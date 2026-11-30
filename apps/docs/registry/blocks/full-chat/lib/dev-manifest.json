@@ -892,6 +892,7 @@
         "components/chat/composer.tsx",
         "components/chat/confirm-dialog.tsx",
         "components/chat/dev-panel.tsx",
+        "components/chat/marketplace.tsx",
         "components/chat/model-settings.tsx",
         "components/chat/nav-user.tsx",
         "components/chat/panels.tsx",
@@ -1119,6 +1120,7 @@
         "components/chat/composer.tsx",
         "components/chat/dev-panel.tsx",
         "components/chat/header.tsx",
+        "components/chat/marketplace.tsx",
         "components/chat/sheet.tsx",
         "components/chat/sidebar.tsx",
         "components/chat/thread.tsx"
@@ -1391,7 +1393,7 @@
       "dev": false,
       "installed": "1.9.0",
       "usedIn": ["app", "elements"],
-      "files": 12
+      "files": 13
     },
     {
       "name": "@hugeicons/core-free-icons",
@@ -1463,7 +1465,7 @@
       "dev": false,
       "installed": "1.61.0",
       "usedIn": ["app", "elements"],
-      "files": 94
+      "files": 95
     },
     {
       "name": "next",
@@ -1487,7 +1489,7 @@
       "dev": false,
       "installed": "19.3.1",
       "usedIn": ["app", "elements"],
-      "files": 166
+      "files": 167
     },
     {
       "name": "react-dom",

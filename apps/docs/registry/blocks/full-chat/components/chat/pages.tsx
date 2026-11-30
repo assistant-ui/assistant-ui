@@ -12,10 +12,19 @@ import { Onboarding } from "@/components/assistant-ui/elements/onboarding";
 import { SettingsPanel } from "@/components/assistant-ui/elements/settings-panel";
 import { findModel } from "../../lib/models";
 import { updateSettings, useSettings, type Settings } from "../../lib/settings";
+import {
+  authorizeConnector,
+  CONNECTORS,
+  useAdded,
+  type AddedStatus,
+} from "../../lib/marketplace";
 import { costOf, dollars, useUsage } from "../../lib/usage";
+import { cn } from "@/lib/utils";
 import { SidebarToggle } from "./header";
+import { MarketplacePage } from "./marketplace";
 import { ModelSettings } from "./model-settings";
-import { PAGES, showChat, type PageKey } from "./overlays";
+import { openPage, PAGES, showChat, type PageKey } from "./overlays";
+import { quietButton } from "./ui";
 
 /** A page shown in place of the chat: Getting started, or one of the settings. */
 export function Page({
@@ -37,9 +46,11 @@ export function Page({
             onToggleSidebar={onToggleSidebar}
           />
         )}
-        <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
-          {label}
-        </h1>
+        {page !== "marketplace" && (
+          <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
+            {label}
+          </h1>
+        )}
       </header>
       <div
         key={page}
@@ -47,6 +58,10 @@ export function Page({
       >
         {page === "getting-started" ? (
           <GettingStarted />
+        ) : page === "marketplace" ? (
+          <div className="mx-auto flex w-full max-w-3xl flex-col pt-4 pb-16">
+            <MarketplacePage />
+          </div>
         ) : (
           <div className="mx-auto flex w-full max-w-2xl flex-col pt-4 pb-16">
             {page === "general" && <General />}
@@ -241,30 +256,6 @@ const TOGGLES: {
   },
 ];
 
-const CONNECTORS: McpServer[] = [
-  {
-    id: "github",
-    name: "GitHub",
-    transport: "http",
-    status: "needs-auth",
-    tools: ["search_issues", "create_pull_request", "get_file"],
-  },
-  {
-    id: "calendar",
-    name: "Calendar",
-    transport: "http",
-    status: "needs-auth",
-    tools: ["list_events", "create_event"],
-  },
-  {
-    id: "files",
-    name: "Local files",
-    transport: "stdio",
-    status: "connected",
-    tools: ["read_file", "list_directory", "search_files"],
-  },
-];
-
 function General() {
   const current = useSettings();
   return (
@@ -301,31 +292,45 @@ function ModelTab() {
   return <ModelSettings lastReasoning={lastReasoning} />;
 }
 
+const connectorStatus = (status: AddedStatus | undefined) =>
+  status === "connected" || status === "connecting" ? status : "needs-auth";
+
 function Connectors() {
-  const [servers, setServers] = useState(CONNECTORS);
+  const added = useAdded();
   const [expanded, setExpanded] = useState<string>();
+  const servers: McpServer[] = CONNECTORS.filter(
+    (entry) => entry.id in added,
+  ).map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    transport: entry.transport,
+    status: connectorStatus(added[entry.id]?.status),
+    tools: entry.tools,
+  }));
   return (
-    <McpServerPanel
-      className="max-w-none"
-      servers={servers}
-      {...(expanded !== undefined ? { expandedId: expanded } : {})}
-      onToggle={(id) => setExpanded((open) => (open === id ? undefined : id))}
-      onAuthorize={(id) => {
-        setServers((all) =>
-          all.map((server) =>
-            server.id === id ? { ...server, status: "connecting" } : server,
-          ),
-        );
-        setTimeout(
-          () =>
-            setServers((all) =>
-              all.map((server) =>
-                server.id === id ? { ...server, status: "connected" } : server,
-              ),
-            ),
-          1200,
-        );
-      }}
-    />
+    <div className="flex flex-col gap-3">
+      {servers.length > 0 ? (
+        <McpServerPanel
+          className="max-w-none"
+          servers={servers}
+          {...(expanded !== undefined ? { expandedId: expanded } : {})}
+          onToggle={(id) =>
+            setExpanded((open) => (open === id ? undefined : id))
+          }
+          onAuthorize={authorizeConnector}
+        />
+      ) : (
+        <p className="text-muted-foreground px-1 text-[13px]">
+          No connectors yet.
+        </p>
+      )}
+      <button
+        type="button"
+        className={cn(quietButton, "self-start")}
+        onClick={() => openPage("marketplace")}
+      >
+        Find more in the Marketplace
+      </button>
+    </div>
   );
 }

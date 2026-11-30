@@ -17,6 +17,7 @@ import { loadSent, setPreview, touchChat } from "../../lib/activity";
 import { useStore } from "../../lib/store";
 import { canvas } from "../../lib/canvas";
 import { loadChatListPrefs } from "../../lib/chat-list";
+import { loadMarketplace } from "../../lib/marketplace";
 import { visit } from "../../lib/visits";
 import { findModel } from "../../lib/models";
 import { takeNextModel } from "../../lib/next-model";
@@ -105,6 +106,7 @@ export function ChatApp() {
   useEffect(() => {
     loadSettings();
     loadChatListPrefs();
+    loadMarketplace();
     loadSent();
   }, []);
 

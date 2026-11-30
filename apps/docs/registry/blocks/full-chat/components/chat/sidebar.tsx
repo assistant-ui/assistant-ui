@@ -39,7 +39,7 @@ import {
   SortMenu,
   type ChatAction,
 } from "./chat-list";
-import { ActivityRow } from "./activity";
+import { ActivityButton } from "./activity";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SidebarToggle } from "./header";
 import { NavUser } from "./nav-user";
@@ -226,6 +226,7 @@ export function ChatSidebar({
         >
           <SearchIcon />
         </TooltipIconButton>
+        <ActivityButton onPicked={onPicked} />
       </div>
       <div className="flex shrink-0 flex-col gap-0.5 px-2 pb-2">
         <button
@@ -244,7 +245,7 @@ export function ChatSidebar({
           <SquarePenIcon className="text-muted-foreground size-3.5 shrink-0" />
           New chat
         </button>
-        <ActivityRow onPicked={onPicked} />
+        <PageRow pageKey="marketplace" current={page} onPicked={onPicked} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-3">
         {chats.length + archived.length > 0 ? (
@@ -296,16 +297,17 @@ export function ChatSidebar({
             <LifeBuoyIcon className="text-muted-foreground size-3.5 shrink-0" />
             Help
           </button>
-          {PAGES.filter((entry) => entry.key !== "getting-started").map(
-            (entry) => (
-              <PageRow
-                key={entry.key}
-                pageKey={entry.key}
-                current={page}
-                onPicked={onPicked}
-              />
-            ),
-          )}
+          {PAGES.filter(
+            (entry) =>
+              entry.key !== "getting-started" && entry.key !== "marketplace",
+          ).map((entry) => (
+            <PageRow
+              key={entry.key}
+              pageKey={entry.key}
+              current={page}
+              onPicked={onPicked}
+            />
+          ))}
         </SidebarSection>
       </div>
       <NavUser onPicked={onPicked} />

@@ -385,6 +385,11 @@ export const blocks: RegistryItem[] = [
         target: "components/chat/header.tsx",
       },
       {
+        path: "blocks/full-chat/components/chat/marketplace.tsx",
+        type: "registry:component",
+        target: "components/chat/marketplace.tsx",
+      },
+      {
         path: "blocks/full-chat/components/chat/help-widget.tsx",
         type: "registry:component",
         target: "components/chat/help-widget.tsx",
@@ -583,6 +588,11 @@ export const blocks: RegistryItem[] = [
         path: "blocks/full-chat/lib/chat-list.ts",
         type: "registry:lib",
         target: "lib/chat-list.ts",
+      },
+      {
+        path: "blocks/full-chat/lib/marketplace.ts",
+        type: "registry:lib",
+        target: "lib/marketplace.ts",
       },
       {
         path: "blocks/full-chat/lib/dev-manifest.json",
