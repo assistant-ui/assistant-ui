@@ -38,7 +38,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ag-ui/client": "^1.0.3",
+    "@ag-ui/client": "^1.0.5",
     "@assistant-ui/core": "^0.3.38",
     "@assistant-ui/generative-ui": "^0.0.13",
     "assistant-stream": "^0.3.59",
