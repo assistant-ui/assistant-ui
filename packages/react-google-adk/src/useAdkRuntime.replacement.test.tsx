@@ -182,6 +182,33 @@ describe("useAdkRuntime replacement runs", () => {
     return capture.runtime!;
   };
 
+  const loadRewindHistory = async (): Promise<AdkThreadSnapshot> => ({
+    messages: [
+      { type: "human", id: "q1", content: "first" },
+      { type: "ai", id: "a1", content: "first answer" },
+      { type: "human", id: "q2", content: "second" },
+      { type: "ai", id: "a2", content: "old answer" },
+      { type: "human", id: "q3", content: "later" },
+    ],
+  });
+
+  const replaceSecondTurn = (
+    runtime: AssistantRuntime,
+    action: "edit" | "regenerate",
+  ) =>
+    act(async () => {
+      if (action === "edit") {
+        runtime.thread.append({
+          role: "user",
+          parentId: "a1",
+          sourceId: "q2",
+          content: [{ type: "text", text: "edited" }],
+        });
+      } else {
+        runtime.thread.getMessageById("a2").reload();
+      }
+    });
+
   it.each(["edit", "regenerate"] as const)(
     "rewinds a direct %s and sends its user input once",
     async (action) => {
@@ -227,28 +254,9 @@ describe("useAdkRuntime replacement runs", () => {
         createAdkStream({ api: "/adk", appName: "app", userId: "user" }),
         getCheckpointId,
         false,
-        async () => ({
-          messages: [
-            { type: "human", id: "q1", content: "first" },
-            { type: "ai", id: "a1", content: "first answer" },
-            { type: "human", id: "q2", content: "second" },
-            { type: "ai", id: "a2", content: "old answer" },
-            { type: "human", id: "q3", content: "later" },
-          ],
-        }),
+        loadRewindHistory,
       );
-      await act(async () => {
-        if (action === "edit") {
-          runtime.thread.append({
-            role: "user",
-            parentId: "a1",
-            sourceId: "q2",
-            content: [{ type: "text", text: "edited" }],
-          });
-        } else {
-          runtime.thread.getMessageById("a2").reload();
-        }
-      });
+      await replaceSecondTurn(runtime, action);
       await waitFor(() => expect(getCheckpointId).toHaveBeenCalledOnce());
       await waitFor(() =>
         expect(runtime.thread.getState().isRunning).toBe(false),
@@ -276,6 +284,67 @@ describe("useAdkRuntime replacement runs", () => {
           customMetadata: { assistant_ui_message_id: messages[2]!.id },
         },
       );
+    },
+  );
+
+  it.each([
+    ["edit", "failure"],
+    ["regenerate", "failure"],
+    ["edit", "cancel"],
+    ["regenerate", "cancel"],
+  ] as const)(
+    "keeps the rewind after direct %s on %s before the first event",
+    async (action, outcome) => {
+      const run = deferred();
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(
+          Response.json({
+            events: [
+              {
+                id: "q2",
+                author: "user",
+                invocationId: "inv-2",
+                content: { parts: [{ text: "second" }] },
+              },
+            ],
+          }),
+        )
+        .mockImplementationOnce(async () => {
+          await run.promise;
+          return new Response(null, { status: 503 });
+        });
+      vi.stubGlobal("fetch", fetch);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/adk", appName: "app", userId: "user" }),
+        async () => "inv-2",
+        true,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() =>
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+          "/adk/apps/app/users/user/sessions/adk-1/rewind",
+          "/adk/run_sse",
+        ]),
+      );
+      await act(async () => {
+        if (outcome === "cancel") await runtime.thread.cancelRun();
+        run.resolve();
+      });
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      const ids = runtime.thread
+        .getState()
+        .messages.map((message) => message.id);
+      expect(ids.slice(0, 2)).toEqual(["q1", "a1"]);
+      expect(ids).not.toContain("a2");
+      expect(ids).not.toContain("q3");
+      if (action === "edit") expect(ids).not.toContain("q2");
     },
   );
 

@@ -315,6 +315,7 @@ type AdkSessionAdapterResult = {
 
 type AdkStreamCallback = (messages: AdkMessage[], config: AdkSendMessageConfig & {
   replacement?: "edit" | "reload" | undefined;
+  onRewind?: (() => void) | undefined;
   abortSignal: AbortSignal;
   initialize: () => Promise<{
     remoteId: string;

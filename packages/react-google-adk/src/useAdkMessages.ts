@@ -53,9 +53,7 @@ export type UseAdkMessagesOptions = {
 type AdkRuntimeCallbackName = "onError" | "onCustomEvent" | "onAgentTransfer";
 
 type UseAdkMessagesInternalOptions = UseAdkMessagesOptions & {
-  onFirstEvent?:
-    | ((rollbackState: AdkThreadState | undefined) => void)
-    | undefined;
+  onDiscardRollback?: ((rollbackState: AdkThreadState) => void) | undefined;
 };
 
 type QueuedAdkSend = {
@@ -98,7 +96,7 @@ const invokeAdkRuntimeCallback = <TArgs extends readonly unknown[]>(
 const useAdkMessagesInternal = ({
   stream,
   eventHandlers,
-  onFirstEvent,
+  onDiscardRollback,
 }: UseAdkMessagesInternalOptions) => {
   const [controller] = useState(() => new AdkThreadController());
   const {
@@ -291,15 +289,21 @@ const useAdkMessagesInternal = ({
         });
         let lastTransferToAgent: string | undefined;
         let receivedEvent = false;
-
         const abortController = new AbortController();
         abortControllerRef.current = abortController;
+        let rollback = rollbackState;
+        const discardRollback = () => {
+          if (!rollback || abortControllerRef.current !== abortController)
+            return;
+          onDiscardRollback?.(rollback);
+          rollback = undefined;
+        };
 
         try {
           const response = await openAbortableIterable(
             stream(messages, {
               ...config,
-              ...(replacement && { replacement }),
+              ...(replacement && { replacement, onRewind: discardRollback }),
               abortSignal: abortController.signal,
               initialize: async () => {
                 return await aui.threadListItem.initialize();
@@ -321,7 +325,7 @@ const useAdkMessagesInternal = ({
             }
             if (!receivedEvent) {
               receivedEvent = true;
-              onFirstEvent?.(rollbackState);
+              discardRollback();
               onFirstEventForSend?.();
             }
             const event = normalizeAdkEvent(rawEvent);
@@ -401,10 +405,10 @@ const useAdkMessagesInternal = ({
             !(error instanceof Error && error.name === "AbortError")
           ) {
             if (!receivedEvent) {
-              if (rollbackState)
+              if (rollback)
                 controller.dispatch({
                   type: "run.rollback",
-                  state: rollbackState,
+                  state: rollback,
                   ownIds: [...ownIds, ...queuedIds],
                 });
               else
@@ -419,11 +423,11 @@ const useAdkMessagesInternal = ({
         } finally {
           if (abortControllerRef.current === abortController) {
             if (abortController.signal.aborted) {
-              if (!receivedEvent && rollbackState) {
+              if (rollback) {
                 if (replacementGenerationRef.current === replacementGeneration)
                   controller.dispatch({
                     type: "run.rollback",
-                    state: rollbackState,
+                    state: rollback,
                     ownIds: [...ownIds, ...queuedIds],
                   });
               } else {
@@ -520,7 +524,7 @@ const useAdkMessagesInternal = ({
       onError,
       onCustomEvent,
       onAgentTransfer,
-      onFirstEvent,
+      onDiscardRollback,
     ],
   );
 

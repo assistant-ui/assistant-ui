@@ -526,9 +526,14 @@ describe("createAdkStream - direct mode", () => {
     });
   });
 
-  it.each(["edit", "reload"] as const)(
-    "preserves a tool reply submitted with the original prompt on %s",
-    async (replacement) => {
+  it.each([
+    ["edit", "camelCase"],
+    ["reload", "camelCase"],
+    ["edit", "snake_case"],
+    ["reload", "snake_case"],
+  ] as const)(
+    "preserves a tool reply submitted with the original prompt on %s (%s)",
+    async (replacement, casing) => {
       const toolReply = {
         functionResponse: {
           id: "call",
@@ -538,13 +543,35 @@ describe("createAdkStream - direct mode", () => {
       };
       const original = {
         id: "original",
-        invocationId: "i2",
         author: "user",
-        content: { parts: [toolReply, { text: "question" }] },
+        ...(casing === "snake_case"
+          ? {
+              invocation_id: "i2",
+              custom_metadata: { assistant_ui_message_id: "stored" },
+              content: {
+                parts: [
+                  { function_response: toolReply.functionResponse },
+                  { text: "question" },
+                ],
+              },
+            }
+          : {
+              invocationId: "i2",
+              content: { parts: [toolReply, { text: "question" }] },
+            }),
       };
       mockFetch.mockImplementation(async (url) =>
         String(url).endsWith("/rewind")
-          ? Response.json({ events: [original] })
+          ? Response.json({
+              events: [
+                {
+                  author: "user",
+                  invocationId: "older",
+                  content: { parts: "unavailable" },
+                },
+                original,
+              ],
+            })
           : sseResponse(""),
       );
       const stream = createAdkStream({
@@ -567,7 +594,12 @@ describe("createAdkStream - direct mode", () => {
         { text: replacement === "edit" ? "edited" : "question" },
       ]);
       expect(body.customMetadata).toEqual({
-        assistant_ui_message_id: replacement === "edit" ? "edit" : "original",
+        assistant_ui_message_id:
+          replacement === "edit"
+            ? "edit"
+            : casing === "snake_case"
+              ? "stored"
+              : "original",
       });
     },
   );
@@ -607,6 +639,72 @@ describe("createAdkStream - direct mode", () => {
       makeConfig({ checkpointId: "i2", abortSignal: controller.signal }),
     );
     await expect(gen.next()).rejects.toMatchObject({ name: "AbortError" });
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the unread replacement body when aborted during rewind", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }));
+    const json = vi.spyOn(response, "json");
+    let finishRewind!: (response: Response) => void;
+    mockFetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRewind = resolve;
+      }),
+    );
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const events = await stream(
+      [],
+      makeConfig({
+        checkpointId: "i2",
+        abortSignal: controller.signal,
+      }),
+    );
+
+    const next = events.next();
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledOnce());
+    controller.abort();
+    try {
+      await expect(nextWithTimeout(next)).rejects.toBe(
+        controller.signal.reason,
+      );
+    } finally {
+      finishRewind(response);
+    }
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    expect(json).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("aborts a pending rewind JSON read before the replacement run", async () => {
+    const controller = new AbortController();
+    const response = Response.json({});
+    const json = vi
+      .spyOn(response, "json")
+      .mockImplementation(() => new Promise(() => {}));
+    mockFetch.mockResolvedValueOnce(response);
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const events = await stream(
+      [],
+      makeConfig({
+        checkpointId: "i2",
+        abortSignal: controller.signal,
+      }),
+    );
+
+    const next = events.next();
+    await vi.waitFor(() => expect(json).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(nextWithTimeout(next)).rejects.toBe(controller.signal.reason);
     expect(mockFetch).toHaveBeenCalledOnce();
   });
 

@@ -166,13 +166,10 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
     lease: RunLease;
     snapshot: AdkThreadState;
   } | null>(null);
-  const clearSentTruncation = useCallback(
-    (rollbackState: AdkThreadState | undefined) => {
-      if (sentTruncationRef.current?.snapshot === rollbackState)
-        sentTruncationRef.current = null;
-    },
-    [],
-  );
+  const clearSentTruncation = useCallback((rollbackState: AdkThreadState) => {
+    if (sentTruncationRef.current?.snapshot === rollbackState)
+      sentTruncationRef.current = null;
+  }, []);
   const {
     controller,
     messages: publishedMessages,
@@ -192,7 +189,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
   } = useAdkMessagesInternal({
     stream,
     ...(eventHandlers && { eventHandlers }),
-    onFirstEvent: clearSentTruncation,
+    onDiscardRollback: clearSentTruncation,
   });
   const threadState = useSyncExternalStore(
     controller.subscribe,

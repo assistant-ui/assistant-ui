@@ -1,5 +1,6 @@
 import { SSEEventDecoder } from "assistant-stream/utils";
 import { isRecord, raceWithAbortSignal } from "@assistant-ui/core/internal";
+import { getAdkInvocationId, normalizeAdkEvent } from "./AdkEventAccumulator";
 import { contentToParts } from "./contentToParts";
 import { parseAdkEventValue } from "./parseAdkEvent";
 import { toAdkFunctionResponse } from "./toAdkFunctionResponse";
@@ -109,24 +110,33 @@ export function createAdkStream(
       }
       const { externalId } = await config.initialize();
       let newMessage = messagesToContent(messages);
-      if (config.checkpointId != null) {
+      const checkpointId = config.checkpointId;
+      if (checkpointId != null) {
         if (!externalId)
           throw new Error("An ADK session ID is required to rewind.");
-        const rewind = await fetch(
-          `${sessionsUrl}/${encodeURIComponent(externalId)}/rewind`,
-          {
-            ...request,
-            body: JSON.stringify({
-              rewindBeforeInvocationId: config.checkpointId,
-            }),
+        const input = await raceWithAbortSignal(
+          config.abortSignal,
+          async () => {
+            const rewind = await fetch(
+              `${sessionsUrl}/${encodeURIComponent(externalId)}/rewind`,
+              {
+                ...request,
+                body: JSON.stringify({
+                  rewindBeforeInvocationId: checkpointId,
+                }),
+              },
+            );
+            return readRewindResponse(
+              rewind,
+              config,
+              config.replacement || messages.length === 0
+                ? checkpointId
+                : undefined,
+            );
           },
         );
-        if (!rewind.ok)
-          throw new Error(
-            `ADK session rewind failed: ${rewind.status} ${rewind.statusText}`,
-          );
-        if (config.replacement || messages.length === 0) {
-          const input = await readInvocationInput(rewind, config.checkpointId);
+        config.abortSignal.throwIfAborted();
+        if (input) {
           if (messages.length === 0) {
             newMessage = { role: "user", parts: input.parts };
             messageId = input.messageId;
@@ -135,10 +145,7 @@ export function createAdkStream(
               ...input.parts.filter((part) => part.functionResponse),
             );
           }
-        } else {
-          void rewind.body?.cancel().catch(() => undefined);
         }
-        config.abortSignal.throwIfAborted();
       }
       body = {
         appName,
@@ -178,23 +185,46 @@ export function createAdkStream(
 
 // ── Internal helpers ──
 
-async function readInvocationInput(response: Response, invocationId: string) {
-  const session: unknown = await response.json();
+async function readRewindResponse(
+  response: Response,
+  { abortSignal, onRewind }: Parameters<AdkStreamCallback>[1],
+  invocationId: string | undefined,
+) {
+  try {
+    if (response.ok) onRewind?.();
+    abortSignal.throwIfAborted();
+    if (!response.ok)
+      throw new Error(
+        `ADK session rewind failed: ${response.status} ${response.statusText}`,
+      );
+    if (invocationId === undefined) return;
+    const session: unknown = await raceWithAbortSignal(abortSignal, () =>
+      response.json(),
+    );
+    return readInvocationInput(session, invocationId);
+  } finally {
+    if (!response.bodyUsed) void response.body?.cancel().catch(() => undefined);
+  }
+}
+
+function readInvocationInput(session: unknown, invocationId: string) {
   const raw: unknown =
     isRecord(session) && Array.isArray(session.events)
       ? session.events.find(
           (event: unknown) =>
             isRecord(event) &&
             event.author === "user" &&
-            event.invocationId === invocationId &&
+            getAdkInvocationId(event) === invocationId &&
             event.content,
         )
       : undefined;
   const input =
     raw === undefined
       ? undefined
-      : parseAdkEventValue(raw, "Invalid ADK invocation input");
-  if (!input || !input.content?.parts?.length) {
+      : normalizeAdkEvent(
+          parseAdkEventValue(raw, "Invalid ADK invocation input"),
+        );
+  if (!input?.content?.parts?.length) {
     throw new Error(
       "The rewound ADK session is missing the invocation's user input.",
     );
