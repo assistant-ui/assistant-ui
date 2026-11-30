@@ -7,7 +7,6 @@ import json
 import re
 import sqlite3
 import time
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -32,13 +31,9 @@ class ThreadRecord:
     owner: str | None = None
     updated_at: float = field(default_factory=time.time)
     cancel_requested: bool = False
-    _pending_stream_id: str | None = field(default=None, repr=False, kw_only=True)
 
     def to_json(self) -> str:
-        data = asdict(self)
-        if self._pending_stream_id is None:
-            del data["_pending_stream_id"]
-        return json.dumps(data)
+        return json.dumps(asdict(self))
 
     @classmethod
     def from_json(cls, raw: str | bytes) -> ThreadRecord:
@@ -58,8 +53,8 @@ class ThreadStore(Protocol):
     `list` returns the owner's threads, most recently updated first; an owner
     of None means threads written without an owner.
     Stores that also implement `CancellableThreadStore` let a cancel reach a
-    run on another worker, and stores that implement `ClaimingThreadStore`
-    let a run that dies after claiming a thread give it back exactly.
+    run on another worker. A successful conditional install makes the new run
+    current, even if its producer stops before streaming.
     """
 
     async def get(self, thread_id: str) -> ThreadRecord | None: ...
@@ -99,10 +94,10 @@ class ClaimingThreadStore(ThreadStore, Protocol):
 
     `claim` writes like `put_if_stream` and returns `(written, previous)`,
     where `previous` is the record stored when it checked `expected`, or None
-    when there was none. The check and the write are one atomic step, so
-    `previous` is exactly what the write replaced. All built-in stores
-    implement it. Without it, a run that dies after claiming a thread gives
-    it back from an earlier read.
+    when there was none. The check and the write are one atomic step. A
+    successful install transfers ownership to the replacement. On a miss,
+    the caller can retry with the returned record. All built-in stores
+    implement it.
     """
 
     async def claim(
@@ -110,71 +105,7 @@ class ClaimingThreadStore(ThreadStore, Protocol):
     ) -> tuple[bool, ThreadRecord | None]: ...
 
 
-_Update = Callable[[ThreadRecord | None], ThreadRecord | None]
-
-
-class _ThreadClaims(ClaimingThreadStore):
-    async def _claim(
-        self, thread_id: str, update: _Update
-    ) -> tuple[bool, ThreadRecord | None]:
-        raise NotImplementedError
-
-    async def claim(
-        self,
-        thread_id: str,
-        record: ThreadRecord,
-        *,
-        expected: str | None,
-        reserve: bool = False,
-    ) -> tuple[bool, ThreadRecord | None]:
-        def update(current: ThreadRecord | None) -> ThreadRecord | None:
-            if (current.stream_id if current is not None else None) != expected:
-                return None
-            if reserve:
-                if current is None or current.owner != record.owner:
-                    return None
-                return replace(current, _pending_stream_id=record.stream_id)
-            return record
-
-        return await self._claim(thread_id, update)
-
-    async def _resolve_claim(
-        self, thread_id: str, record: ThreadRecord, *, publish: bool
-    ) -> bool:
-        def update(current: ThreadRecord | None) -> ThreadRecord | None:
-            if current is None or current._pending_stream_id != record.stream_id:
-                return None
-            return record if publish else replace(current, _pending_stream_id=None)
-
-        written, _ = await self._claim(thread_id, update)
-        return written
-
-    async def put_if_current(self, thread_id: str, record: ThreadRecord) -> bool:
-        def update(current: ThreadRecord | None) -> ThreadRecord | None:
-            if current is None or current.stream_id != record.stream_id:
-                return None
-            return replace(record, _pending_stream_id=current._pending_stream_id)
-
-        written, _ = await self._claim(thread_id, update)
-        return written
-
-    async def prepare_claim(
-        self, thread_id: str, record: ThreadRecord, *, previous: ThreadRecord | None
-    ) -> tuple[bool, ThreadRecord | None]:
-        if previous is not None and record.running:
-            current = await self.get(thread_id)
-            matches = (
-                current is not None
-                and current.stream_id == previous.stream_id
-                and current.owner == record.owner
-            )
-            return matches, current
-        return await self._claim(
-            thread_id, lambda current: record if current == previous else None
-        )
-
-
-class InMemoryThreadStore(_ThreadClaims):
+class InMemoryThreadStore:
     """Keeps threads in this process. For development and tests."""
 
     def __init__(self) -> None:
@@ -186,17 +117,23 @@ class InMemoryThreadStore(_ThreadClaims):
     async def put(self, thread_id: str, record: ThreadRecord) -> None:
         self._records[thread_id] = record
 
+    async def put_if_current(self, thread_id: str, record: ThreadRecord) -> bool:
+        current = self._records.get(thread_id)
+        if current is None or current.stream_id != record.stream_id:
+            return False
+        self._records[thread_id] = record
+        return True
+
     async def put_if_stream(
         self, thread_id: str, record: ThreadRecord, *, expected: str | None
     ) -> bool:
         return (await self.claim(thread_id, record, expected=expected))[0]
 
-    async def _claim(
-        self, thread_id: str, update: _Update
+    async def claim(
+        self, thread_id: str, record: ThreadRecord, *, expected: str | None
     ) -> tuple[bool, ThreadRecord | None]:
         current = self._records.get(thread_id)
-        record = update(current)
-        if record is None:
+        if (current.stream_id if current is not None else None) != expected:
             return False, current
         self._records[thread_id] = record
         return True, current
@@ -234,7 +171,7 @@ def _check_limit(limit: int) -> None:
         raise ValueError(f"limit must not be negative: {limit}")
 
 
-class SqliteThreadStore(_ThreadClaims):
+class SqliteThreadStore:
     """One row per thread in a SQLite file. For a single server."""
 
     def __init__(self, path: str | Path, *, table: str = DEFAULT_TABLE) -> None:
@@ -277,6 +214,21 @@ class SqliteThreadStore(_ThreadClaims):
                 " updated_at = excluded.updated_at",
                 (thread_id, record.owner, record.to_json(), record.updated_at),
             )
+
+    def _put_if_current(self, thread_id: str, record: ThreadRecord) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                f"UPDATE {self._table} SET owner = ?, record = ?, updated_at = ?"
+                " WHERE id = ? AND json_extract(record, '$.stream_id') IS ?",
+                (
+                    record.owner,
+                    record.to_json(),
+                    record.updated_at,
+                    thread_id,
+                    record.stream_id,
+                ),
+            )
+            return cursor.rowcount == 1
 
     def _request_cancel(self, thread_id: str, stream_id: str) -> bool:
         with self._connect() as db:
@@ -344,8 +296,8 @@ class SqliteThreadStore(_ThreadClaims):
         with self._connect() as db:
             return self._write_if_stream(db, thread_id, record, expected)
 
-    def _claim_sync(
-        self, thread_id: str, update: _Update
+    def _claim(
+        self, thread_id: str, record: ThreadRecord, expected: str | None
     ) -> tuple[bool, ThreadRecord | None]:
         with self._connect() as db:
             # Takes the write lock before the read, so no writer lands between.
@@ -354,10 +306,8 @@ class SqliteThreadStore(_ThreadClaims):
                 f"SELECT record FROM {self._table} WHERE id = ?", (thread_id,)
             ).fetchone()
             current = None if row is None else ThreadRecord.from_json(row[0])
-            record = update(current)
-            if record is None:
+            if (current.stream_id if current is not None else None) != expected:
                 return False, current
-            expected = current.stream_id if current is not None else None
             return self._write_if_stream(db, thread_id, record, expected), current
 
     async def get(self, thread_id: str) -> ThreadRecord | None:
@@ -366,15 +316,18 @@ class SqliteThreadStore(_ThreadClaims):
     async def put(self, thread_id: str, record: ThreadRecord) -> None:
         await asyncio.to_thread(self._put, thread_id, record)
 
+    async def put_if_current(self, thread_id: str, record: ThreadRecord) -> bool:
+        return await asyncio.to_thread(self._put_if_current, thread_id, record)
+
     async def put_if_stream(
         self, thread_id: str, record: ThreadRecord, *, expected: str | None
     ) -> bool:
         return await asyncio.to_thread(self._put_if_stream, thread_id, record, expected)
 
-    async def _claim(
-        self, thread_id: str, update: _Update
+    async def claim(
+        self, thread_id: str, record: ThreadRecord, *, expected: str | None
     ) -> tuple[bool, ThreadRecord | None]:
-        return await asyncio.to_thread(self._claim_sync, thread_id, update)
+        return await asyncio.to_thread(self._claim, thread_id, record, expected)
 
     async def request_cancel(self, thread_id: str, stream_id: str) -> bool:
         return await asyncio.to_thread(self._request_cancel, thread_id, stream_id)
@@ -389,7 +342,7 @@ class SqliteThreadStore(_ThreadClaims):
         return await asyncio.to_thread(self._list, owner, limit)
 
 
-class PostgresThreadStore(_ThreadClaims):
+class PostgresThreadStore:
     """One JSONB row per thread, through a psycopg 3 `AsyncConnectionPool`.
 
     Needs `pip install "assistant-stream[postgres]"`. Use `connect(dsn)` to
@@ -455,6 +408,22 @@ class PostgresThreadStore(_ThreadClaims):
                 (thread_id, record.owner, record.to_json(), record.updated_at),
             )
 
+    async def put_if_current(self, thread_id: str, record: ThreadRecord) -> bool:
+        async with self._pool.connection() as db:
+            cursor = await db.execute(
+                f"UPDATE {self._table} SET owner = %s, record = %s::jsonb,"
+                " updated_at = %s WHERE id = %s"
+                " AND record->>'stream_id' IS NOT DISTINCT FROM %s::text",
+                (
+                    record.owner,
+                    record.to_json(),
+                    record.updated_at,
+                    thread_id,
+                    record.stream_id,
+                ),
+            )
+            return cursor.rowcount == 1
+
     async def _write_if_stream(
         self, db: Any, thread_id: str, record: ThreadRecord, expected: str | None
     ) -> bool:
@@ -496,17 +465,16 @@ class PostgresThreadStore(_ThreadClaims):
         async with self._pool.connection() as db:
             return await self._write_if_stream(db, thread_id, record, expected)
 
-    async def _claim(
-        self, thread_id: str, update: _Update
+    async def claim(
+        self, thread_id: str, record: ThreadRecord, *, expected: str | None
     ) -> tuple[bool, ThreadRecord | None]:
         async with self._pool.connection() as db, db.transaction():
             current = await self._locked_record(db, thread_id)
-            record = update(current)
-            if record is None:
+            if (current.stream_id if current is not None else None) != expected:
                 return False, current
             if current is not None:
                 return (
-                    await self._write_if_stream(db, thread_id, record, current.stream_id),
+                    await self._write_if_stream(db, thread_id, record, expected),
                     current,
                 )
             cursor = await db.execute(

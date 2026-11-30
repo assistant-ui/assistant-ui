@@ -238,13 +238,13 @@ class DurableAGUI(Generic[AgentDepsT]):
         )
         input_messages = _dump(run_input.messages)
         token = CancellationToken()
-        ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        ready: asyncio.Future[asyncio.Task[bool] | None] = (
+            asyncio.get_running_loop().create_future()
+        )
         producer_started = asyncio.Event()
-        publication_started = asyncio.Event()
-        publication: asyncio.Task[bool] | None = None
-        reserved = False
         producer_task: asyncio.Task[None] | None = None
         producer = False
+        claimed = False
         settled = False
 
         on_acquire = self.streams._on_acquire
@@ -309,27 +309,15 @@ class DurableAGUI(Generic[AgentDepsT]):
                 if state is None or state[0] != stream_id or state[1]:
                     token.cancel()
 
-        async def publish() -> bool:
-            installed = await resolve_claim(thread_id, record, publish=True)
-            if (
-                installed
-                and previous is not None
-                and previous.running
-                and previous.stream_id
-            ):
-                self._cancel_local(previous.stream_id)
-            return installed
-
         async def make_stream() -> AsyncIterator[bytes]:
-            nonlocal publication
             try:
                 producer_started.set()
-                await asyncio.shield(ready)
-                if reserved:
-                    publication = asyncio.create_task(publish())
-                    publication_started.set()
-                    if not await asyncio.shield(publication):
-                        return
+                interrupted_install = await asyncio.shield(ready)
+                if interrupted_install is not None:
+                    await asyncio.shield(interrupted_install)
+                    return
+                if not claimed:
+                    return
                 async with AsyncExitStack() as stack:
                     run_kwargs = dict(options)
                     if self._cancel_poll_interval is not None:
@@ -357,13 +345,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
-                publication_started.set()
                 self._tokens.pop(stream_id, None)
-                if ready.done() and ready.exception() is None and not settled:
-                    if not reserved or (
-                        publication is not None and await asyncio.shield(publication)
-                    ):
-                        await settle([])
+                if claimed and not settled:
+                    await settle([])
 
         try:
             body = await replace(
@@ -380,13 +364,6 @@ class DurableAGUI(Generic[AgentDepsT]):
                 )
                 await producer_started.wait()
                 claim = getattr(self.threads, "claim", None)
-                prepare = getattr(self.threads, "prepare_claim", None) if claim else None
-                resolve_claim = getattr(self.threads, "_resolve_claim", None)
-
-                def producer_stopped() -> bool:
-                    return producer_task is not None and (
-                        producer_task.done() or producer_task.cancelling() > 0
-                    )
 
                 async def write_if_stream(
                     new: ThreadRecord, current: ThreadRecord | None
@@ -400,63 +377,47 @@ class DurableAGUI(Generic[AgentDepsT]):
                         return True, current
                     return False, await self.threads.get(thread_id)
 
-                previous = await self.threads.get(thread_id)
-                while True:
-                    if producer_stopped():
-                        self._tokens.pop(stream_id, None)
-                        if previous is None or (
-                            previous.owner == owner
-                            and not await self._is_running(previous)
-                        ):
-                            stopped = replace(record, running=False)
-                            if prepare is not None:
-                                await prepare(thread_id, stopped, previous=previous)
-                            else:
-                                await write_if_stream(stopped, previous)
-                        break
-                    if previous is not None and previous.owner != owner:
-                        ready.set_exception(RuntimeError("Thread not found"))
-                        return _not_found()
-                    if prepare is not None:
-                        prepared, previous = await prepare(
-                            thread_id, record, previous=previous
-                        )
-                        if not prepared:
-                            continue
-                        if previous is not None and producer_stopped():
-                            break
-                    if resolve_claim is not None and previous is not None:
-                        reserved, previous = await claim(
-                            thread_id, record, expected=previous.stream_id, reserve=True
-                        )
-                        if not reserved:
-                            continue
-                        if not producer_stopped():
-                            ready.set_result(None)
-                            await publication_started.wait()
-                        if publication is None:
-                            await resolve_claim(thread_id, record, publish=False)
-                        else:
-                            await asyncio.shield(publication)
-                        break
-                    if prepare is None or previous is not None:
-                        installed, previous = await write_if_stream(record, previous)
-                        if not installed:
-                            continue
-                    if producer_stopped():
-                        if previous is not None and (
-                            claim is not None or await self._is_running(previous)
-                        ):
-                            await write_if_stream(previous, record)
-                        else:
-                            await settle([])
-                    else:
-                        if previous is not None and previous.running and previous.stream_id:
-                            self._cancel_local(previous.stream_id)
-                        ready.set_result(None)
-                    break
+                def producer_stopped() -> bool:
+                    return producer_task is not None and (
+                        producer_task.done() or producer_task.cancelling() > 0
+                    )
+
+                async def install() -> bool:
+                    nonlocal claimed
+                    previous = await self.threads.get(thread_id)
+                    while not ready.done():
+                        if producer_stopped():
+                            self._tokens.pop(stream_id, None)
+                            if previous is None or (
+                                previous.owner == owner
+                                and not await self._is_running(previous)
+                                and await self.threads.get(thread_id) == previous
+                            ):
+                                await write_if_stream(
+                                    replace(record, running=False), previous
+                                )
+                            return True
+                        if previous is not None and previous.owner != owner:
+                            return False
+                        claimed, previous = await write_if_stream(record, previous)
+                        if claimed:
+                            if previous is not None and previous.stream_id:
+                                self._cancel_local(previous.stream_id)
+                            if producer_stopped():
+                                await settle([])
+                            return True
+                    return False
+
+                installing = asyncio.create_task(install())
+                try:
+                    accepted = await asyncio.shield(installing)
+                except asyncio.CancelledError:
+                    ready.set_result(installing)
+                    raise
+                ready.set_result(None)
+                if not accepted:
+                    return _not_found()
         except BaseException as error:
-            token.cancel()
             if producer and not ready.done():
                 ready.set_exception(error)
             raise
