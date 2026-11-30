@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LibraryShowcase } from "./library-showcase";
+import { LibraryShowcase, type SetupTab } from "./library-showcase";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
@@ -62,5 +62,44 @@ describe("LibraryShowcase", () => {
     render(<LibraryShowcase setupTabs={setupTabs} />);
 
     expect(screen.getByRole("heading", { level: 3, name })).toBeTruthy();
+  });
+
+  it("renders excerptNote with inline code only for abridged snippets", () => {
+    const tabs: SetupTab[] = [
+      {
+        id: "ai-sdk",
+        label: "AI SDK",
+        caption: "Your route runs the model.",
+        docs: "/docs/a",
+        html: "",
+      },
+      {
+        id: "custom",
+        label: "Custom",
+        caption: "No adapter at all.",
+        excerptNote:
+          "Abridged excerpt. Supply `messages`, `convertMessage`, and `onNew` from your store.",
+        docs: "/docs/b",
+        html: "",
+      },
+    ];
+    const { container } = render(<LibraryShowcase setupTabs={tabs} />);
+
+    expect(screen.queryByText(/Abridged excerpt/)).toBeNull();
+    expect(container.querySelector("code")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+
+    const note = screen.getByText(/Abridged excerpt\./);
+    expect(note.textContent).toBe(
+      "Abridged excerpt. Supply messages, convertMessage, and onNew from your store.",
+    );
+    expect(note.textContent).not.toContain("No adapter at all.");
+    expect(
+      Array.from(note.querySelectorAll("code"), (el) => el.textContent),
+    ).toEqual(["messages", "convertMessage", "onNew"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "AI SDK" }));
+    expect(screen.queryByText(/Abridged excerpt/)).toBeNull();
   });
 });
