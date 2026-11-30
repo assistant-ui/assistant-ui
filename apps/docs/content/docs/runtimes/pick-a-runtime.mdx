@@ -74,6 +74,11 @@ assistant-ui ships React adapter packages for these. Pick the matching card and 
       description="OpenCode coding-agent server. Permission flows, questions, fork / revert. Experimental."
       href="/docs/runtimes/opencode/overview"
     />
+    <Card
+      title="Flue"
+      description="One Flue conversation per URL. Streaming, tool calls, image attachments, cancellation, reconnect after reload."
+      href="/docs/runtimes/flue"
+    />
   </PlatformOnly>
 </Cards>
 
@@ -144,8 +149,8 @@ A Python backend can serve either protocol with the [`assistant-stream`](https:/
 
 ```text
 is your backend one of the frameworks above (AI SDK, LangGraph, LangChain, Eve,
-Google ADK, A2A, AG-UI, OpenCode, Mastra, OpenAI Agents, Pydantic AI, Cloudflare
-Agents, Claude Managed Agents)?
+Google ADK, A2A, AG-UI, OpenCode, Flue, Mastra, OpenAI Agents, Pydantic AI,
+Cloudflare Agents, Claude Managed Agents)?
 └── yes → use its runtime or guide above
 └── no → continue
     │
