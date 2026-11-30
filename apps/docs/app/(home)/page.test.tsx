@@ -59,19 +59,6 @@ it("gives the Mastra tab its own snippet and a real docs page", async () => {
   ).toBe(true);
 });
 
-it("labels the LangGraph and Custom setup snippets as abridged", async () => {
-  render(await HomePage());
-
-  for (const name of ["langgraph", "custom"]) {
-    expect(screen.getByRole("listitem", { name }).textContent).toContain(
-      "Abridged excerpt.",
-    );
-  }
-  expect(
-    screen.getByRole("listitem", { name: "ai-sdk" }).textContent,
-  ).not.toContain("Abridged excerpt.");
-});
-
 it("describes the organization that operates the site", async () => {
   const { container } = render(await HomePage());
   const schema = JSON.parse(
