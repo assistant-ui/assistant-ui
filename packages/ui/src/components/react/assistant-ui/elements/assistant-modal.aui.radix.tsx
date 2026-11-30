@@ -6,6 +6,7 @@ import {
   type ComponentPropsWithoutRef,
   type FC,
   forwardRef,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -27,6 +28,7 @@ import {
 } from "@/components/assistant-ui/elements/thread-list.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { type ModalView, useModalSize } from "../utils/modal-size";
+import { PortalContainerContext } from "../utils/portal-container";
 
 export const AssistantModal: FC = () => {
   const [view, setView] = useState<ModalView>("thread");
@@ -34,6 +36,7 @@ export const AssistantModal: FC = () => {
   const titleId = useId();
   const { size, reset, handleProps } = useModalSize(contentRef);
   const thread = useMemo(() => <Thread />, []);
+  const portalContainer = useContext(PortalContainerContext);
 
   useAuiEvent("thread.runStart", () => setView("thread"));
 
@@ -52,6 +55,11 @@ export const AssistantModal: FC = () => {
         ref={contentRef}
         sideOffset={16}
         aria-labelledby={titleId}
+        portalProps={
+          portalContainer !== undefined
+            ? { container: portalContainer }
+            : undefined
+        }
         style={size ?? undefined}
         className="group/modal aui-root aui-modal-content bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2 [&[data-state=open]_.aui-thread-viewport-footer]:animate-in [&[data-state=open]_.aui-thread-viewport-footer]:fade-in-0 [&[data-state=open]_.aui-thread-viewport-footer]:slide-in-from-bottom-2 [&[data-state=open]_.aui-thread-viewport-footer]:fill-mode-backwards [&_.aui-thread-viewport-footer]:bg-popover ring-foreground/10 z-50 flex h-125 max-h-(--radix-popover-content-available-height) w-100 max-w-[calc(100vw-2rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] ring-1 transition-none ease-[cubic-bezier(0.32,0.72,0,1)] outline-none data-[state=closed]:duration-200 data-[state=open]:duration-300 motion-reduce:animate-none dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)] [&_.aui-thread-root]:bg-inherit motion-reduce:[&_.aui-thread-viewport-footer]:animate-none [&_[data-slot=aui\_thread-viewport]]:[scrollbar-gutter:stable_both-edges] [&[data-state=open]_.aui-thread-viewport-footer]:delay-100 [&[data-state=open]_.aui-thread-viewport-footer]:duration-300 [&[data-state=open]_.aui-thread-viewport-footer]:ease-[cubic-bezier(0.32,0.72,0,1)]"
       >
@@ -93,7 +101,8 @@ const AssistantModalHeader: FC<{
     if (shownViewRef.current === view) return;
     shownViewRef.current = view;
     const heading = titleRef.current;
-    const active = document.activeElement;
+    const root = heading?.getRootNode() as Document | ShadowRoot | undefined;
+    const active = root?.activeElement ?? document.activeElement;
     if (
       active === document.body ||
       active === heading?.closest("[role='dialog']")
