@@ -99,10 +99,17 @@ export function FlueRuntimeProvider({
 
 ### Render the thread
 
-```tsx
-<FlueRuntimeProvider conversationId={conversationId}>
-  <Thread />
-</FlueRuntimeProvider>
+```tsx title="src/chat.tsx"
+import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { FlueRuntimeProvider } from "./runtime-provider";
+
+export function Chat({ conversationId }: { conversationId: string }) {
+  return (
+    <FlueRuntimeProvider conversationId={conversationId}>
+      <Thread />
+    </FlueRuntimeProvider>
+  );
+}
 ```
 
 Keep `conversationId` stable across reloads, for example in `localStorage` or the route, so a reload reconnects to the same history.
@@ -140,14 +147,17 @@ The agent routes have no access control of their own. Protect the mount with you
 The runtime forwards image attachments and rejects other file types. Configure an image attachment adapter so the composer accepts images:
 
 ```tsx
+import { useFlueRuntime } from "@assistant-ui/flue";
 import { SimpleImageAttachmentAdapter } from "@assistant-ui/react";
 import { useMemo } from "react";
 
-const adapters = useMemo(
-  () => ({ attachments: new SimpleImageAttachmentAdapter() }),
-  [],
-);
-const runtime = useFlueRuntime({ url, adapters });
+export function useImageChatRuntime(url: string) {
+  const adapters = useMemo(
+    () => ({ attachments: new SimpleImageAttachmentAdapter() }),
+    [],
+  );
+  return useFlueRuntime({ url, adapters });
+}
 ```
 
 To pass other Flue send options for a turn, such as an idempotency key, return them from `getSendOptions`, which receives the message being sent.
