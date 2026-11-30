@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import NextImage from "next/image";
-import { firstLoadAssets, matchPageRoute } from "./farm-page-assets.mts";
+import {
+  firstLoadAssets,
+  matchPageRoute,
+  staticImports,
+} from "./farm-page-assets.mts";
 
 describe("Farm production assets", () => {
   it("rejects images that still require Next's optimizer", () => {
@@ -49,7 +53,8 @@ describe("Farm production assets", () => {
       firstLoadAssets(
         '<script type="module" src="/chunks/styles-h1bc887e6.js"></script>',
         manifest,
-        (file) => output[file],
+        (file) =>
+          output[file] === undefined ? undefined : staticImports(output[file]),
       ),
     ).toEqual([
       "boot.js",
