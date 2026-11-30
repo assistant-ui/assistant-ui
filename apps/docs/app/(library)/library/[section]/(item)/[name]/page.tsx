@@ -48,6 +48,7 @@ export default async function LibraryComponentPage(props: {
 
   const isBlock = component.section === "blocks";
   const elements = isBlock ? getBlockElements(component.name) : [];
+  const unused = isBlock ? getUnusedBlockElements(component.name) : [];
   const category = (await getLibraryCategories(component.section)).find(
     (entry) => entry.slug === component.category,
   );
@@ -87,7 +88,7 @@ export default async function LibraryComponentPage(props: {
             ? {
                 elements: {
                   used: elements,
-                  unused: getUnusedBlockElements(component.name),
+                  unused,
                 },
               }
             : {})}
@@ -95,7 +96,7 @@ export default async function LibraryComponentPage(props: {
       </div>
       {elements.length > 0 && (
         <div className="mt-4">
-          <BlockElements elements={elements} />
+          <BlockElements elements={elements} unused={unused} />
         </div>
       )}
     </article>

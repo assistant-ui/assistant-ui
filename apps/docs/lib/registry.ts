@@ -726,17 +726,29 @@ const ASSISTANT_UI_REGISTRY_URL =
 export function getBlockElements(name: string): BlockElementLink[] {
   const block = getDocsBlock(name);
   if (!block) return [];
-  return (block.registryDependencies ?? []).flatMap((dependency) => {
-    const itemName = ASSISTANT_UI_REGISTRY_URL.exec(dependency)?.[1];
-    if (!itemName) return [];
-    const item = publishedItems.find((entry) => entry.name === itemName);
-    if (!item)
-      throw new Error(
-        `Block "${name}" depends on "${itemName}", which is not a published registry item`,
-      );
-    return [toElementLink(item)];
-  });
+  return (block.registryDependencies ?? [])
+    .flatMap((dependency) => {
+      const itemName = ASSISTANT_UI_REGISTRY_URL.exec(dependency)?.[1];
+      if (!itemName) return [];
+      const item = publishedItems.find((entry) => entry.name === itemName);
+      if (!item)
+        throw new Error(
+          `Block "${name}" depends on "${itemName}", which is not a published registry item`,
+        );
+      return [toElementLink(item)];
+    })
+    .sort(byGroup);
 }
+
+/** The Elements' own sections, then the Library's categories for everything else. */
+const GROUP_ORDER: readonly string[] = [
+  ...ELEMENT_SECTIONS.map((entry) => entry.label),
+  ...REGISTRY_CATEGORIES.map((entry) => entry.name),
+];
+
+const byGroup = (a: BlockElementLink, b: BlockElementLink) =>
+  GROUP_ORDER.indexOf(a.section) - GROUP_ORDER.indexOf(b.section) ||
+  a.title.localeCompare(b.title);
 
 function toElementLink(item: PublishedItem): BlockElementLink {
   const library = toLibraryItem(item);
@@ -744,14 +756,18 @@ function toElementLink(item: PublishedItem): BlockElementLink {
     slug: library.slug,
     title: library.title,
     description: library.description,
-    section: library.section,
+    section:
+      library.theme ??
+      REGISTRY_CATEGORIES.find((entry) => entry.slug === library.category)
+        ?.name ??
+      library.category,
     kind: "element",
     names: [item.name],
     href: `/library/${library.section}/${library.slug}`,
   };
 }
 
-/** The Library's Elements a block does not use, directly or through another Element, by title. */
+/** The Library's Elements a block does not use, directly or through another Element, by section. */
 export function getUnusedBlockElements(name: string): BlockElementLink[] {
   const used = new Set<string>();
   const visit = (itemName: string) => {
@@ -767,7 +783,7 @@ export function getUnusedBlockElements(name: string): BlockElementLink[] {
   return publishedItems
     .filter((item) => categoryOf(item) === "elements" && !used.has(item.name))
     .map(toElementLink)
-    .sort((a, b) => a.title.localeCompare(b.title));
+    .sort(byGroup);
 }
 
 /** A template or example folder, read from the repository. */
