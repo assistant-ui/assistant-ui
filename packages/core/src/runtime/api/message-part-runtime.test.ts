@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external-store-runtime-core";
 import type { ThreadRuntimeCore } from "../interfaces/thread-runtime-core";
+import { AssistantRuntimeImpl } from "./assistant-runtime";
 import type { MessageStateBinding } from "./bindings";
 import type { MessagePartState } from "./message-part-runtime";
 import { MessagePartRuntimeImpl } from "./message-part-runtime";
@@ -152,6 +154,39 @@ const createRetainedRuntime = (
     },
   };
 };
+
+describe("MessagePartRuntime with an external store", () => {
+  it("exposes the stored part id at its converted index", () => {
+    const storedMessage = {
+      id: "answer",
+      parts: [
+        { id: "empty-part", text: "" },
+        { id: "answer-part", text: "Hello" },
+      ],
+    };
+    const runtime = new AssistantRuntimeImpl(
+      new ExternalStoreRuntimeCore({
+        messages: [storedMessage],
+        convertMessage: (message: typeof storedMessage) => ({
+          id: message.id,
+          role: "assistant",
+          content: message.parts.map(({ id, text }) => ({
+            type: "text",
+            id,
+            text,
+          })),
+        }),
+        onNew: async () => {},
+      }),
+    );
+
+    const message = runtime.thread.getMessageById("answer");
+    expect(message.getMessagePartByIndex(0).getState()).toMatchObject({
+      type: "text",
+      id: "answer-part",
+    });
+  });
+});
 
 describe("MessagePartRuntime interaction recording", () => {
   it("rejects invalid inputs without throwing synchronously", async () => {
