@@ -7,6 +7,7 @@ import { DefaultThreadComposerRuntimeCore } from "../runtime/base/default-thread
 import type { AttachmentAdapter } from "../adapters/attachment";
 import type { ThreadRuntimeCore } from "../runtime/interfaces/thread-runtime-core";
 import { MessageNotSentError } from "../types/error";
+import type { MessageRole } from "../types/message";
 import type {
   CompleteAttachment,
   PendingAttachment,
@@ -68,9 +69,11 @@ const makeThread = (
   {
     isRunning = false,
     messages = [],
+    Composer = DefaultThreadComposerRuntimeCore,
   }: {
     isRunning?: boolean;
     messages?: { id: string; role: string }[];
+    Composer?: typeof DefaultThreadComposerRuntimeCore;
   } = {},
 ) => {
   const listeners = new Set<() => void>();
@@ -89,7 +92,7 @@ const makeThread = (
     getModelContext: () => ({ unstable_composerMetadata: undefined }),
     adapters: { attachments: adapter },
   };
-  const composer = new DefaultThreadComposerRuntimeCore(
+  const composer = new Composer(
     runtime as unknown as Omit<ThreadRuntimeCore, "composer">,
   );
   return {
@@ -270,7 +273,7 @@ describe("a message in transit", () => {
     expect(composer.inTransit).toHaveLength(1);
   });
 
-  it("does not settle an in-transit send on prepended other-role history", async () => {
+  it("keeps the send in transit when only other-role history is prepended (control)", async () => {
     const { composer, prepend } = makeThread(uploadAdapter(settledUpload), {
       messages: [{ id: "greet", role: "assistant" }],
     });
@@ -299,6 +302,29 @@ describe("a message in transit", () => {
     expect(composer.inTransit).toHaveLength(1);
 
     show("m1");
+    expect(composer.inTransit).toEqual([]);
+  });
+
+  it("settles when a subclass reports a new plain id for the send's role", async () => {
+    const userIds: string[] = [];
+    class CustomComposer extends DefaultThreadComposerRuntimeCore {
+      protected override threadMessageIds(role: MessageRole) {
+        return role === "user" ? userIds : [];
+      }
+    }
+    const { composer, show } = makeThread(uploadAdapter(settledUpload), {
+      Composer: CustomComposer,
+    });
+
+    composer.setText("hello");
+    await composer.addAttachment(textFile());
+    await composer.send();
+
+    show("unrelated");
+    expect(composer.inTransit).toHaveLength(1);
+
+    userIds.push("echo");
+    show("echo");
     expect(composer.inTransit).toEqual([]);
   });
 

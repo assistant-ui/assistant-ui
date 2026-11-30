@@ -10,7 +10,10 @@ import type { ThreadRuntimeCore } from "../interfaces/thread-runtime-core";
 import { getThreadRuntimeCoreIsRunning } from "../api/thread-runtime";
 import type { QueuePlacement } from "../queue/external-thread-queue-adapter";
 import { EMPTY_QUEUE_ITEMS, type QueueItemState } from "../queue/queue-item";
-import { BaseComposerRuntimeCore } from "./base-composer-runtime-core";
+import {
+  BaseComposerRuntimeCore,
+  visibleThreadMessages,
+} from "./base-composer-runtime-core";
 
 const isCancelable = (runtime: Omit<ThreadRuntimeCore, "composer">) => {
   // capabilities is a subclass field assigned after this composer is constructed
@@ -60,10 +63,10 @@ export class DefaultThreadComposerRuntimeCore
     if (isCancelable(this.runtime)) super.cancel();
   }
 
-  protected override threadMessageIds(_role: MessageRole) {
-    return this.runtime.messages.map(
-      (message) => `${message.id}|${message.role}`,
-    );
+  protected override threadMessageIds(role: MessageRole) {
+    return this.runtime.messages
+      .filter((message) => message.role === role)
+      .map((message) => message.id);
   }
 
   private _queueCache:
@@ -130,6 +133,12 @@ export class DefaultThreadComposerRuntimeCore
   ) {
     super();
     this.runtime = runtime;
+    visibleThreadMessages.set(this, () =>
+      this.threadMessageIds ===
+      DefaultThreadComposerRuntimeCore.prototype.threadMessageIds
+        ? runtime.messages
+        : undefined,
+    );
     this.connect();
   }
 
