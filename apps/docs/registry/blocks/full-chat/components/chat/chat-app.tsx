@@ -4,16 +4,26 @@ import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import {
   AssistantRuntimeProvider,
   useAui,
+  useAuiEvent,
   useRemoteThreadListRuntime,
   useAuiState,
   WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter,
+  type AssistantRuntime,
   type FeedbackAdapter,
+  type ThreadMessage,
 } from "@assistant-ui/react";
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { useEffect, useMemo, useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { loadSent, setPreview, touchChat } from "../../lib/activity";
+import {
+  clearChatStatus,
+  loadSent,
+  setChatStatus,
+  setPreview,
+  touchChat,
+  type ChatStatus,
+} from "../../lib/activity";
 import { useStore } from "../../lib/store";
 import { canvas } from "../../lib/canvas";
 import { loadChatListPrefs } from "../../lib/chat-list";
@@ -112,7 +122,7 @@ export function ChatApp() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ChatActivity />
+      <ChatActivity runtime={runtime} />
       <BackgroundDelivery />
       <Shortcuts onToggleSidebar={toggleSidebar} />
       <div className="bg-background relative flex h-svh overflow-hidden">
@@ -152,8 +162,16 @@ export function ChatApp() {
   );
 }
 
-/** Notes when the open chat last had a message, and what it began with. */
-function ChatActivity() {
+/** How a run ended, from the status of its last message. */
+function statusOf(status: ThreadMessage["status"] | undefined): ChatStatus {
+  if (status?.type === "requires-action") return "needs-you";
+  if (status?.type === "incomplete" && status.reason !== "cancelled")
+    return "failed";
+  return "unread";
+}
+
+/** Notes when the open chat last had a message, what it began with, and how runs ended unseen. */
+function ChatActivity({ runtime }: { runtime: AssistantRuntime }) {
   const mainId = useAuiState((s) => s.threads.mainThreadId);
   const page = usePage();
   const count = useAuiState((s) => s.thread.messages.length);
@@ -175,6 +193,17 @@ function ChatActivity() {
 
   useEffect(() => {
     visit(page ? { kind: "page", key: page } : { kind: "chat", id: mainId });
+  }, [page, mainId]);
+
+  // Every chat's run, open or not, reports here when it ends.
+  useAuiEvent({ scope: "*", event: "thread.runEnd" }, ({ threadId }) => {
+    if (page === null && threadId === mainId) return;
+    const last = runtime.threads.getById(threadId).getState().messages.at(-1);
+    setChatStatus(threadId, statusOf(last?.status));
+  });
+
+  useEffect(() => {
+    if (page === null) clearChatStatus(mainId);
   }, [page, mainId]);
 
   return null;

@@ -1,9 +1,11 @@
+import { skills as registrySkills } from "../../../skills/_registry";
 import { createStore, useStore } from "./store";
 
 /*
- * The Marketplace: skills (a task the assistant knows how to do, run as a
- * / command), connectors (MCP servers, listed on the Connectors page once
- * added) and plugins (a skill and connector bundle). Kept in this browser.
+ * The Marketplace: skills (assistant-ui's agent skills from the registry's
+ * skills folder, run as / commands), connectors (MCP servers, whose status
+ * and tools the Marketplace shows once added) and plugins (a skill and
+ * connector bundle). Kept in this browser.
  */
 
 const KEY = "fullchat.marketplace";
@@ -37,40 +39,18 @@ export interface Plugin extends Base {
 
 export type Listing = Skill | Connector | Plugin;
 
-export const SKILLS: readonly Skill[] = [
-  {
+/** The agent skills in the registry's skills folder, each run as a / command named after it. */
+export const SKILLS: readonly Skill[] = registrySkills.map((item) => {
+  const name = item.title ?? item.name;
+  return {
     kind: "skill",
-    id: "release-notes",
-    name: "Release notes",
-    description: "Turn a list of changes into notes people read",
-    command: "release-notes",
-    prompt: "Write release notes from these changes:\n\n",
-  },
-  {
-    kind: "skill",
-    id: "meeting-notes",
-    name: "Meeting notes",
-    description: "Sum up a meeting into decisions and next steps",
-    command: "meeting-notes",
-    prompt: "Sum up this meeting into decisions and next steps:\n\n",
-  },
-  {
-    kind: "skill",
-    id: "brand-voice",
-    name: "Brand voice",
-    description: "Rewrite a draft in a clear, friendly house style",
-    command: "brand-voice",
-    prompt: "Rewrite this in a clear, friendly house style:\n\n",
-  },
-  {
-    kind: "skill",
-    id: "analyze-csv",
-    name: "Data analysis",
-    description: "Read a table and chart what stands out",
-    command: "analyze-csv",
-    prompt: "Read this table and chart what stands out:\n\n",
-  },
-];
+    id: name,
+    name,
+    description: item.description ?? "",
+    command: name,
+    prompt: `Use the ${name} skill to `,
+  };
+});
 
 export const CONNECTORS: readonly Connector[] = [
   {
@@ -152,22 +132,24 @@ export const PLUGINS: readonly Plugin[] = [
     kind: "plugin",
     id: "engineering",
     name: "Engineering",
-    description: "Release notes, with GitHub and Sentry",
-    includes: ["release-notes", "github", "sentry"],
+    description: "The update and observability skills, with GitHub and Sentry",
+    includes: ["update", "observability", "github", "sentry"],
   },
   {
     kind: "plugin",
     id: "product",
     name: "Product",
-    description: "Meeting notes, with Linear and Notion",
-    includes: ["meeting-notes", "linear", "notion"],
+    description:
+      "The copilots and generative-ui skills, with Linear and Notion",
+    includes: ["copilots", "generative-ui", "linear", "notion"],
   },
   {
     kind: "plugin",
     id: "data",
     name: "Data",
-    description: "Data analysis, with Postgres and Google Drive",
-    includes: ["analyze-csv", "postgres", "drive"],
+    description:
+      "The cloud and thread-list skills, with Postgres and Google Drive",
+    includes: ["cloud", "thread-list", "postgres", "drive"],
   },
 ];
 

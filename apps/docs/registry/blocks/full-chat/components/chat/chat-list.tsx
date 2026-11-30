@@ -23,6 +23,7 @@ import {
   mono,
 } from "@/components/assistant-ui/elements/surfaces";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import type { ChatStatus } from "../../lib/activity";
 import { isSort, SORTS, type SortKey } from "../../lib/chat-list";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,16 @@ export interface ChatRow {
   time: string;
   /** A reply is being written in this chat, open or not. */
   running?: boolean;
+  /** How a reply here ended while another chat or a page was open. */
+  status?: ChatStatus | undefined;
 }
+
+/** Each ended-unseen status as a dot, in the Elements' colors: the Thread list's unread blue, the MCP server panel's needs-sign-in amber and failed red. */
+const STATUS_DOT: Record<ChatStatus, { label: string; className: string }> = {
+  unread: { label: "Unread", className: "bg-blue-500 dark:bg-blue-400" },
+  "needs-you": { label: "Needs you", className: "bg-amber-500" },
+  failed: { label: "Failed", className: "bg-red-500" },
+};
 
 export interface ChatAction {
   label: string;
@@ -106,6 +116,10 @@ export function ChatRowItem({
   actions: readonly ChatAction[];
 }) {
   const [open, setOpen] = useState(false);
+  const dot =
+    chat.status && !chat.running && !active
+      ? STATUS_DOT[chat.status]
+      : undefined;
   // On touch screens there is no hover, so the menu button always shows there.
   const reveal = cn(
     "group-focus-within:pe-9 group-hover:pe-9 [@media(hover:none)]:pe-9",
@@ -131,21 +145,29 @@ export function ChatRowItem({
           reveal,
         )}
       >
-        {chat.running && (
-          <Loader2Icon
-            aria-hidden
-            className="text-muted-foreground size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-          />
-        )}
         <ScrollingTitle>{chat.title}</ScrollingTitle>
         {chat.running && <span className="sr-only">Running</span>}
+        {dot && <span className="sr-only">{dot.label}</span>}
         <span
           className={cn(
             mono,
-            "text-muted-foreground tabular-nums group-focus-within:hidden group-hover:hidden [@media(hover:none)]:hidden",
+            "text-muted-foreground flex items-center gap-1.5 tabular-nums group-focus-within:hidden group-hover:hidden [@media(hover:none)]:hidden",
             open && "hidden",
           )}
         >
+          {chat.running ? (
+            <Loader2Icon
+              aria-hidden
+              className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            dot && (
+              <span
+                aria-hidden
+                className={cn("size-1.5 rounded-full", dot.className)}
+              />
+            )
+          )}
           {chat.time}
         </span>
       </button>

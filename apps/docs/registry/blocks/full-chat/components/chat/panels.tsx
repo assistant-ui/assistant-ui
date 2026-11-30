@@ -111,7 +111,6 @@ const STAY_ON_PAGE = new Set([
   "models",
   "settings",
   "usage",
-  "connectors",
   "marketplace",
   "dev",
   "tour",
@@ -135,7 +134,6 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
     models: () => openSettings("model"),
     settings: () => openSettings("general"),
     usage: () => openSettings("usage"),
-    connectors: () => openSettings("connectors"),
     marketplace: () => openPage("marketplace"),
     dev: () => openDev(),
     tour: () => openPage("getting-started"),
@@ -168,7 +166,6 @@ function Palette({ onToggleSidebar }: { onToggleSidebar: () => void }) {
       keys: ["⌘", ","],
     },
     { id: "usage", label: "Usage and cost", group: "Settings", keys: [] },
-    { id: "connectors", label: "Connectors", group: "Settings", keys: [] },
     {
       id: "marketplace",
       label: "Marketplace",

@@ -130,9 +130,15 @@ export function ChatComposer() {
   const voice = useCanDictate();
   const seconds = useSeconds(dictating);
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useDismiss(menuOpen, rootRef, () => setMenuOpen(false));
+
+  // A page that frames the app keeps its focus; focus moving into a frame scrolls that page to it.
+  useEffect(() => {
+    if (!dictating && window.self === window.top) inputRef.current?.focus();
+  }, [dictating]);
 
   const send = () => {
     if (canSend) aui.composer().send();
@@ -203,9 +209,9 @@ export function ChatComposer() {
           <ComposerVoice recording seconds={seconds} />
         ) : (
           <ComposerInput
+            ref={inputRef}
             aria-label="Message"
             placeholder="Ask anything"
-            autoFocus
             value={text}
             onChange={(event) => aui.composer().setText(event.target.value)}
             onPaste={(event) => {

@@ -2,7 +2,6 @@ import {
   CpuIcon,
   FlagIcon,
   GaugeIcon,
-  PlugIcon,
   StoreIcon,
   Settings2Icon,
   type LucideIcon,
@@ -35,7 +34,6 @@ export const PAGES = [
   { key: "general", label: "General", icon: Settings2Icon },
   { key: "model", label: "Model", icon: CpuIcon },
   { key: "usage", label: "Usage", icon: GaugeIcon },
-  { key: "connectors", label: "Connectors", icon: PlugIcon },
   { key: "marketplace", label: "Marketplace", icon: StoreIcon },
 ] as const satisfies readonly {
   key: string;

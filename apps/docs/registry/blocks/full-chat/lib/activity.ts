@@ -11,6 +11,25 @@ export function touchChat(id: string) {
 
 export const useChatTimes = () => useStore(chatTimes);
 
+/** How a run ended while another chat or a page was open: it finished, it waits on the person, or it failed. */
+export type ChatStatus = "unread" | "needs-you" | "failed";
+
+const statuses = createStore<Readonly<Record<string, ChatStatus>>>({});
+
+export function setChatStatus(id: string, status: ChatStatus) {
+  statuses.set((all) => (all[id] === status ? all : { ...all, [id]: status }));
+}
+
+export function clearChatStatus(id: string) {
+  statuses.set((all) => {
+    if (!(id in all)) return all;
+    const { [id]: _cleared, ...rest } = all;
+    return rest;
+  });
+}
+
+export const useChatStatuses = () => useStore(statuses);
+
 /** The first thing said in each chat, for search previews. */
 const previews = createStore<Readonly<Record<string, string>>>({});
 

@@ -1,12 +1,14 @@
 "use client";
 
-import { useAuiState } from "@assistant-ui/react";
+import { useAui, useAuiState } from "@assistant-ui/react";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   ClockIcon,
-  CommandIcon,
   PanelLeftIcon,
   SearchIcon,
   ShareIcon,
+  SquarePenIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -14,7 +16,14 @@ import {
   type ConnectionPhase,
 } from "@/components/assistant-ui/elements/connection-state";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { findOpen, openOverlay } from "./overlays";
+import { step, useVisits } from "../../lib/visits";
+import {
+  findOpen,
+  isPageKey,
+  openOverlay,
+  openPage,
+  showChat,
+} from "./overlays";
 import { CHAT_SIDEBAR_ID } from "./sidebar";
 
 export function ChatHeader({
@@ -33,13 +42,14 @@ export function ChatHeader({
 
   return (
     <header className="relative flex h-12 shrink-0 items-center gap-1 px-3">
-      {!sidebarOpen && (
-        <SidebarToggle
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={onToggleSidebar}
-        />
-      )}
-      <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
+      {!sidebarOpen && <HiddenSidebarNav onToggleSidebar={onToggleSidebar} />}
+      <h1
+        className={
+          title
+            ? "text-muted-foreground min-w-0 truncate px-1 text-sm"
+            : "sr-only"
+        }
+      >
         {title || "New chat"}
       </h1>
       <span className="flex-1" />
@@ -67,16 +77,70 @@ export function ChatHeader({
           </TooltipIconButton>
         </>
       )}
-      <TooltipIconButton
-        tooltip="Commands (⌘K)"
-        aria-label="Commands"
-        onClick={() => openOverlay("palette")}
-        className="max-sm:hidden"
-      >
-        <CommandIcon />
-      </TooltipIconButton>
       <Connection />
     </header>
+  );
+}
+
+/** What the sidebar's top offers, kept in the header while the sidebar is hidden. */
+export function HiddenSidebarNav({
+  onToggleSidebar,
+}: {
+  onToggleSidebar: () => void;
+}) {
+  const aui = useAui();
+  return (
+    <>
+      <SidebarToggle sidebarOpen={false} onToggleSidebar={onToggleSidebar} />
+      <HistoryButtons />
+      <TooltipIconButton
+        tooltip="New chat (⌘⇧O)"
+        aria-label="New chat"
+        onClick={() => {
+          aui.threads().switchToNewThread();
+          showChat();
+        }}
+      >
+        <SquarePenIcon />
+      </TooltipIconButton>
+    </>
+  );
+}
+
+/** Back and forward through the chats and pages visited, like a browser's. */
+export function HistoryButtons() {
+  const aui = useAui();
+  const { stack, index } = useVisits();
+  const go = (delta: -1 | 1) => {
+    const place = step(delta);
+    if (!place) return;
+    if (place.kind === "page") {
+      if (isPageKey(place.key)) openPage(place.key);
+      return;
+    }
+    showChat();
+    // A new chat left empty is gone by now, so going back to it opens a fresh one.
+    Promise.resolve()
+      .then(() => aui.threads().switchToThread(place.id))
+      .catch(() => aui.threads().switchToNewThread());
+  };
+  return (
+    <>
+      <TooltipIconButton
+        tooltip="Back"
+        disabled={index <= 0}
+        onClick={() => go(-1)}
+      >
+        <ArrowLeftIcon />
+      </TooltipIconButton>
+      <TooltipIconButton
+        tooltip="Forward"
+        disabled={index >= stack.length - 1}
+        onClick={() => go(1)}
+      >
+        <ArrowRightIcon />
+      </TooltipIconButton>
+    </>
   );
 }
 

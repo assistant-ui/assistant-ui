@@ -28,6 +28,10 @@ function MemoryChip({ directiveId, label }: DirectiveChipProps) {
   return <MemoryMention id={directiveId} label={label} />;
 }
 
+/** False inside another page's frame, where taking focus would scroll that page to the frame. */
+const isTopWindow = () =>
+  typeof window !== "undefined" && window.self === window.top;
+
 export function MemoryComposer() {
   const aui = useAui();
   const { memories } = useMemories();
@@ -99,7 +103,7 @@ export function MemoryComposer() {
           <ComposerBar>
             <LexicalComposerInput
               directiveChip={MemoryChip}
-              autoFocus
+              autoFocus={isTopWindow()}
               placeholder="Tell me something to remember, or type @ to see your memories"
               className="[&_.aui-lexical-placeholder]:text-muted-foreground relative min-h-11 w-full px-3 py-2.5 text-[15px] caret-blue-500 dark:caret-blue-400 [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:inset-x-3 [&_.aui-lexical-placeholder]:top-2.5 [&_.aui-lexical-placeholder]:truncate"
             />

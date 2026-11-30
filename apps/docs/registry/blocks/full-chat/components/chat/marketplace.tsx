@@ -1,29 +1,28 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import {
-  EllipsisIcon,
-  PlugIcon,
-  PlusIcon,
-  SearchIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { EllipsisIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import {
+  McpServerPanel,
+  type McpServer,
+} from "@/components/assistant-ui/elements/mcp-server-panel";
 import { field, paper } from "@/components/assistant-ui/elements/surfaces";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
   addListing,
+  authorizeConnector,
   CONNECTORS,
   PLUGINS,
   removeListing,
   SKILLS,
   useAdded,
   type AddedStatus,
+  type Connector,
   type Listing,
 } from "../../lib/marketplace";
 import { cn } from "@/lib/utils";
 import { itemClass, popupClass } from "./chat-list";
-import { openSettings } from "./overlays";
 
 const SHELVES = [
   { title: "Skills", listings: SKILLS },
@@ -99,6 +98,7 @@ export function MarketplacePage() {
               <h2 className="text-[15px] font-medium tracking-normal">
                 {shelf.title}
               </h2>
+              <Servers connectors={shelf.listings.filter(isConnector)} />
               <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
                 {shelf.listings.map((listing) => {
                   const status = added[listing.id]?.status;
@@ -127,6 +127,37 @@ export function MarketplacePage() {
           ),
       )}
     </div>
+  );
+}
+
+const isConnector = (listing: Listing): listing is Connector =>
+  listing.kind === "connector";
+
+const serverStatus = (status: AddedStatus | undefined) =>
+  status === "connected" || status === "connecting" ? status : "needs-auth";
+
+/** The connectors added, each with its status, its tools and a sign-in when it needs one. */
+function Servers({ connectors }: { connectors: readonly Connector[] }) {
+  const added = useAdded();
+  const [expanded, setExpanded] = useState<string>();
+  const servers: McpServer[] = connectors
+    .filter((entry) => entry.id in added)
+    .map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      transport: entry.transport,
+      status: serverStatus(added[entry.id]?.status),
+      tools: entry.tools,
+    }));
+  if (servers.length === 0) return null;
+  return (
+    <McpServerPanel
+      className="max-w-none"
+      servers={servers}
+      {...(expanded !== undefined ? { expandedId: expanded } : {})}
+      onToggle={(id) => setExpanded((open) => (open === id ? undefined : id))}
+      onAuthorize={authorizeConnector}
+    />
   );
 }
 
@@ -193,18 +224,6 @@ function ListingMenu({ listing }: { listing: Listing }) {
           className="z-50 outline-none"
         >
           <Menu.Popup className={cn(popupClass, "w-48")}>
-            {listing.kind === "connector" && (
-              <>
-                <Menu.Item
-                  className={itemClass}
-                  onClick={() => openSettings("connectors")}
-                >
-                  <PlugIcon className="text-muted-foreground size-3.5 shrink-0" />
-                  Open in Connectors
-                </Menu.Item>
-                <Menu.Separator className="bg-foreground/[0.06] mx-2 my-1 h-px" />
-              </>
-            )}
             <Menu.Item
               className={itemClass}
               onClick={() => removeListing(listing.id)}

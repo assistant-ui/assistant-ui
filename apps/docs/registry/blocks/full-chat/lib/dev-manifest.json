@@ -516,7 +516,7 @@
       "name": "mcp-server-panel",
       "title": "Mcp server panel",
       "file": "components/assistant-ui/elements/mcp-server-panel.tsx",
-      "usedByApp": ["components/chat/pages.tsx"],
+      "usedByApp": ["components/chat/marketplace.tsx"],
       "usedByElements": []
     },
     {
@@ -1730,6 +1730,12 @@
     },
     {
       "package": "@assistant-ui/react",
+      "name": "AssistantRuntime",
+      "kind": "type",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
       "name": "AssistantRuntimeProvider",
       "kind": "value",
       "files": [
@@ -1799,6 +1805,12 @@
     },
     {
       "package": "@assistant-ui/react",
+      "name": "ThreadMessage",
+      "kind": "type",
+      "files": ["components/chat/chat-app.tsx"]
+    },
+    {
+      "package": "@assistant-ui/react",
       "name": "ThreadPrimitive",
       "kind": "value",
       "files": ["components/chat/help-widget.tsx", "components/chat/thread.tsx"]
@@ -1842,6 +1854,7 @@
         "components/chat/branches.tsx",
         "components/chat/chat-app.tsx",
         "components/chat/composer.tsx",
+        "components/chat/header.tsx",
         "components/chat/help-widget.tsx",
         "components/chat/nav-user.tsx",
         "components/chat/pages.tsx",
@@ -1857,6 +1870,12 @@
         "components/tools/tool-use/shared.tsx",
         "lib/saved-chats.ts"
       ]
+    },
+    {
+      "package": "@assistant-ui/react",
+      "name": "useAuiEvent",
+      "kind": "value",
+      "files": ["components/chat/chat-app.tsx"]
     },
     {
       "package": "@assistant-ui/react",

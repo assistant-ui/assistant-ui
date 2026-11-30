@@ -5,6 +5,7 @@ export type RegistryItemType =
   | "registry:example"
   | "registry:file"
   | "registry:hook"
+  | "registry:item"
   | "registry:lib"
   | "registry:page"
   | "registry:ui";

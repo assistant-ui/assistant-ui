@@ -5,11 +5,11 @@ import {
   BookOpenIcon,
   ChevronsUpDownIcon,
   CodeXmlIcon,
+  CommandIcon,
   CpuIcon,
   FlagIcon,
   GaugeIcon,
   LifeBuoyIcon,
-  PlugIcon,
   Settings2Icon,
   Trash2Icon,
   UserIcon,
@@ -25,6 +25,7 @@ import { helpOpen } from "./help-widget";
 import { Menu } from "./menu";
 import {
   openDev,
+  openOverlay,
   openPage,
   openPrompts,
   openSettings,
@@ -69,6 +70,15 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
               onPicked();
             },
           },
+          {
+            label: "Commands",
+            icon: <CommandIcon />,
+            ...(isMobile ? {} : { detail: "⌘K" }),
+            onSelect: () => {
+              openOverlay("palette");
+              onPicked();
+            },
+          },
           // The help widget is a desktop corner panel.
           ...(isMobile
             ? []
@@ -96,11 +106,6 @@ export function NavUser({ onPicked }: { onPicked: () => void }) {
             icon: <GaugeIcon />,
             detail: cost,
             onSelect: settings("usage"),
-          },
-          {
-            label: "Connectors",
-            icon: <PlugIcon />,
-            onSelect: settings("connectors"),
           },
           {
             label: "Dev",

@@ -158,6 +158,11 @@ function DesktopComposer() {
   const options = menu === "slash" ? slash : [];
   const active = Math.min(highlight, Math.max(0, options.length - 1));
 
+  // A page that frames the app keeps its focus; focus moving into a frame scrolls that page to it.
+  useEffect(() => {
+    if (window.self === window.top) inputRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (!modelsOpen) return;
     const onPointer = (event: PointerEvent) => {
@@ -314,7 +319,6 @@ function DesktopComposer() {
               ? "Add a message to send next"
               : "Describe a picture, or type / to pick a kind"
           }
-          autoFocus
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {

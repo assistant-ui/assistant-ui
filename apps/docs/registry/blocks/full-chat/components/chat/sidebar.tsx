@@ -4,8 +4,6 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ArchiveIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
   ArchiveRestoreIcon,
   PencilIcon,
   PinIcon,
@@ -17,7 +15,7 @@ import {
 import { useRef, useState } from "react";
 import { field, paper } from "@/components/assistant-ui/elements/surfaces";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { since, useChatTimes } from "../../lib/activity";
+import { since, useChatStatuses, useChatTimes } from "../../lib/activity";
 import {
   clampWidth,
   setPinned,
@@ -28,7 +26,6 @@ import {
   toggleSection,
   useChatListPrefs,
 } from "../../lib/chat-list";
-import { step, useVisits } from "../../lib/visits";
 import { cn } from "@/lib/utils";
 import {
   ChatRowItem,
@@ -38,11 +35,10 @@ import {
 } from "./chat-list";
 import { ActivityButton } from "./activity";
 import { ConfirmDialog } from "./confirm-dialog";
-import { SidebarToggle } from "./header";
+import { HistoryButtons, SidebarToggle } from "./header";
 import { NavUser } from "./nav-user";
 import {
   openOverlay,
-  isPageKey,
   openPage,
   PAGES,
   showChat,
@@ -64,6 +60,7 @@ function useArchivedChats() {
 function useChatEntries(ids: readonly string[]) {
   const items = useAuiState((s) => s.threads.threadItems);
   const times = useChatTimes();
+  const statuses = useChatStatuses();
   return ids.flatMap((id) => {
     const item = items.find((entry) => entry.id === id);
     return item
@@ -79,6 +76,7 @@ function useChatEntries(ids: readonly string[]) {
                 ? (item.custom["createdAt"] as number)
                 : undefined,
             running: item.isRunning,
+            status: statuses[id],
             preview:
               typeof item.custom?.["preview"] === "string"
                 ? (item.custom["preview"] as string)
@@ -174,6 +172,7 @@ export function ChatSidebar({
               title: chat.title,
               time: since(chat.at),
               running: chat.running,
+              status: chat.status,
             }}
             active={chat.id === activeId}
             onPick={() => pick(chat)}
@@ -285,43 +284,6 @@ export function ChatSidebar({
         }}
       />
     </aside>
-  );
-}
-
-/** Back and forward through the chats and pages visited, like a browser's. */
-function HistoryButtons() {
-  const aui = useAui();
-  const { stack, index } = useVisits();
-  const go = (delta: -1 | 1) => {
-    const place = step(delta);
-    if (!place) return;
-    if (place.kind === "page") {
-      if (isPageKey(place.key)) openPage(place.key);
-      return;
-    }
-    showChat();
-    // A new chat left empty is gone by now, so going back to it opens a fresh one.
-    Promise.resolve()
-      .then(() => aui.threads().switchToThread(place.id))
-      .catch(() => aui.threads().switchToNewThread());
-  };
-  return (
-    <>
-      <TooltipIconButton
-        tooltip="Back"
-        disabled={index <= 0}
-        onClick={() => go(-1)}
-      >
-        <ArrowLeftIcon />
-      </TooltipIconButton>
-      <TooltipIconButton
-        tooltip="Forward"
-        disabled={index >= stack.length - 1}
-        onClick={() => go(1)}
-      >
-        <ArrowRightIcon />
-      </TooltipIconButton>
-    </>
   );
 }
 

@@ -68,9 +68,10 @@ The folders mirror where shadcn installs each file (`app/...` by target, `compon
 - Any `lib/registry.ts` function that reads files needs `"use cache"` and `cacheLife("max")`, or the page fails prerendering.
 - The first visit after a compile can load before hydration; reload before testing.
 - The docs site styles bare headings (`h1`–`h3` get its weight and negative letter-spacing), and Base UI's `Dialog.Title` renders an `h2`. Give every heading in a block its Elements look explicitly: `text-[13.5px] font-medium tracking-normal`.
+- Never put `autoFocus` on a block's message box. The Library frames blocks on the same origin, and a frame that takes focus on load scrolls the host page down to it and pulls keyboard focus off that page; `inert` on the iframe does not stop it. Focus in an effect instead, only when `window.self === window.top`, and re-run it when the input remounts (after dictation, say). For the Lexical input, pass `autoFocus={typeof window !== "undefined" && window.self === window.top}` read at render, since its focus plugin ignores a value that flips after hydration. See `chat/components/chat-composer.tsx` and `memory/components/memory-composer.tsx`.
 
 ## Check before you finish
 
 - `npx tsc --noEmit -p apps/docs` passes and the grep for `@/components/ui/` in the block is empty.
-- In the Browser pane: `/blocks/demos/<name>` works end to end with the scripted model, at desktop and phone width (`resize_window` mobile), and `/library/blocks/<name>` shows the preview, the Code tab opening on the page, and the badges.
+- In the Browser pane: `/blocks/demos/<name>` works end to end with the scripted model, at desktop and phone width (`resize_window` mobile), and `/library/blocks/<name>` shows the preview, the Code tab opening on the page, and the badges. `/library/blocks` stays at the top with focus on the page once every card has loaded.
 - Every new menu, dialog or button matches [design.md](design.md).

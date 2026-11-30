@@ -15,15 +15,15 @@ A complete chat app built from every Elements-style element: saved chats with se
 | Which provider runs a model: its own key, or the AI Gateway | `lib/providers.ts` |
 | Runtime, saved chats, layout, keyboard shortcuts | `components/chat/chat-app.tsx` |
 | Sidebar: chats, background jobs, and the Marketplace | `components/chat/sidebar.tsx` |
-| The chat list: Pinned, Recents and Archived sections that fold, a sort menu, and each chat's menu (pin, rename, archive, delete); the confirm dialog | `components/chat/chat-list.tsx`, `lib/chat-list.ts`, `components/chat/confirm-dialog.tsx` |
-| The person at the foot of the sidebar: getting started, prompts, help and every setting | `components/chat/nav-user.tsx` |
-| Header, connection state | `components/chat/header.tsx` |
+| The chat list: Pinned, Recents and Archived sections that fold, a sort menu, a spinner while a chat replies and a dot when it finished, needs you, or failed while you were elsewhere, and each chat's menu (pin, rename, archive, delete); the confirm dialog | `components/chat/chat-list.tsx`, `lib/chat-list.ts`, `lib/activity.ts`, `components/chat/confirm-dialog.tsx` |
+| The person at the foot of the sidebar: getting started, prompts, commands, help and every setting | `components/chat/nav-user.tsx` |
+| Header (with back, forward and new chat while the sidebar is hidden), connection state | `components/chat/header.tsx` |
 | Conversation, welcome, conversation map, find in chat | `components/chat/thread.tsx` |
 | Replies: thinking, text, quotes, actions, feedback, timing, trace, follow-ups | `components/chat/reply.tsx` |
 | Your messages: edit, files, quotes | `components/chat/user-message.tsx` |
 | The message box, the phone composer, queue, draft, allowance | `components/chat/composer.tsx` |
-| Getting started, settings, model, usage and connectors, each a page in place of the chat | `components/chat/pages.tsx` |
-| The Marketplace: skills (added ones become / commands), plugins (a skill with its connectors) and connectors (MCP servers, shown on the Connectors page once added) | `components/chat/marketplace.tsx`, `lib/marketplace.ts` |
+| Getting started, settings, model and usage, each a page in place of the chat | `components/chat/pages.tsx` |
+| The Marketplace: skills (assistant-ui's agent skills from `registry/skills`; added ones become / commands), plugins (a skill with its connectors) and connectors (MCP servers; added ones show their status, tools and sign-in at the top of the Connectors shelf) | `components/chat/marketplace.tsx`, `lib/marketplace.ts` |
 | Palette, prompts, voice, share, search, history, Dev, each a panel over the chat | `components/chat/panels.tsx` |
 | Choosing which models to use, from every model Modelpedia lists | `components/chat/model-settings.tsx` |
 | Dev: every Element, runtime API, package and tool the app uses, and what it stores | `components/chat/dev-panel.tsx`, `lib/dev-manifest.json`, `scripts/dev-manifest.mjs` |

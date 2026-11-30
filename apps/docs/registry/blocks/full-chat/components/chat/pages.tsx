@@ -4,27 +4,15 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import { useState } from "react";
 import { ContextBreakdown } from "@/components/assistant-ui/elements/context-breakdown";
 import { CostMeter } from "@/components/assistant-ui/elements/cost-meter";
-import {
-  McpServerPanel,
-  type McpServer,
-} from "@/components/assistant-ui/elements/mcp-server-panel";
 import { Onboarding } from "@/components/assistant-ui/elements/onboarding";
 import { SettingsPanel } from "@/components/assistant-ui/elements/settings-panel";
 import { findModel } from "../../lib/models";
 import { updateSettings, useSettings, type Settings } from "../../lib/settings";
-import {
-  authorizeConnector,
-  CONNECTORS,
-  useAdded,
-  type AddedStatus,
-} from "../../lib/marketplace";
 import { costOf, dollars, useUsage } from "../../lib/usage";
-import { cn } from "@/lib/utils";
-import { SidebarToggle } from "./header";
+import { HiddenSidebarNav } from "./header";
 import { MarketplacePage } from "./marketplace";
 import { ModelSettings } from "./model-settings";
-import { openPage, PAGES, showChat, type PageKey } from "./overlays";
-import { quietButton } from "./ui";
+import { PAGES, showChat, type PageKey } from "./overlays";
 
 /** A page shown in place of the chat: Getting started, or one of the settings. */
 export function Page({
@@ -40,12 +28,7 @@ export function Page({
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-1 px-3">
-        {!sidebarOpen && (
-          <SidebarToggle
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={onToggleSidebar}
-          />
-        )}
+        {!sidebarOpen && <HiddenSidebarNav onToggleSidebar={onToggleSidebar} />}
         {page !== "marketplace" && (
           <h1 className="text-muted-foreground min-w-0 truncate px-1 text-sm">
             {label}
@@ -67,7 +50,6 @@ export function Page({
             {page === "general" && <General />}
             {page === "model" && <ModelTab />}
             {page === "usage" && <Usage />}
-            {page === "connectors" && <Connectors />}
           </div>
         )}
       </div>
@@ -290,47 +272,4 @@ function ModelTab() {
     return usage?.reasoning ?? 0;
   });
   return <ModelSettings lastReasoning={lastReasoning} />;
-}
-
-const connectorStatus = (status: AddedStatus | undefined) =>
-  status === "connected" || status === "connecting" ? status : "needs-auth";
-
-function Connectors() {
-  const added = useAdded();
-  const [expanded, setExpanded] = useState<string>();
-  const servers: McpServer[] = CONNECTORS.filter(
-    (entry) => entry.id in added,
-  ).map((entry) => ({
-    id: entry.id,
-    name: entry.name,
-    transport: entry.transport,
-    status: connectorStatus(added[entry.id]?.status),
-    tools: entry.tools,
-  }));
-  return (
-    <div className="flex flex-col gap-3">
-      {servers.length > 0 ? (
-        <McpServerPanel
-          className="max-w-none"
-          servers={servers}
-          {...(expanded !== undefined ? { expandedId: expanded } : {})}
-          onToggle={(id) =>
-            setExpanded((open) => (open === id ? undefined : id))
-          }
-          onAuthorize={authorizeConnector}
-        />
-      ) : (
-        <p className="text-muted-foreground px-1 text-[13px]">
-          No connectors yet.
-        </p>
-      )}
-      <button
-        type="button"
-        className={cn(quietButton, "self-start")}
-        onClick={() => openPage("marketplace")}
-      >
-        Find more in the Marketplace
-      </button>
-    </div>
-  );
 }

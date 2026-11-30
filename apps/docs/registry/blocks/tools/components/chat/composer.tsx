@@ -194,6 +194,11 @@ function DesktopComposer() {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // A page that frames the app keeps its focus; focus moving into a frame scrolls that page to it.
+  useEffect(() => {
+    if (window.self === window.top) inputRef.current?.focus();
+  }, []);
+
   const commands = useCommands();
   const slash = useSlashMatches(text, commands);
   const menu = dismissed !== text && slash.length > 0 ? "slash" : null;
@@ -339,7 +344,6 @@ function DesktopComposer() {
               ? "Add a message to send next"
               : "Ask for a tool, or type / to pick one"
           }
-          autoFocus
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
