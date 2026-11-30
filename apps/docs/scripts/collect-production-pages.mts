@@ -145,10 +145,13 @@ try {
   );
   let checked = 0;
   let failed = 0;
-  const results = await checkInOrder(
-    routes,
-    origins.length,
-    async (route, lane) => {
+  // The full agent markdown renders every docs page on one server, so it
+  // runs beside the page checks instead of after them.
+  const markdownText = get(origins[0]!, "/llms-full.txt").then((response) =>
+    response.text(),
+  );
+  const [results, markdown] = await Promise.all([
+    checkInOrder(routes, origins.length, async (route, lane) => {
       try {
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
@@ -198,8 +201,9 @@ try {
             `Checked ${checked}/${routes.length} production pages: ${failed} failed.`,
           );
       }
-    },
-  );
+    }),
+    markdownText,
+  ]);
   const pages = results.flatMap((result) =>
     "page" in result ? [result.page] : [],
   );
@@ -215,7 +219,6 @@ try {
       failures.map(({ route, error }) => new Error(`${route}: ${error}`)),
       `${failures.length}/${routes.length} production pages failed.`,
     );
-  const markdown = await (await get(origins[0]!, "/llms-full.txt")).text();
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await writeFile(
     path.join(DIAGNOSTICS_ROOT, "production-pages.json"),
