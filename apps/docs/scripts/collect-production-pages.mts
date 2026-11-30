@@ -145,13 +145,18 @@ try {
   );
   let checked = 0;
   let failed = 0;
-  // The full agent markdown renders every docs page on one server, so it
-  // runs beside the page checks instead of after them.
+  // The full agent markdown renders every docs page on one server, so that
+  // server builds it while the others check pages, then joins them.
   const markdownText = get(origins[0]!, "/llms-full.txt").then((response) =>
     response.text(),
   );
+  const markdownDone = markdownText.then(
+    () => undefined,
+    () => undefined,
+  );
   const [results, markdown] = await Promise.all([
     checkInOrder(routes, origins.length, async (route, lane) => {
+      if (lane === 0) await markdownDone;
       try {
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
