@@ -1,9 +1,12 @@
-import { configMatchesPreset } from "@/components/pages/playground/presets";
-import type { BuilderConfig } from "@/components/pages/playground/types";
-import { generateThemeCssVars } from "@/lib/builder-utils";
 import { BASE_URL } from "@/lib/constants";
-import { configIssue, encodeConfig } from "@/lib/playground-config-codec";
-import { DEFAULT_TEMPLATE } from "./create-types";
+import {
+  type CreateTheme,
+  encodeTheme,
+  isDefaultTheme,
+  themeIssue,
+  themeMatchesPreset,
+} from "./create-theme";
+import { type CreateItem, DEFAULT_TEMPLATE } from "./create-types";
 
 export const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun"] as const;
 export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
@@ -13,20 +16,22 @@ export type CommandsOrIssue =
   | { ok: true; commands: PackageManagerCommands }
   | { ok: false; issue: string };
 
-export type Look =
-  | { kind: "preset"; id: string; url: string }
-  | { kind: "custom"; url: string }
-  | { kind: "invalid"; issue: string };
+// Shared with the docs' install tabs so the reader's package manager carries across the site.
+export const PACKAGE_MANAGER_STORAGE_KEY = "package-manager";
+// CommandTabs announces a change in the same tab with this event.
+export const PACKAGE_MANAGER_EVENT = `command-tabs:${PACKAGE_MANAGER_STORAGE_KEY}`;
 
 export const DEFAULT_PROJECT_NAME = "my-app";
 
-const DEFAULT_PRESET_ID = "default";
-const PRESET_BASE_URL = `${BASE_URL}/playground/init`;
-const ADDABLE_NAME = /^[a-zA-Z0-9-/]+$/;
+const THEME_ROUTE = "/library/create/theme";
+
 const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const MAX_PROJECT_NAME_LENGTH = 214;
 // cmd.exe caps a command line at 8191 characters, and hosts reject longer request lines.
-const MAX_COMMAND_CONFIG_LENGTH = 7500;
+const MAX_COMMAND_URL_LENGTH = 7500;
+
+/** Templates that keep no color tokens of their own, so a theme has nothing to change. */
+const THEMELESS_TEMPLATES: ReadonlySet<string> = new Set(["vscode"]);
 
 const CLI_RUNNER: PackageManagerCommands = {
   npm: "npx assistant-ui@latest",
@@ -35,11 +40,18 @@ const CLI_RUNNER: PackageManagerCommands = {
   bun: "bunx --bun assistant-ui@latest",
 };
 
-const SHADCN_RUNNER: PackageManagerCommands = {
-  npm: "npx shadcn@latest",
-  pnpm: "pnpm dlx shadcn@latest",
-  yarn: "npx shadcn@latest",
-  bun: "bunx --bun shadcn@latest",
+const PACKAGE_RUNNER: PackageManagerCommands = {
+  npm: "npx",
+  pnpm: "pnpm dlx",
+  yarn: "npx",
+  bun: "bunx --bun",
+};
+
+const INSTALL: PackageManagerCommands = {
+  npm: "npm install",
+  pnpm: "pnpm add",
+  yarn: "yarn add",
+  bun: "bun add",
 };
 
 // `create` installs with the package manager that launched it, and npx reports npm.
@@ -54,25 +66,28 @@ const forEachPackageManager = (
     PACKAGE_MANAGERS.map((pm) => [pm, build(pm)]),
   ) as PackageManagerCommands;
 
-export function getLook(config: BuilderConfig): Look {
-  const preset = configMatchesPreset(config);
-  if (preset) {
-    return {
-      kind: "preset",
-      id: preset.id,
-      url: `${PRESET_BASE_URL}?preset=${preset.id}`,
-    };
+export const templateTakesTheme = (template: string) =>
+  !THEMELESS_TEMPLATES.has(template);
+
+/** The registry item URL that installs the theme. */
+export function themeUrl(theme: CreateTheme): string {
+  const base = `${BASE_URL}${THEME_ROUTE}`;
+  if (isDefaultTheme(theme)) return base;
+  const preset = themeMatchesPreset(theme);
+  if (preset) return `${base}?preset=${preset.id}`;
+  return `${base}?c=${encodeTheme(theme)}`;
+}
+
+function themeUrlOrIssue(
+  theme: CreateTheme,
+): { ok: true; url: string } | { ok: false; issue: string } {
+  const issue = themeIssue(theme);
+  if (issue) return { ok: false, issue };
+  const url = themeUrl(theme);
+  if (url.length > MAX_COMMAND_URL_LENGTH) {
+    return { ok: false, issue: "This theme is too long for a command." };
   }
-  const issue = configIssue(config);
-  if (issue) return { kind: "invalid", issue };
-  const encoded = encodeConfig(config);
-  if (encoded.length > MAX_COMMAND_CONFIG_LENGTH) {
-    return {
-      kind: "invalid",
-      issue: "This look is too large for a command. Shorten its custom CSS.",
-    };
-  }
-  return { kind: "custom", url: `${PRESET_BASE_URL}?c=${encoded}` };
+  return { ok: true, url };
 }
 
 export function projectNameIssue(name: string): string | undefined {
@@ -87,38 +102,28 @@ export function resolveProjectName(name: string): string {
   return projectNameIssue(name) === undefined ? name : DEFAULT_PROJECT_NAME;
 }
 
-export function isAddableName(name: string): boolean {
-  return ADDABLE_NAME.test(name);
-}
-
 export type CreateCommandOptions = {
   template: string;
-  config: BuilderConfig;
-  projectName: string;
+  theme: CreateTheme;
+  name: string;
   skills: boolean;
   skipInstall: boolean;
 };
 
 export function getCreateCommands({
   template,
-  config,
-  projectName,
+  theme,
+  name,
   skills,
   skipInstall,
 }: CreateCommandOptions): CommandsOrIssue {
-  const look = getLook(config);
-  if (look.kind === "invalid") return { ok: false, issue: look.issue };
+  const templateName = template || DEFAULT_TEMPLATE;
+  const args = ["create", resolveProjectName(name), "-t", templateName];
 
-  const args = [
-    "create",
-    resolveProjectName(projectName),
-    "-t",
-    template || DEFAULT_TEMPLATE,
-  ];
-  if (look.kind === "preset" && look.id !== DEFAULT_PRESET_ID) {
-    args.push("--preset", look.id);
-  } else if (look.kind === "custom") {
-    args.push("--preset", `"${look.url}"`);
+  if (templateTakesTheme(templateName)) {
+    const result = themeUrlOrIssue(theme);
+    if (!result.ok) return result;
+    args.push("--preset", `"${result.url}"`);
   }
   args.push(skills ? "--skills" : "--no-skills");
   if (skipInstall) args.push("--skip-install");
@@ -131,55 +136,33 @@ export function getCreateCommands({
   };
 }
 
-export function getAddCommands(
-  names: readonly string[],
-): PackageManagerCommands | null {
-  const addable = [...new Set(names.filter(isAddableName))];
-  if (addable.length === 0) return null;
-  return forEachPackageManager(
-    (pm) => `${CLI_RUNNER[pm]} add ${addable.join(" ")}`,
-  );
-}
-
 export function getInitCommands(): PackageManagerCommands {
   return forEachPackageManager((pm) => `${CLI_RUNNER[pm]} init`);
 }
 
-export function getApplyLookCommands(config: BuilderConfig): CommandsOrIssue {
-  const look = getLook(config);
-  if (look.kind === "invalid") return { ok: false, issue: look.issue };
+export function getApplyThemeCommands(theme: CreateTheme): CommandsOrIssue {
+  const result = themeUrlOrIssue(theme);
+  if (!result.ok) return result;
   return {
     ok: true,
     commands: forEachPackageManager(
-      (pm) => `${SHADCN_RUNNER[pm]} add "${look.url}"`,
+      (pm) => `${PACKAGE_RUNNER[pm]} shadcn@latest add "${result.url}"`,
     ),
   };
 }
 
-function formatCssBlock(selector: string, vars: Record<string, string>) {
-  const declarations = Object.entries(vars).map(
-    ([name, value]) => `  ${name}: ${value};`,
-  );
-  return declarations.length
-    ? `${selector} {\n${declarations.join("\n")}\n}`
-    : "";
-}
-
-export function getThemeCss(config: BuilderConfig): string {
-  return [
-    formatCssBlock(":root", generateThemeCssVars(config.styles, "light")),
-    formatCssBlock(".dark", generateThemeCssVars(config.styles, "dark")),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-export function getPlaygroundHref(config: BuilderConfig): string {
-  const preset = configMatchesPreset(config);
-  if (preset) {
-    return preset.id === DEFAULT_PRESET_ID
-      ? "/playground"
-      : `/playground?preset=${preset.id}`;
-  }
-  return `/playground?c=${encodeConfig(config)}`;
+/** The item's own install command in each package manager's form, or null when it has none. */
+export function getItemCommands(
+  item: Pick<CreateItem, "command">,
+): PackageManagerCommands | null {
+  const command = item.command?.trim();
+  if (!command) return null;
+  const cli = /^npx assistant-ui@latest (.+)$/.exec(command)?.[1];
+  if (cli) return forEachPackageManager((pm) => `${CLI_RUNNER[pm]} ${cli}`);
+  const install = /^npm install (.+)$/.exec(command)?.[1];
+  if (install)
+    return forEachPackageManager((pm) => `${INSTALL[pm]} ${install}`);
+  const run = /^npx (.+)$/.exec(command)?.[1];
+  if (run) return forEachPackageManager((pm) => `${PACKAGE_RUNNER[pm]} ${run}`);
+  return forEachPackageManager(() => command);
 }

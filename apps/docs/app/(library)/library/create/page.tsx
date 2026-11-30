@@ -10,7 +10,7 @@ import { createOgMetadata } from "@/lib/og";
 
 const title = "Create";
 const description =
-  "Pick a template, a look, features and components, then copy the command that builds your chat.";
+  "Build a theme for your chat, preview it on every component and block, then copy the command that installs it.";
 
 export const metadata: Metadata = {
   title,
@@ -19,20 +19,13 @@ export const metadata: Metadata = {
 };
 
 export default async function LibraryCreatePage() {
-  const { templates, components } = await getCreateOptions();
+  const { templates, groups } = await getCreateOptions();
 
   return (
-    <PageFrame className="pt-6 pb-24 md:pt-8">
-      <header className="mb-6">
-        <h1 className="font-display tracking-section text-2xl font-[550]">
-          {title}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-[14px] leading-relaxed text-pretty">
-          {description}
-        </p>
-      </header>
+    <PageFrame className="py-3 lg:h-[calc(100svh-3rem)]">
+      <h1 className="sr-only">{title}</h1>
       <Suspense fallback={<CreateWorkbenchFallback />}>
-        <CreateWorkbench templates={templates} components={components} />
+        <CreateWorkbench templates={templates} groups={groups} />
       </Suspense>
     </PageFrame>
   );

@@ -1,85 +1,98 @@
 "use client";
 
-import { parseAsArrayOf, parseAsString, throttle, useQueryStates } from "nuqs";
-import { useCallback, useMemo } from "react";
 import {
-  PRESETS,
-  configMatchesPreset,
-  getPresetById,
-} from "@/components/pages/playground/presets";
+  createParser,
+  createSerializer,
+  parseAsString,
+  throttle,
+  useQueryStates,
+} from "nuqs";
+import { useCallback, useMemo, useState } from "react";
+import { BASE_URL } from "@/lib/constants";
 import {
-  BORDER_RADIUSES,
-  type BuilderConfig,
-  DEFAULT_CONFIG,
-  FONT_FAMILIES,
-  MESSAGE_SPACINGS,
-  type ThemeColor,
-} from "@/components/pages/playground/types";
-import { parseAsConfig, parseAsPreset } from "@/lib/playground-url-state";
+  type CreateTheme,
+  DEFAULT_THEME,
+  type ThemePreset,
+  decodeTheme,
+  encodeTheme,
+  isDefaultTheme,
+  presetById,
+  shuffleTheme,
+  themeMatchesPreset,
+  themesEqual,
+} from "./create-theme";
 import {
-  type CreateComponentGroup,
-  type CreateState,
-  type CreateTemplate,
-  DEFAULT_TEMPLATE,
+  type CreateItem,
+  type CreateItemGroup,
+  type LockableKey,
+  PREVIEW_ITEM,
+  PREVIEW_ITEM_ID,
 } from "./create-types";
 
+const CREATE_PATH = "/library/create";
+const MAX_HISTORY = 100;
+const SHUFFLE_TRIES = 8;
+
+const parseAsTheme = createParser<CreateTheme>({
+  parse(query) {
+    try {
+      return decodeTheme(query);
+    } catch {
+      return null;
+    }
+  },
+  serialize: encodeTheme,
+  eq: themesEqual,
+});
+
 const createSearchParams = {
-  t: parseAsString,
-  preset: parseAsPreset,
-  c: parseAsConfig,
-  add: parseAsArrayOf(parseAsString, ","),
+  preset: parseAsString,
+  theme: parseAsTheme,
+  item: parseAsString,
 };
 
-export const sameColor = (a: ThemeColor, b: ThemeColor) =>
-  a.light.toLowerCase() === b.light.toLowerCase() &&
-  a.dark.toLowerCase() === b.dark.toLowerCase();
+const serialize = createSerializer(createSearchParams);
 
-export const PRESET_ACCENTS: readonly { name: string; color: ThemeColor }[] =
-  PRESETS.reduce<{ name: string; color: ThemeColor }[]>((list, preset) => {
-    const color = preset.config.styles.colors.accent;
-    if (!list.some((entry) => sameColor(entry.color, color)))
-      list.push({ name: preset.name, color });
-    return list;
-  }, []);
-
-const pick = <T>(options: readonly T[]): T =>
-  options[Math.floor(Math.random() * options.length)]!;
-
-function shuffleLook(config: BuilderConfig): BuilderConfig {
-  return {
-    ...config,
-    styles: {
-      ...config.styles,
-      colors: { ...config.styles.colors, accent: pick(PRESET_ACCENTS).color },
-      borderRadius: pick(BORDER_RADIUSES).value,
-      fontFamily: pick(FONT_FAMILIES).value,
-      messageSpacing: pick(MESSAGE_SPACINGS).value,
-    },
-  };
+function themeParams(theme: CreateTheme) {
+  if (isDefaultTheme(theme)) return { preset: null, theme: null };
+  const preset = themeMatchesPreset(theme);
+  return preset ? { preset: preset.id, theme: null } : { preset: null, theme };
 }
 
-const lookParams = (config: BuilderConfig) => {
-  const preset = configMatchesPreset(config);
-  if (preset?.id === "default") return { preset: null, c: null };
-  if (preset) return { preset: preset.id, c: null };
-  return { preset: null, c: config };
-};
+type History = { entries: CreateTheme[]; index: number };
+
+// A custom color picker reports every step of a drag; those steps share one undo entry.
+const sameCustomDraft = (a: CreateTheme, b: CreateTheme) =>
+  a.accent.kind === "custom" &&
+  b.accent.kind === "custom" &&
+  themesEqual({ ...a, accent: b.accent }, b);
 
 export type CreateStateApi = {
-  state: CreateState;
-  setTemplate: (name: string) => void;
-  setConfig: (config: BuilderConfig) => void;
-  setAdd: (names: string[]) => void;
+  theme: CreateTheme;
+  /** The preset the theme matches, or undefined for a custom theme. */
+  preset: ThemePreset | undefined;
+  setTheme: (patch: Partial<CreateTheme>) => void;
+  applyPreset: (id: string) => void;
+  /** The item the canvas shows; the Preview page when none is chosen. */
+  item: CreateItem;
+  setItem: (id: string) => void;
+  /** Every item the canvas can show, the Preview page first. */
+  items: CreateItem[];
+  locks: ReadonlySet<LockableKey>;
+  toggleLock: (key: LockableKey) => void;
   shuffle: () => void;
   reset: () => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  shareUrl: string;
 };
 
 export function useCreateState({
-  templates,
-  components,
+  groups,
 }: {
-  templates: readonly CreateTemplate[];
-  components: readonly CreateComponentGroup[];
+  groups: readonly CreateItemGroup[];
 }): CreateStateApi {
   const [params, setParams] = useQueryStates(createSearchParams, {
     history: "replace",
@@ -87,72 +100,123 @@ export function useCreateState({
     limitUrlUpdates: throttle(300),
   });
 
-  const templateNames = useMemo(
-    () => new Set(templates.map((template) => template.name)),
-    [templates],
-  );
-  const componentNames = useMemo(
-    () =>
-      new Set(
-        components.flatMap((group) => group.items.map((item) => item.name)),
-      ),
-    [components],
+  const theme = useMemo<CreateTheme>(() => {
+    if (params.preset) {
+      return presetById(params.preset)?.theme ?? DEFAULT_THEME;
+    }
+    return params.theme ?? DEFAULT_THEME;
+  }, [params.preset, params.theme]);
+
+  const items = useMemo(
+    () => [PREVIEW_ITEM, ...groups.flatMap((group) => group.items)],
+    [groups],
   );
 
-  const known = useCallback(
-    (names: readonly string[]) => [
-      ...new Set(names.filter((name) => componentNames.has(name))),
-    ],
-    [componentNames],
+  const item = useMemo(
+    () => items.find((entry) => entry.id === params.item) ?? PREVIEW_ITEM,
+    [items, params.item],
   );
 
-  const state = useMemo<CreateState>(
-    () => ({
-      template:
-        params.t && templateNames.has(params.t) ? params.t : DEFAULT_TEMPLATE,
-      config: params.preset
-        ? (getPresetById(params.preset)?.config ?? DEFAULT_CONFIG)
-        : (params.c ?? DEFAULT_CONFIG),
-      add: known(params.add ?? []),
-    }),
-    [params.t, params.preset, params.c, params.add, templateNames, known],
-  );
+  const [history, setHistory] = useState<History>(() => ({
+    entries: [theme],
+    index: 0,
+  }));
+  const [locks, setLocks] = useState<ReadonlySet<LockableKey>>(() => new Set());
 
-  const setTemplate = useCallback(
-    (name: string) => {
-      void setParams({
-        t: name === DEFAULT_TEMPLATE || !templateNames.has(name) ? null : name,
+  const commit = useCallback(
+    (next: CreateTheme) => {
+      if (themesEqual(next, theme)) return;
+      setHistory((current) => {
+        const top = current.entries[current.index];
+        const keep =
+          top && sameCustomDraft(top, next) ? current.index : current.index + 1;
+        const entries = [...current.entries.slice(0, keep), next].slice(
+          -MAX_HISTORY,
+        );
+        return { entries, index: entries.length - 1 };
       });
+      void setParams(themeParams(next));
     },
-    [setParams, templateNames],
+    [theme, setParams],
   );
 
-  const setConfig = useCallback(
-    (config: BuilderConfig) => {
-      void setParams(lookParams(config));
-    },
-    [setParams],
+  const setTheme = useCallback(
+    (patch: Partial<CreateTheme>) => commit({ ...theme, ...patch }),
+    [commit, theme],
   );
 
-  const setAdd = useCallback(
-    (names: string[]) => {
-      const add = known(names);
-      void setParams({ add: add.length > 0 ? add : null });
+  const applyPreset = useCallback(
+    (id: string) => {
+      const preset = presetById(id);
+      if (preset) commit(preset.theme);
     },
-    [setParams, known],
+    [commit],
   );
+
+  const goTo = useCallback(
+    (index: number) => {
+      const target = history.entries[index];
+      if (!target) return;
+      setHistory({ entries: history.entries, index });
+      void setParams(themeParams(target));
+    },
+    [history.entries, setParams],
+  );
+
+  const undo = useCallback(() => goTo(history.index - 1), [goTo, history]);
+  const redo = useCallback(() => goTo(history.index + 1), [goTo, history]);
+
+  const toggleLock = useCallback((key: LockableKey) => {
+    setLocks((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   const shuffle = useCallback(() => {
-    const current = JSON.stringify(state.config);
-    let next = shuffleLook(state.config);
-    for (let tries = 0; tries < 8 && JSON.stringify(next) === current; tries++)
-      next = shuffleLook(state.config);
-    void setParams(lookParams(next));
-  }, [setParams, state.config]);
+    let next = theme;
+    for (let tries = 0; tries < SHUFFLE_TRIES; tries++) {
+      next = shuffleTheme(theme, locks, Math.random);
+      if (!themesEqual(next, theme)) break;
+    }
+    commit(next);
+  }, [commit, locks, theme]);
 
-  const reset = useCallback(() => {
-    void setParams({ t: null, preset: null, c: null, add: null });
-  }, [setParams]);
+  const reset = useCallback(() => commit(DEFAULT_THEME), [commit]);
 
-  return { state, setTemplate, setConfig, setAdd, shuffle, reset };
+  const setItem = useCallback(
+    (id: string) => {
+      const known = items.some((entry) => entry.id === id);
+      void setParams({ item: known && id !== PREVIEW_ITEM_ID ? id : null });
+    },
+    [items, setParams],
+  );
+
+  const origin =
+    typeof window === "undefined" ? BASE_URL : window.location.origin;
+  const shareUrl = serialize(`${origin}${CREATE_PATH}`, {
+    ...themeParams(theme),
+    item: item.id === PREVIEW_ITEM_ID ? null : item.id,
+  });
+
+  return {
+    theme,
+    preset: themeMatchesPreset(theme),
+    setTheme,
+    applyPreset,
+    item,
+    setItem,
+    items,
+    locks,
+    toggleLock,
+    shuffle,
+    reset,
+    undo,
+    redo,
+    canUndo: history.index > 0,
+    canRedo: history.index < history.entries.length - 1,
+    shareUrl,
+  };
 }

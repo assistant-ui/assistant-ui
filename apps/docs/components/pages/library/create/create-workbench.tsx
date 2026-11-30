@@ -1,62 +1,75 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CreateCanvas } from "./create-canvas";
 import { CreateCodeDialog } from "./create-code-dialog";
 import { CreatePanel } from "./create-panel";
-import { CreatePreview, previewPanel } from "./create-preview";
+import { useCreateShortcuts } from "./create-shortcuts";
 import { useCreateState } from "./create-state";
-import type { CreateComponentGroup, CreateTemplate } from "./create-types";
+import type { CreateItemGroup, CreateTemplate } from "./create-types";
 
 const workbenchLayout =
-  "grid min-w-0 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start";
+  "grid min-w-0 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]";
 
-const railLayout = "min-w-0 lg:sticky lg:top-16";
+const canvasHeight =
+  "h-[calc(100svh-7rem)] min-h-[32rem] sm:h-[calc(100svh-4.5rem)] lg:h-full lg:min-h-0";
 
 export function CreateWorkbenchFallback() {
   return (
     <div aria-hidden className={workbenchLayout}>
+      <div className="h-[21rem] sm:h-[15rem] lg:h-full" />
       <div
-        className={`${railLayout} h-[21.875rem] sm:h-[18.75rem] lg:h-[34.375rem]`}
+        className={`${canvasHeight} border-foreground/10 rounded-xl border`}
       />
-      <div className={previewPanel} />
     </div>
   );
 }
 
 export function CreateWorkbench({
   templates,
-  components,
+  groups,
 }: {
   templates: readonly CreateTemplate[];
-  components: readonly CreateComponentGroup[];
+  groups: readonly CreateItemGroup[];
 }) {
-  const { state, setTemplate, setConfig, setAdd, shuffle, reset } =
-    useCreateState({ templates, components });
+  const state = useCreateState({ groups });
+  const [navigateOpen, setNavigateOpen] = useState(false);
+
+  useCreateShortcuts({
+    navigate: () => setNavigateOpen(true),
+    shuffle: state.shuffle,
+    undo: state.undo,
+    redo: state.redo,
+    reset: state.reset,
+  });
 
   return (
     <div className={workbenchLayout}>
-      <div className={railLayout}>
+      <div className="min-w-0 lg:h-full lg:min-h-0">
         <CreatePanel
-          templates={templates}
-          components={components}
           state={state}
-          onTemplateChange={setTemplate}
-          onConfigChange={setConfig}
-          onAddChange={setAdd}
-          onShuffle={shuffle}
-          onReset={reset}
+          onNavigate={() => setNavigateOpen(true)}
           footer={
             <CreateCodeDialog
-              template={state.template}
+              theme={state.theme}
               templates={templates}
-              config={state.config}
-              add={state.add}
-              trigger={<Button className="w-full">Get code</Button>}
+              trigger={
+                <Button size="sm" className="w-full">
+                  Get code
+                </Button>
+              }
             />
           }
         />
       </div>
-      <CreatePreview config={state.config} />
+      <div className={`min-w-0 ${canvasHeight}`}>
+        <CreateCanvas
+          state={state}
+          navigateOpen={navigateOpen}
+          onNavigateOpenChange={setNavigateOpen}
+        />
+      </div>
     </div>
   );
 }

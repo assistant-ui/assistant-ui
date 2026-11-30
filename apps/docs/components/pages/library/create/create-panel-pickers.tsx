@@ -1,29 +1,42 @@
 "use client";
 
+import { LockIcon, LockOpenIcon } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   useId,
-  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { SearchField } from "@/components/pages/library/section/section-search";
-import type {
-  ActionBarConfig,
-  BuilderConfig,
-  ComponentsConfig,
-} from "@/components/pages/playground/types";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { ColorPicker } from "@/components/shared/color-picker";
 import { cn } from "@/lib/utils";
-import type { CreateComponentGroup } from "./create-types";
+import {
+  ACCENT_COLORS,
+  BASE_COLORS,
+  type CreateTheme,
+  type ThemeAccent,
+  baseColorOf,
+  baseColorPatch,
+  themeCssVars,
+  tintPatch,
+} from "./create-theme";
 
 const LARGE = "(min-width: 1024px)";
 
@@ -44,23 +57,39 @@ export function usePickerPlacement() {
     : ({ side: "bottom", align: "start", sideOffset: 4 } as const);
 }
 
-export const railRow =
+const subscribeNever = () => () => {};
+
+export function useIsApple() {
+  return useSyncExternalStore(
+    subscribeNever,
+    () =>
+      /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent),
+    () => false,
+  );
+}
+
+const railRow =
   "hover:bg-foreground/[0.025] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 flex h-12 w-full min-w-0 items-center gap-2 rounded-md px-3 text-start transition-colors outline-none focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50";
 
-export function RowContent({
+function RowContent({
   label,
   value,
   glyph,
+  valueStyle,
 }: {
   label: string;
   value: string;
   glyph?: ReactNode;
+  valueStyle?: CSSProperties;
 }) {
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-muted-foreground text-xs leading-4">{label}</span>
-        <span className="text-foreground truncate text-[13px] leading-5 font-medium">
+        <span
+          className="text-foreground truncate text-[13px] leading-5 font-medium"
+          style={valueStyle}
+        >
           {value}
         </span>
       </span>
@@ -75,6 +104,9 @@ export function RowContent({
     </>
   );
 }
+
+export const toolbarButton =
+  "border-foreground/10 hover:bg-foreground/[0.025] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] outline-none focus-visible:ring-1";
 
 export const compactTabsList =
   "*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8";
@@ -114,249 +146,409 @@ export function SwitchRow({
   );
 }
 
-type ComponentFlag = {
-  [K in keyof ComponentsConfig]: ComponentsConfig[K] extends boolean
-    ? K
-    : never;
-}[keyof ComponentsConfig];
-
-type Feature =
-  | { label: string; flag: ComponentFlag }
-  | { label: string; action: keyof ActionBarConfig };
-
-const FEATURE_GROUPS: readonly { heading: string; items: Feature[] }[] = [
-  {
-    heading: "Messages",
-    items: [
-      { label: "Markdown", flag: "markdown" },
-      { label: "Reasoning", flag: "reasoning" },
-      { label: "Sources", flag: "sources" },
-      { label: "Avatar", flag: "avatar" },
-    ],
-  },
-  {
-    heading: "Editing",
-    items: [
-      { label: "Attachments", flag: "attachments" },
-      { label: "Edit message", flag: "editMessage" },
-      { label: "Branch picker", flag: "branchPicker" },
-    ],
-  },
-  {
-    heading: "Actions",
-    items: [
-      { label: "Copy", action: "copy" },
-      { label: "Reload", action: "reload" },
-      { label: "Speak", action: "speak" },
-      { label: "Feedback", action: "feedback" },
-    ],
-  },
-  {
-    heading: "Thread",
-    items: [
-      { label: "Welcome screen", flag: "threadWelcome" },
-      { label: "Suggestions", flag: "suggestions" },
-      { label: "Follow-up suggestions", flag: "followUpSuggestions" },
-      { label: "Scroll to bottom", flag: "scrollToBottom" },
-    ],
-  },
-];
-
-const isOn = (config: BuilderConfig, feature: Feature) =>
-  "flag" in feature
-    ? config.components[feature.flag]
-    : config.components.actionBar[feature.action];
-
-const withFeature = (
-  config: BuilderConfig,
-  feature: Feature,
-  on: boolean,
-): BuilderConfig => ({
-  ...config,
-  components:
-    "flag" in feature
-      ? { ...config.components, [feature.flag]: on }
-      : {
-          ...config.components,
-          actionBar: { ...config.components.actionBar, [feature.action]: on },
-        },
-});
-
-export function FeaturesPicker({
-  config,
-  onConfigChange,
+export function Swatch({
+  light,
+  dark,
+  end,
+  className,
 }: {
-  config: BuilderConfig;
-  onConfigChange: (config: BuilderConfig) => void;
+  light: string;
+  dark: string;
+  end?: { light: string; dark: string };
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "ring-foreground/10 relative inline-flex size-3.5 shrink-0 overflow-hidden rounded-sm ring-1 ring-inset",
+        className,
+      )}
+    >
+      <span
+        className="absolute inset-0 dark:hidden"
+        style={{ backgroundColor: light }}
+      />
+      <span
+        className="absolute inset-0 hidden dark:block"
+        style={{ backgroundColor: dark }}
+      />
+      {end && (
+        <>
+          <span
+            className="absolute inset-y-0 end-0 w-1/2 dark:hidden"
+            style={{ backgroundColor: end.light }}
+          />
+          <span
+            className="absolute inset-y-0 end-0 hidden w-1/2 dark:block"
+            style={{ backgroundColor: end.dark }}
+          />
+        </>
+      )}
+    </span>
+  );
+}
+
+export function LockToggle({
+  label,
+  locked,
+  onToggle,
+}: {
+  label: string;
+  locked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <TooltipIconButton
+      tooltip={locked ? "Unlock" : "Lock"}
+      aria-label={`Lock ${label.toLowerCase()}`}
+      side="top"
+      aria-pressed={locked}
+      onClick={onToggle}
+      className={cn(
+        "text-muted-foreground hover:text-foreground size-6 shrink-0 rounded-sm opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+        locked && "text-foreground opacity-100",
+      )}
+    >
+      {locked ? (
+        <LockIcon className="size-3.5" />
+      ) : (
+        <LockOpenIcon className="size-3.5" />
+      )}
+    </TooltipIconButton>
+  );
+}
+
+export function RailRow({
+  lock,
+  children,
+}: {
+  lock?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="group/row flex min-w-0 items-center gap-0.5 pe-1">
+      <div className="min-w-0 flex-1">{children}</div>
+      {lock}
+    </div>
+  );
+}
+
+export type PickerOption<T extends string> = {
+  id: T;
+  name: string;
+  glyph?: ReactNode;
+  style?: CSSProperties;
+};
+
+export function OptionPicker<T extends string>({
+  label,
+  value,
+  options,
+  onValueChange,
+  glyph,
+  valueStyle,
+  extra,
+}: {
+  label: string;
+  value: T | null;
+  options: readonly PickerOption<T>[];
+  onValueChange: (value: T) => void;
+  glyph?: ReactNode;
+  valueStyle?: CSSProperties;
+  extra?: { name: string };
 }) {
   const placement = usePickerPlacement();
-  const count = FEATURE_GROUPS.reduce(
-    (total, group) =>
-      total + group.items.filter((item) => isOn(config, item)).length,
-    0,
+  const current = options.find((option) => option.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={railRow}>
+        <RowContent
+          label={label}
+          value={current?.name ?? extra?.name ?? ""}
+          glyph={glyph}
+          {...(valueStyle ? { valueStyle } : {})}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent {...placement} className="w-52">
+        <DropdownMenuRadioGroup
+          aria-label={label}
+          value={current ? current.id : (extra?.name ?? "")}
+          onValueChange={(next: string) => {
+            const option = options.find((entry) => entry.id === next);
+            if (option) onValueChange(option.id);
+          }}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.id}
+              value={option.id}
+              closeOnClick
+            >
+              {option.glyph && (
+                <span
+                  aria-hidden
+                  className="text-muted-foreground flex w-5 shrink-0 items-center justify-center"
+                >
+                  {option.glyph}
+                </span>
+              )}
+              <span className="truncate text-[13px]" style={option.style}>
+                {option.name}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+          {extra && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioItem value={extra.name} disabled>
+                <span className="text-[13px]">{extra.name}</span>
+              </DropdownMenuRadioItem>
+            </>
+          )}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
+}
+
+const pressedSwatch = "data-[pressed=true]:bg-foreground/[0.06]";
+
+const hueSwatch = (tint: number | null) =>
+  tint === null ? "oklch(0.6 0 0)" : `oklch(0.6 0.06 ${tint})`;
+
+export function BaseColorPicker({
+  theme,
+  onThemeChange,
+}: {
+  theme: CreateTheme;
+  onThemeChange: (patch: Partial<CreateTheme>) => void;
+}) {
+  const placement = usePickerPlacement();
+  const sliderLabelId = useId();
+  const [draft, setDraft] = useState<number | null>(null);
+  const current = baseColorOf(theme);
+  const currentName =
+    BASE_COLORS.find((color) => color.id === current)?.name ??
+    `Hue ${theme.tint}`;
+  const hue = draft ?? theme.tint;
+  const rowSwatch = hueSwatch(theme.tintAmount === "none" ? null : theme.tint);
 
   return (
     <Popover>
       <PopoverTrigger className={railRow}>
-        <RowContent label="Features" value={`${count} on`} />
+        <RowContent
+          label="Base color"
+          value={currentName}
+          glyph={
+            <Swatch
+              light={rowSwatch}
+              dark={rowSwatch}
+              className="rounded-full"
+            />
+          }
+        />
       </PopoverTrigger>
       <PopoverContent
         {...placement}
-        aria-label="Features"
-        className="max-h-(--available-height) w-64 gap-3 overflow-y-auto p-2"
+        aria-label="Base color"
+        className="w-60 gap-3"
       >
-        {FEATURE_GROUPS.map((group) => (
-          <div
-            key={group.heading}
-            role="group"
-            aria-label={group.heading}
-            className="flex flex-col"
-          >
-            <span className="text-muted-foreground px-2 pb-1 text-xs font-medium">
-              {group.heading}
+        <div
+          role="group"
+          aria-label="Base colors"
+          className="grid grid-cols-7 gap-1"
+        >
+          {BASE_COLORS.map((color) => {
+            const swatch = hueSwatch(color.tint);
+            const pressed = current === color.id;
+            return (
+              <TooltipIconButton
+                key={color.id}
+                tooltip={color.name}
+                side="top"
+                aria-pressed={pressed}
+                data-pressed={pressed}
+                onClick={() => onThemeChange(baseColorPatch(theme, color.id))}
+                className={cn("size-7 rounded-md", pressedSwatch)}
+              >
+                <Swatch
+                  light={swatch}
+                  dark={swatch}
+                  className="size-4 rounded-full"
+                />
+              </TooltipIconButton>
+            );
+          })}
+        </div>
+        <div
+          // The kit's Slider keeps its Root props off the thumb, which carries role="slider".
+          ref={(node) => {
+            node
+              ?.querySelector('[role="slider"]')
+              ?.setAttribute("aria-labelledby", sliderLabelId);
+          }}
+          className="flex flex-col gap-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              id={sliderLabelId}
+              className="text-muted-foreground text-xs leading-4"
+            >
+              Hue
             </span>
-            {group.items.map((item) => (
-              <SwitchRow
-                key={item.label}
-                label={item.label}
-                checked={isOn(config, item)}
-                onCheckedChange={(checked) =>
-                  onConfigChange(withFeature(config, item, checked))
-                }
-              />
-            ))}
+            <span
+              aria-hidden
+              className="text-foreground text-xs leading-4 tabular-nums"
+            >
+              {hue}
+            </span>
           </div>
-        ))}
+          <Slider
+            min={0}
+            max={360}
+            step={1}
+            value={[hue]}
+            onValueChange={(values) => setDraft(values[0] ?? theme.tint)}
+            onValueCommit={(values) => {
+              setDraft(null);
+              const next = values[0];
+              if (next !== undefined) onThemeChange(tintPatch(theme, next));
+            }}
+            className="py-1.5"
+          />
+        </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-const matchLabel = (count: number) =>
-  count === 0 ? "No matches" : count === 1 ? "1 match" : `${count} matches`;
+const CUSTOM_FALLBACK = { light: "#2563eb", dark: "#3b82f6" } as const;
 
-export function ComponentsPicker({
-  components,
-  add,
-  onAddChange,
+export function accentSwatch(theme: CreateTheme) {
+  const vars = themeCssVars(theme);
+  return { light: vars.light["primary"]!, dark: vars.dark["primary"]! };
+}
+
+function accentName(accent: ThemeAccent) {
+  if (accent.kind === "neutral") return "Neutral";
+  if (accent.kind === "custom") return "Custom";
+  return ACCENT_COLORS.find((color) => color.id === accent.id)?.name ?? "";
+}
+
+export function AccentPicker({
+  theme,
+  onThemeChange,
 }: {
-  components: readonly CreateComponentGroup[];
-  add: readonly string[];
-  onAddChange: (names: string[]) => void;
+  theme: CreateTheme;
+  onThemeChange: (patch: Partial<CreateTheme>) => void;
 }) {
   const placement = usePickerPlacement();
-  const [query, setQuery] = useState("");
-  const chosen = useMemo(() => new Set(add), [add]);
-  const repeatedTitles = useMemo(() => {
-    const seen = new Set<string>();
-    const repeated = new Set<string>();
-    for (const group of components) {
-      for (const item of group.items) {
-        const title = item.title.toLowerCase();
-        if (seen.has(title)) repeated.add(title);
-        seen.add(title);
-      }
-    }
-    return repeated;
-  }, [components]);
+  const { accent } = theme;
+  const custom = accent.kind === "custom" ? accent : CUSTOM_FALLBACK;
+  const current = accentSwatch(theme);
+  const neutral = accentSwatch({ ...theme, accent: { kind: "neutral" } });
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return components;
-    return components
-      .map((group) => ({
-        ...group,
-        items: group.items.filter(
-          (item) =>
-            item.title.toLowerCase().includes(needle) ||
-            item.name.toLowerCase().includes(needle),
-        ),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [components, query]);
-
-  const matches = filtered.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  );
-  const empty = components.every((group) => group.items.length === 0);
-
-  const toggle = (name: string, on: boolean) =>
-    onAddChange(on ? [...add, name] : add.filter((entry) => entry !== name));
+  const setCustom = (mode: "light" | "dark", value: string) =>
+    onThemeChange({
+      accent: {
+        kind: "custom",
+        light: custom.light,
+        dark: custom.dark,
+        [mode]: value,
+      },
+    });
 
   return (
-    <Popover
-      onOpenChange={(open) => {
-        if (!open) setQuery("");
-      }}
-    >
-      <PopoverTrigger className={railRow} disabled={empty}>
+    <Popover>
+      <PopoverTrigger className={railRow}>
         <RowContent
-          label="Components"
-          value={add.length === 0 ? "None" : `${add.length} added`}
+          label="Accent"
+          value={accentName(accent)}
+          glyph={<Swatch light={current.light} dark={current.dark} />}
         />
       </PopoverTrigger>
-      <PopoverContent
-        {...placement}
-        aria-label="Components"
-        className="max-h-(--available-height) w-80 gap-2 p-2"
-      >
-        <SearchField
-          value={query}
-          onValueChange={setQuery}
-          label="Components"
-        />
-        <div className="flex h-6 items-center justify-between gap-2 px-1">
-          <span
-            aria-live="polite"
-            className="text-muted-foreground text-xs tabular-nums"
+      <PopoverContent {...placement} aria-label="Accent" className="w-60 gap-3">
+        <div
+          role="group"
+          aria-label="Accent colors"
+          className="grid grid-cols-6 gap-1"
+        >
+          <TooltipIconButton
+            tooltip="Neutral"
+            side="top"
+            aria-pressed={accent.kind === "neutral"}
+            data-pressed={accent.kind === "neutral"}
+            onClick={() => onThemeChange({ accent: { kind: "neutral" } })}
+            className={cn("size-7 rounded-md", pressedSwatch)}
           >
-            {matchLabel(matches)}
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={add.length === 0}
-            focusableWhenDisabled
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            onClick={() => onAddChange([])}
-          >
-            Clear
-          </Button>
+            <Swatch
+              light={neutral.light}
+              dark={neutral.dark}
+              className="size-4"
+            />
+          </TooltipIconButton>
+          {ACCENT_COLORS.map((color) => {
+            const pressed = accent.kind === "color" && accent.id === color.id;
+            return (
+              <TooltipIconButton
+                key={color.id}
+                tooltip={color.name}
+                side="top"
+                aria-pressed={pressed}
+                data-pressed={pressed}
+                onClick={() =>
+                  onThemeChange({ accent: { kind: "color", id: color.id } })
+                }
+                className={cn("size-7 rounded-md", pressedSwatch)}
+              >
+                <Swatch
+                  light={color.light}
+                  dark={color.dark}
+                  className="size-4"
+                />
+              </TooltipIconButton>
+            );
+          })}
         </div>
-        <div className="-mx-2 max-h-72 min-h-0 overflow-y-auto px-2">
-          {filtered.map((group) => (
-            <div
-              key={group.name}
-              role="group"
-              aria-label={group.name}
-              className="flex flex-col pb-2"
-            >
-              <span className="text-muted-foreground px-2 pb-1 text-xs font-medium">
-                {group.name}
-              </span>
-              {group.items.map((item) => (
-                <label
-                  key={item.name}
-                  className="hover:bg-foreground/[0.025] flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px]"
-                >
-                  <Checkbox
-                    checked={chosen.has(item.name)}
-                    onCheckedChange={(checked) =>
-                      toggle(item.name, checked === true)
-                    }
-                  />
-                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                  {repeatedTitles.has(item.title.toLowerCase()) && (
-                    <span className="text-muted-foreground max-w-[45%] shrink-0 truncate font-mono text-xs">
-                      {item.name}
-                    </span>
-                  )}
-                </label>
-              ))}
-            </div>
-          ))}
+        <div
+          role="group"
+          aria-label="Custom accent"
+          className={cn(
+            "border-foreground/10 flex h-8 items-center justify-between gap-2 rounded-md border px-2",
+            accent.kind === "custom" && "bg-foreground/[0.06]",
+          )}
+        >
+          <span className="text-foreground text-[13px]">Custom</span>
+          <div className="flex items-center gap-3">
+            {(["light", "dark"] as const).map((mode) => (
+              <div
+                key={mode}
+                role="group"
+                aria-label={mode === "light" ? "Light mode" : "Dark mode"}
+                // The shared ColorPicker takes no label, so its input is named here.
+                ref={(node) => {
+                  node
+                    ?.querySelector('input[type="color"]')
+                    ?.setAttribute(
+                      "aria-label",
+                      mode === "light"
+                        ? "Light mode accent"
+                        : "Dark mode accent",
+                    );
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <span aria-hidden className="text-muted-foreground text-xs">
+                  {mode === "light" ? "Light" : "Dark"}
+                </span>
+                <ColorPicker
+                  value={custom[mode]}
+                  onChange={(value) => setCustom(mode, value)}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       </PopoverContent>
     </Popover>

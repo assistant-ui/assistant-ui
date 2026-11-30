@@ -1,110 +1,107 @@
 "use client";
 
+import { MenuIcon } from "lucide-react";
+import { useTheme } from "next-themes";
 import type { ReactNode } from "react";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { ColorPicker } from "@/components/shared/color-picker";
-import {
-  PRESETS,
-  configMatchesPreset,
-  getPresetById,
-} from "@/components/pages/playground/presets";
-import {
-  BORDER_RADIUSES,
-  type BorderRadius,
-  type BuilderConfig,
-  DEFAULT_CONFIG,
-  FONT_FAMILIES,
-  FONT_SIZES,
-  type FontSize,
-  MESSAGE_SPACINGS,
-  type MessageSpacing,
-  type StylesConfig,
-  type ThemeColor,
-} from "@/components/pages/playground/types";
-import { COMPOSER_RADIUS } from "@/lib/builder-utils";
 import { cn } from "@/lib/utils";
 import {
-  ComponentsPicker,
-  FeaturesPicker,
-  RowContent,
-  railRow,
+  AccentPicker,
+  BaseColorPicker,
+  LockToggle,
+  OptionPicker,
+  type PickerOption,
+  RailRow,
+  Swatch,
+  accentSwatch,
+  toolbarButton,
+  useIsApple,
   usePickerPlacement,
 } from "./create-panel-pickers";
-import { PRESET_ACCENTS, sameColor } from "./create-state";
+import type { CreateStateApi } from "./create-state";
 import {
-  type CreateComponentGroup,
-  type CreateState,
-  type CreateTemplate,
-  DEFAULT_TEMPLATE,
-} from "./create-types";
+  type CreateTheme,
+  HIGHLIGHTS,
+  type Highlights,
+  RADII,
+  TEXT_SIZES,
+  THEME_FONTS,
+  THEME_PRESETS,
+  TINT_AMOUNTS,
+  type TextSize,
+  type ThemeRadius,
+  type TintAmount,
+  isDefaultTheme,
+  radiusValue,
+  themeCssVars,
+} from "./create-theme";
+import type { LockableKey } from "./create-types";
 
-export type CreatePanelProps = {
-  templates: readonly CreateTemplate[];
-  components: readonly CreateComponentGroup[];
-  state: CreateState;
-  onTemplateChange: (name: string) => void;
-  onConfigChange: (config: BuilderConfig) => void;
-  onAddChange: (names: string[]) => void;
-  onShuffle: () => void;
-  onReset: () => void;
+type CreatePanelProps = {
+  state: CreateStateApi;
+  onNavigate: () => void;
   footer?: ReactNode;
 };
 
-const labelOf = (
-  options: readonly { label: string; value: string }[],
-  value: string,
-) => options.find((option) => option.value === value)?.label ?? value;
+const LOADED_FONTS: Partial<Record<string, string>> = {
+  "public-sans": "var(--font-public-sans)",
+  "jetbrains-mono": "var(--font-jetbrains-mono)",
+};
 
-function Swatch({
-  color,
-  className,
-}: {
-  color: ThemeColor;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "ring-foreground/10 relative inline-flex size-3.5 shrink-0 overflow-hidden rounded-sm ring-1 ring-inset",
-        className,
-      )}
-    >
-      <span
-        className="absolute inset-0 dark:hidden"
-        style={{ backgroundColor: color.light }}
-      />
-      <span
-        className="absolute inset-0 hidden dark:block"
-        style={{ backgroundColor: color.dark }}
-      />
-    </span>
-  );
-}
+const FONT_OPTIONS: readonly PickerOption<CreateTheme["font"]>[] = [
+  { id: "default", name: "Default" },
+  ...THEME_FONTS.map((font) => {
+    const family = LOADED_FONTS[font.id];
+    return {
+      id: font.id,
+      name: font.name,
+      ...(family ? { style: { fontFamily: family } } : {}),
+    };
+  }),
+];
 
-function Corner({ radius }: { radius: BorderRadius }) {
+const TEXT_SIZE_GLYPH: Record<TextSize, string> = {
+  small: "text-[11px]",
+  default: "text-[13px]",
+  large: "text-[15px]",
+};
+
+function Corner({ radius }: { radius: ThemeRadius }) {
   return (
     <span
       aria-hidden
       className="border-foreground/50 inline-block size-3.5 border-s-[1.5px] border-t-[1.5px]"
       style={{
-        borderStartStartRadius: `calc(${COMPOSER_RADIUS[radius]} * 0.45)`,
+        borderStartStartRadius: `calc(${radiusValue(radius) ?? "0.5rem"} * 0.6)`,
       }}
     />
+  );
+}
+
+function Meter({ level }: { level: number }) {
+  return (
+    <span aria-hidden className="flex h-3.5 items-end gap-0.5">
+      {[1, 2, 3].map((step) => (
+        <span
+          key={step}
+          className={cn(
+            "w-[3px] rounded-[1px]",
+            step <= level ? "bg-foreground/50" : "bg-foreground/15",
+          )}
+          style={{ height: `${4 + step * 3}px` }}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -112,336 +109,266 @@ function Separator() {
   return (
     <div
       aria-hidden
-      className="bg-foreground/10 col-span-full mx-3 my-1 h-px"
+      className="bg-foreground/10 col-span-full mx-3 my-1 hidden h-px lg:block"
     />
   );
 }
 
-export function CreatePanel({
-  templates,
-  components,
+function RailMenu({
   state,
-  onTemplateChange,
-  onConfigChange,
-  onAddChange,
-  onShuffle,
-  onReset,
-  footer,
-}: CreatePanelProps) {
+  onNavigate,
+}: {
+  state: CreateStateApi;
+  onNavigate: () => void;
+}) {
   const placement = usePickerPlacement();
-  const { config } = state;
-  const { styles } = config;
-  const preset = configMatchesPreset(config);
-  const template = templates.find((entry) => entry.name === state.template);
-
-  const updateStyles = (updates: Partial<StylesConfig>) =>
-    onConfigChange({ ...config, styles: { ...styles, ...updates } });
-
-  const isDefault =
-    state.template === DEFAULT_TEMPLATE &&
-    state.add.length === 0 &&
-    JSON.stringify(config) === JSON.stringify(DEFAULT_CONFIG);
+  const apple = useIsApple();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { isCopied, copyToClipboard } = useCopyToClipboard({
+    copiedDuration: 2000,
+  });
+  const mod = (key: string, shift = false) =>
+    apple
+      ? `${shift ? "⇧" : ""}⌘${key}`
+      : `Ctrl+${shift ? "Shift+" : ""}${key}`;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-0.5 sm:grid-cols-3 lg:grid-cols-1">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className={railRow}
-            disabled={templates.length === 0}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(toolbarButton, "w-full justify-between font-medium")}
+      >
+        Menu
+        <MenuIcon aria-hidden className="text-muted-foreground size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent {...placement} className="w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={onNavigate}>
+            Navigate
+            <DropdownMenuShortcut>{mod("P")}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={state.shuffle}>
+            Shuffle
+            <DropdownMenuShortcut>R</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() =>
+              setTheme(resolvedTheme === "dark" ? "light" : "dark")
+            }
           >
-            <RowContent
-              label="Template"
-              value={template?.title ?? state.template}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-72">
-            <DropdownMenuRadioGroup
-              aria-label="Template"
-              value={state.template}
-              onValueChange={(value: string) => onTemplateChange(value)}
-            >
-              {templates.map((entry) => (
-                <DropdownMenuRadioItem
-                  key={entry.name}
-                  value={entry.name}
-                  closeOnClick
-                >
-                  <span className="flex min-w-0 flex-col gap-0.5 py-0.5">
-                    <span className="text-[13px]">{entry.title}</span>
-                    <span className="text-muted-foreground text-xs leading-snug">
-                      {entry.description}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            Light/Dark
+            <DropdownMenuShortcut>D</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            disabled={!state.canUndo}
+            closeOnClick={false}
+            onClick={state.undo}
+          >
+            Undo
+            <DropdownMenuShortcut>{mod("Z")}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!state.canRedo}
+            closeOnClick={false}
+            onClick={state.redo}
+          >
+            Redo
+            <DropdownMenuShortcut>{mod("Z", true)}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={isDefaultTheme(state.theme)}
+            onClick={state.reset}
+          >
+            Reset
+            <DropdownMenuShortcut>
+              {apple ? "⇧R" : "Shift+R"}
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          closeOnClick={false}
+          onClick={() => copyToClipboard(state.shareUrl)}
+        >
+          <span aria-live="polite">
+            {isCopied ? "Link copied" : "Copy link"}
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
-        <DropdownMenu>
-          <DropdownMenuTrigger className={railRow}>
-            <RowContent
-              label="Look"
-              value={preset?.name ?? "Custom"}
-              glyph={<Swatch color={styles.colors.accent} />}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-56">
-            <DropdownMenuRadioGroup
-              aria-label="Look"
-              value={preset?.id ?? "custom"}
-              onValueChange={(id: string) => {
-                const next = getPresetById(id);
-                if (next) onConfigChange(next.config);
-              }}
-            >
-              {PRESETS.map((entry) => (
-                <DropdownMenuRadioItem
-                  key={entry.id}
-                  value={entry.id}
-                  closeOnClick
-                >
-                  <Swatch color={entry.config.styles.colors.accent} />
-                  <span className="text-[13px]">{entry.name}</span>
-                </DropdownMenuRadioItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuRadioItem value="custom" disabled>
-                <span className="text-[13px]">Custom</span>
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+export function CreatePanel({ state, onNavigate, footer }: CreatePanelProps) {
+  const { theme, setTheme, locks, toggleLock } = state;
+  const vars = themeCssVars(theme);
+  const isDefault = isDefaultTheme(theme);
+  const loadedFont = LOADED_FONTS[theme.font];
+  const tintLevel = TINT_AMOUNTS.findIndex(
+    (entry) => entry.id === theme.tintAmount,
+  );
 
-        <Separator />
+  const lock = (key: LockableKey, label: string) => (
+    <LockToggle
+      label={label}
+      locked={locks.has(key)}
+      onToggle={() => toggleLock(key)}
+    />
+  );
 
-        <Popover>
-          <PopoverTrigger className={railRow}>
-            <RowContent
-              label="Accent"
-              value={
-                PRESET_ACCENTS.find((entry) =>
-                  sameColor(entry.color, styles.colors.accent),
-                )?.name ?? "Custom"
-              }
-              glyph={<Swatch color={styles.colors.accent} />}
-            />
-          </PopoverTrigger>
-          <PopoverContent {...placement} aria-label="Accent" className="w-56">
-            <div
-              role="group"
-              aria-label="Preset accents"
-              className="grid grid-cols-6 gap-1.5"
-            >
-              {PRESET_ACCENTS.map((entry) => {
-                const active = sameColor(entry.color, styles.colors.accent);
-                return (
-                  <TooltipIconButton
-                    key={entry.name}
-                    tooltip={entry.name}
-                    aria-pressed={active}
-                    onClick={() =>
-                      onConfigChange({
-                        ...config,
-                        styles: {
-                          ...styles,
-                          colors: { ...styles.colors, accent: entry.color },
-                        },
-                      })
-                    }
-                    className={cn(
-                      "size-7 rounded-md",
-                      active && "bg-foreground/[0.06]",
-                    )}
-                  >
-                    <Swatch color={entry.color} className="size-4" />
-                  </TooltipIconButton>
-                );
-              })}
-            </div>
-            <div className="flex h-7 items-center justify-between gap-2">
-              <span className="text-muted-foreground text-xs">
-                Light and dark
-              </span>
-              <div className="flex gap-1">
-                {(["light", "dark"] as const).map((mode) => (
-                  <div
-                    key={mode}
-                    role="group"
-                    aria-label={
-                      mode === "light" ? "Light accent" : "Dark accent"
-                    }
-                  >
-                    <ColorPicker
-                      value={styles.colors.accent[mode]}
-                      onChange={(value) =>
-                        onConfigChange({
-                          ...config,
-                          styles: {
-                            ...styles,
-                            colors: {
-                              ...styles.colors,
-                              accent: {
-                                ...styles.colors.accent,
-                                [mode]: value,
-                              },
-                            },
-                          },
-                        })
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+  const presetSwatch = (id: string) => {
+    const preset = THEME_PRESETS.find((entry) => entry.id === id);
+    return preset ? accentSwatch(preset.theme) : null;
+  };
+  const currentPresetSwatch = accentSwatch(theme);
 
-        <DropdownMenu>
-          <DropdownMenuTrigger className={railRow}>
-            <RowContent
-              label="Radius"
-              value={labelOf(BORDER_RADIUSES, styles.borderRadius)}
-              glyph={<Corner radius={styles.borderRadius} />}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-48">
-            <DropdownMenuRadioGroup
-              aria-label="Radius"
-              value={styles.borderRadius}
-              onValueChange={(value: BorderRadius) =>
-                updateStyles({ borderRadius: value })
-              }
-            >
-              {BORDER_RADIUSES.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  closeOnClick
-                >
-                  <Corner radius={option.value} />
-                  <span className="text-[13px]">{option.label}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger className={railRow}>
-            <RowContent
-              label="Font"
-              value={labelOf(FONT_FAMILIES, styles.fontFamily)}
-              glyph={
-                <span
-                  className="text-foreground/70 text-[13px] leading-none"
-                  style={{ fontFamily: styles.fontFamily }}
-                >
-                  Aa
-                </span>
-              }
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-48">
-            <DropdownMenuRadioGroup
-              aria-label="Font"
-              value={styles.fontFamily}
-              onValueChange={(value: string) =>
-                updateStyles({ fontFamily: value })
-              }
-            >
-              {FONT_FAMILIES.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  closeOnClick
-                >
-                  <span
-                    aria-hidden
-                    className="text-muted-foreground w-5 text-[13px]"
-                    style={{ fontFamily: option.value }}
-                  >
-                    Aa
-                  </span>
-                  <span className="text-[13px]">{option.label}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger className={railRow}>
-            <RowContent
-              label="Text size"
-              value={labelOf(FONT_SIZES, styles.fontSize)}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-40">
-            <DropdownMenuRadioGroup
-              aria-label="Text size"
-              value={styles.fontSize}
-              onValueChange={(value: FontSize) =>
-                updateStyles({ fontSize: value })
-              }
-            >
-              {FONT_SIZES.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  closeOnClick
-                >
-                  <span className="text-[13px] tabular-nums">
-                    {option.label}
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger className={railRow}>
-            <RowContent
-              label="Spacing"
-              value={labelOf(MESSAGE_SPACINGS, styles.messageSpacing)}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent {...placement} className="w-44">
-            <DropdownMenuRadioGroup
-              aria-label="Spacing"
-              value={styles.messageSpacing}
-              onValueChange={(value: MessageSpacing) =>
-                updateStyles({ messageSpacing: value })
-              }
-            >
-              {MESSAGE_SPACINGS.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.value}
-                  value={option.value}
-                  closeOnClick
-                >
-                  <span className="text-[13px]">{option.label}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <Separator />
-
-        <FeaturesPicker config={config} onConfigChange={onConfigChange} />
-        <ComponentsPicker
-          components={components}
-          add={state.add}
-          onAddChange={onAddChange}
-        />
+  return (
+    <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0">
+      <div className="lg:px-1">
+        <RailMenu state={state} onNavigate={onNavigate} />
       </div>
 
-      <div className="flex flex-col gap-2 lg:px-3">
+      <div className="grid grid-cols-2 gap-0.5 sm:grid-cols-3 lg:-m-1 lg:min-h-0 lg:flex-1 lg:grid-cols-1 lg:content-start lg:overflow-y-auto lg:p-1">
+        <RailRow lock={<span aria-hidden className="size-6 shrink-0" />}>
+          <OptionPicker
+            label="Preset"
+            value={state.preset?.id ?? null}
+            options={THEME_PRESETS.map((preset) => {
+              const swatch = presetSwatch(preset.id);
+              return {
+                id: preset.id,
+                name: preset.name,
+                ...(swatch
+                  ? {
+                      glyph: <Swatch light={swatch.light} dark={swatch.dark} />,
+                    }
+                  : {}),
+              };
+            })}
+            onValueChange={state.applyPreset}
+            {...(state.preset ? {} : { extra: { name: "Custom" } })}
+            glyph={
+              <Swatch
+                light={currentPresetSwatch.light}
+                dark={currentPresetSwatch.dark}
+              />
+            }
+          />
+        </RailRow>
+
+        <Separator />
+
+        <RailRow lock={lock("baseColor", "Base color")}>
+          <BaseColorPicker theme={theme} onThemeChange={setTheme} />
+        </RailRow>
+
+        <RailRow lock={lock("tintAmount", "Tint amount")}>
+          <OptionPicker<TintAmount>
+            label="Tint amount"
+            value={theme.tintAmount}
+            options={TINT_AMOUNTS.map((entry, index) => ({
+              id: entry.id,
+              name: entry.name,
+              glyph: <Meter level={index} />,
+            }))}
+            onValueChange={(tintAmount) => setTheme({ tintAmount })}
+            glyph={<Meter level={tintLevel} />}
+          />
+        </RailRow>
+
+        <RailRow lock={lock("accent", "Accent")}>
+          <AccentPicker theme={theme} onThemeChange={setTheme} />
+        </RailRow>
+
+        <RailRow lock={lock("highlights", "Highlights")}>
+          <OptionPicker<Highlights>
+            label="Highlights"
+            value={theme.highlights}
+            options={HIGHLIGHTS.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+            }))}
+            onValueChange={(highlights) => setTheme({ highlights })}
+            glyph={
+              <Swatch
+                light={vars.light["accent"]!}
+                dark={vars.dark["accent"]!}
+                end={{
+                  light: vars.light["primary"]!,
+                  dark: vars.dark["primary"]!,
+                }}
+              />
+            }
+          />
+        </RailRow>
+
+        <Separator />
+
+        <RailRow lock={lock("radius", "Radius")}>
+          <OptionPicker<ThemeRadius>
+            label="Radius"
+            value={theme.radius}
+            options={RADII.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              glyph: <Corner radius={entry.id} />,
+            }))}
+            onValueChange={(radius) => setTheme({ radius })}
+            glyph={<Corner radius={theme.radius} />}
+          />
+        </RailRow>
+
+        <RailRow lock={lock("font", "Font")}>
+          <OptionPicker
+            label="Font"
+            value={theme.font}
+            options={FONT_OPTIONS}
+            onValueChange={(font) => setTheme({ font })}
+            {...(loadedFont ? { valueStyle: { fontFamily: loadedFont } } : {})}
+            glyph={
+              <span
+                className="text-foreground/70 text-[13px] leading-none"
+                style={loadedFont ? { fontFamily: loadedFont } : undefined}
+              >
+                Aa
+              </span>
+            }
+          />
+        </RailRow>
+
+        <RailRow lock={lock("size", "Text size")}>
+          <OptionPicker<TextSize>
+            label="Text size"
+            value={theme.size}
+            options={TEXT_SIZES.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              glyph: (
+                <span className={cn("leading-none", TEXT_SIZE_GLYPH[entry.id])}>
+                  A
+                </span>
+              ),
+            }))}
+            onValueChange={(size) => setTheme({ size })}
+            glyph={
+              <span
+                className={cn(
+                  "text-foreground/70 leading-none",
+                  TEXT_SIZE_GLYPH[theme.size],
+                )}
+              >
+                A
+              </span>
+            }
+          />
+        </RailRow>
+      </div>
+
+      <div className="flex flex-col gap-2 lg:px-1">
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" size="sm" onClick={onShuffle}>
+          <Button variant="secondary" size="sm" onClick={state.shuffle}>
             Shuffle
           </Button>
           <Button
@@ -450,7 +377,7 @@ export function CreatePanel({
             disabled={isDefault}
             focusableWhenDisabled
             className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            onClick={onReset}
+            onClick={state.reset}
           >
             Reset
           </Button>
