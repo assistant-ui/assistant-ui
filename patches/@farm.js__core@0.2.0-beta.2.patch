@@ -1,5 +1,5 @@
 diff --git a/dist/chunk-J2EKGR6E.cjs b/dist/chunk-J2EKGR6E.cjs
-index 77ae3ca..67d2147 100644
+index 77ae3ca..10ef68d 100644
 --- a/dist/chunk-J2EKGR6E.cjs
 +++ b/dist/chunk-J2EKGR6E.cjs
 @@ -1241,7 +1241,8 @@ async function createFarmVercelRouteRuntimeFunctions(outputDir, manifest, fs5, b
@@ -58,8 +58,17 @@ index 77ae3ca..67d2147 100644
        throw error;
      }
    }
+@@ -16069,7 +16091,7 @@ async function createFarmProjectModuleSsrEnvironment() {
+             },
+             hmr: false,
+             createImportMeta: createNodeImportMeta,
+-            sourcemapInterceptor: "node"
++            sourcemapInterceptor: "prepareStackTrace"
+           })
+         });
+       }
 diff --git a/dist/chunk-XOLYZZDX.mjs b/dist/chunk-XOLYZZDX.mjs
-index df01212..079020e 100644
+index df01212..ddc3ead 100644
 --- a/dist/chunk-XOLYZZDX.mjs
 +++ b/dist/chunk-XOLYZZDX.mjs
 @@ -1238,7 +1238,8 @@ async function createFarmVercelRouteRuntimeFunctions(outputDir, manifest, fs5, b
@@ -118,3 +127,12 @@ index df01212..079020e 100644
        throw error;
      }
    }
+@@ -16066,7 +16088,7 @@ async function createFarmProjectModuleSsrEnvironment() {
+             },
+             hmr: false,
+             createImportMeta: createNodeImportMeta,
+-            sourcemapInterceptor: "node"
++            sourcemapInterceptor: "prepareStackTrace"
+           })
+         });
+       }
