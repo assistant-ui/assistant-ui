@@ -240,6 +240,9 @@ class DurableAGUI(Generic[AgentDepsT]):
         token = CancellationToken()
         ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         producer_started = asyncio.Event()
+        publication_started = asyncio.Event()
+        publication: asyncio.Task[bool] | None = None
+        reserved = False
         producer_task: asyncio.Task[None] | None = None
         producer = False
         settled = False
@@ -306,10 +309,27 @@ class DurableAGUI(Generic[AgentDepsT]):
                 if state is None or state[0] != stream_id or state[1]:
                     token.cancel()
 
+        async def publish() -> bool:
+            installed = await resolve_claim(thread_id, record, publish=True)
+            if (
+                installed
+                and previous is not None
+                and previous.running
+                and previous.stream_id
+            ):
+                self._cancel_local(previous.stream_id)
+            return installed
+
         async def make_stream() -> AsyncIterator[bytes]:
+            nonlocal publication
             try:
                 producer_started.set()
                 await asyncio.shield(ready)
+                if reserved:
+                    publication = asyncio.create_task(publish())
+                    publication_started.set()
+                    if not await asyncio.shield(publication):
+                        return
                 async with AsyncExitStack() as stack:
                     run_kwargs = dict(options)
                     if self._cancel_poll_interval is not None:
@@ -337,9 +357,13 @@ class DurableAGUI(Generic[AgentDepsT]):
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
+                publication_started.set()
                 self._tokens.pop(stream_id, None)
                 if ready.done() and ready.exception() is None and not settled:
-                    await settle([])
+                    if not reserved or (
+                        publication is not None and await asyncio.shield(publication)
+                    ):
+                        await settle([])
 
         try:
             body = await replace(
@@ -357,6 +381,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                 await producer_started.wait()
                 claim = getattr(self.threads, "claim", None)
                 prepare = getattr(self.threads, "prepare_claim", None) if claim else None
+                resolve_claim = getattr(self.threads, "_resolve_claim", None)
 
                 def producer_stopped() -> bool:
                     return producer_task is not None and (
@@ -400,6 +425,20 @@ class DurableAGUI(Generic[AgentDepsT]):
                             continue
                         if previous is not None and producer_stopped():
                             break
+                    if resolve_claim is not None and previous is not None:
+                        reserved, previous = await claim(
+                            thread_id, record, expected=previous.stream_id, reserve=True
+                        )
+                        if not reserved:
+                            continue
+                        if not producer_stopped():
+                            ready.set_result(None)
+                            await publication_started.wait()
+                        if publication is None:
+                            await resolve_claim(thread_id, record, publish=False)
+                        else:
+                            await asyncio.shield(publication)
+                        break
                     if prepare is None or previous is not None:
                         installed, previous = await write_if_stream(record, previous)
                         if not installed:

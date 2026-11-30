@@ -640,13 +640,13 @@ def test_replacement_retries_after_another_replacement_claims_the_thread(
         )
         claim = threads.claim
 
-        async def interleave_claim(thread_id, record, *, expected):
+        async def interleave_claim(thread_id, record, *, expected, **kwargs):
             if record.run_id == "last" and expected == "6-thread.first":
                 middle = await _start_run(
                     durable, _run_input("thread", [_user("Middle")], "middle")
                 )
                 assert _text(_frames(await _drain(middle))) == "Answer to Middle"
-            return await claim(thread_id, record, expected=expected)
+            return await claim(thread_id, record, expected=expected, **kwargs)
 
         monkeypatch.setattr(threads, "claim", interleave_claim)
         try:
@@ -705,9 +705,9 @@ def test_replacement_refused_at_claim_opens_nothing_and_emits_no_frames(
         )
         claim = threads.claim
 
-        async def change_owner(thread_id, record, *, expected):
+        async def change_owner(thread_id, record, *, expected, **kwargs):
             await threads.put(thread_id, other)
-            return await claim(thread_id, record, expected=expected)
+            return await claim(thread_id, record, expected=expected, **kwargs)
 
         monkeypatch.setattr(threads, "claim", change_owner)
         try:
@@ -1418,8 +1418,15 @@ def test_dead_start_preserves_settlement_during_previous_stream_status_check(
 @pytest.mark.parametrize("kind", THREAD_BACKENDS)
 @pytest.mark.parametrize(
     "interleave",
-    ["settle-before-write", "cancel-before-write", "settle-before-rollback",
-     "cancel-before-rollback", "poll-before-rollback"],
+    [
+        "settle-before-write",
+        "cancel-before-write",
+        "settle-before-rollback",
+        "cancel-before-rollback",
+        "poll-before-rollback",
+        "settle-after-claim-write",
+        "cancel-after-claim-write",
+    ],
 )
 def test_live_run_during_provisional_claim(
     kind: str, interleave: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1484,7 +1491,7 @@ def test_live_run_during_provisional_claim(
                 second_producer = producers[1]
                 second_producer.cancel()
                 await asyncio.gather(second_producer, return_exceptions=True)
-                if interleave.endswith("before-rollback"):
+                if interleave.endswith(("before-rollback", "after-claim-write")):
                     await act()
                 else:
                     visible = await replacement.get_thread("thread")
@@ -1494,11 +1501,17 @@ def test_live_run_during_provisional_claim(
                     else:
                         assert await run_state("thread") == ("6-thread.first", True)
 
-            _on_claim(monkeypatch, threads, stop_replacement)
+            _on_claim(
+                monkeypatch,
+                threads,
+                stop_replacement,
+                method="claim" if interleave.endswith("after-claim-write") else None,
+            )
             response = await _start_run(
                 replacement, _run_input("thread", [_user("Second")], "second")
             )
             assert response.status_code == 200
+            assert producers[1].cancelled()
             if interleave.startswith("cancel"):
                 assert await run_state("thread") == ("6-thread.first", True)
             finish.set()
@@ -1508,6 +1521,8 @@ def test_live_run_during_provisional_claim(
             assert saved["messages"][0] == question
             assert saved["running"] is False
             assert _assistant_texts(saved) == ["Partial answer"]
+            stored = await threads.get("thread")
+            assert stored is not None and stored.running is False
         finally:
             finish.set()
             allow_poll.set()
@@ -2606,8 +2621,8 @@ class _StoreWithoutClaim:
         self.list = inner.list
 
 
-def _on_claim(monkeypatch: pytest.MonkeyPatch, threads, hook) -> None:
-    name = next(
+def _on_claim(monkeypatch: pytest.MonkeyPatch, threads, hook, *, method=None) -> None:
+    name = method or next(
         name for name in ("prepare_claim", "claim", "put_if_stream") if hasattr(threads, name)
     )
     inner = getattr(threads, name)
