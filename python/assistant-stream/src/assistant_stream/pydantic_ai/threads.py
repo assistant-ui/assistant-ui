@@ -7,6 +7,7 @@ import json
 import re
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -105,7 +106,38 @@ class ClaimingThreadStore(ThreadStore, Protocol):
     ) -> tuple[bool, ThreadRecord | None]: ...
 
 
-class InMemoryThreadStore:
+_Matches = Callable[[ThreadRecord | None], bool]
+
+
+class _ThreadClaims(ClaimingThreadStore):
+    async def _claim(
+        self, thread_id: str, record: ThreadRecord, matches: _Matches
+    ) -> tuple[bool, ThreadRecord | None]:
+        raise NotImplementedError
+
+    async def claim(
+        self, thread_id: str, record: ThreadRecord, *, expected: str | None
+    ) -> tuple[bool, ThreadRecord | None]:
+        return await self._claim(
+            thread_id, record,
+            lambda current: (current.stream_id if current is not None else None) == expected,
+        )
+
+    async def prepare_claim(
+        self, thread_id: str, record: ThreadRecord, *, previous: ThreadRecord | None
+    ) -> tuple[bool, ThreadRecord | None]:
+        if previous is not None and record.running:
+            current = await self.get(thread_id)
+            matches = (
+                current is not None
+                and current.stream_id == previous.stream_id
+                and current.owner == record.owner
+            )
+            return matches, current
+        return await self._claim(thread_id, record, lambda current: current == previous)
+
+
+class InMemoryThreadStore(_ThreadClaims):
     """Keeps threads in this process. For development and tests."""
 
     def __init__(self) -> None:
@@ -129,11 +161,11 @@ class InMemoryThreadStore:
     ) -> bool:
         return (await self.claim(thread_id, record, expected=expected))[0]
 
-    async def claim(
-        self, thread_id: str, record: ThreadRecord, *, expected: str | None
+    async def _claim(
+        self, thread_id: str, record: ThreadRecord, matches: _Matches
     ) -> tuple[bool, ThreadRecord | None]:
         current = self._records.get(thread_id)
-        if (current.stream_id if current is not None else None) != expected:
+        if not matches(current):
             return False, current
         self._records[thread_id] = record
         return True, current
@@ -171,7 +203,7 @@ def _check_limit(limit: int) -> None:
         raise ValueError(f"limit must not be negative: {limit}")
 
 
-class SqliteThreadStore:
+class SqliteThreadStore(_ThreadClaims):
     """One row per thread in a SQLite file. For a single server."""
 
     def __init__(self, path: str | Path, *, table: str = DEFAULT_TABLE) -> None:
@@ -296,8 +328,8 @@ class SqliteThreadStore:
         with self._connect() as db:
             return self._write_if_stream(db, thread_id, record, expected)
 
-    def _claim(
-        self, thread_id: str, record: ThreadRecord, expected: str | None
+    def _claim_sync(
+        self, thread_id: str, record: ThreadRecord, matches: _Matches
     ) -> tuple[bool, ThreadRecord | None]:
         with self._connect() as db:
             # Takes the write lock before the read, so no writer lands between.
@@ -306,8 +338,9 @@ class SqliteThreadStore:
                 f"SELECT record FROM {self._table} WHERE id = ?", (thread_id,)
             ).fetchone()
             current = None if row is None else ThreadRecord.from_json(row[0])
-            if (current.stream_id if current is not None else None) != expected:
+            if not matches(current):
                 return False, current
+            expected = current.stream_id if current is not None else None
             return self._write_if_stream(db, thread_id, record, expected), current
 
     async def get(self, thread_id: str) -> ThreadRecord | None:
@@ -324,10 +357,10 @@ class SqliteThreadStore:
     ) -> bool:
         return await asyncio.to_thread(self._put_if_stream, thread_id, record, expected)
 
-    async def claim(
-        self, thread_id: str, record: ThreadRecord, *, expected: str | None
+    async def _claim(
+        self, thread_id: str, record: ThreadRecord, matches: _Matches
     ) -> tuple[bool, ThreadRecord | None]:
-        return await asyncio.to_thread(self._claim, thread_id, record, expected)
+        return await asyncio.to_thread(self._claim_sync, thread_id, record, matches)
 
     async def request_cancel(self, thread_id: str, stream_id: str) -> bool:
         return await asyncio.to_thread(self._request_cancel, thread_id, stream_id)
@@ -342,7 +375,7 @@ class SqliteThreadStore:
         return await asyncio.to_thread(self._list, owner, limit)
 
 
-class PostgresThreadStore:
+class PostgresThreadStore(_ThreadClaims):
     """One JSONB row per thread, through a psycopg 3 `AsyncConnectionPool`.
 
     Needs `pip install "assistant-stream[postgres]"`. Use `connect(dsn)` to
@@ -465,16 +498,16 @@ class PostgresThreadStore:
         async with self._pool.connection() as db:
             return await self._write_if_stream(db, thread_id, record, expected)
 
-    async def claim(
-        self, thread_id: str, record: ThreadRecord, *, expected: str | None
+    async def _claim(
+        self, thread_id: str, record: ThreadRecord, matches: _Matches
     ) -> tuple[bool, ThreadRecord | None]:
         async with self._pool.connection() as db, db.transaction():
             current = await self._locked_record(db, thread_id)
-            if (current.stream_id if current is not None else None) != expected:
+            if not matches(current):
                 return False, current
             if current is not None:
                 return (
-                    await self._write_if_stream(db, thread_id, record, expected),
+                    await self._write_if_stream(db, thread_id, record, current.stream_id),
                     current,
                 )
             cursor = await db.execute(

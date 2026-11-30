@@ -1012,7 +1012,7 @@ def test_dead_claim_rollback_does_not_overwrite_a_third_run(
         release_model = asyncio.Event()
         producers: list[asyncio.Task[None]] = []
         threads = await _shared_threads(kind, tmp_path)
-        rollbacks: list[bool] = []
+        publications: list[str] = []
         third: ThreadRecord | None = None
 
         async def stream(messages: list[ModelMessage], info: AgentInfo):
@@ -1050,9 +1050,15 @@ def test_dead_claim_rollback_does_not_overwrite_a_third_run(
                     await started.wait()
                     third = await threads.get("thread")
                     assert third is not None and third.running is True
-                elif record.run_id == "first":
-                    rollbacks.append(claimed)
 
+            claim = threads.claim
+
+            async def track_publication(thread_id, record, **kwargs):
+                result = await claim(thread_id, record, **kwargs)
+                publications.append(record.run_id)
+                return result
+
+            monkeypatch.setattr(threads, "claim", track_publication)
             _on_claim(monkeypatch, threads, interleave_third_run)
             assert (
                 await _start_run(
@@ -1061,7 +1067,7 @@ def test_dead_claim_rollback_does_not_overwrite_a_third_run(
             ).status_code == 200
 
             assert await threads.get("thread") == third
-            assert rollbacks == [False]
+            assert publications == ["third"]
             release_model.set()
             await asyncio.gather(*producers, return_exceptions=True)
             thread = await durable.get_thread("thread")
@@ -1144,7 +1150,7 @@ def test_dead_claim_rollback_uses_the_previous_runs_current_state(
             assert await streams.status("6-thread.first") == "streaming"
 
             second_producer = len(producers)
-            restored: list[ThreadRecord] = []
+            during_claim: list[ThreadRecord | None] = []
 
             async def die_after_claim(record, expected, write):
                 claimed = await write()
@@ -1154,14 +1160,13 @@ def test_dead_claim_rollback_uses_the_previous_runs_current_state(
                     await asyncio.gather(
                         producers[second_producer], return_exceptions=True
                     )
-                elif claimed:
-                    restored.append(record)
+                    during_claim.append(await threads.get("thread"))
 
             _on_claim(monkeypatch, threads, die_after_claim)
             release_options.set()
             assert (await second).status_code == 200
             assert await threads.get("thread") == current
-            assert restored == [current]
+            assert during_claim == [current]
         finally:
             release_options.set()
             release_model.set()
@@ -1247,6 +1252,159 @@ def test_dead_claim_rollback_restores_a_change_that_lands_during_the_claim(
         finally:
             release_model.set()
             release_finalize.set()
+            await asyncio.gather(*producers, return_exceptions=True)
+            await _drop(threads)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+@pytest.mark.parametrize("kind", THREAD_BACKENDS)
+def test_dead_start_preserves_settlement_during_previous_stream_status_check(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        threads = await _shared_threads(kind, tmp_path)
+        started = asyncio.Event()
+        finish = asyncio.Event()
+        producers: list[asyncio.Task[None]] = []
+
+        def register(task):
+            producers.append(task)
+            if len(producers) == 2:
+                task.cancel()
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo):
+            yield "Partial"
+            started.set()
+            await finish.wait()
+            yield " answer"
+
+        streams = create_resumable_stream_context(
+            store=create_in_memory_resumable_stream_store(), wait_until=register
+        )
+        durable = DurableAGUI(Agent(FunctionModel(stream_function=stream)), threads=threads, streams=streams)
+        try:
+            await _start_run(durable, _run_input("thread", [_user("First")], "first"))
+            await started.wait()
+            status = streams.status
+
+            async def settle_during_status(stream_id):
+                if stream_id == "6-thread.first":
+                    finish.set()
+                    await producers[0]
+                return await status(stream_id)
+
+            monkeypatch.setattr(streams, "status", settle_during_status)
+            await _start_run(durable, _run_input("thread", [_user("Second")], "second"))
+            await asyncio.gather(*producers, return_exceptions=True)
+            saved = await durable.get_thread("thread")
+            assert saved is not None and saved["runId"] == "first"
+            assert saved["running"] is False
+            assert _assistant_texts(saved) == ["Partial answer"]
+        finally:
+            finish.set()
+            await asyncio.gather(*producers, return_exceptions=True)
+            await _drop(threads)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+@pytest.mark.parametrize("kind", THREAD_BACKENDS)
+@pytest.mark.parametrize(
+    "interleave",
+    ["settle-before-write", "cancel-before-write", "settle-before-rollback",
+     "cancel-before-rollback", "poll-before-rollback"],
+)
+def test_live_run_during_provisional_claim(
+    kind: str, interleave: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        threads = await _shared_threads(kind, tmp_path)
+        store = create_in_memory_resumable_stream_store()
+        started = asyncio.Event()
+        finish = asyncio.Event()
+        allow_poll = asyncio.Event()
+        polled = asyncio.Event()
+        producers: list[asyncio.Task[None]] = []
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo):
+            yield "Partial"
+            started.set()
+            await finish.wait()
+            yield " answer"
+
+        def worker(interval):
+            return DurableAGUI(
+                Agent(FunctionModel(stream_function=stream)),
+                threads=threads,
+                streams=create_resumable_stream_context(store=store, wait_until=producers.append),
+                cancel_poll_interval=interval,
+            )
+
+        live = worker(0.001 if interleave == "poll-before-rollback" else None)
+        replacement = worker(1)
+        run_state = threads.run_state
+
+        async def poll(thread_id):
+            await allow_poll.wait()
+            state = await run_state(thread_id)
+            polled.set()
+            return state
+
+        monkeypatch.setattr(threads, "run_state", poll)
+        question = _user("First")
+        try:
+            await _start_run(live, _run_input("thread", [question], "first"))
+            await started.wait()
+            first_producer = producers[0]
+
+            async def act():
+                if interleave.startswith("settle"):
+                    finish.set()
+                    await first_producer
+                elif interleave.startswith("cancel"):
+                    assert await replacement.cancel("thread", "first")
+                else:
+                    allow_poll.set()
+                    await polled.wait()
+
+            async def stop_replacement(record, expected, write):
+                if record.run_id != "second" or not record.running:
+                    await write()
+                    return
+                if interleave.endswith("before-write"):
+                    await act()
+                assert await write()
+                second_producer = producers[1]
+                second_producer.cancel()
+                await asyncio.gather(second_producer, return_exceptions=True)
+                if interleave.endswith("before-rollback"):
+                    await act()
+                else:
+                    visible = await replacement.get_thread("thread")
+                    assert visible is not None and visible["runId"] == "first"
+                    if interleave.startswith("settle"):
+                        assert _assistant_texts(visible) == ["Partial answer"]
+                    else:
+                        assert await run_state("thread") == ("6-thread.first", True)
+
+            _on_claim(monkeypatch, threads, stop_replacement)
+            response = await _start_run(
+                replacement, _run_input("thread", [_user("Second")], "second")
+            )
+            assert response.status_code == 200
+            if interleave.startswith("cancel"):
+                assert await run_state("thread") == ("6-thread.first", True)
+            finish.set()
+            await first_producer
+            saved = await live.get_thread("thread")
+            assert saved is not None and saved["runId"] == "first"
+            assert saved["messages"][0] == question
+            assert saved["running"] is False
+            assert _assistant_texts(saved) == ["Partial answer"]
+        finally:
+            finish.set()
+            allow_poll.set()
             await asyncio.gather(*producers, return_exceptions=True)
             await _drop(threads)
 
@@ -1471,7 +1629,7 @@ def test_producer_cancelled_during_startup_does_not_leave_a_running_record(
         model = Model()
         threads = InMemoryThreadStore()
 
-        for method_name in ("put", "put_if_current", "put_if_stream", "claim"):
+        for method_name in ("put", "put_if_current", "put_if_stream", "claim", "prepare_claim"):
             write = getattr(threads, method_name)
 
             async def pause_install(thread_id, record, write=write, **kwargs):
@@ -2343,23 +2501,20 @@ class _StoreWithoutClaim:
 
 
 def _on_claim(monkeypatch: pytest.MonkeyPatch, threads, hook) -> None:
-    """Runs `hook(record, expected, write)` for each conditional write
-    `start_run` makes.
-
-    The write goes through `claim` on stores that have it and through
-    `put_if_stream` otherwise; `write()` performs it and returns whether it
-    wrote.
-    """
-    name = "claim" if hasattr(threads, "claim") else "put_if_stream"
+    name = next(
+        name for name in ("prepare_claim", "claim", "put_if_stream") if hasattr(threads, name)
+    )
     inner = getattr(threads, name)
 
-    async def wrapped(thread_id, record, *, expected):
+    async def wrapped(thread_id, record, **kwargs):
+        previous = kwargs.get("previous")
+        expected = previous.stream_id if previous is not None else kwargs.get("expected")
         result = None
 
         async def write() -> bool:
             nonlocal result
-            result = await inner(thread_id, record, expected=expected)
-            return result[0] if name == "claim" else result
+            result = await inner(thread_id, record, **kwargs)
+            return result if name == "put_if_stream" else result[0]
 
         await hook(record, expected, write)
         return result
