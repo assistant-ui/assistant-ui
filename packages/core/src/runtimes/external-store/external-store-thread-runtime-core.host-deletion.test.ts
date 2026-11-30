@@ -188,6 +188,12 @@ describe("external-store trailing user id swap during a run", () => {
         content: [...user.content, { type: "image", image } as const],
       }),
     },
+    {
+      edit: "quote",
+      payload: (text: string) => ({
+        metadata: { custom: { quote: { text, messageId: "a1" } } },
+      }),
+    },
   ])("keeps both siblings when only the $edit changes", ({ payload }) => {
     const original = { ...user, ...payload("first") };
     const edited = { ...user, id: "u3", ...payload("other") };

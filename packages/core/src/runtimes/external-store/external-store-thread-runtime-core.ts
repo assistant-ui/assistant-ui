@@ -922,6 +922,10 @@ export class ExternalStoreThreadRuntimeCore
                 sameMessageValue(
                   message.attachments,
                   incomingTail.attachments,
+                ) &&
+                sameMessageValue(
+                  message.metadata.custom["quote"],
+                  incomingTail.metadata.custom["quote"],
                 )),
           );
         const [candidate] = candidates;
