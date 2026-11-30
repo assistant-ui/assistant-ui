@@ -46,7 +46,7 @@ The value can be any `HTMLElement` inside the shadow root, or the `ShadowRoot` i
 
 Components such as [Tooltip icon button](/elements/tooltip-icon-button) and [Model selector](/elements/model-selector) open their popups through the shadcn primitives in `components/ui`. Those files are yours, and `npx shadcn add` installs shadcn's version of them, so pass the container to each primitive's `Portal` yourself:
 
-```tsx title="components/ui/tooltip.tsx"
+```tsx title="components/ui/tooltip.tsx" fragment
 import { useContext } from "react"; // [!code ++]
 import { PortalContainerContext } from "@/components/assistant-ui/utils/portal-container"; // [!code ++]
 
