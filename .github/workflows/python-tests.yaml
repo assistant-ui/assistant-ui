@@ -56,6 +56,7 @@ jobs:
           if [[ -z "$BASE_REF" ]] || ! git rev-parse --verify --quiet "${BASE_REF}^{commit}" > /dev/null; then
             selected=("${packages[@]}")
           else
+            # Sibling package exclusions hide README samples, so sample paths are diffed separately.
             samples=(':(glob)apps/docs/content/**/*.md*' apps/docs/lib/python-blocks.py ':(glob)python/*/README*.md')
             for package in "${packages[@]}"; do
               paths=(python .github/workflows/python-tests.yaml scripts/python-test-selection.test.mjs)
