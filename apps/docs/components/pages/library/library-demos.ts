@@ -1,0 +1,84 @@
+export type LibraryItemDemo = {
+  /** The demo's address under /view, a key of `LIBRARY_DEMOS` or `ELEMENT_DEMOS`. */
+  key: string;
+  label?: string;
+};
+
+/**
+ * The previews of registry items that no /elements entry installs, keyed by
+ * the item's name, and of items whose /elements demos show another build. An
+ * item listed here shows these instead, the first being the one its page opens
+ * on. `library-demo.test.tsx` fails on a key that no demo answers to.
+ */
+export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
+  select: [
+    { key: "select", label: "Default" },
+    { key: "select/groups", label: "Groups" },
+    { key: "select/sizes", label: "Sizes" },
+    { key: "select/placeholder", label: "Placeholder" },
+    { key: "select/disabled-items", label: "Disabled items" },
+    { key: "select/disabled", label: "Disabled" },
+    { key: "select/scrollable", label: "Scrollable" },
+  ],
+  tabs: [
+    { key: "tabs", label: "Default" },
+    { key: "tabs/variants", label: "Variants" },
+    { key: "tabs/icons", label: "Icons" },
+    { key: "tabs/controlled", label: "Controlled" },
+    { key: "tabs/links", label: "Links" },
+  ],
+  accordion: [
+    { key: "accordion", label: "Default" },
+    { key: "accordion/multiple", label: "Multiple" },
+    { key: "accordion/icons", label: "Icons" },
+    { key: "accordion/controlled", label: "Controlled" },
+    { key: "accordion/faq", label: "FAQ" },
+  ],
+  badge: [
+    { key: "badge", label: "Default" },
+    { key: "badge/icons", label: "Icons" },
+    { key: "badge/links", label: "Links" },
+    { key: "badge/animated", label: "Animated" },
+  ],
+  "diff-viewer": [
+    { key: "diff-viewer", label: "Unified" },
+    { key: "diff-viewer/split", label: "Split" },
+    { key: "diff-viewer/view-modes", label: "View modes" },
+    { key: "diff-viewer/variants", label: "Variants" },
+    { key: "diff-viewer/sizes", label: "Sizes" },
+  ],
+  "dot-matrix": [
+    { key: "dot-matrix", label: "Default" },
+    { key: "dot-matrix/lifecycle", label: "Lifecycle" },
+    { key: "dot-matrix/inline", label: "Inline" },
+    { key: "dot-matrix/sizes", label: "Sizes" },
+  ],
+  "number-roll": [
+    { key: "number-roll", label: "Default" },
+    { key: "number-roll/compact", label: "Compact" },
+    { key: "number-roll/format", label: "Format" },
+    { key: "number-roll/live", label: "Live" },
+  ],
+  direction: [{ key: "direction" }],
+  "eve-ask-question": [{ key: "eve-ask-question" }],
+  "elements-collapsible-root": [{ key: "elements-collapsible-root" }],
+  "elements-context-display": [{ key: "elements-context-display" }],
+  "elements-directive-text": [{ key: "elements-directive-text" }],
+  "elements-generative-markdown": [{ key: "elements-generative-markdown" }],
+  "elements-mermaid-diagram": [{ key: "elements-mermaid-diagram" }],
+  "elements-reasoning": [{ key: "elements-reasoning" }],
+  "elements-shiki-highlighter": [{ key: "elements-shiki-highlighter" }],
+  "elements-model-picker": [{ key: "model-selector/static" }],
+  "elements-reasoning-panel": [{ key: "reasoning/static" }],
+  // A primitive's demo is its docs sample, `<slug>-primitive.tsx`.
+  "primitive-action-bar": [{ key: "primitive-action-bar" }],
+  "primitive-branch-picker": [{ key: "primitive-branch-picker" }],
+  "primitive-chain-of-thought": [{ key: "primitive-chain-of-thought" }],
+  "primitive-composer": [{ key: "primitive-composer" }],
+  "primitive-error": [{ key: "primitive-error" }],
+  "primitive-message": [{ key: "primitive-message" }],
+  "primitive-selection-toolbar": [{ key: "primitive-selection-toolbar" }],
+  "primitive-suggestion": [{ key: "primitive-suggestion" }],
+  "primitive-thread-list": [{ key: "primitive-thread-list" }],
+  "primitive-thread": [{ key: "primitive-thread" }],
+};
