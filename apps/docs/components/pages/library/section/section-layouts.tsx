@@ -1,5 +1,6 @@
+"use client";
+
 import type { ReactNode } from "react";
-import Link from "next/link";
 import {
   TextCard,
   VisualCard,
@@ -8,7 +9,7 @@ import { SkillCard } from "@/components/pages/library/skills/skill-card";
 import { groupSkills } from "@/components/pages/library/skills/skill-info";
 import { UtilityCard } from "@/components/pages/library/utilities/utility-card";
 import { cn } from "@/lib/utils";
-import { hasVisual, type IndexSection } from "./types";
+import { hasVisual, type IndexCategory, type IndexSection } from "./types";
 
 const textGridClass = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
@@ -81,15 +82,28 @@ export function SectionCards({ section }: { section: IndexSection }) {
 
 export function SectionHeader({
   section,
+  groups,
+  activeGroup = null,
+  onSelectGroup,
   shownCount = null,
+  tools,
   actions,
 }: {
   section: IndexSection;
+  /** Every group, for the tabs; may differ from the filtered cards below. */
+  groups: readonly IndexCategory[];
+  /** The group tab in focus, or null when every group is shown. */
+  activeGroup?: string | null;
+  onSelectGroup?: (slug: string) => void;
   /** How many items a search or filter leaves, while one is applied. */
   shownCount?: number | null;
-  /** Controls on the right of the title, under it on a phone. */
+  /** Docs and install, on the right of the title. */
+  tools?: ReactNode;
+  /** Search and filter, on the category row (or alone under the title). */
   actions?: ReactNode;
 }) {
+  const showGroups = groups.length > 1;
+
   return (
     <header className="mb-8">
       <div className="flex flex-col gap-x-10 gap-y-5 md:flex-row md:items-start md:justify-between">
@@ -108,28 +122,54 @@ export function SectionHeader({
             {section.description}
           </p>
         </div>
-        {actions ? (
-          <div className="flex w-full shrink-0 md:mt-1 md:w-80">{actions}</div>
+        {tools ? (
+          <div className="flex shrink-0 items-center gap-2 md:mt-1">
+            {tools}
+          </div>
         ) : null}
       </div>
-      {section.categories.length > 1 && (
-        <nav
-          aria-label={`${section.name} groups`}
-          className="-mx-2 mt-4 flex flex-wrap gap-x-1"
-        >
-          {section.categories.map((category) => (
-            <Link
-              key={category.slug}
-              href={`#${category.slug}`}
-              className="text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground rounded-control flex h-7 items-center gap-1.5 px-2 text-[13px] transition-colors"
+      {(showGroups || actions) && (
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          {showGroups ? (
+            <nav
+              aria-label={`${section.name} groups`}
+              className="-mx-2 flex min-w-0 flex-1 flex-wrap gap-x-1"
             >
-              {category.name}
-              <span className="text-xs tabular-nums">
-                {category.items.length}
-              </span>
-            </Link>
-          ))}
-        </nav>
+              {groups.map((category) => {
+                const active = activeGroup === category.slug;
+                return (
+                  <button
+                    key={category.slug}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onSelectGroup?.(category.slug)}
+                    className={cn(
+                      "rounded-control flex h-7 items-center gap-1.5 px-2 text-[13px] transition-colors",
+                      active
+                        ? "bg-foreground/[0.06] text-foreground font-medium"
+                        : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
+                    )}
+                  >
+                    {category.name}
+                    <span className="text-xs tabular-nums">
+                      {category.items.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          ) : null}
+          {actions ? (
+            <div
+              className={cn(
+                "flex w-full shrink-0 sm:w-72 lg:w-80",
+                !showGroups && "sm:ms-auto",
+              )}
+            >
+              {actions}
+            </div>
+          ) : null}
+        </div>
       )}
     </header>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   SectionCards,
   SectionHeader,
@@ -10,6 +11,9 @@ import {
   SearchField,
   type SortOrder,
 } from "@/components/pages/library/section/section-search";
+import { SetupDialog } from "@/components/pages/library/setup-dialog";
+import { Button } from "@/components/ui/button";
+import type { SetupProvider } from "@/lib/registry";
 import { hasVisual, type IndexItem, type IndexSection } from "./types";
 
 const matches = (item: IndexItem, query: string) =>
@@ -20,14 +24,40 @@ const matches = (item: IndexItem, query: string) =>
 const byName = (a: IndexItem, b: IndexItem) =>
   a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
 
+function groupFromHash(categories: IndexSection["categories"]) {
+  if (typeof window === "undefined") return null;
+  const slug = window.location.hash.replace(/^#/, "");
+  return categories.some((category) => category.slug === slug) ? slug : null;
+}
+
+function writeGroupHash(slug: string | null) {
+  const url = new URL(window.location.href);
+  url.hash = slug ?? "";
+  window.history.replaceState(null, "", url);
+}
+
 /** A section page: its header with search and filters, then its cards. */
-export function SectionBrowser({ section }: { section: IndexSection }) {
+export function SectionBrowser({
+  section,
+  setup,
+}: {
+  section: IndexSection;
+  setup: { providers: SetupProvider[]; page: string };
+}) {
   const [query, setQuery] = useState("");
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
   const [hiddenGroups, setHiddenGroups] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [liveOnly, setLiveOnly] = useState(false);
   const [sort, setSort] = useState<SortOrder>("default");
+
+  useEffect(() => {
+    const sync = () => setActiveGroup(groupFromHash(section.categories));
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [section.categories]);
 
   const items = section.categories.flatMap((category) => category.items);
   const withPreview = items.filter(hasVisual).length;
@@ -36,7 +66,11 @@ export function SectionBrowser({ section }: { section: IndexSection }) {
 
   const shown = useMemo((): IndexSection => {
     const categories = section.categories
-      .filter((category) => !hiddenGroups.has(category.slug))
+      .filter((category) =>
+        activeGroup
+          ? category.slug === activeGroup
+          : !hiddenGroups.has(category.slug),
+      )
       .map((category) => {
         const kept = category.items.filter(
           (item) =>
@@ -53,23 +87,55 @@ export function SectionBrowser({ section }: { section: IndexSection }) {
       categories,
       count: categories.reduce((n, category) => n + category.items.length, 0),
     };
-  }, [section, hiddenGroups, normalized, liveOnly, sort]);
+  }, [section, activeGroup, hiddenGroups, normalized, liveOnly, sort]);
 
   const filtering =
-    normalized !== "" || hiddenGroups.size > 0 || (mixed && liveOnly);
+    activeGroup !== null ||
+    normalized !== "" ||
+    hiddenGroups.size > 0 ||
+    (mixed && liveOnly);
+
+  const selectGroup = (slug: string) => {
+    const next = activeGroup === slug ? null : slug;
+    setActiveGroup(next);
+    setHiddenGroups(new Set());
+    writeGroupHash(next);
+  };
 
   const reset = () => {
     setQuery("");
+    setActiveGroup(null);
     setHiddenGroups(new Set());
     setLiveOnly(false);
     setSort("default");
+    writeGroupHash(null);
   };
 
   return (
     <>
       <SectionHeader
-        section={{ ...section, categories: shown.categories }}
+        section={section}
+        groups={section.categories}
+        activeGroup={activeGroup}
+        onSelectGroup={selectGroup}
         shownCount={filtering ? shown.count : null}
+        tools={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={<Link href="/docs" />}
+            >
+              Docs
+            </Button>
+            <SetupDialog
+              providers={setup.providers}
+              page={setup.page}
+              trigger={<Button size="sm">Install</Button>}
+            />
+          </>
+        }
         actions={
           <div role="search" className="flex w-full items-center gap-2">
             <SearchField
@@ -84,14 +150,16 @@ export function SectionBrowser({ section }: { section: IndexSection }) {
                 count: category.items.length,
               }))}
               hiddenGroups={hiddenGroups}
-              onToggleGroup={(slug, visible) =>
+              onToggleGroup={(slug, visible) => {
+                setActiveGroup(null);
+                writeGroupHash(null);
                 setHiddenGroups((current) => {
                   const next = new Set(current);
                   if (visible) next.delete(slug);
                   else next.add(slug);
                   return next;
-                })
-              }
+                });
+              }}
               liveOnly={mixed ? liveOnly : null}
               onLiveOnlyChange={setLiveOnly}
               sort={sort}

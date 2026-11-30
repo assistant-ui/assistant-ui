@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getIndexSection } from "@/components/pages/library/section/data";
 import { SectionBrowser } from "@/components/pages/library/section/section-browser";
 import { createOgMetadata } from "@/lib/og";
-import { getLibrarySection } from "@/lib/registry";
+import { getLibrarySection, getSetupSteps } from "@/lib/registry";
 
 export async function generateMetadata(props: {
   params: Promise<{ section: string }>;
@@ -25,10 +25,13 @@ export default async function LibrarySectionPage(props: {
   const slug = getLibrarySection((await props.params).section)?.slug;
   if (!slug) notFound();
 
-  const section = await getIndexSection(slug);
+  const [section, setup] = await Promise.all([
+    getIndexSection(slug),
+    getSetupSteps(),
+  ]);
   return (
     <div className="pb-24">
-      <SectionBrowser section={section} />
+      <SectionBrowser section={section} setup={setup} />
     </div>
   );
 }

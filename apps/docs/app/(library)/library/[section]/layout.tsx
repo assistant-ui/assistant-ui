@@ -13,5 +13,5 @@ export default async function LibrarySectionLayout(props: {
 }) {
   if (!getLibrarySection((await props.params).section)) notFound();
 
-  return <PageFrame className="pt-6 md:pt-8">{props.children}</PageFrame>;
+  return <PageFrame className="pt-10 md:pt-12">{props.children}</PageFrame>;
 }

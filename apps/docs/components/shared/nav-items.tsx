@@ -105,7 +105,13 @@ function FeaturedCard({
 const navItemClassName =
   "text-muted-foreground hover:text-foreground flex items-center px-3 py-1.5 text-sm transition-colors";
 
-export function NavItemsRoot({ children }: { children: ReactNode }) {
+export function NavItemsRoot({
+  children,
+  label = "Site navigation",
+}: {
+  children: ReactNode;
+  label?: string;
+}) {
   const [value, setValue] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
   const open = value !== null;
@@ -113,7 +119,7 @@ export function NavItemsRoot({ children }: { children: ReactNode }) {
   return (
     <NavigationMenu
       ref={rootRef}
-      aria-label="Site navigation"
+      aria-label={label}
       value={value}
       onValueChange={(next) => setValue(next as string | null)}
       delay={100}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { CodeBox } from "@/components/pages/library/code-box";
 import {
@@ -149,9 +149,12 @@ function ManualSetup({
 export function SetupDialog({
   providers,
   page,
+  trigger,
 }: {
   providers: readonly SetupProvider[];
   page: string;
+  /** Replaces the default "Setup" control. */
+  trigger?: ReactElement;
 }) {
   const paths = [
     {
@@ -168,9 +171,13 @@ export function SetupDialog({
 
   return (
     <Dialog>
-      <DialogTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-1">
-        Setup
-      </DialogTrigger>
+      {trigger ? (
+        <DialogTrigger render={trigger} />
+      ) : (
+        <DialogTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-1">
+          Setup
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Set up assistant-ui</DialogTitle>
