@@ -236,7 +236,7 @@ jobs:
       - name: Review external PR
         id: review
         continue-on-error: true
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # ratchet:anthropics/claude-code-action@v1.0.290
+        uses: anthropics/claude-code-action@58985842b834ed26087302ba27d07bc24ca8697a # ratchet:anthropics/claude-code-action@v1.0.244
         env:
           ANTHROPIC_BASE_URL: ${{ env.BILLING_GATEWAY }}
         with:
