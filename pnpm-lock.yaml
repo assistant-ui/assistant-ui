@@ -4067,8 +4067,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
       vercel:
-        specifier: ^68.0.0
-        version: 68.0.0
+        specifier: ^65.2.0
+        version: 65.2.0(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(rollup@4.68.8)(supports-color@11.0.0)
       with-react-ink:
         specifier: workspace:*
         version: link:../with-react-ink
@@ -7532,8 +7532,8 @@ importers:
   packages/x-deploy:
     devDependencies:
       vercel:
-        specifier: ^68.0.0
-        version: 68.0.0
+        specifier: ^65.2.0
+        version: 65.2.0(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(rollup@4.68.8)(supports-color@11.0.0)
 
   packages/x-generative-compiler:
     dependencies:
@@ -16461,12 +16461,6 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@vercel/vc-native-linux-arm64-musl@68.0.0':
-    resolution: {integrity: sha512-7ftikD78EjeTOGbLXHdPgBU56XSCJyHt3MvsAZTC9misS3lUIRxTKPJIQNBa4qC2iJaICy7rSnaPqT5y4lJtCQ==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
   '@vercel/vc-native-linux-arm64@65.2.0':
     resolution: {integrity: sha512-2fuAjL75vfxWXt7kysDgKKaXNPDfn5hjOavHTocCwnTlw5fsCBabBOpUvWoqx+0H5cIkP7pQC8mAGV7IuaalRg==}
     cpu: [arm64]
@@ -16479,12 +16473,6 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@vercel/vc-native-linux-x64-musl@68.0.0':
-    resolution: {integrity: sha512-1WUkG8G2ZaP1PMS3uMFlItyAspSU4UPtE+t4hniPiTGGyNQYcGDQd1ZA6QbrC6Pa8kmag27IJWdtLX6SMjweQA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
   '@vercel/vc-native-linux-x64@65.2.0':
     resolution: {integrity: sha512-f5FDa3LCsRLUkxaRNpOfbUoq4926yi7ZGOJWw0b2LYrEjBRtviMCYYjglawhCoVGt94oV/E7oyYy2qd2CUZ88g==}
     cpu: [x64]
@@ -16493,11 +16481,6 @@ packages:
 
   '@vercel/vc-native-win32-arm64@65.2.0':
     resolution: {integrity: sha512-UF55JikR5strKaWV+JZhOm7tmrJ+V4Wt6k2kAU+TApCvflns3o80xJX3g+S1irBRwEoNAd/yzsfR6pLMRhzeFw==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@vercel/vc-native-win32-arm64@68.0.0':
-    resolution: {integrity: sha512-EuehXZNWh1KX23PJ24cAq4WDQ08T78IvQatYPrO4oWmuHUwt07dCgQuJg1n69cNK/BxhfLAIkTElVjeays4ckA==}
     cpu: [arm64]
     os: [win32]
 
@@ -24887,11 +24870,6 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  vercel@68.0.0:
-    resolution: {integrity: sha512-SrT72s7SutWi9uQsT26yzaU/IroE13btvQFNDnYfm+pL401tFu31YbYnJH3q8JQu3tn/a57Jbd68k7FTvrjkZQ==}
-    engines: {node: '>= 20'}
-    hasBin: true
-
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
@@ -29315,6 +29293,19 @@ snapshots:
       consola: 3.4.2
       detect-libc: 2.1.2
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
+      node-fetch: 2.7.0
+      nopt: 8.1.0
+      semver: 7.8.6
+      tar: 7.5.24
+    transitivePeerDependencies:
+      - encoding
+      - supports-color
+
+  '@mapbox/node-pre-gyp@2.0.3(supports-color@11.0.0)':
+    dependencies:
+      consola: 3.4.2
+      detect-libc: 2.1.2
+      https-proxy-agent: 7.0.6(supports-color@11.0.0)
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
@@ -34832,6 +34823,29 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/backends@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      execa: 3.2.0
+      fs-extra: 11.1.0
+      get-port: 5.1.1
+      oxc-transform: 0.111.0(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      path-to-regexp: 8.4.2
+      resolve.exports: 2.0.3
+      rolldown: 1.0.0-rc.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      srvx: 0.11.16
+      ts-morph: 12.0.0
+      tsx: 4.21.0
+      zod: 3.22.4
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/blob@2.8.0':
     dependencies:
       '@vercel/oidc': 3.8.10
@@ -34849,6 +34863,17 @@ snapshots:
   '@vercel/cervel@0.1.87(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)':
     dependencies:
       '@vercel/backends': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - '@vercel/build-utils'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/cervel@0.1.87(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/backends': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -34899,6 +34924,18 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/elysia@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/error-utils@2.2.1': {}
 
   '@vercel/express@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)':
@@ -34907,6 +34944,24 @@ snapshots:
       '@vercel/cervel': 0.1.87(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)
       '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@10.2.2)
       '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      fs-extra: 11.1.0
+      path-to-regexp: 8.4.2
+      ts-morph: 12.0.0
+      zod: 3.22.4
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/express@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/cervel': 0.1.87(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
       '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
       fs-extra: 11.1.0
       path-to-regexp: 8.4.2
@@ -34931,11 +34986,45 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/fastify@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/fun@1.3.6(supports-color@10.2.2)':
     dependencies:
       '@tootallnate/once': 2.0.1
       async-listen: 1.2.0
       debug: 4.3.4(supports-color@10.2.2)
+      generic-pool: 3.4.2
+      micro: 9.3.5-canary.3
+      ms: 2.1.1
+      node-fetch: 2.6.7
+      path-to-regexp: 8.4.2
+      semver: 7.5.4
+      stat-mode: 0.3.0
+      tar: 7.5.24
+      tinyexec: 0.3.2
+      tree-kill: 1.2.2
+      uid-promise: 1.0.0
+      xdg-app-paths: 5.1.0
+      yauzl-promise: 2.1.3
+    transitivePeerDependencies:
+      - encoding
+      - supports-color
+
+  '@vercel/fun@1.3.6(supports-color@11.0.0)':
+    dependencies:
+      '@tootallnate/once': 2.0.1
+      async-listen: 1.2.0
+      debug: 4.3.4(supports-color@11.0.0)
       generic-pool: 3.4.2
       micro: 9.3.5-canary.3
       ms: 2.1.1
@@ -34981,11 +35070,40 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/h3@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/hono@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)':
     dependencies:
       '@vercel/build-utils': 15.0.1
       '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@10.2.2)
       '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      fs-extra: 11.1.0
+      path-to-regexp: 8.4.2
+      ts-morph: 12.0.0
+      zod: 3.22.4
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/hono@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
       '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
       fs-extra: 11.1.0
       path-to-regexp: 8.4.2
@@ -35019,10 +35137,34 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/koa@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/nestjs@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)':
     dependencies:
       '@vercel/build-utils': 15.0.1
       '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/nestjs@22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
       '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
     transitivePeerDependencies:
       - '@emnapi/core'
@@ -35040,9 +35182,37 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/next@26.0.1(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
+    transitivePeerDependencies:
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/nft@1.10.0(rollup@4.68.8)(supports-color@10.2.2)':
     dependencies:
       '@mapbox/node-pre-gyp': 2.0.3(supports-color@10.2.2)
+      '@rollup/pluginutils': 5.5.1(rollup@4.68.8)
+      acorn: 8.19.0
+      acorn-import-attributes: 1.9.5(acorn@8.19.0)
+      async-sema: 3.1.1
+      bindings: 1.5.0
+      estree-walker: 2.0.2
+      glob: 13.0.7
+      graceful-fs: 4.2.11
+      node-gyp-build: 4.8.4
+      picomatch: 4.0.7
+      resolve-from: 5.0.0
+    transitivePeerDependencies:
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/nft@1.10.0(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@mapbox/node-pre-gyp': 2.0.3(supports-color@11.0.0)
       '@rollup/pluginutils': 5.5.1(rollup@4.68.8)
       acorn: 8.19.0
       acorn-import-attributes: 1.9.5(acorn@8.19.0)
@@ -35087,6 +35257,37 @@ snapshots:
       '@vercel/build-utils': 15.0.1
       '@vercel/error-utils': 2.2.1
       '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@10.2.2)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      async-listen: 3.0.0
+      cjs-module-lexer: 1.2.3
+      edge-runtime: 2.5.9
+      es-module-lexer: 1.4.1
+      esbuild: 0.27.0
+      etag: 1.8.1
+      mime-types: 2.1.35
+      node-fetch: 2.6.9
+      path-to-regexp: 6.3.0
+      path-to-regexp-updated: path-to-regexp@6.3.0
+      ts-morph: 12.0.0
+      tsx: 4.21.0
+      typescript: 5.9.3
+      undici: 5.29.0
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/node@27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@edge-runtime/node-utils': 2.3.0
+      '@edge-runtime/primitives': 4.1.0
+      '@edge-runtime/vm': 3.2.0
+      '@types/node': 20.11.0
+      '@vercel/build-utils': 15.0.1
+      '@vercel/error-utils': 2.2.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
       '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
       async-listen: 3.0.0
       cjs-module-lexer: 1.2.3
@@ -35157,11 +35358,41 @@ snapshots:
       - rollup
       - supports-color
 
+  '@vercel/redwood@24.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      semver: 6.3.1
+      ts-morph: 12.0.0
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
   '@vercel/remix-builder@27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@10.2.2)':
     dependencies:
       '@vercel/build-utils': 15.0.1
       '@vercel/error-utils': 2.2.1
       '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@10.2.2)
+      '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      path-to-regexp: 6.3.0
+      path-to-regexp-updated: path-to-regexp@6.3.0
+      ts-morph: 12.0.0
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - encoding
+      - rollup
+      - supports-color
+
+  '@vercel/remix-builder@27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)':
+    dependencies:
+      '@vercel/build-utils': 15.0.1
+      '@vercel/error-utils': 2.2.1
+      '@vercel/nft': 1.10.0(rollup@4.68.8)(supports-color@11.0.0)
       '@vercel/static-config': 3.4.4(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
       path-to-regexp: 6.3.0
       path-to-regexp-updated: path-to-regexp@6.3.0
@@ -35240,25 +35471,16 @@ snapshots:
   '@vercel/vc-native-linux-arm64-musl@65.2.0':
     optional: true
 
-  '@vercel/vc-native-linux-arm64-musl@68.0.0':
-    optional: true
-
   '@vercel/vc-native-linux-arm64@65.2.0':
     optional: true
 
   '@vercel/vc-native-linux-x64-musl@65.2.0':
     optional: true
 
-  '@vercel/vc-native-linux-x64-musl@68.0.0':
-    optional: true
-
   '@vercel/vc-native-linux-x64@65.2.0':
     optional: true
 
   '@vercel/vc-native-win32-arm64@65.2.0':
-    optional: true
-
-  '@vercel/vc-native-win32-arm64@68.0.0':
     optional: true
 
   '@vercel/vc-native-win32-x64@65.2.0':
@@ -37112,11 +37334,23 @@ snapshots:
     optionalDependencies:
       supports-color: 10.2.2
 
+  debug@4.3.4(supports-color@11.0.0):
+    dependencies:
+      ms: 2.1.2
+    optionalDependencies:
+      supports-color: 11.0.0
+
   debug@4.4.3(supports-color@10.2.2):
     dependencies:
       ms: 2.1.3
     optionalDependencies:
       supports-color: 10.2.2
+
+  debug@4.4.3(supports-color@11.0.0):
+    dependencies:
+      ms: 2.1.3
+    optionalDependencies:
+      supports-color: 11.0.0
 
   decamelize@1.2.0: {}
 
@@ -39262,6 +39496,13 @@ snapshots:
     dependencies:
       agent-base: 7.1.4
       debug: 4.4.3(supports-color@10.2.2)
+    transitivePeerDependencies:
+      - supports-color
+
+  https-proxy-agent@7.0.6(supports-color@11.0.0):
+    dependencies:
+      agent-base: 7.1.4
+      debug: 4.4.3(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -44655,6 +44896,20 @@ snapshots:
       - supports-color
       - utf-8-validate
 
+  sandbox@4.4.0(supports-color@11.0.0):
+    dependencies:
+      '@vercel/sandbox': 3.3.0
+      async-retry: 1.3.3
+      debug: 4.4.3(supports-color@11.0.0)
+      ws: 8.22.2
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - bare-abort-controller
+      - bufferutil
+      - react-native-b4a
+      - supports-color
+      - utf-8-validate
+
   satori@0.63.2:
     dependencies:
       '@shuding/opentype.js': 1.4.0-beta.0
@@ -46202,11 +46457,64 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  vercel@68.0.0:
+  vercel@65.2.0(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(rollup@4.68.8)(supports-color@11.0.0):
+    dependencies:
+      '@vercel/backends': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/blob': 2.8.0
+      '@vercel/build-utils': 15.0.1
+      '@vercel/cli-auth': 0.3.12
+      '@vercel/cli-config': 0.3.3
+      '@vercel/container': 22.0.1(@vercel/build-utils@15.0.1)
+      '@vercel/detect-agent': 1.2.7
+      '@vercel/elysia': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/express': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/fastify': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/fun': 1.3.6(supports-color@11.0.0)
+      '@vercel/go': 25.0.1(@vercel/build-utils@15.0.1)
+      '@vercel/h3': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/hono': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/hydrogen': 23.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)
+      '@vercel/koa': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/nestjs': 22.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/next': 26.0.1(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/node': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/prepare-flags-definitions': 0.6.1
+      '@vercel/python': 28.0.1(@vercel/build-utils@15.0.1)
+      '@vercel/python-analysis': 0.15.2
+      '@vercel/redwood': 24.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/remix-builder': 27.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)(rollup@4.68.8)(supports-color@11.0.0)
+      '@vercel/ruby': 24.0.1(@vercel/build-utils@15.0.1)
+      '@vercel/rust': 23.0.1(@vercel/build-utils@15.0.1)
+      '@vercel/static-build': 24.0.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(@vercel/build-utils@15.0.1)
+      chokidar: 4.0.0
+      esbuild: 0.27.0
+      jose: 5.9.6
+      jsonc-parser: 3.3.1
+      luxon: 3.7.2
+      sandbox: 4.4.0(supports-color@11.0.0)
+      smol-toml: 1.9.1
+      undici: 5.29.0
+      uuid: 14.0.1
+      zod: 4.6.7
     optionalDependencies:
-      '@vercel/vc-native-linux-arm64-musl': 68.0.0
-      '@vercel/vc-native-linux-x64-musl': 68.0.0
-      '@vercel/vc-native-win32-arm64': 68.0.0
+      '@vercel/vc-native-darwin-arm64': 65.2.0
+      '@vercel/vc-native-darwin-x64': 65.2.0
+      '@vercel/vc-native-linux-arm64': 65.2.0
+      '@vercel/vc-native-linux-arm64-musl': 65.2.0
+      '@vercel/vc-native-linux-x64': 65.2.0
+      '@vercel/vc-native-linux-x64-musl': 65.2.0
+      '@vercel/vc-native-win32-arm64': 65.2.0
+      '@vercel/vc-native-win32-x64': 65.2.0
+    transitivePeerDependencies:
+      - '@emnapi/core'
+      - '@emnapi/runtime'
+      - bare-abort-controller
+      - bufferutil
+      - encoding
+      - react-native-b4a
+      - rollup
+      - supports-color
+      - utf-8-validate
 
   verkit@0.5.0: {}
 

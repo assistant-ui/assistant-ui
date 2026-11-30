@@ -15,7 +15,9 @@ if (
     return new ReadableStream<Uint8Array<ArrayBuffer>>({
       type: "bytes",
       start: async (controller) => {
-        controller.enqueue(new Uint8Array(await this.arrayBuffer()));
+        const bytes = new Uint8Array(await this.arrayBuffer());
+        // A byte stream rejects a zero-length chunk, so an empty Blob only closes.
+        if (bytes.byteLength > 0) controller.enqueue(bytes);
         controller.close();
       },
     });

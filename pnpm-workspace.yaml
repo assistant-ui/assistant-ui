@@ -111,7 +111,6 @@ minimumReleaseAgeExclude:
 trustPolicy: no-downgrade
 # Exact releases the policy flags, each checked on the registry before trusting it.
 trustPolicyExclude:
-  - 'vercel@68.0.0'
   - '@pierre/theme@2.1.0'
   - '@flue/vite@2.3.1'
   - '@flue/sdk@2.3.1'
