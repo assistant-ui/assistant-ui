@@ -98,6 +98,44 @@ const sameSubmittedFeedback = (
   right: SubmittedFeedback | undefined,
 ) => left?.type === right?.type && left?.comment === right?.comment;
 
+const sameMessageValue = (
+  left: unknown,
+  right: unknown,
+  depth = 0,
+): boolean => {
+  if (Object.is(left, right)) return true;
+  if (
+    left === null ||
+    typeof left !== "object" ||
+    right === null ||
+    typeof right !== "object" ||
+    depth >= 100
+  )
+    return false;
+
+  const prototype = Object.getPrototypeOf(left);
+  if (prototype !== Object.getPrototypeOf(right)) return false;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) return false;
+  } else if (prototype !== Object.prototype && prototype !== null) {
+    return false;
+  }
+
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(right, key) &&
+        sameMessageValue(
+          Reflect.get(left, key),
+          Reflect.get(right, key),
+          depth + 1,
+        ),
+    )
+  );
+};
+
 type RetainedToolInvocations = {
   host: ExternalStoreThreadRuntimeCore;
   readonly tracker: ToolInvocationTracker;
@@ -861,35 +899,34 @@ export class ExternalStoreThreadRuntimeCore
         }
       }
 
-      // Mid-run, a trailing user message published under a new id is a
-      // replacement (for example a server-assigned id), not a sibling branch.
-      // Evict the stale client id so cancelRun cannot write it back beside
-      // the composer draft. Leave mid-path replacements and different-text
-      // trailing users in place so intentional branches survive.
-      const previousHostTail = this._storeMessages.at(-1);
+      const previousHostTail =
+        isRunning && !repositoryChanged
+          ? this._storeMessages.at(-1)
+          : undefined;
       const incomingTail = messages.at(-1);
+      const parentId = messages.at(-2)?.id ?? null;
       if (
-        isRunning &&
         previousHostTail?.role === "user" &&
         incomingTail?.role === "user" &&
-        previousHostTail.id !== incomingTail.id &&
-        !incomingIds.has(previousHostTail.id)
+        !incomingIds.has(previousHostTail.id) &&
+        (this._storeMessages.at(-2)?.id ?? null) === parentId &&
+        this.getMessageById(previousHostTail.id)?.parentId === parentId
       ) {
-        const previousParentId = this._storeMessages.at(-2)?.id ?? null;
-        const incomingParentId = messages.at(-2)?.id ?? null;
-        if (
-          previousParentId === incomingParentId &&
-          getThreadMessageText(previousHostTail) ===
-            getThreadMessageText(incomingTail)
-        ) {
-          try {
-            const stale = this.repository.getMessage(
-              previousHostTail.id,
-            ).message;
-            hostDeletedMessages.set(stale.id, stale);
-          } catch {
-            // Already gone from the repository.
-          }
+        const candidates = this.getBranches(previousHostTail.id)
+          .map((id) => this.repository.getMessage(id).message)
+          .filter(
+            (message) =>
+              message.id === incomingTail.id ||
+              (message.role === "user" &&
+                sameMessageValue(message.content, incomingTail.content) &&
+                sameMessageValue(
+                  message.attachments,
+                  incomingTail.attachments,
+                )),
+          );
+        const [candidate] = candidates;
+        if (candidates.length === 1 && candidate?.id === previousHostTail.id) {
+          hostDeletedMessages.set(candidate.id, candidate);
         }
       }
 

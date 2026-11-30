@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ModelContextProvider } from "../../model-context/types";
-import { ExportedMessageRepository } from "../../runtime/utils/message-repository";
-import type { ThreadMessage } from "../../types/message";
+import {
+  ExportedMessageRepository,
+  MessageRepository,
+} from "../../runtime/utils/message-repository";
+import type { ThreadMessage, ThreadUserMessage } from "../../types/message";
 import type { ExternalStoreAdapter } from "./external-store-adapter";
 import { ExternalStoreThreadRuntimeCore } from "./external-store-thread-runtime-core";
 
@@ -89,6 +92,17 @@ describe("external-store host deletions from the middle of a message array", () 
 });
 
 describe("external-store trailing user id swap during a run", () => {
+  const prefix = messages.slice(0, 2);
+  const user: ThreadUserMessage = {
+    id: "u2",
+    role: "user",
+    createdAt: new Date(0),
+    content: [{ type: "text", text: "second" }],
+    attachments: [],
+    metadata: { custom: {} },
+  };
+  const history = [...prefix, user];
+
   const storeWithRun = (
     items: readonly ThreadMessage[],
     setMessages?: (messages: readonly ThreadMessage[]) => void,
@@ -102,20 +116,11 @@ describe("external-store trailing user id swap during a run", () => {
     }) as ExternalStoreAdapter;
 
   it("evicts the stale client id so Stop does not write it back", () => {
-    const history = ExportedMessageRepository.fromArray([
-      { id: "u1", role: "user", content: "first" },
-      { id: "a1", role: "assistant", content: "first reply" },
-      { id: "u2", role: "user", content: "second" },
-    ]).messages.map(({ message }) => message);
-    const renamed = ExportedMessageRepository.fromArray([
-      { id: "u1", role: "user", content: "first" },
-      { id: "a1", role: "assistant", content: "first reply" },
-      { id: "u2srv", role: "user", content: "second" },
-    ]).messages.map(({ message }) => message);
-
-    const setMessages = vi.fn((messages: readonly ThreadMessage[]) => {
-      void messages;
-    });
+    const renamed = [
+      ...structuredClone(prefix),
+      { ...structuredClone(user), id: "u2srv" },
+    ];
+    const setMessages = vi.fn();
     const runtime = new ExternalStoreThreadRuntimeCore(
       contextProvider,
       storeWithRun(history, setMessages),
@@ -135,31 +140,100 @@ describe("external-store trailing user id swap during a run", () => {
     expect(runtime.getMessageById("u2")).toBeUndefined();
     expect(exportedIds(runtime)).not.toContain("u2");
     expect(exportedIds(runtime)).not.toContain("u2srv");
-    const writtenIds = setMessages.mock.calls.flatMap((call) =>
-      (call[0] ?? []).map((message) => message.id),
-    );
-    expect(writtenIds).not.toContain("u2");
+    expect(setMessages).toHaveBeenCalledExactlyOnceWith(renamed.slice(0, 2));
   });
 
   it("keeps a trailing user with different text as a sibling branch", () => {
-    const history = ExportedMessageRepository.fromArray([
-      { id: "u1", role: "user", content: "first" },
-      { id: "a1", role: "assistant", content: "first reply" },
-      { id: "u2", role: "user", content: "second" },
-    ]).messages.map(({ message }) => message);
-    const branched = ExportedMessageRepository.fromArray([
-      { id: "u1", role: "user", content: "first" },
-      { id: "a1", role: "assistant", content: "first reply" },
-      { id: "u3", role: "user", content: "other" },
-    ]).messages.map(({ message }) => message);
-
+    const edited: ThreadUserMessage = {
+      ...user,
+      id: "u3",
+      content: [{ type: "text", text: "other" }],
+    };
     const runtime = new ExternalStoreThreadRuntimeCore(
       contextProvider,
       storeWithRun(history),
     );
-    runtime.__internal_setAdapter(storeWithRun(branched));
+    runtime.__internal_setAdapter(storeWithRun([...prefix, edited]));
 
     expect(runtime.getMessageById("u2")).toBeDefined();
     expect(runtime.getBranches("u3")).toEqual(["u2", "u3"]);
+  });
+
+  const attachment = {
+    id: "photo",
+    name: "photo.png",
+    type: "image",
+    status: { type: "complete" },
+    content: [],
+  } satisfies ThreadUserMessage["attachments"][number];
+
+  it.each([
+    {
+      edit: "attachment content",
+      payload: (image: string) => ({
+        attachments: [
+          { ...attachment, content: [{ type: "image", image } as const] },
+        ],
+      }),
+    },
+    {
+      edit: "attached file",
+      payload: (bytes: string) => ({
+        attachments: [{ ...attachment, file: new File([bytes], "photo.png") }],
+      }),
+    },
+    {
+      edit: "inline image",
+      payload: (image: string) => ({
+        content: [...user.content, { type: "image", image } as const],
+      }),
+    },
+  ])("keeps both siblings when only the $edit changes", ({ payload }) => {
+    const original = { ...user, ...payload("first") };
+    const edited = { ...user, id: "u3", ...payload("other") };
+    const runtime = new ExternalStoreThreadRuntimeCore(
+      contextProvider,
+      storeWithRun([...prefix, original]),
+    );
+    runtime.__internal_setAdapter(storeWithRun([...prefix, edited]));
+
+    expect(runtime.getBranches("u3")).toEqual(["u2", "u3"]);
+  });
+
+  it("evicts only the matching sibling when the host recopies its attachment", () => {
+    const original = { ...user, attachments: [attachment] };
+    const runtime = createRuntime([...prefix, { ...user, id: "other" }]);
+    runtime.__internal_setAdapter(storeWithRun([...prefix, original]));
+    runtime.__internal_setAdapter(
+      storeWithRun([...prefix, { ...structuredClone(original), id: "u2srv" }]),
+    );
+
+    expect(runtime.getBranches("u2srv")).toEqual(["other", "u2srv"]);
+  });
+
+  it("keeps all siblings when two existing users match the incoming tail", () => {
+    const runtime = createRuntime([...prefix, { ...user, id: "other" }]);
+    runtime.__internal_setAdapter(adapter(history));
+    runtime.__internal_setAdapter(storeWithRun(history));
+    runtime.__internal_setAdapter(
+      storeWithRun([...prefix, { ...user, id: "u2srv" }]),
+    );
+
+    expect(runtime.getBranches("u2srv")).toEqual(["other", "u2", "u2srv"]);
+  });
+
+  it("keeps the previous tail's id when it belongs to the replacement repository", () => {
+    const runtime = new ExternalStoreThreadRuntimeCore(
+      contextProvider,
+      storeWithRun(history),
+    );
+    const repository = new MessageRepository();
+    repository.import(ExportedMessageRepository.fromArray(history));
+    runtime.__internal_setAdapter({
+      ...storeWithRun([...prefix, { ...user, id: "u2srv" }]),
+      unstable_messageRepositoryInstance: repository,
+    });
+
+    expect(runtime.getBranches("u2srv")).toEqual(["u2", "u2srv"]);
   });
 });
