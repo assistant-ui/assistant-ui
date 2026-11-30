@@ -167,7 +167,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # ratchet:pnpm/setup@v3.1.2
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
         with:
           cache: false
           install: false
@@ -236,7 +236,7 @@ jobs:
       - name: Review external PR
         id: review
         continue-on-error: true
-        uses: anthropics/claude-code-action@58985842b834ed26087302ba27d07bc24ca8697a # ratchet:anthropics/claude-code-action@v1.0.244
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # ratchet:anthropics/claude-code-action@v1.0.290
         env:
           ANTHROPIC_BASE_URL: ${{ env.BILLING_GATEWAY }}
         with:

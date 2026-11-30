@@ -7,7 +7,7 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "26.13.0",
+      "version": "26.13.1",
       "onFail": "ignore"
     }
   },
@@ -70,17 +70,17 @@
   },
   "devDependencies": {
     "@assistant-ui/x-changelog": "workspace:*",
-    "@changesets/cli": "^3.0.3",
-    "@vitest/coverage-v8": "^5.0.5",
-    "knip": "^6.43.0",
-    "lint-staged": "^17.6.0",
+    "@changesets/cli": "^3.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "knip": "^6.49.0",
+    "lint-staged": "^17.6.3",
     "oxfmt": "^0.74.0",
     "oxlint": "^1.89.0",
-    "pkg-pr-new": "^0.0.92",
-    "sharp": "^0.35.5",
-    "turbo": "^2.11.10",
+    "pkg-pr-new": "^0.0.95",
+    "sharp": "^0.35.6",
+    "turbo": "^2.11.13",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.15.0",
   "lint-staged": {

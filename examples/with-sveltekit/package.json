@@ -17,26 +17,26 @@
     "test:coverage": "pnpm run test"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.102",
+    "@ai-sdk/openai": "^4.0.125",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/core": "workspace:*",
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/svelte": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
-    "@lucide/svelte": "^1.61.0",
-    "ai": "^7.0.153",
+    "@lucide/svelte": "^1.84.0",
+    "ai": "^7.0.184",
     "react": "^19.3.1",
     "svelte": "^5.59.2"
   },
   "devDependencies": {
-    "@sveltejs/adapter-auto": "^8.0.0",
+    "@sveltejs/adapter-auto": "^9.0.0",
     "@sveltejs/kit": "^3.4.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/react": "^19.3.0",
-    "svelte-check": "^4.7.7",
-    "tailwindcss": "^4.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "svelte-check": "^4.7.8",
+    "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.3.7"
+    "vite": "^8.4.0"
   }
 }

@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm and node.js
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # ratchet:pnpm/setup@v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
         with:
           cache: false
           install: false
@@ -110,7 +110,7 @@ jobs:
         run: node --test scripts/durable-example-tests.test.mjs
 
       - name: Setup uv and Python
-        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # ratchet:astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # ratchet:astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.12"
           enable-cache: true
