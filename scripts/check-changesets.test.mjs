@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
+  readdirSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -1053,7 +1053,11 @@ test("dependency changeset generation attributes a bundled starter manifest to t
     path.join(root, "scripts", "lib"),
     { recursive: true },
   );
-  for (const file of ["check-changesets.mjs", "generate-deps-changeset.sh"]) {
+  for (const file of [
+    "check-changesets.mjs",
+    "generate-deps-changeset.sh",
+    "pending-changesets.mjs",
+  ]) {
     cpSync(
       path.join(repoRoot, "scripts", file),
       path.join(root, "scripts", file),
