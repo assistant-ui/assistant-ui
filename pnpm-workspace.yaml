@@ -43,7 +43,7 @@ overrides:
   'unhead@>=3.0.0 <3.5.2': ^3.5.2 # rupic: GHSA-43VV-QP67-MWW8, GHSA-6R92-H7V8-C87R, GHSA-CW38-R4MR-QH2V, GHSA-HX39-7P87-P6MV, GHSA-VQXQ-2WVM-WWQ5, GHSA-VR6G-G32F-47XQ, GHSA-XFF8-Q645-RQG5
   'zod@>=4.0.0 <4.6.6': ^4.6.6 # rupic: CVE-2023-54404
 
-# Farm 0.2.0-beta.2 rethrows the EEXIST that Linux reports when it moves the server output onto the image runtime's node_modules, which fails the Vercel build; drop this once a Farm release merges on EEXIST.
+# Farm 0.2.0-beta.2 rethrows the EEXIST that Linux reports when it moves the server output onto the image runtime's node_modules, which fails the Vercel build, and copies the SSR build's .vite/manifest.json over the client's; drop this once a Farm release carries farming-labs/farm.js#3267 and #3271.
 patchedDependencies:
   '@farm.js/core@0.2.0-beta.2': patches/@farm.js__core@0.2.0-beta.2.patch
 
