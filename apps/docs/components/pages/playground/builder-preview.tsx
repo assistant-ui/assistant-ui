@@ -945,8 +945,9 @@ const createSyntaxHighlighter = (
       theme={SHIKI_THEME_MAP[theme]}
       addDefaultStyles={false}
       showLanguage={false}
+      defaultColor="light-dark()"
       as="div"
-      className="not-fumadocs-codeblock border-border/50 bg-muted/30 overflow-x-auto rounded-t-none rounded-b-lg border border-t-0 p-3 text-xs leading-relaxed [&_.line:last-child:empty]:hidden"
+      className="not-fumadocs-codeblock border-border/50 bg-muted/30 overflow-x-auto rounded-t-none rounded-b-lg border border-t-0 p-3 text-xs leading-relaxed [&_.line:last-child:empty]:hidden [&_pre]:bg-transparent!"
     >
       {code}
     </ShikiHighlighter>

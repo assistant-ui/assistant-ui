@@ -6,6 +6,7 @@ import { McpDialog } from "@/components/pages/library/mcp-dialog";
 import { SetupDialog } from "@/components/pages/library/setup-dialog";
 import { HeaderActions } from "@/components/shared/header-actions";
 import { HeaderBrandLink } from "@/components/shared/header-brand-link";
+import { buttonVariants } from "@/components/ui/button";
 import {
   headerBarClassName,
   headerSlashClassName,
@@ -82,6 +83,13 @@ export function LibraryHeader({
         >
           <SetupDialog providers={setup.providers} page={setup.page} />
           <McpDialog />
+          <Link
+            href="/library/create"
+            aria-current={pathname === "/library/create" ? "page" : undefined}
+            className={buttonVariants({ size: "sm" })}
+          >
+            Create
+          </Link>
         </HeaderActions>
       </div>
     </header>
