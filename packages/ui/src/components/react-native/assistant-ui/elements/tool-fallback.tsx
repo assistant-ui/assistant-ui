@@ -721,6 +721,16 @@ export const ToolFallback: ToolCallMessagePartComponent = ({
 }) => {
   const isCancelled =
     status.type === "incomplete" && status.reason === "cancelled";
+  // The run stopped before the call returned and no tool error was
+  // reported, so the outcome of the call is unknown: its request may
+  // still have reached the tool.
+  const isInterrupted =
+    status.type === "incomplete" && !isCancelled && !isError;
+  const incompleteLabel = isCancelled
+    ? "Cancelled"
+    : isInterrupted
+      ? "Interrupted"
+      : "Failed";
   const label =
     responseDeliveryStatus === "queued"
       ? `Reply to ${toolName} queued, not sent yet`
@@ -729,7 +739,7 @@ export const ToolFallback: ToolCallMessagePartComponent = ({
         : status.type === "requires-action"
           ? `Waiting on ${toolName}`
           : status.type === "incomplete" || isError
-            ? `${isCancelled ? "Cancelled" : "Failed"} ${toolName}`
+            ? `${incompleteLabel} ${toolName}`
             : `Used ${toolName}`;
   const error =
     status.type === "incomplete" && status.error != null
