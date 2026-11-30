@@ -8,11 +8,10 @@ import type { IndexItem, IndexSection } from "./types";
 
 const SECTION_DESCRIPTIONS: Record<LibrarySectionSlug, string> = {
   components:
-    "Styled elements, UI parts and primitives, with a live preview and the source.",
+    "Styled elements, UI parts, primitives, and the utilities they build on.",
   blocks: "Full apps built from the components, running live.",
   examples: "Templates and example apps to start a project from.",
   packages: "The npm packages around assistant-ui.",
-  utilities: "The styles, hooks and helpers the components build on.",
   skills: "Instructions that teach a coding agent to work with assistant-ui.",
 };
 

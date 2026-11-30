@@ -85,8 +85,8 @@ export function LibraryLanding({
         <header className="max-w-2xl">
           <h1 className={typePage}>The frontend library for AI agents.</h1>
           <p className={cn(typeDeck, "mt-4 max-w-[52ch]")}>
-            {total} components, examples, packages, utilities and skills, each
-            with its source and the command that installs it.
+            {total} components, examples, packages and skills, each with its
+            source and the command that installs it.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button
@@ -107,7 +107,7 @@ export function LibraryLanding({
         )}
       </div>
 
-      <ul className="border-foreground/10 mt-16 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 md:mt-20 lg:grid-cols-5">
+      <ul className="border-foreground/10 mt-16 grid gap-x-8 gap-y-6 border-t pt-6 sm:grid-cols-2 md:mt-20 md:grid-cols-3 lg:grid-cols-5">
         {sections.map((section) => (
           <li key={section.slug}>
             <Link

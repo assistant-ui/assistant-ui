@@ -84,13 +84,12 @@ export type LibraryDemo = {
   wide: boolean;
 };
 
-/** The Library's tabs. Support files nobody previews sit under Utilities. */
+/** The Library's tabs. Utilities sit under Components as a category. */
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
   { slug: "blocks", name: "Blocks" },
   { slug: "examples", name: "Examples" },
   { slug: "packages", name: "Packages" },
-  { slug: "utilities", name: "Utilities" },
   { slug: "skills", name: "Skills" },
 ] as const;
 
@@ -106,12 +105,8 @@ const REGISTRY_CATEGORIES = [
   { name: "UI", slug: "ui" },
   { name: "Primitives", slug: "primitives" },
   { name: "Pages and backends", slug: "pages-and-backends" },
-  { name: "Styles", slug: "styles" },
-  { name: "Hooks", slug: "hooks" },
-  { name: "Helpers", slug: "helpers" },
+  { name: "Utilities", slug: "utilities" },
 ] as const;
-
-const UTILITY_CATEGORIES: readonly string[] = ["styles", "hooks", "helpers"];
 
 type PublishedItem = (typeof publishedItems)[number];
 
@@ -169,11 +164,15 @@ function itemDemos(name: string): LibraryItem["examples"] {
 
 function categoryOf(item: PublishedItem): string {
   if (item.type === "registry:ui") return "ui";
-  if (item.type === "registry:hook") return "hooks";
-  if (item.type === "registry:style") return "styles";
-  if (item.type === "registry:lib") return "helpers";
+  if (
+    item.type === "registry:hook" ||
+    item.type === "registry:style" ||
+    item.type === "registry:lib"
+  ) {
+    return "utilities";
+  }
   const files = item.files ?? [];
-  if (files.every((file) => file.path.includes("/utils/"))) return "helpers";
+  if (files.every((file) => file.path.includes("/utils/"))) return "utilities";
   return files.some((file) => file.path.includes("/assistant-ui/"))
     ? "elements"
     : "pages-and-backends";
@@ -190,7 +189,7 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     description: item.description ?? "",
     category,
     theme: ELEMENT_DEMO_META.get(examples[0]?.name ?? "")?.section ?? null,
-    section: UTILITY_CATEGORIES.includes(category) ? "utilities" : "components",
+    section: "components",
     command: `npx assistant-ui@latest add ${item.name}`,
     examples,
   };
@@ -495,9 +494,9 @@ function packageItems(): LibraryItem[] {
 }
 
 /**
- * A tab's items: the registry app's items and the primitives under Components
- * and Utilities, then the starters, packages or skills. Only Examples reads
- * the starters, so no other tab depends on the checkout's git history.
+ * A tab's items: the registry app's items and the primitives under Components,
+ * then the starters, packages or skills. Only Examples reads the starters, so
+ * no other tab depends on the checkout's git history.
  */
 export async function getLibraryItems(
   section: LibrarySectionSlug,
@@ -552,7 +551,6 @@ export async function getLibraryCategories(
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = [
     ...(await getLibraryItems("components")),
-    ...(await getLibraryItems("utilities")),
     ...(await getLibraryItems("packages")),
     ...(await getLibraryItems("skills")),
   ];

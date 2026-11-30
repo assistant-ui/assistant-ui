@@ -1,28 +1,22 @@
 import type { CSSProperties, ReactNode } from "react";
 import { NavGlyph } from "@/components/shared/nav-glyph";
 import type { LibrarySectionSlug } from "@/lib/registry";
-import { cn } from "@/lib/utils";
 
 /*
- * Components, Examples and Packages use the site header's glyphs. Utilities
- * and Skills are drawn in the same grammar: a 32 by 24 line drawing with one
- * accented part. A glyph animates inside a link that carries
- * `data-nav-glyph-motion` and the `group/navlink` class.
+ * Components, Examples and Packages use the site header's glyphs. Skills is
+ * drawn in the same grammar: a 32 by 24 line drawing with one accented part. A
+ * glyph animates inside a link that carries `data-nav-glyph-motion` and the
+ * `group/navlink` class.
  */
 
 const ACCENT_STROKE =
   "transition-colors duration-200 group-hover/navlink:stroke-blue-500 group-focus-visible/navlink:stroke-blue-500";
-const FAINT = "stroke-foreground/15";
 const DIM = "stroke-foreground/25";
 
-function motion(
-  kind: "draw" | "shift",
-  delay = 0,
-  vars: Record<`--glyph-${string}`, string> = {},
-) {
+function motion(kind: "draw", delay = 0) {
   return {
     "data-glyph-motion": kind,
-    style: { "--glyph-delay": `${delay}ms`, ...vars } as CSSProperties,
+    style: { "--glyph-delay": `${delay}ms` } as CSSProperties,
   };
 }
 
@@ -37,30 +31,6 @@ function GlyphTile({ children }: { children: ReactNode }) {
         {children}
       </svg>
     </span>
-  );
-}
-
-function GlyphUtilities() {
-  const sliders: Array<[y: number, x: number, dx: string]> = [
-    [6.5, 11, "3px"],
-    [12, 21, "-4px"],
-    [17.5, 14, "3px"],
-  ];
-  return (
-    <GlyphTile>
-      {sliders.map(([y, x, dx], index) => (
-        <g key={y}>
-          <path d={`M4 ${y}H28`} className={FAINT} />
-          <circle
-            {...motion("shift", index * 60, { "--glyph-dx": dx })}
-            cx={x}
-            cy={y}
-            r="2"
-            className={cn("fill-background", index === 1 && ACCENT_STROKE)}
-          />
-        </g>
-      ))}
-    </GlyphTile>
   );
 }
 
@@ -95,6 +65,5 @@ export function SectionGlyph({ section }: { section: LibrarySectionSlug }) {
   if (section === "blocks") return <NavGlyph kind="playground" />;
   if (section === "examples") return <NavGlyph kind="examples" />;
   if (section === "packages") return <NavGlyph kind="packages" />;
-  if (section === "utilities") return <GlyphUtilities />;
   return <GlyphSkills />;
 }

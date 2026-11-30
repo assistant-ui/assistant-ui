@@ -360,6 +360,16 @@ const config: NextConfig = {
       permanent: true,
     },
     {
+      source: "/library/utilities",
+      destination: "/library/components",
+      permanent: true,
+    },
+    {
+      source: "/library/utilities/:name",
+      destination: "/library/components/:name",
+      permanent: true,
+    },
+    {
       source: "/elements/aui-voice",
       destination: "/elements/orb",
       permanent: true,

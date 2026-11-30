@@ -14,7 +14,6 @@ const textGridClass = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export function SectionCards({ section }: { section: IndexSection }) {
   const skills = section.slug === "skills";
-  const utilities = section.slug === "utilities";
   const categories = skills
     ? groupSkills(section.categories)
     : section.categories;
@@ -25,6 +24,7 @@ export function SectionCards({ section }: { section: IndexSection }) {
       {categories.map((category) => {
         const visual = category.items.filter(hasVisual);
         const plain = category.items.filter((item) => !hasVisual(item));
+        const utilities = category.slug === "utilities";
         return (
           <section
             key={category.slug}

@@ -24,7 +24,6 @@ const PREVIEWABLE_SECTIONS = new Set<LibrarySectionSlug>([
   "components",
   "blocks",
   "packages",
-  "utilities",
   "skills",
 ]);
 
@@ -33,14 +32,11 @@ const BLOCK_GROUP_NAMES: Record<string, string> = {
   "block-pages": "Block pages",
 };
 
-/** Sections whose category names (Start, Interface, Styles) do not say what they hold on their own. */
-const SECTION_NAMED_GROUPS = new Set<LibrarySectionSlug>([
-  "utilities",
-  "skills",
-]);
+/** Sections whose category names (Start, Interface) do not say what they hold on their own. */
+const SECTION_NAMED_GROUPS = new Set<LibrarySectionSlug>(["skills"]);
 
-/** Components whose demos need a backend of their own. */
-const OVERVIEW_LEFT_OUT = new Set(["pages-and-backends"]);
+/** Categories whose demos need a backend of their own, or are not themed components. */
+const OVERVIEW_LEFT_OUT = new Set(["pages-and-backends", "utilities"]);
 
 /** Where each project name sits in the CLI's PROJECT_METADATA, which is the order its picker shows. */
 async function getCliOrder(): Promise<string[]> {
