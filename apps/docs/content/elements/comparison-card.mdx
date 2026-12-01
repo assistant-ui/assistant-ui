@@ -263,7 +263,7 @@ Both lanes take `className` on the root. The "pick" label uses the shared `mono`
 | Prop | Type | Description |
 |------|------|-------------|
 | `args` | `{ traitLabels: string[]; options: ComparisonOption[]; recommendedId: string; reason: string }` | The tool's arguments, a partial parse while the model is still emitting them. |
-| `argsStatus` | `"streaming" \| "complete"` | From `useToolArgsStatus`. `"complete"` once the arguments are final, which can be before the tool returns, and also when the run stopped mid-call. Gate rendering on it, and skip `"incomplete"` calls, to avoid a half built card. |
+| `argsStatus` | `"streaming" \| "complete"` | From `useToolArgsStatus`. `"complete"` once the arguments are final, which can be before the tool returns, and also when the run stopped mid-call. Gate rendering on it, and skip calls whose `status` is `"incomplete"`, to avoid a half built card. |
 | `status` | `ToolCallMessagePartStatus` | `"running"` until the tool's result arrives, then `"complete"`. |
 
 ### compare_options arguments

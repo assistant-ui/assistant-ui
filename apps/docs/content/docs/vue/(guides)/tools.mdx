@@ -81,7 +81,7 @@ const config = AuiConfig({
 </template>
 ```
 
-Import `toolkit` from a module, as above, so its identity stays stable. `Tools` registers again whenever the toolkit's identity changes, and a different tool object under a name already registered at the same priority throws; [Registering a toolkit with `Tools()`](/docs/tools/defining-tools#registering-a-toolkit-with-tools) has the rules.
+Import `toolkit` from a module, as above. `Tools` registers again whenever the toolkit's identity changes, and a second mount that defines the same tool name throws; [Registering a toolkit with `Tools()`](/docs/tools/defining-tools#registering-a-toolkit-with-tools) has the rules.
 
 `AssistantChatTransport` sends the frontend tool's name, description, and JSON Schema parameters in the request body. The server route turns those uploaded schemas into AI SDK tools with `frontendTools(tools)`. Keep server tools in the same `streamText` map:
 

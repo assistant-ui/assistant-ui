@@ -182,8 +182,8 @@ const useTools = ({
  *
  * - **Renderers** go to the `tools` scope, keyed by tool name. An entry's
  *   `render`, or a component built from its `renderText`, renders the tool
- *   call in the thread. `display: "standalone"` and `human` tools render
- *   outside the collapsed tool group.
+ *   call in the thread. `display: "standalone"` entries, and `human` tools
+ *   that do not set `display`, render outside the collapsed tool group.
  * - **Tool definitions** go to the `modelContext` scope as one provider. The
  *   entry is registered without `render`, `renderText`, and `display`, which
  *   never reach the model. Entries with `type: "mcp"` (from

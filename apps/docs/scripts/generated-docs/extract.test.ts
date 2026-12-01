@@ -322,15 +322,19 @@ describe("resource props", () => {
     ]);
   });
 
-  it("has no props for a resource without arguments or with a list argument", () => {
+  it("has no props for a resource without arguments or with a list, primitive or tuple argument", () => {
     const source = resourceSource(
       `const useNone = () => 1;
-      const useList = (items?: string[]) => 1;`,
+      const useList = (items?: string[]) => 1;
+      const usePrimitive = (name: string) => 1;
+      const useTuple = (pair: [string, number]) => 1;`,
       `export const None = resource(useNone);
-      export const List = resource(useList);`,
+      export const List = resource(useList);
+      export const Primitive = resource(usePrimitive);
+      export const Tuple = resource(useTuple);`,
     );
 
-    for (const name of ["None", "List"]) {
+    for (const name of ["None", "List", "Primitive", "Tuple"]) {
       expect(
         processComponentDeclaration(
           source.getVariableDeclarationOrThrow(name),

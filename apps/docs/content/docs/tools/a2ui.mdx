@@ -104,7 +104,7 @@ export function A2uiTools({ children }: { children: ReactNode }) {
 }
 ```
 
-This provider's `tools` scope hides the tool renderers registered above it. If your app registers other tool UIs, spread that toolkit into this one (`{ ...appToolkit, present: ... }`) so they keep rendering.
+This provider's `tools` scope hides the tool renderers registered above it for its subtree, while the model-facing tools of both still merge. Do not mount your app's toolkit here a second time: a second `Tools` mount that defines the same tool name throws.
 
 Sending an action triggers a run with no new user message, and the agent receives it as `forwardedProps.a2uiAction.userAction`, the convention `@ag-ui/a2ui-middleware` consumes. The action rides exactly one run; the `type` field is stripped and a `timestamp` is added when absent.
 
