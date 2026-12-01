@@ -19,6 +19,10 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ts } from "ts-morph";
+import {
+  API_REFERENCE_DIR,
+  INTEGRATION_PACKAGES,
+} from "../scripts/generated-docs/paths.mts";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -424,7 +428,7 @@ const REACT_NAMES = new Set([
   "CSSProperties",
 ]);
 
-/** Root exports of every package with an `api-surface/` file. */
+/** Public exports from the root and documented integration subpaths. */
 function packageExports() {
   const surface = path.join(ROOT, "api-surface");
   const exports = new Map<string, Set<string>>();
@@ -432,26 +436,45 @@ function packageExports() {
     if (!file.endsWith(".ts")) continue;
     const name = file.replace(/\.ts$/, "").replace(/^([\w-]+)__/, "@$1/");
     const text = readFileSync(path.join(surface, file), "utf8");
-    const root =
-      /declare namespace entry_root_exports \{\s*export \{([^}]*)\}/.exec(text);
-    if (!root) continue;
-    exports.set(
-      name,
-      new Set(
-        root[1]!
-          .split(",")
-          .map((part) =>
-            part
-              .trim()
-              .split(/\s+as\s+/)
-              .pop()!,
-          )
-          .filter(Boolean),
-      ),
-    );
+    const entries = [
+      { specifier: name, entry: "root" },
+      ...INTEGRATION_PACKAGES.filter((pkg) =>
+        pkg.packageName.startsWith(`${name}/`),
+      ).map(({ packageName: specifier }) => ({
+        specifier,
+        entry: specifier.slice(name.length + 1).replace(/[^A-Za-z0-9_$]/g, "_"),
+      })),
+    ];
+    for (const { specifier, entry } of entries) {
+      const match = new RegExp(
+        `declare namespace entry_${entry.replace(/\$/g, "\\$")}_exports \\{\\s*export \\{([^}]*)\\}`,
+      ).exec(text);
+      if (!match) continue;
+      exports.set(
+        specifier,
+        new Set(
+          match[1]!
+            .split(",")
+            .map((part) =>
+              part
+                .trim()
+                .split(/\s+as\s+/)
+                .pop()!,
+            )
+            .filter(Boolean),
+        ),
+      );
+    }
   }
   return exports;
 }
+
+const INTEGRATION_PAGE_PACKAGES = new Map(
+  INTEGRATION_PACKAGES.map(({ slug, packageName: specifier }) => [
+    path.join(API_REFERENCE_DIR, "integrations", `${slug}.mdx`),
+    specifier,
+  ]),
+);
 
 const SECTION_PACKAGES: [RegExp, string][] = [
   [/\/react-native\//, "@assistant-ui/react-native"],
@@ -534,14 +557,25 @@ export async function checkTsBlocks(
       : native
         ? "native"
         : "main";
+    const integrationPackage = INTEGRATION_PAGE_PACKAGES.get(
+      path.resolve(ROOT, page),
+    );
+    if (integrationPackage) {
+      const name = packageName(integrationPackage);
+      if (!located.has(name))
+        located.set(name, locatePackage(name, workspace, closure));
+    }
     const pagePackages = [
-      ...new Set(
-        names.flatMap((n) =>
+      ...new Set([
+        ...names.flatMap((n) =>
           n.specifiers
             .filter((s) => isBare(s.specifier))
             .map((s) => s.specifier),
         ),
-      ),
+        ...(integrationPackage && located.get(packageName(integrationPackage))
+          ? [integrationPackage]
+          : []),
+      ]),
     ];
     const used = new Set<string>();
     const titles = new Map<string, string>(); // title without extension -> file

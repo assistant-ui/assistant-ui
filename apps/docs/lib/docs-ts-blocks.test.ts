@@ -152,4 +152,31 @@ describe("the TypeScript block checker", () => {
       results.map((result) => result.errors.map((e) => e.split(" ")[1])),
     ).toEqual([[], [], [], ["TS2322"]]);
   }, 120_000);
+  it("resolves public types from an integration page's package entry", async () => {
+    const integrationPages =
+      "apps/docs/content/docs/(reference)/api-reference/integrations";
+    const sources: Record<string, string> = {
+      [`${integrationPages}/flue.mdx`]: [
+        `${fence}ts`,
+        "const useFlueRuntimeExtras: () => FlueRuntimeExtras;",
+        fence,
+        `${fence}ts`,
+        "const invalidExtras: FlueRuntimeExtras = 123;",
+        fence,
+      ].join("\n"),
+      [`${integrationPages}/assistant-cloud-ai-sdk.mdx`]: [
+        `${fence}ts`,
+        "const format: AISDKStorageFormat;",
+        fence,
+      ].join("\n"),
+    };
+    const { results, checkerErrors } = await checkTsBlocks(
+      Object.keys(sources),
+      (page) => sources[page]!,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([[], ["TS2322"], []]);
+  }, 120_000);
 });
