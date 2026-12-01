@@ -152,8 +152,8 @@ export default function BrandPage() {
         <Section label="Colors">
           <ColorTable />
           <p className="text-muted-foreground mt-8 max-w-[60ch] text-sm leading-relaxed">
-            Blue is the only accent color. Neutrals share one warm hue, set by{" "}
-            <span className="font-mono text-[12px]">--tint: 106</span>.
+            Blue is the only accent color. Neutrals share one soft zinc hue, set
+            by <span className="font-mono text-[12px]">--tint: 286</span>.
           </p>
         </Section>
 
@@ -254,18 +254,18 @@ function BrandHero() {
 const COLOR_ROWS = [
   {
     name: "Background",
-    light: "oklch(0.992 0.002 106)",
-    dark: "oklch(0.17 0.003 106)",
+    light: "oklch(0.992 0.001 286)",
+    dark: "oklch(0.17 0.0015 286)",
   },
   {
     name: "Muted",
-    light: "oklch(0.97 0.004 106)",
-    dark: "oklch(0.275 0.004 106)",
+    light: "oklch(0.97 0.002 286)",
+    dark: "oklch(0.275 0.002 286)",
   },
   {
     name: "Foreground",
-    light: "oklch(0.145 0.006 106)",
-    dark: "oklch(0.985 0.002 106)",
+    light: "oklch(0.145 0.003 286)",
+    dark: "oklch(0.985 0.001 286)",
   },
   {
     name: "Accent",
