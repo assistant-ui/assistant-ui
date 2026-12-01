@@ -104,6 +104,8 @@ export function A2uiTools({ children }: { children: ReactNode }) {
 }
 ```
 
+This provider's `tools` scope hides the tool renderers registered above it. If your app registers other tool UIs, spread that toolkit into this one (`{ ...appToolkit, present: ... }`) so they keep rendering.
+
 Sending an action triggers a run with no new user message, and the agent receives it as `forwardedProps.a2uiAction.userAction`, the convention `@ag-ui/a2ui-middleware` consumes. The action rides exactly one run; the `type` field is stripped and a `timestamp` is added when absent.
 
 A `Button` whose action is a `functionCall` runs on the client and never reaches the agent. It dispatches type `"a2ui:functionCall"` with the function's `call` name, its resolved `args`, `surfaceId`, and `sourceComponentId`, so register a handler for each function you support. The basic catalog's only function with a side effect is `openUrl`; the agent chose its URL, so check the protocol before opening it:

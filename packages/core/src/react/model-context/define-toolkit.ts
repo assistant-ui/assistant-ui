@@ -13,7 +13,8 @@ import type {
  * can split schemas, renderers, and executors across the client/server boundary.
  * The file's default export must be a `defineToolkit(...)` or
  * `defineMcpToolkit(...)` call, every tool must be an inline object literal with
- * an `execute`, and the tool kind is inferred from `execute`: a plain function is
+ * an `execute` (spreads such as `...defineMcpToolkit(...)` and generative entries
+ * such as `generative.present()` pass through as they are), and the tool kind is inferred from `execute`: a plain function is
  * a backend tool, a function whose body starts with `"use client"` is a frontend
  * tool, and `humanTool()`, `providerTool(...)`, `stubTool()`, and `externalTool()`
  * select the other kinds. Never write `type` in such a file.

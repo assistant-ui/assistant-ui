@@ -19,13 +19,13 @@ An interactable is either **app-scoped** or **thread-scoped**, depending on who 
 | Created by | You, by mounting `unstable_useInteractable` | The model, by calling a tool built with `unstable_interactableTool` |
 | Renders | Wherever you mount it: a sidebar, a panel | Inline, at the creating tool call |
 | Instance id | Your `id` option, or an auto-generated one | The creating call's `toolCallId` |
-| Survives a reload | With a [persistence adapter](#persistence) | Always, through the thread's history |
+| Survives a reload | With a [persistence adapter](#persistence) | When the thread's history is stored, for example by a cloud thread list |
 | Typical use | Task board, settings panel, sticky notes | Notepad, email draft, [artifact](#artifacts) |
 
 Both kinds share the same state model, update tool, snapshots and [versions](#versions). The two can point at one instance, which is how an [artifact](#artifacts) works.
 
 <Callout type="warn">
-  Every export on this page carries the `unstable_` prefix. The API is
+  Every interactables export on this page carries the `unstable_` prefix. The API is
   experimental and may change in any release.
 </Callout>
 
@@ -350,7 +350,7 @@ At the start of a create call the model may not have produced any items yet. Use
 
 ```tsx
 const isRunning = useAuiState((s) => s.thread.isRunning);
-const isLoading = isRunning && state.tasks.length === 0;
+const isLoading = isRunning && (state.tasks?.length ?? 0) === 0;
 ```
 
 Inside a thread-scoped `render`, `streaming: true` carries the same live state. At the creating call, `state` is the partial draft and fields may be missing; at an update call, it is the live state filling in as the edit streams. Render a preview: `setState` does nothing during a create stream.
@@ -385,7 +385,7 @@ import {
 } from "@assistant-ui/react";
 
 function EmailComposer() {
-  const [draft] = unstable_useInteractable("email", {
+  const [draft, { setState }] = unstable_useInteractable("email", {
     description: "An email draft the user and assistant can read and edit.",
     stateSchema: emailSchema,
     initialState: { to: "", subject: "", body: "" },
@@ -420,7 +420,7 @@ Register the toolkit with `Tools({ toolkit })`. A stub is a compiled frontend to
 
 ## Persistence
 
-App-scoped state is in memory and lost on reload. Pass an adapter to `unstable_Interactables` to keep it. Thread-scoped instances never use the adapter; they persist through the thread's history.
+App-scoped state is in memory and lost on reload. Pass an adapter to `unstable_Interactables` to keep it. Thread-scoped instances never use the adapter; they persist through the thread's history, so they survive a reload only when that history is stored.
 
 ```tsx
 // Module-level (or memoized): a new adapter object is a new persistence scope.
@@ -601,6 +601,10 @@ function DocumentPanel() {
 **On a thread-scoped tool.** `unstable_interactableTool` has no `updateRender` option, so to render the create and the edits differently, define the creating tool by hand in a plain client module (not a `"use generative"` file, where an `execute` without `"use client"` would be a backend tool) and call `unstable_useInteractable` from its render. Pass the create call's `toolCallId` as `id`; that convention ties the create and edit renders to one instance and restores its state from thread history after a reload.
 
 ```tsx
+const EditSummaryRender: ToolCallMessagePartComponent = ({ args }) => (
+  <EditSummary changed={args} />
+);
+
 const NotepadToolUI: ToolCallMessagePartComponent<NotepadArgs> = ({
   toolCallId,
   args,

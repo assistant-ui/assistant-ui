@@ -1136,7 +1136,7 @@ function getComponentPropsType(declaration: TsNode): Type | undefined {
   // tuple's first element, and a hook without arguments has none.
   if (!parameterType.isTuple()) return parameterType;
   const propsType = parameterType.getTupleElements()[0]?.getNonNullableType();
-  return propsType && !propsType.isArray() ? propsType : undefined;
+  return propsType && isObjectShape(propsType) ? propsType : undefined;
 }
 
 export function processComponentDeclaration(

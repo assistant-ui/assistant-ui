@@ -39,8 +39,8 @@ type CompareOptionsArgs = {
 const CompareOptionsToolUI: ToolCallMessagePartComponent<CompareOptionsArgs> = ({
   args,
 }) => {
-  const { argsStatus } = useToolArgsStatus<CompareOptionsArgs>();
-  if (argsStatus !== "complete") return null;
+  const { argsStatus, status } = useToolArgsStatus<CompareOptionsArgs>();
+  if (argsStatus !== "complete" || status === "incomplete") return null;
   return <ComparisonCard {...args} />;
 };
 
@@ -52,7 +52,7 @@ export const toolkit = defineToolkit({
 });
 ```
 
-Returning `null` until `argsStatus` is `"complete"` mounts the card once, with its final arguments, rather than re-rendering it through every partial parse. `status.type` would also work as a gate, but it becomes `"complete"` only when the tool's result arrives, so the card would wait for the server round trip. See [deferred rendering](/docs/tools/tool-ui#deferred-rendering) for the general pattern, and [Externally defined tools](/docs/tools/defining-tools#externally-defined-tools) for the `type: "backend"` entry that renders a tool your server defines.
+Returning `null` until `argsStatus` is `"complete"` mounts the card once, with its final arguments, rather than re-rendering it through every partial parse. A run stopped mid-call also reports `"complete"` with partial arguments, so the gate skips `"incomplete"` calls. `status.type` would also work as a gate, but it becomes `"complete"` only when the tool's result arrives, so the card would wait for the server round trip. See [deferred rendering](/docs/tools/tool-ui#deferred-rendering) for the general pattern, and [Externally defined tools](/docs/tools/defining-tools#externally-defined-tools) for the `type: "backend"` entry that renders a tool your server defines.
 
   </Step>
   <Step>
@@ -263,7 +263,7 @@ Both lanes take `className` on the root. The "pick" label uses the shared `mono`
 | Prop | Type | Description |
 |------|------|-------------|
 | `args` | `{ traitLabels: string[]; options: ComparisonOption[]; recommendedId: string; reason: string }` | The tool's arguments, a partial parse while the model is still emitting them. |
-| `argsStatus` | `"streaming" \| "complete"` | From `useToolArgsStatus`. `"complete"` once the arguments are final, which can be before the tool returns. Gate rendering on it to avoid a half built card. |
+| `argsStatus` | `"streaming" \| "complete"` | From `useToolArgsStatus`. `"complete"` once the arguments are final, which can be before the tool returns, and also when the run stopped mid-call. Gate rendering on it, and skip `"incomplete"` calls, to avoid a half built card. |
 | `status` | `ToolCallMessagePartStatus` | `"running"` until the tool's result arrives, then `"complete"`. |
 
 ### compare_options arguments

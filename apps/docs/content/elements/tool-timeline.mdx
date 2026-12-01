@@ -102,7 +102,9 @@ export function SessionTimeline() {
 <MessagePrimitive.Root>
   <SessionTimeline />
   <MessagePrimitive.Parts>
-    {({ part }) => (part.type === "text" ? null : <></>)}
+    {({ part }) =>
+      part.type === "tool-call" || part.type === "reasoning" ? <></> : null
+    }
   </MessagePrimitive.Parts>
 </MessagePrimitive.Root>
 ```

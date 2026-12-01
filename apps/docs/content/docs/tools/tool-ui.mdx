@@ -121,7 +121,7 @@ For each tool-call part, the thread picks the first match:
 
 ### Inline or standalone
 
-`display` decides whether the call folds into the collapsed tool group or stands on its own in the thread. A tool UI is `"inline"` by default, so consecutive calls collapse behind a [tool group](/elements/tool-group). Set `display: "standalone"` for UI that asks the user for something or that the user should not have to open. Human tools are always standalone, and MCP app calls are standalone too.
+`display` decides whether the call folds into the collapsed tool group or stands on its own in the thread. A tool UI is `"inline"` by default, so consecutive calls collapse behind a [tool group](/elements/tool-group). Set `display: "standalone"` for UI that asks the user for something or that the user should not have to open. Human tools are standalone unless they set `display: "inline"`, and MCP app calls are standalone too.
 
 ## Status and streaming
 
@@ -228,11 +228,11 @@ export const ChartToolUI: ToolCallMessagePartComponent<ChartArgs> = ({
 };
 ```
 
-The chart mounts once, with its final args. `status` becomes `"complete"` when the result arrives, not when the arguments finish, so a tool with a slow `execute` shows its UI after the tool returns. To mount as soon as the arguments are final, gate on `argsStatus` instead:
+The chart mounts once, with its final args. `status` becomes `"complete"` when the result arrives, not when the arguments finish, so a tool with a slow `execute` shows its UI after the tool returns. To mount as soon as the arguments are final, gate on `argsStatus` instead. `argsStatus` is also `"complete"` when a run stops mid-call, so exclude `"incomplete"`:
 
 ```tsx
-const { argsStatus } = useToolArgsStatus<ChartArgs>();
-if (argsStatus !== "complete") return null;
+const { argsStatus, status } = useToolArgsStatus<ChartArgs>();
+if (argsStatus !== "complete" || status === "incomplete") return null;
 ```
 
 This applies when the model drives the component through a tool call. When your backend pushes the component instead, [Data-part generative UI](#data-part-generative-ui) renders once with final data and needs no deferral.
@@ -346,7 +346,12 @@ export const DatePickerToolUI: ToolCallMessagePartComponent<
   const [value, setValue] = useState("");
 
   if (result) {
-    return <p>Selected {new Date(result.date).toLocaleDateString()}</p>;
+    return (
+      <p>
+        Selected{" "}
+        {new Date(result.date).toLocaleDateString(undefined, { timeZone: "UTC" })}
+      </p>
+    );
   }
 
   return (

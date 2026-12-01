@@ -258,13 +258,22 @@ export const toolkit = defineToolkit({
 ```
 
 ```tsx title="app/page.tsx"
+"use client";
+
+import { AssistantRuntimeProvider, AuiConfig, Tools } from "@assistant-ui/react";
+import { useDataStreamRuntime } from "@assistant-ui/react-data-stream";
+import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { toolkit } from "./toolkit";
 
-const config = AuiConfig({ tools: Tools({ toolkit }) });
-
-<AssistantRuntimeProvider runtime={runtime} config={config}>
-  <Thread />
-</AssistantRuntimeProvider>
+export default function Page() {
+  const runtime = useDataStreamRuntime({ api: "/api/chat" });
+  const config = AuiConfig({ tools: Tools({ toolkit }) });
+  return (
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      <Thread />
+    </AssistantRuntimeProvider>
+  );
+}
 ```
 
 Import `defineToolkit`, `AuiConfig`, and `Tools` from your platform's package (`@assistant-ui/react`, `@assistant-ui/react-native`, or `@assistant-ui/react-ink`). Do not pass `tools` through the `body` option: `body` is merged last, so a `tools` key there replaces the schemas the runtime collected. If you compile the toolkit with `"use generative"`, the client build leaves out the schemas of frontend tools and assumes your server imports the same file. A backend that only reads this request body needs the `backendless` build option, described in [Running without your own backend](/docs/tools/defining-tools#running-without-your-own-backend).

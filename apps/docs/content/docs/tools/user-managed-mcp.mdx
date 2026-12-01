@@ -279,7 +279,7 @@ import { getMcpToolName } from "@assistant-ui/react-mcp";
 
 ## Tool approvals
 
-Every call to a connected tool asks first. The default thread opens the pending tool group and shows **Allow** and **Deny** in `ToolFallback`. A deny returns an error result, `The user declined this tool call.`, to the model.
+Every call the model makes to a connected tool asks first. Direct `aui.mcp.server({ id }).callTool(...)` calls from your own code skip this prompt, so confirm with the user yourself where that matters. The default thread opens the pending tool group and shows **Allow** and **Deny** in `ToolFallback`. A deny returns an error result, `The user declined this tool call.`, to the model.
 
 Set `requireApproval: false` on a connector, or in `addCustomServer(...)`, to let that server's tools run without asking. Do this only for servers you trust. A runtime without human-in-the-loop support fails the call instead of running it.
 

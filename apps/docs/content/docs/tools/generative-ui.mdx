@@ -404,15 +404,34 @@ export function WidgetInstructions() {
 Register `widgets.toolkit` like any other toolkit, with the same `sendAutomaticallyWhen` as the quick start, and render `<WidgetInstructions />` inside the provider. It puts the guidance of the `spec` module of `read_me` in the system prompt, so the model writes a spec without calling `read_me` first. `useWidgetInstructions(widgets.tools, { preload: { modules: [] } })` leaves that guidance on demand instead, which shortens the prompt at the cost of a `read_me` call before the first spec.
 
 ```tsx title="app/MyRuntimeProvider.tsx"
+"use client";
+
+import {
+  AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
+} from "@assistant-ui/react";
+import { useChatRuntime } from "@assistant-ui/ai-sdk";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { WidgetInstructions, widgets } from "./widgets";
 
-const config = AuiConfig({ tools: Tools({ toolkit: widgets.toolkit }) });
+export function MyRuntimeProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const runtime = useChatRuntime({
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+  });
+  const config = AuiConfig({ tools: Tools({ toolkit: widgets.toolkit }) });
 
-// inside MyRuntimeProvider, in place of the quick start's config:
-<AssistantRuntimeProvider runtime={runtime} config={config}>
-  <WidgetInstructions />
-  {children}
-</AssistantRuntimeProvider>;
+  return (
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      <WidgetInstructions />
+      {children}
+    </AssistantRuntimeProvider>
+  );
+}
 ```
 
 These tools run in the browser and upload their schemas, so your route only forwards them. Spread `frontendTools(tools ?? {})` into the `streamText` tools as in [Client-defined tools](/docs/tools/backend#client-defined-tools-frontendtools), with the same `stopWhen` as the quick start. The quick start's `aiToolkit.tools({ frontend: tools })` forwards them too, so that route needs no change.

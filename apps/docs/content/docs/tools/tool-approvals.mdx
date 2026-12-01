@@ -24,13 +24,16 @@ export const DeployToolUI: ToolCallMessagePartComponent<
   { deployed: string }
 > = ({ args, approval, respondToApproval, result }) => {
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
 
   const answer = async (response: ToolApprovalResponse) => {
     setError(null);
+    setPending(true);
     try {
       await respondToApproval(response);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
+      setPending(false);
     }
   };
 
@@ -38,8 +41,14 @@ export const DeployToolUI: ToolCallMessagePartComponent<
     return (
       <div>
         <p>Approve deploy to {args.target}?</p>
-        <button onClick={() => void answer({ approved: true })}>Approve</button>
         <button
+          disabled={pending}
+          onClick={() => void answer({ approved: true })}
+        >
+          Approve
+        </button>
+        <button
+          disabled={pending}
           onClick={() => void answer({ approved: false, reason: "user denied" })}
         >
           Deny
@@ -58,7 +67,7 @@ export const DeployToolUI: ToolCallMessagePartComponent<
 };
 ```
 
-`try` and `await` cover both failure routes: a response the runtime could not record rejects the promise, and a precondition failure, such as answering a request that is not pending, throws. Await it before disabling the controls, so a refused response, for example an expired gate or a provider that rejects the answer as given, leaves the request retryable.
+`try` and `await` cover both failure routes: a response the runtime could not record rejects the promise, and a precondition failure, such as answering a request that is not pending, throws. The controls stay disabled while an answer is pending, so the user cannot send a second decision, and come back when it fails, so a refused response, for example an expired gate or a provider that rejects the answer as given, leaves the request retryable.
 
 `approval.approved` is a three-state signal:
 

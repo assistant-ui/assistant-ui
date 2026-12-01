@@ -182,6 +182,12 @@ export default function ChatPage() {
 The chat route never imports the toolkit. It builds the model's tools from the schemas the app uploads in the request body, so the model learns a tool only if the device build uploads it. By default a compiled device build skips that upload, because it assumes your server imported the same file. An Expo API route can't import it through `AISDKToolkit`, which the `react-native` build of `@assistant-ui/ai-sdk` does not export, so the example compiles with `backendless`:
 
 ```js title="metro.config.js"
+const { getDefaultConfig } = require("expo/metro-config");
+const { withAui } = require("@assistant-ui/metro");
+const { withUniwindConfig } = require("uniwind/metro");
+
+const config = getDefaultConfig(__dirname);
+
 module.exports = withUniwindConfig(
   withAui({ ...config, aui: { backendless: true } }),
   {

@@ -211,10 +211,13 @@ const respond = async (approved: boolean) => {
 </script>
 
 <template>
-  <div v-if="approval && approval.display === undefined">
+  <div v-if="approval && (approval.display ?? 'decision') === 'decision'">
     <p>{{ approval.prompt ?? tool.part.toolName }}</p>
-    <button type="button" :disabled="!canRespond" @click="respond(true)">Allow</button>
-    <button type="button" :disabled="!canRespond" @click="respond(false)">Deny</button>
+    <p v-if="approval.isAutomatic">Auto-approved</p>
+    <template v-else>
+      <button type="button" :disabled="!canRespond" @click="respond(true)">Allow</button>
+      <button type="button" :disabled="!canRespond" @click="respond(false)">Deny</button>
+    </template>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>
 </template>

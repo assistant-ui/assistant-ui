@@ -40,11 +40,11 @@ Tools are functions the assistant can call. Declare them in a toolkit ([Defining
 
 - `Tools` registers the toolkit with `modelContext` as one provider, so its tools merge with tools from other providers ([Provider Composition](#provider-composition)). A second registration of the same tool name at the same priority throws.
 - It removes `render`, `renderText`, and `display` from each entry first, because they are presentation concerns that never reach the model. Those fields install the tool-call renderer in the `tools` scope instead. Entries with `type: "mcp"` are skipped, since your server opens those connections.
-- If the config has no `modelContext` scope, `Tools` adds one.
+- If neither the config nor the enclosing `AuiProvider` has a `modelContext` scope, `Tools` adds one.
 
 Registering with `Tools` does not by itself tell the model about a compiled frontend or human tool. In a `"use generative"` file the client skips uploading those schemas, so your route has to import the same toolkit module (for example through `AISDKToolkit`), or the build has to use [`backendless`](/docs/tools/defining-tools#running-without-your-own-backend). Without one of the two, the model never calls the tool. Tools that carry no compiled schema, such as those from a toolkit without the directive or from `aui.modelContext.register` (including the click and edit tools of `makeAssistantVisible`), are uploaded with each request, and the route passes them on with `frontendTools(tools ?? {})` ([Backend tools](/docs/tools/backend#client-defined-tools-frontendtools)).
 
-To limit a toolkit to part of the tree, mount `Tools` in a nested `AuiProvider`:
+To scope a toolkit's renderers to part of the tree, mount `Tools` in a nested `AuiProvider`. The tools still register in the parent's `modelContext`, so the model can call them from anywhere in the thread while the subtree is mounted:
 
 ```tsx title="app/Form.tsx"
 import { AuiConfig, AuiProvider, Tools, useAui } from "@assistant-ui/react";

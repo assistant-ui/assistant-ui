@@ -147,7 +147,7 @@ A plain toolkit entry can omit `execute` and let an override supply it. Declare 
 import { defineToolkit } from "@assistant-ui/react";
 import { manageTasksParameters } from "./state";
 
-export const toolkit = defineToolkit({
+export default defineToolkit({
   manage_tasks: {
     type: "frontend",
     description: "Manage tasks on the board.",

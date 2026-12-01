@@ -145,7 +145,7 @@ function SmartTransactionHistory() {
 }
 ```
 
-`analyzeTransaction` runs in the browser (`"use client"`), and the client does not upload the schema of a toolkit file marked `"use generative"`. Your route has to import `./transaction-toolkit` through `AISDKToolkit` for the model to learn the tool; see [Defining Tools](/docs/tools/defining-tools#quick-start-use-generative). Without a server of your own, compile with [`backendless`](/docs/tools/defining-tools#running-without-your-own-backend).
+`analyzeTransaction` runs in the browser (`"use client"`), so the client does not upload its schema from a toolkit file marked `"use generative"`. Your route has to import `./transaction-toolkit` through `AISDKToolkit` for the model to learn the tool; see [Defining Tools](/docs/tools/defining-tools#quick-start-use-generative). Without a server of your own, compile with [`backendless`](/docs/tools/defining-tools#running-without-your-own-backend).
 
 ### 4. Adding Custom Context (Model Context)
 

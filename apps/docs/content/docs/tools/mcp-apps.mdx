@@ -6,7 +6,7 @@ platforms: ["react"]
 
 [MCP Apps](https://apps.extensions.modelcontextprotocol.io/) lets an MCP server ship a UI resource alongside a tool: a self-contained HTML widget that the chat host renders inline when the tool is called. assistant-ui ships a native renderer. It mounts the widget in a sandboxed iframe through [`SafeContentFrame`](/safe-content-frame) and runs a JSON-RPC `postMessage` bridge, so the widget can call tools, send messages, request a display mode, and read host context.
 
-This page assumes the model already reaches an MCP server through your route ([server-side MCP](/docs/tools/mcp)) or the browser ([user-managed MCP](/docs/tools/user-managed-mcp)). It adds the widget on top.
+This page assumes the model already reaches an MCP server through your route ([server-side MCP](/docs/tools/mcp)). It adds the widget on top. Servers the browser connects to ([user-managed MCP](/docs/tools/user-managed-mcp)) do not pass a tool's `_meta.ui` on, so their tools render with your regular tool UI.
 
 ## How it works
 

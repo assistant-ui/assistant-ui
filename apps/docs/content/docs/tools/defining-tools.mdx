@@ -18,7 +18,7 @@ A generative file follows four rules:
 
 - `"use generative"` is the first statement of the file. Only comments may precede it.
 - The default export is `defineToolkit({ ... })` or `defineMcpToolkit({ ... })`.
-- Every tool is an inline object literal that declares an `execute`.
+- Every tool is an inline object literal that declares an `execute`. Spreads the compiler can see, such as `...defineMcpToolkit(...)`, and generative entries such as `generative.present()` are the exceptions.
 - You never write `type`. The compiler infers the [tool kind](#tool-kinds) from `execute` and writes it back.
 
 For tools that execute somewhere else, use `defineMcpToolkit({ ... })` for MCP servers or `execute: externalTool()` to attach a renderer to a tool another system defines.
@@ -282,7 +282,7 @@ select_date: {
 },
 ```
 
-`humanTool` is imported from `@assistant-ui/react`. Human tools always render standalone. The user's answer reaches the model only if the client sends another request, so set `sendAutomaticallyWhen` on the runtime, as in the [quick start](#register-the-toolkit). See [Tool UI](/docs/tools/tool-ui#user-input-collection) for the full pattern.
+`humanTool` is imported from `@assistant-ui/react`. Human tools render standalone unless they set `display: "inline"`. The user's answer reaches the model only if the client sends another request, so set `sendAutomaticallyWhen` on the runtime, as in the [quick start](#register-the-toolkit). See [Tool UI](/docs/tools/tool-ui#user-input-collection) for the full pattern.
 
 ### Provider tools
 
@@ -383,7 +383,7 @@ renderText: {
 },
 ```
 
-Human tools always render outside the collapsed tool group; set `display: "standalone"` on any other entry to render it there too. While a call runs, its arguments arrive as partial JSON: use [`useToolArgsStatus`](/docs/tools/tool-ui#field-level-streaming-state) inside a renderer to react to each field as it streams in.
+Human tools render outside the collapsed tool group unless they set `display: "inline"`; set `display: "standalone"` on any other entry to render it there too. While a call runs, its arguments arrive as partial JSON: use [`useToolArgsStatus`](/docs/tools/tool-ui#field-level-streaming-state) inside a renderer to react to each field as it streams in.
 
 If you provide no renderer, add the [`ToolFallback`](/elements/tool-fallback) component to render a default tool card. The full rendering API (status states, streaming arguments, deferred rendering, approvals) is covered in [Tool UI](/docs/tools/tool-ui).
 

@@ -198,6 +198,7 @@ defineMcpToolkit({
 `defineMcpToolkit` is plain data, so options are fixed when you create it. A toolkit created at module scope cannot vary per request. For a per-request decision (a plan, a feature flag, a user role), create it inside the handler and `close()` it as in the setup route:
 
 ```ts
+// inside the handler; getSession is your own auth lookup
 const session = await getSession(req);
 const aiToolkit = new AISDKToolkit({
   toolkit: defineMcpToolkit({
@@ -255,7 +256,11 @@ export async function POST(req: Request) {
 
 ## Without a toolkit
 
-If the route builds its AI SDK tools by hand, use the MCP client directly. `tools()` returns the same shape as `streamText`'s `tools` argument. `stopWhen` is needed here for the same reason as in the setup route:
+If the route builds its AI SDK tools by hand, use the MCP client directly. Install it yourself, since your route now imports it:
+
+<InstallCommand npm={["@ai-sdk/mcp"]} />
+
+`tools()` returns the same shape as `streamText`'s `tools` argument. `stopWhen` is needed here for the same reason as in the setup route:
 
 ```ts title="app/api/chat/route.ts"
 import { createMCPClient } from "@ai-sdk/mcp";

@@ -27,7 +27,7 @@ McpAppRenderer({
 | `sandbox` | none | Extra iframe sandbox flags. The iframe always carries `allow-same-origin allow-scripts`. |
 | `enableBrowserCaching` | `false` | Derives the salt from the content, so repeated renders reuse one origin and its HTTP cache. Without it, each render uses a random salt. |
 | `salt` | random per render | Sets the salt yourself, for tests or a stable origin. |
-| `product` | `"assistant-ui-sandbox"` | Scopes the hashed origin. |
+| `product` | `"assistant-ui-mcp-app"` | Scopes the hashed origin. |
 | `useShadowDom` | `false` | Mounts the iframe inside a closed shadow root. |
 | `unsafeDocumentWrite` | unset | Forwarded to the frame together with the HTML. |
 | `className`, `style` | none | Applied to the container the frame mounts in. |
