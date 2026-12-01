@@ -66,8 +66,8 @@ const SURFACE_GROUPS: { caption: string; kinds: SurfaceKind[] }[] = [
     caption: "buttons, from quiet to primary",
     kinds: [
       "ghostButton",
-      "outlineButton",
-      "mutedButton",
+      "siteOutlineButton",
+      "siteMutedButton",
       "inkButton",
       "tooltipIconButton",
       "pressable",
@@ -115,7 +115,7 @@ export default function DesignPage() {
         <Register
           index={1}
           label="Shape"
-          claim="Every shape question is answered by asking what the thing is. The page stays square, printed matter takes the smallest rounding, and only what you press reaches for the rest of the scale."
+          claim="Every shape question is answered by asking what the thing is. The page stays square, printed matter takes one fixed rounding, and only what you press reaches for the rest of the scale."
         >
           <div className="mt-8 grid gap-6 sm:grid-cols-3">
             <Plate caption="fig. 01 · the page itself">
@@ -157,7 +157,7 @@ export default function DesignPage() {
               sample={<Corner radius="0.75rem" />}
               name="--radius-control"
               value="12px"
-              note="Site controls: command prompts, copy buttons, list rows, and the field inside an element card."
+              note="Site controls: command prompts, copy buttons, list rows."
             />
             <Row
               sample={<Corner radius="1rem" />}
@@ -368,7 +368,7 @@ export default function DesignPage() {
         <Register
           index={5}
           label="Surfaces"
-          claim="The chat elements draw from one small set of surface classes: paper and field hold content, the ghost, outline, muted, and ink buttons are what you press, and swaps change a state in place."
+          claim="The chat elements draw from one small set of surface classes: paper and field hold content, ghost and ink buttons are what you press, and swaps change a state in place. The site adds an outline, a muted, and a shortcut button of its own, marked site."
         >
           <div className="mt-8 grid gap-6 md:grid-cols-2">
             {SURFACE_GROUPS.map(({ caption, kinds }, i) => (

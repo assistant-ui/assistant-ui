@@ -14,7 +14,7 @@ Keep a component library looking like a component library and do not restyle it 
 assistant-ui is drawn as a printed document. It is not styled as an application skin. To decide the shape of an element, identify which of three things it is:
 
 - **The page.** The page is treated as paper and is square. `--radius-page` is 0.
-- **Printed matter** (a code sheet, a table, a figure plate, a specimen frame, a thread specimen). It takes the smallest rounding on the scale, `--radius-document` (12px), declared explicitly so a parent radius cannot leak into it.
+- **Printed matter** (a code sheet, a table, a figure plate, a specimen frame, a thread specimen). It takes one fixed rounding, `--radius-document` (12px), declared explicitly so a parent radius cannot leak into it.
 - **An object you press or lift** (a button, a field, a menu, a dialog, a toast, a composer). It is a control resting on the page, and it is rounded.
 
 The other conventions follow from the same metaphor. Structure is drawn with hairlines where an application would draw boxes. Figures are captioned `fig. NN`, the way plates in a book are numbered. Lines are used sparingly, as described in the line budget.
@@ -42,7 +42,7 @@ Ask in order whether the element is the page, printed matter, or a pressed objec
 | `--radius-page` | 0 | the page itself |
 | `--radius-document` | 12px | anything printed on it |
 | `--radius-sm` | 6px | kbd, inline code, the smallest icon button |
-| `--radius-control` | 12px | site controls (command prompts, copy buttons, list rows) and the field inside an element card |
+| `--radius-control` | 12px | site controls: command prompts, copy buttons, list rows |
 | `--radius-surface` | 16px | menu, popover, tooltip, an element card on paper |
 | `--radius-xl` | 12px | dialog, toast, any floating card; also the field inside an element card |
 | `--radius-thread` | 16px | composer and user bubble, product surfaces only |
@@ -70,7 +70,7 @@ The numeric aliases exist for Tailwind compatibility and sit on the same scale: 
 - `blue-500` means live: streaming, running, connected, or currently selected. If nothing on the page is live, the page has no blue.
 - One live accent per page. If two blue elements compete, one of them is decoration; remove it.
 - The gold glint (`oklch(0.82 0.14 82)`) is a highlight on the printed mark. It is not a second accent and never carries meaning.
-- Destructive red, success emerald (`--success`), and warning amber (`--warning`) mark a state, the same three the elements use for error, done, and needs attention. None of them is an accent.
+- Destructive red, success emerald (`--success`), and warning amber (`--warning`) mark a state. They match the colors the elements use for error, done, and needs attention; the elements set those colors directly, not through these site tokens. None of them is an accent.
 
 ## Register: type
 
@@ -152,7 +152,7 @@ Use these names. Do not invent a sibling, do not extrapolate one from another pr
 
 **Type roles**: `components/shared/type.ts`, listed above.
 
-**Surfaces** (`packages/ui/src/components/react/assistant-ui/elements/surfaces.tsx`): `paper`, `floating`, `field`, `fieldInteractive`, `pressable`, `ghostButton`, `inkButton`, `iconSwap` with `iconSwapIn` and `iconSwapOut`, `SwapLabel` on `labelSwap`, `collapsePanel`, `live`, `mono`, `ShimmerLabel`, and `codeScroll` with `codeSurface`. A chat element takes its fills, buttons, and swaps from here. The site adds `outlineButton`, `mutedButton`, and `TooltipIconButton` (a ghost icon button whose tooltip can carry a `Kbd` shortcut) in `apps/docs/components/pages/design/design-surfaces.tsx`, which re-exports the rest.
+**Surfaces** (`packages/ui/src/components/react/assistant-ui/elements/surfaces.tsx`): `paper`, `floating`, `field`, `fieldInteractive`, `pressable`, `ghostButton`, `inkButton`, `iconSwap` with `iconSwapIn` and `iconSwapOut`, `SwapLabel` on `labelSwap`, `collapsePanel`, `live`, `mono`, `ShimmerLabel`, and `codeScroll` with `codeSurface`. A chat element takes its fills, buttons, and swaps from here. The site adds `siteOutlineButton`, `siteMutedButton`, and `SiteShortcutButton` (a ghost icon button whose tooltip can carry a `Kbd` shortcut) in `apps/docs/components/pages/design/design-surfaces.tsx`, which re-exports the rest. They are site-only and not part of the kit; the kit's own `TooltipIconButton` lives in `elements/tooltip-icon-button.tsx`.
 
 **Layout**: `PageFrame` with `pad` of `hero`, `heroBody`, or `sub`, and `PageCopy`, both in `components/shared/page-frame.tsx`.
 

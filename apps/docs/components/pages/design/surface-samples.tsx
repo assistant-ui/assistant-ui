@@ -20,13 +20,13 @@ import {
   inkButton,
   live,
   mono,
-  mutedButton,
-  outlineButton,
+  siteMutedButton,
+  siteOutlineButton,
   paper,
   pressable,
   ShimmerLabel,
   SwapLabel,
-  TooltipIconButton,
+  SiteShortcutButton,
 } from "@/components/pages/design/design-surfaces";
 import {
   Collapsible,
@@ -43,8 +43,8 @@ export type SurfaceKind =
   | "fieldInteractive"
   | "pressable"
   | "ghostButton"
-  | "outlineButton"
-  | "mutedButton"
+  | "siteOutlineButton"
+  | "siteMutedButton"
   | "inkButton"
   | "tooltipIconButton"
   | "iconSwap"
@@ -92,7 +92,7 @@ function SwapSample() {
       type="button"
       aria-pressed={running}
       onClick={() => setRunning((value) => !value)}
-      className={cn(base, mutedButton, label)}
+      className={cn(base, siteMutedButton, label)}
     >
       <SwapLabel active={running ? 1 : 0}>
         {[
@@ -169,18 +169,18 @@ export function SurfaceSample({ kind }: { kind: SurfaceKind }) {
           text="More"
         />
       );
-    case "outlineButton":
+    case "siteOutlineButton":
       return (
         <ButtonPair
-          surface={outlineButton}
+          surface={siteOutlineButton}
           icon={<PencilIcon className="size-3.5" />}
           text="Edit"
         />
       );
-    case "mutedButton":
+    case "siteMutedButton":
       return (
         <ButtonPair
-          surface={mutedButton}
+          surface={siteMutedButton}
           icon={<RotateCcwIcon className="size-3.5" />}
           text="Retry"
         />
@@ -196,12 +196,12 @@ export function SurfaceSample({ kind }: { kind: SurfaceKind }) {
     case "tooltipIconButton":
       return (
         <div className="flex items-center gap-2">
-          <TooltipIconButton tooltip="Copy">
+          <SiteShortcutButton tooltip="Copy">
             <CopyIcon className="size-3.5" />
-          </TooltipIconButton>
-          <TooltipIconButton tooltip="Copy" shortcut={["⌘", "C"]}>
+          </SiteShortcutButton>
+          <SiteShortcutButton tooltip="Copy" shortcut={["⌘", "C"]}>
             <CopyIcon className="size-3.5" />
-          </TooltipIconButton>
+          </SiteShortcutButton>
         </div>
       );
     case "iconSwap":
@@ -221,6 +221,7 @@ export function SurfaceSample({ kind }: { kind: SurfaceKind }) {
         <div
           className={cn(codeScroll, field, "w-44 rounded-md py-2")}
           tabIndex={0}
+          role="region"
           aria-label="Scrollable code"
         >
           <pre className={cn(codeSurface, "px-2.5 font-mono text-[11px]")}>
@@ -242,10 +243,10 @@ const SURFACE_NAMES: Record<SurfaceKind, string> = {
   fieldInteractive: "fieldInteractive",
   pressable: "pressable",
   ghostButton: "ghostButton",
-  outlineButton: "outlineButton",
-  mutedButton: "mutedButton",
+  siteOutlineButton: "siteOutlineButton · site",
+  siteMutedButton: "siteMutedButton · site",
   inkButton: "inkButton",
-  tooltipIconButton: "TooltipIconButton",
+  tooltipIconButton: "SiteShortcutButton · site",
   iconSwap: "iconSwap",
   swapLabel: "SwapLabel",
   collapsePanel: "collapsePanel",
@@ -263,7 +264,7 @@ export function SurfaceGroup({ kinds }: { kinds: SurfaceKind[] }) {
           <div className="flex min-h-10 items-center">
             <SurfaceSample kind={kind} />
           </div>
-          <span className="text-muted-foreground font-mono text-[11px]">
+          <span className="text-muted-foreground font-mono text-xs">
             {SURFACE_NAMES[kind]}
           </span>
         </div>

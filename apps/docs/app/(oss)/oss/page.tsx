@@ -89,7 +89,7 @@ export default async function OssPage() {
 }
 
 const cardSurface =
-  "bg-foreground/[0.04] dark:bg-foreground/[0.06] hover:bg-foreground/[0.05] dark:hover:bg-foreground/[0.07] rounded-document transition-colors";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] hover:bg-foreground/[0.07] dark:hover:bg-foreground/[0.09] rounded-document transition-colors";
 
 function FlagshipCard({
   project,
