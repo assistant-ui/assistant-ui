@@ -14,9 +14,13 @@ LangGraph supports interrupting the execution flow to request user input or hand
 3. The runtime automatically restores the interrupt state when switching threads.
 
 ```ts
+import { getThreadState, sendMessage } from "@/lib/chatApi";
+
 const runtime = useLangGraphRuntime({
   stream: async (messages, { initialize, ...config }) => {
-    /* ... */
+    const { externalId } = await initialize();
+    if (!externalId) throw new Error("Thread not found");
+    return sendMessage({ threadId: externalId, messages, config });
   },
   load: async (externalId) => {
     const state = await getThreadState(externalId);
@@ -55,14 +59,26 @@ The command reaches your `stream` callback as `config.command`. `unstable_create
 LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. `useLangGraphRuntime` shows that review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders working **Allow** and **Deny** buttons without an interrupt component.
 
 ```python
+import os
+
 from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+@tool
+def delete_file(path: str) -> str:
+    """Delete the file at `path`."""
+    os.remove(path)
+    return f"Deleted {path}"
+
 
 agent = create_agent(
-    model=model,
-    tools=[delete_file, read_file],
+    model="openai:gpt-6-luna",
+    tools=[delete_file],
     middleware=[HumanInTheLoopMiddleware(interrupt_on={"delete_file": True})],
-    checkpointer=checkpointer,
+    checkpointer=InMemorySaver(),
 )
 ```
 

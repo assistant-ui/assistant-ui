@@ -553,14 +553,26 @@ function InterruptPrompt() {
 LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. `useStreamRuntime` shows that review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders working **Allow** and **Deny** buttons without an interrupt component.
 
 ```python
+import os
+
 from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+@tool
+def delete_file(path: str) -> str:
+    """Delete the file at `path`."""
+    os.remove(path)
+    return f"Deleted {path}"
+
 
 agent = create_agent(
-    model=model,
-    tools=[delete_file, read_file],
+    model="openai:gpt-6-luna",
+    tools=[delete_file],
     middleware=[HumanInTheLoopMiddleware(interrupt_on={"delete_file": True})],
-    checkpointer=checkpointer,
+    checkpointer=InMemorySaver(),
 )
 ```
 
