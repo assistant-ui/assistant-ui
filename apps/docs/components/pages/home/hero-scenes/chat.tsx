@@ -78,21 +78,25 @@ export function ChatScene() {
             />
           ) : null}
           {done ? (
-            <MessageActions
+            <div
+              inert
               className="fade-in animate-in -ms-1.5 self-end duration-300"
-              copied={false}
-              reaction={null}
-              regenerating={false}
-              onCopy={() => undefined}
-              onReactionChange={() => undefined}
-              onRegenerate={() => undefined}
-              onMore={() => undefined}
-            />
+            >
+              <MessageActions
+                copied={false}
+                reaction={null}
+                regenerating={false}
+                onCopy={() => undefined}
+                onReactionChange={() => undefined}
+                onRegenerate={() => undefined}
+                onMore={() => undefined}
+              />
+            </div>
           ) : null}
         </div>
       </div>
       <PromptCard
-        className="absolute bottom-4 left-4 w-[19rem]"
+        className="absolute bottom-4 left-4 w-[calc(100%-2rem)] max-w-[19rem]"
         parts={CHAT_PROMPT}
         t={t}
         typeFrom={400}

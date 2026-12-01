@@ -72,7 +72,7 @@ export function ApprovalScene() {
       {t >= askAt ? (
         <div
           inert={state === "request"}
-          className="fade-in slide-in-from-bottom-2 animate-in absolute right-4 bottom-4 w-[18rem] duration-300"
+          className="fade-in slide-in-from-bottom-2 animate-in absolute right-4 bottom-4 w-[calc(100%-2rem)] max-w-[18rem] duration-300"
         >
           <ApprovalCard
             className={cn(
