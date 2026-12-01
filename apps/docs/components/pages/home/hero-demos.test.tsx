@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ mounted: vi.fn() }));
 
@@ -86,7 +86,10 @@ describe("HeroDemos", () => {
   });
 
   it("keeps the tabs working when a scene fails to load", () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
     render(<HeroDemos />);
 
     fireEvent.click(tab("Broken"));
