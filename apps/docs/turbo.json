@@ -7,7 +7,7 @@
         "^build",
         "generate:type-docs",
         "//#docs-source-inputs",
-        "with-article-assistant#build"
+        "with-article-assistant#build:appos"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -59,7 +59,7 @@
       "dependsOn": [
         "^build",
         "generate:type-docs",
-        "with-article-assistant#build"
+        "with-article-assistant#build:appos"
       ],
       "cache": false,
       "persistent": true,
@@ -76,7 +76,9 @@
         "$TURBO_ROOT$/templates/nuxt/server/api/**/*.ts",
         "$TURBO_ROOT$/examples/with-expo/app/showcase/*.tsx",
         "$TURBO_ROOT$/examples/with-react-ink/src/app.tsx",
-        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/examples/recipe-*/app/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/examples/recipe-*/lib/**/*.ts",
+        "$TURBO_ROOT$/examples/recipe-*/*.ts",
         "$TURBO_ROOT$/python/*/README*.md",
         "$TURBO_ROOT$/python/*/src/**/*.py",
         "$TURBO_ROOT$/api-surface/*.ts",
@@ -97,7 +99,9 @@
         "$TURBO_ROOT$/templates/nuxt/server/api/**/*.ts",
         "$TURBO_ROOT$/examples/with-expo/app/showcase/*.tsx",
         "$TURBO_ROOT$/examples/with-react-ink/src/app.tsx",
-        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/examples/recipe-*/app/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/examples/recipe-*/lib/**/*.ts",
+        "$TURBO_ROOT$/examples/recipe-*/*.ts",
         "$TURBO_ROOT$/python/*/README*.md",
         "$TURBO_ROOT$/python/*/src/**/*.py",
         "$TURBO_ROOT$/api-surface/*.ts",

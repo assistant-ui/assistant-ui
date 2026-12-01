@@ -53,7 +53,7 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary"
   },
   "dependencies": {
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.1",
     "statewire": "^0.22.1"
   },
   "peerDependencies": {

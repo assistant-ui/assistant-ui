@@ -17,6 +17,7 @@ import {
   API_CATALOG_LINK_HEADER,
 } from "./lib/agent-discovery-routes.ts";
 import { isWebMcpEnabled } from "./lib/feature-flags.ts";
+import { OUTPUT_FILE_TRACING_INCLUDES } from "./lib/output-file-tracing.ts";
 import { RENDERER_ALLOWED_ORIGINS, RENDERER_PATH } from "./lib/renderer.ts";
 import { LEGACY_TAP_DOCS_REDIRECTS } from "./lib/legacy-tap-docs.ts";
 import { MOVED_DOCS_REDIRECTS } from "./lib/moved-docs.ts";
@@ -34,10 +35,6 @@ import {
 const isDev = process.env.NODE_ENV === "development";
 
 const apiCatalogDiscoveryPaths = ["/(.*)"];
-
-// The repo source tree is read at runtime through paths the file tracer cannot
-// follow, so every route that reaches it has to name it.
-const REPO_SOURCE_TRACE = ["./generated/.repo-source/**/*"];
 
 const deployEnv = process.env.VERCEL_ENV ?? process.env.NODE_ENV;
 const faviconVariant =
@@ -186,28 +183,11 @@ const config: NextConfig = {
     define: sdkVersion ? { __AUI_PACKAGE_VERSION__: sdkVersion } : {},
   },
   transpilePackages: ["@assistant-ui/ui", "shiki"],
-  serverExternalPackages: ["just-bash"],
+  // @farming-labs/next/mdx-plugins/rehype-code imports shiki through runtime
+  // file URLs, which Turbopack cannot bundle.
+  serverExternalPackages: ["@farming-labs/next", "just-bash"],
   skipTrailingSlashRedirect: true,
-  outputFileTracingIncludes: {
-    "/[site]/docs/[[...slug]]": ["./components/diagrammatic/examples/**/*.tsx"],
-    "/api/diagrammatic/examples/[...file]": [
-      "./components/diagrammatic/examples/**/*.tsx",
-    ],
-    "/elements/[slug]": [
-      "./components/demo/elements/*.tsx",
-      "../../packages/ui/src/components/react/assistant-ui/elements/*.tsx",
-    ],
-    "/blocks/*": [
-      "./app/(blocks)/blocks/demos/**/[!.]*",
-      "./app/(blocks)/blocks/demos/**/.env.example",
-    ],
-    "/api/doc/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/demo-download": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/download": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/source": REPO_SOURCE_TRACE,
-  },
+  outputFileTracingIncludes: OUTPUT_FILE_TRACING_INCLUDES,
   headers: async () => [
     {
       source: "/(.*)",
@@ -247,6 +227,10 @@ const config: NextConfig = {
           },
         ]
       : []),
+    ...["/", "/:path((?!api(?:/|$)|_next(?:/|$)).*)"].map((source) => ({
+      source,
+      headers: [{ key: "Vary", value: "Accept" }],
+    })),
     ...apiCatalogDiscoveryPaths.map((source) => ({
       source,
       headers: [{ key: "Link", value: API_CATALOG_LINK_HEADER }],
@@ -442,12 +426,24 @@ const config: NextConfig = {
         source: "/elements/:path+.mdx",
         destination: "/llms.mdx/elements/:path*",
       },
+      ...[
+        "/blocks",
+        "/careers",
+        "/changelog",
+        "/components",
+        "/demos",
+        "/library",
+        "/view",
+      ].map((prefix) => ({
+        source: `${prefix}/:path(.*\\.mdx?)`,
+        destination: `/missing.md?path=${prefix}/:path`,
+      })),
       {
         source: "/",
         has: [
           { type: "header", key: "accept", value: "(?:.*text/markdown.*)" },
         ],
-        destination: "/llms.txt",
+        destination: "/index.md",
       },
       {
         source: "/pricing",
@@ -504,6 +500,17 @@ const config: NextConfig = {
       {
         source: "/registry/:path*",
         destination: "https://ui.shadcn.com/registry/:path*",
+      },
+      {
+        source: "/:path(.*\\.mdx?)",
+        destination: "/missing.md?path=/:path",
+      },
+      {
+        source: "/:path*",
+        has: [
+          { type: "header", key: "accept", value: "(?:.*text/markdown.*)" },
+        ],
+        destination: "/missing.md?path=/:path*",
       },
     ],
   }),

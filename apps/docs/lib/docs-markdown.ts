@@ -15,6 +15,8 @@ export async function getDocsMarkdown(
 
 type MarkdownPage = {
   url: string;
+  // Where the markdown 404 links the page, when that isn't `${url}.md`.
+  href?: string;
   data: { title: string; description?: string | undefined };
 };
 
@@ -125,8 +127,12 @@ export function nearestPages<Page extends MarkdownPage>(
 // The path as the 404 quotes it: route params arrive decoded, so a crafted
 // url could carry a newline and markdown out of the code span.
 function displayPath(pathname: string) {
-  // oxlint-disable-next-line no-control-regex
-  return pathname.replace(/[\u0000-\u001f\u007f`]/g, "").slice(0, 200);
+  return (
+    pathname
+      // oxlint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029`]/g, "")
+      .slice(0, 200)
+  );
 }
 
 /**
@@ -136,7 +142,6 @@ function displayPath(pathname: string) {
 export function missingMarkdownResponse(
   pathname: string,
   pages: readonly MarkdownPage[],
-  // The platform and view query of the request, kept on the /docs links.
   search = "",
 ): Response {
   const nearest = nearestPages(pathname, pages);
@@ -155,8 +160,12 @@ export function missingMarkdownResponse(
           ? `: ${page.data.description}`
           : "";
         const query =
-          search && page.url.startsWith("/docs") ? `?${search}` : "";
-        return `- [${page.data.title}](${page.url}.md${query})${description}`;
+          search &&
+          (page.url.startsWith("/docs") || page.url.startsWith("/design/"))
+            ? `?${search}`
+            : "";
+        const href = page.href ?? `${page.url}.md${query}`;
+        return `- [${page.data.title}](${href})${description}`;
       }),
     );
   }

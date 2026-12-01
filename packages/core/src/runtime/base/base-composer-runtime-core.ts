@@ -9,7 +9,7 @@ import {
 import type { MessageRole, AppendMessage } from "../../types/message";
 import { isMessageNotSentError } from "../../types/error";
 import type { QuoteInfo } from "../../types/quote";
-import type { RunConfig } from "../../types/message";
+import type { RunConfig, ThreadMessage } from "../../types/message";
 import { BaseSubscribable } from "../../subscribable/subscribable";
 import {
   type AttachmentAdapter,
@@ -45,6 +45,11 @@ type InTransit = {
   readonly submission: ComposerSubmission;
   readonly known: ReadonlySet<string>;
 };
+
+export const visibleThreadMessages = new WeakMap<
+  BaseComposerRuntimeCore,
+  () => readonly ThreadMessage[] | undefined
+>();
 
 export abstract class BaseComposerRuntimeCore
   extends BaseSubscribable
@@ -238,6 +243,17 @@ export abstract class BaseComposerRuntimeCore
     return undefined;
   }
 
+  private _inTransitMessageIds(role: MessageRole, known?: ReadonlySet<string>) {
+    const messages = visibleThreadMessages.get(this)?.();
+    if (!messages) return this.threadMessageIds(role);
+    const visible = known
+      ? messages.filter(
+          (message) => message.role === role || known.has(message.id),
+        )
+      : messages;
+    return visible.map((message) => message.id);
+  }
+
   /**
    * Releases the messages in transit that the thread now shows. Each new
    * message stands in for the oldest send still waiting for one, and only
@@ -246,7 +262,7 @@ export abstract class BaseComposerRuntimeCore
   protected settleInTransit() {
     if (this._inTransit.length === 0) return;
     const match = matchInTransit(this._inTransit, (entry) =>
-      this.threadMessageIds(entry.submission.role),
+      this._inTransitMessageIds(entry.submission.role, entry.known),
     );
     if (match.landed.size === 0) return;
     this._setInTransit(retainInTransit(this._inTransit, match));
@@ -509,7 +525,7 @@ export abstract class BaseComposerRuntimeCore
           (attachment) => delivered.get(attachment.id) ?? attachment,
         );
       }
-      const known = this.threadMessageIds(draft.role);
+      const known = this._inTransitMessageIds(draft.role);
       if (known)
         this._setInTransit([
           ...this._inTransit,

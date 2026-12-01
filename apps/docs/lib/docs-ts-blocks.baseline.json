@@ -97,6 +97,14 @@
     "TS2304 const useEveEvents: () => EveRuntimeExtras[\"events\"];",
     "TS2304 const useEveSession: () => EveRuntimeExtras[\"session\"] | undefined;"
   ],
+  "apps/docs/content/docs/(reference)/api-reference/integrations/flue.mdx": [
+    "TS2304 const convertFlueMessage: (message: FlueConversationMessage, options?: ConvertFlueMessagesOptions) => useExternalMessage",
+    "TS2304 const convertFlueMessage: (message: FlueConversationMessage, options?: ConvertFlueMessagesOptions) => useExternalMessage",
+    "TS2304 const convertFlueMessages: (messages: readonly FlueConversationMessage[], options?: ConvertFlueMessagesOptions) => Threa",
+    "TS2304 const convertFlueMessages: (messages: readonly FlueConversationMessage[], options?: ConvertFlueMessagesOptions) => Threa",
+    "TS2304 const getFlueSendMessage: (message: AppendMessage) => FlueSendMessage;",
+    "TS2304 const useFlueRuntimeExtras: () => FlueRuntimeExtras;"
+  ],
   "apps/docs/content/docs/(reference)/api-reference/model-context/context.mdx": [
     "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;",
     "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;"
@@ -1475,7 +1483,6 @@
     "TS2304 const sessionId = await createSession();",
     "TS2304 const stateDelta = validateSessionState(parsed.stateDelta);",
     "TS2304 resolveStateDelta: (_req, delta) => validateSessionState(delta),",
-    "TS2304 return checkpointId;",
     "TS2552 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS2552 send(messages, {"
   ],
