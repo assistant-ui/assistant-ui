@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { FallbackBoundary } from "@/lib/fallback-boundary";
 import { cn } from "@/lib/utils";
 import { SCENES } from "./hero-scenes";
 
@@ -61,7 +62,9 @@ export function HeroDemos({
         aria-labelledby={`${id}-tab-${scene.id}`}
         className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document relative h-[26rem] w-full overflow-hidden motion-reduce:[&_.animate-in]:animate-none"
       >
-        <scene.Component key={`${scene.id}-${run}`} />
+        <FallbackBoundary key={`${scene.id}-${run}`} fallback={null}>
+          <scene.Component />
+        </FallbackBoundary>
       </div>
 
       <div
