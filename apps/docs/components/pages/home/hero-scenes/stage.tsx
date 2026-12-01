@@ -113,10 +113,9 @@ export function PromptCard({
             <span className="ms-px inline-block h-[1.1em] w-px translate-y-[0.2em] bg-blue-500" />
           ) : null}
         </p>
-        <div className="flex items-center justify-end gap-1.5">
-          <ComposerVoiceButton active={false} tabIndex={-1} />
+        <div inert className="flex items-center justify-end gap-1.5">
+          <ComposerVoiceButton active={false} />
           <ComposerSend
-            tabIndex={-1}
             streaming={t >= sendAt && t < busyUntil}
             idle={shown === 0}
           />

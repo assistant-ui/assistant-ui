@@ -1,20 +1,28 @@
-import type { ReactNode } from "react";
-import { ApprovalScene } from "./approval";
-import { ChatScene } from "./chat";
-import { DataScene } from "./data";
-import { ImagesScene } from "./images";
-import { McpScene } from "./mcp";
+"use client";
+
+import dynamic from "next/dynamic";
+import type { ComponentType } from "react";
+
+const ChatScene = dynamic(() => import("./chat").then((m) => m.ChatScene));
+const ApprovalScene = dynamic(() =>
+  import("./approval").then((m) => m.ApprovalScene),
+);
+const DataScene = dynamic(() => import("./data").then((m) => m.DataScene));
+const McpScene = dynamic(() => import("./mcp").then((m) => m.McpScene));
+const ImagesScene = dynamic(() =>
+  import("./images").then((m) => m.ImagesScene),
+);
 
 export type Scene = {
   id: string;
   label: string;
-  render: () => ReactNode;
+  Component: ComponentType;
 };
 
 export const SCENES: Scene[] = [
-  { id: "chat", label: "Chat", render: () => <ChatScene /> },
-  { id: "approval", label: "Approval", render: () => <ApprovalScene /> },
-  { id: "data", label: "Data", render: () => <DataScene /> },
-  { id: "mcp", label: "MCP", render: () => <McpScene /> },
-  { id: "images", label: "Images", render: () => <ImagesScene /> },
+  { id: "chat", label: "Chat", Component: ChatScene },
+  { id: "approval", label: "Approval", Component: ApprovalScene },
+  { id: "data", label: "Data", Component: DataScene },
+  { id: "mcp", label: "MCP", Component: McpScene },
+  { id: "images", label: "Images", Component: ImagesScene },
 ];

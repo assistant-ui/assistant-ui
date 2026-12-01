@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   useId,
   useRef,
   useState,
@@ -31,11 +30,19 @@ export function HeroDemos({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step =
-      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
+    const last = SCENES.length - 1;
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % SCENES.length
+        : event.key === "ArrowLeft"
+          ? (index + last) % SCENES.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null;
+    if (next === null) return;
     event.preventDefault();
-    const next = (index + step + SCENES.length) % SCENES.length;
     select(next);
     tabs.current[next]?.focus();
   };
@@ -52,9 +59,9 @@ export function HeroDemos({
         id={`${id}-panel`}
         role="tabpanel"
         aria-labelledby={`${id}-tab-${scene.id}`}
-        className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document relative h-[26rem] w-full overflow-hidden"
+        className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document relative h-[26rem] w-full overflow-hidden motion-reduce:[&_.animate-in]:animate-none"
       >
-        <Fragment key={`${scene.id}-${run}`}>{scene.render()}</Fragment>
+        <scene.Component key={`${scene.id}-${run}`} />
       </div>
 
       <div
