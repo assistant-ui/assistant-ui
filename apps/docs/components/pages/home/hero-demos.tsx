@@ -57,21 +57,10 @@ export function HeroDemos({
       style={style}
     >
       <div
-        id={`${id}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${id}-tab-${scene.id}`}
-        className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document relative h-[26rem] w-full overflow-hidden motion-reduce:[&_.animate-in]:animate-none"
-      >
-        <FallbackBoundary key={`${scene.id}-${run}`} fallback={null}>
-          <scene.Component />
-        </FallbackBoundary>
-      </div>
-
-      <div
         role="tablist"
         aria-label="Demos"
         onKeyDown={onKeyDown}
-        className="flex max-w-full gap-1 overflow-x-auto p-1"
+        className="order-2 flex max-w-full gap-1 overflow-x-auto p-1"
       >
         {SCENES.map((item, itemIndex) => {
           const selected = itemIndex === index;
@@ -99,6 +88,18 @@ export function HeroDemos({
             </button>
           );
         })}
+      </div>
+
+      <div
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-tab-${scene.id}`}
+        tabIndex={0}
+        className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document focus-visible:ring-ring/50 relative order-1 h-[26rem] w-full overflow-hidden outline-none focus-visible:ring-2 motion-reduce:[&_.animate-in]:animate-none"
+      >
+        <FallbackBoundary key={`${scene.id}-${run}`} fallback={null}>
+          <scene.Component />
+        </FallbackBoundary>
       </div>
     </div>
   );

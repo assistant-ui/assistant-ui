@@ -54,6 +54,15 @@ describe("HeroDemos", () => {
     expect(screen.getByRole("tabpanel").textContent).toBe("Chat scene");
   });
 
+  it("puts the stage right after the tabs in the Tab order", () => {
+    render(<HeroDemos />);
+    const tablist = screen.getByRole("tablist");
+    const panel = screen.getByRole("tabpanel");
+
+    expect(panel.tabIndex).toBe(0);
+    expect(tablist.nextElementSibling).toBe(panel);
+  });
+
   it("moves selection and focus with the arrow, Home and End keys, wrapping at the ends", () => {
     render(<HeroDemos />);
     const tablist = screen.getByRole("tablist");
