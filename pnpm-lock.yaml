@@ -184,7 +184,6 @@ overrides:
   path-to-regexp@>=6.0.0 <6.3.0: ^6.3.0
   path-to-regexp@>=8.0.0 <8.4.0: ^8.4.0
   seroval-plugins@>=1.0.0 <1.7.8: ^1.7.8
-  seroval@>=1.0.0 <1.8.2: ^1.8.2
   smol-toml@>=1.0.0 <1.9.0: ^1.9.0
   tar@>=7.0.0 <7.5.24: ^7.5.24
   undici@>=5.0.0 <5.29.0: ^5.29.0
@@ -23214,7 +23213,11 @@ packages:
     resolution: {integrity: sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg==}
     engines: {node: '>=20'}
     peerDependencies:
-      seroval: ^1.8.2
+      seroval: ^1.8.0
+
+  seroval@1.6.12:
+    resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
+    engines: {node: '>=10'}
 
   seroval@1.8.2:
     resolution: {integrity: sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==}
@@ -44137,9 +44140,15 @@ snapshots:
 
   serialize-javascript@7.1.4: {}
 
+  seroval-plugins@1.8.0(seroval@1.6.12):
+    dependencies:
+      seroval: 1.6.12
+
   seroval-plugins@1.8.0(seroval@1.8.2):
     dependencies:
       seroval: 1.8.2
+
+  seroval@1.6.12: {}
 
   seroval@1.8.2: {}
 
@@ -44350,8 +44359,8 @@ snapshots:
   solid-js@1.9.19:
     dependencies:
       csstype: 3.2.3
-      seroval: 1.8.2
-      seroval-plugins: 1.8.0(seroval@1.8.2)
+      seroval: 1.6.12
+      seroval-plugins: 1.8.0(seroval@1.6.12)
 
   solid-refresh@0.6.3(solid-js@1.9.19)(supports-color@10.2.2):
     dependencies:
