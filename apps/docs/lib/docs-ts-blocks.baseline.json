@@ -190,6 +190,8 @@
   ],
   "apps/docs/content/docs/(reference)/api-reference/utilities/miscellaneous.mdx": [
     "TS2304 <AuiProvider extends={aui} config={config}>{children}</AuiProvider>;",
+    "TS2304 const Suggestions: Resource<ClientOutput<\"suggestions\">, [suggestions?: SuggestionConfig[] | undefined]>;",
+    "TS2304 const Suggestions: Resource<ClientOutput<\"suggestions\">, [suggestions?: SuggestionConfig[] | undefined]>;",
     "TS2304 message: Derived({",
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
@@ -408,7 +410,6 @@
     "TS7031 const Input = ({ label, ...props }) => ("
   ],
   "apps/docs/content/docs/copilots/model-context.mdx": [
-    "TS2304 const ClickableButton = makeAssistantVisible(Button, {",
     "TS2304 const ReadableComponent = makeAssistantVisible(MyComponent);",
     "TS2304 const result = await searchDatabase(query);",
     "TS2304 getModelContext: () => ({ system: longReferenceText, priority: -1 }),"
@@ -564,8 +565,6 @@
     "TS2304 const runtime = useLocalRuntime(myChatModel, {",
     "TS2304 const user = useUser(); // Your user hook",
     "TS2304 model: yourModel,",
-    "TS2304 tools: Tools({ toolkit: myToolkit }),",
-    "TS2304 tools: Tools({ toolkit: myToolkit }),",
     "TS2345 const runtime = useExternalStoreRuntime({",
     "TS2552 messages,"
   ],
@@ -786,13 +785,16 @@
   ],
   "apps/docs/content/docs/migrations/toolkit-tools.mdx": [
     "TS2304 <SearchResults query={args.query} results={result?.results ?? []} />",
-    "TS2304 <TaskList tasks={tasks} />",
+    "TS2304 <SearchResults query={args.query} results={result?.results ?? []} />",
     "TS2304 <WeatherCard city={args.city} weather={result} />",
     "TS2304 <WeatherCard city={args.city} weather={result} />",
+    "TS2304 <WeatherCard city={args.city} weather={result} />",
+    "TS2304 const [tasks, setTasks] = useState<Task[]>([]);",
     "TS2304 execute: async ({ city }) => fetchWeather(city),",
-    "TS2304 render: ChartTool,",
+    "TS2304 execute: async ({ city }) => fetchWeather(city),",
+    "TS2304 return <TaskList tasks={tasks} />;",
     "TS2304 return fetchWeather(city);",
-    "TS2304 return renderChart(title, values);"
+    "TS2339 <SearchResults query={args.query} results={result?.results ?? []} />"
   ],
   "apps/docs/content/docs/migrations/v0-12.mdx": [
     "TS2305 useAssistantEvent,",
@@ -1324,7 +1326,8 @@
     "TS2304 Authorization: `Bearer ${await getAuthToken()}`,",
     "TS2304 attachments: myAttachmentAdapter,",
     "TS2304 cloud: assistantCloud,",
-    "TS2304 const response = await ai.generateText({ messages, tools });",
+    "TS2304 const response = await ai.generateText({ messages, tools: toProviderTools(tools) });",
+    "TS2304 const response = await ai.generateText({ messages, tools: toProviderTools(tools) });",
     "TS2304 const stream = await processWithAI({ messages, tools, system });",
     "TS2304 const weather = await fetchWeather(location);",
     "TS2304 feedback: myFeedbackAdapter,",
@@ -1333,11 +1336,7 @@
     "TS2304 signature: await computeSignature(),",
     "TS2304 speech: mySpeechAdapter,",
     "TS2304 suggestion: mySuggestionAdapter,",
-    "TS2345 body: { tools: toToolsJSONSchema(myTools) },",
-    "TS2552 const genericMessages = toGenericMessages(messages);",
-    "TS2552 const languageModelMessages = toLanguageModelMessages(messages, {",
-    "TS2552 const response = await ai.generateText({ messages, tools });",
-    "TS2552 const { tools } = await request.json();"
+    "TS2552 const { messages, tools } = await request.json();"
   ],
   "apps/docs/content/docs/runtimes/custom/external-store.mdx": [
     "TS18004 isRunning,",
