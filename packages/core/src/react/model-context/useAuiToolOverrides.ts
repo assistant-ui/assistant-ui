@@ -30,7 +30,7 @@ type AuiToolOverrides = Record<string, AuiToolOverride<any, any>>;
  *
  * @example
  * ```tsx
- * function TaskBoardTools({ setTasks }: { setTasks: SetTasks }) {
+ * function TaskBoardTools({ setTasks }: { setTasks: (tasks: string[]) => void }) {
  *   useAuiToolOverrides({
  *     manage_tasks: {
  *       execute: async ({ action, title }) => {

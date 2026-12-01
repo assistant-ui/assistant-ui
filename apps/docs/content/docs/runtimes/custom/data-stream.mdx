@@ -258,6 +258,8 @@ export const toolkit = defineToolkit({
 ```
 
 ```tsx title="app/page.tsx"
+import { toolkit } from "./toolkit";
+
 const config = AuiConfig({ tools: Tools({ toolkit }) });
 
 <AssistantRuntimeProvider runtime={runtime} config={config}>
@@ -270,7 +272,7 @@ Import `defineToolkit`, `AuiConfig`, and `Tools` from your platform's package (`
 ### Backend tool processing
 
 ```ts title="Backend tool handling"
-const { tools } = await request.json();
+const { messages, tools } = await request.json();
 const response = await ai.generateText({ messages, tools: toProviderTools(tools) });
 ```
 

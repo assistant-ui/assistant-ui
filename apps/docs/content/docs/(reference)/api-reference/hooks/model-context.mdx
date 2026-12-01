@@ -39,7 +39,7 @@ frontend tool gets the error result `Tool "name" is disabled.` and does not
 run.
 
 ```tsx
-function TaskBoardTools({ setTasks }: { setTasks: SetTasks }) {
+function TaskBoardTools({ setTasks }: { setTasks: (tasks: string[]) => void }) {
   useAuiToolOverrides({
     manage_tasks: {
       execute: async ({ action, title }) => {
