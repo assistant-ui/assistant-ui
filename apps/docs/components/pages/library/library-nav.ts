@@ -33,12 +33,6 @@ export const LIBRARY_NAV: Record<
       glyph: "frame",
     },
     {
-      slug: "pages-and-backends",
-      label: "Backends",
-      description: "Pages and API routes the demos run on",
-      glyph: "playground",
-    },
-    {
       slug: "utilities",
       label: "Utilities",
       description: "Styles, hooks and helpers the components use",
@@ -71,6 +65,12 @@ export const LIBRARY_NAV: Record<
       label: "Examples",
       description: "Apps that show a pattern end to end",
       glyph: "showcase",
+    },
+    {
+      slug: "pages-and-backends",
+      label: "Backends",
+      description: "Pages and API routes that wire chat to a model",
+      glyph: "playground",
     },
   ],
   packages: [],

@@ -369,6 +369,32 @@ const config: NextConfig = {
       destination: "/library/components/:name",
       permanent: true,
     },
+    // Pages and backends moved from Components into Examples.
+    {
+      source: "/library/components/ai-sdk-backend",
+      destination: "/library/examples/ai-sdk-backend",
+      permanent: true,
+    },
+    {
+      source: "/library/components/ai-sdk-backend-resumable",
+      destination: "/library/examples/ai-sdk-backend-resumable",
+      permanent: true,
+    },
+    {
+      source: "/library/components/chat-b-ai-sdk-quick-start-json",
+      destination: "/library/examples/chat-b-ai-sdk-quick-start-json",
+      permanent: true,
+    },
+    {
+      source: "/library/components/eve-chat",
+      destination: "/library/examples/eve-chat",
+      permanent: true,
+    },
+    {
+      source: "/library/components/eve-ask-question",
+      destination: "/library/examples/eve-ask-question",
+      permanent: true,
+    },
     {
       source: "/elements/aui-voice",
       destination: "/elements/orb",

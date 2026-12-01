@@ -10,7 +10,8 @@ const SECTION_DESCRIPTIONS: Record<LibrarySectionSlug, string> = {
   components:
     "Styled elements, UI parts, primitives, and the utilities they build on.",
   blocks: "Full apps built from the components, running live.",
-  examples: "Templates and example apps to start a project from.",
+  examples:
+    "Templates, example apps, and the pages and backends that wire them up.",
   packages: "The npm packages around assistant-ui.",
   skills: "Instructions that teach a coding agent to work with assistant-ui.",
 };

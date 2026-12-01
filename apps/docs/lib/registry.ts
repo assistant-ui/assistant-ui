@@ -104,9 +104,14 @@ const REGISTRY_CATEGORIES = [
   { name: "Elements", slug: "elements" },
   { name: "UI", slug: "ui" },
   { name: "Primitives", slug: "primitives" },
-  { name: "Pages and backends", slug: "pages-and-backends" },
   { name: "Utilities", slug: "utilities" },
 ] as const;
+
+/** Installable page and API recipes, listed under Examples. */
+const BACKENDS_CATEGORY = {
+  name: "Backends",
+  slug: "pages-and-backends",
+} as const;
 
 type PublishedItem = (typeof publishedItems)[number];
 
@@ -189,7 +194,7 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     description: item.description ?? "",
     category,
     theme: ELEMENT_DEMO_META.get(examples[0]?.name ?? "")?.section ?? null,
-    section: "components",
+    section: category === BACKENDS_CATEGORY.slug ? "examples" : "components",
     command: `npx assistant-ui@latest add ${item.name}`,
     examples,
   };
@@ -502,7 +507,14 @@ export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
   if (section === "blocks") return blockItems();
-  if (section === "examples") return (await getStarters()).map(starterItem);
+  if (section === "examples") {
+    return [
+      ...(await getStarters()).map(starterItem),
+      ...publishedItems
+        .map(toLibraryItem)
+        .filter((item) => item.section === "examples"),
+    ];
+  }
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
   return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
@@ -535,6 +547,7 @@ export async function getLibraryCategories(
     BLOCKS_CATEGORY,
     PAGE_BLOCKS_CATEGORY,
     ...STARTER_CATEGORIES,
+    BACKENDS_CATEGORY,
     PACKAGES_CATEGORY,
     ...SKILL_GROUPS.map((group) => ({ name: group.title, slug: group.id })),
     SKILLS_CATEGORY,
@@ -551,6 +564,7 @@ export async function getLibraryCategories(
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = [
     ...(await getLibraryItems("components")),
+    ...(await getLibraryItems("examples")),
     ...(await getLibraryItems("packages")),
     ...(await getLibraryItems("skills")),
   ];
