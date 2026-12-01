@@ -436,6 +436,14 @@ function packageExports() {
     if (!file.endsWith(".ts")) continue;
     const name = file.replace(/\.ts$/, "").replace(/^([\w-]+)__/, "@$1/");
     const text = readFileSync(path.join(surface, file), "utf8");
+    const namesByEntry = new Map(
+      Array.from(
+        text.matchAll(
+          /declare namespace entry_([\w$]+)_exports \{\s*export \{([^}]*)\}/g,
+        ),
+        ([, entry, names]) => [entry!, names!],
+      ),
+    );
     const entries = [
       { specifier: name, entry: "root" },
       ...INTEGRATION_PACKAGES.filter((pkg) =>
@@ -446,14 +454,12 @@ function packageExports() {
       })),
     ];
     for (const { specifier, entry } of entries) {
-      const match = new RegExp(
-        `declare namespace entry_${entry.replace(/\$/g, "\\$")}_exports \\{\\s*export \\{([^}]*)\\}`,
-      ).exec(text);
-      if (!match) continue;
+      const names = namesByEntry.get(entry);
+      if (names === undefined) continue;
       exports.set(
         specifier,
         new Set(
-          match[1]!
+          names
             .split(",")
             .map((part) =>
               part
