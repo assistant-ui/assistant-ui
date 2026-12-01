@@ -264,7 +264,7 @@ export async function POST(req: Request) {
 }
 ```
 
-Register frontend tools with `Tools({ toolkit })` on the provider's `config` ([Registering a toolkit](/docs/tools/defining-tools#registering-a-toolkit-with-tools)). The transport uploads their schemas and `frontendTools` turns them into AI SDK tools. It throws on a missing `tools` value, hence `tools ?? {}`. A compiled `"use generative"` toolkit is not uploaded, because the compiler assumes your server already has its schemas, so import it in your route through `AISDKToolkit` from `@assistant-ui/react-ai-sdk` ([Backend tools](/docs/tools/backend)).
+Register frontend tools with `Tools({ toolkit })` on the provider's `config` ([Registering a toolkit](/docs/tools/defining-tools#registering-a-toolkit-with-tools)). The transport uploads their schemas and `frontendTools` turns them into AI SDK tools. It throws on a missing `tools` value, hence `tools ?? {}`. A compiled `"use generative"` toolkit is not uploaded, because the compiler assumes your server already has its schemas, so on the web import it in your route through `AISDKToolkit` from `@assistant-ui/react-ai-sdk` ([Backend tools](/docs/tools/backend)). The React Native build does not export `AISDKToolkit`, so there compile the toolkit with [`backendless`](/docs/tools/defining-tools#running-without-your-own-backend).
 
 ## Multi-step tool calls
 

@@ -588,7 +588,7 @@ module.exports = withAui({
 
 | Part | Registered with | Notes |
 | --- | --- | --- |
-| `render`, or a component built from `renderText` | The `tools` scope, keyed by tool name | `display: "standalone"` and human tools render outside the collapsed tool group. An entry with neither field, such as a tool you declare only for the model, registers no renderer; its calls render only if you provide a fallback such as `ToolFallback`. |
+| `render`, or a component built from `renderText` | The `tools` scope, keyed by tool name | `display: "standalone"` entries, and human tools that do not set `display`, render outside the collapsed tool group. An entry with neither field, such as a tool you declare only for the model, registers no renderer; its calls render only if you provide a fallback such as `ToolFallback`. |
 | Everything else on the entry (`type`, `description`, `parameters`, `execute`, `disabled`, `toModelOutput`, `providerOptions`, ...) | `modelContext` | `render`, `renderText`, and `display` are removed first, so they never reach the model. |
 
 Entries with `type: "mcp"` (from `defineMcpToolkit`) are skipped: your server opens those connections, so they are never registered with `modelContext`. If neither the config nor its parent client provides a `modelContext` scope, `Tools` adds one.

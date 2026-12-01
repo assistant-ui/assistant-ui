@@ -490,7 +490,7 @@ aui.unstable_interactables.importState(snapshot);
 
 ### Versions
 
-A thread is an append-only log, so an instance accumulates **versions**: its creating call (thread-scoped only), each of your edits that was sent as a snapshot, and each `update_*` call. They are computed from the thread record, so history survives reloads with nothing to persist. Your edits enter history when the next message is sent, not as you make them.
+A thread is an append-only log, so an instance accumulates **versions**: its creating call (thread-scoped only), each of your edits that was sent as a snapshot, and each `update_*` call. They are computed from the thread record, so history needs no persistence of its own and survives a reload whenever the thread does. Your edits enter history when the next message is sent, not as you make them.
 
 **This message's version.** Inside a thread-scoped `render`, `state` and `setState` are the **live** instance, shared by every message. `version` is **this message's** snapshot, `{ state, isLatest, restore }`: `version.state` is the interactable as it was at that point in the conversation, and `restore()` sets the live state back to it. `version` is `undefined` while streaming, and outside tool-call parts.
 
