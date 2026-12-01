@@ -1216,7 +1216,7 @@ type LangChainToolCallChunk = {
 };
 
 type LangGraphCommand = {
-  resume: string;
+  resume: unknown;
 };
 
 type LangGraphInterruptState = {

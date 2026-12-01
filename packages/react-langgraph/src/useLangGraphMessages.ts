@@ -85,7 +85,8 @@ const isUIUpdate = (
 };
 
 export type LangGraphCommand = {
-  resume: string;
+  /** The value the interrupted node's `interrupt()` call returns, such as a string or a `{ decisions }` object. */
+  resume: unknown;
 };
 
 export type LangGraphSendMessageConfig = {

@@ -548,6 +548,29 @@ function InterruptPrompt() {
 </Tab>
 </PlatformTabs>
 
+### Tool approvals
+
+LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. `useStreamRuntime` shows that review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders working **Allow** and **Deny** buttons without an interrupt component.
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+
+agent = create_agent(
+    model=model,
+    tools=[delete_file, read_file],
+    middleware=[HumanInTheLoopMiddleware(interrupt_on={"delete_file": True})],
+    checkpointer=checkpointer,
+)
+```
+
+- **Allow** answers the call with `{ "type": "approve" }`.
+- **Deny** answers it with `{ "type": "reject", "message": reason }`, where `reason` is the deny reason when the approval UI collects one. The model sees it in place of the tool result.
+- Each action request's `description` becomes the approval prompt.
+- When one model turn gates several calls, each call shows its own approval. The run resumes through `useStream().respond` once every gated call has an answer, with one decision per call in the order the middleware listed them.
+
+If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with the hooks above. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, an action request that matches no tool call in the last assistant message, and more than one pending interrupt. Use the hooks for `edit` and `respond` decisions too.
+
 ## Tool calls
 
 `useLangChainToolCalls` exposes the root tool calls `useStream` assembles from the `tools` channel. Each entry carries a `name`, `args`, and `id`. Use it to render pending or streamed tool calls and approval UIs. It defaults to an empty array, so you can `.map` without a guard.
@@ -840,6 +863,7 @@ Both packages connect assistant-ui to LangGraph backends. They are independent a
 | Interrupt state | Yes | Yes |
 | Thread history loading state (`thread.isLoading`) | Yes | Yes |
 | Send raw state update / resume command | Yes | Yes (`useLangChainSubmit`; `useLangChainRespond` for payload resume) |
+| `HumanInTheLoopMiddleware` reviews in the tool approval UI | Yes | Yes (one pending interrupt) |
 | Forward per-run `runConfig` | Yes (whole object → `config`) | Yes (`custom` → `config.configurable`) |
 | Read arbitrary custom state key | Yes (`useLangGraphState` returns the whole state) | Yes (`useLangChainState<T>(key)`) |
 | Root tool-calls projection | Via message parts | Yes (`useLangChainToolCalls`) |

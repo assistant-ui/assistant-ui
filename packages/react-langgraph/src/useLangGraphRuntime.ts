@@ -15,8 +15,12 @@ import type {
   UseLangGraphRuntimeOptions,
 } from "./types";
 import {
+  decideHitlToolApproval,
+  getHitlToolApprovalGates,
   getMessageModality,
   groupUIMessagesByParent,
+  projectHitlToolApprovals,
+  type HitlToolApprovalDecision,
 } from "@assistant-ui/react-langchain/converter";
 import {
   pickExternalStoreSharedOptions,
@@ -76,6 +80,21 @@ const EMPTY_QUEUE_ITEMS: readonly QueueItemState[] = Object.freeze([]);
 const subscribeNoop = () => () => {};
 
 const STOPPED = Symbol("stopped");
+
+const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
+
+const getToolApprovalGates = (
+  interrupt: LangGraphInterruptState | undefined,
+  messages: readonly LangChainMessage[],
+) =>
+  getHitlToolApprovalGates(
+    interrupt?.value,
+    interrupt &&
+      messages.findLast(
+        (message): message is LangChainMessage & { type: "ai" } =>
+          message.type === "ai",
+      )?.tool_calls,
+  );
 
 const restoreInOrder = <T extends { id?: string | undefined }>(
   current: readonly T[],
@@ -394,6 +413,26 @@ const useLangGraphRuntimeImpl = (
     [uiMessages],
   );
 
+  const toolApprovalGates = useMemo(
+    () => getToolApprovalGates(interrupt, messages),
+    [interrupt, messages],
+  );
+  const [heldToolApprovals, setHeldToolApprovals] = useState<{
+    interrupt: LangGraphInterruptState | undefined;
+    decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
+  } | null>(null);
+  const heldToolApprovalsRef = useRef(heldToolApprovals);
+  const toolApprovals = useMemo(
+    () =>
+      projectHitlToolApprovals(
+        toolApprovalGates,
+        heldToolApprovals !== null && heldToolApprovals.interrupt === interrupt
+          ? heldToolApprovals.decisions
+          : NO_DECISIONS,
+      ),
+    [toolApprovalGates, heldToolApprovals, interrupt],
+  );
+
   const converterMetadata = useMemo(
     () =>
       ({
@@ -403,6 +442,7 @@ const useLangGraphRuntimeImpl = (
         attachmentsByMessageId,
         streamingMessage: isRunning ? messages.at(-1) : undefined,
         bufferedReplyIds: queuedReplyIds,
+        toolApprovals,
       }) as unknown as useExternalMessageConverter.Metadata,
     [
       uiMessagesByParent,
@@ -411,6 +451,7 @@ const useLangGraphRuntimeImpl = (
       isRunning,
       messages,
       queuedReplyIds,
+      toolApprovals,
     ],
   );
 
@@ -1139,6 +1180,29 @@ const useLangGraphRuntimeImpl = (
       }).readyBatch;
       if (!batch) return;
       await releaseToolResultBatch(groupKey, batch);
+    },
+    onRespondToToolApproval: async (options) => {
+      const current = interruptRef.current;
+      const held = heldToolApprovalsRef.current;
+      const { decisions, response } = decideHitlToolApproval(
+        getToolApprovalGates(current, langGraphMessagesRef.current),
+        held !== null && held.interrupt === current
+          ? held.decisions
+          : NO_DECISIONS,
+        options,
+      );
+      const next = { interrupt: current, decisions };
+      heldToolApprovalsRef.current = next;
+      setHeldToolApprovals(next);
+      if (!response) return;
+      try {
+        await handleSendMessage([], { command: { resume: response } });
+      } finally {
+        if (heldToolApprovalsRef.current === next) {
+          heldToolApprovalsRef.current = null;
+          setHeldToolApprovals(null);
+        }
+      }
     },
     onEdit: getCheckpointId
       ? async (msg) => {

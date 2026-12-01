@@ -1,6 +1,6 @@
 ---
-title: Interrupts and message editing
-description: Interrupt persistence and checkpoint-based message editing.
+title: Interrupts, tool approvals and message editing
+description: Interrupt persistence, resume commands, human-in-the-loop tool approvals, and checkpoint-based message editing.
 ---
 
 Both interrupt persistence and message editing rely on LangGraph's server-side checkpoints.
@@ -27,6 +27,51 @@ const runtime = useLangGraphRuntime({
   },
 });
 ```
+
+`useLangGraphInterruptState` reads the pending interrupt, and `useLangGraphSendCommand` resumes the graph. `resume` takes whatever value the interrupted node's `interrupt()` call should return, such as a string or an object:
+
+```tsx
+import {
+  useLangGraphInterruptState,
+  useLangGraphSendCommand,
+} from "@assistant-ui/react-langgraph";
+
+function InterruptPrompt() {
+  const interrupt = useLangGraphInterruptState();
+  const sendCommand = useLangGraphSendCommand();
+  if (!interrupt) return null;
+  return (
+    <button onClick={() => sendCommand({ resume: { approved: true } })}>
+      Approve
+    </button>
+  );
+}
+```
+
+The command reaches your `stream` callback as `config.command`. `unstable_createLangGraphStream` forwards it to the LangGraph SDK; a custom `stream` callback must pass it to `client.runs.stream` itself.
+
+## Tool approvals
+
+LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. `useLangGraphRuntime` shows that review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders working **Allow** and **Deny** buttons without an interrupt component.
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+
+agent = create_agent(
+    model=model,
+    tools=[delete_file, read_file],
+    middleware=[HumanInTheLoopMiddleware(interrupt_on={"delete_file": True})],
+    checkpointer=checkpointer,
+)
+```
+
+- **Allow** answers the call with `{ "type": "approve" }`.
+- **Deny** answers it with `{ "type": "reject", "message": reason }`, where `reason` is the deny reason when the approval UI collects one. The model sees it in place of the tool result.
+- Each action request's `description` becomes the approval prompt.
+- When one model turn gates several calls, each call shows its own approval. Once every gated call has an answer, the runtime resumes the graph once with `config.command` set to `{ resume: { decisions } }`, one decision per call in the order the middleware listed them. That is the same path as `useLangGraphSendCommand`, so your `stream` callback must forward `command`.
+
+If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with `useLangGraphInterruptState`. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, and an action request that matches no tool call in the last assistant message. Use the interrupt hooks for `edit` and `respond` decisions too.
 
 ## Message editing and regeneration
 
