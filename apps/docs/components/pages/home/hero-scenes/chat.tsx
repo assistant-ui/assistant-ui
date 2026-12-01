@@ -11,6 +11,7 @@ import {
   PromptCard,
   promptLength,
   revealed,
+  TYPE_STEP,
   useSceneClock,
   wordCount,
   words,
@@ -32,7 +33,7 @@ const CHAT_REPLY =
 
 /** A Claude thread in back, with a reply, an Artifact Card and Message Actions; the Composer in front. */
 export function ChatScene() {
-  const sendAt = 400 + promptLength(CHAT_PROMPT) * 32 + 300;
+  const sendAt = 400 + promptLength(CHAT_PROMPT) * TYPE_STEP + 300;
   const streamFrom = sendAt + 900;
   const streamEnd = streamFrom + wordCount(CHAT_REPLY) * 55;
   const artifactEnd = streamEnd + 2200;

@@ -17,6 +17,7 @@ import {
   PromptCard,
   promptLength,
   revealed,
+  TYPE_STEP,
   useSceneClock,
   type PromptPart,
 } from "./stage";
@@ -56,7 +57,7 @@ const SPRING_SET: readonly GalleryImage[] = [
 
 /** Image Generation resolving into an Image in back; an Image Gallery of the set and the Composer in front. */
 export function ImagesScene() {
-  const sendAt = 400 + promptLength(IMAGES_PROMPT) * 32 + 300;
+  const sendAt = 400 + promptLength(IMAGES_PROMPT) * TYPE_STEP + 300;
   const heroAt = sendAt + 300;
   const heroDone = heroAt + 2400;
   const galleryAt = heroDone + 500;

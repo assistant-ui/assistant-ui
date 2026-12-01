@@ -44,6 +44,9 @@ export type PromptPart =
   | string
   | { name: string; icon: ReactNode; color: string };
 
+/** Milliseconds per typed prompt character. */
+export const TYPE_STEP = 32;
+
 export const promptLength = (parts: readonly PromptPart[]) =>
   parts.reduce(
     (sum, part) => sum + (typeof part === "string" ? part.length : 1),
@@ -102,7 +105,7 @@ export function PromptCard({
   className?: string;
 }) {
   const length = promptLength(parts);
-  const shown = revealed(t, typeFrom, 32, length);
+  const shown = revealed(t, typeFrom, TYPE_STEP, length);
   const typing = shown < length;
   return (
     <Composer className={cn("max-w-none", className)}>
