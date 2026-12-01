@@ -25,7 +25,7 @@ export function SectionCards({ section }: { section: IndexSection }) {
       {categories.map((category) => {
         const visual = category.items.filter(hasVisual);
         const plain = category.items.filter((item) => !hasVisual(item));
-        const utilities = category.slug === "utilities";
+        const helpers = section.slug === "helpers";
         return (
           <section
             key={category.slug}
@@ -47,7 +47,7 @@ export function SectionCards({ section }: { section: IndexSection }) {
                   <SkillCard key={item.slug} item={item} />
                 ))}
               </ul>
-            ) : utilities ? (
+            ) : helpers ? (
               <ul className={textGridClass}>
                 {category.items.map((item) => (
                   <UtilityCard key={item.slug} item={item} />

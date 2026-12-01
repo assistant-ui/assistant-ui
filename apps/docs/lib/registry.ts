@@ -94,9 +94,10 @@ export type LibraryDemo = {
   wide: boolean;
 };
 
-/** The Library's tabs. Utilities sit under Components as a category. */
+/** The Library's tabs. */
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
+  { slug: "helpers", name: "Helpers" },
   { slug: "blocks", name: "Blocks" },
   { slug: "examples", name: "Examples" },
   { slug: "packages", name: "Packages" },
@@ -114,7 +115,13 @@ const REGISTRY_CATEGORIES = [
   { name: "Elements", slug: "elements" },
   { name: "UI", slug: "ui" },
   { name: "Primitives", slug: "primitives" },
+] as const;
+
+/** The Helpers tab's groups: the files the components import. */
+const HELPER_CATEGORIES = [
   { name: "Utilities", slug: "utilities" },
+  { name: "Hooks", slug: "hooks" },
+  { name: "Lib", slug: "lib" },
 ] as const;
 
 /** Installable page and API recipes, listed under Examples. */
@@ -187,13 +194,9 @@ function itemDemos(name: string): LibraryItem["examples"] {
 
 function categoryOf(item: PublishedItem): string {
   if (item.type === "registry:ui") return "ui";
-  if (
-    item.type === "registry:hook" ||
-    item.type === "registry:style" ||
-    item.type === "registry:lib"
-  ) {
-    return "utilities";
-  }
+  if (item.type === "registry:hook") return "hooks";
+  if (item.type === "registry:lib") return "lib";
+  if (item.type === "registry:style") return "utilities";
   const files = item.files ?? [];
   if (files.every((file) => file.path.includes("/utils/"))) return "utilities";
   return files.some((file) => file.path.includes("/assistant-ui/"))
@@ -212,7 +215,12 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     description: item.description ?? "",
     category,
     theme: ELEMENT_DEMO_META.get(examples[0]?.name ?? "")?.section ?? null,
-    section: category === BACKENDS_CATEGORY.slug ? "examples" : "components",
+    section:
+      category === BACKENDS_CATEGORY.slug
+        ? "examples"
+        : HELPER_CATEGORIES.some((entry) => entry.slug === category)
+          ? "helpers"
+          : "components",
     command: `npx assistant-ui@latest add ${item.name}`,
     examples,
   };
@@ -590,6 +598,7 @@ export async function getLibraryCategories(
   );
   return [
     ...REGISTRY_CATEGORIES,
+    ...HELPER_CATEGORIES,
     BLOCKS_CATEGORY,
     PAGE_BLOCKS_CATEGORY,
     ...STARTER_CATEGORIES,
@@ -610,6 +619,7 @@ export async function getLibraryCategories(
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = [
     ...(await getLibraryItems("components")),
+    ...(await getLibraryItems("helpers")),
     ...(await getLibraryItems("examples")),
     ...(await getLibraryItems("packages")),
     ...(await getLibraryItems("skills")),

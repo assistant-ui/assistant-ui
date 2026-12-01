@@ -7,8 +7,8 @@ import {
 import type { IndexItem, IndexSection } from "./types";
 
 const SECTION_DESCRIPTIONS: Record<LibrarySectionSlug, string> = {
-  components:
-    "Styled elements, UI parts, primitives, and the utilities they build on.",
+  components: "Styled elements, UI parts, and primitives.",
+  helpers: "The utilities, hooks, and lib files the components import.",
   blocks: "Full apps built from the components, running live.",
   examples:
     "Templates, example apps, and the pages and backends that wire them up.",

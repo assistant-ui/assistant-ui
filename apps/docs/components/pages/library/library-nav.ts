@@ -32,10 +32,24 @@ export const LIBRARY_NAV: Record<
       description: "Unstyled building blocks for a custom chat UI",
       glyph: "frame",
     },
+  ],
+  helpers: [
     {
       slug: "utilities",
       label: "Utilities",
-      description: "Styles, hooks and helpers the components use",
+      description: "Small modules and styles the elements share",
+      glyph: "shimmer",
+    },
+    {
+      slug: "hooks",
+      label: "Hooks",
+      description: "React hooks the components call",
+      glyph: "shimmer",
+    },
+    {
+      slug: "lib",
+      label: "Lib",
+      description: "The lib files every component imports",
       glyph: "shimmer",
     },
   ],
