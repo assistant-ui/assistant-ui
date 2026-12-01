@@ -16,8 +16,7 @@ const FONT_SANS = '"Public Sans", ui-sans-serif, system-ui, sans-serif';
 const FONT_CSS =
   "@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600&display=swap');";
 
-const field =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
+const field = "bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document";
 const mono = "font-mono [font-variant-ligatures:none]";
 const control =
   "text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] focus-visible:outline-ring inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-2";

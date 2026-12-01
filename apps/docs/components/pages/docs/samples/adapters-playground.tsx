@@ -200,7 +200,7 @@ function Panel({
   return (
     <aside
       aria-label="Adapter calls"
-      className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex min-w-0 flex-col gap-3 border-t p-4 text-xs md:min-h-0 md:border-t-0 md:border-l"
+      className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] flex min-w-0 flex-col gap-3 border-t p-4 text-xs md:min-h-0 md:border-t-0 md:border-l"
     >
       <div>
         <div className="text-muted-foreground mb-1">

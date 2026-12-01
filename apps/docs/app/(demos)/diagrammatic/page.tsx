@@ -49,8 +49,7 @@ const FEATURES = [
   },
 ] as const;
 
-const field =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
+const field = "bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document";
 const mono = "font-mono [font-variant-ligatures:none]";
 
 export default function DiagrammaticPage() {

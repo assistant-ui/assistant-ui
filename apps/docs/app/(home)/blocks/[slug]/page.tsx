@@ -56,7 +56,7 @@ export default async function BlockPage(props: {
             <ArrowLeft className="size-3.5" />
             Blocks
           </Link>
-          <h1 className="font-display tracking-section mt-2 text-2xl font-[550]">
+          <h1 className="font-display tracking-section mt-2 text-2xl font-medium">
             {block.title}
           </h1>
           <p className="text-muted-foreground mt-1 max-w-[60ch] text-[14px] leading-relaxed text-pretty">

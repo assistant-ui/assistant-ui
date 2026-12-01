@@ -493,7 +493,7 @@ function Controls({
   return (
     <aside
       aria-label="Model adapter controls"
-      className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex min-w-0 flex-col gap-3 border-t p-4 md:min-h-0 md:border-t-0 md:border-l"
+      className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] flex min-w-0 flex-col gap-3 border-t p-4 md:min-h-0 md:border-t-0 md:border-l"
     >
       <div>
         <div className="text-sm font-medium">You are the model adapter</div>

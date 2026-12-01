@@ -158,7 +158,7 @@ export function DemoShell({
       <CommandInstructions />
       <div
         className={cn(
-          "border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] hidden h-12 items-center gap-2 border-r border-b px-4",
+          "border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] hidden h-12 items-center gap-2 border-r border-b px-4",
           !sidebarCollapsed && "md:flex",
         )}
       >
@@ -249,7 +249,7 @@ export function DemoShell({
       <div
         id={SIDEBAR_REGION_ID}
         className={cn(
-          "border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] hidden min-h-0 flex-col overflow-hidden border-r p-3",
+          "border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] hidden min-h-0 flex-col overflow-hidden border-r p-3",
           !sidebarCollapsed && "md:flex",
         )}
       >

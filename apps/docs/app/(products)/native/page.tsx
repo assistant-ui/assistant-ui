@@ -197,7 +197,7 @@ function NativeDemo() {
         />
       ) : (
         <div
-          className="bg-foreground/[0.025] dark:bg-foreground/[0.04] aspect-[9/17.5] w-full"
+          className="bg-foreground/[0.04] dark:bg-foreground/[0.06] aspect-[9/17.5] w-full"
           aria-hidden
         />
       )}

@@ -122,8 +122,7 @@ const PATHS = [
   },
 ] as const;
 
-const field =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
+const field = "bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document";
 
 export default function RemoteComponentsPage() {
   return (

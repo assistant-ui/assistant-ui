@@ -261,7 +261,7 @@ export function VariantsBrowserFrame() {
             onKeyDown={nudge(-1)}
           />
           <div className="border-foreground/10 rounded-document overflow-hidden border">
-            <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex h-10 items-center border-b px-3">
+            <div className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] flex h-10 items-center border-b px-3">
               <p className="bg-background text-muted-foreground min-w-0 flex-1 truncate rounded-sm px-3 py-1 font-mono text-xs [font-variant-ligatures:none]">
                 {SHOWN_ORIGIN}
                 <span className="text-foreground">

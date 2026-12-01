@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { Button } from "@/components/ui/button";
 
-const TINT_DEFAULT = 106;
+const TINT_DEFAULT = 286;
 
 export function TintKnob() {
   const [tint, setTint] = useState(TINT_DEFAULT);

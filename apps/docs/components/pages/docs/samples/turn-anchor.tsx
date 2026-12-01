@@ -146,7 +146,7 @@ export function TurnAnchorSample() {
     [],
   );
   return (
-    <div className="not-prose border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document my-6 border p-4">
+    <div className="not-prose border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document my-6 border p-4">
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="text-muted-foreground text-xs">
           Send the same question to both threads and watch where the reply

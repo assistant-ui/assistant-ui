@@ -2,6 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  ClaudeLogo,
+  DeepSeekLogo,
+  GeminiLogo,
+  MetaLogo,
+  MistralLogo,
+  OpenAILogo,
+} from "@/components/pages/design/design-logos";
 import { MotionSample, TintKnob } from "@/components/pages/design/instruments";
 import { createOgMetadata } from "@/lib/og";
 import {
@@ -13,6 +21,10 @@ import {
   Swatch,
 } from "@/components/pages/design/language";
 import { DESIGN_COMPONENTS } from "@/components/pages/design/registry-meta";
+import {
+  SurfaceGroup,
+  type SurfaceKind,
+} from "@/components/pages/design/surface-samples";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage, typeSection } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
@@ -36,6 +48,41 @@ const LINE_ROWS = [
   "Attachments",
 ];
 
+const MODEL_ROWS = [
+  { name: "Claude Opus 5.5", provider: "Anthropic", Logo: ClaudeLogo },
+  { name: "GPT-6 Luna", provider: "OpenAI", Logo: OpenAILogo },
+  { name: "Gemini 3.8 Flash", provider: "Google", Logo: GeminiLogo },
+  { name: "DeepSeek V3", provider: "DeepSeek", Logo: DeepSeekLogo },
+  { name: "Mistral Large", provider: "Mistral", Logo: MistralLogo },
+  { name: "Llama 4 Maverick", provider: "Meta", Logo: MetaLogo },
+];
+
+const SURFACE_GROUPS: { caption: string; kinds: SurfaceKind[] }[] = [
+  {
+    caption: "what holds content",
+    kinds: ["paper", "floating", "field", "fieldInteractive"],
+  },
+  {
+    caption: "buttons, from quiet to primary",
+    kinds: [
+      "ghostButton",
+      "outlineButton",
+      "mutedButton",
+      "inkButton",
+      "tooltipIconButton",
+      "pressable",
+    ],
+  },
+  {
+    caption: "states that swap in place",
+    kinds: ["iconSwap", "swapLabel", "collapsePanel"],
+  },
+  {
+    caption: "text and code inside an element",
+    kinds: ["live", "mono", "shimmer", "codeScroll"],
+  },
+];
+
 export default function DesignPage() {
   return (
     <PageFrame pad="sub">
@@ -43,7 +90,7 @@ export default function DesignPage() {
         <h1 className={typePage}>Every surface is a printed page.</h1>
         <p className={cn("mt-4", typeDeck)}>
           assistant-ui is drawn as a printed document, not as an application
-          skin. Four registers follow from that one sentence, and every
+          skin. The registers below follow from that one sentence, and every
           component in the kit is what they produce.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -95,9 +142,9 @@ export default function DesignPage() {
               note="The page itself, and every full-bleed band on it: header, footer, section rules."
             />
             <Row
-              sample={<Corner radius="0.375rem" />}
+              sample={<Corner radius="0.75rem" />}
               name="--radius-document"
-              value="6px"
+              value="12px"
               note="Anything printed on the page: a code sheet, a table, a figure plate, a specimen frame. Declared so a parent radius cannot leak in."
             />
             <Row
@@ -107,16 +154,16 @@ export default function DesignPage() {
               note="Kbd, inline code, the smallest icon button."
             />
             <Row
-              sample={<Corner radius="0.5rem" />}
+              sample={<Corner radius="0.75rem" />}
               name="--radius-control"
-              value="8px"
-              note="Button, input, header CTA. Marketing calls to action are 8px rectangles, never pills."
+              value="12px"
+              note="Site controls: command prompts, copy buttons, list rows, and the field inside an element card."
             />
             <Row
-              sample={<Corner radius="0.625rem" />}
+              sample={<Corner radius="1rem" />}
               name="--radius-surface"
-              value="10px"
-              note="Menu, popover, tooltip."
+              value="16px"
+              note="Menu, popover, tooltip, and an element card on paper."
             />
             <Row
               sample={<Corner radius="0.75rem" />}
@@ -134,7 +181,7 @@ export default function DesignPage() {
               sample={<Corner radius="9999px" />}
               name="--radius-capsule"
               value="9999px"
-              note="Switch, avatar, status dot."
+              note="Element buttons, switch, avatar, status dot. The kit Button uses --radius-lg (8px)."
             />
           </Ledger>
         </Register>
@@ -142,34 +189,34 @@ export default function DesignPage() {
         <Register
           index={2}
           label="Ink"
-          claim="One knob sets the whole palette. --tint: 106 puts every neutral on a single low-chroma oklch hue, so the site reads as sand rather than gallery grayscale. Turn the knob and the mood of every page moves together."
+          claim="One knob sets the whole palette. --tint: 286 puts every neutral on a single low-chroma oklch hue, a zinc hue at half the usual chroma, so it reads as a soft neutral. Turn the knob and the mood of every page moves together."
         >
           <TintKnob />
           <Ledger>
             <Row
-              sample={<Swatch color="oklch(0.992 0.002 var(--tint))" ring />}
+              sample={<Swatch color="oklch(0.992 0.001 var(--tint))" ring />}
               name="--background"
-              value="0.992 0.002"
+              value="0.992 0.001"
               note="Paper. The dark ground is the same hue at 0.17."
             />
             <Row
-              sample={<Swatch color="oklch(0.145 0.006 var(--tint))" />}
+              sample={<Swatch color="oklch(0.145 0.003 var(--tint))" />}
               name="--foreground"
-              value="0.145 0.006"
+              value="0.145 0.003"
               note="Ink. Emphasis comes from weight and fill percentage of this one color, not from hue."
             />
             <Row
-              sample={<Swatch color="oklch(0.97 0.004 var(--tint))" ring />}
+              sample={<Swatch color="oklch(0.97 0.002 var(--tint))" ring />}
               name="--muted"
-              value="0.97 0.004"
+              value="0.97 0.002"
               note="The quiet fill under machine text and selected rows."
             />
             <Row
               sample={
-                <Swatch color="oklch(0.145 0.006 var(--tint) / 10%)" ring />
+                <Swatch color="oklch(0.145 0.003 var(--tint) / 10%)" ring />
               }
               name="--border"
-              value="0.145 0.006 / 10%"
+              value="0.145 0.003 / 10%"
               note="The hairline. One line weight for the whole site."
             />
             <Row
@@ -183,6 +230,18 @@ export default function DesignPage() {
               name="--destructive"
               value="0.577 0.245"
               note="A state, not an accent."
+            />
+            <Row
+              sample={<Swatch color="var(--success)" />}
+              name="--success"
+              value="0.696 0.17"
+              note="A finished or passing state: a run that completed, a check that passed. A state, not an accent."
+            />
+            <Row
+              sample={<Swatch color="var(--warning)" />}
+              name="--warning"
+              value="0.769 0.188"
+              note="A state that needs attention but has not failed: an approval waiting, a limit close. A state, not an accent."
             />
             <Row
               sample={<Swatch color="oklch(0.82 0.14 82)" />}
@@ -280,17 +339,20 @@ export default function DesignPage() {
               </div>
             </Plate>
             <Plate
-              caption="fig. 05 · rhythm and a hover fill carry the same rows"
+              caption="fig. 05 · rhythm and a hover fill carry a list of models"
               className="h-auto p-5"
             >
               <div className="w-full">
-                {LINE_ROWS.map((row) => (
+                {MODEL_ROWS.map(({ name, provider, Logo }) => (
                   <div
-                    key={row}
-                    className="hover:bg-foreground/[0.025] -mx-2 flex items-center justify-between px-2 py-2 text-[13px] transition-colors"
+                    key={name}
+                    className="hover:bg-foreground/[0.025] -mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 text-[13px] transition-colors"
                   >
-                    <span>{row}</span>
-                    <span className="text-muted-foreground text-xs">06</span>
+                    <Logo className="size-4 shrink-0" aria-hidden />
+                    <span>{name}</span>
+                    <span className="text-muted-foreground ml-auto text-xs">
+                      {provider}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -305,6 +367,24 @@ export default function DesignPage() {
 
         <Register
           index={5}
+          label="Surfaces"
+          claim="The chat elements draw from one small set of surface classes: paper and field hold content, the ghost, outline, muted, and ink buttons are what you press, and swaps change a state in place."
+        >
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            {SURFACE_GROUPS.map(({ caption, kinds }, i) => (
+              <Plate
+                key={caption}
+                caption={`fig. ${String(i + 6).padStart(2, "0")} · ${caption}`}
+                className="h-auto px-6 py-10"
+              >
+                <SurfaceGroup kinds={kinds} />
+              </Plate>
+            ))}
+          </div>
+        </Register>
+
+        <Register
+          index={6}
           label="Motion"
           claim="Motion explains a state change, preserves continuity, or confirms an action. It never gates reading, and every one of these is off under prefers-reduced-motion."
         >

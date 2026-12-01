@@ -89,7 +89,7 @@ export default async function OssPage() {
 }
 
 const cardSurface =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] hover:bg-foreground/[0.05] dark:hover:bg-foreground/[0.07] rounded-document transition-colors";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] hover:bg-foreground/[0.05] dark:hover:bg-foreground/[0.07] rounded-document transition-colors";
 
 function FlagshipCard({
   project,
@@ -123,7 +123,7 @@ function FlagshipCard({
                 height={48}
                 className="size-[1.22em] shrink-0 dark:hue-rotate-180 dark:invert"
               />
-              <h2 className="font-display leading-none font-[550] tracking-[-0.015em]">
+              <h2 className="font-display leading-none font-medium tracking-[-0.015em]">
                 {project.name}
               </h2>
             </div>
@@ -149,7 +149,7 @@ function FlagshipCard({
                       />
                       GitHub stars
                     </dt>
-                    <dd className="font-display mt-2 text-[1.75rem] leading-none font-[550] tabular-nums">
+                    <dd className="font-display mt-2 text-[1.75rem] leading-none font-medium tabular-nums">
                       {formatCompact(stars)}
                     </dd>
                   </div>
@@ -171,7 +171,7 @@ function FlagshipCard({
                       </svg>
                       Weekly downloads
                     </dt>
-                    <dd className="font-display mt-2 text-[1.75rem] leading-none font-[550] tabular-nums">
+                    <dd className="font-display mt-2 text-[1.75rem] leading-none font-medium tabular-nums">
                       {formatCompact(weekly)}
                     </dd>
                   </div>
@@ -326,7 +326,7 @@ function ProjectRow({
       <p className="text-muted-foreground col-span-2 row-start-2 text-sm md:col-span-1 md:row-start-auto">
         {project.description}
       </p>
-      <p className="font-display text-right text-xl font-[550] tabular-nums">
+      <p className="font-display text-right text-xl font-medium tabular-nums">
         {stat ? (
           <>
             {stat.value}

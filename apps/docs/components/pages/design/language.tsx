@@ -41,7 +41,7 @@ export function Plate({
     <figure className="flex min-w-0 flex-col">
       <div
         className={cn(
-          "border-foreground/10 flex h-32 items-center justify-center border",
+          "border-foreground/10 rounded-document flex h-32 items-center justify-center border",
           className,
         )}
       >
@@ -92,7 +92,10 @@ export function Swatch({ color, ring }: { color: string; ring?: boolean }) {
     <span
       aria-hidden
       style={{ background: color }}
-      className={cn("block size-8", ring && "border-foreground/15 border")}
+      className={cn(
+        "block size-8 rounded-sm",
+        ring && "border-foreground/15 border",
+      )}
     />
   );
 }

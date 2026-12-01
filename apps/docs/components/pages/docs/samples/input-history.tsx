@@ -88,7 +88,7 @@ function Message() {
 export function InputHistorySample() {
   return (
     <SampleRuntimeProvider messages={MESSAGES}>
-      <div className="not-prose border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document my-6 border p-4">
+      <div className="not-prose border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document my-6 border p-4">
         <ThreadPrimitive.Root className="mx-auto flex max-w-lg flex-col gap-3">
           <div className="flex flex-col gap-2">
             <ThreadPrimitive.Messages>

@@ -282,10 +282,10 @@ export function SpecPlayground() {
             value={source}
             onChange={(event) => setSource(event.target.value)}
             spellCheck={false}
-            className="bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document focus-visible:outline-ring min-h-80 flex-1 resize-y p-4 font-mono text-xs leading-relaxed [font-variant-ligatures:none] focus-visible:outline-2"
+            className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document focus-visible:outline-ring min-h-80 flex-1 resize-y p-4 font-mono text-xs leading-relaxed [font-variant-ligatures:none] focus-visible:outline-2"
           />
         </label>
-        <div className="bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document flex flex-col justify-center p-6">
+        <div className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document flex flex-col justify-center p-6">
           {"spec" in result ? (
             <RenderBoundary key={source}>
               <Fit>

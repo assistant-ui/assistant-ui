@@ -269,7 +269,7 @@ function Playground({ groups }: { groups: boolean }) {
         </div>
         <aside
           aria-label="Backend controls"
-          className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col gap-4 border-t p-4 md:min-h-0 md:border-t-0 md:border-l"
+          className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] flex flex-col gap-4 border-t p-4 md:min-h-0 md:border-t-0 md:border-l"
         >
           <div>
             <div className="text-sm font-medium">You are the backend</div>

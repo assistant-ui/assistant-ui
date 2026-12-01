@@ -106,7 +106,7 @@ export default async function ExamplePage(props: {
             <ExamplePreview slug={slug} />
           </div>
         ) : (
-          <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] relative aspect-[16/10] overflow-hidden border">
+          <div className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] relative aspect-[16/10] overflow-hidden border">
             <Image
               src={item.image}
               alt={page.data.title}

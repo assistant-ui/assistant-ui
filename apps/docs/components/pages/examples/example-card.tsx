@@ -17,7 +17,7 @@ export function ExampleCard({
       className="group flex flex-col"
       {...(external && { target: "_blank", rel: "noopener noreferrer" })}
     >
-      <div className="border-foreground/10 group-hover:border-foreground/25 bg-foreground/[0.025] dark:bg-foreground/[0.04] relative aspect-[16/10] overflow-hidden border transition-colors">
+      <div className="border-foreground/10 group-hover:border-foreground/25 bg-foreground/[0.04] dark:bg-foreground/[0.06] relative aspect-[16/10] overflow-hidden border transition-colors">
         <Image
           src={image}
           alt={title}

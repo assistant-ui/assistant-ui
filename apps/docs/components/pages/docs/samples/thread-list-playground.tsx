@@ -233,7 +233,7 @@ function StoragePanel({ db }: { db: MemoryDatabase }) {
   return (
     <section
       aria-label="What the adapter stores"
-      className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] grid gap-4 border-t p-4 text-xs md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+      className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] grid gap-4 border-t p-4 text-xs md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
     >
       <div className="min-w-0">
         <div className="text-sm font-medium">What your adapter stores</div>

@@ -11,8 +11,7 @@ import { cn } from "@/lib/utils";
    - The runtime morphs #gf-root on each animation frame and holds scripts
      until genframe/end (src/runtime). */
 
-const field =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
+const field = "bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document";
 const mono = "font-mono [font-variant-ligatures:none]";
 
 const TO_FRAME = ["genframe/write", "genframe/end", "genframe/screenshot"];

@@ -27,7 +27,7 @@ export function TerminalDemo() {
         />
       ) : (
         <div
-          className="bg-foreground/[0.025] dark:bg-foreground/[0.04] h-[480px] w-full"
+          className="bg-foreground/[0.04] dark:bg-foreground/[0.06] h-[480px] w-full"
           aria-hidden
         />
       )}

@@ -1,6 +1,6 @@
 ---
 name: assistant-ui-design
-description: "Draw, review, or extend an assistant-ui surface: the documentation site, a marketing or product page, a component in the shipped kit, or a chat UI built on the primitives. Covers the print register, the sand palette, type roles, copy, the line budget, motion, and the closed token and component API."
+description: "Draw, review, or extend an assistant-ui surface: the documentation site, a marketing or product page, a component in the shipped kit, or a chat UI built on the primitives. Covers the print register, the zinc palette, type roles, copy, the line budget, motion, and the closed token and component API."
 ---
 
 # Design surfaces like assistant-ui
@@ -14,7 +14,7 @@ Keep a component library looking like a component library and do not restyle it 
 assistant-ui is drawn as a printed document. It is not styled as an application skin. To decide the shape of an element, identify which of three things it is:
 
 - **The page.** The page is treated as paper and is square. `--radius-page` is 0.
-- **Printed matter** (a code sheet, a table, a figure plate, a specimen frame, a thread specimen). It takes the smallest rounding on the scale, `--radius-document` (6px), declared explicitly so a parent radius cannot leak into it.
+- **Printed matter** (a code sheet, a table, a figure plate, a specimen frame, a thread specimen). It takes the smallest rounding on the scale, `--radius-document` (12px), declared explicitly so a parent radius cannot leak into it.
 - **An object you press or lift** (a button, a field, a menu, a dialog, a toast, a composer). It is a control resting on the page, and it is rounded.
 
 The other conventions follow from the same metaphor. Structure is drawn with hairlines where an application would draw boxes. Figures are captioned `fig. NN`, the way plates in a book are numbered. Lines are used sparingly, as described in the line budget.
@@ -40,17 +40,17 @@ Ask in order whether the element is the page, printed matter, or a pressed objec
 | Token | Value | What it is |
 | --- | --- | --- |
 | `--radius-page` | 0 | the page itself |
-| `--radius-document` | 6px | anything printed on it |
+| `--radius-document` | 12px | anything printed on it |
 | `--radius-sm` | 6px | kbd, inline code, the smallest icon button |
-| `--radius-control`, `--radius-md` | 8px | button, input, header CTA |
-| `--radius-surface` | 10px | menu, popover, tooltip |
-| `--radius-xl` | 12px | dialog, toast, any floating card |
+| `--radius-control` | 12px | site controls (command prompts, copy buttons, list rows) and the field inside an element card |
+| `--radius-surface` | 16px | menu, popover, tooltip, an element card on paper |
+| `--radius-xl` | 12px | dialog, toast, any floating card; also the field inside an element card |
 | `--radius-thread` | 16px | composer and user bubble, product surfaces only |
-| `--radius-capsule` | 9999px | switch, avatar, status dot |
+| `--radius-capsule` | 9999px | element buttons, switch, avatar, status dot |
 
-The numeric aliases (`--radius-lg`, `--radius-2xl`, `--radius-3xl`) exist for Tailwind compatibility. Reach for the semantic name.
+The numeric aliases exist for Tailwind compatibility and sit on the same scale: `--radius-md` 8px, `--radius-lg` 8px, `--radius-2xl` 16px, `--radius-3xl` 24px. Elements draw with these classes (cards `rounded-2xl` on `paper`, fields `rounded-xl`), so every alias stays at the value the elements are designed for. The site follows the elements, not the other way round. Reach for the semantic name.
 
-- Marketing CTAs are 8px rectangles. Never pills.
+- Element buttons are capsules. The kit `Button`, marketing CTAs included, uses `--radius-lg` (8px).
 - **Never square a floating surface.** A dropdown, popover, dialog, or toast carries a lift shadow, so it sits above the page and is rounded. A square surface with a shadow shows a crescent of light at each corner.
 - **Never round a full-bleed surface.** Header, footer, mega menu, and any edge-to-edge band stay square.
 - `--radius-thread` is for product surfaces. It never appears on marketing chrome.
@@ -58,7 +58,7 @@ The numeric aliases (`--radius-lg`, `--radius-2xl`, `--radius-3xl`) exist for Ta
 
 ## Register: color
 
-**One hue for every neutral.** `--tint: 106` puts every neutral on one low-chroma oklch hue, which gives a sand tone where a default palette would give pure gray. To shift the mood of the whole site, change `--tint`. Never introduce a neutral outside that family, and never write `#fff`, `bg-white`, `text-black`, or a raw `gray-*` / `zinc-*` class.
+**One hue for every neutral.** `--tint: 286` puts every neutral on one low-chroma oklch hue, a zinc hue at half the usual chroma, so it reads as a soft neutral rather than cool gray. To shift the mood of the whole site, change `--tint`. Never introduce a neutral outside that family, and never write `#fff`, `bg-white`, `text-black`, or a raw `gray-*` / `zinc-*` class.
 
 **Chrome is monochrome; product data may be colored.**
 
@@ -70,13 +70,13 @@ The numeric aliases (`--radius-lg`, `--radius-2xl`, `--radius-3xl`) exist for Ta
 - `blue-500` means live: streaming, running, connected, or currently selected. If nothing on the page is live, the page has no blue.
 - One live accent per page. If two blue elements compete, one of them is decoration; remove it.
 - The gold glint (`oklch(0.82 0.14 82)`) is a highlight on the printed mark. It is not a second accent and never carries meaning.
-- Destructive red marks a state. It is not an accent.
+- Destructive red, success emerald (`--success`), and warning amber (`--warning`) mark a state, the same three the elements use for error, done, and needs attention. None of them is an accent.
 
 ## Register: type
 
 Two faces, assigned by meaning rather than by size:
 
-- **Public Sans** is used for both display (`--font-display`) and reading text (`--font-sans`). Headings establish hierarchy through size and weight. Labels, navigation, captions, and statistics use the same face as prose.
+- **Public Sans** is used for both display (`--font-display`) and reading text (`--font-sans`). Headings establish hierarchy through size and weight: 500 for page and section titles, 450 for the hero, 400 for reading text. Labels, navigation, captions, and statistics use the same face as prose.
 - **JetBrains Mono** (`--font-mono`) is only for **the thing you type or install**: code, commands, package names, paths, identifiers, and versions. Never use mono for prose or for emphasis. Counts and measurements use sans with `tabular-nums` when alignment matters.
 
 Labels and captions use sentence case, normal letter spacing, and a minimum of 12px. Preserve the case of acronyms, brands, and code. Never style a label with all caps or expanded tracking.
@@ -110,7 +110,7 @@ The most repeated correction on this site is that there are too many lines. Add 
 - **Rows are separated by spacing and a hover fill** (`hover:bg-foreground/[0.025]`), not by dividers. Do not put a hairline between every row of a long list.
 - **Never nest rules three levels deep.** If a structure seems to need a rule inside a rule inside a rule, change the structure.
 - A hairline is `border-foreground/10`. The `--border` token resolves to the same ink at 10%, so a bare `border` draws the same line. Do not stack a border, a ring, and a shadow on one edge.
-- Prefer a change of density over a box. A field panel (`bg-foreground/[0.025]`, dark `/[0.04]`) groups machine content with no border at all.
+- Prefer a change of density over a box. A field panel (`field` from the element surfaces: `bg-foreground/[0.04]`, dark `/[0.06]`) groups machine content with no border at all, the same fill the elements use.
 - Shadows are zeroed globally. Only a floating surface has one.
 
 ## How a page is composed
@@ -127,7 +127,7 @@ Two tests before coding. Squint: is one object obviously dominant, and is the re
 
 ## Reject these
 
-- Pills for marketing CTAs, and `rounded-2xl` or `rounded-3xl` used as decoration.
+- `rounded-2xl` or `rounded-3xl` used as decoration.
 - A square floating surface, or a rounded full-bleed one.
 - The stock chat idiom inside our chat: a sparkles welcome, icon suggestion chips, a `rounded-3xl` composer, pill-shaped tool calls, a percentage context ring.
 - Rainbow type badges, colored category chips, and icons dropped into tinted tiles.
@@ -148,9 +148,11 @@ These prohibitions do not call for a bare template of black text on white with w
 
 Use these names. Do not invent a sibling, do not extrapolate one from another primitive, and do not read a component's implementation in order to derive a name from it.
 
-**Tokens** (`apps/docs/styles/globals.css`). Shape: the radius table above. Color: `--tint` plus the semantic pairs (`--background` / `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, `--code-surface`, `--sidebar-*`). Data: `--chart-1` through `--chart-5`, product content only. Type: `--font-display`, `--font-sans`, `--font-mono`, `--tracking-hero`, `--tracking-section`, `--font-weight-hero`. Layout: `--page-width`.
+**Tokens** (`apps/docs/styles/globals.css`). Shape: the radius table above. Color: `--tint` plus the semantic pairs (`--background` / `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--success`, `--warning`, `--border`, `--input`, `--ring`, `--code-surface`, `--sidebar-*`). Data: `--chart-1` through `--chart-5`, product content only. Type: `--font-display`, `--font-sans`, `--font-mono`, `--tracking-hero`, `--tracking-section`, `--font-weight-hero`. Layout: `--page-width`.
 
 **Type roles**: `components/shared/type.ts`, listed above.
+
+**Surfaces** (`packages/ui/src/components/react/assistant-ui/elements/surfaces.tsx`): `paper`, `floating`, `field`, `fieldInteractive`, `pressable`, `ghostButton`, `inkButton`, `iconSwap` with `iconSwapIn` and `iconSwapOut`, `SwapLabel` on `labelSwap`, `collapsePanel`, `live`, `mono`, `ShimmerLabel`, and `codeScroll` with `codeSurface`. A chat element takes its fills, buttons, and swaps from here. The site adds `outlineButton`, `mutedButton`, and `TooltipIconButton` (a ghost icon button whose tooltip can carry a `Kbd` shortcut) in `apps/docs/components/pages/design/design-surfaces.tsx`, which re-exports the rest.
 
 **Layout**: `PageFrame` with `pad` of `hero`, `heroBody`, or `sub`, and `PageCopy`, both in `components/shared/page-frame.tsx`.
 

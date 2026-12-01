@@ -214,7 +214,7 @@ export default async function ProductPage({
                 {step.detail}
               </p>
               {step.command ? (
-                <pre className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] mt-3 overflow-x-auto rounded-sm border px-3.5 py-2.5 font-mono text-[0.8125rem]">
+                <pre className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] mt-3 overflow-x-auto rounded-sm border px-3.5 py-2.5 font-mono text-[0.8125rem]">
                   {step.command}
                 </pre>
               ) : null}

@@ -159,7 +159,7 @@ export default function BrandPage() {
 
         <Section label="Typography">
           <div className="divide-foreground/10 mt-4 flex flex-col divide-y">
-            <TypeRow name="Headings" face="Public Sans · 500–550">
+            <TypeRow name="Headings" face="Public Sans · 450–500">
               <p className={typeSection}>The frontend library for AI agents.</p>
             </TypeRow>
             <TypeRow name="Body" face="Public Sans · 400–500">

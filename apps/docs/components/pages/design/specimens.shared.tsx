@@ -192,14 +192,14 @@ export function TableSpecimen(): ReactNode {
             <TableCell>
               <code>--radius-control</code>
             </TableCell>
-            <TableCell>8px</TableCell>
-            <TableCell>Buttons, inputs, menu items</TableCell>
+            <TableCell>12px</TableCell>
+            <TableCell>Command prompts, list rows</TableCell>
           </TableRow>
           <TableRow>
             <TableCell>
               <code>--radius-surface</code>
             </TableCell>
-            <TableCell>10px</TableCell>
+            <TableCell>16px</TableCell>
             <TableCell>Cards, popovers, panels</TableCell>
           </TableRow>
           <TableRow>

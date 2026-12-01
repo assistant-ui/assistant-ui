@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export const field =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document";
 
 // The site's font files send no CORS header, so opaque frames get only the local() fallback faces.
 export function DemoHost({ children }: { children: ReactNode }) {

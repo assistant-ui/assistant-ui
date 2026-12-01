@@ -25,7 +25,7 @@ export function ShowcaseCard({
         rel="noopener noreferrer"
         className="group flex flex-1 flex-col"
       >
-        <div className="border-foreground/10 group-hover:border-foreground/25 bg-foreground/[0.025] dark:bg-foreground/[0.04] relative flex aspect-[16/10] items-center justify-center overflow-hidden border transition-colors">
+        <div className="border-foreground/10 group-hover:border-foreground/25 bg-foreground/[0.04] dark:bg-foreground/[0.06] relative flex aspect-[16/10] items-center justify-center overflow-hidden border transition-colors">
           {isLogo ? (
             <Image
               src={image}

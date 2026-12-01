@@ -81,10 +81,10 @@ export default async function VariantsPage() {
           writes.
         </p>
         <div
-          className="bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document mt-4 min-w-0 overflow-x-auto px-6 py-5 font-mono text-[12px] leading-relaxed [&_code]:[font-variant-ligatures:none] [&_pre]:m-0 [&_pre]:bg-transparent! [&_pre]:whitespace-pre"
+          className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document mt-4 min-w-0 overflow-x-auto px-6 py-5 font-mono text-[12px] leading-relaxed [&_code]:[font-variant-ligatures:none] [&_pre]:m-0 [&_pre]:bg-transparent! [&_pre]:whitespace-pre"
           dangerouslySetInnerHTML={{ __html: usage }}
         />
-        <ul className="bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document flex flex-col gap-4 px-6 py-7 md:px-8 md:py-8">
+        <ul className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-document flex flex-col gap-4 px-6 py-7 md:px-8 md:py-8">
           {FACTS.map((fact) => (
             <li
               key={fact.title}

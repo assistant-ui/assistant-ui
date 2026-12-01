@@ -30,7 +30,7 @@ export function PricingPlanCard({ plan }: { plan: PricingPlan }) {
       <div className="mb-8">
         <h3 className="text-base font-medium">{plan.name}</h3>
         <div className="mt-4 flex items-baseline gap-1">
-          <span className="font-display text-4xl font-[550] tracking-[-0.01em] tabular-nums">
+          <span className="font-display text-4xl font-medium tracking-[-0.01em] tabular-nums">
             {plan.price}
           </span>
           {plan.period && (

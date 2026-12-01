@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const plateSurface =
-  "bg-foreground/[0.025] dark:bg-foreground/[0.04] [--dg-surface:color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] dark:[--dg-surface:color-mix(in_oklab,var(--foreground)_4%,var(--background))]";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] [--dg-surface:color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] dark:[--dg-surface:color-mix(in_oklab,var(--foreground)_4%,var(--background))]";
 
 export function Figure({
   n,
