@@ -101,6 +101,7 @@ export function Hero({
               alt="Y Combinator"
               height={18}
               width={18}
+              className="rounded-full"
             />
             Combinator
           </span>
