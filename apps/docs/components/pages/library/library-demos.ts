@@ -15,7 +15,6 @@ export type LibraryItemDemo = {
  * on. `library-demo.test.tsx` fails on a key that no demo answers to.
  */
 export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
-  direction: [{ key: "direction" }],
   attachment: [
     { key: "elements-attachment", label: "Runtime" },
     { key: "attachment/static", label: "Static" },

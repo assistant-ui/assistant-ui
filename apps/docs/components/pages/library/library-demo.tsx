@@ -1153,6 +1153,442 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       ),
     { ssr: false },
   ),
+  "proposed-button": dynamic(() =>
+    import("@/registry/ui/demos/button").then((m) => m.ButtonDemo),
+  ),
+  "proposed-button/radix": dynamic(() =>
+    import("@/registry/ui/demos/button.radix").then((m) => m.ButtonDemo),
+  ),
+  "proposed-button/sizes": dynamic(() =>
+    import("@/registry/ui/demos/button").then((m) => m.ButtonSizesDemo),
+  ),
+  "proposed-button/sizes/radix": dynamic(() =>
+    import("@/registry/ui/demos/button.radix").then((m) => m.ButtonSizesDemo),
+  ),
+  "proposed-button/icon": dynamic(() =>
+    import("@/registry/ui/demos/button").then((m) => m.ButtonIconDemo),
+  ),
+  "proposed-button/icon/radix": dynamic(() =>
+    import("@/registry/ui/demos/button.radix").then((m) => m.ButtonIconDemo),
+  ),
+  "proposed-input": dynamic(() =>
+    import("@/registry/ui/demos/input").then((m) => m.InputDemo),
+  ),
+  "proposed-input/radix": dynamic(() =>
+    import("@/registry/ui/demos/input.radix").then((m) => m.InputDemo),
+  ),
+  "proposed-input/with-button": dynamic(() =>
+    import("@/registry/ui/demos/input").then((m) => m.InputWithButtonDemo),
+  ),
+  "proposed-input/with-button/radix": dynamic(() =>
+    import("@/registry/ui/demos/input.radix").then(
+      (m) => m.InputWithButtonDemo,
+    ),
+  ),
+  "proposed-switch": dynamic(() =>
+    import("@/registry/ui/demos/switch").then((m) => m.SwitchDemo),
+  ),
+  "proposed-switch/radix": dynamic(() =>
+    import("@/registry/ui/demos/switch.radix").then((m) => m.SwitchDemo),
+  ),
+  "proposed-switch/sizes": dynamic(() =>
+    import("@/registry/ui/demos/switch").then((m) => m.SwitchSizesDemo),
+  ),
+  "proposed-switch/sizes/radix": dynamic(() =>
+    import("@/registry/ui/demos/switch.radix").then((m) => m.SwitchSizesDemo),
+  ),
+  "proposed-badge": dynamic(() =>
+    import("@/registry/ui/demos/badge").then((m) => m.BadgeDemo),
+  ),
+  "proposed-badge/radix": dynamic(() =>
+    import("@/registry/ui/demos/badge.radix").then((m) => m.BadgeDemo),
+  ),
+  "proposed-badge/icons": dynamic(() =>
+    import("@/registry/ui/demos/badge").then((m) => m.BadgeIconsDemo),
+  ),
+  "proposed-badge/icons/radix": dynamic(() =>
+    import("@/registry/ui/demos/badge.radix").then((m) => m.BadgeIconsDemo),
+  ),
+  "proposed-badge/links": dynamic(() =>
+    import("@/registry/ui/demos/badge").then((m) => m.BadgeLinksDemo),
+  ),
+  "proposed-badge/links/radix": dynamic(() =>
+    import("@/registry/ui/demos/badge.radix").then((m) => m.BadgeLinksDemo),
+  ),
+  "proposed-badge/animated": dynamic(() =>
+    import("@/registry/ui/demos/badge").then((m) => m.BadgeAnimatedDemo),
+  ),
+  "proposed-badge/animated/radix": dynamic(() =>
+    import("@/registry/ui/demos/badge.radix").then((m) => m.BadgeAnimatedDemo),
+  ),
+  "proposed-avatar": dynamic(() =>
+    import("@/registry/ui/demos/avatar").then((m) => m.AvatarDemo),
+  ),
+  "proposed-avatar/radix": dynamic(() =>
+    import("@/registry/ui/demos/avatar.radix").then((m) => m.AvatarDemo),
+  ),
+  "proposed-avatar/sizes": dynamic(() =>
+    import("@/registry/ui/demos/avatar").then((m) => m.AvatarSizesDemo),
+  ),
+  "proposed-avatar/sizes/radix": dynamic(() =>
+    import("@/registry/ui/demos/avatar.radix").then((m) => m.AvatarSizesDemo),
+  ),
+  "proposed-avatar/badge": dynamic(() =>
+    import("@/registry/ui/demos/avatar").then((m) => m.AvatarBadgeDemo),
+  ),
+  "proposed-avatar/badge/radix": dynamic(() =>
+    import("@/registry/ui/demos/avatar.radix").then((m) => m.AvatarBadgeDemo),
+  ),
+  "proposed-skeleton": dynamic(() =>
+    import("@/registry/ui/demos/skeleton").then((m) => m.SkeletonDemo),
+  ),
+  "proposed-skeleton/card": dynamic(() =>
+    import("@/registry/ui/demos/skeleton").then((m) => m.SkeletonCardDemo),
+  ),
+  "proposed-separator": dynamic(() =>
+    import("@/registry/ui/demos/separator").then((m) => m.SeparatorDemo),
+  ),
+  "proposed-separator/radix": dynamic(() =>
+    import("@/registry/ui/demos/separator.radix").then((m) => m.SeparatorDemo),
+  ),
+  "proposed-kbd": dynamic(() =>
+    import("@/registry/ui/demos/kbd").then((m) => m.KbdDemo),
+  ),
+  "proposed-callout": dynamic(() =>
+    import("@/registry/ui/demos/callout").then((m) => m.CalloutDemo),
+  ),
+  "proposed-callout/titled": dynamic(() =>
+    import("@/registry/ui/demos/callout").then((m) => m.CalloutTitledDemo),
+  ),
+  "proposed-steps": dynamic(() =>
+    import("@/registry/ui/demos/steps").then((m) => m.StepsDemo),
+  ),
+  "proposed-code-block": dynamic(() =>
+    import("@/registry/ui/demos/code-block").then((m) => m.CodeBlockDemo),
+  ),
+  "proposed-code-block/bare": dynamic(() =>
+    import("@/registry/ui/demos/code-block").then((m) => m.CodeBlockBareDemo),
+  ),
+  "proposed-command-tabs": dynamic(() =>
+    import("@/registry/ui/demos/command-tabs").then((m) => m.CommandTabsDemo),
+  ),
+  "proposed-command-tabs/radix": dynamic(() =>
+    import("@/registry/ui/demos/command-tabs.radix").then(
+      (m) => m.CommandTabsDemo,
+    ),
+  ),
+  "proposed-command-tabs/sync": dynamic(() =>
+    import("@/registry/ui/demos/command-tabs").then(
+      (m) => m.CommandTabsSyncDemo,
+    ),
+  ),
+  "proposed-command-tabs/sync/radix": dynamic(() =>
+    import("@/registry/ui/demos/command-tabs.radix").then(
+      (m) => m.CommandTabsSyncDemo,
+    ),
+  ),
+  "proposed-table": dynamic(() =>
+    import("@/registry/ui/demos/table").then((m) => m.TableDemo),
+  ),
+  "proposed-definition-list": dynamic(() =>
+    import("@/registry/ui/demos/definition-list").then(
+      (m) => m.DefinitionListDemo,
+    ),
+  ),
+  "proposed-diff-viewer": dynamic(() =>
+    import("@/registry/ui/demos/diff-viewer").then((m) => m.DiffViewerDemo),
+  ),
+  "proposed-diff-viewer/split": dynamic(() =>
+    import("@/registry/ui/demos/diff-viewer").then(
+      (m) => m.DiffViewerSplitDemo,
+    ),
+  ),
+  "proposed-diff-viewer/view-modes": dynamic(() =>
+    import("@/registry/ui/demos/diff-viewer").then(
+      (m) => m.DiffViewerViewModesDemo,
+    ),
+  ),
+  "proposed-diff-viewer/variants": dynamic(() =>
+    import("@/registry/ui/demos/diff-viewer").then(
+      (m) => m.DiffViewerVariantsDemo,
+    ),
+  ),
+  "proposed-diff-viewer/sizes": dynamic(() =>
+    import("@/registry/ui/demos/diff-viewer").then(
+      (m) => m.DiffViewerSizesDemo,
+    ),
+  ),
+  "proposed-dropdown-menu": dynamic(() =>
+    import("@/registry/ui/demos/dropdown-menu").then((m) => m.DropdownMenuDemo),
+  ),
+  "proposed-dropdown-menu/radix": dynamic(() =>
+    import("@/registry/ui/demos/dropdown-menu.radix").then(
+      (m) => m.DropdownMenuDemo,
+    ),
+  ),
+  "proposed-dropdown-menu/checklist": dynamic(() =>
+    import("@/registry/ui/demos/dropdown-menu").then(
+      (m) => m.DropdownMenuChecklistDemo,
+    ),
+  ),
+  "proposed-dropdown-menu/checklist/radix": dynamic(() =>
+    import("@/registry/ui/demos/dropdown-menu.radix").then(
+      (m) => m.DropdownMenuChecklistDemo,
+    ),
+  ),
+  "proposed-select": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectDemo),
+  ),
+  "proposed-select/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then((m) => m.SelectDemo),
+  ),
+  "proposed-select/groups": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectGroupsDemo),
+  ),
+  "proposed-select/groups/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then((m) => m.SelectGroupsDemo),
+  ),
+  "proposed-select/sizes": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectSizesDemo),
+  ),
+  "proposed-select/sizes/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then((m) => m.SelectSizesDemo),
+  ),
+  "proposed-select/placeholder": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectPlaceholderDemo),
+  ),
+  "proposed-select/placeholder/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then(
+      (m) => m.SelectPlaceholderDemo,
+    ),
+  ),
+  "proposed-select/disabled-items": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectDisabledItemsDemo),
+  ),
+  "proposed-select/disabled-items/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then(
+      (m) => m.SelectDisabledItemsDemo,
+    ),
+  ),
+  "proposed-select/disabled": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectDisabledDemo),
+  ),
+  "proposed-select/disabled/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then(
+      (m) => m.SelectDisabledDemo,
+    ),
+  ),
+  "proposed-select/scrollable": dynamic(() =>
+    import("@/registry/ui/demos/select").then((m) => m.SelectScrollableDemo),
+  ),
+  "proposed-select/scrollable/radix": dynamic(() =>
+    import("@/registry/ui/demos/select.radix").then(
+      (m) => m.SelectScrollableDemo,
+    ),
+  ),
+  "proposed-combobox": dynamic(() =>
+    import("@/registry/ui/demos/combobox").then((m) => m.ComboboxDemo),
+  ),
+  "proposed-combobox/radix": dynamic(() =>
+    import("@/registry/ui/demos/combobox.radix").then((m) => m.ComboboxDemo),
+  ),
+  "proposed-combobox/groups": dynamic(() =>
+    import("@/registry/ui/demos/combobox").then((m) => m.ComboboxGroupsDemo),
+  ),
+  "proposed-combobox/groups/radix": dynamic(() =>
+    import("@/registry/ui/demos/combobox.radix").then(
+      (m) => m.ComboboxGroupsDemo,
+    ),
+  ),
+  "proposed-combobox/states": dynamic(() =>
+    import("@/registry/ui/demos/combobox").then((m) => m.ComboboxStatesDemo),
+  ),
+  "proposed-combobox/states/radix": dynamic(() =>
+    import("@/registry/ui/demos/combobox.radix").then(
+      (m) => m.ComboboxStatesDemo,
+    ),
+  ),
+  "proposed-popover": dynamic(() =>
+    import("@/registry/ui/demos/popover").then((m) => m.PopoverDemo),
+  ),
+  "proposed-popover/radix": dynamic(() =>
+    import("@/registry/ui/demos/popover.radix").then((m) => m.PopoverDemo),
+  ),
+  "proposed-tooltip": dynamic(() =>
+    import("@/registry/ui/demos/tooltip").then((m) => m.TooltipDemo),
+  ),
+  "proposed-tooltip/radix": dynamic(() =>
+    import("@/registry/ui/demos/tooltip.radix").then((m) => m.TooltipDemo),
+  ),
+  "proposed-tooltip/icon": dynamic(() =>
+    import("@/registry/ui/demos/tooltip").then((m) => m.TooltipIconDemo),
+  ),
+  "proposed-tooltip/icon/radix": dynamic(() =>
+    import("@/registry/ui/demos/tooltip.radix").then((m) => m.TooltipIconDemo),
+  ),
+  "proposed-dialog": dynamic(() =>
+    import("@/registry/ui/demos/dialog").then((m) => m.DialogDemo),
+  ),
+  "proposed-dialog/radix": dynamic(() =>
+    import("@/registry/ui/demos/dialog.radix").then((m) => m.DialogDemo),
+  ),
+  "proposed-sheet": dynamic(() =>
+    import("@/registry/ui/demos/sheet").then((m) => m.SheetDemo),
+  ),
+  "proposed-sheet/radix": dynamic(() =>
+    import("@/registry/ui/demos/sheet.radix").then((m) => m.SheetDemo),
+  ),
+  "proposed-sheet/sides": dynamic(() =>
+    import("@/registry/ui/demos/sheet").then((m) => m.SheetSidesDemo),
+  ),
+  "proposed-sheet/sides/radix": dynamic(() =>
+    import("@/registry/ui/demos/sheet.radix").then((m) => m.SheetSidesDemo),
+  ),
+  "proposed-toast": dynamic(() =>
+    import("@/registry/ui/demos/toast").then((m) => m.ToastDemo),
+  ),
+  "proposed-toast/types": dynamic(() =>
+    import("@/registry/ui/demos/toast").then((m) => m.ToastTypesDemo),
+  ),
+  "proposed-tabs": dynamic(() =>
+    import("@/registry/ui/demos/tabs").then((m) => m.TabsDemo),
+  ),
+  "proposed-tabs/radix": dynamic(() =>
+    import("@/registry/ui/demos/tabs.radix").then((m) => m.TabsDemo),
+  ),
+  "proposed-tabs/variants": dynamic(() =>
+    import("@/registry/ui/demos/tabs").then((m) => m.TabsVariantsDemo),
+  ),
+  "proposed-tabs/variants/radix": dynamic(() =>
+    import("@/registry/ui/demos/tabs.radix").then((m) => m.TabsVariantsDemo),
+  ),
+  "proposed-tabs/icons": dynamic(() =>
+    import("@/registry/ui/demos/tabs").then((m) => m.TabsWithIconsDemo),
+  ),
+  "proposed-tabs/icons/radix": dynamic(() =>
+    import("@/registry/ui/demos/tabs.radix").then((m) => m.TabsWithIconsDemo),
+  ),
+  "proposed-tabs/controlled": dynamic(() =>
+    import("@/registry/ui/demos/tabs").then((m) => m.TabsControlledDemo),
+  ),
+  "proposed-tabs/controlled/radix": dynamic(() =>
+    import("@/registry/ui/demos/tabs.radix").then((m) => m.TabsControlledDemo),
+  ),
+  "proposed-tabs/links": dynamic(() =>
+    import("@/registry/ui/demos/tabs").then((m) => m.TabsAsLinkDemo),
+  ),
+  "proposed-tabs/links/radix": dynamic(() =>
+    import("@/registry/ui/demos/tabs.radix").then((m) => m.TabsAsLinkDemo),
+  ),
+  "proposed-accordion": dynamic(() =>
+    import("@/registry/ui/demos/accordion").then((m) => m.AccordionDemo),
+  ),
+  "proposed-accordion/radix": dynamic(() =>
+    import("@/registry/ui/demos/accordion.radix").then((m) => m.AccordionDemo),
+  ),
+  "proposed-accordion/multiple": dynamic(() =>
+    import("@/registry/ui/demos/accordion").then(
+      (m) => m.AccordionMultipleDemo,
+    ),
+  ),
+  "proposed-accordion/multiple/radix": dynamic(() =>
+    import("@/registry/ui/demos/accordion.radix").then(
+      (m) => m.AccordionMultipleDemo,
+    ),
+  ),
+  "proposed-accordion/icons": dynamic(() =>
+    import("@/registry/ui/demos/accordion").then(
+      (m) => m.AccordionWithIconsDemo,
+    ),
+  ),
+  "proposed-accordion/icons/radix": dynamic(() =>
+    import("@/registry/ui/demos/accordion.radix").then(
+      (m) => m.AccordionWithIconsDemo,
+    ),
+  ),
+  "proposed-accordion/controlled": dynamic(() =>
+    import("@/registry/ui/demos/accordion").then(
+      (m) => m.AccordionControlledDemo,
+    ),
+  ),
+  "proposed-accordion/controlled/radix": dynamic(() =>
+    import("@/registry/ui/demos/accordion.radix").then(
+      (m) => m.AccordionControlledDemo,
+    ),
+  ),
+  "proposed-accordion/faq": dynamic(() =>
+    import("@/registry/ui/demos/accordion").then((m) => m.AccordionFAQDemo),
+  ),
+  "proposed-accordion/faq/radix": dynamic(() =>
+    import("@/registry/ui/demos/accordion.radix").then(
+      (m) => m.AccordionFAQDemo,
+    ),
+  ),
+  "proposed-collapsible": dynamic(() =>
+    import("@/registry/ui/demos/collapsible").then((m) => m.CollapsibleDemo),
+  ),
+  "proposed-collapsible/radix": dynamic(() =>
+    import("@/registry/ui/demos/collapsible.radix").then(
+      (m) => m.CollapsibleDemo,
+    ),
+  ),
+  "proposed-breadcrumb": dynamic(() =>
+    import("@/registry/ui/demos/breadcrumb").then((m) => m.BreadcrumbDemo),
+  ),
+  "proposed-breadcrumb/radix": dynamic(() =>
+    import("@/registry/ui/demos/breadcrumb.radix").then(
+      (m) => m.BreadcrumbDemo,
+    ),
+  ),
+  "proposed-breadcrumb/ellipsis": dynamic(() =>
+    import("@/registry/ui/demos/breadcrumb").then(
+      (m) => m.BreadcrumbEllipsisDemo,
+    ),
+  ),
+  "proposed-breadcrumb/ellipsis/radix": dynamic(() =>
+    import("@/registry/ui/demos/breadcrumb.radix").then(
+      (m) => m.BreadcrumbEllipsisDemo,
+    ),
+  ),
+  "proposed-number-roll": dynamic(() =>
+    import("@/registry/ui/demos/number-roll").then((m) => m.NumberRollDemo),
+  ),
+  "proposed-number-roll/compact": dynamic(() =>
+    import("@/registry/ui/demos/number-roll").then(
+      (m) => m.NumberRollCompactDemo,
+    ),
+  ),
+  "proposed-number-roll/format": dynamic(() =>
+    import("@/registry/ui/demos/number-roll").then(
+      (m) => m.NumberRollFormatDemo,
+    ),
+  ),
+  "proposed-number-roll/live": dynamic(() =>
+    import("@/registry/ui/demos/number-roll").then((m) => m.NumberRollLiveDemo),
+  ),
+  "proposed-dot-matrix": dynamic(() =>
+    import("@/registry/ui/demos/dot-matrix").then((m) => m.DotMatrixDemo),
+  ),
+  "proposed-dot-matrix/lifecycle": dynamic(() =>
+    import("@/registry/ui/demos/dot-matrix").then(
+      (m) => m.DotMatrixLifecycleDemo,
+    ),
+  ),
+  "proposed-dot-matrix/inline": dynamic(() =>
+    import("@/registry/ui/demos/dot-matrix").then((m) => m.DotMatrixInlineDemo),
+  ),
+  "proposed-dot-matrix/sizes": dynamic(() =>
+    import("@/registry/ui/demos/dot-matrix").then((m) => m.DotMatrixSizesDemo),
+  ),
+  "proposed-scrollbar": dynamic(() =>
+    import("@/registry/ui/demos/scrollbar").then((m) => m.ScrollbarDemo),
+  ),
+  "proposed-scrollbar/radix": dynamic(() =>
+    import("@/registry/ui/demos/scrollbar.radix").then((m) => m.ScrollbarDemo),
+  ),
+  "proposed-direction": dynamic(() =>
+    import("@/registry/ui/demos/direction").then((m) => m.DirectionDemo),
+  ),
 };
 
 /** One Library preview; `demo` is its key in `LIBRARY_DEMOS` or `ELEMENT_DEMOS`. */

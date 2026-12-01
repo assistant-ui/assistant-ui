@@ -213,6 +213,7 @@ const config: NextConfig = {
       "../../packages/*/README.md",
       "./components/demo/elements/*.tsx",
       "./registry/demos/**/*.tsx",
+      "./registry/ui/{base,radix}/*.tsx",
       "./registry/blocks/**/*.{ts,tsx,json}",
       "./components/pages/docs/samples/*.tsx",
       "./content/docs/*/manual-installation.mdx",

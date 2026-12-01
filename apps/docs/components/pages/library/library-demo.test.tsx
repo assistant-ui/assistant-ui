@@ -26,7 +26,9 @@ const everyListed = [
   ...Object.values(LIBRARY_RADIX_DEMOS).map((key) => ({ key })),
   ...ui.flatMap((item) =>
     item.meta.demos.flatMap((demo) =>
-      demo.radix ? [demo, { key: demo.radix }] : [demo],
+      [demo.key, demo.radix, demo.proposed, demo.proposedRadix]
+        .filter((key) => key !== undefined)
+        .map((key) => ({ key })),
     ),
   ),
   ...Object.values(LIBRARY_PACKAGE_DEMOS),

@@ -6,6 +6,10 @@ export type UiDemo = {
   label?: string;
   /** The same demo built on Radix, when it differs from the Base UI one. */
   radix?: string;
+  /** The demo built on the proposed restyle in registry/ui/base. */
+  proposed?: string;
+  /** The proposed demo built on registry/ui/radix. */
+  proposedRadix?: string;
 };
 
 export type UiItem = RegistryItem & {
@@ -15,7 +19,7 @@ export type UiItem = RegistryItem & {
   meta: {
     /** The group the item sits in on /design/components. */
     section: string;
-    /** The file in packages/ui/src/components/react/ui/{base,radix}, or null when the item ships none of its own. */
+    /** The file in packages/ui/src/components/react/ui/{base,radix}, and its proposed restyle in registry/ui/{base,radix}, or null when the item ships none of its own. */
     kit: string | null;
     /** The variants, each on Base UI and, when it differs, on Radix. */
     demos: UiDemo[];
@@ -38,16 +42,22 @@ export const ui: UiItem[] = [
           key: "design-button",
           label: "Default",
           radix: "design-button/radix",
+          proposed: "proposed-button",
+          proposedRadix: "proposed-button/radix",
         },
         {
           key: "design-button/sizes",
           label: "Sizes",
           radix: "design-button/sizes/radix",
+          proposed: "proposed-button/sizes",
+          proposedRadix: "proposed-button/sizes/radix",
         },
         {
           key: "design-button/icon",
           label: "Icon",
           radix: "design-button/icon/radix",
+          proposed: "proposed-button/icon",
+          proposedRadix: "proposed-button/icon/radix",
         },
       ],
     },
@@ -66,11 +76,15 @@ export const ui: UiItem[] = [
           key: "design-dropdown-menu",
           label: "Default",
           radix: "design-dropdown-menu/radix",
+          proposed: "proposed-dropdown-menu",
+          proposedRadix: "proposed-dropdown-menu/radix",
         },
         {
           key: "design-dropdown-menu/checklist",
           label: "Checklist",
           radix: "design-dropdown-menu/checklist/radix",
+          proposed: "proposed-dropdown-menu/checklist",
+          proposedRadix: "proposed-dropdown-menu/checklist/radix",
         },
       ],
     },
@@ -84,11 +98,19 @@ export const ui: UiItem[] = [
       section: "Inputs",
       kit: "input",
       demos: [
-        { key: "design-input", label: "Default", radix: "design-input/radix" },
+        {
+          key: "design-input",
+          label: "Default",
+          radix: "design-input/radix",
+          proposed: "proposed-input",
+          proposedRadix: "proposed-input/radix",
+        },
         {
           key: "design-input/with-button",
           label: "With button",
           radix: "design-input/with-button/radix",
+          proposed: "proposed-input/with-button",
+          proposedRadix: "proposed-input/with-button/radix",
         },
       ],
     },
@@ -102,28 +124,54 @@ export const ui: UiItem[] = [
       section: "Inputs",
       kit: "select",
       demos: [
-        { key: "select", label: "Default", radix: "select/radix" },
-        { key: "select/groups", label: "Groups", radix: "select/groups/radix" },
-        { key: "select/sizes", label: "Sizes", radix: "select/sizes/radix" },
+        {
+          key: "select",
+          label: "Default",
+          radix: "select/radix",
+          proposed: "proposed-select",
+          proposedRadix: "proposed-select/radix",
+        },
+        {
+          key: "select/groups",
+          label: "Groups",
+          radix: "select/groups/radix",
+          proposed: "proposed-select/groups",
+          proposedRadix: "proposed-select/groups/radix",
+        },
+        {
+          key: "select/sizes",
+          label: "Sizes",
+          radix: "select/sizes/radix",
+          proposed: "proposed-select/sizes",
+          proposedRadix: "proposed-select/sizes/radix",
+        },
         {
           key: "select/placeholder",
           label: "Placeholder",
           radix: "select/placeholder/radix",
+          proposed: "proposed-select/placeholder",
+          proposedRadix: "proposed-select/placeholder/radix",
         },
         {
           key: "select/disabled-items",
           label: "Disabled items",
           radix: "select/disabled-items/radix",
+          proposed: "proposed-select/disabled-items",
+          proposedRadix: "proposed-select/disabled-items/radix",
         },
         {
           key: "select/disabled",
           label: "Disabled",
           radix: "select/disabled/radix",
+          proposed: "proposed-select/disabled",
+          proposedRadix: "proposed-select/disabled/radix",
         },
         {
           key: "select/scrollable",
           label: "Scrollable",
           radix: "select/scrollable/radix",
+          proposed: "proposed-select/scrollable",
+          proposedRadix: "proposed-select/scrollable/radix",
         },
       ],
     },
@@ -141,16 +189,22 @@ export const ui: UiItem[] = [
           key: "design-combobox",
           label: "Default",
           radix: "design-combobox/radix",
+          proposed: "proposed-combobox",
+          proposedRadix: "proposed-combobox/radix",
         },
         {
           key: "design-combobox/groups",
           label: "Groups",
           radix: "design-combobox/groups/radix",
+          proposed: "proposed-combobox/groups",
+          proposedRadix: "proposed-combobox/groups/radix",
         },
         {
           key: "design-combobox/states",
           label: "States",
           radix: "design-combobox/states/radix",
+          proposed: "proposed-combobox/states",
+          proposedRadix: "proposed-combobox/states/radix",
         },
       ],
     },
@@ -168,11 +222,15 @@ export const ui: UiItem[] = [
           key: "design-switch",
           label: "Default",
           radix: "design-switch/radix",
+          proposed: "proposed-switch",
+          proposedRadix: "proposed-switch/radix",
         },
         {
           key: "design-switch/sizes",
           label: "Sizes",
           radix: "design-switch/sizes/radix",
+          proposed: "proposed-switch/sizes",
+          proposedRadix: "proposed-switch/sizes/radix",
         },
       ],
     },
@@ -185,7 +243,7 @@ export const ui: UiItem[] = [
     meta: {
       section: "Inputs",
       kit: "kbd",
-      demos: [{ key: "design-kbd" }],
+      demos: [{ key: "design-kbd", proposed: "proposed-kbd" }],
     },
   },
   {
@@ -197,13 +255,33 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "badge",
       demos: [
-        { key: "badge", label: "Default", radix: "badge/radix" },
-        { key: "badge/icons", label: "Icons", radix: "badge/icons/radix" },
-        { key: "badge/links", label: "Links", radix: "badge/links/radix" },
+        {
+          key: "badge",
+          label: "Default",
+          radix: "badge/radix",
+          proposed: "proposed-badge",
+          proposedRadix: "proposed-badge/radix",
+        },
+        {
+          key: "badge/icons",
+          label: "Icons",
+          radix: "badge/icons/radix",
+          proposed: "proposed-badge/icons",
+          proposedRadix: "proposed-badge/icons/radix",
+        },
+        {
+          key: "badge/links",
+          label: "Links",
+          radix: "badge/links/radix",
+          proposed: "proposed-badge/links",
+          proposedRadix: "proposed-badge/links/radix",
+        },
         {
           key: "badge/animated",
           label: "Animated",
           radix: "badge/animated/radix",
+          proposed: "proposed-badge/animated",
+          proposedRadix: "proposed-badge/animated/radix",
         },
       ],
     },
@@ -221,16 +299,22 @@ export const ui: UiItem[] = [
           key: "design-avatar",
           label: "Default",
           radix: "design-avatar/radix",
+          proposed: "proposed-avatar",
+          proposedRadix: "proposed-avatar/radix",
         },
         {
           key: "design-avatar/sizes",
           label: "Sizes",
           radix: "design-avatar/sizes/radix",
+          proposed: "proposed-avatar/sizes",
+          proposedRadix: "proposed-avatar/sizes/radix",
         },
         {
           key: "design-avatar/badge",
           label: "Badge",
           radix: "design-avatar/badge/radix",
+          proposed: "proposed-avatar/badge",
+          proposedRadix: "proposed-avatar/badge/radix",
         },
       ],
     },
@@ -244,8 +328,16 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "skeleton",
       demos: [
-        { key: "design-skeleton", label: "Default" },
-        { key: "design-skeleton/card", label: "Card" },
+        {
+          key: "design-skeleton",
+          label: "Default",
+          proposed: "proposed-skeleton",
+        },
+        {
+          key: "design-skeleton/card",
+          label: "Card",
+          proposed: "proposed-skeleton/card",
+        },
       ],
     },
   },
@@ -262,6 +354,8 @@ export const ui: UiItem[] = [
           key: "design-separator",
           label: "Default",
           radix: "design-separator/radix",
+          proposed: "proposed-separator",
+          proposedRadix: "proposed-separator/radix",
         },
       ],
     },
@@ -275,10 +369,26 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "number-roll",
       demos: [
-        { key: "number-roll", label: "Default" },
-        { key: "number-roll/compact", label: "Compact" },
-        { key: "number-roll/format", label: "Format" },
-        { key: "number-roll/live", label: "Live" },
+        {
+          key: "number-roll",
+          label: "Default",
+          proposed: "proposed-number-roll",
+        },
+        {
+          key: "number-roll/compact",
+          label: "Compact",
+          proposed: "proposed-number-roll/compact",
+        },
+        {
+          key: "number-roll/format",
+          label: "Format",
+          proposed: "proposed-number-roll/format",
+        },
+        {
+          key: "number-roll/live",
+          label: "Live",
+          proposed: "proposed-number-roll/live",
+        },
       ],
     },
   },
@@ -292,10 +402,26 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "dot-matrix",
       demos: [
-        { key: "dot-matrix", label: "Default" },
-        { key: "dot-matrix/lifecycle", label: "Lifecycle" },
-        { key: "dot-matrix/inline", label: "Inline" },
-        { key: "dot-matrix/sizes", label: "Sizes" },
+        {
+          key: "dot-matrix",
+          label: "Default",
+          proposed: "proposed-dot-matrix",
+        },
+        {
+          key: "dot-matrix/lifecycle",
+          label: "Lifecycle",
+          proposed: "proposed-dot-matrix/lifecycle",
+        },
+        {
+          key: "dot-matrix/inline",
+          label: "Inline",
+          proposed: "proposed-dot-matrix/inline",
+        },
+        {
+          key: "dot-matrix/sizes",
+          label: "Sizes",
+          proposed: "proposed-dot-matrix/sizes",
+        },
       ],
     },
   },
@@ -308,11 +434,31 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "diff-viewer",
       demos: [
-        { key: "diff-viewer", label: "Unified" },
-        { key: "diff-viewer/split", label: "Split" },
-        { key: "diff-viewer/view-modes", label: "View modes" },
-        { key: "diff-viewer/variants", label: "Variants" },
-        { key: "diff-viewer/sizes", label: "Sizes" },
+        {
+          key: "diff-viewer",
+          label: "Unified",
+          proposed: "proposed-diff-viewer",
+        },
+        {
+          key: "diff-viewer/split",
+          label: "Split",
+          proposed: "proposed-diff-viewer/split",
+        },
+        {
+          key: "diff-viewer/view-modes",
+          label: "View modes",
+          proposed: "proposed-diff-viewer/view-modes",
+        },
+        {
+          key: "diff-viewer/variants",
+          label: "Variants",
+          proposed: "proposed-diff-viewer/variants",
+        },
+        {
+          key: "diff-viewer/sizes",
+          label: "Sizes",
+          proposed: "proposed-diff-viewer/sizes",
+        },
       ],
     },
   },
@@ -324,8 +470,14 @@ export const ui: UiItem[] = [
       "A quiet overlay scrollbar for panes that keep their own scroll.",
     meta: {
       section: "Display",
-      kit: null,
-      demos: [{ key: "design-scrollbar" }],
+      kit: "scroll-area",
+      demos: [
+        {
+          key: "design-scrollbar",
+          proposed: "proposed-scrollbar",
+          proposedRadix: "proposed-scrollbar/radix",
+        },
+      ],
     },
   },
   {
@@ -338,8 +490,16 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "callout",
       demos: [
-        { key: "design-callout", label: "Default" },
-        { key: "design-callout/titled", label: "Titled" },
+        {
+          key: "design-callout",
+          label: "Default",
+          proposed: "proposed-callout",
+        },
+        {
+          key: "design-callout/titled",
+          label: "Titled",
+          proposed: "proposed-callout/titled",
+        },
       ],
     },
   },
@@ -351,7 +511,7 @@ export const ui: UiItem[] = [
     meta: {
       section: "Display",
       kit: "steps",
-      demos: [{ key: "design-steps" }],
+      demos: [{ key: "design-steps", proposed: "proposed-steps" }],
     },
   },
   {
@@ -364,8 +524,16 @@ export const ui: UiItem[] = [
       section: "Display",
       kit: "code-block",
       demos: [
-        { key: "design-code-block", label: "Default" },
-        { key: "design-code-block/bare", label: "Bare" },
+        {
+          key: "design-code-block",
+          label: "Default",
+          proposed: "proposed-code-block",
+        },
+        {
+          key: "design-code-block/bare",
+          label: "Bare",
+          proposed: "proposed-code-block/bare",
+        },
       ],
     },
   },
@@ -383,11 +551,15 @@ export const ui: UiItem[] = [
           key: "design-command-tabs",
           label: "Default",
           radix: "design-command-tabs/radix",
+          proposed: "proposed-command-tabs",
+          proposedRadix: "proposed-command-tabs/radix",
         },
         {
           key: "design-command-tabs/sync",
           label: "Synced",
           radix: "design-command-tabs/sync/radix",
+          proposed: "proposed-command-tabs/sync",
+          proposedRadix: "proposed-command-tabs/sync/radix",
         },
       ],
     },
@@ -401,7 +573,7 @@ export const ui: UiItem[] = [
     meta: {
       section: "Display",
       kit: "table",
-      demos: [{ key: "design-table" }],
+      demos: [{ key: "design-table", proposed: "proposed-table" }],
     },
   },
   {
@@ -412,7 +584,9 @@ export const ui: UiItem[] = [
     meta: {
       section: "Display",
       kit: "definition-list",
-      demos: [{ key: "design-definition-list" }],
+      demos: [
+        { key: "design-definition-list", proposed: "proposed-definition-list" },
+      ],
     },
   },
   {
@@ -428,6 +602,8 @@ export const ui: UiItem[] = [
           key: "design-dialog",
           label: "Default",
           radix: "design-dialog/radix",
+          proposed: "proposed-dialog",
+          proposedRadix: "proposed-dialog/radix",
         },
       ],
     },
@@ -445,6 +621,8 @@ export const ui: UiItem[] = [
           key: "design-popover",
           label: "Default",
           radix: "design-popover/radix",
+          proposed: "proposed-popover",
+          proposedRadix: "proposed-popover/radix",
         },
       ],
     },
@@ -463,11 +641,15 @@ export const ui: UiItem[] = [
           key: "design-tooltip",
           label: "Default",
           radix: "design-tooltip/radix",
+          proposed: "proposed-tooltip",
+          proposedRadix: "proposed-tooltip/radix",
         },
         {
           key: "design-tooltip/icon",
           label: "Icon",
           radix: "design-tooltip/icon/radix",
+          proposed: "proposed-tooltip/icon",
+          proposedRadix: "proposed-tooltip/icon/radix",
         },
       ],
     },
@@ -481,11 +663,19 @@ export const ui: UiItem[] = [
       section: "Overlay",
       kit: "sheet",
       demos: [
-        { key: "design-sheet", label: "Default", radix: "design-sheet/radix" },
+        {
+          key: "design-sheet",
+          label: "Default",
+          radix: "design-sheet/radix",
+          proposed: "proposed-sheet",
+          proposedRadix: "proposed-sheet/radix",
+        },
         {
           key: "design-sheet/sides",
           label: "Sides",
           radix: "design-sheet/sides/radix",
+          proposed: "proposed-sheet/sides",
+          proposedRadix: "proposed-sheet/sides/radix",
         },
       ],
     },
@@ -499,10 +689,11 @@ export const ui: UiItem[] = [
       section: "Overlay",
       kit: "sonner",
       demos: [
-        { key: "design-toast", label: "Default" },
+        { key: "design-toast", label: "Default", proposed: "proposed-toast" },
         {
           key: "design-toast/types",
           label: "Types",
+          proposed: "proposed-toast/types",
         },
       ],
     },
@@ -516,19 +707,41 @@ export const ui: UiItem[] = [
       section: "Navigation",
       kit: "tabs",
       demos: [
-        { key: "tabs", label: "Default", radix: "tabs/radix" },
+        {
+          key: "tabs",
+          label: "Default",
+          radix: "tabs/radix",
+          proposed: "proposed-tabs",
+          proposedRadix: "proposed-tabs/radix",
+        },
         {
           key: "tabs/variants",
           label: "Variants",
           radix: "tabs/variants/radix",
+          proposed: "proposed-tabs/variants",
+          proposedRadix: "proposed-tabs/variants/radix",
         },
-        { key: "tabs/icons", label: "Icons", radix: "tabs/icons/radix" },
+        {
+          key: "tabs/icons",
+          label: "Icons",
+          radix: "tabs/icons/radix",
+          proposed: "proposed-tabs/icons",
+          proposedRadix: "proposed-tabs/icons/radix",
+        },
         {
           key: "tabs/controlled",
           label: "Controlled",
           radix: "tabs/controlled/radix",
+          proposed: "proposed-tabs/controlled",
+          proposedRadix: "proposed-tabs/controlled/radix",
         },
-        { key: "tabs/links", label: "Links", radix: "tabs/links/radix" },
+        {
+          key: "tabs/links",
+          label: "Links",
+          radix: "tabs/links/radix",
+          proposed: "proposed-tabs/links",
+          proposedRadix: "proposed-tabs/links/radix",
+        },
       ],
     },
   },
@@ -545,11 +758,15 @@ export const ui: UiItem[] = [
           key: "design-breadcrumb",
           label: "Default",
           radix: "design-breadcrumb/radix",
+          proposed: "proposed-breadcrumb",
+          proposedRadix: "proposed-breadcrumb/radix",
         },
         {
           key: "design-breadcrumb/ellipsis",
           label: "Ellipsis",
           radix: "design-breadcrumb/ellipsis/radix",
+          proposed: "proposed-breadcrumb/ellipsis",
+          proposedRadix: "proposed-breadcrumb/ellipsis/radix",
         },
       ],
     },
@@ -563,23 +780,41 @@ export const ui: UiItem[] = [
       section: "Navigation",
       kit: "accordion",
       demos: [
-        { key: "accordion", label: "Default", radix: "accordion/radix" },
+        {
+          key: "accordion",
+          label: "Default",
+          radix: "accordion/radix",
+          proposed: "proposed-accordion",
+          proposedRadix: "proposed-accordion/radix",
+        },
         {
           key: "accordion/multiple",
           label: "Multiple",
           radix: "accordion/multiple/radix",
+          proposed: "proposed-accordion/multiple",
+          proposedRadix: "proposed-accordion/multiple/radix",
         },
         {
           key: "accordion/icons",
           label: "Icons",
           radix: "accordion/icons/radix",
+          proposed: "proposed-accordion/icons",
+          proposedRadix: "proposed-accordion/icons/radix",
         },
         {
           key: "accordion/controlled",
           label: "Controlled",
           radix: "accordion/controlled/radix",
+          proposed: "proposed-accordion/controlled",
+          proposedRadix: "proposed-accordion/controlled/radix",
         },
-        { key: "accordion/faq", label: "FAQ", radix: "accordion/faq/radix" },
+        {
+          key: "accordion/faq",
+          label: "FAQ",
+          radix: "accordion/faq/radix",
+          proposed: "proposed-accordion/faq",
+          proposedRadix: "proposed-accordion/faq/radix",
+        },
       ],
     },
   },
@@ -596,8 +831,21 @@ export const ui: UiItem[] = [
           key: "design-collapsible",
           label: "Default",
           radix: "design-collapsible/radix",
+          proposed: "proposed-collapsible",
+          proposedRadix: "proposed-collapsible/radix",
         },
       ],
+    },
+  },
+  {
+    name: "direction",
+    type: "registry:ui",
+    title: "Direction Provider",
+    description: "Direction provider and hook for right to left layouts.",
+    meta: {
+      section: "Providers",
+      kit: null,
+      demos: [{ key: "direction", proposed: "proposed-direction" }],
     },
   },
 ];

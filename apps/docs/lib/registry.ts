@@ -74,6 +74,10 @@ export type LibraryItem = {
     src?: string;
     /** The same demo built on Radix, which the preview's flavor switch shows. */
     radix?: string;
+    /** The demo built on the proposed restyle in registry/ui, which the version switch shows. */
+    proposed?: string;
+    /** The proposed demo built on Radix. */
+    proposedRadix?: string;
   }[];
   /** A still of the item, and its recording, shown in the preview when it has no demo. */
   picture?: ExamplePicture;
@@ -189,6 +193,10 @@ function itemDemos(name: string): LibraryItem["examples"] {
     name: demo.key,
     label: demos.length > 1 ? (demo.label ?? demo.key) : null,
     ...(radixDemo(demo) ? { radix: radixDemo(demo)! } : {}),
+    ...("proposed" in demo && demo.proposed ? { proposed: demo.proposed } : {}),
+    ...("proposedRadix" in demo && demo.proposedRadix
+      ? { proposedRadix: demo.proposedRadix }
+      : {}),
   }));
 }
 
@@ -627,7 +635,12 @@ export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const names = new Set(
     items.flatMap((item) =>
       item.examples.flatMap((example) =>
-        example.radix ? [example.name, example.radix] : [example.name],
+        [
+          example.name,
+          example.radix,
+          example.proposed,
+          example.proposedRadix,
+        ].filter((name) => name !== undefined),
       ),
     ),
   );
@@ -711,7 +724,19 @@ export async function getLibraryItemFiles(
           })),
         )
       : registry.files.map(({ target, content }) => ({ target, content }));
-    return { ...registry, files: demo ? [demo, ...files] : files };
+    const proposed =
+      item.category === "ui" ? await readProposedFiles(item) : [];
+    const shipped =
+      proposed.length > 0
+        ? [
+            ...files.map((file) => ({
+              ...file,
+              target: `published/${file.target}`,
+            })),
+            ...proposed,
+          ]
+        : files;
+    return { ...registry, files: demo ? [demo, ...shipped] : shipped };
   }
 
   const skill = getSkill(item.name);
@@ -767,28 +792,57 @@ async function getPackageFiles(
 }
 
 /** A UI component's source in each flavor it ships in. */
+/** A UI kit file read from each flavor folder under `segments`, its target under `prefix`. */
+async function readKitFlavors(kit: string, prefix: string, segments: string[]) {
+  const files = await Promise.all(
+    ["base", "radix"].map(async (flavor) => {
+      const content = await tryReadRepoFile(...segments, flavor, `${kit}.tsx`);
+      return content === null
+        ? null
+        : { target: `${prefix}${flavor}/components/ui/${kit}.tsx`, content };
+    }),
+  );
+  return files.filter((file) => file !== null);
+}
+
+const PUBLISHED_KIT = [
+  "..",
+  "..",
+  "packages",
+  "ui",
+  "src",
+  "components",
+  "react",
+  "ui",
+];
+
+/** A UI component's proposed restyle in registry/ui, in each flavor it has one. */
+async function readProposedFiles(item: LibraryItem): Promise<RegistryFile[]> {
+  "use cache";
+  cacheLife("max");
+
+  const kit = getUiItem(item.name)?.meta.kit;
+  return kit ? readKitFlavors(kit, "proposed/", ["registry", "ui"]) : [];
+}
+
+/** A UI component's source in each flavor it ships in, and its proposed restyle beside it. */
 async function getUiFiles(item: LibraryItem): Promise<RegistryItemWithFiles> {
   "use cache";
   cacheLife("max");
 
   const kit = getUiItem(item.name)?.meta.kit ?? null;
-  const flavors = kit === null ? [] : ["base", "radix"];
-  const files = await Promise.all(
-    flavors.map(async (flavor) => {
-      const content = await tryReadRepoFile(
-        ...["..", "..", "packages", "ui", "src", "components", "react", "ui"],
-        flavor,
-        `${kit}.tsx`,
-      );
-      return content === null
-        ? null
-        : { target: `${flavor}/components/ui/${kit}.tsx`, content };
-    }),
+  if (kit === null) return { name: item.name, title: item.title, files: [] };
+  const proposed = await readProposedFiles(item);
+  // Published files sit under their own folder only when a proposed restyle sits beside them.
+  const published = await readKitFlavors(
+    kit,
+    proposed.length > 0 ? "published/" : "",
+    PUBLISHED_KIT,
   );
   return {
     name: item.name,
     title: item.title,
-    files: files.filter((file) => file !== null),
+    files: [...published, ...proposed],
   };
 }
 

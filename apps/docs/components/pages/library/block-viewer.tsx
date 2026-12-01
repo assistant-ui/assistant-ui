@@ -77,9 +77,25 @@ export type BlockViewerExample = {
   src?: string;
   /** The same example built on Radix, which the flavor switch frames. */
   radix?: string;
+  /** The example built on the proposed restyle, which the version switch frames. */
+  proposed?: string;
+  /** The proposed example built on Radix. */
+  proposedRadix?: string;
 };
 
 type Flavor = "base" | "radix";
+type Version = "published" | "proposed";
+
+/** The demo an example frames in a version and flavor, if it has one. */
+function resolveExample(
+  entry: BlockViewerExample,
+  version: Version,
+  flavor: Flavor,
+): string | undefined {
+  if (version === "proposed")
+    return flavor === "radix" ? entry.proposedRadix : entry.proposed;
+  return flavor === "radix" ? entry.radix : entry.name;
+}
 
 const previewSrc = (example: BlockViewerExample) =>
   example.src ?? `${REGISTRY_PREVIEW_PATH}${example.name}`;
@@ -113,8 +129,15 @@ type BlockViewerContext = {
   /** Null when the item has no demo, so there is nothing to preview. */
   example: BlockViewerExample | null;
   setExample: (name: string) => void;
+  /** The example picked in the variant tabs, by its published name. */
+  selected: string | null;
+  /** Null when the item has no proposed restyle to switch to. */
+  version: Version | null;
+  setVersion: (version: Version) => void;
   /** Null when the item has no flavor switch. */
   flavor: Flavor | null;
+  /** Whether an example has a demo in the current version and the given flavor. */
+  available: (entry: BlockViewerExample, flavor?: Flavor) => boolean;
   /** Whether any example has a Radix build; without one the switch offers Base UI alone. */
   hasRadix: boolean;
   setFlavor: (flavor: Flavor) => void;
@@ -198,19 +221,34 @@ function BlockViewerProvider({
   const [iframeKey, setIframeKey] = useState(0);
 
   const [chosenFlavor, setFlavor] = useState<Flavor>("base");
-  const hasRadix = examples.some((entry) => entry.radix);
+  const [chosenVersion, setVersion] = useState<Version>("published");
+  const version = examples.some((entry) => entry.proposed)
+    ? chosenVersion
+    : null;
+  const resolve = (entry: BlockViewerExample, nextFlavor: Flavor) =>
+    resolveExample(entry, version ?? "published", nextFlavor);
+  const hasRadix = examples.some((entry) => resolve(entry, "radix"));
   const flavor = hasRadix ? chosenFlavor : flavors ? "base" : null;
 
   const chosen =
     examples.find((entry) => entry.name === exampleName) ?? examples[0] ?? null;
-  const example =
-    chosen && flavor === "radix" && chosen.radix
-      ? { ...chosen, name: chosen.radix }
-      : chosen;
+  const shownName = chosen ? resolve(chosen, flavor ?? "base") : undefined;
+  const example = chosen && shownName ? { ...chosen, name: shownName } : null;
+  // When the picked variant has no build in the new version or flavor, open the first that does.
+  const pick = (nextVersion: Version, nextFlavor: Flavor) => {
+    if (chosen && resolveExample(chosen, nextVersion, nextFlavor)) return;
+    const first = examples.find((entry) =>
+      resolveExample(entry, nextVersion, nextFlavor),
+    );
+    if (first) setExampleName(first.name);
+  };
+  const filePrefix = flavor
+    ? `${version ? `${version}/` : ""}${flavor}/`
+    : null;
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
-    (flavor
-      ? current.item.files.find((file) => file.target.startsWith(`${flavor}/`))
+    (filePrefix
+      ? current.item.files.find((file) => file.target.startsWith(filePrefix))
           ?.target
       : undefined) ??
     current.item.files.find((file) => !file.target.startsWith("demo/"))
@@ -230,15 +268,25 @@ function BlockViewerProvider({
         examples,
         example,
         setExample: setExampleName,
+        selected: chosen?.name ?? null,
+        version,
+        setVersion: (next) => {
+          setVersion(next);
+          setChosenFile(null);
+          const nextHasRadix = examples.some((entry) =>
+            resolveExample(entry, next, "radix"),
+          );
+          const nextFlavor = nextHasRadix ? chosenFlavor : "base";
+          pick(next, nextFlavor);
+        },
         flavor,
         hasRadix,
+        available: (entry, nextFlavor) =>
+          resolve(entry, nextFlavor ?? flavor ?? "base") !== undefined,
         setFlavor: (next) => {
           setFlavor(next);
           setChosenFile(null);
-          if (next === "radix" && !chosen?.radix) {
-            const first = examples.find((entry) => entry.radix);
-            if (first) setExampleName(first.name);
-          }
+          pick(version ?? "published", next);
         },
         view,
         setView,
@@ -285,8 +333,12 @@ function BlockViewerToolbar() {
     examples,
     example,
     setExample,
+    selected,
+    version,
+    setVersion,
     flavor,
     hasRadix,
+    available,
     setFlavor,
     view,
     setView,
@@ -312,6 +364,23 @@ function BlockViewerToolbar() {
           <TabsTrigger value="code">Code</TabsTrigger>
         </TabsList>
       </Tabs>
+      {version && (
+        <>
+          <div aria-hidden className={cn(divider, "mx-1")} />
+          <Tabs
+            value={version}
+            onValueChange={(value) => setVersion(value as Version)}
+          >
+            <TabsList
+              aria-label="Version"
+              className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8"
+            >
+              <TabsTrigger value="published">Published</TabsTrigger>
+              <TabsTrigger value="proposed">Proposed</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </>
+      )}
       {flavor && (
         <>
           <div aria-hidden className={cn(divider, "mx-1")} />
@@ -329,16 +398,10 @@ function BlockViewerToolbar() {
           </Tabs>
         </>
       )}
-      {example && examples.length > 1 && (
+      {selected && examples.length > 1 && (
         <>
           <div aria-hidden className={cn(divider, "mx-1")} />
-          <Tabs
-            value={
-              examples.find((entry) => entry.radix === example.name)?.name ??
-              example.name
-            }
-            onValueChange={(value) => setExample(value)}
-          >
+          <Tabs value={selected} onValueChange={(value) => setExample(value)}>
             <TabsList
               aria-label="Variant"
               className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8"
@@ -347,7 +410,7 @@ function BlockViewerToolbar() {
                 <TabsTrigger
                   key={entry.name}
                   value={entry.name}
-                  disabled={flavor === "radix" && !entry.radix}
+                  disabled={!available(entry)}
                 >
                   {entry.label}
                 </TabsTrigger>
