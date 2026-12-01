@@ -1,6 +1,7 @@
 "use client";
 
 import { DemoStage } from "@/components/demo/elements/demo-stage";
+import { SampleFramedContext } from "@/components/pages/docs/samples/sample-frame";
 import { LibraryDemo } from "@/components/pages/library/library-demo";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,9 @@ export function ComponentPreview({
     <TooltipProvider>
       <div className={cn("h-full w-full", !wide && "p-6")}>
         <DemoStage replay={replay}>
-          <LibraryDemo demo={name} />
+          <SampleFramedContext value={true}>
+            <LibraryDemo demo={name} />
+          </SampleFramedContext>
         </DemoStage>
       </div>
     </TooltipProvider>

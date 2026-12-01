@@ -15,55 +15,13 @@ export type LibraryItemDemo = {
  * on. `library-demo.test.tsx` fails on a key that no demo answers to.
  */
 export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
-  select: [
-    { key: "select", label: "Default" },
-    { key: "select/groups", label: "Groups" },
-    { key: "select/sizes", label: "Sizes" },
-    { key: "select/placeholder", label: "Placeholder" },
-    { key: "select/disabled-items", label: "Disabled items" },
-    { key: "select/disabled", label: "Disabled" },
-    { key: "select/scrollable", label: "Scrollable" },
-  ],
-  tabs: [
-    { key: "tabs", label: "Default" },
-    { key: "tabs/variants", label: "Variants" },
-    { key: "tabs/icons", label: "Icons" },
-    { key: "tabs/controlled", label: "Controlled" },
-    { key: "tabs/links", label: "Links" },
-  ],
-  accordion: [
-    { key: "accordion", label: "Default" },
-    { key: "accordion/multiple", label: "Multiple" },
-    { key: "accordion/icons", label: "Icons" },
-    { key: "accordion/controlled", label: "Controlled" },
-    { key: "accordion/faq", label: "FAQ" },
-  ],
-  badge: [
-    { key: "badge", label: "Default" },
-    { key: "badge/icons", label: "Icons" },
-    { key: "badge/links", label: "Links" },
-    { key: "badge/animated", label: "Animated" },
-  ],
-  "diff-viewer": [
-    { key: "diff-viewer", label: "Unified" },
-    { key: "diff-viewer/split", label: "Split" },
-    { key: "diff-viewer/view-modes", label: "View modes" },
-    { key: "diff-viewer/variants", label: "Variants" },
-    { key: "diff-viewer/sizes", label: "Sizes" },
-  ],
-  "dot-matrix": [
-    { key: "dot-matrix", label: "Default" },
-    { key: "dot-matrix/lifecycle", label: "Lifecycle" },
-    { key: "dot-matrix/inline", label: "Inline" },
-    { key: "dot-matrix/sizes", label: "Sizes" },
-  ],
-  "number-roll": [
-    { key: "number-roll", label: "Default" },
-    { key: "number-roll/compact", label: "Compact" },
-    { key: "number-roll/format", label: "Format" },
-    { key: "number-roll/live", label: "Live" },
-  ],
   direction: [{ key: "direction" }],
+  attachment: [
+    { key: "elements-attachment", label: "Runtime" },
+    { key: "attachment/static", label: "Static" },
+  ],
+  "assistant-modal": [{ key: "elements-assistant-modal" }],
+  "mcp-config": [{ key: "elements-mcp-config" }],
   "eve-ask-question": [{ key: "eve-ask-question" }],
   "chat/b/ai-sdk-quick-start/json": [{ key: "ai-sdk-quick-start" }],
   "ai-sdk-backend": [{ key: "ai-sdk-backend" }],
@@ -223,3 +181,19 @@ export const LIBRARY_SKILL_DEMOS: Record<string, readonly LibraryItemDemo[]> =
       [{ key: `skill-${name}` }],
     ]),
   );
+
+/**
+ * The Radix build of an Element demo, keyed by the demo's key. The Library's
+ * flavor switch shows it; an Element demo without one keeps Radix disabled.
+ */
+export const LIBRARY_RADIX_DEMOS: Record<string, string> = {
+  "elements-assistant-modal": "elements-assistant-modal/radix",
+  "elements-attachment": "elements-attachment/radix",
+  "elements-collapsible-root": "elements-collapsible-root/radix",
+  "elements-mcp-config": "elements-mcp-config/radix",
+  "elements-context-display": "elements-context-display/radix",
+  "message-timing/runtime": "message-timing/runtime/radix",
+  "model-selector/runtime": "model-selector/runtime/radix",
+  "thread-list-sidebar": "thread-list-sidebar/radix",
+  "tooltip-icon-button": "tooltip-icon-button/radix",
+};

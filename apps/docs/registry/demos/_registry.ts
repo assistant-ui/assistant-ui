@@ -3,6 +3,30 @@ import type { RegistryItem } from "../schema";
 /** The Library's previews of registry items that have no /elements demo. */
 export const demos: RegistryItem[] = [
   {
+    name: "mcp-config-demo",
+    type: "registry:example",
+    registryDependencies: ["mcp-config"],
+    files: [
+      { path: "demos/elements/mcp-config.tsx", type: "registry:example" },
+    ],
+  },
+  {
+    name: "attachment-demo",
+    type: "registry:example",
+    registryDependencies: ["attachment"],
+    files: [
+      { path: "demos/elements/attachment.tsx", type: "registry:example" },
+    ],
+  },
+  {
+    name: "assistant-modal-demo",
+    type: "registry:example",
+    registryDependencies: ["assistant-modal"],
+    files: [
+      { path: "demos/elements/assistant-modal.tsx", type: "registry:example" },
+    ],
+  },
+  {
     name: "attachment-state-demo",
     type: "registry:example",
     registryDependencies: ["elements-attachment-state"],

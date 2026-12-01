@@ -7,6 +7,7 @@ import { registry as publishedItems } from "../../registry/src/registry";
 import type { BlockElementLink } from "@/components/pages/blocks/sections";
 import {
   LIBRARY_ITEM_DEMOS,
+  LIBRARY_RADIX_DEMOS,
   LIBRARY_PACKAGE_DEMOS,
   LIBRARY_SKILL_DEMOS,
 } from "@/components/pages/library/library-demos";
@@ -22,6 +23,7 @@ import {
   examplePicture,
 } from "@/registry/demos/examples/_registry";
 import { registry as docsRegistry } from "@/registry/registry";
+import { ui as uiItems, type UiItem } from "@/registry/ui/_registry";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import {
   SKILL_GROUPS,
@@ -33,6 +35,8 @@ export type RegistryFile = {
   /** Where the file lands in a project that installs the item. */
   target: string;
   content: string;
+  /** The file's Radix build, when it ships one apart from the Base UI one. */
+  radix?: string;
 };
 
 export type RegistryItemWithFiles = {
@@ -64,7 +68,13 @@ export type LibraryItem = {
   /** A page elsewhere on the site that says more about the item. */
   link?: { label: string; href: string };
   /** The item's demos, the first being the one a page opens on. */
-  examples: { name: string; label: string | null; src?: string }[];
+  examples: {
+    name: string;
+    label: string | null;
+    src?: string;
+    /** The same demo built on Radix, which the preview's flavor switch shows. */
+    radix?: string;
+  }[];
   /** A still of the item, and its recording, shown in the preview when it has no demo. */
   picture?: ExamplePicture;
 };
@@ -159,11 +169,19 @@ for (const section of ELEMENT_SECTIONS) {
 }
 
 /** A registry item's demos, labelled only when there is more than one. */
+const radixDemo = (demo: { key: string; radix?: string }) =>
+  demo.radix ?? LIBRARY_RADIX_DEMOS[demo.key];
+
 function itemDemos(name: string): LibraryItem["examples"] {
-  const demos = LIBRARY_ITEM_DEMOS[name] ?? ELEMENT_ITEM_DEMOS.get(name) ?? [];
+  const demos =
+    getUiItem(name)?.meta.demos ??
+    LIBRARY_ITEM_DEMOS[name] ??
+    ELEMENT_ITEM_DEMOS.get(name) ??
+    [];
   return demos.map((demo) => ({
     name: demo.key,
     label: demos.length > 1 ? (demo.label ?? demo.key) : null,
+    ...(radixDemo(demo) ? { radix: radixDemo(demo)! } : {}),
   }));
 }
 
@@ -466,6 +484,28 @@ function primitiveItems(): LibraryItem[] {
   });
 }
 
+const getUiItem = (name: string): UiItem | undefined =>
+  uiItems.find((item) => item.name === name);
+
+/** The UI components the registry app does not publish, from `registry/ui`. */
+function uiOnlyItems(): LibraryItem[] {
+  const published = new Set(publishedItems.map((item) => item.name));
+  return uiItems
+    .filter((item) => !published.has(item.name))
+    .map((item) => ({
+      name: item.name,
+      slug: item.name,
+      title: item.title,
+      description: item.description,
+      category: "ui",
+      theme: null,
+      section: "components",
+      command: null,
+      link: { label: "Design", href: `/design/components/${item.name}` },
+      examples: itemDemos(item.name),
+    }));
+}
+
 const PACKAGES_CATEGORY = { name: "Packages", slug: "packages" } as const;
 
 const packages = Object.entries(SUB_PROJECT_REGISTRY).flatMap(
@@ -517,9 +557,11 @@ export async function getLibraryItems(
   }
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
-  return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
-    (item) => item.section === section,
-  );
+  return [
+    ...publishedItems.map(toLibraryItem),
+    ...uiOnlyItems(),
+    ...primitiveItems(),
+  ].filter((item) => item.section === section);
 }
 
 export async function getLibraryItem(
@@ -539,8 +581,12 @@ export async function getLibraryCategories(
     const index = item.theme ? themes.indexOf(item.theme) : -1;
     return index === -1 ? themes.length : index;
   };
+  const uiOrder = (item: LibraryItem) => {
+    const index = uiItems.findIndex((entry) => entry.name === item.name);
+    return index === -1 ? uiItems.length : index;
+  };
   const items = (await getLibraryItems(section)).sort(
-    (a, b) => themeOrder(a) - themeOrder(b),
+    (a, b) => themeOrder(a) - themeOrder(b) || uiOrder(a) - uiOrder(b),
   );
   return [
     ...REGISTRY_CATEGORIES,
@@ -569,7 +615,11 @@ export async function getLibraryDemos(): Promise<LibraryDemo[]> {
     ...(await getLibraryItems("skills")),
   ];
   const names = new Set(
-    items.flatMap((item) => item.examples.map((example) => example.name)),
+    items.flatMap((item) =>
+      item.examples.flatMap((example) =>
+        example.radix ? [example.name, example.radix] : [example.name],
+      ),
+    ),
   );
   return [...names].map((name) => {
     const meta = ELEMENT_DEMO_META.get(name);
@@ -638,11 +688,20 @@ export async function getLibraryItemFiles(
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
+  if (item.category === "ui" && item.command === null) return getUiFiles(item);
   if (item.section !== "skills") {
     const registry = await getRegistryItem(item.name);
     if (!registry) return null;
     const demo = await getLibraryDemoFile(item);
-    return demo ? { ...registry, files: [demo, ...registry.files] } : registry;
+    const files = registry.files.some((file) => file.radix !== undefined)
+      ? (["base", "radix"] as const).flatMap((flavor) =>
+          registry.files.map(({ target, content, radix }) => ({
+            target: `${flavor}/${target}`,
+            content: flavor === "radix" ? (radix ?? content) : content,
+          })),
+        )
+      : registry.files.map(({ target, content }) => ({ target, content }));
+    return { ...registry, files: demo ? [demo, ...files] : files };
   }
 
   const skill = getSkill(item.name);
@@ -694,6 +753,32 @@ async function getPackageFiles(
         ),
       },
     ],
+  };
+}
+
+/** A UI component's source in each flavor it ships in. */
+async function getUiFiles(item: LibraryItem): Promise<RegistryItemWithFiles> {
+  "use cache";
+  cacheLife("max");
+
+  const kit = getUiItem(item.name)?.meta.kit ?? null;
+  const flavors = kit === null ? [] : ["base", "radix"];
+  const files = await Promise.all(
+    flavors.map(async (flavor) => {
+      const content = await tryReadRepoFile(
+        ...["..", "..", "packages", "ui", "src", "components", "react", "ui"],
+        flavor,
+        `${kit}.tsx`,
+      );
+      return content === null
+        ? null
+        : { target: `${flavor}/components/ui/${kit}.tsx`, content };
+    }),
+  );
+  return {
+    name: item.name,
+    title: item.title,
+    files: files.filter((file) => file !== null),
   };
 }
 
@@ -951,13 +1036,25 @@ export async function getRegistryItem(
       const target = file.target ?? file.path;
       if (seenTargets.has(target)) continue;
       seenTargets.add(target);
+      const source = file.sourcePath ?? file.path;
+      const radix = source.endsWith(".tsx")
+        ? await tryReadRepoFile(
+            "..",
+            "registry",
+            source.replace(/\.tsx$/, ".radix.tsx"),
+          )
+        : null;
       files.push({
         target,
-        content: await readRepoFile(
-          "..",
-          "registry",
-          file.sourcePath ?? file.path,
-        ),
+        content: await readRepoFile("..", "registry", source),
+        ...(radix === null
+          ? {}
+          : {
+              radix: radix.replaceAll(
+                "@/components/ui/radix/",
+                "@/components/ui/",
+              ),
+            }),
       });
     }
 

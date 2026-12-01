@@ -492,6 +492,9 @@ importers:
       '@assistant-ui/react-markdown':
         specifier: workspace:*
         version: link:../../packages/react-markdown
+      '@assistant-ui/react-mcp':
+        specifier: workspace:*
+        version: link:../../packages/react-mcp
       '@assistant-ui/react-o11y':
         specifier: workspace:*
         version: link:../../packages/react-o11y

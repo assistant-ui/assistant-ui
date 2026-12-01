@@ -75,7 +75,11 @@ export type BlockViewerExample = {
   label: string | null;
   /** The address the preview frames, when it is not the example's page under /view. */
   src?: string;
+  /** The same example built on Radix, which the flavor switch frames. */
+  radix?: string;
 };
+
+type Flavor = "base" | "radix";
 
 const previewSrc = (example: BlockViewerExample) =>
   example.src ?? `${REGISTRY_PREVIEW_PATH}${example.name}`;
@@ -109,6 +113,11 @@ type BlockViewerContext = {
   /** Null when the item has no demo, so there is nothing to preview. */
   example: BlockViewerExample | null;
   setExample: (name: string) => void;
+  /** Null when the item has no flavor switch. */
+  flavor: Flavor | null;
+  /** Whether any example has a Radix build; without one the switch offers Base UI alone. */
+  hasRadix: boolean;
+  setFlavor: (flavor: Flavor) => void;
   view: View;
   setView: (view: View) => void;
   activeFile: string | null;
@@ -169,10 +178,12 @@ const treeRow =
 
 function BlockViewerProvider({
   examples,
+  flavors,
   item: current,
   children,
 }: {
   examples: readonly BlockViewerExample[];
+  flavors: boolean;
   item: BlockViewerItem;
   children: ReactNode;
 }) {
@@ -186,10 +197,22 @@ function BlockViewerProvider({
   const resizablePanelRef = usePanelRef();
   const [iframeKey, setIframeKey] = useState(0);
 
-  const example =
+  const [chosenFlavor, setFlavor] = useState<Flavor>("base");
+  const hasRadix = examples.some((entry) => entry.radix);
+  const flavor = hasRadix ? chosenFlavor : flavors ? "base" : null;
+
+  const chosen =
     examples.find((entry) => entry.name === exampleName) ?? examples[0] ?? null;
+  const example =
+    chosen && flavor === "radix" && chosen.radix
+      ? { ...chosen, name: chosen.radix }
+      : chosen;
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
+    (flavor
+      ? current.item.files.find((file) => file.target.startsWith(`${flavor}/`))
+          ?.target
+      : undefined) ??
     current.item.files.find((file) => !file.target.startsWith("demo/"))
       ?.target ??
     current.item.files[0]?.target ??
@@ -207,6 +230,16 @@ function BlockViewerProvider({
         examples,
         example,
         setExample: setExampleName,
+        flavor,
+        hasRadix,
+        setFlavor: (next) => {
+          setFlavor(next);
+          setChosenFile(null);
+          if (next === "radix" && !chosen?.radix) {
+            const first = examples.find((entry) => entry.radix);
+            if (first) setExampleName(first.name);
+          }
+        },
         view,
         setView,
         activeFile,
@@ -252,6 +285,9 @@ function BlockViewerToolbar() {
     examples,
     example,
     setExample,
+    flavor,
+    hasRadix,
+    setFlavor,
     view,
     setView,
     resizablePanelRef,
@@ -276,11 +312,31 @@ function BlockViewerToolbar() {
           <TabsTrigger value="code">Code</TabsTrigger>
         </TabsList>
       </Tabs>
+      {flavor && (
+        <>
+          <div aria-hidden className={cn(divider, "mx-1")} />
+          <Tabs
+            value={flavor}
+            onValueChange={(value) => setFlavor(value as Flavor)}
+          >
+            <TabsList
+              aria-label="Flavor"
+              className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8"
+            >
+              <TabsTrigger value="base">Base UI</TabsTrigger>
+              {hasRadix && <TabsTrigger value="radix">Radix</TabsTrigger>}
+            </TabsList>
+          </Tabs>
+        </>
+      )}
       {example && examples.length > 1 && (
         <>
           <div aria-hidden className={cn(divider, "mx-1")} />
           <Tabs
-            value={example.name}
+            value={
+              examples.find((entry) => entry.radix === example.name)?.name ??
+              example.name
+            }
             onValueChange={(value) => setExample(value)}
           >
             <TabsList
@@ -288,7 +344,11 @@ function BlockViewerToolbar() {
               className="*:h-6 *:rounded-sm *:px-2 *:text-xs group-data-[orientation=horizontal]/tabs:h-8"
             >
               {examples.map((entry) => (
-                <TabsTrigger key={entry.name} value={entry.name}>
+                <TabsTrigger
+                  key={entry.name}
+                  value={entry.name}
+                  disabled={flavor === "radix" && !entry.radix}
+                >
                   {entry.label}
                 </TabsTrigger>
               ))}
@@ -723,13 +783,16 @@ function Tree({ item, depth }: { item: FileTree; depth: number }) {
 
 export function BlockViewer({
   examples,
+  flavors = false,
   item,
 }: {
   examples: readonly BlockViewerExample[];
+  /** Show the Base UI / Radix switch even when no example has a Radix build. */
+  flavors?: boolean;
   item: BlockViewerItem;
 }) {
   return (
-    <BlockViewerProvider examples={examples} item={item}>
+    <BlockViewerProvider examples={examples} flavors={flavors} item={item}>
       <BlockViewerToolbar />
       <BlockViewerView />
       <BlockViewerCode />

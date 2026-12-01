@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { CheckIcon, CodeIcon, CopyIcon, XIcon } from "lucide-react";
 import { DeferredHighlight } from "@/components/shared/deferred-highlight";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
@@ -12,7 +12,11 @@ type SampleFrameProps = {
   className?: string;
 };
 
+/** Set where the page already frames the sample, so the sample draws no frame of its own. */
+export const SampleFramedContext = createContext(false);
+
 export function SampleFrame({ code, children, className }: SampleFrameProps) {
+  const framed = useContext(SampleFramedContext);
   const [showCode, setShowCode] = useState(false);
   const { isCopied: copied, copyToClipboard } = useCopyToClipboard({
     copiedDuration: 2000,
@@ -25,6 +29,14 @@ export function SampleFrame({ code, children, className }: SampleFrameProps) {
     if (!code) return;
     copyToClipboard(code);
   };
+
+  if (framed) {
+    return (
+      <div className={cn("not-prose relative h-full", className)}>
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div className="not-prose my-6">

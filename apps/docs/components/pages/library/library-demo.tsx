@@ -668,6 +668,491 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       (m) => m.ThreadLoadEarlierPrimitiveDemo,
     ),
   ),
+  "design-button": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.ButtonSpecimen),
+  ),
+  "design-button/sizes": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ButtonSizesSpecimen,
+    ),
+  ),
+  "design-button/icon": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ButtonIconSpecimen,
+    ),
+  ),
+  "design-dropdown-menu": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.DropdownMenuSpecimen,
+    ),
+  ),
+  "design-dropdown-menu/checklist": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.DropdownMenuChecklistSpecimen,
+    ),
+  ),
+  "design-input": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.InputSpecimen),
+  ),
+  "design-input/with-button": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.InputWithButtonSpecimen,
+    ),
+  ),
+  "design-combobox": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ComboboxSpecimen,
+    ),
+  ),
+  "design-combobox/groups": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ComboboxGroupsSpecimen,
+    ),
+  ),
+  "design-combobox/states": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ComboboxStatesSpecimen,
+    ),
+  ),
+  "design-switch": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.SwitchSpecimen),
+  ),
+  "design-switch/sizes": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.SwitchSizesSpecimen,
+    ),
+  ),
+  "design-kbd": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.KbdSpecimen),
+  ),
+  "design-avatar": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.AvatarSpecimen),
+  ),
+  "design-avatar/sizes": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.AvatarSizesSpecimen,
+    ),
+  ),
+  "design-avatar/badge": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.AvatarBadgeSpecimen,
+    ),
+  ),
+  "design-skeleton": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.SkeletonSpecimen,
+    ),
+  ),
+  "design-skeleton/card": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.SkeletonCardSpecimen,
+    ),
+  ),
+  "design-separator": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.SeparatorSpecimen,
+    ),
+  ),
+  "design-scrollbar": dynamic(() =>
+    import("@/components/pages/docs/samples/scrollbar").then(
+      (m) => m.ScrollbarSample,
+    ),
+  ),
+  "design-callout": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CalloutSpecimen,
+    ),
+  ),
+  "design-callout/titled": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CalloutTitledSpecimen,
+    ),
+  ),
+  "design-steps": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.StepsSpecimen),
+  ),
+  "design-code-block": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CodeBlockSpecimen,
+    ),
+  ),
+  "design-code-block/bare": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CodeBlockBareSpecimen,
+    ),
+  ),
+  "design-command-tabs": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CommandTabsSpecimen,
+    ),
+  ),
+  "design-command-tabs/sync": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CommandTabsSyncSpecimen,
+    ),
+  ),
+  "design-table": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.TableSpecimen),
+  ),
+  "design-definition-list": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.DefinitionListSpecimen,
+    ),
+  ),
+  "design-dialog": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.DialogSpecimen),
+  ),
+  "design-popover": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.PopoverSpecimen,
+    ),
+  ),
+  "design-tooltip": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.TooltipSpecimen,
+    ),
+  ),
+  "design-tooltip/icon": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.TooltipIconSpecimen,
+    ),
+  ),
+  "design-sheet": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.SheetSpecimen),
+  ),
+  "design-sheet/sides": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.SheetSidesSpecimen,
+    ),
+  ),
+  "design-toast": dynamic(() =>
+    import("@/components/pages/design/specimens").then((m) => m.ToastSpecimen),
+  ),
+  "design-toast/types": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.ToastTypesSpecimen,
+    ),
+  ),
+  "design-breadcrumb": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.BreadcrumbSpecimen,
+    ),
+  ),
+  "design-breadcrumb/ellipsis": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.BreadcrumbEllipsisSpecimen,
+    ),
+  ),
+  "design-collapsible": dynamic(() =>
+    import("@/components/pages/design/specimens").then(
+      (m) => m.CollapsibleSpecimen,
+    ),
+  ),
+  "design-button/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ButtonSpecimen,
+    ),
+  ),
+  "design-button/sizes/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ButtonSizesSpecimen,
+    ),
+  ),
+  "design-button/icon/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ButtonIconSpecimen,
+    ),
+  ),
+  "design-dropdown-menu/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.DropdownMenuSpecimen,
+    ),
+  ),
+  "design-dropdown-menu/checklist/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.DropdownMenuChecklistSpecimen,
+    ),
+  ),
+  "design-input/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.InputSpecimen,
+    ),
+  ),
+  "design-input/with-button/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.InputWithButtonSpecimen,
+    ),
+  ),
+  "select/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectSample,
+    ),
+  ),
+  "select/groups/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectGroupsSample,
+    ),
+  ),
+  "select/sizes/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectSizesSample,
+    ),
+  ),
+  "select/placeholder/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectPlaceholderSample,
+    ),
+  ),
+  "select/disabled-items/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectDisabledItemsSample,
+    ),
+  ),
+  "select/disabled/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectDisabledSample,
+    ),
+  ),
+  "select/scrollable/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/select.radix").then(
+      (m) => m.SelectScrollableSample,
+    ),
+  ),
+  "design-combobox/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ComboboxSpecimen,
+    ),
+  ),
+  "design-combobox/groups/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ComboboxGroupsSpecimen,
+    ),
+  ),
+  "design-combobox/states/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.ComboboxStatesSpecimen,
+    ),
+  ),
+  "design-switch/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.SwitchSpecimen,
+    ),
+  ),
+  "design-switch/sizes/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.SwitchSizesSpecimen,
+    ),
+  ),
+  "badge/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/badge.radix").then(
+      (m) => m.BadgeSample,
+    ),
+  ),
+  "badge/icons/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/badge.radix").then(
+      (m) => m.BadgeWithIconSample,
+    ),
+  ),
+  "badge/links/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/badge.radix").then(
+      (m) => m.BadgeAsLinkSample,
+    ),
+  ),
+  "badge/animated/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/badge.radix").then(
+      (m) => m.BadgeAnimatedSample,
+    ),
+  ),
+  "design-avatar/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.AvatarSpecimen,
+    ),
+  ),
+  "design-avatar/sizes/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.AvatarSizesSpecimen,
+    ),
+  ),
+  "design-avatar/badge/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.AvatarBadgeSpecimen,
+    ),
+  ),
+  "design-separator/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.SeparatorSpecimen,
+    ),
+  ),
+  "design-command-tabs/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.CommandTabsSpecimen,
+    ),
+  ),
+  "design-command-tabs/sync/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.CommandTabsSyncSpecimen,
+    ),
+  ),
+  "design-dialog/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.DialogSpecimen,
+    ),
+  ),
+  "design-popover/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.PopoverSpecimen,
+    ),
+  ),
+  "design-tooltip/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.TooltipSpecimen,
+    ),
+  ),
+  "design-tooltip/icon/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.TooltipIconSpecimen,
+    ),
+  ),
+  "design-sheet/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.SheetSpecimen,
+    ),
+  ),
+  "design-sheet/sides/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.SheetSidesSpecimen,
+    ),
+  ),
+  "tabs/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/tabs.radix").then(
+      (m) => m.TabsSample,
+    ),
+  ),
+  "tabs/variants/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/tabs.radix").then(
+      (m) => m.TabsVariantsSample,
+    ),
+  ),
+  "tabs/icons/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/tabs.radix").then(
+      (m) => m.TabsWithIconsSample,
+    ),
+  ),
+  "tabs/controlled/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/tabs.radix").then(
+      (m) => m.TabsControlledSample,
+    ),
+  ),
+  "tabs/links/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/tabs.radix").then(
+      (m) => m.TabsAsLinkSample,
+    ),
+  ),
+  "design-breadcrumb/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.BreadcrumbSpecimen,
+    ),
+  ),
+  "design-breadcrumb/ellipsis/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.BreadcrumbEllipsisSpecimen,
+    ),
+  ),
+  "accordion/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/accordion.radix").then(
+      (m) => m.AccordionSample,
+    ),
+  ),
+  "accordion/multiple/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/accordion.radix").then(
+      (m) => m.AccordionMultipleSample,
+    ),
+  ),
+  "accordion/icons/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/accordion.radix").then(
+      (m) => m.AccordionWithIconsSample,
+    ),
+  ),
+  "accordion/controlled/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/accordion.radix").then(
+      (m) => m.AccordionControlledSample,
+    ),
+  ),
+  "accordion/faq/radix": dynamic(() =>
+    import("@/components/pages/docs/samples/accordion.radix").then(
+      (m) => m.AccordionFAQSample,
+    ),
+  ),
+  "design-collapsible/radix": dynamic(() =>
+    import("@/components/pages/design/specimens.radix").then(
+      (m) => m.CollapsibleSpecimen,
+    ),
+  ),
+  "elements-collapsible-root/radix": dynamic(() =>
+    import("@/registry/demos/elements/collapsible-root.radix").then(
+      (m) => m.CollapsibleRootDemo,
+    ),
+  ),
+  "elements-context-display/radix": dynamic(() =>
+    import("@/registry/demos/elements/context-display.radix").then(
+      (m) => m.ContextDisplayDemo,
+    ),
+  ),
+  "message-timing/runtime/radix": dynamic(() =>
+    import("@/components/demo/elements/aui/message-timing.radix").then(
+      (m) => m.AuiMessageTimingDemo,
+    ),
+  ),
+  "model-selector/runtime/radix": dynamic(() =>
+    import("@/components/demo/elements/aui/model-selector.radix").then(
+      (m) => m.AuiModelSelectorDemo,
+    ),
+  ),
+  "thread-list-sidebar/radix": dynamic(() =>
+    import("@/components/demo/elements/aui/thread-list-sidebar.radix").then(
+      (m) => m.AuiThreadListSidebarDemo,
+    ),
+  ),
+  "tooltip-icon-button/radix": dynamic(() =>
+    import("@/components/demo/elements/aui/tooltip-icon-button.radix").then(
+      (m) => m.AuiTooltipIconButtonDemo,
+    ),
+  ),
+  "elements-attachment": dynamic(() =>
+    import("@/registry/demos/elements/attachment").then(
+      (m) => m.AttachmentDemo,
+    ),
+  ),
+  "elements-attachment/radix": dynamic(() =>
+    import("@/registry/demos/elements/attachment.radix").then(
+      (m) => m.AttachmentDemo,
+    ),
+  ),
+  "elements-assistant-modal": dynamic(() =>
+    import("@/registry/demos/elements/assistant-modal").then(
+      (m) => m.AssistantModalDemo,
+    ),
+  ),
+  "elements-assistant-modal/radix": dynamic(() =>
+    import("@/registry/demos/elements/assistant-modal.radix").then(
+      (m) => m.AssistantModalDemo,
+    ),
+  ),
+  // The MCP manager draws a random storage id, which a prerender cannot keep.
+  "elements-mcp-config": dynamic(
+    () =>
+      import("@/registry/demos/elements/mcp-config").then(
+        (m) => m.McpConfigDemo,
+      ),
+    { ssr: false },
+  ),
+  "elements-mcp-config/radix": dynamic(
+    () =>
+      import("@/registry/demos/elements/mcp-config.radix").then(
+        (m) => m.McpConfigDemo,
+      ),
+    { ssr: false },
+  ),
 };
 
 /** One Library preview; `demo` is its key in `LIBRARY_DEMOS` or `ELEMENT_DEMOS`. */

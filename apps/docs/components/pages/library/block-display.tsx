@@ -33,6 +33,7 @@ export async function BlockDisplay({
   return (
     <BlockViewer
       examples={item.examples}
+      flavors={item.category === "ui" || item.category === "elements"}
       item={{
         item: files,
         command: item.command,

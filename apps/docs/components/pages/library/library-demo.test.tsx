@@ -7,9 +7,11 @@ import { registry as publishedItems } from "../../../../registry/src/registry";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { LIBRARY_DEMOS } from "./library-demo";
 import { SUB_PROJECT_REGISTRY } from "@/lib/docs-sites";
+import { ui } from "@/registry/ui/_registry";
 import {
   LIBRARY_ITEM_DEMOS,
   LIBRARY_PACKAGE_DEMOS,
+  LIBRARY_RADIX_DEMOS,
   LIBRARY_SKILL_DEMOS,
 } from "./library-demos";
 
@@ -21,6 +23,12 @@ const primitiveNames = new Set(
 
 const everyListed = [
   ...Object.values(LIBRARY_ITEM_DEMOS),
+  ...Object.values(LIBRARY_RADIX_DEMOS).map((key) => ({ key })),
+  ...ui.flatMap((item) =>
+    item.meta.demos.flatMap((demo) =>
+      demo.radix ? [demo, { key: demo.radix }] : [demo],
+    ),
+  ),
   ...Object.values(LIBRARY_PACKAGE_DEMOS),
   ...Object.values(LIBRARY_SKILL_DEMOS),
 ].flat();
@@ -75,5 +83,13 @@ describe("Library demos", () => {
       (name) => !published.has(name) && !primitiveNames.has(name),
     );
     expect(unknown).toEqual([]);
+  });
+
+  it("gives every UI component a demo", () => {
+    expect(
+      ui
+        .filter((item) => item.meta.demos.length === 0)
+        .map((item) => item.name),
+    ).toEqual([]);
   });
 });
