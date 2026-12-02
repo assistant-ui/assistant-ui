@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MessageStatus, ThreadMessage } from "../../types/message";
+import { createMessageConverter } from "../../react/runtimes/createMessageConverter";
 import { getExternalStoreMessages } from "./external-store-message";
 import { fromThreadMessageLike } from "./thread-message-like";
 import {
@@ -14,6 +15,125 @@ import {
   type ExternalMessageConverterCallbackResult,
   type ExternalMessageConverterMessage,
 } from "./external-message-conversion";
+
+describe("converted original-message provenance", () => {
+  it("returns the stored input from both a converted message and its part", () => {
+    type Stored = { kind: "stored"; id: string; body: string };
+    const converter = createMessageConverter<Stored>((message) => ({
+      role: "user",
+      id: message.id,
+      content: [{ type: "text", text: message.body }],
+    }));
+    const stored: Stored = { kind: "stored", id: "m1", body: "hi" };
+    const [message] = converter.toThreadMessages([stored]);
+
+    expect(converter.toOriginalMessages(message!)[0]).toBe(stored);
+    expect(converter.toOriginalMessages(message!.content[0]!)[0]).toBe(stored);
+  });
+
+  it("keeps each joined output bound to only its stored input", () => {
+    type Stored = { kind: string; body: string };
+    const first: Stored = { kind: "first", body: "first" };
+    const second: Stored = { kind: "second", body: "second" };
+    const converter = createMessageConverter<Stored>((message) => {
+      const content = [{ type: "text" as const, text: message.body }];
+      if (message === first) {
+        return [
+          { role: "assistant", content },
+          { role: "assistant", content },
+        ];
+      }
+      return { role: "assistant", content };
+    });
+    const [message] = converter.toThreadMessages([first, second]);
+
+    expect(converter.toOriginalMessages(message!)).toEqual([first, second]);
+    expect(converter.toOriginalMessages(message!.content[0]!)[0]).toBe(first);
+    expect(converter.toOriginalMessages(message!.content[1]!)[0]).toBe(first);
+    expect(converter.toOriginalMessages(message!.content[2]!)[0]).toBe(second);
+  });
+
+  it("keeps source bindings when reusing cached chunks", () => {
+    type Stored = { body: string };
+    const first: Stored = { body: "first" };
+    const second: Stored = { body: "second" };
+    const messages = [first, second];
+    const metadata = {};
+    const cache = createExternalMessageConversionCache<Stored>();
+    const callback: ExternalMessageConverterCallback<Stored> = (message) => ({
+      role: "assistant",
+      content: [{ type: "text", text: message.body }],
+    });
+    const initial = convertExternalMessages(
+      messages,
+      callback,
+      false,
+      metadata,
+      undefined,
+      cache,
+    );
+    const reused = convertExternalMessages(
+      messages,
+      callback,
+      false,
+      metadata,
+      undefined,
+      cache,
+    );
+
+    expect(reused[0]).toBe(initial[0]);
+    expect(getExternalStoreMessages(reused[0]!.content[0]!)[0]).toBe(first);
+    expect(getExternalStoreMessages(reused[0]!.content[1]!)[0]).toBe(second);
+  });
+
+  it("preserves all sources when tool-call parts and results merge", () => {
+    type Stored = { kind: "call" | "update" | "result" };
+    const call: Stored = { kind: "call" };
+    const update: Stored = { kind: "update" };
+    const result: Stored = { kind: "result" };
+    const converter = createMessageConverter<Stored>((message) => {
+      if (message.kind === "result") {
+        return { role: "tool", toolCallId: "call-1", result: "done" };
+      }
+      return {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "search",
+            args: { kind: message.kind },
+          },
+        ],
+      };
+    });
+    const [message] = converter.toThreadMessages([call, update, result]);
+    const sources = converter.toOriginalMessages(message!.content[0]!);
+
+    expect(sources).toEqual([call, update, result]);
+    expect(sources[0]).toBe(call);
+    expect(sources[1]).toBe(update);
+    expect(sources[2]).toBe(result);
+  });
+
+  it("preserves all sources when reasoning parts merge", () => {
+    type Stored = { text: string };
+    const first: Stored = { text: "first" };
+    const second: Stored = { text: "second" };
+    const converter = createMessageConverter<Stored>((message) => ({
+      role: "assistant",
+      content: [
+        { type: "reasoning", parentId: "reasoning-1", text: message.text },
+      ],
+    }));
+    const [message] = converter.toThreadMessages([first, second]);
+    const sources = converter.toOriginalMessages(message!.content[0]!);
+
+    expect(sources).toEqual([first, second]);
+    expect(sources[0]).toBe(first);
+    expect(sources[1]).toBe(second);
+  });
+});
 
 describe("joined assistant status", () => {
   it("keeps run identity when joining assistant chunks", () => {
@@ -119,6 +239,37 @@ describe("convertExternalMessageCallback", () => {
 });
 
 describe("joinExternalMessages", () => {
+  it("keeps converter outputs available when joining without chunk sources", () => {
+    const call = {
+      role: "assistant" as const,
+      content: [
+        {
+          type: "tool-call" as const,
+          toolCallId: "call-1",
+          toolName: "search",
+          args: {},
+        },
+      ],
+    };
+    const result = {
+      role: "tool" as const,
+      toolCallId: "call-1",
+      result: "done",
+    };
+    const message = convertExternalMessageChunk(
+      { inputs: [], outputs: [call, result] },
+      0,
+      1,
+      false,
+      undefined,
+    );
+
+    expect(getExternalStoreMessages(message.content[0]!)).toEqual([
+      call,
+      result,
+    ]);
+  });
+
   it("preserves part ids when joining assistant messages and a tool result", () => {
     const result = joinExternalMessages([
       {
