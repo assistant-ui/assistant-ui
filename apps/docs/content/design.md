@@ -5,7 +5,7 @@ description: "Draw, review, or extend an assistant-ui surface: the documentation
 
 # Design surfaces like assistant-ui
 
-assistant-ui is a frontend library for AI agents. This file is the design guide for its documentation site, its marketing and product pages, and the component kit they share. Follow it when you draw, review, or extend any of those surfaces, so that a page added later matches the pages that exist now.
+assistant-ui is a frontend library for AI agents. This file is the design guide for its documentation site, its marketing and product pages, and the components they share in `packages/ui/src/components/react/ui`. Follow it when you draw, review, or extend any of those surfaces, so that a page added later matches the pages that exist now. The chat elements are presets users restyle into their own, outside this register: they take every neutral and action color from the host's tokens, keep fixed hues only for status and data, and never reshape the site's tokens.
 
 Keep a component library looking like a component library and do not restyle it into a landing page. When a page has little material, keep the page short and do not add decoration to fill it.
 
