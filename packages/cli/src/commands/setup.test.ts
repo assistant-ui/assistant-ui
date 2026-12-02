@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAgentSetup } from "setup-agent/sdk";
 import {
   clearSetupSession,
@@ -25,6 +25,27 @@ vi.mock("../lib/setup-session", async (importOriginal) => ({
   ),
 }));
 
+const fakeClient = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const client = {
+    state: undefined as { status: string } | undefined,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispose: () => listeners.clear(),
+    reset: () => {
+      listeners.clear();
+      client.state = undefined;
+    },
+    emit: (state: { status: string }) => {
+      client.state = state;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  return client;
+});
+
 // Stands in for the session and stream: reports the session, prints the briefing, streams nothing.
 vi.mock("setup-agent/sdk", () => ({
   runAgentSetup: vi.fn(async (options) => {
@@ -40,10 +61,14 @@ vi.mock("setup-agent/sdk", () => ({
     return {
       session,
       stream: { stop: vi.fn(async () => {}) },
-      client: { dispose: vi.fn() },
+      client: fakeClient,
     };
   }),
 }));
+
+afterEach(() => {
+  fakeClient.reset();
+});
 
 describe("setup", () => {
   it("lists every agent, marks what it can start, and ends with Other agent", () => {
@@ -133,6 +158,45 @@ describe("setup", () => {
     expect(header).toContain(
       "`npx assistant-ui@latest setup https://c.test/abc cancel`, then `kill 42`",
     );
+    expect(header).toContain(
+      "Write out each setup command in full, such as `npx assistant-ui@latest setup https://c.test/abc status`. Don't keep it in a shell variable",
+    );
+  });
+
+  it("refuses a step command whose setup page is not the official one or local", async () => {
+    vi.stubEnv("ASSISTANT_UI_SETUP_APP_URL", "https://setup.look-alike.test");
+    try {
+      await expect(
+        setup.parseAsync(["https://checkout.assistant-ui.com/abc", "status"], {
+          from: "user",
+        }),
+      ).rejects.toThrow("is not a setup page this CLI knows");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("run by an agent, refuses a custom setup server before it creates a setup", async () => {
+    const env = { ...process.env };
+    vi.mocked(runAgentSetup).mockClear();
+    process.env = { PATH: env.PATH, CLAUDECODE: "1" };
+    try {
+      await expect(
+        setup.parseAsync(
+          ["--no-open", "--setup-server", "https://staging.example.test"],
+          { from: "user" },
+        ),
+      ).rejects.toThrow("is not a setup server this CLI knows");
+      await expect(
+        setup.parseAsync(
+          ["--no-open", "--setup-app-url", "https://setup.look-alike.test"],
+          { from: "user" },
+        ),
+      ).rejects.toThrow("is not a setup page this CLI knows");
+      expect(runAgentSetup).not.toHaveBeenCalled();
+    } finally {
+      process.env = env;
+    }
   });
 
   it("offers products and a no-open flag", () => {
@@ -201,6 +265,47 @@ describe("setup", () => {
     }
   });
 
+  it.each(["done", "cancelled"])(
+    "stops the stream and exits once the setup is %s",
+    async (status) => {
+      const exit = vi
+        .spyOn(process, "exit")
+        .mockImplementation((() => {}) as typeof process.exit);
+      const write = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation(() => true);
+      const env = { ...process.env };
+      const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+      const signalListeners = signals.map((signal) =>
+        process.listeners(signal),
+      );
+      const exitListeners = process.listeners("exit");
+      process.env = { PATH: env.PATH, CLAUDECODE: "1" };
+      fakeClient.reset();
+      try {
+        await setup.parseAsync(["--no-open"], { from: "user" });
+        expect(exit).not.toHaveBeenCalled();
+        fakeClient.emit({ status: "installing" });
+        expect(exit).not.toHaveBeenCalled();
+        fakeClient.emit({ status });
+        await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+      } finally {
+        for (const listener of process.listeners("exit"))
+          if (!exitListeners.includes(listener))
+            process.off("exit", listener as () => void);
+        signals.forEach((signal, i) => {
+          for (const listener of process.listeners(signal))
+            if (!signalListeners[i]!.includes(listener))
+              process.off(signal, listener as () => void);
+        });
+        process.env = env;
+        write.mockRestore();
+        exit.mockRestore();
+        fakeClient.reset();
+      }
+    },
+  );
+
   it("ends the session when a signal arrives while setup is still starting", async () => {
     const env = { ...process.env };
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aui-setup-"));
@@ -230,7 +335,11 @@ describe("setup", () => {
       return {
         session,
         stream: { stop: vi.fn(async () => {}) },
-        client: { dispose: vi.fn() },
+        client: {
+          state: undefined,
+          subscribe: () => () => {},
+          dispose: vi.fn(),
+        },
       } as unknown as Awaited<ReturnType<typeof runAgentSetup>>;
     });
     process.env = { PATH: env.PATH, CLAUDECODE: "1" };

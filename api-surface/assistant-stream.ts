@@ -151,6 +151,8 @@ type AssistantStreamChunk = {
   };
   readonly isContinued: boolean;
 } | {
+  readonly type: "step-reset";
+} | {
   readonly type: "message-finish";
   readonly finishReason: "content-filter" | "error" | "length" | "other" | "stop" | "tool-calls" | "unknown";
   readonly usage: {
@@ -1209,6 +1211,8 @@ type UIMessageStreamChunk = {
 } | {
   type: "start-step";
   messageId?: string;
+} | {
+  type: "reset-step";
 } | {
   type: "finish-step";
   finishReason: FinishReason;

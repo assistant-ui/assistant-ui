@@ -842,6 +842,8 @@ type AssistantStreamChunk = {
   };
   readonly isContinued: boolean;
 } | {
+  readonly type: "step-reset";
+} | {
   readonly type: "message-finish";
   readonly finishReason: "content-filter" | "error" | "length" | "other" | "stop" | "tool-calls" | "unknown";
   readonly usage: {
@@ -4550,6 +4552,7 @@ type SuggestionConfig = string | {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 declare namespace SuggestionPrimitiveDescription {
@@ -4592,6 +4595,7 @@ type SuggestionState = {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 declare const Suggestions: Resource<ClientOutput<"suggestions">, [
@@ -5322,6 +5326,7 @@ declare const ThreadPrimitiveSuggestion: import("react").ForwardRefExoticCompone
   render?: import("react").ReactElement | undefined;
 } & import("react").RefAttributes<HTMLButtonElement>, "ref"> & {
   prompt: string;
+  custom?: Record<string, unknown> | undefined;
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
   autoSend?: boolean | undefined;
@@ -5710,6 +5715,7 @@ type ThreadSuggestion = {
   title?: string;
   label?: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type ThreadSystemMessage = MessageCommonProps & {
@@ -7245,6 +7251,7 @@ declare const useThreadScrollToBottom: (_param18?: useThreadScrollToBottom.Optio
 
 declare const useThreadSuggestion: (_param19: {
   prompt: string;
+  custom?: Record<string, unknown> | undefined;
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
   autoSend?: boolean | undefined;

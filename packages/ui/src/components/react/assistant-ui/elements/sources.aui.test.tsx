@@ -186,4 +186,57 @@ describe("Sources", () => {
 
     expect(screen.getByText("example.com/report")).toBeTruthy();
   });
+
+  it.each(["", " \t "])(
+    "drops the title slot of a document titled %j so the badge adds no gap",
+    (title) => {
+      const { container } = render(
+        <Sources
+          type="source"
+          sourceType="document"
+          id="doc"
+          title={title}
+          mediaType="application/pdf"
+          status={{ type: "complete" }}
+        />,
+      );
+
+      const source = container.querySelector('[data-slot="source"]')!;
+      expect(
+        [...source.children].map((child) => child.getAttribute("data-slot")),
+      ).toEqual(["source-document-icon"]);
+    },
+  );
+
+  it("names a URL source by its domain when the title contains only whitespace", () => {
+    render(
+      <Sources
+        type="source"
+        sourceType="url"
+        id="link"
+        url="https://example.com/report"
+        title="   "
+        status={{ type: "complete" }}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "example.com" })).toBeTruthy();
+  });
+
+  it("titles a document source when it has a title", () => {
+    render(
+      <Sources
+        type="source"
+        sourceType="document"
+        id="doc"
+        title="Q3 report"
+        mediaType="application/pdf"
+        status={{ type: "complete" }}
+      />,
+    );
+
+    expect(screen.getByText("Q3 report").getAttribute("data-slot")).toBe(
+      "source-title",
+    );
+  });
 });

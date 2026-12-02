@@ -6,11 +6,11 @@ import type {
   RemoteThreadMetadata,
 } from "@assistant-ui/core";
 import { raceWithAbortSignal } from "@assistant-ui/core/internal";
-import { AdkEventAccumulator } from "./AdkEventAccumulator";
+import { AdkEventAccumulator, normalizeAdkEvent } from "./AdkEventAccumulator";
 import { normalizeAdkPart } from "./normalizeAdkPart";
 import { parseAdkEventValue } from "./parseAdkEvent";
-import type { AdkMessage, AdkThreadSnapshot } from "./types";
-import { trimTrailingSlashes } from "./trimTrailingSlashes";
+import type { AdkEvent, AdkMessage, AdkThreadSnapshot } from "./types";
+import { adkSessionsUrl } from "./adkUrls";
 
 export type AdkSessionAdapterOptions = {
   /**
@@ -206,6 +206,43 @@ const parseAdkArtifactVersionsResponse = (value: unknown): number[] => {
   });
 };
 
+function replayableSessionEvents(events: AdkEvent[]): AdkEvent[] {
+  if (
+    !events.some(
+      ({ actions }) =>
+        isRecord(actions) &&
+        (actions.rewindBeforeInvocationId ||
+          "rewind_before_invocation_id" in actions),
+    )
+  )
+    return events;
+
+  const normalized = events.map(normalizeAdkEvent);
+  const firstEvent = new Map<string, number>();
+  for (const [index, { invocationId }] of normalized.entries()) {
+    if (invocationId && !firstEvent.has(invocationId))
+      firstEvent.set(invocationId, index);
+  }
+
+  const replay: AdkEvent[] = [];
+  let rewindStart = events.length;
+  for (let index = normalized.length - 1; index >= 0; index--) {
+    const event = normalized[index]!;
+    const target = event.actions?.rewindBeforeInvocationId;
+    if (index < rewindStart && target) {
+      rewindStart = Math.min(index, firstEvent.get(target) ?? index);
+    }
+    if (index < rewindStart) {
+      replay.push(event);
+    } else if (event.actions?.stateDelta || event.actions?.artifactDelta) {
+      // ADK compensates state and artifact changes by appending deltas to the log.
+      const { stateDelta, artifactDelta } = event.actions;
+      replay.push({ id: event.id, actions: { stateDelta, artifactDelta } });
+    }
+  }
+  return replay.reverse();
+}
+
 /**
  * Creates a `RemoteThreadListAdapter` backed by ADK's session REST API,
  * plus a `load` function that reconstructs messages from session events.
@@ -229,8 +266,7 @@ export function createAdkSessionAdapter(
   options: AdkSessionAdapterOptions,
 ): AdkSessionAdapterResult {
   const { apiUrl, appName, userId } = options;
-  const normalizedApiUrl = trimTrailingSlashes(apiUrl);
-  const baseUrl = `${normalizedApiUrl}/apps/${encodeURIComponent(appName)}/users/${encodeURIComponent(userId)}/sessions`;
+  const baseUrl = adkSessionsUrl(apiUrl, appName, userId);
 
   const getHeaders = async (
     signal?: AbortSignal,
@@ -361,7 +397,7 @@ export function createAdkSessionAdapter(
 
     const accumulator = new AdkEventAccumulator();
     let messages: AdkMessage[] = [];
-    for (const event of events) {
+    for (const event of replayableSessionEvents(events)) {
       messages = accumulator.processEvent(event);
     }
     // The per-turn state rides along, so a refetch can swap the thread over in

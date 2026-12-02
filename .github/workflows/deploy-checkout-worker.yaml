@@ -242,14 +242,18 @@ jobs:
 
       - name: Setup pnpm and node.js
         if: steps.target.outputs.deploy == 'true'
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # ratchet:pnpm/setup@v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
         with:
           install: false
           # No cache (`cache` defaults to false) - this job holds the Cloudflare deploy token
 
+      # Only the worker and what it builds from: the deploy commit can be an
+      # older released commit, and a dependency elsewhere in the workspace
+      # (such as a docs-only git dependency) must not block the worker.
+      # react-devtools is included because the root prepare script builds it.
       - name: Install dependencies
         if: steps.target.outputs.deploy == 'true'
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter "{.}..." --filter "@assistant-ui/react-devtools..." --filter "checkout-worker..."
 
       - name: Build workspace dependencies
         if: steps.target.outputs.deploy == 'true'
@@ -320,4 +324,5 @@ jobs:
           DEPLOY_SHA: ${{ steps.target.outputs.sha || env.PLANNED_SHA }}
         run: |
           echo "::error::The checkout worker deploy failed for ${DEPLOY_SHA}, so setup.assistant-ui.com still serves the previous version."
-          echo "::error::Rerun this job, or run Deploy Checkout Worker via workflow_dispatch with releaseSha=${DEPLOY_SHA}."
+          echo "::error::For a transient failure, rerun this job. A rerun replays this workflow revision, so after a fix to this workflow lands, run Deploy Checkout Worker via workflow_dispatch with releaseSha=${DEPLOY_SHA} instead."
+          echo "::error::If ${DEPLOY_SHA} itself cannot install, build or deploy, rerunning or dispatching it again fails the same way: land the fix on the default branch, and the next release that publishes setup-agent deploys it, or, if setup-agent is already released, run Deploy Checkout Worker via workflow_dispatch without releaseSha to deploy the fixed HEAD at once."

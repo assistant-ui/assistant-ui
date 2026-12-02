@@ -37,6 +37,9 @@ test("detects app build inputs", () => {
     "apps/registry/src/registry.ts",
     "apps/future-app/src/index.ts",
     "examples/with-ai-sdk-v7/app/page.tsx",
+    "examples/with-article-assistant/next.config.ts",
+    "examples/with-article-assistant/scripts/pack-appos.mjs",
+    "examples/with-article-assistant/.gitignore",
     "apps/registry/src/registry.test.ts",
     "examples/with-ai-sdk-v7/app/page.test.tsx",
     "templates/minimal/app/page.test.tsx",
@@ -50,6 +53,8 @@ test("detects app build inputs", () => {
     "scripts/app-build-inputs.test.mjs",
     "scripts/ci-has-tasks.mjs",
     "scripts/ci-has-tasks.test.mjs",
+    "scripts/article-appos-cache.test.mjs",
+    "apps/docs/components/pages/docs/fumadocs/install/packaged-file-url.ts",
     "apps/docs/content/docs/index.mdx",
     "scripts/lib/script-options.mjs",
     "scripts/lib/package-test-inputs.mjs",
@@ -61,6 +66,11 @@ test("detects app build inputs", () => {
 test("ignores changes outside app builds", () => {
   for (const file of [
     "apps/docs/package.json",
+    "apps/docs/styles/globals.css",
+    "apps/docs/components/demo/elements/activity-graph.tsx",
+    "apps/docs/lib/blocks.ts",
+    "apps/docs/next.config.mts",
+    "apps/docs/scripts/generate-code-tokens.mts",
     "api-surface/assistant-ui__react.ts",
     ".changeset/example.md",
     "README.md",
@@ -161,6 +171,7 @@ test("the detector watches its own implementation", () => {
     "scripts/app-build-inputs.test.mjs",
     "scripts/ci-has-tasks.mjs",
     "scripts/ci-has-tasks.test.mjs",
+    "scripts/article-appos-cache.test.mjs",
   ]) {
     assert.ok(APP_BUILD_INPUTS.includes(file), file);
     assert.equal(workflow.split(`      - "${file}"`).length - 1, 1, file);
@@ -193,8 +204,8 @@ test("the workflow gates dependency-backed app build steps", () => {
   assert.match(detector, /else\n\s+run=true/);
 
   for (const name of [
-    "Setup pnpm and node.js",
     "Install dependencies",
+    "Test article appOS cache",
     "Build apps",
   ]) {
     assert.match(
@@ -203,14 +214,6 @@ test("the workflow gates dependency-backed app build steps", () => {
       name,
     );
   }
-  assert.doesNotMatch(
-    step("Setup pnpm for app build planning"),
-    /\n        if:/,
-  );
-  assert.ok(
-    buildAppsJob[0].indexOf("- name: Setup pnpm for app build planning") <
-      buildAppsJob[0].indexOf("- name: Detect app build inputs"),
-  );
   assert.doesNotMatch(
     step("Test app build input detector"),
     /steps\.app_build_inputs\.outputs\.run/,
@@ -230,8 +233,17 @@ test("the planner asks Turbo with the Build apps commands", () => {
   assert.deepEqual(planned, built);
 });
 
-test("the app build installs without the pnpm store cache", () => {
-  assert.match(step("Setup pnpm and node.js"), /cache: false/);
+test("the app build reuses the planner's pnpm setup", () => {
+  assert.equal(buildAppsJob[0].match(/uses: pnpm\/setup@/g)?.length, 1);
+  const setup = step("Setup pnpm for app build planning");
+  assert.match(setup, /uses: pnpm\/setup@/);
+  assert.match(setup, /^ +cache: false$/m);
+  assert.match(setup, /^ +install: false$/m);
+  assert.doesNotMatch(setup, /\n        if:/);
+  assert.ok(
+    buildAppsJob[0].indexOf(setup) <
+      buildAppsJob[0].indexOf(step("Detect app build inputs")),
+  );
 });
 
 test("the workflow plans package changes and keeps an unknown base enabled", (t) => {

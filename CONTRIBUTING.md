@@ -65,7 +65,9 @@ gh api repos/assistant-ui/assistant-ui/actions/jobs/<job-id>/logs > /tmp/coverag
 node scripts/coverage-runtimes.mjs /tmp/coverage-*.log > /tmp/coverage-runtimes.json
 ```
 
-Inspect the result, then replace `scripts/coverage-runtimes.json` with it. The generator excludes cache replays, adds sequential Vitest/Node runner durations within each package, and takes the median across samples. These are scheduling weights, not predicted CI completion times: Turbo runs two tasks concurrently, and dependency builds, coverage reporting and the separate compiler lane add work outside those runner durations. Keep all suites and coverage thresholds when refreshing the profile; verify the resulting assignment and hosted job durations.
+After the command succeeds, inspect the result and replace `scripts/coverage-runtimes.json` with it. A partial refresh preserves the recorded weights of current workspaces with no fresh sample. The generator matches masked task names against workspace manifests and uses the Vitest root, when available, to distinguish packages. If a fresh task cannot be identified uniquely, the command fails. Use logs from the matching revision that identify the package or its directory.
+
+The generator excludes cache replays, adds sequential Vitest/Node runner durations within each package, and takes the median across samples. These are scheduling weights, not predicted CI completion times: Turbo runs two tasks concurrently, and dependency builds, coverage reporting and the separate compiler lane add work outside those runner durations. Keep all suites and coverage thresholds when refreshing the profile; verify the resulting assignment and hosted job durations.
 
 ### Opening an issue
 
@@ -107,7 +109,7 @@ Every pull request gets a tier from T0 to T3, and the `review-tier` check report
 - The `review-tier` comment also lists advice under "Worth a look", such as another pull request that is open or already merged for the same issue, a `feat` with no linked issue, a description with no Verification or AI use text, or coverage thresholds and measured-file selections that changed. Coverage advice compares literal settings in `vitest.config.*` and `vite.config.*`; it does not evaluate imported or computed configuration. Advice never blocks a merge.
 - Policy globs match dot-prefixed files too, so `.github/**` covers `.github/workflows/.x.yml`; the T0 path, test and generated globs do not, so a dotfile never lowers a tier. The check fails when GitHub lists fewer changed files than the pull request reports, or reports no valid count.
 - Size never lowers a tier. A T2 or T3 pull request that changes more than 400 lines outside tests, generated files and the T0 paths lands as a stack of smaller pull requests.
-- The title type is a claim reviewers hold the pull request to: `fix` carries a regression test, `feat` links an issue where a maintainer confirmed the direction, and `perf` attaches x-performance numbers. The check verifies `refactor`: it fails a refactor that changes `api-surface/`, an `exports` map or an existing test assertion.
+- The title type is a claim reviewers hold the pull request to: `fix` carries a regression test, `feat` links an issue where a maintainer confirmed the direction, and `perf` attaches x-performance numbers for a package x-performance benches, or its own before and after measurement (wall time, process or request counts) for anything x-performance does not measure, such as scripts, workflows and apps. The check verifies `refactor`: it fails a refactor that changes `api-surface/`, an `exports` map or an existing test assertion.
 - An owner of the affected area may add `review-tier/override: size`, `review-tier/override: type` or `review-tier/override: window`, with a comment giving the reason. An override waives that one signal until the label is removed and never lowers the approvals a tier needs.
 - A package listed under `packageOwners` in the policy keeps its tier, but its public API changes skip the Public API owner: any maintainer other than the author approves them, and only the package's named owners or an organization owner accepts the decision and adds `window` and `size` overrides. This holds only while every T2 and T3 signal in the pull request comes from that package; otherwise the rules above apply.
 - Only organization owners can bypass the rulesets, and only for their own pull requests. The weekly review health issue lists every bypass and override.
@@ -127,9 +129,13 @@ Every pull request gets a tier from T0 to T3, and the `review-tier` check report
 
 Every pull request that changes packages must include a changeset, otherwise your changes won't be published to npm. CI enforces this: the Changeset Semver Check fails a pull request that edits a published package's shipped files without a changeset naming that package. Tests and top-level Markdown files do not count, comment-only source edits do, and a `package.json` edit counts when it changes what consumers install. Bumping `version`, editing `devDependencies` or a `scripts` entry nobody installing your package runs, and moving the range (not the name) of a dependency on another workspace package are all handled by the release itself, so they need nothing from you; every other field needs a changeset naming that package, `exports`, `files`, `bin`, `sideEffects`, `engines`, `publishConfig`, `peerDependenciesMeta`, an install hook and a third-party range among them.
 
+The check counts pending changesets added or edited by the PR. It ignores dotfiles, README files and agent instructions. Changesets under `.changeset/pre/` count outside active prerelease mode, including when exiting a prerelease.
+
 Note, this does not apply to packages like `@assistant-ui/docs-site` or `@assistant-ui/shadcn-registry` which are not published to npm, they are deployed on Vercel.
 
 Python packages under `python/` take no changeset. Leave their `pyproject.toml` version alone too: a maintainer bumps it in a release pull request right before publishing to PyPI, and the Changeset Semver Check fails a pull request that changes it alongside other package edits.
+
+The `assistant-ui` CLI ships the files copied from `templates/cloud-harness/`. Adding, editing, or deleting one requires an `assistant-ui` changeset. Files excluded by the starter copy script do not count.
 
 Create a changeset by running:
 

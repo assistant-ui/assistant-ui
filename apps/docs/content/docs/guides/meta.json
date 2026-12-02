@@ -6,6 +6,8 @@
   "platforms": ["react"],
   "pages": [
     "index",
+    "---Look and feel---",
+    "styling",
     "---Composer---",
     "attachments",
     "mentions",
@@ -13,7 +15,6 @@
     "input-history",
     "headless-composer-input",
     "quoting",
-    "dictation",
     "---Messages---",
     "suggestions",
     "editing",
@@ -27,13 +28,13 @@
     "virtualization",
     "scrollbar",
     "streamdown",
-    "---Audio---",
+    "---Voice and speech---",
     "voice",
     "openai-realtime",
     "gemini-live",
     "speech",
+    "dictation",
     "---Programmatic---",
-    "context-api",
     "state-outside-the-thread",
     "---Providers---",
     "chatgpt-subscription",
@@ -41,9 +42,14 @@
     "electron",
     "tauri",
     "vscode",
+    "shadow-dom",
     "---Resilience---",
     "resumable-streams",
     "resumable-stream-stores",
-    "resumable-stream-deployment"
+    "resumable-stream-deployment",
+    "---Setup and debugging---",
+    "base-ui",
+    "rtl",
+    "devtools"
   ]
 }

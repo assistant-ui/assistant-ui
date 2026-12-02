@@ -5,7 +5,13 @@ import path from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-type Tab = { id: string; docs: string; html: string };
+type Tab = {
+  id: string;
+  caption: string;
+  excerptNote?: string;
+  docs: string;
+  html: string;
+};
 
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -27,6 +33,8 @@ vi.mock("@/components/pages/home/library-body", () => ({
     <ul>
       {setupTabs.map((tab) => (
         <li key={tab.id} aria-label={tab.id} data-docs={tab.docs}>
+          <p>{tab.caption}</p>
+          {tab.excerptNote && <small>{tab.excerptNote}</small>}
           {tab.html}
         </li>
       ))}
@@ -35,6 +43,7 @@ vi.mock("@/components/pages/home/library-body", () => ({
 }));
 
 import HomePage from "./page";
+import { rewriteMovedDocsPath } from "@/lib/moved-docs";
 
 afterEach(cleanup);
 
@@ -50,8 +59,36 @@ it("gives the Mastra tab its own snippet and a real docs page", async () => {
     "api: process.env.NEXT_PUBLIC_MASTRA_URL!",
   );
 
-  const docs = mastra.getAttribute("data-docs")!;
+  const linked = mastra.getAttribute("data-docs")!;
+  const docs = (rewriteMovedDocsPath(linked) ?? linked).split("#")[0]!;
   expect(
     existsSync(path.join(repoRoot, "apps/docs/content", `${docs}.mdx`)),
   ).toBe(true);
+});
+
+it("labels only the abridged setup snippets", async () => {
+  render(await HomePage());
+
+  for (const id of ["langgraph", "custom"]) {
+    expect(
+      screen.getByRole("listitem", { name: id }).querySelector("small")
+        ?.textContent,
+    ).toMatch(/^Abridged excerpt\./);
+  }
+  expect(
+    screen.getByRole("listitem", { name: "ai-sdk" }).querySelector("small"),
+  ).toBeNull();
+});
+
+it("describes the organization that operates the site", async () => {
+  const { container } = render(await HomePage());
+  const schema = JSON.parse(
+    container.querySelector('script[type="application/ld+json"]')!.textContent!,
+  );
+  expect(schema).toMatchObject({
+    "@type": "Organization",
+    legalName: "AgentbaseAI Inc.",
+    address: { "@type": "PostalAddress" },
+    contactPoint: { "@type": "ContactPoint", contactType: "sales" },
+  });
 });
