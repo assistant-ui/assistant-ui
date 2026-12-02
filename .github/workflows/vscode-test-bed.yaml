@@ -90,10 +90,14 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm and node.js
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # ratchet:pnpm/setup@v3.1.2
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
         with:
           cache: false
           install: false
+
+      - name: Test probe report verdicts
+        working-directory: examples/with-vscode
+        run: node --test test/run.test.mts
 
       - name: Install VS Code system libraries
         run: |
@@ -136,7 +140,7 @@ jobs:
 
       - name: Upload probe report
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # ratchet:actions/upload-artifact@v7.0.2
         with:
           name: vscode-test-bed-probes
           path: examples/with-vscode/test-results/

@@ -68,14 +68,14 @@ jobs:
 
       - name: Initialize CodeQL
         if: steps.selection.outputs.run != 'false'
-        uses: github/codeql-action/init@24c54180a607b1449ed407dd24f251e4e9147c8d # ratchet:github/codeql-action/init@v4.38.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # ratchet:github/codeql-action/init@v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
 
       - name: Analyze
         if: steps.selection.outputs.run != 'false'
-        uses: github/codeql-action/analyze@24c54180a607b1449ed407dd24f251e4e9147c8d # ratchet:github/codeql-action/analyze@v4.38.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # ratchet:github/codeql-action/analyze@v4.39.5
         with:
           category: /language:${{ matrix.language }}
 

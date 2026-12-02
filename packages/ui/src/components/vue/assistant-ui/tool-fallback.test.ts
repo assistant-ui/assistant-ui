@@ -13,19 +13,23 @@ import {
 import { AuiProvider } from "@assistant-ui/vue";
 import Thread from "./thread.vue";
 
+// A tool call that has no result takes the status of its message, so the run
+// status is set on the message, not on the part.
 const mountToolFallback = (
-  responseDeliveryStatus?: ToolCallMessagePart["responseDeliveryStatus"],
+  message: Pick<ThreadMessageLike, "status"> = {},
+  part: Partial<ToolCallMessagePart> = {},
 ) => {
   const messages: ThreadMessageLike[] = [
     {
       role: "assistant",
+      ...message,
       content: [
         {
           type: "tool-call",
           toolCallId: "call-1",
           toolName: "computer_call",
           args: { kind: "click" },
-          ...(responseDeliveryStatus && { responseDeliveryStatus }),
+          ...part,
         },
       ],
     },
@@ -64,12 +68,36 @@ afterEach(() => {
 });
 
 it.each([
-  { status: "queued" as const, label: "Reply queued, not sent yet" },
-  { status: undefined, label: "Waiting on tool" },
+  { message: {}, part: {}, label: "Waiting on tool" },
+  {
+    message: {},
+    part: { responseDeliveryStatus: "queued" as const },
+    label: "Reply queued, not sent yet",
+  },
+  {
+    message: { status: { type: "incomplete", reason: "error" } as const },
+    part: {},
+    label: "Interrupted tool",
+  },
+  {
+    message: { status: { type: "incomplete", reason: "length" } as const },
+    part: {},
+    label: "Interrupted tool",
+  },
+  {
+    message: { status: { type: "incomplete", reason: "error" } as const },
+    part: { isError: true },
+    label: "Failed tool",
+  },
+  {
+    message: { status: { type: "incomplete", reason: "cancelled" } as const },
+    part: {},
+    label: "Cancelled tool",
+  },
 ])(
-  "renders the $label fallback for a $status reply",
-  async ({ status, label }) => {
-    const { el, unmount } = mountToolFallback(status);
+  "renders the $label fallback for a $message message and a $part call",
+  async ({ message, part, label }) => {
+    const { el, unmount } = mountToolFallback(message, part);
 
     await vi.waitFor(async () => {
       await nextTick();
@@ -78,7 +106,7 @@ it.each([
           ?.textContent,
       ).toContain(`${label}: computer_call`);
     });
-    if (status === undefined) {
+    if (!("responseDeliveryStatus" in part)) {
       expect(el.textContent).not.toContain("Reply queued, not sent yet");
     }
 

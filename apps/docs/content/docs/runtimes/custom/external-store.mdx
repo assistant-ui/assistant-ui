@@ -450,7 +450,7 @@ The runtime automatically matches tool results to their tool calls by `toolCallI
 
 ## Attachments
 
-Attachments use the standard adapter contract, see [adapters](/docs/runtimes/concepts/adapters#attachment-adapter):
+Attachments use the standard adapter contract, see [adapters](/docs/concepts/adapters#attachment-adapter):
 
 ```tsx
 const runtime = useExternalStoreRuntime({
@@ -568,7 +568,7 @@ The runtime surfaces them as `thread.hasEarlier`, `thread.isLoadingEarlier` and 
 
 ## Multi-thread
 
-`ExternalStoreRuntime` uses `ExternalStoreThreadListAdapter` (synchronous, inline). See [threads](/docs/runtimes/concepts/threads#externalstorethreadlistadapter) for the contract and best practices on keeping `currentThreadId` in sync with your store.
+`ExternalStoreRuntime` uses `ExternalStoreThreadListAdapter` (synchronous, inline). See [threads](/docs/integrations/persistence/thread-list-adapters#externalstorethreadlistadapter) for the contract and best practices on keeping `currentThreadId` in sync with your store.
 
 ## Integration examples
 
@@ -808,6 +808,22 @@ function MyComponent() {
 `getExternalStoreMessages` may return multiple messages for a single UI message; assistant-ui merges adjacent assistant and tool messages for display.
 </Callout>
 
+### Part indices and IDs
+
+Converted message content is a projection for display. Conversion drops empty or whitespace-only assistant text, reasoning with no text or summary unless it is redacted, and malformed image, file, source, and data parts. Within an assistant message, a repeated `toolCallId` merges into the first call and reasoning parts that share a `parentId` merge into the first one, which keeps its `id`. When messages are joined, tool results also merge into their matching tool calls. Every part index refers to the converted message, including indices in `s.message.parts` and `GroupPart.indices`.
+
+To look up a displayed part in your store, set the `id` of each part type that accepts one in `convertMessage` to the stored part ID or encode its position in the stored message as an ID. For tool calls, use `toolCallId`. If several stored messages were joined, use `getExternalStoreMessages(s.message)` to find the stored message first, or encode the stored message ID into the part ID. The legacy audio part has no `id`; store audio as a `file` part with an `audio/*` `mimeType` to look it up.
+
+```tsx
+const convertMessage = (message: MyMessage): ThreadMessageLike => ({
+  id: message.id,
+  role: message.role,
+  content: [
+    { type: "text", id: JSON.stringify([message.id, 0]), text: message.content },
+  ],
+});
+```
+
 ### `bindExternalStoreMessage`
 
 Attach your original message to a `ThreadMessage` you constructed manually (outside the built-in converter):
@@ -855,7 +871,7 @@ useExternalStoreRuntime({
 
 **State not updating.** Check for: array mutation instead of new arrays, missing `setMessages`, broken async handling, or invalid `convertMessage` output.
 
-**Messages going to the wrong thread.** The runtime's `currentThreadId` and your store's selected thread must stay in sync. Centralize thread id in a context, never in component-local state. See [threads](/docs/runtimes/concepts/threads#externalstorethreadlistadapter).
+**Messages going to the wrong thread.** The runtime's `currentThreadId` and your store's selected thread must stay in sync. Centralize thread id in a context, never in component-local state. See [threads](/docs/integrations/persistence/thread-list-adapters#externalstorethreadlistadapter).
 
 ## API reference
 
@@ -1028,7 +1044,7 @@ useExternalStoreRuntime({
       name: "adapters",
       type: "object",
       description:
-        "Capability adapters: attachments, speech, dictation, voice, feedback, threadList. See /docs/runtimes/concepts/adapters.",
+        "Capability adapters: attachments, speech, dictation, voice, feedback, threadList. See /docs/concepts/adapters.",
     },
     {
       name: "unstable_capabilities",
@@ -1111,11 +1127,11 @@ For AI SDK replay requirements, retry policy, and branch cleanup, see [Resumable
   <Card
     title="Adapters"
     description="Attachments, speech, feedback, history, suggestions."
-    href="/docs/runtimes/concepts/adapters"
+    href="/docs/concepts/adapters"
   />
   <Card
     title="Threads"
     description="ExternalStoreThreadListAdapter for multi-thread."
-    href="/docs/runtimes/concepts/threads"
+    href="/docs/integrations/persistence/thread-list-adapters#externalstorethreadlistadapter"
   />
 </Cards>

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The example toolkits render React components; the routes only need an
 // empty toolkit to build their tool lists.
@@ -28,6 +28,16 @@ vi.mock("@/lib/resumable-context", () => ({
       create(),
   }),
 }));
+
+// Only the SDK graph the routes share is loaded here: some route modules read
+// env vars and globals at import time, which beforeEach has not stubbed yet.
+beforeAll(async () => {
+  await Promise.all([
+    import("ai"),
+    import("@ai-sdk/openai"),
+    import("@assistant-ui/ai-sdk"),
+  ]);
+});
 
 // Every example calls its model over fetch, so a fetch call is a model call.
 const fetchMock = vi.fn<typeof fetch>();
@@ -229,7 +239,6 @@ describe.each(routes)(
       expect(fetchMock).toHaveBeenCalled();
     });
   },
-  30_000,
 );
 
 describe("with-image-generation image route request context", () => {

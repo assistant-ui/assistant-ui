@@ -171,7 +171,10 @@ function Source({
 const SourcesImpl: SourceMessagePartComponent = (part) => {
   // History from storage can carry fields of the wrong type; only strings
   // are rendered.
-  const title = typeof part.title === "string" ? part.title : undefined;
+  const title =
+    typeof part.title === "string" && part.title.trim()
+      ? part.title
+      : undefined;
   if (part.sourceType === "url" && typeof part.url === "string" && part.url) {
     const href = safeHref(part.url);
     const domain = hostOf(part.url);
@@ -203,7 +206,7 @@ const SourcesImpl: SourceMessagePartComponent = (part) => {
       >
         <span data-slot="source" className="inline-flex items-center gap-1.5">
           <DocumentSourceIcon />
-          <SourceTitle>{title}</SourceTitle>
+          {title && <SourceTitle>{title}</SourceTitle>}
         </span>
       </Badge>
     );

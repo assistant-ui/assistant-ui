@@ -119,6 +119,53 @@ describe("convertExternalMessageCallback", () => {
 });
 
 describe("joinExternalMessages", () => {
+  it("preserves part ids when joining assistant messages and a tool result", () => {
+    const result = joinExternalMessages([
+      {
+        role: "assistant",
+        content: [
+          { type: "text", id: "intro", text: "Checking the weather" },
+          {
+            type: "reasoning",
+            id: "first-reasoning",
+            parentId: "forecast",
+            text: "Check the forecast",
+          },
+          {
+            type: "tool-call",
+            toolCallId: "weather-call",
+            toolName: "weather",
+            args: {},
+          },
+        ],
+      },
+      { role: "tool", toolCallId: "weather-call", result: "Sunny" },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "reasoning",
+            id: "second-reasoning",
+            parentId: "forecast",
+            text: "Summarize the forecast",
+          },
+          { type: "text", id: "answer", text: "It will be sunny" },
+        ],
+      },
+    ]);
+
+    expect(result.content).toMatchObject([
+      { type: "text", id: "intro" },
+      {
+        type: "reasoning",
+        id: "first-reasoning",
+        text: "Check the forecast\n\nSummarize the forecast",
+      },
+      { type: "tool-call", toolCallId: "weather-call", result: "Sunny" },
+      { type: "text", id: "answer" },
+    ]);
+  });
+
   it("passes model content from a tool result to its call", () => {
     const modelContent = [
       { type: "file" as const, data: "aW1hZ2U=", mediaType: "image/png" },

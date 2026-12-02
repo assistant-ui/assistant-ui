@@ -6,12 +6,13 @@ platforms: ["react"]
 
 import { ThreadPrimitiveSample } from "@/components/pages/docs/samples/thread-primitive";
 import { ThreadPrimitive as ThreadPrimitiveDocs } from "@/generated/primitiveDocs";
+import { TurnAnchorSample } from "@/components/pages/docs/samples/turn-anchor.lazy";
 
 The Thread primitive is the scrollable message container. It handles viewport management, auto-scrolling, empty states, message rendering, and suggestions. You provide the layout and styling.
 
 <Tabs items={["Preview", "Code"]}>
   <Tab>
-    <ThreadPrimitiveSample />
+    <ThreadPrimitiveSample description="A thread with a scrolling message viewport and a composer pinned in its footer" />
   </Tab>
   <Tab>
 ```tsx
@@ -123,6 +124,8 @@ By default, new messages appear at the bottom and scroll down. With `turnAnchor=
   {/* messages */}
 </ThreadPrimitive.Viewport>
 ```
+
+<TurnAnchorSample description="With turnAnchor set to top, the user's question stays at the top of the viewport while the reply streams in below it" />
 
 When `turnAnchor="top"` is set, `MessagePrimitive.Root` registers the latest assistant message as the top-anchor target and the preceding user message as the anchor, so no additional component is required. The viewport itself manages a stable reserve element that provides the missing scroll range while the assistant response grows. This is the behavior used by the [Thread](/elements/thread) component by default.
 
@@ -382,6 +385,20 @@ Loads the page before the first loaded message through `aui.thread.loadEarlier()
     Load earlier messages
   </ThreadPrimitive.LoadEarlier>
 </AuiIf>
+```
+
+### Resume
+
+Answers the thread's last message, the user's, when its run stopped before it stored a reply: the tab that ran it closed or lost its connection. It runs from that message, so the answer is its first reply and no branch is left beside it. Disabled unless `useThreadReplyState()` reads `"interrupted"`, the thread is idle, not disabled and not in a voice session, and the runtime supports reload. Renders a `<button>` element unless `asChild` is set. Assistant Cloud reports the state; see [Interrupted runs](/docs/cloud/messages#interrupted-runs).
+
+```tsx
+const InterruptedBar = () =>
+  useThreadReplyState() === "interrupted" ? (
+    <div role="alert">
+      This response was interrupted before it finished.
+      <ThreadPrimitive.Resume>Resume</ThreadPrimitive.Resume>
+    </div>
+  ) : null;
 ```
 
 ### Suggestions
