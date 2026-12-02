@@ -106,7 +106,7 @@ function MarkdownTable({
 
   return (
     <figure className="border-foreground/10 rounded-document my-3 border">
-      <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-t-document flex h-9 items-center justify-between border-b px-3">
+      <div className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-t-document flex h-9 items-center justify-between border-b px-3">
         <span className="text-muted-foreground font-mono text-[11px] [font-variant-ligatures:none]">
           table
         </span>

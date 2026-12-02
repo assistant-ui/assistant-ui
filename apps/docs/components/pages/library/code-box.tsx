@@ -18,7 +18,7 @@ export function CodeBox({
   });
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] rounded-control border">
+    <div className="border-foreground/10 bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-control border">
       {file && (
         <p className="border-foreground/10 text-muted-foreground border-b px-3 py-1.5 font-mono text-xs">
           {file}
