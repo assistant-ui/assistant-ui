@@ -331,7 +331,7 @@ export function ComposerAttachmentChip({
       )}
       {...props}
     >
-      <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
+      <span className="bg-background text-muted-foreground dark:bg-foreground/10 flex size-8 shrink-0 items-center justify-center rounded-[10px]">
         <Icon className="size-4" />
       </span>
       <span className="flex flex-col">
