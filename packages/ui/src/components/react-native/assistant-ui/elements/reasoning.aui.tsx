@@ -17,9 +17,14 @@ export {
   ReasoningTrigger,
 } from "./reasoning";
 
-const ReasoningImpl: ReasoningMessagePartComponent = ({ text, status }) => (
-  <MarkdownText type="text" text={text} status={status} variant="muted" />
-);
+const ReasoningImpl: ReasoningMessagePartComponent = ({
+  text,
+  status,
+  unstable_redacted,
+}) =>
+  unstable_redacted ? null : (
+    <MarkdownText type="text" text={text} status={status} variant="muted" />
+  );
 
 export const Reasoning = memo(
   ReasoningImpl,

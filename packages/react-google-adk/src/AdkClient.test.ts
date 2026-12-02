@@ -476,6 +476,259 @@ describe("createAdkStream - direct mode", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it("waits for the session rewind before posting the replacement run", async () => {
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    mockFetch
+      .mockReturnValueOnce(promise)
+      .mockResolvedValueOnce(sseResponse(""));
+    const stream = createAdkStream({
+      api: "https://adk.test/base/",
+      appName: "my app",
+      userId: "user?1",
+      headers: async () => ({ Authorization: "Bearer token" }),
+    });
+    const config = makeConfig({
+      checkpointId: "inv-2",
+      initialize: async () => ({ remoteId: "cloud-id", externalId: "s#1" }),
+    });
+    const gen = await stream(
+      [{ type: "human", id: "edited", content: "new" }],
+      config,
+    );
+    const next = gen.next();
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledOnce());
+    const [url, init] = mockFetch.mock.calls[0]!;
+    expect(url).toBe(
+      "https://adk.test/base/apps/my%20app/users/user%3F1/sessions/s%231/rewind",
+    );
+    expect(init).toMatchObject({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer token",
+      },
+      signal: config.abortSignal,
+    });
+    expect(JSON.parse(init!.body as string)).toEqual({
+      rewindBeforeInvocationId: "inv-2",
+    });
+
+    resolve(Response.json({ id: "s#1" }));
+    await expect(next).resolves.toMatchObject({ done: true });
+    const [runUrl, runInit] = mockFetch.mock.calls[1]!;
+    expect(runUrl).toBe("https://adk.test/base/run_sse");
+    expect(JSON.parse(runInit!.body as string)).toMatchObject({
+      sessionId: "s#1",
+      newMessage: { role: "user", parts: [{ text: "new" }] },
+    });
+  });
+
+  it.each([
+    ["edit", "camelCase"],
+    ["reload", "camelCase"],
+    ["edit", "snake_case"],
+    ["reload", "snake_case"],
+  ] as const)(
+    "preserves a tool reply submitted with the original prompt on %s (%s)",
+    async (replacement, casing) => {
+      const toolReply = {
+        functionResponse: {
+          id: "call",
+          name: "lookup",
+          response: { result: 42 },
+        },
+      };
+      const original = {
+        id: "original",
+        author: "user",
+        ...(casing === "snake_case"
+          ? {
+              invocation_id: "i2",
+              custom_metadata: { assistant_ui_message_id: "stored" },
+              content: {
+                parts: [
+                  { function_response: toolReply.functionResponse },
+                  { text: "question" },
+                ],
+              },
+            }
+          : {
+              invocationId: "i2",
+              content: { parts: [toolReply, { text: "question" }] },
+            }),
+      };
+      mockFetch.mockImplementation(async (url) =>
+        String(url).endsWith("/rewind")
+          ? Response.json({
+              events: [
+                {
+                  author: "user",
+                  invocationId: "older",
+                  content: { parts: "unavailable" },
+                },
+                original,
+              ],
+            })
+          : sseResponse(""),
+      );
+      const stream = createAdkStream({
+        api: "/adk",
+        appName: "app",
+        userId: "user",
+      });
+      const config = { ...makeConfig({ checkpointId: "i2" }), replacement };
+      const gen = await stream(
+        replacement === "edit"
+          ? [{ type: "human", id: "edit", content: "edited" }]
+          : [],
+        config,
+      );
+      await gen.next();
+      const run = mockFetch.mock.calls.find(([url]) => url === "/adk/run_sse");
+      const body = JSON.parse(run![1]!.body as string);
+      expect(body.newMessage.parts).toEqual([
+        toolReply,
+        { text: replacement === "edit" ? "edited" : "question" },
+      ]);
+      expect(body.customMetadata).toEqual({
+        assistant_ui_message_id:
+          replacement === "edit"
+            ? "edit"
+            : casing === "snake_case"
+              ? "stored"
+              : "original",
+      });
+    },
+  );
+
+  it("stops a direct replacement when the checkpoint lookup returned no invocation", async () => {
+    mockFetch.mockResolvedValueOnce(sseResponse(""));
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const config = { ...makeConfig(), replacement: "edit" as const };
+    const gen = await stream(
+      [{ id: "edit", type: "human", content: "edit" }],
+      config,
+    );
+    await expect(gen.next()).rejects.toThrow(/invocation ID/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("does not run when cancelled during the rewind", async () => {
+    const controller = new AbortController();
+    mockFetch.mockImplementation(async (url) => {
+      if (String(url).endsWith("/rewind")) {
+        controller.abort();
+        return Response.json({ id: "session-1" });
+      }
+      return sseResponse("");
+    });
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const gen = await stream(
+      [{ id: "edit", type: "human", content: "edit" }],
+      makeConfig({ checkpointId: "i2", abortSignal: controller.signal }),
+    );
+    await expect(gen.next()).rejects.toMatchObject({ name: "AbortError" });
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the unread replacement body when aborted during rewind", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }));
+    const json = vi.spyOn(response, "json");
+    let finishRewind!: (response: Response) => void;
+    mockFetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRewind = resolve;
+      }),
+    );
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const events = await stream(
+      [],
+      makeConfig({
+        checkpointId: "i2",
+        abortSignal: controller.signal,
+      }),
+    );
+
+    const next = events.next();
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledOnce());
+    controller.abort();
+    try {
+      await expect(nextWithTimeout(next)).rejects.toBe(
+        controller.signal.reason,
+      );
+    } finally {
+      finishRewind(response);
+    }
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    expect(json).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("aborts a pending rewind JSON read before the replacement run", async () => {
+    const controller = new AbortController();
+    const response = Response.json({});
+    const json = vi
+      .spyOn(response, "json")
+      .mockImplementation(() => new Promise(() => {}));
+    mockFetch.mockResolvedValueOnce(response);
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const events = await stream(
+      [],
+      makeConfig({
+        checkpointId: "i2",
+        abortSignal: controller.signal,
+      }),
+    );
+
+    const next = events.next();
+    await vi.waitFor(() => expect(json).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(nextWithTimeout(next)).rejects.toBe(controller.signal.reason);
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("stops a checkpointed run when the server rejects the rewind", async () => {
+    mockFetch.mockImplementation(async (url) =>
+      String(url).endsWith("/rewind")
+        ? new Response(null, { status: 409, statusText: "Conflict" })
+        : sseResponse(""),
+    );
+    const stream = createAdkStream({
+      api: "/adk",
+      appName: "app",
+      userId: "user",
+    });
+    const gen = await stream(
+      [{ type: "human", id: "edit", content: "edit" }],
+      makeConfig({ checkpointId: "inv" }),
+    );
+    await expect(gen.next()).rejects.toThrow(/rewind.*409/);
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      "/adk/apps/app/users/user/sessions/session-1/rewind",
+    ]);
+  });
+
   it("POSTs to /run_sse with ADK-native body", async () => {
     mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
 

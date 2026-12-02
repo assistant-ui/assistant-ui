@@ -4,6 +4,7 @@ import {
   createAssistantStreamController,
 } from "./assistant-stream";
 import { createToolCallStreamController } from "./tool-call";
+import type { ToolCallStreamController } from "./tool-call";
 import { ToolResponse } from "../tool/ToolResponse";
 import { toolResultStream } from "../tool/toolResultStream";
 import type { ToolCallReader } from "../tool/tool-types";
@@ -62,6 +63,18 @@ describe("ToolCallStreamController argsText strict flag", () => {
 });
 
 describe("ToolCallStreamController", () => {
+  it("does not require internal truncation on the public interface", () => {
+    // A consumer implementing the public controller must not have to provide
+    // the internal truncation method.
+    const controller: ToolCallStreamController = {
+      argsText: { append: () => {}, close: () => {} },
+      setResponse: () => {},
+      setApproval: () => {},
+      close: () => {},
+    };
+    expect(typeof controller.close).toBe("function");
+  });
+
   it("delivers a backend response before an args parse failure", async () => {
     const [stream, controller] = createAssistantStreamController();
     let resolveToolReader!: (reader: Reader) => void;

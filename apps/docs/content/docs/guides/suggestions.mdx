@@ -17,14 +17,17 @@ Suggestions are predefined prompts that show users what your assistant can do. T
 Configure suggestions using the `Suggestions()` API in your runtime provider:
 
 ```tsx
-import { AuiConfig, Tools, Suggestions } from "@assistant-ui/react";
+import {
+  AssistantRuntimeProvider,
+  AuiConfig,
+  Suggestions,
+} from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/ai-sdk";
 
 function MyRuntimeProvider({ children }: { children: React.ReactNode }) {
   const runtime = useChatRuntime();
 
   const config = AuiConfig({
-    tools: Tools({ toolkit: myToolkit }),
     suggestions: Suggestions([
       "What can you help me with?",
       "Tell me a joke",
@@ -84,6 +87,23 @@ AuiConfig({
 });
 ```
 
+### Custom metadata
+
+Give a suggestion `custom` to tell your backend which one was picked. When the suggestion sends its message, `custom` becomes that message's `metadata.custom`:
+
+```tsx
+Suggestions([
+  {
+    title: "Grade lab 3",
+    label: "against the rubric",
+    prompt: "Grade lab 3 against the rubric.",
+    custom: { labId: "lab-3" },
+  },
+]);
+```
+
+The trigger appends the message with `metadata: { custom }`, so its keys mean what they mean anywhere else in `metadata.custom`. A `quote` key holding `{ text, messageId }` makes the message a quote. A suggestion that only fills the composer leaves it out. Runtime suggestions and the inline `ThreadPrimitive.Suggestion` take the same `custom`.
+
 ## Displaying Suggestions
 
 The default Thread component from the shadcn registry already includes suggestion rendering. The suggestions are displayed in the welcome screen when the thread is empty.
@@ -142,7 +162,7 @@ The primitives available for rendering suggestions are `ThreadPrimitive.Suggesti
 
 ## Runtime driven suggestions
 
-The static `Suggestions(...)` API covers welcome screens. For follow up prompts that depend on the conversation, a tool result, or your backend, push suggestions through the runtime itself. They land on `thread.suggestions`, and when no static `Suggestions(...)` configuration is set, the `suggestions` scope derives from them, so `ThreadPrimitive.Suggestions` renders them as well. Runtime suggestions use the `ThreadSuggestion` shape: a required `prompt` plus optional `title` and `label`. When `title` is omitted it falls back to the prompt, and an omitted `label` renders as empty, so a prompt-only runtime suggestion looks exactly like a plain string suggestion.
+The static `Suggestions(...)` API covers welcome screens. For follow up prompts that depend on the conversation, a tool result, or your backend, push suggestions through the runtime itself. They land on `thread.suggestions`, and when no static `Suggestions(...)` configuration is set, the `suggestions` scope derives from them, so `ThreadPrimitive.Suggestions` renders them as well. Runtime suggestions use the `ThreadSuggestion` shape: a required `prompt` plus optional `title`, `label` and `custom`. When `title` is omitted it falls back to the prompt, and an omitted `label` renders as empty, so a prompt-only runtime suggestion looks exactly like a plain string suggestion.
 
 ### Local runtime: `SuggestionAdapter`
 
@@ -280,7 +300,12 @@ function FollowUps() {
     <AuiIf condition={(s) => !s.thread.isEmpty && !s.thread.isRunning}>
       <div className="flex gap-2">
         {suggestions.map((s, i) => (
-          <ThreadPrimitive.Suggestion key={i} prompt={s.prompt} send>
+          <ThreadPrimitive.Suggestion
+            key={i}
+            prompt={s.prompt}
+            custom={s.custom}
+            send
+          >
             {s.title ?? s.prompt}
             {s.label && (
               <span className="text-muted-foreground ms-1">{s.label}</span>
@@ -320,7 +345,6 @@ function MyRuntimeProvider({ children }: { children: React.ReactNode }) {
   }, [user.isPremium]);
 
   const config = AuiConfig({
-    tools: Tools({ toolkit: myToolkit }),
     suggestions: Suggestions(suggestions),
   });
 
@@ -376,4 +400,4 @@ The `Suggestions()` form defines the prompts once in your runtime provider, sepa
 
 - [Thread Component](/elements/thread) - Main chat interface
 - [Tools Guide](/docs/tools/defining-tools) - Configure assistant actions
-- [Context API](/docs/guides/context-api) - Access assistant state
+- [Context API](/docs/concepts/context-api) - Access assistant state

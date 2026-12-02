@@ -30,7 +30,16 @@ const requiredMatch = (source, pattern, label) => {
   return match;
 };
 
-test("cloud harness kit follows canonical sources and minimal overrides while keeping its app routes", (t) => {
+const exemptCopies = [
+  ...requiredMatch(
+    script,
+    /^EXEMPT_COPIES=\(\n([\s\S]*?)\n\)$/m,
+    "copy exemptions",
+  )[1].matchAll(/"([^"]+)"/g),
+].map((match) => match[1]);
+
+// A fixture repo that passes the check, with one tracked file per exemption.
+const templateFixture = (t) => {
   const fixture = mkdtempSync(path.join(tmpdir(), "aui-template-sync-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const write = (relative, value) => {
@@ -40,6 +49,28 @@ test("cloud harness kit follows canonical sources and minimal overrides while ke
   };
   mkdirSync(path.join(fixture, "scripts"));
   cpSync(path.join(repoRoot, scriptFile), path.join(fixture, scriptFile));
+  for (const [, source, target] of script.matchAll(
+    /^\s+"([^":]+):([^":]+)"$/gm,
+  )) {
+    write(source, "export const fixture = 1;\n");
+    write(target, "export const fixture = 1;\n");
+  }
+  for (const pattern of exemptCopies) {
+    write(
+      pattern.replace(/^\*/, "apps/exempt").replace(/\*$/, "exempt.ts"),
+      "export const exempt = 1;\n",
+    );
+  }
+  const run = () => {
+    execFileSync("git", ["add", "--all"], { cwd: fixture });
+    return spawnSync("bash", [scriptFile], { cwd: fixture, encoding: "utf8" });
+  };
+  execFileSync("git", ["init", "--quiet"], { cwd: fixture });
+  return { fixture, write, run };
+};
+
+test("cloud harness kit follows canonical sources and minimal overrides while keeping its app routes", (t) => {
+  const { fixture, write, run } = templateFixture(t);
   const canonical = "export const ToolFallback = () => 2;\n";
   const previous = "export const ToolFallback = () => 1;\n";
   const override = "export const Thread = () => 'minimal';\n";
@@ -79,20 +110,10 @@ test("cloud harness kit follows canonical sources and minimal overrides while ke
     "templates/cloud-harness/app/api/chat/route.ts",
     "export const POST = () => 'harness';\n",
   );
-  for (const [, source, target] of script.matchAll(
-    /^\s+"([^":]+):([^":]+)"$/gm,
-  )) {
-    write(source, "export const fixture = 1;\n");
-    write(target, "export const fixture = 1;\n");
-  }
   write("templates/mcp/app/globals.css", "stale\n");
   write("bin/pnpm", "#!/bin/sh\nexit 0\n");
   execFileSync("chmod", ["+x", path.join(fixture, "bin/pnpm")]);
-  execFileSync("git", ["init", "--quiet"], { cwd: fixture });
-  const check = spawnSync("bash", [scriptFile], {
-    cwd: fixture,
-    encoding: "utf8",
-  });
+  const check = run();
   assert.equal(check.status, 1);
   assert.match(check.stdout, /stale mirrored cloud-harness/);
   assert.match(check.stdout, /cloud-harness kit file/);
@@ -144,7 +165,51 @@ test("cloud harness kit follows canonical sources and minimal overrides while ke
     ),
     "export const POST = () => 'harness';\n",
   );
-  execFileSync("bash", [scriptFile], { cwd: fixture });
+  assert.equal(run().status, 0);
+});
+
+test("a packages/ui copy that only rewrote its imports is redundant", (t) => {
+  const { write, run } = templateFixture(t);
+  write(
+    "apps/demo/tsconfig.json",
+    '{ "compilerOptions": { "paths": { "@/*": ["../../packages/ui/src/*"] } } }\n',
+  );
+  assert.equal(run().status, 0);
+  const elements = `${sourceRoot}/components/react/assistant-ui/elements`;
+  write(
+    `${elements}/reasoning.tsx`,
+    'import { cn } from "@/lib/utils";\n\nexport const Reasoning = () => cn("r");\n',
+  );
+  write(
+    "apps/demo/components/reasoning.tsx",
+    'import {\n  cn,\n} from "@assistant-ui/ui/lib/utils";\nimport { x } from "x";\n\nexport const Reasoning = () => cn("r");\n',
+  );
+  write(`${elements}/tool-group.tsx`, "export const ToolGroup = () => 1;\n");
+  write(
+    "apps/demo/components/tool-group.tsx",
+    "export const ToolGroup = () => 2;\n",
+  );
+  const check = run();
+  assert.equal(check.status, 1);
+  assert.match(check.stdout, /redundant packages\/ui copy/);
+  assert.match(check.stdout, /apps\/demo\/components\/reasoning\.tsx/);
+  assert.doesNotMatch(check.stdout, /apps\/demo\/components\/tool-group\.tsx/);
+});
+
+test("a copy exemption that matches no tracked file fails the check", (t) => {
+  const { fixture, run } = templateFixture(t);
+  assert.equal(run().status, 0);
+  const fixtureScript = path.join(fixture, scriptFile);
+  writeFileSync(
+    fixtureScript,
+    script.replace(/^EXEMPT_COPIES=\(\n/m, '$&    "apps/removed/*"\n'),
+  );
+  const check = run();
+  assert.equal(check.status, 1);
+  assert.match(
+    check.stdout,
+    /1 EXEMPT_COPIES pattern\(s\) match no tracked .*\n {4}apps\/removed\/\*\n/,
+  );
 });
 
 const sourceRoot = requiredMatch(

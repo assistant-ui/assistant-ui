@@ -649,6 +649,8 @@ type AssistantStreamChunk = {
   };
   readonly isContinued: boolean;
 } | {
+  readonly type: "step-reset";
+} | {
   readonly type: "message-finish";
   readonly finishReason: "content-filter" | "error" | "length" | "other" | "stop" | "tool-calls" | "unknown";
   readonly usage: {
@@ -1126,6 +1128,7 @@ declare abstract class BaseThreadRuntimeCore extends BaseSubscribable implements
   disconnectVoice(): void;
   muteVoice(): void;
   unmuteVoice(): void;
+  protected _isInitializeHeld(): boolean;
   protected ensureInitialized(): boolean;
   export(): ExportedMessageRepository;
   protected _beforeImportNotify(): void;
@@ -2117,6 +2120,7 @@ declare class ExternalStoreRuntimeCore extends BaseAssistantRuntimeCore {
   readonly threads: ExternalStoreThreadListRuntimeCore;
   constructor(adapter: ExternalStoreAdapter<any>);
   setAdapter(adapter: ExternalStoreAdapter<any>): void;
+  __internal_setAdapterHoldingEvents(adapter: ExternalStoreAdapter<any>): () => void;
 }
 
 type ExternalStoreSharedOptions = Pick<ExternalStoreAdapter, "isDisabled" | "isSendDisabled" | "suggestions" | "unstable_capabilities">;
@@ -2209,6 +2213,9 @@ declare class ExternalStoreThreadRuntimeCore extends BaseThreadRuntimeCore imple
   beginEdit(messageId: string): void;
   constructor(contextProvider: ModelContextProvider, store: ExternalStoreAdapter<any>);
   __internal_setAdapter(store: ExternalStoreAdapter<any>): void;
+  _notifyEventSubscribers<E extends ThreadRuntimeEventType>(event: E, payload: ThreadRuntimeEventPayload[E]): void;
+  protected _isInitializeHeld(): boolean;
+  __internal_setAdapterHoldingEvents(store: ExternalStoreAdapter<any>): () => void;
   switchToBranch(branchId: string): void;
   append(rawMessage: AppendMessage): Promise<void>;
   protected _commitVoiceMessage(message: ThreadMessage): void | Promise<void>;
@@ -4776,6 +4783,7 @@ type Suggestion = {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type SuggestionAdapter = {
@@ -4803,6 +4811,7 @@ type SuggestionConfig = string | {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type SuggestionMeta = {
@@ -4820,6 +4829,7 @@ type SuggestionState = {
   title: string;
   label: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 declare const Suggestions: Resource<ClientOutput<"suggestions">, [
@@ -5914,6 +5924,7 @@ type ThreadSuggestion = {
   title?: string;
   label?: string;
   prompt: string;
+  custom?: Record<string, unknown>;
 };
 
 type ThreadSystemMessage = MessageCommonProps & {
@@ -6623,6 +6634,7 @@ type UseComposerIfProps = RequireAtLeastOne<ComposerIfFilters>;
 
 type UseSuggestionTriggerOptions = {
   prompt: string;
+  custom?: Record<string, unknown> | undefined;
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
 };

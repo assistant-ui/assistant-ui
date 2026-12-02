@@ -207,6 +207,9 @@ const getToolModelContent = (
 
 // ── Snake_case normalization ──
 
+export const getAdkInvocationId = (event: Record<string, unknown>) =>
+  "invocationId" in event ? event.invocationId : event.invocation_id;
+
 export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   const e = event as Record<string, unknown>;
   const result: Record<string, unknown> = { ...e };
@@ -219,8 +222,7 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
     result.turnComplete = e.turn_complete;
   if ("finish_reason" in e && !("finishReason" in e))
     result.finishReason = e.finish_reason;
-  if ("invocation_id" in e && !("invocationId" in e))
-    result.invocationId = e.invocation_id;
+  if ("invocation_id" in e) result.invocationId = getAdkInvocationId(e);
   if ("custom_metadata" in e && !("customMetadata" in e))
     result.customMetadata = e.custom_metadata;
   if ("grounding_metadata" in e && !("groundingMetadata" in e))
@@ -233,6 +235,11 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   if (result.actions) {
     const a = result.actions as Record<string, unknown>;
     const na: Record<string, unknown> = { ...a };
+    if (
+      "rewind_before_invocation_id" in a &&
+      !("rewindBeforeInvocationId" in a)
+    )
+      na.rewindBeforeInvocationId = a.rewind_before_invocation_id;
     if ("state_delta" in a && !("stateDelta" in a))
       na.stateDelta = a.state_delta;
     if ("artifact_delta" in a && !("artifactDelta" in a))

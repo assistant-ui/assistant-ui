@@ -206,7 +206,14 @@ const createRuntime = () => {
     };
     const instance = new CheckoutDO(
       ctx as unknown as ConstructorParameters<typeof CheckoutDO>[0],
-      { CHECKOUT: { idFromName: (name) => name, get: vi.fn() } },
+      {
+        CHECKOUT: { idFromName: (name) => name, get: vi.fn() },
+        NEW_LINKS: { limit: async () => ({ success: true }) },
+        SETUP_STATS: {
+          idFromName: (name) => name,
+          get: () => ({ fetch: () => new Response(null, { status: 204 }) }),
+        },
+      },
     );
     counts.instances.push(instance);
     counts.wakes++;

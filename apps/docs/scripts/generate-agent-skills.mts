@@ -5,7 +5,7 @@ const REPO = "assistant-ui/skills";
 // The published skills are reviewed content, so the source is a commit this
 // repo chose rather than whatever the upstream branch holds at build time.
 // Bump it by PR and regenerate the snapshot in the same change.
-const COMMIT = "b0609e66baff7e19f21053d5492464dcc22ec9c3";
+const COMMIT = "53b2631fa16d2904e10d7cb9382bda4bec04649e";
 const SKILLS_DIR = "assistant-ui/skills";
 const API_BASE = `https://api.github.com/repos/${REPO}`;
 const rawSkillUrl = (commit: string, name: string) =>
@@ -14,6 +14,13 @@ const OUTPUT_PATH = path.join(
   process.cwd(),
   "lib",
   "agent-skills.generated.json",
+);
+// Kept apart because only the Library reads the reference files, and the
+// skills file ships to every route that lists skills.
+const REFERENCES_OUTPUT_PATH = path.join(
+  process.cwd(),
+  "lib",
+  "agent-skill-references.generated.json",
 );
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -47,22 +54,32 @@ async function fetchText(url: string, headers?: Record<string, string>) {
   return response.text();
 }
 
-async function listSkillDirectories() {
+/** The skill folders, and every file in them besides SKILL.md. */
+async function listSkillTree() {
   const tree = JSON.parse(
     await fetchText(
       `${API_BASE}/git/trees/${COMMIT}?recursive=1`,
       githubHeaders(),
     ),
-  ) as { tree: { path: string }[] };
-  const pattern = new RegExp(`^${SKILLS_DIR}/([^/]+)/SKILL\\.md$`);
-  const names = tree.tree
-    .map((entry) => pattern.exec(entry.path)?.[1])
-    .filter((name): name is string => name !== undefined)
+  ) as { tree: { path: string; type: string }[] };
+  const pattern = new RegExp(`^${SKILLS_DIR}/([^/]+)/(.+)$`);
+  const files = tree.tree.flatMap((entry) => {
+    const [, skill, file] = pattern.exec(entry.path) ?? [];
+    return entry.type === "blob" && skill && file
+      ? [{ skill, file, path: entry.path }]
+      : [];
+  });
+  const names = files
+    .filter((entry) => entry.file === "SKILL.md")
+    .map((entry) => entry.skill)
     .sort();
   if (names.length === 0) {
     throw new Error(`no ${SKILLS_DIR}/*/SKILL.md entries in ${REPO}`);
   }
-  return names;
+  const references = files.filter(
+    (entry) => entry.file !== "SKILL.md" && names.includes(entry.skill),
+  );
+  return { names, references };
 }
 
 function parseFrontmatter(markdown: string, name: string) {
@@ -116,16 +133,28 @@ async function fetchSkill(
 }
 
 async function main() {
-  const names = await listSkillDirectories();
+  const tree = await listSkillTree();
   const skills = await Promise.all(
-    names.map((name) => fetchSkill(name, COMMIT)),
+    tree.names.map((name) => fetchSkill(name, COMMIT)),
   );
+  const references: Record<string, { path: string; content: string }[]> = {};
+  for (const entry of tree.references) {
+    const content = await fetchText(
+      `https://raw.githubusercontent.com/${REPO}/${COMMIT}/${entry.path}`,
+    );
+    (references[entry.skill] ??= []).push({ path: entry.file, content });
+  }
+  const source = `${REPO}@${COMMIT}`;
   await fs.writeFile(
     OUTPUT_PATH,
-    `${JSON.stringify({ source: `${REPO}@${COMMIT}`, skills }, null, 2)}\n`,
+    `${JSON.stringify({ source, skills }, null, 2)}\n`,
+  );
+  await fs.writeFile(
+    REFERENCES_OUTPUT_PATH,
+    `${JSON.stringify({ source, references }, null, 2)}\n`,
   );
   console.log(
-    `Wrote ${skills.length} agent skills from ${REPO}@${COMMIT.slice(0, 7)} to ${path.relative(process.cwd(), OUTPUT_PATH)}`,
+    `Wrote ${skills.length} agent skills and ${tree.references.length} reference files from ${REPO}@${COMMIT.slice(0, 7)} to ${path.relative(process.cwd(), OUTPUT_PATH)} and ${path.relative(process.cwd(), REFERENCES_OUTPUT_PATH)}`,
   );
 }
 

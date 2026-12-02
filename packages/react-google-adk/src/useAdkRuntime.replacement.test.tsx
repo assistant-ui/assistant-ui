@@ -2,14 +2,20 @@
 
 import { act, render, waitFor } from "@testing-library/react";
 import { type FC } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AssistantRuntimeProvider } from "@assistant-ui/core/react";
 import type {
   AssistantRuntime,
   RemoteThreadListAdapter,
 } from "@assistant-ui/core";
+import { createAdkStream } from "./AdkClient";
 import { useAdkRuntime } from "./useAdkRuntime";
-import type { AdkEvent, AdkMessage, AdkThreadSnapshot } from "./types";
+import type {
+  AdkEvent,
+  AdkMessage,
+  AdkStreamCallback,
+  AdkThreadSnapshot,
+} from "./types";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 
 const makeThreadListAdapter = (): RemoteThreadListAdapter => ({
@@ -142,15 +148,18 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   const mountWithCheckpoint = async (
-    stream: (...args: never[]) => AsyncGenerator<AdkEvent>,
-    getCheckpointId: () => Promise<string | null>,
+    stream: AdkStreamCallback,
+    getCheckpointId: (
+      sessionId: string,
+      parents: AdkMessage[],
+    ) => Promise<string | null>,
     allowCancellation = false,
     load?: () => Promise<AdkThreadSnapshot>,
   ) => {
     const capture: { runtime: AssistantRuntime | null } = { runtime: null };
     const Inner: FC = () => {
       const runtime = useAdkRuntime({
-        stream: stream as never,
+        stream,
         sessionAdapter: makeThreadListAdapter(),
         getCheckpointId,
         unstable_allowCancellation: allowCancellation,
@@ -172,6 +181,172 @@ describe("useAdkRuntime replacement runs", () => {
     );
     return capture.runtime!;
   };
+
+  const loadRewindHistory = async (): Promise<AdkThreadSnapshot> => ({
+    messages: [
+      { type: "human", id: "q1", content: "first" },
+      { type: "ai", id: "a1", content: "first answer" },
+      { type: "human", id: "q2", content: "second" },
+      { type: "ai", id: "a2", content: "old answer" },
+      { type: "human", id: "q3", content: "later" },
+    ],
+  });
+
+  const replaceSecondTurn = (
+    runtime: AssistantRuntime,
+    action: "edit" | "regenerate",
+  ) =>
+    act(async () => {
+      if (action === "edit") {
+        runtime.thread.append({
+          role: "user",
+          parentId: "a1",
+          sourceId: "q2",
+          content: [{ type: "text", text: "edited" }],
+        });
+      } else {
+        runtime.thread.getMessageById("a2").reload();
+      }
+    });
+
+  it.each(["edit", "regenerate"] as const)(
+    "rewinds a direct %s and sends its user input once",
+    async (action) => {
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockImplementation(async (url) =>
+          String(url).endsWith("/rewind")
+            ? Response.json({
+                id: "adk-1",
+                events: [
+                  {
+                    id: "stored-1",
+                    invocationId: "inv-1",
+                    author: "user",
+                    content: { parts: [{ text: "first" }] },
+                  },
+                  {
+                    id: "stored-2",
+                    invocationId: "inv-2",
+                    author: "user",
+                    content: { parts: [{ text: "second" }] },
+                    customMetadata: { assistant_ui_message_id: "q2" },
+                  },
+                  {
+                    author: "user",
+                    actions: { rewindBeforeInvocationId: "inv-2" },
+                  },
+                ],
+              })
+            : new Response(
+                'data: {"id":"new","author":"agent","content":{"parts":[{"text":"new answer"}]}}\n\n',
+                { headers: { "Content-Type": "text/event-stream" } },
+              ),
+        );
+      vi.stubGlobal("fetch", fetch);
+      const getCheckpointId = vi.fn(
+        async (_sessionId: string, _parents: AdkMessage[]) => "inv-2",
+      );
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/adk", appName: "app", userId: "user" }),
+        getCheckpointId,
+        false,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() => expect(getCheckpointId).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        "/adk/apps/app/users/user/sessions/adk-1/rewind",
+        "/adk/run_sse",
+      ]);
+      const [sessionId, parents] = getCheckpointId.mock.calls[0]!;
+      expect(sessionId).toBe("adk-1");
+      expect(parents.map((message) => message.id)).toEqual(
+        action === "edit" ? ["q1", "a1"] : ["q1", "a1", "q2"],
+      );
+      const text = action === "edit" ? "edited" : "second";
+      const messages = runtime.thread.getState().messages;
+      expect(messages.map((message) => message.content[0])).toMatchObject([
+        { text: "first" },
+        { text: "first answer" },
+        { text },
+        { text: "new answer" },
+      ]);
+      expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toMatchObject(
+        {
+          newMessage: { role: "user", parts: [{ text }] },
+          customMetadata: { assistant_ui_message_id: messages[2]!.id },
+        },
+      );
+    },
+  );
+
+  it.each([
+    ["edit", "failure"],
+    ["regenerate", "failure"],
+    ["edit", "cancel"],
+    ["regenerate", "cancel"],
+  ] as const)(
+    "keeps the rewind after direct %s on %s before the first event",
+    async (action, outcome) => {
+      const run = deferred();
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(
+          Response.json({
+            events: [
+              {
+                id: "q2",
+                author: "user",
+                invocationId: "inv-2",
+                content: { parts: [{ text: "second" }] },
+              },
+            ],
+          }),
+        )
+        .mockImplementationOnce(async () => {
+          await run.promise;
+          return new Response(null, { status: 503 });
+        });
+      vi.stubGlobal("fetch", fetch);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/adk", appName: "app", userId: "user" }),
+        async () => "inv-2",
+        true,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() =>
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+          "/adk/apps/app/users/user/sessions/adk-1/rewind",
+          "/adk/run_sse",
+        ]),
+      );
+      await act(async () => {
+        if (outcome === "cancel") await runtime.thread.cancelRun();
+        run.resolve();
+      });
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      const ids = runtime.thread
+        .getState()
+        .messages.map((message) => message.id);
+      expect(ids.slice(0, 2)).toEqual(["q1", "a1"]);
+      expect(ids).not.toContain("a2");
+      expect(ids).not.toContain("q3");
+      if (action === "edit") expect(ids).not.toContain("q2");
+    },
+  );
 
   it("keeps one user message and no extra branch when the first ADK event is delayed", async () => {
     const firstEvent = deferred();

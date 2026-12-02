@@ -162,7 +162,7 @@ type AssistantStreamControllerState = {
   merger: ReturnType<typeof createMergeStream>;
   append?:
     | {
-        controller: TextStreamController;
+        controller: TextStreamControllerImpl;
         kind: "text" | "reasoning";
         parentId: string | undefined;
       }
@@ -433,6 +433,13 @@ class AssistantStreamControllerImpl implements AssistantStreamController {
   }
 
   enqueue(chunk: AssistantStreamChunk) {
+    if (chunk.type === "step-reset") {
+      this._state.append?.controller.__internal_truncate();
+      this._state.append = undefined;
+    } else if (chunk.type === "step-start") {
+      this._state.append?.controller.close();
+      this._state.append = undefined;
+    }
     this._state.merger.enqueue(chunk);
   }
 
