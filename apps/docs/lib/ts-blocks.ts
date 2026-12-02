@@ -1044,11 +1044,15 @@ export async function checkTsBlocks(
           continue;
         }
         // a signature shown on its own, as API references do
-        if (match[4] === "TS2391") continue;
+        if (match[4] === "TS2391") {
+          current = undefined;
+          continue;
+        }
         // a carried import repeats the error of the block it came from
         if (
           Number(match[2]) > prepared.get(file)!.block.code.split("\n").length
         ) {
+          current = undefined;
           if (borrowedImportLines.get(file)?.has(Number(match[2])))
             checkerErrors.push(line);
           continue;
@@ -1104,17 +1108,19 @@ export async function checkTsBlocks(
     const lookup =
       entry.signature && signatureImports(entry.signature, order, file);
     for (const name of names) {
-      const borrowed = lookup?.(name);
+      const pinned = REACT_NAMES.has(name)
+        ? "react"
+        : name === "z"
+          ? "zod"
+          : undefined;
+      const borrowed = pinned ? undefined : lookup?.(name);
       if (borrowed) {
         borrowedLines.add(entry.text.split("\n").length + lines.length + 1);
         lines.push(borrowed);
       } else {
-        const from = REACT_NAMES.has(name)
-          ? "react"
-          : name === "z"
-            ? "zod"
-            : !lookup &&
-              order.find((pkg) => implicitExports.get(pkg)?.has(name));
+        const from =
+          pinned ??
+          (!lookup && order.find((pkg) => implicitExports.get(pkg)?.has(name)));
         if (!from) continue;
         lines.push(`import { ${name} } from ${JSON.stringify(from)};`);
       }
