@@ -180,7 +180,7 @@ export const VoiceConversation: FC<VoiceConversationProps> = ({
           disabled={onEnd === undefined}
           accessibilityRole="button"
           accessibilityLabel="End the call"
-          className="size-10 items-center justify-center rounded-full bg-red-500/90 active:opacity-90 disabled:opacity-30"
+          className="bg-destructive size-10 items-center justify-center rounded-full active:opacity-90 disabled:opacity-30"
         >
           <Icon as={PhoneOffIcon} className="size-4 text-white" />
         </Pressable>

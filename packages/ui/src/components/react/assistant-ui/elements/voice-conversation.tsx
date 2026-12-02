@@ -185,7 +185,7 @@ export function VoiceConversation({
           aria-label="End the call"
           onClick={onEnd}
           disabled={!onEnd}
-          className="flex size-10 items-center justify-center rounded-full bg-red-500/90 text-white transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none"
+          className="bg-destructive flex size-10 items-center justify-center rounded-full text-white transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none"
         >
           <PhoneOffIcon className="size-4" />
         </button>
