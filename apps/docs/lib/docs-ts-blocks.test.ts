@@ -152,4 +152,40 @@ describe("the TypeScript block checker", () => {
       results.map((result) => result.errors.map((e) => e.split(" ")[1])),
     ).toEqual([[], [], [], ["TS2322"]]);
   }, 120_000);
+  it("resolves public exports and upstream types in integration signatures", async () => {
+    const integrationPages =
+      "apps/docs/content/docs/(reference)/api-reference/integrations";
+    const sources: Record<string, string> = {
+      [`${integrationPages}/flue.mdx`]: [
+        `${fence}ts`,
+        "const useFlueRuntimeExtras: () => FlueRuntimeExtras;",
+        fence,
+        `${fence}ts`,
+        "const invalidExtras: FlueRuntimeExtras = 123;",
+        fence,
+        `${fence}ts`,
+        "const convertFlueMessage: (message: FlueConversationMessage) => void;",
+        fence,
+        `${fence}ts`,
+        'const convertFlueMessages: (message: Pick<FlueConversationMessage, "missing">) => void;',
+        fence,
+        `${fence}ts`,
+        "const example: FlueConversationMessage = {};",
+        fence,
+      ].join("\n"),
+      [`${integrationPages}/assistant-cloud-ai-sdk.mdx`]: [
+        `${fence}ts`,
+        "const format: AISDKStorageFormat;",
+        fence,
+      ].join("\n"),
+    };
+    const { results, checkerErrors } = await checkTsBlocks(
+      Object.keys(sources),
+      (page) => sources[page]!,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([[], ["TS2322"], [], ["TS2344"], ["TS2304"], []]);
+  }, 120_000);
 });
