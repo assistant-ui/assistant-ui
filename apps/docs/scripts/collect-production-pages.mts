@@ -21,7 +21,11 @@ import {
   checkInOrder,
   productionServerCount,
 } from "./production-check-pool.mts";
-import { expectedPageStatus, MISSING_PAGE } from "./production-routes.mts";
+import {
+  expectedPageStatus,
+  MISSING_PAGE,
+  REDIRECT_PAGES,
+} from "./production-routes.mts";
 import {
   CODE_HIGHLIGHT_STORE,
   saveCodeHighlights,
@@ -171,6 +175,16 @@ try {
     origins.length,
     async (route, lane) => {
       try {
+        const redirect = REDIRECT_PAGES[route];
+        if (redirect) {
+          const response = await get(origins[lane]!, route, 307);
+          const location = response.headers.get("location");
+          if (location !== redirect)
+            throw new Error(
+              `${route} redirected to ${location}, expected ${redirect}.`,
+            );
+          return { redirect: route };
+        }
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
         if (!response.headers.get("content-type")?.includes("text/html"))

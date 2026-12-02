@@ -14,3 +14,8 @@ export function expectedPageStatus(
   if (route === MISSING_PAGE) return 404;
   return flaggedPages[route] === false ? 404 : 200;
 }
+
+// Static pages that only send a reader on, with where they send them.
+export const REDIRECT_PAGES: Readonly<Record<string, string>> = {
+  "/library": "/library/components",
+};
