@@ -157,16 +157,25 @@ The agent routes have no access control of their own. Protect the mount with you
 
 ## Attachments
 
-The runtime forwards images as Flue images and PDF files as Flue documents, and rejects other file types. PDFs must arrive as base64 data, not a URL. Configure an image attachment adapter so the composer accepts images, and combine it with a [PDF adapter](/docs/guides/attachments#pdf-document-adapter) through `CompositeAttachmentAdapter` to accept PDFs too:
+The runtime forwards images as Flue images and PDF files as Flue documents, and rejects other file types. Both must arrive as base64 data, not a URL or id reference. assistant-ui ships an image attachment adapter but no PDF adapter, so write one like the [PDF document adapter](/docs/guides/attachments#pdf-document-adapter) in the attachments guide and combine the two so the composer accepts both:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";
-import { SimpleImageAttachmentAdapter } from "@assistant-ui/react";
+import {
+  CompositeAttachmentAdapter,
+  SimpleImageAttachmentAdapter,
+} from "@assistant-ui/react";
 import { useMemo } from "react";
+import { PDFAttachmentAdapter } from "./pdf-attachment-adapter";
 
-export function useImageChatRuntime(url: string) {
+export function useAttachmentChatRuntime(url: string) {
   const adapters = useMemo(
-    () => ({ attachments: new SimpleImageAttachmentAdapter() }),
+    () => ({
+      attachments: new CompositeAttachmentAdapter([
+        new SimpleImageAttachmentAdapter(),
+        new PDFAttachmentAdapter(),
+      ]),
+    }),
     [],
   );
   return useFlueRuntime({ url, adapters });
