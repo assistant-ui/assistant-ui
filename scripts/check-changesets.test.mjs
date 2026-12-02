@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cpSync,
+  readdirSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -608,6 +611,117 @@ function runExecutable(root, { args = [], env = {} } = {}) {
   );
 }
 
+function runSemver(root, env) {
+  return spawnSync(
+    process.execPath,
+    [path.join(repoRoot, "scripts/check-changeset-semver.mjs")],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        CHANGESET_SEMVER_CHECK_ROOT: root,
+        GITHUB_STEP_SUMMARY: "",
+        ...env,
+      },
+    },
+  );
+}
+
+test("repository metadata is ignored when validating pending changesets", (t) => {
+  const root = createWorkspace("---\n---\n");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "ReadMe.md"]) {
+    writeFileSync(
+      path.join(root, ".changeset", file),
+      "Repository instructions.",
+    );
+  }
+  const result = runExecutable(root);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("drafts and deleted changesets cannot cover a published source edit", (t) => {
+  const bump = '---\n"@fixture/published": patch\n---\n';
+  const root = createWorkspace(bump);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, "init", "-q");
+  const base = commitAll(root, "pending release");
+
+  rmSync(path.join(root, ".changeset/entry.md"));
+  writeFileSync(path.join(root, ".changeset/.draft.md"), bump);
+  const src = path.join(root, "packages/published/src");
+  mkdirSync(src);
+  writeFileSync(path.join(src, "index.js"), "export const value = 1;");
+  const env = {
+    BASE_SHA: base,
+    HEAD_SHA: commitAll(root, "edit published source"),
+  };
+
+  const all = runExecutable(root);
+  assert.equal(all.status, 0, all.stderr);
+  const coverage = runExecutable(root, { args: ["--changed-packages"], env });
+  assert.equal(coverage.status, 1, coverage.stdout);
+  assert.match(
+    coverage.stderr,
+    /Changed published packages without a changeset:[\s\S]*"@fixture\/published"/,
+  );
+  const semver = runSemver(root, env);
+  assert.equal(semver.status, 0, semver.stderr);
+  assert.match(semver.stdout, /No changeset files changed/);
+});
+
+for (const mode of [undefined, "pre", "exit"]) {
+  test(`PR checks select pre/ changesets by full path in ${mode ?? "normal"} mode`, (t) => {
+    const root = createWorkspace('---\n"@fixture/held": major\n---\n');
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    if (mode)
+      writeFileSync(
+        path.join(root, ".changeset/pre.json"),
+        JSON.stringify({ mode }),
+      );
+    git(root, "init", "-q");
+    const base = commitAll(root, "root changeset");
+
+    mkdirSync(path.join(root, ".changeset/pre"));
+    writeFileSync(
+      path.join(root, ".changeset/pre/entry.md"),
+      '---\n"@fixture/published": major\n---\n',
+    );
+    writeFileSync(
+      path.join(root, ".changeset/pre/check-name.md"),
+      '---\n"@fixture/internal": patch\n---\n',
+    );
+    const src = path.join(root, "packages/published/src");
+    mkdirSync(src);
+    writeFileSync(path.join(src, "index.js"), "export const value = 1;");
+    const env = {
+      BASE_SHA: base,
+      HEAD_SHA: commitAll(root, "edit with prerelease changesets"),
+    };
+
+    const all = runExecutable(root);
+    const coverage = runExecutable(root, { args: ["--changed-packages"], env });
+    const semver = runSemver(root, env);
+    if (mode === "pre") {
+      assert.equal(all.status, 0, all.stderr);
+      assert.equal(coverage.status, 1);
+      assert.match(coverage.stderr, /"@fixture\/published"/);
+      assert.equal(semver.status, 0, semver.stdout);
+      assert.match(semver.stdout, /No changeset files changed/);
+    } else {
+      assert.equal(all.status, 1);
+      assert.match(
+        all.stderr,
+        /pre\/check-name\.md: "@fixture\/internal" is private/,
+      );
+      assert.equal(coverage.status, 0, coverage.stderr);
+      assert.equal(semver.status, 1);
+      assert.match(semver.stdout, /`pre\/entry\.md` \| `@fixture\/published`/);
+      assert.doesNotMatch(semver.stdout, /@fixture\/held/);
+    }
+  });
+}
+
 test("changed package validation reports a changeset the PR adds that changesets cannot parse", () => {
   const root = createWorkspace(
     '---\n"@fixture/published": patch\n---\n\nfix: already on base\n',
@@ -709,6 +823,75 @@ test("changed package validation ignores non-release edits and requires a PR cha
   }
 });
 
+function manifestReadCommands(trace) {
+  return readFileSync(trace, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter(({ event }) => event === "start")
+    .map(({ argv }) => argv[1])
+    .filter((cmd) => ["cat-file", "ls-tree", "show"].includes(cmd));
+}
+
+test("historical manifest reads stay bounded across added, removed and moved paths", (t) => {
+  const root = createWorkspace("");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const writeManifest = (name) => {
+    const folder = path.join(root, "packages", name);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      path.join(folder, "package.json"),
+      JSON.stringify(
+        {
+          name,
+          version: "1.0.0",
+          description: "雪".repeat(100_000),
+        },
+        null,
+        2,
+      ),
+    );
+  };
+  writeManifest("removed");
+  git(root, "init", "-q", "-b", "main");
+  const base = commitAll(root, "base");
+
+  const moved =
+    process.platform === "win32" ? "雪 moved" : "雪 moved\nwith\ttabs";
+  renameSync(
+    path.join(root, "packages/published"),
+    path.join(root, "packages", moved),
+  );
+  rmSync(path.join(root, "packages/removed"), { recursive: true });
+  for (const dir of ["one", "two", "three", "four"]) writeManifest(dir);
+  const head = commitAll(root, "add, remove and move packages");
+
+  writeManifest("removed");
+  writeFileSync(
+    path.join(root, "packages", moved, "package.json"),
+    JSON.stringify({
+      name: "@fixture/published",
+      version: "1.0.0",
+      sideEffects: false,
+    }),
+  );
+  const trace = path.join(root, "git-trace.jsonl");
+  const result = runExecutable(root, {
+    args: ["--changed-packages"],
+    env: { BASE_SHA: base, HEAD_SHA: head, GIT_TRACE2_EVENT: trace },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /"@fixture\/published" \(package\.json: name\)/);
+  for (const name of ["one", "two", "three", "four", "removed"]) {
+    assert.ok(
+      result.stderr.includes(`"${name}" (package.json: description, name)`),
+      result.stderr,
+    );
+  }
+  const commands = manifestReadCommands(trace);
+  assert.ok(commands.length <= 4, commands.join(" "));
+});
+
 test("a covered manifest skips Git manifest reads while uncovered source still requires a changeset", (t) => {
   const root = createWorkspace("");
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -744,16 +927,7 @@ test("a covered manifest skips Git manifest reads while uncovered source still r
     result.stderr,
     /"@fixture\/published" \(packages\/published\/src\/index\.ts\)/,
   );
-  const commands = readFileSync(trace, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line))
-    .filter(({ event }) => event === "start")
-    .map(({ argv }) => argv[1]);
-  assert.deepEqual(
-    commands.filter((cmd) => cmd === "ls-tree" || cmd === "show"),
-    [],
-  );
+  assert.deepEqual(manifestReadCommands(trace), []);
 });
 
 test("a none release does not stand in for the changeset a changed package needs", () => {
@@ -976,6 +1150,154 @@ test("deleting published source requires a changeset", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("copied cloud harness starter files require an assistant-ui changeset", (t) => {
+  const root = createWorkspace('---\n"@fixture/held": patch\n---\n');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (file, content) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), content);
+  };
+  write(
+    "packages/cli/package.json",
+    JSON.stringify({
+      name: "assistant-ui",
+      version: "1.0.0",
+      files: ["templates/cloud-harness"],
+    }),
+  );
+  const starter = "templates/cloud-harness";
+  const edited = `${starter}/app/page.tsx`;
+  const deleted = `${starter}/vendor/runtime.tgz`;
+  const added = `${starter}/.env.example`;
+  write(edited, "old page");
+  write(deleted, "old archive");
+  git(root, "init", "-q", "-b", "main");
+  const base = commitAll(root, "base");
+
+  write(added, "PUBLIC_KEY=");
+  write(edited, "new page");
+  rmSync(path.join(root, deleted));
+  for (const file of [
+    "nested/.next/cache.js",
+    "node_modules/mod/index.js",
+    ".turbo/log",
+    "dist/output",
+    "coverage/report",
+    "out/page.html",
+    "build/output",
+    ".vercel/project.json",
+    "nested/.DS_Store",
+    ".assistant-ui/cloud.json",
+    ".assistant-ui/provision.json",
+    "next-env.d.ts",
+    ".env",
+    ".env.local",
+    "nested/project.tsbuildinfo",
+  ])
+    write(`${starter}/${file}`, "local");
+  write("templates/other/app/page.tsx", "other starter");
+  git(root, "add", "-f", "templates");
+  const head = commitAll(root, "change starter");
+  assert.deepEqual(runChangedPackageCheck(root, base, head), {
+    changedSourceCount: 3,
+    parseErrors: [],
+    missingChangesets: [
+      { name: "assistant-ui", files: [added, edited, deleted], fields: [] },
+    ],
+  });
+  write(".changeset/starter.md", '---\n"assistant-ui": patch\n---\n');
+  const covered = commitAll(root, "cover starter");
+  assert.deepEqual(runChangedPackageCheck(root, base, covered), {
+    changedSourceCount: 3,
+    parseErrors: [],
+    missingChangesets: [],
+  });
+});
+
+test("dependency changeset generation attributes a bundled starter manifest to the CLI", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "aui-deps-changeset-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "scripts"), { recursive: true });
+  cpSync(
+    path.join(repoRoot, "scripts", "lib"),
+    path.join(root, "scripts", "lib"),
+    { recursive: true },
+  );
+  for (const file of [
+    "check-changesets.mjs",
+    "generate-deps-changeset.sh",
+    "pending-changesets.mjs",
+  ]) {
+    cpSync(
+      path.join(repoRoot, "scripts", file),
+      path.join(root, "scripts", file),
+    );
+  }
+  mkdirSync(path.join(root, ".changeset"));
+  const write = (file, content) => {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  };
+  const starterManifest = {
+    name: "assistant-ui-starter-cloud-harness",
+    version: "0.1.0",
+    private: true,
+    devDependencies: { typescript: "^7.0.0" },
+  };
+  write("pnpm-workspace.yaml", "packages:\n  - packages/*\n  - templates/*\n");
+  const cliManifest = {
+    name: "assistant-ui",
+    version: "1.0.0",
+    files: ["templates/cloud-harness"],
+    dependencies: { react: "^19.3.0" },
+  };
+  write("packages/cli/package.json", JSON.stringify(cliManifest));
+  write(
+    "templates/cloud-harness/package.json",
+    JSON.stringify(starterManifest),
+  );
+  git(root, "init", "-q", "-b", "main");
+  const base = commitAll(root, "base");
+  git(root, "update-ref", "refs/remotes/origin/main", base);
+
+  starterManifest.devDependencies.typescript = "^7.0.1";
+  write(
+    "templates/cloud-harness/package.json",
+    JSON.stringify(starterManifest),
+  );
+  const result = spawnSync(
+    "bash",
+    [path.join(root, "scripts", "generate-deps-changeset.sh")],
+    { cwd: root, encoding: "utf8" },
+  );
+
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const changesets = readdirSync(path.join(root, ".changeset")).filter((file) =>
+    file.endsWith(".md"),
+  );
+  assert.equal(changesets.length, 1);
+  const expected =
+    '---\n"assistant-ui": patch\n---\n\nchore: update dependencies\n';
+  assert.equal(
+    readFileSync(path.join(root, ".changeset", changesets[0]), "utf8"),
+    expected,
+  );
+
+  cliManifest.dependencies.react = "^19.3.1";
+  write("packages/cli/package.json", JSON.stringify(cliManifest));
+  const rerun = spawnSync(
+    "bash",
+    [path.join(root, "scripts", "generate-deps-changeset.sh")],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.equal(
+    readFileSync(path.join(root, ".changeset", changesets[0]), "utf8"),
+    expected,
+  );
 });
 
 test("published code outside src requires a changeset", () => {
@@ -1603,6 +1925,27 @@ test("workspace identity comes from the PR head, not the target branch", () => {
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable historical manifest fails validation even after a local repair", (t) => {
+  const root = createWorkspace("");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, "init", "-q", "-b", "main");
+  const base = commitAll(root, "base");
+  const manifest = path.join(root, "packages/published/package.json");
+  const valid = readFileSync(manifest, "utf8");
+  for (const content of ["{", valid + " ".repeat(1024 * 1024)]) {
+    writeFileSync(manifest, content);
+    const head = commitAll(root, "unreadable manifest");
+    writeFileSync(manifest, valid);
+    const result = runExecutable(root, {
+      args: ["--changed-packages"],
+      env: { BASE_SHA: base, HEAD_SHA: head },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Could not diff/);
+    assert.doesNotMatch(result.stderr, /without a changeset/);
   }
 });
 

@@ -67,6 +67,7 @@ export type ExternalMessageConverterCallbackResult<T> = {
 export type ExternalMessageConverterChunk<T> = {
   inputs: T[];
   outputs: ExternalMessageConverterMessage[];
+  outputSources?: readonly (readonly T[])[];
 };
 
 type Mutable<T> = {
@@ -129,12 +130,22 @@ export const convertExternalMessageCallback = <T>(
   outputs: toCallbackOutputs(callback(input, metadata), input),
 });
 
-const mergeInnerMessages = (existing: object, incoming: object) => ({
-  [symbolInnerMessage]: [
+const mergeInnerMessages = (
+  existing: object,
+  incoming: object | readonly unknown[],
+  deduplicate = false,
+) => {
+  const incomingMessages = Array.isArray(incoming)
+    ? incoming
+    : ((incoming as any)[symbolInnerMessage] ?? []);
+  const messages = [
     ...((existing as any)[symbolInnerMessage] ?? []),
-    ...((incoming as any)[symbolInnerMessage] ?? []),
-  ],
-});
+    ...incomingMessages,
+  ];
+  return {
+    [symbolInnerMessage]: deduplicate ? [...new Set(messages)] : messages,
+  };
+};
 
 const mergePartTiming = (
   existing: MessagePartTiming | undefined,
@@ -155,6 +166,7 @@ const isNaNToolCallId = (toolCallId: unknown) =>
 
 export const joinExternalMessages = (
   messages: readonly ExternalMessageConverterMessage[],
+  outputSources?: readonly (readonly unknown[])[],
 ): ThreadMessageLike => {
   const assistantMessage: Mutable<Omit<ThreadMessageLike, "metadata">> & {
     content: Exclude<ThreadMessageLike["content"][0], string>[];
@@ -165,7 +177,9 @@ export const joinExternalMessages = (
   };
   const toolCallIndices = new Map<unknown, number>();
   const reasoningIndices = new Map<string, number>();
-  for (const output of messages) {
+  for (let outputIdx = 0; outputIdx < messages.length; outputIdx++) {
+    const output = messages[outputIdx]!;
+    const sourceMessages = outputSources?.[outputIdx];
     if (output.role === "tool") {
       const toolCallIdx = !isNaNToolCallId(output.toolCallId)
         ? (toolCallIndices.get(output.toolCallId) ?? -1)
@@ -183,12 +197,11 @@ export const joinExternalMessages = (
         }
         assistantMessage.content[toolCallIdx] = {
           ...toolCall,
-          ...{
-            [symbolInnerMessage]: [
-              ...((toolCall as any)[symbolInnerMessage] ?? []),
-              output,
-            ],
-          },
+          ...mergeInnerMessages(
+            toolCall,
+            sourceMessages ?? [output],
+            outputSources !== undefined,
+          ),
           result: output.result,
           artifact: output.artifact,
           modelContent: output.modelContent ?? toolCall.modelContent,
@@ -204,7 +217,7 @@ export const joinExternalMessages = (
           : output.content
       ).map((c) => ({
         ...c,
-        ...{ [symbolInnerMessage]: [output] },
+        ...{ [symbolInnerMessage]: sourceMessages ?? [output] },
       }));
       switch (role) {
         case "system":
@@ -291,7 +304,11 @@ export const joinExternalMessages = (
                 assistantMessage.content[existingIdx] = {
                   ...existing,
                   ...part,
-                  ...mergeInnerMessages(existing, part),
+                  ...mergeInnerMessages(
+                    existing,
+                    part,
+                    outputSources !== undefined,
+                  ),
                 };
                 continue;
               }
@@ -314,7 +331,11 @@ export const joinExternalMessages = (
                     .filter((text) => text?.trim())
                     .join("\n\n"),
                   ...(timing && { timing }),
-                  ...mergeInnerMessages(existing, part),
+                  ...mergeInnerMessages(
+                    existing,
+                    part,
+                    outputSources !== undefined,
+                  ),
                 };
                 continue;
               }
@@ -357,16 +378,15 @@ export const chunkExternalMessages = <T>(
   let pendingNone = false; // true if the previous assistant message had joinStrategy "none"
   let inputs: T[] = [];
   let outputs: ExternalMessageConverterMessage[] = [];
+  let outputSources: T[][] = [];
 
   const flush = () => {
     if (outputs.length) {
-      results.push({
-        inputs,
-        outputs,
-      });
+      results.push({ inputs, outputs, outputSources });
     }
     inputs = [];
     outputs = [];
+    outputSources = [];
     isAssistant = false;
     hasAssistantOutput = false;
     assistantRunId = undefined;
@@ -399,6 +419,7 @@ export const chunkExternalMessages = <T>(
         inputs.push(callbackResult.input);
       }
       outputs.push(output);
+      outputSources.push([callbackResult.input]);
 
       if (
         output.role === "assistant" &&
@@ -545,7 +566,7 @@ export const convertExternalMessageChunk = <T>(
   let joined: ThreadMessageLike | undefined;
   let toolCallState = cache?.toolCallStates?.get(message.outputs);
   if (!toolCallState) {
-    joined = joinExternalMessages(message.outputs);
+    joined = joinExternalMessages(message.outputs, message.outputSources);
     toolCallState = getToolCallState(joined);
     cache?.toolCallStates?.set(message.outputs, toolCallState);
   }
@@ -601,7 +622,7 @@ export const convertExternalMessageChunk = <T>(
     }
   }
 
-  joined ??= joinExternalMessages(message.outputs);
+  joined ??= joinExternalMessages(message.outputs, message.outputSources);
   const createdAtByMessageId = cache?.createdAtByMessageId;
   const createdAt =
     joined.createdAt ??

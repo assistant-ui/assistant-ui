@@ -1,8 +1,14 @@
 # `@assistant-ui/flue`
 
-> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
-
 Connect a durable [Flue](https://flueframework.com/) conversation to assistant-ui.
+
+## Install
+
+`@flue/react` and `@flue/sdk` are peer dependencies, so install them next to the adapter:
+
+```sh
+pnpm add @assistant-ui/flue @flue/react @flue/sdk
+```
 
 ## Usage
 
@@ -31,11 +37,7 @@ export function RuntimeProvider({
 }
 ```
 
-Install `@flue/sdk` directly and pass a memoized Flue client when the conversation needs authentication or custom headers:
-
-```sh
-pnpm add @flue/sdk
-```
+Pass a memoized Flue client when the conversation needs authentication or custom headers:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";
@@ -55,7 +57,7 @@ export function useSupportRuntime(conversationId: string, token: string) {
 }
 ```
 
-The adapter renders Flue text, reasoning, tool calls, files, and `data-*` parts. It also forwards cancellation to the conversation's `abort` route. Flue currently accepts image attachments only; configure assistant-ui with `SimpleImageAttachmentAdapter` when the composer should upload images.
+The adapter renders Flue text, reasoning, tool calls, files, and `data-*` parts. It also forwards cancellation to the conversation's `abort` route. Images are sent as Flue images and base64 PDF files as Flue documents; other file types are rejected. Configure assistant-ui with `SimpleImageAttachmentAdapter` when the composer should upload images. assistant-ui ships no PDF adapter, so for PDFs write one like the [PDF document adapter](https://www.assistant-ui.com/docs/guides/attachments#pdf-document-adapter) in the attachments guide and combine both through `CompositeAttachmentAdapter`.
 
 Flue clients address one caller-owned conversation URL. Conversation enumeration, titles, and deletion remain application concerns and are not added by this adapter.
 

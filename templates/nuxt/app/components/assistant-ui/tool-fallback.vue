@@ -112,6 +112,22 @@ const isCancelled = computed(
   () =>
     status.value?.type === "incomplete" && status.value.reason === "cancelled",
 );
+// The run stopped before the call returned and no tool error was
+// reported, so the outcome of the call is unknown: its request may
+// still have reached the tool.
+const isInterrupted = computed(
+  () =>
+    statusType.value === "incomplete" &&
+    !isCancelled.value &&
+    !part.value?.isError,
+);
+const incompleteLabel = computed(() =>
+  isCancelled.value
+    ? "Cancelled"
+    : isInterrupted.value
+      ? "Interrupted"
+      : "Failed",
+);
 const requiresAction = computed(() => statusType.value === "requires-action");
 
 const label = computed(() => {
@@ -123,7 +139,7 @@ const label = computed(() => {
     case "requires-action":
       return "Waiting on tool";
     case "incomplete":
-      return `${isCancelled.value ? "Cancelled" : "Failed"} tool`;
+      return `${incompleteLabel.value} tool`;
     default:
       return "Used tool";
   }

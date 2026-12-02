@@ -208,31 +208,12 @@ const runtime = useAdkRuntime({
 
 ## Message editing and regeneration
 
-Provide a `getCheckpointId` callback to enable edit and regenerate buttons:
+Provide `getCheckpointId(sessionId, parentMessages)` to enable editing user messages and regenerating assistant responses. The callback receives the retained message prefix. Return the ADK invocation ID of the turn being replaced, including when editing the first turn. The runtime passes it to the stream as `config.checkpointId`.
 
-```ts
-const runtime = useAdkRuntime({
-  stream: createAdkStream({ api: "/api/chat" }),
-  getCheckpointId: async (threadId, parentMessages) => {
-    // Resolve checkpoint ID for server-side forking
-    return checkpointId;
-  },
-});
-```
-
-When `getCheckpointId` is provided:
-
-- **Edit buttons** appear on user messages.
-- **Regenerate buttons** appear on assistant messages.
-
-The resolved `checkpointId` is passed to your `stream` callback via `config.checkpointId`.
-
-<Callout type="info">
-Without `getCheckpointId`, edit and regenerate buttons will not appear. This is intentional; truncating client-side messages without forking from the correct server-side checkpoint would produce incorrect state.
-</Callout>
+**Direct mode requires ADK Python 2.14.0 or later for edits and regeneration.** With `adk api_server`, the stream posts to `/apps/{app_name}/users/{user_id}/sessions/{session_id}/rewind` before starting `/run_sse`. ADK rewinds to *before* the specified invocation. An edit submits the replacement input. Regeneration resubmits the original input from that invocation. If the callback returns `null` or the server rejects the rewind, the replacement run does not start. Once the server confirms the rewind, cancelling the replacement or encountering a stream error leaves the discarded turns out of the thread. A custom stream that rewinds the session should call `config.onRewind?.()` as soon as the server confirms success.
 
 <Callout type="warn">
-`createAdkApiRoute` and the direct `/run_sse` mode do not rewind the ADK session to the checkpoint yet. After an edit or regenerate, the session still holds the turns the client removed, and the agent sees them on the next run. adk-js has no session rewind API, and `adk api_server` does not expose the rewind that adk-python's `Runner.rewind_async` provides. A custom Python route can call `rewind_async` before it runs the new message, if your `getCheckpointId` returns the ID of the invocation to rewind before.
+In proxy mode, `createAdkStream` forwards the checkpoint to your route. The stock `createAdkApiRoute` runs against the existing session history because ADK for TypeScript does not support rewind. To support edits through a custom Python route, apply `Runner.rewind_async` before submitting the replacement input.
 </Callout>
 
 ## Event handlers

@@ -7,12 +7,13 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@ag-ui/client": "^1.0.3",
+    "@ag-ui/client": "^1.0.5",
     "@ai-sdk/provider": "^4.0.34",
     "@ai-sdk/react": "^4.0.157",
     "@earendil-works/pi-coding-agent": "^1.4.0",
     "@farming-labs/docs": "0.2.137",
     "@farming-labs/theme": "0.2.137",
+    "@flue/react": "^2.3.0",
     "@langchain/langgraph-sdk": "^1.17.0",
     "@langchain/react": "^1.2.14",
     "@modelcontextprotocol/client": "^2.4.0",

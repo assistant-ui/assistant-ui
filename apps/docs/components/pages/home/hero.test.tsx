@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@vercel/analytics", async (importOriginal) => ({
@@ -25,8 +25,17 @@ const load = async () => {
   return import("./hero");
 };
 
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.resetModules();
 });
@@ -54,14 +63,10 @@ describe("hero", () => {
     const prompt = screen.getByRole("button", {
       name: "Copy the setup prompt for your agent",
     });
-    expect(prompt.textContent).toBe(
-      "install and set up assistant-ui with `npx assistant-ui@latest setup`",
-    );
+    expect(prompt.textContent).toBe("install and set up assistant-ui");
     expect(prompt.textContent).not.toContain("Tell your coding agent");
     fireEvent.click(prompt);
-    expect(writeText).toHaveBeenCalledWith(
-      "install and set up assistant-ui with `npx assistant-ui@latest setup`",
-    );
+    expect(writeText).toHaveBeenCalledWith("install and set up assistant-ui");
     await waitFor(() =>
       expect(track).toHaveBeenCalledWith("prompt_copied", {
         page: "home",

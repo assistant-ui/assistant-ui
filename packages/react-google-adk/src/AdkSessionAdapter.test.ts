@@ -654,6 +654,56 @@ describe("createAdkSessionAdapter - load", () => {
     expect(result.messages.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("loads only the messages and tool state that survive a rewind", async () => {
+    const user = (id: string, invocationId: string) => ({
+      id,
+      invocationId,
+      author: "user",
+      content: { parts: [{ text: id }] },
+    });
+    mockFetch.mockResolvedValueOnce(
+      Response.json({
+        id: "s1",
+        events: [
+          user("first", "i1"),
+          user("second", "i2"),
+          {
+            invocationId: "i2",
+            author: "agent",
+            longRunningToolIds: ["discarded"],
+            actions: {
+              escalate: true,
+              stateDelta: { "user:theme": "dark", pending: true },
+              artifactDelta: { report: 1 },
+            },
+          },
+          user("third", "i3"),
+          {
+            actions: {
+              rewindBeforeInvocationId: "i2",
+              stateDelta: { pending: null },
+              artifactDelta: { report: 2 },
+            },
+          },
+          user("replacement", "i4"),
+        ],
+      }),
+    );
+    const { load } = createAdkSessionAdapter(baseOptions);
+    const snapshot = await load("s1");
+    expect(snapshot.messages.map((message) => message.id)).toEqual([
+      "first",
+      "replacement",
+    ]);
+    expect(snapshot.longRunningToolIds).toEqual([]);
+    expect(snapshot.escalated).toBe(false);
+    expect(snapshot.stateDelta).toEqual({
+      "user:theme": "dark",
+      pending: null,
+    });
+    expect(snapshot.artifactDelta).toEqual({ report: 2 });
+  });
+
   it("returns empty messages when session has no events", async () => {
     mockFetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "s1", events: [] }), { status: 200 }),

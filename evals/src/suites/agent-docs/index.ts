@@ -108,6 +108,7 @@ async function runTrial(
       prompt,
       runDir,
       projectDir,
+      runsRoot,
       docsDir: docs.mode === "local" ? docsDir : undefined,
       webDocs: docs.mode === "web" ? docs.docsUrl : undefined,
       model,

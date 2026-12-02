@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { registry as publishedItems } from "../../../../registry/src/registry";
+import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
+import { LIBRARY_DEMOS } from "./library-demo";
+import { LIBRARY_ITEM_DEMOS } from "./library-demos";
+
+const primitiveNames = new Set(
+  Object.keys(LIBRARY_ITEM_DEMOS).filter((name) =>
+    name.startsWith("primitive-"),
+  ),
+);
+
+describe("Library demos", () => {
+  it("loads every demo an item lists", () => {
+    const missing = Object.values(LIBRARY_ITEM_DEMOS)
+      .flat()
+      .filter((demo) => !LIBRARY_DEMOS[demo.key] && !ELEMENT_DEMOS[demo.key])
+      .map((demo) => demo.key);
+    expect(missing).toEqual([]);
+  });
+
+  it("loads no demo that no item lists", () => {
+    const listed = new Set(
+      Object.values(LIBRARY_ITEM_DEMOS)
+        .flat()
+        .map((demo) => demo.key),
+    );
+    expect(
+      Object.keys(LIBRARY_DEMOS).filter((key) => !listed.has(key)),
+    ).toEqual([]);
+  });
+
+  it("shadows no /elements demo", () => {
+    expect(
+      Object.keys(LIBRARY_DEMOS).filter((key) => key in ELEMENT_DEMOS),
+    ).toEqual([]);
+  });
+
+  it("gives a primitive a demo only with its docs page and sample", () => {
+    const missing = [...primitiveNames].flatMap((name) => {
+      const slug = name.replace(/^primitive-/, "");
+      return [
+        `content/docs/primitives/${slug}.mdx`,
+        `components/pages/docs/samples/${slug}-primitive.tsx`,
+      ].filter((file) => !existsSync(path.join(process.cwd(), file)));
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it("lists demos only for items the registry app publishes", () => {
+    const published = new Set(publishedItems.map((item) => item.name));
+    const unknown = Object.keys(LIBRARY_ITEM_DEMOS).filter(
+      (name) => !published.has(name) && !primitiveNames.has(name),
+    );
+    expect(unknown).toEqual([]);
+  });
+});

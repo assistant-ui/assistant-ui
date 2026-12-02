@@ -4,6 +4,7 @@ import { unstable_cache } from "@farm.js/core/cache";
 import { HomeDemo } from "@/components/pages/home/demo";
 import { Hero } from "@/components/pages/home/hero";
 import { LibraryBody } from "@/components/pages/home/library-body";
+import type { SetupTab } from "@/components/pages/home/library-showcase";
 import { PageFrame } from "@/components/shared/page-frame";
 import { getRepo } from "@/lib/github";
 import { highlightElementSource } from "@/lib/element-source";
@@ -62,13 +63,18 @@ export default async function HomePage() {
     ),
   ]);
 
-  const setupTabs = SETUP_SNIPPETS.map((snippet, index) => ({
-    id: snippet.id,
-    label: snippet.label,
-    caption: snippet.caption,
-    docs: snippet.docs,
-    html: markChangedLines(setupHtml[index]!, snippet.changed),
-  }));
+  const setupTabs: SetupTab[] = SETUP_SNIPPETS.map((snippet, index) => {
+    const base = {
+      id: snippet.id,
+      label: snippet.label,
+      caption: snippet.caption,
+      docs: snippet.docs,
+      html: markChangedLines(setupHtml[index]!, snippet.changed),
+    };
+    return "excerptNote" in snippet
+      ? { ...base, excerptNote: snippet.excerptNote }
+      : base;
+  });
 
   return (
     <PageFrame pad="heroBody" className="relative z-2 flex flex-col">

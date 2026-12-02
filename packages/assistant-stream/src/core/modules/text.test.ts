@@ -7,6 +7,16 @@ afterEach(() => {
 });
 
 describe("TextStreamController", () => {
+  it("does not require internal truncation on the public interface", () => {
+    // A consumer implementing the public controller must not have to provide
+    // the internal truncation method.
+    const controller: TextStreamController = {
+      append: () => {},
+      close: () => {},
+    };
+    expect(typeof controller.close).toBe("function");
+  });
+
   it("throws when appending after close", () => {
     const [stream, controller] = createTextStreamController();
     void stream;

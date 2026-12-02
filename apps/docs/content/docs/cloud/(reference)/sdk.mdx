@@ -105,15 +105,16 @@ Unless a row says otherwise, a data response can throw `CloudAPIError` for an HT
 | `cloud.threads.update` | `(threadId: string, body: { title?: string; last_message_at?: Date; metadata?: unknown; is_archived?: boolean }) => Promise<void>` | `PUT /threads/{threadId}` | `CloudAPIError`. |
 | `cloud.threads.claim` | `(body: { refresh_token: string }) => Promise<{ moved: number }>` | `POST /threads/claim` | Both. |
 | `cloud.threads.delete` | `(threadId: string) => Promise<void>` | `DELETE /threads/{threadId}` | `CloudAPIError`. |
-| `cloud.threads.messages.list` | `(threadId: string, query?: { format?: string; limit?: number; after?: string }) => Promise<{ messages: CloudMessage[]; has_more?: boolean; next_cursor?: string \| null }>` | `GET /threads/{threadId}/messages` | Both. |
+| `cloud.threads.messages.list` | `(threadId: string, query?: { format?: string; limit?: number; after?: string }) => Promise<{ messages: CloudMessage[]; has_more?: boolean; next_cursor?: string \| null; run?: CloudThreadRun \| null }>` | `GET /threads/{threadId}/messages` | Both. |
 | `cloud.threads.messages.create` | `(threadId: string, body: { parent_id: string \| null; format: "aui/v0" \| string; content: ReadonlyJSONObject; external_id?: string; parent_external_id?: string; open_run?: true; lease_id?: string }) => Promise<{ message_id: string; run?: CloudRunLease }>` | `POST /threads/{threadId}/messages` | Both. |
 | `cloud.threads.messages.update` | `(threadId: string, messageId: string, body: { content: ReadonlyJSONObject; lease_id?: string }) => Promise<void>` | `PUT /threads/{threadId}/messages/{messageId}` | `CloudAPIError`. |
 | `cloud.threads.messages.delete` | `(threadId: string, messageIds: string[]) => Promise<void>` | `DELETE /threads/{threadId}/messages` | `CloudAPIError`. The server takes 1 to 200 ids and answers 404 when none of them matched. |
 | `cloud.threads.messages.feedback` | `(threadId: string, messageId: string, body: { type: "positive" \| "negative"; comment?: string }) => Promise<{ feedback_id: string; type: "positive" \| "negative"; comment?: string \| null }>` | `POST /threads/{threadId}/messages/{messageId}/feedback` | Both. |
-| `cloud.threads.runs.heartbeat` | `(threadId: string, leaseId: string) => Promise<{ heartbeat_interval_ms: number }>` | `POST /threads/{threadId}/runs/{leaseId}/heartbeat` | Both. `409` `run_ended` once the run ended, `404` for an unknown lease. |
+| `cloud.threads.runs.open` | `(threadId: string, body?: { parent_id?: string \| null; parent_external_id?: string }) => Promise<CloudRunLease>` | `POST /threads/{threadId}/runs` | Both. |
+| `cloud.threads.runs.heartbeat` | `(threadId: string, leaseId: string) => Promise<{ heartbeat_interval_ms: number }>` | `POST /threads/{threadId}/runs/{leaseId}/heartbeat` | Both. `409` `run_ended` once the run ended or a newer run took the thread, `404` for an unknown lease. |
 | `cloud.threads.runs.end` | `(threadId: string, leaseId: string, body?: { reason?: "done" \| "cancelled" \| "error" }) => Promise<void>` | `POST /threads/{threadId}/runs/{leaseId}/end` | `CloudAPIError`. `404` for an unknown lease. |
 
-`CloudThread` has `id`, `project_id`, `workspace_id`, `created_at`, `updated_at`, `title`, `last_message_at`, `is_archived`, `external_id`, and `metadata`. The client converts a null thread title to `""` and reads workspace and project IDs from the response. `CloudMessage` has `id`, `parent_id`, `height`, `created_at`, `updated_at`, `format`, `content`, and `external_id`, plus `run` on a message that had a run lease. A message list response also has `has_more` and `next_cursor` when the server sends them; page on while `has_more` is true, passing `next_cursor` as `after`.
+`CloudThread` has `id`, `project_id`, `workspace_id`, `created_at`, `updated_at`, `title`, `last_message_at`, `is_archived`, `external_id`, and `metadata`. The client converts a null thread title to `""` and reads workspace and project IDs from the response. `CloudMessage` has `id`, `parent_id`, `height`, `created_at`, `updated_at`, `format`, `content`, and `external_id`, plus `run` on the message the thread's running lease is bound to (servers before v0.2.12 also report a message's latest ended lease). A message list response also has `has_more` and `next_cursor` when the server sends them, and `run`, the thread's running lease or `null`; page on while `has_more` is true, passing `next_cursor` as `after`.
 
 ```ts title="Threads and messages"
 const { thread_id } = await cloud.threads.create({
@@ -134,7 +135,7 @@ console.log(messages);
 
 A run lease tells other tabs and devices that an assistant message is still being written, and lets them spot a run whose tab went away. The cloud adapter manages leases for you; call these methods only when you write messages to the cloud yourself.
 
-Open a lease by creating the assistant message with `open_run: true`. The response's `run` is a `CloudRunLease` with `lease_id` and `heartbeat_interval_ms`. While the run streams, call `threads.runs.heartbeat` every `heartbeat_interval_ms`, and write the message as the lease holder by passing `lease_id` to `threads.messages.update` (or to `create` with the message's `external_id`). End the lease with `threads.runs.end` and a `reason` of `done`, `cancelled` or `error` (default `done`). The server never expires a lease. Each listed message's `run` reports `status` (`running` or `ended`) and `last_heartbeat_ms_ago`, so a reader can treat a quiet run as interrupted. The wire format and errors are in the [Messages API reference](/docs/cloud/api/messages#run-leases).
+Thread run leases need Assistant Cloud v0.2.12 or newer. A thread holds at most one running lease, and opening one ends the thread's other running lease. Open a lease with `threads.runs.open`, naming the message the run answers, or by creating the assistant message with `open_run: true`. Either way you get a `CloudRunLease` with `lease_id` and `heartbeat_interval_ms`. While the run streams, call `threads.runs.heartbeat` every `heartbeat_interval_ms`, and write the message as the lease holder by passing `lease_id` to `threads.messages.update` (or to `create` with the message's `external_id`). End the lease with `threads.runs.end` and a `reason` of `done`, `cancelled` or `error` (default `done`). The server ends a lease after six hours without a beat. A message list's `run` is a `CloudThreadRun` with `status`, `message_id`, `parent_id` and `last_heartbeat_ms_ago`, so a reader can treat a quiet run as interrupted. The wire format and errors are in the [Messages API reference](/docs/cloud/api/messages#run-leases). `CloudMessagePersistence` opens the lease for you: `beginRun` opens it before the reply writes anything, and a message appended as `"running"` opens it when no run was begun.
 
 ```ts title="Run leases"
 const { message_id, run } = await cloud.threads.messages.create(thread_id, {
@@ -155,7 +156,7 @@ if (run) {
         if (!ended) beat(next.heartbeat_interval_ms);
       } catch (error) {
         const status = error instanceof CloudAPIError ? error.status : undefined;
-        // 409: the run already ended. 404: the server doesn't know the lease. Retry anything else.
+        // 409: the run ended or a newer run took the thread. 404: the server doesn't know the lease. Retry anything else.
         if (status === 404) gone = true;
         if (!ended && status !== 404 && status !== 409) beat(ms);
       }
