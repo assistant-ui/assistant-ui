@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import {
   DIAGNOSTICS_ROOT,
@@ -28,7 +29,22 @@ import {
 
 const entry = path.join(SERVER_ROOT, "index.mjs");
 
-function startServer() {
+// Farm's node server reads PORT=0 as unset and listens on 3000, so the
+// servers would all ask for the same port. The probes stay open until every
+// port is known, which keeps the ports distinct.
+async function freePorts(count: number): Promise<number[]> {
+  const probes = Array.from({ length: count }, () =>
+    createServer().listen(0, "127.0.0.1"),
+  );
+  await Promise.all(probes.map((probe) => once(probe, "listening")));
+  const ports = probes.map((probe) => (probe.address() as AddressInfo).port);
+  await Promise.all(
+    probes.map((probe) => new Promise((resolve) => probe.close(resolve))),
+  );
+  return ports;
+}
+
+function startServer(port: number) {
   const child = spawn(
     process.execPath,
     process.env.VERCEL
@@ -38,7 +54,7 @@ function startServer() {
       cwd: SERVER_ROOT,
       env: {
         ...process.env,
-        PORT: "0",
+        PORT: String(port),
         HOST: "127.0.0.1",
         NODE_ENV: "production",
         DOCS_CODE_SEED_DIR: CODE_HIGHLIGHT_STORE,
@@ -80,7 +96,7 @@ function startServer() {
   return { child, closed, log, origin };
 }
 
-const servers = Array.from({ length: productionServerCount() }, startServer);
+const servers = (await freePorts(productionServerCount())).map(startServer);
 try {
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await rm(path.join(DIAGNOSTICS_ROOT, "production-pages.json"), {
