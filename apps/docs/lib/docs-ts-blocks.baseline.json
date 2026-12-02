@@ -51,37 +51,14 @@
   "apps/docs/content/docs/(reference)/api-reference/integrations/ai-sdk.mdx": [
     "TS2304 abortSignal: req.signal,",
     "TS2304 const aiToolkit = new AISDKToolkit({ toolkit: docsToolkit });",
-    "TS2304 const frontendTools: (tools: FrontendTools) => ToolSet;",
-    "TS2304 const generativeTools: (options: GenerativeToolsOptions) => ToolSet;",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
     "TS2304 const { tools } = await req.json();",
-    "TS2552 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2552 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
     "TS2552 messages,",
     "TS2552 model: myModel,",
     "TS2552 model: myModel,"
   ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud-ai-sdk.mdx": [
-    "TS2304 UIMessage,"
-  ],
   "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud.mdx": [
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
     "TS2304 const wrappedHandler = wrapSamplingHandler(handler, collector.collect);",
     "TS2304 originalHandler,"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/eve.mdx": [
-    "TS2304 const convertEveMessage: (message: EveMessage, index: number, messages: readonly EveMessage[], options?: ConvertEveMessa",
-    "TS2304 const convertEveMessage: (message: EveMessage, index: number, messages: readonly EveMessage[], options?: ConvertEveMessa",
-    "TS2304 const convertEveMessages: (data: Pick<ConversationState, \"messages\">, options?: ConvertEveMessagesOptions) => ThreadMess",
-    "TS2304 const toEveInputResponse: (response: RespondToToolApprovalOptions, inputRequest?: Interaction[\"request\"]) => Answer;",
-    "TS2304 const toEveInputResponse: (response: RespondToToolApprovalOptions, inputRequest?: Interaction[\"request\"]) => Answer;"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/flue.mdx": [
-    "TS2304 const convertFlueMessage: (message: FlueConversationMessage, options?: ConvertFlueMessagesOptions) => useExternalMessage",
-    "TS2304 const convertFlueMessages: (messages: readonly FlueConversationMessage[], options?: ConvertFlueMessagesOptions) => Threa"
   ],
   "apps/docs/content/docs/(reference)/api-reference/model-context/context.mdx": [
     "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;",
