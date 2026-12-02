@@ -193,9 +193,6 @@ overrides:
   unhead@>=3.0.0 <3.5.2: ^3.5.2
   zod@>=4.0.0 <4.6.6: ^4.6.6
 
-patchedDependencies:
-  '@farm.js/core@0.2.0-beta.2': c6d02df787f4d72b50413196bbfe65d2dcb0d20f148bcc050dc94999947eb036
-
 importers:
 
   .:
@@ -494,14 +491,14 @@ importers:
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@farm.js/core':
-        specifier: ^0.2.0-beta.2
-        version: 0.2.0-beta.2(patch_hash=c6d02df787f4d72b50413196bbfe65d2dcb0d20f148bcc050dc94999947eb036)(088130d4224031b69fe9bfc9ac3165e8)
+        specifier: ^0.2.0
+        version: 0.2.0(088130d4224031b69fe9bfc9ac3165e8)
       '@farming-labs/docs':
         specifier: 0.2.152
         version: 0.2.152(react@19.3.1)(supports-color@10.2.2)
       '@farming-labs/farmjs':
         specifier: 0.2.152
-        version: 0.2.152(98c04cc2fc122729d3b0cbf2bd58433f)
+        version: 0.2.152(212b842dba8bdc0b1f4ca8151c92e434)
       '@farming-labs/next':
         specifier: 0.2.152
         version: 0.2.152(d5e52c11436188e174dc10ae1110797a)
@@ -810,8 +807,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/x-buildutils
       '@farm.js/cli':
-        specifier: ^0.2.0-beta.2
-        version: 0.2.0-beta.2(088130d4224031b69fe9bfc9ac3165e8)
+        specifier: ^0.2.0
+        version: 0.2.0(088130d4224031b69fe9bfc9ac3165e8)
       '@fumadocs/tailwind':
         specifier: ^0.1.4
         version: 0.1.4(tailwindcss@4.3.3)
@@ -10222,13 +10219,13 @@ packages:
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
     hasBin: true
 
-  '@farm.js/cli@0.2.0-beta.2':
-    resolution: {integrity: sha512-G5Ye/5TVP2x+2d7gLeADYzAivBxTHUIZ/bREwr/2oC4v5r7QGlERjygkKVcimiO8cpWEoxjmVUdCZMyKyuud2Q==}
+  '@farm.js/cli@0.2.0':
+    resolution: {integrity: sha512-bwFSngA1PNz7qr3GGjj83p1bxWWXXl13U8YDxJYXYUzoK8N1eO2TOEGNLSktn4ifWTMdcblFJHbBaPYVwh1rbg==}
     engines: {node: '>=22.13.0'}
     hasBin: true
 
-  '@farm.js/core@0.2.0-beta.2':
-    resolution: {integrity: sha512-f24y3zyMBj9iIf6FZ7IOwvYSLz5Epj1uzF9+Sa81mIN7W0OLgUlWHiHPKnzIrMLtuw34NV+18rsHuIf7j+TMWg==}
+  '@farm.js/core@0.2.0':
+    resolution: {integrity: sha512-Vdisw5Qjf24hqkXz2tthQ1WoBVaap++JKC76ie88S0Kb+oqd717lrQP8hTD8hFtZXMrMm0RSTWLxE93XhjGaVg==}
     engines: {node: '>=22.13.0'}
     peerDependencies:
       '@farming-labs/docs': ^0.2.118
@@ -28109,9 +28106,9 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.2
 
-  '@farm.js/cli@0.2.0-beta.2(088130d4224031b69fe9bfc9ac3165e8)':
+  '@farm.js/cli@0.2.0(088130d4224031b69fe9bfc9ac3165e8)':
     dependencies:
-      '@farm.js/core': 0.2.0-beta.2(patch_hash=c6d02df787f4d72b50413196bbfe65d2dcb0d20f148bcc050dc94999947eb036)(088130d4224031b69fe9bfc9ac3165e8)
+      '@farm.js/core': 0.2.0(088130d4224031b69fe9bfc9ac3165e8)
       '@farm.js/tunnel': 0.1.3
       commander: 11.1.0
       croner: 9.1.0
@@ -28181,7 +28178,7 @@ snapshots:
       - utf-8-validate
       - yaml
 
-  '@farm.js/core@0.2.0-beta.2(patch_hash=c6d02df787f4d72b50413196bbfe65d2dcb0d20f148bcc050dc94999947eb036)(088130d4224031b69fe9bfc9ac3165e8)':
+  '@farm.js/core@0.2.0(088130d4224031b69fe9bfc9ac3165e8)':
     dependencies:
       '@farm.js/islx': 0.0.30(@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@tanstack/react-start@1.169.4(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.19)(rollup@4.68.8)(supports-color@10.2.2)(vite-plugin-solid@2.11.16(solid-js@1.9.19)(supports-color@10.2.2)(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
       '@farming-labs/orm': 0.0.66
@@ -28191,7 +28188,6 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@libsql/core': 0.17.4
       '@libsql/hrana-client': 0.10.0
-      '@mdx-js/mdx': 3.1.1(supports-color@10.2.2)
       '@opentelemetry/api': 1.9.1
       '@vitejs/plugin-react': 6.1.2(@rolldown/plugin-babel@0.2.4(@babel/core@8.0.9)(@babel/runtime@8.0.8)(rolldown@1.2.19)(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(babel-plugin-react-compiler@1.0.0)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
       better-call: 1.4.6(zod@4.6.7)
@@ -28205,7 +28201,6 @@ snapshots:
       pg: 8.23.1
       picocolors: 1.1.1
       promise-limit: 2.7.0
-      remark-gfm: 4.0.1(supports-color@10.2.2)
       rolldown: 1.2.19
       sugar-high: 0.9.5
       supports-color: 10.2.2
@@ -28339,9 +28334,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@farming-labs/farmjs@0.2.152(98c04cc2fc122729d3b0cbf2bd58433f)':
+  '@farming-labs/farmjs@0.2.152(212b842dba8bdc0b1f4ca8151c92e434)':
     dependencies:
-      '@farm.js/core': 0.2.0-beta.2(patch_hash=c6d02df787f4d72b50413196bbfe65d2dcb0d20f148bcc050dc94999947eb036)(088130d4224031b69fe9bfc9ac3165e8)
+      '@farm.js/core': 0.2.0(088130d4224031b69fe9bfc9ac3165e8)
       '@farming-labs/docs': 0.2.152(react@19.3.1)(supports-color@10.2.2)
       '@farming-labs/theme': 0.2.152(@farming-labs/docs@0.2.152(react@19.3.1)(supports-color@10.2.2))(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@pierre/highlights@0.2.0)(@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(lucide-react@1.61.0(@types/react@19.3.0)(react@19.3.1))(next@16.4.5(@babel/core@8.0.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.64.1)(@types/node@26.6.5)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.2(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(tailwindcss@4.3.3)
       '@mdx-js/mdx': 3.1.1(supports-color@10.2.2)
