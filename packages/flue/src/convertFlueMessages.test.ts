@@ -395,18 +395,44 @@ describe("getFlueSendMessage", () => {
     });
   });
 
-  it("rejects PDF files given by URL", () => {
+  it("matches the PDF media type case-insensitively", () => {
+    expect(
+      getFlueSendMessage(
+        appendMessage([
+          { type: "file", data: "aGVsbG8=", mimeType: "Application/PDF" },
+        ]),
+      ).documents,
+    ).toEqual([
+      { type: "document", data: "aGVsbG8=", mimeType: "application/pdf" },
+    ]);
+  });
+
+  it.each([
+    ["an absolute URL", { data: "https://example.com/demo.pdf" }],
+    ["a URL reference", { data: "/uploads/demo.pdf", sourceType: "url" }],
+    ["an id reference", { data: "file_123", sourceType: "id" }],
+  ] as const)("rejects PDF files given by %s", (_, source) => {
+    expect(() =>
+      getFlueSendMessage(
+        appendMessage([
+          { type: "file", mimeType: "application/pdf", ...source },
+        ]),
+      ),
+    ).toThrow("Flue document attachments must contain base64 data");
+  });
+
+  it("rejects PDF files whose data URL holds another media type", () => {
     expect(() =>
       getFlueSendMessage(
         appendMessage([
           {
             type: "file",
-            data: "https://example.com/demo.pdf",
+            data: "data:image/png;base64,aGVsbG8=",
             mimeType: "application/pdf",
           },
         ]),
       ),
-    ).toThrow("Flue document attachments must contain base64 data");
+    ).toThrow("Flue document attachments must contain PDF data");
   });
 
   it("rejects files that are neither images nor PDFs", () => {

@@ -276,13 +276,20 @@ export const convertFlueMessages = (
   );
 };
 
+type FileSourceType = FileMessagePart["sourceType"];
+
 const toDeliveredImage = (
   data: string,
   mimeType: string,
   filename?: string,
+  sourceType?: FileSourceType,
 ): DeliveredAttachment => {
-  const source = resolveFilePartSource({ data, mimeType });
-  if (source.kind === "url" || isParsableUrl(source.data)) {
+  const source = resolveFilePartSource({ data, mimeType, sourceType });
+  if (
+    sourceType === "id" ||
+    source.kind === "url" ||
+    isParsableUrl(source.data)
+  ) {
     throw new Error("Flue image attachments must contain base64 data.");
   }
   const resolvedMimeType = resolveImageMediaType(data, mimeType);
@@ -300,10 +307,22 @@ const toDeliveredImage = (
 const toDeliveredDocument = (
   data: string,
   filename?: string,
+  sourceType?: FileSourceType,
 ): DeliveredDocumentAttachment => {
-  const source = resolveFilePartSource({ data, mimeType: "application/pdf" });
-  if (source.kind === "url" || isParsableUrl(source.data)) {
+  const source = resolveFilePartSource({
+    data,
+    mimeType: "application/pdf",
+    sourceType,
+  });
+  if (
+    sourceType === "id" ||
+    source.kind === "url" ||
+    isParsableUrl(source.data)
+  ) {
     throw new Error("Flue document attachments must contain base64 data.");
+  }
+  if (source.mimeType !== "application/pdf") {
+    throw new Error("Flue document attachments must contain PDF data.");
   }
   return {
     type: "document",
@@ -342,14 +361,19 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
         break;
       case "file": {
         const filename = part.filename ?? attachment?.name;
-        if (part.mimeType === "application/pdf") {
-          documents.push(toDeliveredDocument(part.data, filename));
+        const mimeType = part.mimeType.toLowerCase();
+        if (mimeType === "application/pdf") {
+          documents.push(
+            toDeliveredDocument(part.data, filename, part.sourceType),
+          );
           break;
         }
-        if (!part.mimeType.startsWith("image/")) {
+        if (!mimeType.startsWith("image/")) {
           throw new Error("Flue only supports image and PDF attachments.");
         }
-        images.push(toDeliveredImage(part.data, part.mimeType, filename));
+        images.push(
+          toDeliveredImage(part.data, mimeType, filename, part.sourceType),
+        );
         break;
       }
       case "data":
