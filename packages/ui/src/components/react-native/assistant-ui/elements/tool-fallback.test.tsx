@@ -124,8 +124,8 @@ describe("ToolFallback", () => {
     [{ type: "complete" }, "Used search"],
     [{ type: "requires-action", reason: "tool-calls" }, "Waiting on search"],
     [{ type: "incomplete", reason: "cancelled" }, "Cancelled search"],
-    [{ type: "incomplete", reason: "error" }, "Failed search"],
-    [{ type: "incomplete", reason: "length" }, "Failed search"],
+    [{ type: "incomplete", reason: "error" }, "Interrupted search"],
+    [{ type: "incomplete", reason: "length" }, "Interrupted search"],
   ] as const)("labels the %o outcome", async (status, label) => {
     await renderTool({ status });
 
@@ -135,6 +135,16 @@ describe("ToolFallback", () => {
   it("labels a call whose result is an error as failed", async () => {
     await renderTool({
       status: { type: "complete" },
+      result: "Error: connect ECONNREFUSED",
+      isError: true,
+    });
+
+    expect(container.textContent).toBe("Failed search");
+  });
+
+  it("labels an incomplete call as failed when its result is an error", async () => {
+    await renderTool({
+      status: { type: "incomplete", reason: "error" },
       result: "Error: connect ECONNREFUSED",
       isError: true,
     });
@@ -154,10 +164,12 @@ describe("ToolFallback", () => {
       status: {
         type: "incomplete",
         reason: "error",
-        error: new Error("tool failed"),
+        error: new Error("connection lost"),
       },
     });
-    expect(container.textContent).toBe("Failed searchError:Error: tool failed");
+    expect(container.textContent).toBe(
+      "Interrupted searchError:Error: connection lost",
+    );
   });
 
   it("renders no reason for an empty error", async () => {
@@ -165,7 +177,7 @@ describe("ToolFallback", () => {
       status: { type: "incomplete", reason: "error", error: "" },
     });
 
-    expect(container.textContent).toBe("Failed search");
+    expect(container.textContent).toBe("Interrupted search");
   });
 
   it("shows the arguments while a decision is pending and a receipt once it resolves", async () => {

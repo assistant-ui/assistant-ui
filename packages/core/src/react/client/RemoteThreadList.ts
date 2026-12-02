@@ -1129,7 +1129,11 @@ const useRemoteThreadList = (
         );
       }
       try {
-        if (ensureThread) {
+        if (
+          ensureThread &&
+          (isThreadAttached?.(targetId) !== true ||
+            !clientRef.current!.threads.__internal_getThreadBody?.(targetId))
+        ) {
           await ensureThread(data);
           if (generation !== session.switchGeneration) return;
         }
@@ -1214,6 +1218,7 @@ const useRemoteThreadList = (
     },
     [
       assignMainThreadId,
+      clientRef,
       ensureThread,
       isThreadAttached,
       lifetimes,

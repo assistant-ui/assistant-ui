@@ -67,6 +67,11 @@ export const INTEGRATION_PACKAGES = [
     entry: path.join(REPO_ROOT, "packages/eve/src/index.ts"),
   },
   {
+    slug: "flue",
+    packageName: "@assistant-ui/flue",
+    entry: path.join(REPO_ROOT, "packages/flue/src/index.ts"),
+  },
+  {
     slug: "assistant-cloud",
     packageName: "assistant-cloud",
     entry: path.join(REPO_ROOT, "packages/cloud/src/index.ts"),

@@ -467,7 +467,7 @@ vi.mock("./file", async () => {
   };
 });
 
-vi.mock("./reasoning.aui", async () => {
+vi.mock("./reasoning.aui", async (importOriginal) => {
   const React = await import("react");
   const Root = ({ children }: { children?: React.ReactNode }) =>
     React.createElement("div", { "data-testid": "reasoning-root" }, children);
@@ -491,11 +491,9 @@ vi.mock("./reasoning.aui", async () => {
     );
   const Text = ({ children }: { children?: React.ReactNode }) =>
     React.createElement("div", { "data-testid": "reasoning-text" }, children);
-  const Reasoning = ({ text }: { text: string }) =>
-    React.createElement("div", { "data-testid": "reasoning-part" }, text);
 
   return {
-    Reasoning,
+    ...(await importOriginal<typeof import("./reasoning.aui")>()),
     ReasoningContent: Content,
     ReasoningRoot: Root,
     ReasoningText: Text,
@@ -826,6 +824,13 @@ describe("Thread", () => {
     expect(
       container.querySelector('[aria-label="Assistant is speaking"]'),
     ).not.toBeNull();
+    const slot = container.querySelector(".aui-spoken-action-bar-wrapper");
+    expect(slot).not.toBeNull();
+    expect(slot!.children).toHaveLength(0);
+
+    h.messages[0].status = { type: "complete" };
+    await render();
+    expect(slot!.querySelector('[aria-label="Copy"]')).not.toBeNull();
   });
 
   it("routes media parts and adjacent reasoning through the assistant renderers", async () => {
@@ -875,6 +880,22 @@ describe("Thread", () => {
     );
     expect(triggers).toHaveLength(1);
     expect(triggers[0]?.getAttribute("data-active")).toBe("true");
+  });
+
+  it("leaves redacted reasoning out of the group layout", async () => {
+    addMessages(
+      h.makeMessage({
+        parts: [
+          { type: "reasoning", text: "", unstable_redacted: true },
+          { type: "reasoning", text: "Visible reasoning" },
+        ],
+      }),
+    );
+
+    await render();
+    const content = container.querySelector('[data-testid="reasoning-text"]')!;
+    expect(content.textContent).toBe("Visible reasoning");
+    expect(content.children).toHaveLength(1);
   });
 
   it("labels a settled reasoning group with its span from part timing", async () => {

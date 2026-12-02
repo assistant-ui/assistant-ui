@@ -466,6 +466,8 @@ export class DataStreamEncoder
               }
               break;
             }
+            case "step-reset":
+              break;
 
             default: {
               const exhaustiveCheck: never = type;

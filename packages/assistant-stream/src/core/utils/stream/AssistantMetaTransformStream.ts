@@ -32,10 +32,14 @@ export class AssistantMetaTransformStream extends TransformStream<
 > {
   constructor() {
     // We use an array to record parts as they are introduced.
-    const parts: PartInit[] = [];
+    const parts: (PartInit | undefined)[] = [];
+    let stepStart = 0;
 
     super({
       transform(chunk, controller) {
+        if (chunk.type === "step-reset") parts.fill(undefined, stepStart);
+        if (chunk.type === "step-start" || chunk.type === "step-reset")
+          stepStart = parts.length;
         // For chunks that introduce a new part.
         if (chunk.type === "part-start") {
           if (chunk.path.length !== 0) {
@@ -66,7 +70,8 @@ export class AssistantMetaTransformStream extends TransformStream<
             controller.error(new Error(`Invalid path index: ${idx}`));
             return;
           }
-          const part = parts[idx]!;
+          const part = parts[idx];
+          if (!part) return;
 
           controller.enqueue({
             ...chunk,

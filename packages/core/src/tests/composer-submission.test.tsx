@@ -7,6 +7,7 @@ import { DefaultThreadComposerRuntimeCore } from "../runtime/base/default-thread
 import type { AttachmentAdapter } from "../adapters/attachment";
 import type { ThreadRuntimeCore } from "../runtime/interfaces/thread-runtime-core";
 import { MessageNotSentError } from "../types/error";
+import type { MessageRole } from "../types/message";
 import type {
   CompleteAttachment,
   PendingAttachment,
@@ -65,7 +66,15 @@ const makeComposer = (adapter: AttachmentAdapter, messages: unknown[] = []) => {
 
 const makeThread = (
   adapter: AttachmentAdapter,
-  { isRunning = false }: { isRunning?: boolean } = {},
+  {
+    isRunning = false,
+    messages = [],
+    Composer = DefaultThreadComposerRuntimeCore,
+  }: {
+    isRunning?: boolean;
+    messages?: { id: string; role: string }[];
+    Composer?: typeof DefaultThreadComposerRuntimeCore;
+  } = {},
 ) => {
   const listeners = new Set<() => void>();
   const runtime = {
@@ -79,11 +88,11 @@ const makeThread = (
     },
     capabilities: { cancel: true },
     isRunning,
-    messages: [] as { id: string; role: string }[],
+    messages: [...messages] as { id: string; role: string }[],
     getModelContext: () => ({ unstable_composerMetadata: undefined }),
     adapters: { attachments: adapter },
   };
-  const composer = new DefaultThreadComposerRuntimeCore(
+  const composer = new Composer(
     runtime as unknown as Omit<ThreadRuntimeCore, "composer">,
   );
   return {
@@ -92,6 +101,10 @@ const makeThread = (
     cancelRun: runtime.cancelRun,
     show: (id: string, role = "user") => {
       runtime.messages = [...runtime.messages, { id, role }];
+      for (const listener of listeners) listener();
+    },
+    prepend: (id: string, role = "user") => {
+      runtime.messages = [{ id, role }, ...runtime.messages];
       for (const listener of listeners) listener();
     },
   };
@@ -242,6 +255,76 @@ describe("a message in transit", () => {
     show("a1", "assistant");
     expect(composer.inTransit.map((message) => message.text)).toEqual(["two"]);
     show("m2");
+    expect(composer.inTransit).toEqual([]);
+  });
+
+  it("does not settle an in-transit send on prepended same-role history", async () => {
+    const { composer, prepend } = makeThread(uploadAdapter(settledUpload), {
+      messages: [{ id: "greet", role: "assistant" }],
+    });
+
+    composer.setText("hello");
+    await composer.addAttachment(textFile());
+    await composer.send();
+
+    expect(composer.inTransit).toHaveLength(1);
+
+    prepend("hist-user", "user");
+    expect(composer.inTransit).toHaveLength(1);
+  });
+
+  it("keeps the send in transit when only other-role history is prepended (control)", async () => {
+    const { composer, prepend } = makeThread(uploadAdapter(settledUpload), {
+      messages: [{ id: "greet", role: "assistant" }],
+    });
+
+    composer.setText("hello");
+    await composer.addAttachment(textFile());
+    await composer.send();
+
+    expect(composer.inTransit).toHaveLength(1);
+
+    prepend("hist-assistant", "assistant");
+    expect(composer.inTransit).toHaveLength(1);
+  });
+
+  it("still settles the oldest send on a later same-role message", async () => {
+    const { composer, prepend, show } = makeThread(
+      uploadAdapter(settledUpload),
+      { messages: [{ id: "greet", role: "assistant" }] },
+    );
+
+    composer.setText("hello");
+    await composer.addAttachment(textFile());
+    await composer.send();
+
+    prepend("hist-user", "user");
+    expect(composer.inTransit).toHaveLength(1);
+
+    show("m1");
+    expect(composer.inTransit).toEqual([]);
+  });
+
+  it("settles when a subclass reports a new plain id for the send's role", async () => {
+    const userIds: string[] = [];
+    class CustomComposer extends DefaultThreadComposerRuntimeCore {
+      protected override threadMessageIds(role: MessageRole) {
+        return role === "user" ? userIds : [];
+      }
+    }
+    const { composer, show } = makeThread(uploadAdapter(settledUpload), {
+      Composer: CustomComposer,
+    });
+
+    composer.setText("hello");
+    await composer.addAttachment(textFile());
+    await composer.send();
+
+    show("unrelated");
+    expect(composer.inTransit).toHaveLength(1);
+
+    userIds.push("echo");
+    show("echo");
     expect(composer.inTransit).toEqual([]);
   });
 
