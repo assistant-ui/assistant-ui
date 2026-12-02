@@ -5786,8 +5786,8 @@ importers:
         version: 3.1.1
     devDependencies:
       '@ag-ui/core':
-        specifier: ^1.0.3
-        version: 1.0.3(zod@4.6.7)
+        specifier: ^1.0.5
+        version: 1.0.5(zod@4.6.7)
       '@assistant-ui/store':
         specifier: workspace:*
         version: link:../store
@@ -8506,14 +8506,6 @@ packages:
 
   '@ag-ui/core@0.0.53':
     resolution: {integrity: sha512-11UocR7fFdMWw503bWCX2IOK15vbWfxT11Mn9xOiPBVO/UVcn57ywGrlLL4UaBlPgmUTvuzr2yYR2ElSqiN2wQ==}
-
-  '@ag-ui/core@1.0.3':
-    resolution: {integrity: sha512-HdMdZPOqworKlnzLaNktnbNYgIzOPbzt5ow6J4bPhbmHCdpWpCSZQFgkifQkn1zVHgCK1V+pmKc8xtW6FsQZKA==}
-    peerDependencies:
-      zod: ^4.6.6
-    peerDependenciesMeta:
-      zod:
-        optional: true
 
   '@ag-ui/core@1.0.5':
     resolution: {integrity: sha512-W7xg7E/bVco3svYxZCp3CMqJ6/fB15U7yAaMS3mhLCwwlJXFzZJ/bGwMqnNrx6Afmj1WmnjFKzliYds+KFXMMQ==}
@@ -25311,10 +25303,6 @@ snapshots:
   '@ag-ui/core@0.0.53':
     dependencies:
       zod: 3.25.76
-
-  '@ag-ui/core@1.0.3(zod@4.6.7)':
-    optionalDependencies:
-      zod: 4.6.7
 
   '@ag-ui/core@1.0.5(zod@4.6.7)':
     optionalDependencies:

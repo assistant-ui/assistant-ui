@@ -57,7 +57,7 @@
     }
   },
   "devDependencies": {
-    "@ag-ui/core": "^1.0.3",
+    "@ag-ui/core": "^1.0.5",
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
