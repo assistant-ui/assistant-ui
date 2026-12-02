@@ -11,20 +11,10 @@
     "TS7031 function MessageScope({ index, children }) {",
     "TS7031 function MessageScope({ index, children }) {"
   ],
-  "apps/docs/content/docs/(reference)/api-reference/external-store/message-conversion.mdx": [
-    "TS2304 const unstable_convertExternalMessages: <T extends WeakKey>(messages: T[], callback: useExternalMessageConverter.Callbac",
-    "TS2304 const unstable_createExternalMessageConversionCache: () => ExternalMessageConversionCache;"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/generative-ui/actions.mdx": [
-    "TS2304 const emptyActionRegistry: ActionRegistry;",
-    "TS2304 ctx: ActionDispatchContext,"
-  ],
   "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx": [
-    "TS2304 const defaultGenerativeUILibrary: GenerativeUILibrary;",
     "TS2304 const generative = new JSONGenerativeUI({",
     "TS2304 library: defineGenerativeComponents({",
     "TS2304 render: (props) => <Card {...props} />,",
-    "TS2304 type GenerativeUILibrary = Record<string, GenerativeUIComponent>;",
     "TS7006 render: (props) => <Card {...props} />,"
   ],
   "apps/docs/content/docs/(reference)/api-reference/hooks/composer-triggers.mdx": [
@@ -32,21 +22,13 @@
     "TS2304 <ComposerTriggerPopover",
     "TS2304 <ComposerTriggerPopover char=\"/\" {...slash} />",
     "TS2304 <ComposerTriggerPopover char=\"@\" {...mention} />",
-    "TS2304 const unstable_useTriggerPopoverRootContext: () => TriggerPopoverRootContextValue;",
-    "TS2304 const unstable_useTriggerPopoverRootContextOptional: () => TriggerPopoverRootContextValue | null;",
-    "TS2304 const unstable_useTriggerPopoverScopeContext: () => TriggerPopoverResourceOutput;",
-    "TS2304 const unstable_useTriggerPopoverScopeContextOptional: () => TriggerPopoverResourceOutput | null;",
-    "TS2304 const unstable_useTriggerPopoverTriggers: () => ReadonlyMap<string, RegisteredTrigger>;",
-    "TS2304 const unstable_useTriggerPopoverTriggersOptional: () => ReadonlyMap<string, RegisteredTrigger>;",
     "TS2304 fetcher: (query) => searchUsers(query),",
     "TS2304 { id: \"summarize\", execute: () => runSummarize(), icon: \"FileText\" },",
     "TS2304 { id: \"translate\", execute: () => runTranslate(), icon: \"Languages\" },"
   ],
   "apps/docs/content/docs/(reference)/api-reference/hooks/primitives.mdx": [
     "TS1345 s.part.type === \"data\" && (!name || s.part.name === name)",
-    "TS2304 setIsOpen(false);",
-    "TS2552 const useThreadViewportStore: { (): ReadonlyStore<ThreadViewportState>; (options: { optional: true; }): ReadonlyStore<Th",
-    "TS2552 const useThreadViewportStore: { (): ReadonlyStore<ThreadViewportState>; (options: { optional: true; }): ReadonlyStore<Th"
+    "TS2304 setIsOpen(false);"
   ],
   "apps/docs/content/docs/(reference)/api-reference/integrations/ai-sdk.mdx": [
     "TS2304 abortSignal: req.signal,",
@@ -59,10 +41,6 @@
   "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud.mdx": [
     "TS2304 const wrappedHandler = wrapSamplingHandler(handler, collector.collect);",
     "TS2304 originalHandler,"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/model-context/context.mdx": [
-    "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;",
-    "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;"
   ],
   "apps/docs/content/docs/(reference)/api-reference/primitives/action-bar-more.mdx": [
     "TS2304 <MoreHorizontalIcon />"
@@ -134,9 +112,6 @@
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}"
   ],
-  "apps/docs/content/docs/(reference)/api-reference/transport/assistant-transport.mdx": [
-    "TS2304 function useAssistantTransportState(): UserExternalState;"
-  ],
   "apps/docs/content/docs/(reference)/api-reference/transport/frame.mdx": [
     "TS1005 return <iframe ref={iframeRef} src=\"...\" />;",
     "TS1005 return <iframe ref={iframeRef} src=\"...\" />;",
@@ -145,8 +120,6 @@
   ],
   "apps/docs/content/docs/(reference)/api-reference/utilities/miscellaneous.mdx": [
     "TS2304 <AuiProvider extends={aui} config={config}>{children}</AuiProvider>;",
-    "TS2304 const Suggestions: Resource<ClientOutput<\"suggestions\">, [suggestions?: SuggestionConfig[] | undefined]>;",
-    "TS2304 const Suggestions: Resource<ClientOutput<\"suggestions\">, [suggestions?: SuggestionConfig[] | undefined]>;",
     "TS2304 message: Derived({",
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
