@@ -107,7 +107,6 @@ export const useCloudRunLeases = (
       | undefined;
     let polledUpdatedAt: number | undefined;
     let disposed = false;
-    let refreshes = 0;
 
     const refresh = async () => {
       const thread = getOwnThread(aui);
@@ -117,10 +116,8 @@ export const useCloudRunLeases = (
         polledUpdatedAt = undefined;
         return;
       }
-      // An older read that finishes after a newer one must not replace it.
-      const turn = ++refreshes;
       const repository = await adapter.load();
-      if (disposed || turn !== refreshes) return;
+      if (disposed) return;
       const current = getOwnThread(aui);
       if (!current || current.getState().isRunning) return;
       polledUpdatedAt = undefined;
