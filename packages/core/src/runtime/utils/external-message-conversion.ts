@@ -67,6 +67,7 @@ export type ExternalMessageConverterCallbackResult<T> = {
 export type ExternalMessageConverterChunk<T> = {
   inputs: T[];
   outputs: ExternalMessageConverterMessage[];
+  outputSources?: readonly (readonly T[])[];
 };
 
 type Mutable<T> = {
@@ -146,11 +147,6 @@ const mergeInnerMessages = (
   };
 };
 
-const externalMessageChunkSources = new WeakMap<
-  object,
-  readonly (readonly unknown[])[]
->();
-
 const mergePartTiming = (
   existing: MessagePartTiming | undefined,
   incoming: MessagePartTiming | undefined,
@@ -168,7 +164,7 @@ const mergePartTiming = (
 const isNaNToolCallId = (toolCallId: unknown) =>
   typeof toolCallId === "number" && Number.isNaN(toolCallId);
 
-const joinExternalMessagesInternal = (
+export const joinExternalMessages = (
   messages: readonly ExternalMessageConverterMessage[],
   outputSources?: readonly (readonly unknown[])[],
 ): ThreadMessageLike => {
@@ -371,18 +367,6 @@ const joinExternalMessagesInternal = (
   return assistantMessage;
 };
 
-export const joinExternalMessages = (
-  messages: readonly ExternalMessageConverterMessage[],
-): ThreadMessageLike => joinExternalMessagesInternal(messages);
-
-const joinExternalMessageChunk = <T>(
-  message: ExternalMessageConverterChunk<T>,
-) =>
-  joinExternalMessagesInternal(
-    message.outputs,
-    externalMessageChunkSources.get(message),
-  );
-
 export const chunkExternalMessages = <T>(
   callbackResults: ExternalMessageConverterCallbackResult<T>[],
   joinStrategy?: JoinStrategy,
@@ -398,12 +382,7 @@ export const chunkExternalMessages = <T>(
 
   const flush = () => {
     if (outputs.length) {
-      const chunk = {
-        inputs,
-        outputs,
-      };
-      externalMessageChunkSources.set(chunk, outputSources);
-      results.push(chunk);
+      results.push({ inputs, outputs, outputSources });
     }
     inputs = [];
     outputs = [];
@@ -587,7 +566,7 @@ export const convertExternalMessageChunk = <T>(
   let joined: ThreadMessageLike | undefined;
   let toolCallState = cache?.toolCallStates?.get(message.outputs);
   if (!toolCallState) {
-    joined = joinExternalMessageChunk(message);
+    joined = joinExternalMessages(message.outputs, message.outputSources);
     toolCallState = getToolCallState(joined);
     cache?.toolCallStates?.set(message.outputs, toolCallState);
   }
@@ -643,7 +622,7 @@ export const convertExternalMessageChunk = <T>(
     }
   }
 
-  joined ??= joinExternalMessageChunk(message);
+  joined ??= joinExternalMessages(message.outputs, message.outputSources);
   const createdAtByMessageId = cache?.createdAtByMessageId;
   const createdAt =
     joined.createdAt ??
