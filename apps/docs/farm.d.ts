@@ -84,6 +84,9 @@ export type RoutePath =
   | "/ink"
   | "/learn"
   | `/learn/preview/${string}`
+  | "/library"
+  | `/library/${string}`
+  | `/library/${string}/${string}`
   | "/lost"
   | "/native"
   | "/notes"
@@ -106,6 +109,7 @@ export type RoutePath =
   | "/tw-shimmer/spread-test"
   | "/variants"
   | "/variants-demo"
+  | `/view/${string}`
   | `/xulux-preview/${string}`;
 export type RoutePattern =
   | "/"
@@ -177,6 +181,9 @@ export type RoutePattern =
   | "/ink"
   | "/learn"
   | "/learn/preview/[stageId]"
+  | "/library"
+  | "/library/[section]"
+  | "/library/[section]/[name]"
   | "/lost"
   | "/native"
   | "/notes"
@@ -199,6 +206,7 @@ export type RoutePattern =
   | "/tw-shimmer/spread-test"
   | "/variants"
   | "/variants-demo"
+  | "/view/[...name]"
   | "/xulux-preview/[slug]";
 export type RouteModulePattern =
   | "/"
@@ -272,6 +280,9 @@ export type RouteModulePattern =
   | "/ink"
   | "/learn"
   | "/learn/preview/[stageId]"
+  | "/library"
+  | "/library/[section]"
+  | "/library/[section]/[name]"
   | "/lost"
   | "/native"
   | "/notes"
@@ -294,6 +305,7 @@ export type RouteModulePattern =
   | "/tw-shimmer/spread-test"
   | "/variants"
   | "/variants-demo"
+  | "/view/[...name]"
   | "/xulux-preview/[slug]";
 declare module "@farm.js/core/client" {
   interface LinkDefaultRoute {

@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import dynamic from "@/lib/dynamic";
 import type { ComponentType } from "react";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 
@@ -22,7 +22,7 @@ function primitiveSample(load: () => Promise<ComponentType>) {
 
 /**
  * The demos the Library adds to `ELEMENT_DEMOS`, keyed by their keys in
- * `LIBRARY_ITEM_DEMOS`. Each is its own `next/dynamic` import, as in
+ * `LIBRARY_ITEM_DEMOS`. Each is its own `dynamic` import (lib/dynamic), as in
  * `element-demos.tsx`, so a preview page bundles only the demo it shows.
  */
 export const LIBRARY_DEMOS: Record<string, ComponentType> = {
