@@ -53,6 +53,22 @@ describe("markdown fallback", () => {
       markdownFallback.runtime.after({ request, response }),
     ).toBeUndefined();
   });
+  it("replaces Farm's markdown copy of a page that rendered its 404", async () => {
+    const request = new Request(
+      "https://www.assistant-ui.com/blocks/unknown.md",
+    );
+    const response = new Response("# 404 - Page Not Found", {
+      status: 404,
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "x-farm-markdown-route": "/blocks/unknown",
+      },
+    });
+    const fallback = markdownFallback.runtime.after({ request, response });
+    expect(await fallback?.text()).toContain(
+      "There is no page at `/blocks/unknown.md`.",
+    );
+  });
   it("returns headers without a body for HEAD", async () => {
     const response = run("/unknown.md", "*/*", 404, "HEAD");
     expect(response?.status).toBe(404);

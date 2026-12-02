@@ -11,8 +11,12 @@ export const markdownFallback = {
         response.status !== 404 ||
         !["GET", "HEAD"].includes(request.method) ||
         /^\/(?:api|_farm|_next)(?:\/|$)/.test(pathname) ||
+        // Farm's own markdown is replaced: its 404 for an unmatched route, and
+        // its markdown copy of a page, which is the HTML 404 when a dynamic
+        // route calls notFound().
         (response.headers.get("content-type")?.includes("text/markdown") &&
-          response.headers.get("x-farm-markdown-error") !== "404") ||
+          response.headers.get("x-farm-markdown-error") !== "404" &&
+          !response.headers.has("x-farm-markdown-route")) ||
         !(
           /\.mdx?$/.test(pathname) ||
           request.headers.get("accept")?.includes("text/markdown")
