@@ -1111,7 +1111,7 @@ export async function main({
   }
   let exitCode = 0;
   if (capSweep) {
-    // GitHub skips the relay's pull_request workflow on a conflicted pull request, so a cap change there reaches its author's siblings only through this sweep.
+    // GitHub skips the relay's pull_request workflow on a conflicted pull request, so a cap change there reaches its author's siblings only through this sweep; an author who drops two below the cap within one window waits for the daily sweep.
     try {
       people ??= await gatherPeople(client, policy);
       numbers.push(...(await cappedAuthorPullRequests(client, policy, people)));
