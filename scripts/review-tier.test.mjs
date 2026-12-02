@@ -152,6 +152,9 @@ function fakeClient({
   authorPages = [
     { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
   ],
+  authorListPages = [
+    { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+  ],
   reviewPages,
   commitPages,
   failures = [],
@@ -287,6 +290,20 @@ function fakeClient({
               ) + 1;
         assert.ok(authorPages[index], `Unrecorded page ${variables.after}`);
         return { search: structuredClone(authorPages[index]) };
+      }
+      if (query.includes("query ReviewTierOpenPullRequestAuthors(")) {
+        const index =
+          variables.after === null
+            ? 0
+            : authorListPages.findIndex(
+                (page) => page.pageInfo.endCursor === variables.after,
+              ) + 1;
+        assert.ok(authorListPages[index], `Unrecorded page ${variables.after}`);
+        if (authorListPages[index] instanceof Error)
+          throw authorListPages[index];
+        return {
+          repository: { pullRequests: structuredClone(authorListPages[index]) },
+        };
       }
       if (query.includes("query ReviewTierOpenPullRequests(")) {
         const index =
@@ -1993,6 +2010,96 @@ test("the daily schedule lists all open non-draft pull requests", async () => {
       [12, 14],
     );
   }
+});
+
+test("the 10 minute sweep also evaluates authors at or over the open pull request cap", async () => {
+  const pullRequest = (number, login, isDraft = false) => ({
+    number,
+    isDraft,
+    author: login === null ? null : { login },
+  });
+  const authorListPages = [
+    {
+      nodes: [
+        pullRequest(30, "alice"),
+        pullRequest(31, "alice"),
+        pullRequest(33, "alice", true),
+        pullRequest(40, "bob"),
+        pullRequest(41, "bob"),
+        pullRequest(42, "bob", true),
+        pullRequest(50, "Kinfe123"),
+        pullRequest(51, "Kinfe123"),
+        pullRequest(52, "Kinfe123"),
+      ],
+      pageInfo: { hasNextPage: true, endCursor: "next-page" },
+    },
+    {
+      nodes: [
+        pullRequest(32, "alice"),
+        pullRequest(53, "Kinfe123"),
+        pullRequest(60, null),
+        pullRequest(61, null),
+        pullRequest(62, null),
+      ],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    },
+  ];
+  for (const [schedule, evaluated] of [
+    ["*/10 * * * *", [12, 30, 31, 32]],
+    [dailySweepCron, [12]],
+  ]) {
+    const recording = fakeClient({
+      pages: [
+        {
+          nodes: [{ number: 12, isDraft: false }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      ],
+      authorListPages,
+    });
+    assert.equal(
+      await main(eventOptions(recording.client, "schedule", { schedule })),
+      0,
+    );
+    assert.deepEqual(
+      recording.calls
+        .filter(({ query }) =>
+          query?.includes("query ReviewTierOpenPullRequestAuthors("),
+        )
+        .map(({ variables }) => variables.after),
+      schedule === dailySweepCron ? [] : [null, "next-page"],
+    );
+    assert.deepEqual(
+      recording.calls
+        .filter(({ query }) => query?.includes("query ReviewTierPullRequest("))
+        .map(({ variables }) => variables.number),
+      evaluated,
+    );
+  }
+});
+
+test("a failed open pull request cap sweep still evaluates the labelled pull requests", async () => {
+  const recording = fakeClient({
+    pages: [
+      {
+        nodes: [{ number: 12, isDraft: false }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    ],
+    authorListPages: [apiError(500)],
+  });
+  assert.equal(
+    await main(
+      eventOptions(recording.client, "schedule", { schedule: "*/10 * * * *" }),
+    ),
+    1,
+  );
+  assert.deepEqual(
+    recording.calls
+      .filter(({ query }) => query?.includes("query ReviewTierPullRequest("))
+      .map(({ variables }) => variables.number),
+    [12],
+  );
 });
 
 test("the review tier workflow contains the daily sweep cron", () => {

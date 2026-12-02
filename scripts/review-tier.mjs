@@ -905,6 +905,15 @@ const openPullRequestsQuery = `query ReviewTierOpenPullRequests($owner: String!,
   }
 }`;
 
+const openPullRequestAuthorsQuery = `query ReviewTierOpenPullRequestAuthors($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 100, after: $after) {
+      nodes { number isDraft author { login } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
 const authorPullRequestsQuery = `query ReviewTierAuthorPullRequests($query: String!, $after: String) {
   search(query: $query, type: ISSUE, first: 100, after: $after) {
     nodes { ... on PullRequest { number } }
@@ -925,6 +934,40 @@ function pullRequestNumber(value) {
   return Number(value);
 }
 
+async function cappedAuthorPullRequests(client, policy, people) {
+  const [owner, name] = policy.repository.split("/");
+  const maintainers = new Set([
+    ...people.admins,
+    ...(people.teams[policy.teams.maintainers] ?? []),
+  ]);
+  // Write access is not known without a request per author, so the lower cap selects a superset; evaluation applies the author's real cap.
+  const cap = Math.min(
+    policy.openPullRequestCap.withWriteAccess,
+    policy.openPullRequestCap.withoutWriteAccess,
+  );
+  const byAuthor = new Map();
+  let after = null;
+  do {
+    const data = await client.graphql(openPullRequestAuthorsQuery, {
+      owner,
+      name,
+      after,
+    });
+    const connection = data.repository.pullRequests;
+    for (const node of connection.nodes) {
+      const author = node.author?.login;
+      if (node.isDraft || !author || maintainers.has(author)) continue;
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), node.number]);
+    }
+    after = connection.pageInfo.hasNextPage
+      ? connection.pageInfo.endCursor
+      : null;
+  } while (after !== null);
+  return [...byAuthor.values()]
+    .filter((authorNumbers) => authorNumbers.length >= cap)
+    .flat();
+}
+
 export async function main({
   args = process.argv.slice(2),
   env = process.env,
@@ -938,6 +981,7 @@ export async function main({
   let numbers = [];
   let labels = null;
   let listOpen = false;
+  let capSweep = false;
   let checkSha;
   let mergeGroup = false;
   let siblingAuthor = null;
@@ -986,8 +1030,10 @@ export async function main({
         listOpen = true;
         break;
       case "schedule":
-        if (event.schedule !== dailySweepCron)
+        if (event.schedule !== dailySweepCron) {
           labels = [tierLabel(policy, 2), tierLabel(policy, 3)];
+          capSweep = true;
+        }
         listOpen = true;
         break;
       default:
@@ -1064,6 +1110,16 @@ export async function main({
     } while (after !== null);
   }
   let exitCode = 0;
+  if (capSweep) {
+    // GitHub skips the relay's pull_request workflow on a conflicted pull request, so a cap change there reaches its author's siblings only through this sweep; an author who falls below the lower cap within one window waits for the daily sweep.
+    try {
+      people ??= await gatherPeople(client, policy);
+      numbers.push(...(await cappedAuthorPullRequests(client, policy, people)));
+    } catch (error) {
+      console.error(`Open pull request cap sweep: ${error.message}`);
+      exitCode = 1;
+    }
+  }
   for (const number of new Set(numbers)) {
     try {
       people ??= await gatherPeople(client, policy);
