@@ -1,11 +1,11 @@
 ---
 name: assistant-ui-design
-description: "Draw, review, or extend an assistant-ui surface: the documentation site, a marketing or product page, a component in the shipped kit, or a chat UI built on the primitives. Covers the print register, the sand palette, type roles, copy, the line budget, motion, and the closed token and component API."
+description: "Draw, review, or extend an assistant-ui surface: the documentation site, a marketing or product page, a shared site component, or a site chat UI built on the primitives. Covers the print register, the sand palette, type roles, copy, the line budget, motion, and the closed token and component API."
 ---
 
 # Design surfaces like assistant-ui
 
-assistant-ui is a frontend library for AI agents. This file is the design guide for its documentation site, its marketing and product pages, and the components they share in `packages/ui/src/components/react/ui`. Follow it when you draw, review, or extend any of those surfaces, so that a page added later matches the pages that exist now. The chat elements are presets users restyle into their own, outside this register: they take every neutral and action color from the host's tokens, keep fixed hues only for status, live state, and data, and never reshape the site's tokens.
+assistant-ui is a frontend library for AI agents. This file is the design guide for its documentation site, its marketing and product pages, and the components they share in `packages/ui/src/components/react/ui`. Follow it when you draw, review, or extend any of those surfaces, so that a page added later matches the pages that exist now. The chat elements are presets users restyle into their own, outside this register: they take every neutral and action color from the host's tokens (scrims over media aside), keep fixed hues only for status, live state, and data, and never reshape the site's tokens.
 
 Keep a component library looking like a component library and do not restyle it into a landing page. When a page has little material, keep the page short and do not add decoration to fill it.
 
