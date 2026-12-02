@@ -98,9 +98,13 @@ export const useFlueRuntime = (options: UseFlueRuntimeOptions = {}) => {
         throw new Error("Flue only accepts user messages.");
       }
       const send = getFlueSendMessage(message);
+      const sendOptions = getSendOptions?.(message);
       await agent.sendMessage(send.message, {
-        ...getSendOptions?.(message),
+        ...sendOptions,
         ...(send.images && { images: [...send.images] }),
+        ...(send.documents && {
+          documents: [...(sendOptions?.documents ?? []), ...send.documents],
+        }),
       });
     },
     ...((client || url) && {

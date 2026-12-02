@@ -9,6 +9,7 @@ import type {
 } from "@assistant-ui/core";
 import type {
   DeliveredAttachment,
+  DeliveredDocumentAttachment,
   FlueConversationMessage,
   FlueConversationSettlement,
   SendMessageOptions,
@@ -28,6 +29,7 @@ export type ConvertFlueMessagesOptions = {
 export type FlueSendMessage = {
   readonly message: string;
   readonly images?: readonly DeliveredAttachment[] | undefined;
+  readonly documents?: readonly DeliveredDocumentAttachment[] | undefined;
 };
 
 export type FlueRuntimeExtras = Pick<

@@ -23,6 +23,7 @@ import {
 } from "@assistant-ui/core/internal";
 import type {
   DeliveredAttachment,
+  DeliveredDocumentAttachment,
   FlueConversationMessage,
   FlueConversationPart,
 } from "@flue/react";
@@ -275,13 +276,20 @@ export const convertFlueMessages = (
   );
 };
 
+type FileSourceType = FileMessagePart["sourceType"];
+
 const toDeliveredImage = (
   data: string,
   mimeType: string,
   filename?: string,
+  sourceType?: FileSourceType,
 ): DeliveredAttachment => {
-  const source = resolveFilePartSource({ data, mimeType });
-  if (source.kind === "url" || isParsableUrl(source.data)) {
+  const source = resolveFilePartSource({ data, mimeType, sourceType });
+  if (
+    sourceType === "id" ||
+    source.kind === "url" ||
+    isParsableUrl(source.data)
+  ) {
     throw new Error("Flue image attachments must contain base64 data.");
   }
   const resolvedMimeType = resolveImageMediaType(data, mimeType);
@@ -296,7 +304,35 @@ const toDeliveredImage = (
   };
 };
 
-/** Convert one assistant-ui append into Flue's text-and-images send shape. */
+const toDeliveredDocument = (
+  data: string,
+  filename?: string,
+  sourceType?: FileSourceType,
+): DeliveredDocumentAttachment => {
+  const source = resolveFilePartSource({
+    data,
+    mimeType: "application/pdf",
+    sourceType,
+  });
+  if (
+    sourceType === "id" ||
+    source.kind === "url" ||
+    isParsableUrl(source.data)
+  ) {
+    throw new Error("Flue document attachments must contain base64 data.");
+  }
+  if (source.mimeType !== "application/pdf") {
+    throw new Error("Flue document attachments must contain PDF data.");
+  }
+  return {
+    type: "document",
+    data: source.data,
+    mimeType: "application/pdf",
+    ...(filename && { filename }),
+  };
+};
+
+/** Convert one assistant-ui append into Flue's send shape: text, images, and PDF documents. */
 export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
   if (message.role !== "user") {
     throw new Error("Flue only accepts user messages.");
@@ -304,6 +340,7 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
 
   const text: string[] = [];
   const images: DeliveredAttachment[] = [];
+  const documents: DeliveredDocumentAttachment[] = [];
 
   const appendPart = (
     part: AppendMessage["content"][number],
@@ -322,18 +359,23 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
           ),
         );
         break;
-      case "file":
-        if (!part.mimeType.startsWith("image/")) {
-          throw new Error("Flue only supports image attachments.");
+      case "file": {
+        const filename = part.filename ?? attachment?.name;
+        const mimeType = part.mimeType.toLowerCase();
+        if (mimeType === "application/pdf") {
+          documents.push(
+            toDeliveredDocument(part.data, filename, part.sourceType),
+          );
+          break;
+        }
+        if (!mimeType.startsWith("image/")) {
+          throw new Error("Flue only supports image and PDF attachments.");
         }
         images.push(
-          toDeliveredImage(
-            part.data,
-            part.mimeType,
-            part.filename ?? attachment?.name,
-          ),
+          toDeliveredImage(part.data, mimeType, filename, part.sourceType),
         );
         break;
+      }
       case "data":
         break;
       default: {
@@ -350,5 +392,6 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
   return {
     message: text.join("\n"),
     ...(images.length > 0 && { images }),
+    ...(documents.length > 0 && { documents }),
   };
 };
