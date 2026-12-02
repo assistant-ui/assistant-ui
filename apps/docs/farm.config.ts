@@ -136,7 +136,8 @@ const publicEnv = {
 export default withDocs(
   defineConfig({
     srcDir: ".",
-    experimental: { serverComponents: { mode: "islands" }, ppr: true },
+    serverComponents: { mode: "islands" },
+    experimental: { ppr: true },
     deploy: { target: process.env.VERCEL ? "vercel" : "node" },
     // Farm prefixes programmatic APIs in its manifest; their public URLs need the same function limits.
     routeRules: {
