@@ -1111,12 +1111,11 @@ export async function main({
   }
   let exitCode = 0;
   if (capSweep) {
-    // GitHub does not run the relay's pull_request workflow while a pull request has a merge conflict, so drafting or closing a conflicted pull request never re-evaluates its author's other pull requests. The 10 minute sweep picks up every author at or over the open pull request cap instead. An author who drops from over the cap to below it within one window (two conflicted pull requests drafted or closed together) is not selected and waits for the daily sweep.
+    // GitHub skips the relay's pull_request workflow on a conflicted pull request, so a cap change there reaches its author's siblings only through this sweep.
     try {
       people ??= await gatherPeople(client, policy);
       numbers.push(...(await cappedAuthorPullRequests(client, policy, people)));
     } catch (error) {
-      // The labelled pull requests above do not depend on author discovery, so they are still evaluated.
       console.error(`Open pull request cap sweep: ${error.message}`);
       exitCode = 1;
     }
