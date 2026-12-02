@@ -7,7 +7,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@ag-ui/client": "^1.0.3",
+    "@ag-ui/client": "^1.0.5",
     "@ai-sdk/provider": "^4.0.34",
     "@ai-sdk/react": "^4.0.157",
     "@earendil-works/pi-coding-agent": "^1.4.0",
