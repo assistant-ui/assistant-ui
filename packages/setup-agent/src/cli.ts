@@ -35,12 +35,12 @@ import {
 } from "./protocol";
 import type { Checkout } from "./protocol";
 import { answerNeed } from "./needs";
-import { answerFields, followSetup, shellWord } from "./stream";
+import { answerFields, followSetup, shellWord, stopWhenClosed } from "./stream";
 import { noBrowserReason } from "./browser";
 import { loadGuide, renderText } from "./guide";
 import type { Guide } from "./guide";
 
-export { diffEvents } from "./stream";
+export { diffEvents, stopWhenClosed } from "./stream";
 
 const DEFAULT_COMMAND = "npx setup-agent";
 
@@ -76,7 +76,7 @@ Commands (the url always comes first):
                                     --icons is required and names an icon for every option, from: ${OPTION_ICONS.join(", ")}.
   ask <prompt> --entry-points '<JSON array>' [--default <id>] [--optional] [--step <step-id>] [--wait]
                                     Ask where users should access the assistant. Each of 1–3 options has id, label, description and entryPoint {formFactor: modal|sidebar|full-page, placement, trigger, recommended?}. Answers one option id.
-  wait start                        Block until the setup page starts the plan; prints {"ok":false,"status":"cancelled"} if the user cancels first. After a finished or cancelled setup, waits for the next one to begin.
+  wait start                        Block until the setup page starts the plan; prints {"ok":false,"status":"cancelled"} if the user cancels first, and {"ok":false,"status":"done"} once the setup is over.
   wait <input-id> [--timeout <seconds>]
                                     Block until the user answers or dismisses an input. A multi-select answer prints as an array.
   plan (<markdown> | --file <path>) [--wait] [--timeout <seconds>]
@@ -92,7 +92,7 @@ Commands (the url always comes first):
                                     Set a step to pending|active|done|skipped|blocked.
   done [--summary <text>] [--preview <url>]
                                     Mark every remaining step done and propose closing; the user closes it.
-  cancel                            End this setup for good; a running stream waits for the next one.
+  cancel                            End this setup for good; a running stream stops with it.
 `;
 
 /** Characters a setup URL may hold: an origin and a path, nothing a shell or a reader treats as more than an address. */
@@ -132,6 +132,42 @@ export const parseSetupUrl = (value: string): string => {
   const href = url.href.replace(/\/$/, "");
   if (!SETUP_URL_PATTERN.test(href)) {
     throw new Error("the setup URL has characters a setup URL does not use");
+  }
+  return href;
+};
+
+/** The setup server `npx setup-agent <url>` talks to, besides this machine. */
+export const OFFICIAL_SETUP_SERVERS = [
+  "https://checkout.assistant-ui.com",
+] as const;
+
+/** The setup page `--setup-app-url` may open, besides this machine. */
+export const OFFICIAL_SETUP_APPS = ["https://setup.assistant-ui.com"] as const;
+
+/**
+ * `parseSetupUrl`, then refused unless it is on this machine or one of
+ * `origins`. The setup server writes the agent's briefing and the guides it
+ * reads, so a look-alike host must not be able to serve them.
+ */
+export const parseTrustedSetupUrl = (
+  value: string,
+  origins: readonly string[],
+  what = "setup server",
+): string => {
+  const href = parseSetupUrl(value);
+  const url = new URL(href);
+  if (isLoopbackHostname(url.hostname)) return href;
+  const allowed = origins.some((origin) => {
+    try {
+      return new URL(origin).origin === url.origin;
+    } catch {
+      return false;
+    }
+  });
+  if (!allowed) {
+    throw new Error(
+      `${url.origin} is not a ${what} this CLI knows; it accepts ${origins.join(", ")} or localhost`,
+    );
   }
   return href;
 };
@@ -277,20 +313,17 @@ const STEP_STATUSES: readonly Checkout.StepStatus[] = [
   "blocked",
 ];
 
-/** Resolves once a setup is planning or installing, or once the one being waited on is cancelled; a setup already closed when the wait begins is over, so the wait is for the next one. */
+/** Resolves once a setup is planning or installing, or as soon as it is closed: a link holds one setup, so no other one follows. */
 export const waitForStart = (
   client: Pick<CheckoutClient, "state" | "subscribe">,
 ) =>
   new Promise<Checkout.Status>((resolve) => {
-    let previous: Checkout.Status | undefined;
     const check = () => {
       const state = client.state;
       if (state === undefined) return;
       const started =
         state.status === "planning" || state.status === "installing";
-      const ended = isClosed(state) && previous === "waiting";
-      previous = state.status;
-      if (!started && !ended) return;
+      if (!started && !isClosed(state)) return;
       unsubscribe();
       resolve(state.status);
     };
@@ -736,6 +769,11 @@ export type RunSetupCommandOptions = {
   command?: string;
   /** Lets "stream" open the setup page when the setup waits on the user, as `--setup-app-url` does. */
   browser?: { setupAppUrl: string; canOpen?: boolean };
+  /**
+   * Setup server origins the `<url>` may name, in place of
+   * `OFFICIAL_SETUP_SERVERS`. A URL on this machine is always accepted.
+   */
+  servers?: readonly string[];
 };
 
 const runStream = async (
@@ -745,8 +783,13 @@ const runStream = async (
   options: RunSetupCommandOptions,
   guide: Guide,
 ) => {
+  // The embedding CLI's own setup page is its to choose; the flag is not.
+  const setupAppFlag = flagText(flags, "setup-app-url");
   const setupAppUrl =
-    options.browser?.setupAppUrl ?? flagText(flags, "setup-app-url");
+    options.browser?.setupAppUrl ??
+    (setupAppFlag === undefined
+      ? undefined
+      : parseTrustedSetupUrl(setupAppFlag, OFFICIAL_SETUP_APPS, "setup page"));
   const linkId = new URL(url).pathname.split("/").filter(Boolean).at(-1);
   const stream = await followSetup(client, {
     guide,
@@ -772,6 +815,8 @@ const runStream = async (
   process.on("SIGHUP", stop);
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  // The link holds this one setup, so the stream ends with it.
+  stopWhenClosed(client, stop);
   await new Promise(() => {});
 };
 
@@ -793,7 +838,10 @@ export const runSetupCommand = async (
   }
   let url: string;
   try {
-    url = parseSetupUrl(first);
+    url = parseTrustedSetupUrl(
+      first,
+      options.servers ?? OFFICIAL_SETUP_SERVERS,
+    );
   } catch (error) {
     return fail(error instanceof Error ? error.message : String(error));
   }
@@ -963,7 +1011,7 @@ export const runSetupCommand = async (
           rest[0] ?? fail("usage: wait start | wait <input-id> | wait plan");
         const state = requireState(client);
         if (target === "start") {
-          // Waiting for the user's next setup is idle time, so it has no limit by default.
+          // Waiting for the user to open the setup page is idle time, so it has no limit by default.
           const status = await within(
             waitForStart(client),
             waitSeconds(flags, 0),

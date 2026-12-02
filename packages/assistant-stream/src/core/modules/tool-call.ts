@@ -173,3 +173,13 @@ export const createToolCallStreamController = (
     ToolCallStreamControllerImpl
   >((controller) => new ToolCallStreamControllerImpl(controller, options));
 };
+
+/**
+ * Discards a tool call without emitting `part-finish`. The truncation stays
+ * off the public controller type, so internal callers reach it through this.
+ */
+export const truncateToolCall = (
+  controller: ToolCallStreamController,
+): void => {
+  (controller as ToolCallStreamControllerImpl).__internal_truncate();
+};

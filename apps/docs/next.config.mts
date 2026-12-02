@@ -17,8 +17,10 @@ import {
   API_CATALOG_LINK_HEADER,
 } from "./lib/agent-discovery-routes.ts";
 import { isWebMcpEnabled } from "./lib/feature-flags.ts";
+import { OUTPUT_FILE_TRACING_INCLUDES } from "./lib/output-file-tracing.ts";
 import { RENDERER_ALLOWED_ORIGINS, RENDERER_PATH } from "./lib/renderer.ts";
 import { LEGACY_TAP_DOCS_REDIRECTS } from "./lib/legacy-tap-docs.ts";
+import { MOVED_DOCS_REDIRECTS } from "./lib/moved-docs.ts";
 import { APEX_REDIRECTS, APPS_DOCUMENT_HEADERS } from "./lib/apex-redirect.ts";
 import {
   DOCS_SITE_REDIRECTS,
@@ -33,10 +35,6 @@ import {
 const isDev = process.env.NODE_ENV === "development";
 
 const apiCatalogDiscoveryPaths = ["/(.*)"];
-
-// The repo source tree is read at runtime through paths the file tracer cannot
-// follow, so every route that reaches it has to name it.
-const REPO_SOURCE_TRACE = ["./generated/.repo-source/**/*"];
 
 const deployEnv = process.env.VERCEL_ENV ?? process.env.NODE_ENV;
 const faviconVariant =
@@ -185,25 +183,11 @@ const config: NextConfig = {
     define: sdkVersion ? { __AUI_PACKAGE_VERSION__: sdkVersion } : {},
   },
   transpilePackages: ["@assistant-ui/ui", "shiki"],
-  serverExternalPackages: ["just-bash"],
+  // @farming-labs/next/mdx-plugins/rehype-code imports shiki through runtime
+  // file URLs, which Turbopack cannot bundle.
+  serverExternalPackages: ["@farming-labs/next", "just-bash"],
   skipTrailingSlashRedirect: true,
-  outputFileTracingIncludes: {
-    "/[site]/docs/[[...slug]]": ["./components/diagrammatic/examples/**/*.tsx"],
-    "/elements/[slug]": [
-      "./components/demo/elements/*.tsx",
-      "../../packages/ui/src/components/react/assistant-ui/elements/*.tsx",
-    ],
-    "/blocks/*": [
-      "./app/(blocks)/blocks/demos/**/[!.]*",
-      "./app/(blocks)/blocks/demos/**/.env.example",
-    ],
-    "/api/doc/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/demo-download": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/chat": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/download": REPO_SOURCE_TRACE,
-    "/api/xulux/learn/source": REPO_SOURCE_TRACE,
-  },
+  outputFileTracingIncludes: OUTPUT_FILE_TRACING_INCLUDES,
   headers: async () => [
     {
       source: "/(.*)",
@@ -243,6 +227,10 @@ const config: NextConfig = {
           },
         ]
       : []),
+    ...["/", "/:path((?!api(?:/|$)|_next(?:/|$)).*)"].map((source) => ({
+      source,
+      headers: [{ key: "Vary", value: "Accept" }],
+    })),
     ...apiCatalogDiscoveryPaths.map((source) => ({
       source,
       headers: [{ key: "Link", value: API_CATALOG_LINK_HEADER }],
@@ -252,6 +240,7 @@ const config: NextConfig = {
   redirects: async () => [
     ...APEX_REDIRECTS,
     ...LEGACY_TAP_DOCS_REDIRECTS,
+    ...MOVED_DOCS_REDIRECTS,
     ...DOCS_SITE_REDIRECTS,
     // The setup wizard moved to its own app; the fragment an agent link carries survives the redirect.
     {
@@ -282,36 +271,6 @@ const config: NextConfig = {
     {
       source: "/cloud-ai-sdk",
       destination: "/docs/cloud/migrate-cloud-ai-sdk",
-      permanent: true,
-    },
-    {
-      source: "/docs/api-reference/integrations/cloud-ai-sdk",
-      destination: "/docs/cloud/migrate-cloud-ai-sdk",
-      permanent: true,
-    },
-    {
-      source: "/docs/cloud/ai-sdk-assistant-ui",
-      destination: "/docs/cloud/ai-sdk",
-      permanent: true,
-    },
-    {
-      source: "/docs/integrations/observability/helicone",
-      destination: "/docs/integrations",
-      permanent: true,
-    },
-    {
-      source: "/docs/cloud/telemetry",
-      destination: "/docs/cloud/run-reports",
-      permanent: true,
-    },
-    {
-      source: "/docs/cloud/overview",
-      destination: "/docs/cloud/dashboard/overview",
-      permanent: true,
-    },
-    {
-      source: "/docs/cloud/alerts",
-      destination: "/docs/cloud/settings/alerts",
       permanent: true,
     },
     {
@@ -370,151 +329,6 @@ const config: NextConfig = {
       permanent: true,
     },
     {
-      source: "/docs/ui/scrollbar",
-      destination: "/docs/guides/scrollbar",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/streamdown",
-      destination: "/docs/guides/streamdown",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/part-grouping",
-      destination: "/docs/guides/part-grouping",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui",
-      destination: "/elements",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/thread",
-      destination: "/elements/thread",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/context-display",
-      destination: "/elements/context-display",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/voice",
-      destination: "/elements/orb",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/quote",
-      destination: "/elements/quote",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/model-selector",
-      destination: "/elements/model-selector",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/composer-trigger-popover",
-      destination: "/elements/composer-trigger-popover",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/follow-up-suggestions",
-      destination: "/elements/follow-up-suggestions",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/markdown",
-      destination: "/elements/markdown-text",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/mermaid",
-      destination: "/elements/mermaid-diagram",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/syntax-highlighting",
-      destination: "/elements/syntax-highlighter",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/attachment",
-      destination: "/elements/attachment",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/tool-fallback",
-      destination: "/elements/tool-fallback",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/tool-group",
-      destination: "/elements/tool-group",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/sources",
-      destination: "/elements/sources",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/reasoning",
-      destination: "/elements/reasoning",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/image",
-      destination: "/elements/image",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/file",
-      destination: "/elements/file",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/directive-text",
-      destination: "/elements/directive-text",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/assistant-modal",
-      destination: "/elements/assistant-modal",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/assistant-sidebar",
-      destination: "/elements/assistant-sidebar",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/message-timing",
-      destination: "/elements/message-timing",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/thread-list",
-      destination: "/elements/thread-list",
-      permanent: true,
-    },
-    {
-      source: "/docs/ui/mcp-config",
-      destination: "/elements/mcp-config",
-      permanent: true,
-    },
-    {
-      source: "/docs/runtimes/ai-sdk/v6",
-      destination: "/docs/runtimes/ai-sdk/v6-legacy",
-      permanent: true,
-    },
-    {
-      source: "/docs/tools/interactables-legacy",
-      destination: "/docs/tools/interactables#migrating-from-the-previous-api",
-      permanent: true,
-    },
-    {
       source: "/gallery",
       destination: "/elements",
       permanent: true,
@@ -530,12 +344,6 @@ const config: NextConfig = {
       permanent: true,
     },
     {
-      source:
-        "/docs/ui/:slug(accordion|badge|diff-viewer|dot-matrix|number-roll|select|tabs)",
-      destination: "/design/components/:slug",
-      permanent: true,
-    },
-    {
       source: "/docs/standalone",
       destination: "/design/components",
       permanent: true,
@@ -543,16 +351,6 @@ const config: NextConfig = {
     {
       source: "/docs/standalone/:slug",
       destination: "/design/components/:slug",
-      permanent: true,
-    },
-    {
-      source: "/docs/api-reference/integrations/react-ai-sdk",
-      destination: "/docs/api-reference/integrations/ai-sdk",
-      permanent: true,
-    },
-    {
-      source: "/docs/integrations/frameworks/cloudflare-agents/overview",
-      destination: "/docs/integrations/frameworks/cloudflare-agents",
       permanent: true,
     },
   ],
@@ -585,6 +383,14 @@ const config: NextConfig = {
       {
         source: "/examples.mdx",
         destination: "/llms.mdx/examples",
+      },
+      {
+        source: "/elements.md",
+        destination: "/llms.mdx/elements",
+      },
+      {
+        source: "/elements.mdx",
+        destination: "/llms.mdx/elements",
       },
       {
         source: "/examples/:path*.md",
@@ -620,12 +426,24 @@ const config: NextConfig = {
         source: "/elements/:path+.mdx",
         destination: "/llms.mdx/elements/:path*",
       },
+      ...[
+        "/blocks",
+        "/careers",
+        "/changelog",
+        "/components",
+        "/demos",
+        "/library",
+        "/view",
+      ].map((prefix) => ({
+        source: `${prefix}/:path(.*\\.mdx?)`,
+        destination: `/missing.md?path=${prefix}/:path`,
+      })),
       {
         source: "/",
         has: [
           { type: "header", key: "accept", value: "(?:.*text/markdown.*)" },
         ],
-        destination: "/llms.txt",
+        destination: "/index.md",
       },
       {
         source: "/pricing",
@@ -682,6 +500,17 @@ const config: NextConfig = {
       {
         source: "/registry/:path*",
         destination: "https://ui.shadcn.com/registry/:path*",
+      },
+      {
+        source: "/:path(.*\\.mdx?)",
+        destination: "/missing.md?path=/:path",
+      },
+      {
+        source: "/:path*",
+        has: [
+          { type: "header", key: "accept", value: "(?:.*text/markdown.*)" },
+        ],
+        destination: "/missing.md?path=/:path*",
       },
     ],
   }),

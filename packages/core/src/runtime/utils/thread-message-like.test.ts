@@ -16,6 +16,36 @@ describe("fromThreadMessageLike", () => {
     expect(message.metadata).toMatchObject({ runId: "run-1" });
   });
 
+  it("preserves part ids when dropping empty assistant parts", () => {
+    const message = fromThreadMessageLike(
+      {
+        role: "assistant",
+        content: [
+          { type: "text", id: "empty-text", text: "" },
+          { type: "reasoning", id: "empty-reasoning", text: "" },
+          { type: "text", id: "answer", text: "Checking the weather" },
+          {
+            type: "tool-call",
+            toolCallId: "weather-call",
+            toolName: "weather",
+            args: {},
+          },
+          { type: "reasoning", id: "reasoning", text: "Check the forecast" },
+          { type: "data-workflow", id: "workflow", data: { step: 1 } },
+        ],
+      },
+      "assistant-id",
+      { type: "complete", reason: "stop" },
+    );
+
+    expect(message.content).toMatchObject([
+      { type: "text", id: "answer" },
+      { type: "tool-call", toolCallId: "weather-call" },
+      { type: "reasoning", id: "reasoning" },
+      { type: "data", name: "workflow", id: "workflow" },
+    ]);
+  });
+
   it.each(["assistant", "user"] as const)(
     "drops non-string data-prefixed part ids on %s messages",
     (role) => {

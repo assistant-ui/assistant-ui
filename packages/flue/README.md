@@ -1,8 +1,14 @@
 # `@assistant-ui/flue`
 
-> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
-
 Connect a durable [Flue](https://flueframework.com/) conversation to assistant-ui.
+
+## Install
+
+`@flue/react` and `@flue/sdk` are peer dependencies, so install them next to the adapter:
+
+```sh
+pnpm add @assistant-ui/flue @flue/react @flue/sdk
+```
 
 ## Usage
 
@@ -31,11 +37,7 @@ export function RuntimeProvider({
 }
 ```
 
-Install `@flue/sdk` directly and pass a memoized Flue client when the conversation needs authentication or custom headers:
-
-```sh
-pnpm add @flue/sdk
-```
+Pass a memoized Flue client when the conversation needs authentication or custom headers:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";

@@ -137,8 +137,11 @@ rendered_lib() {
 # Squash every import statement to a whitespace-free, trailing-comma-free
 # token string so formatter reflow never reads as drift, while any content
 # difference still does. Non-import lines pass through byte-exact.
+# `strip <root> <out-dir>` instead writes each repo path read from stdin to
+# <out-dir> with its import statements removed.
 NORMALIZE_JS='
 const fs = require("node:fs");
+const path = require("node:path");
 const squash = (stmt) => {
   let out = "";
   let quote = null;
@@ -159,23 +162,36 @@ const squash = (stmt) => {
   }
   return out.replace(/,}/g, "}");
 };
-const lines = fs.readFileSync(process.argv[1], "utf8").split("\n");
-const out = [];
-let buf = null;
-for (const line of lines) {
-  if (buf === null && /^import[\s{"]/.test(line)) buf = "";
-  if (buf !== null) {
-    buf += line + "\n";
-    if (/["\x27];?\s*$/.test(line)) {
-      out.push(squash(buf));
-      buf = null;
+const normalize = (text, keepImports) => {
+  const out = [];
+  let buf = null;
+  for (const line of text.split("\n")) {
+    if (buf === null && /^import[\s{"]/.test(line)) buf = "";
+    if (buf !== null) {
+      buf += line + "\n";
+      if (/["\x27];?\s*$/.test(line)) {
+        if (keepImports) out.push(squash(buf));
+        buf = null;
+      }
+      continue;
     }
-    continue;
+    out.push(line);
   }
-  out.push(line);
+  if (buf !== null && keepImports) out.push(squash(buf));
+  return out.join("\n");
+};
+const [mode, root, outDir] = process.argv.slice(1);
+if (mode === "strip") {
+  for (const rel of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+    const source = path.join(root, rel);
+    if (!fs.existsSync(source)) continue;
+    const out = path.join(outDir, rel);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, normalize(fs.readFileSync(source, "utf8"), false));
+  }
+} else {
+  process.stdout.write(normalize(fs.readFileSync(mode, "utf8"), true));
 }
-if (buf !== null) out.push(squash(buf));
-process.stdout.write(out.join("\n"));
 '
 
 same_normalized() {
@@ -383,23 +399,39 @@ for pair in "${cloud_harness_mirrors[@]}"; do
     fi
 done
 
-# Examples, templates and apps must NOT hold byte-equal copies of any
-# packages/ui source: their tsconfig aliases already resolve the canonical
-# file, so a local copy is only justified as an intentional fork (which
-# diverges by definition) or as a scaffold copy the checks above keep in sync.
-# A byte-equal copy anywhere else means someone duplicated instead of aliasing.
+# Examples, templates and apps must NOT hold copies of any packages/ui
+# source: their tsconfig aliases already resolve the canonical file, so a
+# local copy is only justified as an intentional fork (which diverges by
+# definition) or as a scaffold copy the checks above keep in sync. A copy
+# anywhere else means someone duplicated instead of aliasing. Rewriting a
+# copy's imports does not make it a fork, so files are compared without their
+# import statements.
 redundant=()
 
 # templates/minimal and templates/nuxt ship real files on purpose, and
 # globals.d.ts declares an ambient module, which is not resolvable through a
 # path alias and has to sit in every TypeScript project's own scope. CSS is
 # excluded from the scan above for the same reason: an @import does not go
-# through tsconfig paths, so a byte-equal stylesheet is never redundant.
+# through tsconfig paths, so a stylesheet copy is never redundant. A pattern
+# that matches no scanned file fails the check, so an exemption cannot outlive
+# the files it was made for.
+EXEMPT_COPIES=(
+    "templates/minimal/*"
+    "templates/cloud-harness/*"
+    "templates/nuxt/*"
+    "*/globals.d.ts"
+)
+used_exemptions=" "
 is_exempt_copy() {
-    case "$1" in
-    templates/minimal/* | templates/cloud-harness/* | templates/nuxt/* | */globals.d.ts) return 0 ;;
-    *) return 1 ;;
-    esac
+    local pattern
+    for pattern in "${EXEMPT_COPIES[@]}"; do
+        # Unquoted on the right, so it matches as a glob.
+        if [[ "$1" == $pattern ]]; then
+            [[ "$used_exemptions" == *" $pattern "* ]] || used_exemptions+="$pattern "
+            return 0
+        fi
+    done
+    return 1
 }
 
 # A copy is only redundant where a tsconfig alias actually resolves the
@@ -422,6 +454,7 @@ in_scope_project() {
 UI_SRC_LIST="$RENDER_DIR/ui-src-list"
 git -C "$ROOT_DIR" ls-files -- "$UI_SRC_REL" >"$UI_SRC_LIST"
 
+copy_pairs=()
 while IFS= read -r rel; do
     case "$rel" in
     *.ts | *.tsx | *.vue) ;;
@@ -431,14 +464,31 @@ while IFS= read -r rel; do
     in_scope_project "$rel" || continue
 
     while IFS= read -r src_rel; do
-        if cmp -s "$ROOT_DIR/$src_rel" "$ROOT_DIR/$rel"; then
-            redundant+=("$rel")
-            break
-        fi
+        copy_pairs+=("$src_rel:$rel")
     done < <(awk -F/ -v base="${rel##*/}" '$NF == base' "$UI_SRC_LIST")
 done < <(git -C "$ROOT_DIR" ls-files -- examples templates apps)
 
-if [[ ${#drift[@]} -eq 0 && ${#vue_drift[@]} -eq 0 && ${#vue_missing[@]} -eq 0 && ${#ui_drift[@]} -eq 0 && ${#hooks_drift[@]} -eq 0 && ${#lib_drift[@]} -eq 0 && ${#mirror_drift[@]} -eq 0 && ${#cloud_harness_drift[@]} -eq 0 && ${#cloud_harness_removed[@]} -eq 0 && ${#redundant[@]} -eq 0 ]]; then
+STRIPPED_DIR="$RENDER_DIR/stripped"
+for pair in "${copy_pairs[@]}"; do
+    printf '%s\n%s\n' "${pair%%:*}" "${pair#*:}"
+done | sort -u | node -e "$NORMALIZE_JS" strip "$ROOT_DIR" "$STRIPPED_DIR"
+
+flagged=""
+for pair in "${copy_pairs[@]}"; do
+    rel="${pair#*:}"
+    [[ "$rel" == "$flagged" ]] && continue
+    if cmp -s "$STRIPPED_DIR/${pair%%:*}" "$STRIPPED_DIR/$rel"; then
+        redundant+=("$rel")
+        flagged="$rel"
+    fi
+done
+
+unused_exemptions=()
+for pattern in "${EXEMPT_COPIES[@]}"; do
+    [[ "$used_exemptions" == *" $pattern "* ]] || unused_exemptions+=("$pattern")
+done
+
+if [[ ${#drift[@]} -eq 0 && ${#vue_drift[@]} -eq 0 && ${#vue_missing[@]} -eq 0 && ${#ui_drift[@]} -eq 0 && ${#hooks_drift[@]} -eq 0 && ${#lib_drift[@]} -eq 0 && ${#mirror_drift[@]} -eq 0 && ${#cloud_harness_drift[@]} -eq 0 && ${#cloud_harness_removed[@]} -eq 0 && ${#redundant[@]} -eq 0 && ${#unused_exemptions[@]} -eq 0 ]]; then
     echo "✓ all template components, hooks, and lib files are in sync with packages/ui"
     echo "✓ template mirrors are in sync"
     echo "✓ no redundant packages/ui copies in examples, templates or apps"
@@ -499,7 +549,7 @@ if [[ "$MODE" == "--write" ]]; then
     mirror_drift=()
     cloud_harness_drift=()
     cloud_harness_removed=()
-    [[ ${#redundant[@]} -eq 0 ]] && exit 0
+    [[ ${#redundant[@]} -eq 0 && ${#unused_exemptions[@]} -eq 0 ]] && exit 0
 fi
 
 if [[ ${#drift[@]} -gt 0 ]]; then
@@ -577,8 +627,16 @@ if [[ ${#redundant[@]} -gt 0 ]]; then
     echo "✗ ${#redundant[@]} redundant packages/ui copy(ies) (use a tsconfig path alias instead):"
     for r in "${redundant[@]}"; do
         echo "    $r"
-        annotate "$r" "byte-equal copy of a packages/ui source; delete it and rely on the tsconfig path alias, or add the alias that resolves it"
+        annotate "$r" "copy of a packages/ui source (imports aside); delete it and rely on the tsconfig path alias, or add the alias that resolves it"
     done
+fi
+
+if [[ ${#unused_exemptions[@]} -gt 0 ]]; then
+    echo "✗ ${#unused_exemptions[@]} EXEMPT_COPIES pattern(s) match no tracked .ts, .tsx or .vue file in examples, templates or apps:"
+    for pattern in "${unused_exemptions[@]}"; do
+        echo "    $pattern"
+    done
+    echo "remove each one from EXEMPT_COPIES in scripts/sync-templates.sh"
 fi
 
 echo ""

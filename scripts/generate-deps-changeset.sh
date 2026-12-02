@@ -40,14 +40,34 @@ fi
 
 # Collect published package names from modified package.json files
 packages=()
+add_package() {
+  if [ ${#packages[@]} -gt 0 ]; then
+    for existing in "${packages[@]}"; do
+      [ "$existing" = "$1" ] && return
+    done
+  fi
+  packages+=("$1")
+}
+
 while IFS= read -r file; do
   [ -z "$file" ] && continue
   filepath="$REPO_ROOT/$file"
   [ -f "$filepath" ] || continue
 
-  # Skip private packages
   is_private=$(node -e "const p=require('$filepath'); console.log(p.private === true ? 'true' : 'false')")
-  [ "$is_private" = "true" ] && continue
+  if [ "$is_private" = "true" ]; then
+    bundled_name=$(node --input-type=module -e "
+import { isReleaseRelevantPackageFile, readWorkspacePackages } from './scripts/check-changesets.mjs';
+const [root, file] = process.argv.slice(1);
+const match = [...readWorkspacePackages(root)].find(([, pkg]) =>
+  !pkg.isPrivate && pkg.hasVersion && isReleaseRelevantPackageFile(file, pkg),
+);
+console.log(match?.[0] ?? '');
+" "$REPO_ROOT" "$file")
+    [ -z "$bundled_name" ] && continue
+    add_package "$bundled_name"
+    continue
+  fi
 
   # Get package name
   name=$(node -e "console.log(require('$filepath').name || '')")
@@ -64,7 +84,7 @@ console.log(findChangedManifestFields(before ? JSON.parse(before) : null, after,
 ")
   [ "$consumer_fields" = "0" ] && continue
 
-  packages+=("$name")
+  add_package "$name"
 done <<< "$changed_pkgjsons"
 
 if [ ${#packages[@]} -eq 0 ]; then

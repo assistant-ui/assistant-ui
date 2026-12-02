@@ -85,3 +85,11 @@ export const createTextStreamController = (options: TextStreamOptions = {}) => {
     TextStreamControllerImpl
   >((controller) => new TextStreamControllerImpl(controller, options));
 };
+
+/**
+ * Discards a text part without emitting `part-finish`. The truncation stays
+ * off the public controller type, so internal callers reach it through this.
+ */
+export const truncateTextPart = (controller: TextStreamController): void => {
+  (controller as TextStreamControllerImpl).__internal_truncate();
+};

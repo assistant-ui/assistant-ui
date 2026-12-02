@@ -559,7 +559,9 @@ const SpokenMessage: FC = () => {
               />
             )}
           </View>
-          <SpokenActionBar />
+          <View className="aui-spoken-action-bar-wrapper size-6 shrink-0">
+            <SpokenActionBar />
+          </View>
         </View>
       </View>
     </MessagePrimitive.Root>

@@ -16,9 +16,11 @@
     "@assistant-ui/flue": "workspace:*",
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
+    "@flue/react": "^2.3.0",
     "@flue/runtime": "^2.3.0",
+    "@flue/sdk": "^2.3.0",
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.16",
+    "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "valibot": "^1.5.0"
