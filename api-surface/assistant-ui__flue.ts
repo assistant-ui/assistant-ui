@@ -1,4 +1,4 @@
-import { DeliveredAttachment, FlueConversationMessage, FlueConversationSettlement, SendMessageOptions, UseFlueAgentOptions, UseFlueAgentResult } from "@flue/react";
+import { DeliveredAttachment, DeliveredDocumentAttachment, FlueConversationMessage, FlueConversationSettlement, SendMessageOptions, UseFlueAgentOptions, UseFlueAgentResult } from "@flue/react";
 
 import { StandardSchemaV1 } from "@standard-schema/spec";
 
@@ -548,6 +548,7 @@ type FlueRuntimeExtras = Pick<UseFlueAgentResult, "error" | "failedSends" | "his
 type FlueSendMessage = {
   readonly message: string;
   readonly images?: readonly DeliveredAttachment[] | undefined;
+  readonly documents?: readonly DeliveredDocumentAttachment[] | undefined;
 };
 
 type FlueSendOptions = Omit<SendMessageOptions, "images">;

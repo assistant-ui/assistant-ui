@@ -152,6 +152,42 @@ describe("useFlueRuntime", () => {
     expect(getSendOptions).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards PDF files as Flue documents", async () => {
+    const agent = createAgent();
+    mockUseFlueAgent.mockReturnValue(agent);
+    const { result } = renderHook(() =>
+      useFlueRuntime({ url: "/api/agents/demo/conversation-1" }),
+    );
+
+    act(() => {
+      result.current.thread.append({
+        role: "user",
+        content: [
+          { type: "text", text: "Summarize it" },
+          {
+            type: "file",
+            data: "aGVsbG8=",
+            mimeType: "application/pdf",
+            filename: "demo.pdf",
+          },
+        ],
+      });
+    });
+
+    await waitFor(() => {
+      expect(agent.sendMessage).toHaveBeenCalledWith("Summarize it", {
+        documents: [
+          {
+            type: "document",
+            data: "aGVsbG8=",
+            mimeType: "application/pdf",
+            filename: "demo.pdf",
+          },
+        ],
+      });
+    });
+  });
+
   it("maps Flue streaming state onto the runtime", () => {
     const message = {
       id: "assistant-1",

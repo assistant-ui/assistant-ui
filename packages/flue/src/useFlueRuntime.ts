@@ -101,6 +101,7 @@ export const useFlueRuntime = (options: UseFlueRuntimeOptions = {}) => {
       await agent.sendMessage(send.message, {
         ...getSendOptions?.(message),
         ...(send.images && { images: [...send.images] }),
+        ...(send.documents && { documents: [...send.documents] }),
       });
     },
     ...((client || url) && {

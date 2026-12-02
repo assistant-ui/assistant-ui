@@ -57,7 +57,7 @@ export function useSupportRuntime(conversationId: string, token: string) {
 }
 ```
 
-The adapter renders Flue text, reasoning, tool calls, files, and `data-*` parts. It also forwards cancellation to the conversation's `abort` route. Flue currently accepts image attachments only; configure assistant-ui with `SimpleImageAttachmentAdapter` when the composer should upload images.
+The adapter renders Flue text, reasoning, tool calls, files, and `data-*` parts. It also forwards cancellation to the conversation's `abort` route. Images are sent as Flue images and base64 PDF files as Flue documents; other file types are rejected. Configure assistant-ui with `SimpleImageAttachmentAdapter` when the composer should upload images, and add a PDF attachment adapter through `CompositeAttachmentAdapter` for PDFs.
 
 Flue clients address one caller-owned conversation URL. Conversation enumeration, titles, and deletion remain application concerns and are not added by this adapter.
 

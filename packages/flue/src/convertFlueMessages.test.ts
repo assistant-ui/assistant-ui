@@ -345,19 +345,83 @@ describe("getFlueSendMessage", () => {
     });
   });
 
-  it("rejects non-image files", () => {
+  it("sends PDF files as Flue documents", () => {
+    expect(
+      getFlueSendMessage(
+        appendMessage(
+          [
+            { type: "text", text: "Summarize these" },
+            {
+              type: "file",
+              data: "aGVsbG8=",
+              mimeType: "application/pdf",
+              filename: "demo.pdf",
+            },
+          ],
+          [
+            {
+              id: "attachment-1",
+              type: "document",
+              name: "report.pdf",
+              contentType: "application/pdf",
+              status: { type: "complete" },
+              content: [
+                {
+                  type: "file",
+                  data: "data:application/pdf;base64,d29ybGQ=",
+                  mimeType: "application/pdf",
+                },
+              ],
+            },
+          ],
+        ),
+      ),
+    ).toEqual({
+      message: "Summarize these",
+      documents: [
+        {
+          type: "document",
+          data: "aGVsbG8=",
+          mimeType: "application/pdf",
+          filename: "demo.pdf",
+        },
+        {
+          type: "document",
+          data: "d29ybGQ=",
+          mimeType: "application/pdf",
+          filename: "report.pdf",
+        },
+      ],
+    });
+  });
+
+  it("rejects PDF files given by URL", () => {
+    expect(() =>
+      getFlueSendMessage(
+        appendMessage([
+          {
+            type: "file",
+            data: "https://example.com/demo.pdf",
+            mimeType: "application/pdf",
+          },
+        ]),
+      ),
+    ).toThrow("Flue document attachments must contain base64 data");
+  });
+
+  it("rejects files that are neither images nor PDFs", () => {
     expect(() =>
       getFlueSendMessage(
         appendMessage([
           {
             type: "file",
             data: "aGVsbG8=",
-            mimeType: "application/pdf",
-            filename: "demo.pdf",
+            mimeType: "text/plain",
+            filename: "notes.txt",
           },
         ]),
       ),
-    ).toThrow("Flue only supports image attachments");
+    ).toThrow("Flue only supports image and PDF attachments");
   });
 
   it("sniffs image media types when the browser provides no useful type", () => {

@@ -1,6 +1,6 @@
 ---
 title: Flue Runtime
-description: Connect a durable Flue agent conversation to an assistant-ui chat UI with useFlueRuntime, including streaming, tool calls, image attachments, cancellation, and reconnects.
+description: Connect a durable Flue agent conversation to an assistant-ui chat UI with useFlueRuntime, including streaming, tool calls, image and PDF attachments, cancellation, and reconnects.
 ---
 
 `@assistant-ui/flue` connects one durable [Flue](https://flueframework.com/) conversation to assistant-ui. It wraps `useFlueAgent` from `@flue/react` and exposes it as an `ExternalStoreRuntime`, so Flue owns execution, streaming, and history on the server while assistant-ui renders the thread.
@@ -157,7 +157,7 @@ The agent routes have no access control of their own. Protect the mount with you
 
 ## Attachments
 
-The runtime forwards image attachments and rejects other file types. Configure an image attachment adapter so the composer accepts images:
+The runtime forwards images as Flue images and PDF files as Flue documents, and rejects other file types. PDFs must arrive as base64 data, not a URL. Configure an image attachment adapter so the composer accepts images, and combine it with a [PDF adapter](/docs/guides/attachments#pdf-document-adapter) through `CompositeAttachmentAdapter` to accept PDFs too:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";
