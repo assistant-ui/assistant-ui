@@ -136,7 +136,7 @@ export function LibrarySidebar({
       <aside className="hidden lg:block">
         <div
           ref={scrollerRef}
-          className="bg-background sticky top-12 -mt-8 max-h-[calc(100dvh-3rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-8 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="bg-background sticky top-12 -mt-8 max-h-[calc(100dvh-8.75rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-8 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           <p className="text-muted-foreground flex items-baseline justify-between px-2 text-[13px]">
             {label}

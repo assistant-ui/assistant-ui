@@ -2,7 +2,10 @@
 
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
+import type { ElementStates } from "@/components/demo/elements/states/types";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
+import { BLOCK_DEMOS } from "./blocks/block-demos";
+import { THEME_DEMOS } from "./themes/theme-demos";
 
 /** A docs primitive sample, at the width it has on its docs page. */
 function primitiveSample(load: () => Promise<ComponentType>) {
@@ -17,6 +20,17 @@ function primitiveSample(load: () => Promise<ComponentType>) {
           );
         },
     ),
+  );
+}
+
+/** An /elements state fixture that the Library shows as a variant, being a look rather than a condition. */
+function fixtureDemo(load: () => Promise<ElementStates>, key: string) {
+  return dynamic(() =>
+    load().then((states) => {
+      const Fixture = states.find((state) => state.key === key)?.Component;
+      if (!Fixture) throw new Error(`No "${key}" fixture`);
+      return Fixture;
+    }),
   );
 }
 
@@ -219,6 +233,31 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
   "elements-shiki-highlighter": dynamic(() =>
     import("./demos/shiki-highlighter").then((m) => m.ShikiHighlighterDemo),
   ),
+  "thinking-indicator/timer": dynamic(() =>
+    import("./demos/thinking-indicator").then(
+      (m) => m.ThinkingIndicatorTimerDemo,
+    ),
+  ),
+  "tooltip-icon-button/destructive": dynamic(() =>
+    import("./demos/tooltip-icon-button").then(
+      (m) => m.TooltipIconButtonDestructiveDemo,
+    ),
+  ),
+  "logos/small": fixtureDemo(
+    () =>
+      import("@/components/demo/elements/states/logos").then((m) => m.states),
+    "small",
+  ),
+  "logos/labels": fixtureDemo(
+    () =>
+      import("@/components/demo/elements/states/logos").then((m) => m.states),
+    "with-labels",
+  ),
+  "logos/tinted": fixtureDemo(
+    () =>
+      import("@/components/demo/elements/states/logos").then((m) => m.states),
+    "tinted",
+  ),
   "primitive-action-bar": primitiveSample(() =>
     import("@/components/pages/docs/samples/action-bar-primitive").then(
       (m) => m.ActionBarPrimitiveSample,
@@ -273,7 +312,11 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
 
 /** One Library preview; `demo` is its key in `LIBRARY_DEMOS` or `ELEMENT_DEMOS`. */
 export function LibraryDemo({ demo }: { demo: string }) {
-  const Demo = LIBRARY_DEMOS[demo] ?? ELEMENT_DEMOS[demo];
+  const Demo =
+    LIBRARY_DEMOS[demo] ??
+    ELEMENT_DEMOS[demo] ??
+    BLOCK_DEMOS[demo] ??
+    THEME_DEMOS[demo];
   if (!Demo) throw new Error(`Missing Library demo: ${demo}`);
   return <Demo />;
 }

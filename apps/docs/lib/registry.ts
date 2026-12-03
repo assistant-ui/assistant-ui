@@ -4,6 +4,17 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
+import {
+  blockDemoKey,
+  blockRegistryName,
+  LIBRARY_BLOCKS,
+} from "@/components/pages/library/blocks/blocks";
+import {
+  CUSTOM_THEME_KEY,
+  LIBRARY_THEMES,
+  themeCss,
+  themeDemoKey,
+} from "@/components/pages/library/themes/themes";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
@@ -46,6 +57,8 @@ export type LibraryItem = {
   command: string | null;
   /** A page elsewhere on the site that says more about the item. */
   link?: { label: string; href: string };
+  /** What the item connects to, in labelled groups: the items it is built with, the blocks it is used in. */
+  related?: { label: string; items: { title: string; href: string }[] }[];
   /** The item's demos, the first being the one a page opens on. */
   examples: { name: string; label: string | null }[];
 };
@@ -68,6 +81,8 @@ export type LibraryDemo = {
 /** The Library's tabs. Support files nobody previews sit under Utilities. */
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
+  { slug: "blocks", name: "Blocks" },
+  { slug: "themes", name: "Themes" },
   { slug: "examples", name: "Examples" },
   { slug: "packages", name: "Packages" },
   { slug: "utilities", name: "Utilities" },
@@ -159,9 +174,54 @@ function categoryOf(item: PublishedItem): string {
     : "pages-and-backends";
 }
 
+const sectionOf = (category: string) =>
+  UTILITY_CATEGORIES.includes(category) ? "utilities" : "components";
+
+/** The Library pages of the registry items named, skipping names it has no page for. */
+function publishedLinks(names: readonly string[]) {
+  return names.flatMap((name) => {
+    const item = publishedItems.find((entry) => entry.name === name);
+    return item
+      ? [
+          {
+            title: item.title ?? item.name,
+            href: `/library/${sectionOf(categoryOf(item))}/${item.name.replaceAll("/", "-")}`,
+          },
+        ]
+      : [];
+  });
+}
+
+/** The registry items an item installs with, by name. */
+const dependenciesOf = (item: PublishedItem) =>
+  (item.registryDependencies ?? []).map(
+    (entry) => /([^/]+)\.json$/.exec(entry)?.[1] ?? entry,
+  );
+
+/** The names of the registry items that install with each item. */
+const DEPENDENTS = new Map<string, string[]>();
+for (const item of publishedItems)
+  for (const name of dependenciesOf(item))
+    DEPENDENTS.set(name, [...(DEPENDENTS.get(name) ?? []), item.name]);
+
 function toLibraryItem(item: PublishedItem): LibraryItem {
   const examples = itemDemos(item.name);
   const category = categoryOf(item);
+  const related = [
+    { label: "Uses", items: publishedLinks(dependenciesOf(item)) },
+    {
+      label: "Used in",
+      items: [
+        ...LIBRARY_BLOCKS.filter((block) =>
+          block.elements.includes(item.name),
+        ).map((block) => ({
+          title: block.title,
+          href: `/library/blocks/${block.slug}`,
+        })),
+        ...publishedLinks(DEPENDENTS.get(item.name) ?? []),
+      ],
+    },
+  ].filter((group) => group.items.length > 0);
 
   return {
     name: item.name,
@@ -170,10 +230,28 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     description: item.description ?? "",
     category,
     theme: ELEMENT_DEMO_META.get(examples[0]?.name ?? "")?.section ?? null,
-    section: UTILITY_CATEGORIES.includes(category) ? "utilities" : "components",
+    section: sectionOf(category),
     command: `npx assistant-ui@latest add ${item.name}`,
+    ...(related.length > 0 ? { related } : {}),
     examples,
   };
+}
+
+const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
+
+function blockItems(): LibraryItem[] {
+  return LIBRARY_BLOCKS.map((block) => ({
+    name: blockRegistryName(block.slug),
+    slug: block.slug,
+    title: block.title,
+    description: block.description,
+    category: BLOCKS_CATEGORY.slug,
+    theme: null,
+    section: "blocks",
+    command: `npx assistant-ui@latest add ${blockRegistryName(block.slug)}`,
+    related: [{ label: "Uses", items: publishedLinks(block.elements) }],
+    examples: [{ name: blockDemoKey(block.slug), label: null }],
+  }));
 }
 
 const references: Record<string, { path: string; content: string }[]> =
@@ -232,6 +310,30 @@ function skillItems(): LibraryItem[] {
     section: "skills",
     command: `npx skills add assistant-ui/skills --skill ${skill.name}`,
     examples: [],
+  }));
+}
+
+const THEMES_CATEGORY = { name: "Themes", slug: "themes" } as const;
+
+function themeItems(): LibraryItem[] {
+  return [
+    ...LIBRARY_THEMES,
+    {
+      key: CUSTOM_THEME_KEY,
+      name: "Your theme",
+      description:
+        "Your own theme: start from another, change its colours, shape, spacing and type, and every preview wears it.",
+    },
+  ].map((theme) => ({
+    name: theme.key,
+    slug: theme.key,
+    title: theme.name,
+    description: theme.description,
+    category: THEMES_CATEGORY.slug,
+    theme: null,
+    section: "themes",
+    command: null,
+    examples: [{ name: themeDemoKey(theme.key), label: null }],
   }));
 }
 
@@ -409,6 +511,8 @@ function packageItems(): LibraryItem[] {
 export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
+  if (section === "blocks") return blockItems();
+  if (section === "themes") return themeItems();
   if (section === "examples") return (await getStarters()).map(starterItem);
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
@@ -439,6 +543,8 @@ export async function getLibraryCategories(
   );
   return [
     ...REGISTRY_CATEGORIES,
+    BLOCKS_CATEGORY,
+    THEMES_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
     SKILLS_CATEGORY,
@@ -456,6 +562,8 @@ export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = [
     ...(await getLibraryItems("components")),
     ...(await getLibraryItems("utilities")),
+    ...(await getLibraryItems("blocks")),
+    ...(await getLibraryItems("themes")),
   ];
   const names = new Set(
     items.flatMap((item) => item.examples.map((example) => example.name)),
@@ -523,6 +631,18 @@ export async function getSetupSteps(): Promise<{
 export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
+  if (item.section === "blocks") return getBlockFiles(item);
+  if (item.section === "themes") {
+    const theme = LIBRARY_THEMES.find((entry) => entry.key === item.slug);
+    // The reader's own theme lives in their browser, so its page has no file to show.
+    return {
+      name: item.slug,
+      title: item.title,
+      files: theme
+        ? [{ target: "theme.css", content: themeCss(theme).trimEnd() }]
+        : [],
+    };
+  }
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
@@ -552,6 +672,33 @@ async function readRepoFile(...segments: string[]) {
     "utf8",
   );
   return content.trimEnd();
+}
+
+/** A block's source, read from the Library's blocks folder. */
+async function getBlockFiles(
+  item: LibraryItem,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const block = LIBRARY_BLOCKS.find((entry) => entry.slug === item.slug);
+  if (!block) return null;
+  return {
+    name: block.slug,
+    title: block.title,
+    files: await Promise.all(
+      block.files.map(async (file) => ({
+        target: file,
+        content: await readRepoFile(
+          "components",
+          "pages",
+          "library",
+          "blocks",
+          file,
+        ),
+      })),
+    ),
+  };
 }
 
 /** A package's README, read from its folder. */

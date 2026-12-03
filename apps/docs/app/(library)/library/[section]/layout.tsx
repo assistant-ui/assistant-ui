@@ -31,7 +31,7 @@ export default async function LibrarySectionLayout(props: {
   );
 
   return (
-    <PageFrame pad="sub" className="pt-6 md:pt-8">
+    <PageFrame pad="sub" className="pt-6 pb-0 md:pt-8">
       <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12">
         <LibrarySidebar
           label={section.name}

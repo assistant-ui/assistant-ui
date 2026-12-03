@@ -60,6 +60,29 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
     { key: "number-roll/live", label: "Live" },
   ],
   direction: [{ key: "direction" }],
+  "tool-fallback": [{ key: "tool-fallback/runtime" }],
+  voice: [
+    { key: "orb/session", label: "Session" },
+    { key: "orb/palettes", label: "Palettes" },
+  ],
+  "elements-voice": [
+    { key: "orb/session", label: "Session" },
+    { key: "orb/palettes", label: "Palettes" },
+  ],
+  "elements-thinking-indicator": [
+    { key: "thinking-indicator", label: "Default" },
+    { key: "thinking-indicator/timer", label: "Timer" },
+  ],
+  "tooltip-icon-button": [
+    { key: "tooltip-icon-button", label: "Default" },
+    { key: "tooltip-icon-button/destructive", label: "Destructive" },
+  ],
+  logos: [
+    { key: "logos", label: "Default" },
+    { key: "logos/small", label: "Small" },
+    { key: "logos/labels", label: "Labels" },
+    { key: "logos/tinted", label: "Tinted" },
+  ],
   "eve-ask-question": [{ key: "eve-ask-question" }],
   "elements-collapsible-root": [{ key: "elements-collapsible-root" }],
   "elements-context-display": [{ key: "elements-context-display" }],

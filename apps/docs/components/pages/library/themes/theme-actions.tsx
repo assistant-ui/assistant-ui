@@ -1,0 +1,256 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckIcon, CopyIcon, SlidersHorizontalIcon } from "lucide-react";
+import { floating } from "@/components/assistant-ui/elements/surfaces";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { cn } from "@/lib/utils";
+import {
+  setCustomTheme,
+  setLibraryThemeKey,
+  useCustomTheme,
+  useLibraryThemeKey,
+} from "./theme-store";
+import {
+  CUSTOM_THEME_KEY,
+  getLibraryTheme,
+  parseThemeCss,
+  THEME_SCALES,
+  THEME_TOKENS,
+  themeCss,
+  type ThemeMode,
+} from "./themes";
+
+const pill =
+  "bg-foreground/[0.04] hover:bg-foreground/[0.08] dark:bg-foreground/[0.06] dark:hover:bg-foreground/[0.1] flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium transition-colors [&_svg]:size-3.5";
+
+const input =
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 h-7 min-w-0 flex-1 rounded-full px-2.5 font-mono text-[11px] outline-none focus-visible:ring-2";
+
+const SECTIONS = ["Colors", "Shape", "Spacing", "Type"] as const;
+
+const segment = (active: boolean) =>
+  cn(
+    "h-6 rounded-full px-2.5 font-medium capitalize transition-colors",
+    active
+      ? "bg-background text-foreground/90"
+      : "text-muted-foreground hover:text-foreground/70",
+  );
+
+const segments =
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] flex gap-0.5 rounded-full p-0.5";
+
+/** Every value of the reader's own theme, each written straight into the previews as it is typed. */
+function ThemeEditor() {
+  const theme = useCustomTheme();
+  const [section, setSection] = useState<(typeof SECTIONS)[number]>("Colors");
+  // The editor opens on a click, in the mode the page is showing.
+  const [mode, setMode] = useState<ThemeMode>(() =>
+    document.documentElement.classList.contains("dark") ? "dark" : "light",
+  );
+  const [pasted, setPasted] = useState("");
+  const pastedTheme = pasted.trim() ? parseThemeCss(pasted) : null;
+
+  return (
+    <div className="flex max-h-[min(32rem,70vh)] flex-col gap-3 overflow-y-auto p-3 text-xs">
+      <div className="flex items-center gap-2">
+        <div role="group" aria-label="Section" className={segments}>
+          {SECTIONS.map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              aria-pressed={section === entry}
+              onClick={() => setSection(entry)}
+              className={segment(section === entry)}
+            >
+              {entry}
+            </button>
+          ))}
+        </div>
+        {section === "Colors" && (
+          <div
+            role="group"
+            aria-label="Mode"
+            className={cn(segments, "ms-auto")}
+          >
+            {(["light", "dark"] as const).map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                aria-pressed={mode === entry}
+                onClick={() => setMode(entry)}
+                className={segment(mode === entry)}
+              >
+                {entry}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {section === "Colors" ? (
+        <>
+          <ul className="flex flex-col gap-1">
+            {THEME_TOKENS.map((token) => (
+              <li key={token}>
+                <label className="flex items-center gap-2">
+                  <span className="w-32 shrink-0 truncate">{token}</span>
+                  <span
+                    aria-hidden
+                    className="border-foreground/15 size-4 shrink-0 rounded-full border"
+                    style={{ background: theme[mode][token] }}
+                  />
+                  <input
+                    value={theme[mode][token]}
+                    onChange={(event) =>
+                      setCustomTheme({
+                        ...theme,
+                        [mode]: { ...theme[mode], [token]: event.target.value },
+                      })
+                    }
+                    spellCheck={false}
+                    className={input}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground">
+              Or paste a theme: a stylesheet with a :root and a .dark block
+            </span>
+            <textarea
+              value={pasted}
+              onChange={(event) => setPasted(event.target.value)}
+              spellCheck={false}
+              rows={3}
+              className="bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 resize-none rounded-xl p-2.5 font-mono text-[11px] outline-none focus-visible:ring-2"
+            />
+          </label>
+          {pasted.trim() !== "" && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!pastedTheme}
+                onClick={() => {
+                  if (!pastedTheme) return;
+                  setCustomTheme(pastedTheme);
+                  setPasted("");
+                }}
+                className={cn(
+                  pill,
+                  "disabled:pointer-events-none disabled:opacity-40",
+                )}
+              >
+                Use pasted theme
+              </button>
+              {!pastedTheme && (
+                <span className="text-muted-foreground">
+                  Some colours or the radius are missing.
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {THEME_SCALES.filter((entry) => entry.group === section).map(
+            (entry) => (
+              <li key={entry.key}>
+                <label className="flex items-center gap-2">
+                  <span className="w-32 shrink-0 truncate">{entry.label}</span>
+                  <input
+                    value={theme.scale[entry.key]}
+                    onChange={(event) =>
+                      setCustomTheme({
+                        ...theme,
+                        scale: {
+                          ...theme.scale,
+                          [entry.key]: event.target.value,
+                        },
+                      })
+                    }
+                    spellCheck={false}
+                    className={input}
+                  />
+                </label>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** What a theme's page offers under its preview. */
+export function ThemeActions({ theme }: { theme: string }) {
+  const router = useRouter();
+  const active = useLibraryThemeKey() === theme;
+  const custom = useCustomTheme();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    copiedDuration: 2000,
+  });
+  const preset = getLibraryTheme(theme);
+
+  return (
+    <div className="mt-4 flex h-7 items-center gap-1.5 text-xs md:me-3">
+      <button
+        type="button"
+        aria-pressed={active}
+        onClick={() => setLibraryThemeKey(theme)}
+        className={pill}
+      >
+        {active && <CheckIcon />}
+        {active ? "Used in every preview" : "Use in every preview"}
+      </button>
+      {preset ? (
+        <button
+          type="button"
+          onClick={() => {
+            setCustomTheme(preset);
+            setLibraryThemeKey(CUSTOM_THEME_KEY);
+            router.push(`/library/themes/${CUSTOM_THEME_KEY}`);
+          }}
+          className={pill}
+        >
+          <SlidersHorizontalIcon />
+          Customize
+        </button>
+      ) : (
+        <>
+          <Popover>
+            <PopoverTrigger className={pill}>
+              <SlidersHorizontalIcon />
+              Edit theme
+            </PopoverTrigger>
+            <PopoverContent
+              side="top"
+              align="start"
+              sideOffset={8}
+              className={cn(
+                floating,
+                "w-96 gap-0 rounded-2xl p-0 shadow-lg ring-0",
+              )}
+            >
+              <ThemeEditor />
+            </PopoverContent>
+          </Popover>
+          <button
+            type="button"
+            onClick={() => copyToClipboard(themeCss(custom))}
+            className={pill}
+          >
+            {isCopied ? <CheckIcon /> : <CopyIcon />}
+            {isCopied ? "Copied" : "Copy CSS"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
