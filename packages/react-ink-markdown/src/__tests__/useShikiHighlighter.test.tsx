@@ -1,4 +1,5 @@
 import { Text } from "ink";
+import { Activity } from "react";
 import { cleanup, render } from "ink-testing-library";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { useShikiHighlighter } from "../useShikiHighlighter";
@@ -80,6 +81,29 @@ describe("useShikiHighlighter", () => {
 
     second.resolve(createShiki());
     await waitForFrame(lastFrame, "nord:const x = 1;");
+  });
+
+  it("shows loading when the same options reconnect after disposal", async () => {
+    const first = createShiki();
+    const second = deferred<ReturnType<typeof createShiki>>();
+    createHighlighterMock
+      .mockResolvedValueOnce(first)
+      .mockReturnValueOnce(second.promise);
+
+    const view = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Probe theme="github-dark" langs={["javascript"]} />
+      </Activity>
+    );
+    const { lastFrame, rerender } = render(view("visible"));
+    await waitForFrame(lastFrame, "github-dark:const x = 1;");
+    rerender(view("hidden"));
+    await vi.waitFor(() => expect(first.dispose).toHaveBeenCalledOnce());
+
+    rerender(view("visible"));
+    await waitForFrame(lastFrame, "loading");
+    second.resolve(createShiki());
+    await waitForFrame(lastFrame, "github-dark:const x = 1;");
   });
 
   it("disposes the highlighter on unmount", async () => {

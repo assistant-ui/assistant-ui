@@ -824,7 +824,7 @@ const useRemoteThreadList = (
     return session.loadPromise;
   }, [assignMainThreadId, lifetimes, notifyRemoteId, session, store]);
 
-  const reload = useCallback(() => {
+  const prepareReload = useCallback(() => {
     const storeIdentity = adapterStoreIdentity(adapter);
     const adapterChanged = !Object.is(
       storeIdentity,
@@ -863,16 +863,39 @@ const useRemoteThreadList = (
       session.pendingEnsures.clear();
       session.adapterAtLoad = adapter;
       session.storeIdentityAtLoad = storeIdentity;
-      if (ensureThread) {
-        store.reset({
-          ...store.baseValue,
-          cursor: undefined,
-          isLoading: true,
-          loadError: undefined,
-        });
-        session.replaceListPending = true;
-        return getLoadThreadsPromise();
-      }
+      return { preserveControlled, preservedDraft };
+    }
+    store.update({
+      ...store.baseValue,
+      cursor: undefined,
+    });
+    return undefined;
+  }, [
+    adapter,
+    preserveDraftOnAdapterChange,
+    reopenControlledThreadOnAdapterChange,
+    session,
+    store,
+  ]);
+
+  const reloadHostedList = useCallback(() => {
+    if (prepareReload()) {
+      store.reset({
+        ...store.baseValue,
+        cursor: undefined,
+        isLoading: true,
+        loadError: undefined,
+      });
+      session.replaceListPending = true;
+    }
+    return getLoadThreadsPromise();
+  }, [getLoadThreadsPromise, prepareReload, session, store]);
+
+  const reload = useCallback(() => {
+    if (ensureThread) return reloadHostedList();
+    const change = prepareReload();
+    if (change) {
+      const { preserveControlled, preservedDraft } = change;
       if (preservedDraft) {
         for (const id of session.startedIds) {
           if (id !== preservedDraft.id) lifetimes.release(id);
@@ -891,22 +914,16 @@ const useRemoteThreadList = (
       assignMainThreadId(seeded.id);
       setStartedIds([seeded.id]);
       notifyRemoteId(undefined, !preserveControlled);
-    } else {
-      store.update({
-        ...store.baseValue,
-        cursor: undefined,
-      });
     }
     return getLoadThreadsPromise();
   }, [
-    adapter,
     assignMainThreadId,
     ensureThread,
     getLoadThreadsPromise,
     lifetimes,
     notifyRemoteId,
-    preserveDraftOnAdapterChange,
-    reopenControlledThreadOnAdapterChange,
+    prepareReload,
+    reloadHostedList,
     session,
     store,
   ]);
@@ -916,8 +933,9 @@ const useRemoteThreadList = (
   }, [getLoadThreadsPromise]);
 
   useEffect(() => {
-    if (ensureThread && adapter !== session.adapterAtLoad) void reload();
-  }, [adapter, ensureThread, reload, session]);
+    if (ensureThread && adapter !== session.adapterAtLoad)
+      void reloadHostedList();
+  }, [adapter, ensureThread, reloadHostedList, session]);
 
   const providerOnly =
     adapter.unstable_useAdapters === undefined &&
