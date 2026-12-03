@@ -35,7 +35,9 @@ report_trust_downgrade() {
   echo "" >&2
   echo "pnpm refused a release that lost the trusted publishing or provenance an earlier" >&2
   echo "release had. Check the release named above on the registry, add its exact" >&2
-  echo "name@version to trustPolicyExclude in pnpm-workspace.yaml, and rerun." >&2
+  echo "name@version to trustPolicyExclude in pnpm-workspace.yaml, restore the manifests" >&2
+  echo "and lockfile, and rerun with \`bash scripts/update-deps.sh\`: \`pnpm deps:update\`" >&2
+  echo "first installs the old lockfile, which prunes the new entry." >&2
   return 0
 }
 
@@ -66,7 +68,42 @@ node -e '
   } catch {}
 ' examples/with-expo "$expo_matrix_backup"
 
-npx taze major -f -w -r
+# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=5.0.0 <5.29.0`) are
+# security floors for one major. taze would raise their targets across majors and force
+# every consumer of the old major onto the new one, so keys carrying a selector are left
+# alone. No published package name contains `@` followed by a comparator.
+npx taze major -f -w -r --exclude '/@[<>=]/'
+
+# An alias named for a major (`"react-v18": "npm:react@^18.3.1"`) exists to test that
+# major, but taze raises the aliased package to its newest one. Such an entry goes back
+# to its committed range; the fresh resolve below still installs that major's newest release.
+# shellcheck disable=SC2016 # the JS body must not be expanded by the shell
+git ls-files -z -- '*/package.json' 'package.json' | xargs -0 node -e '
+  const fs = require("node:fs");
+  const { execFileSync } = require("node:child_process");
+  const majorOf = (spec) => /^npm:(?:@[^/]+\/)?[^@]+@[\^~]?(\d+)/.exec(spec ?? "")?.[1];
+  for (const manifestPath of process.argv.slice(1)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    let committed;
+    let changed = false;
+    for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+      for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
+        const aliasMajor = /-v(\d+)$/.exec(name)?.[1];
+        if (!aliasMajor || majorOf(spec) === undefined || majorOf(spec) === aliasMajor) continue;
+        try {
+          committed ??= JSON.parse(execFileSync("git", ["show", `HEAD:${manifestPath}`], { encoding: "utf8" }));
+        } catch {
+          committed = {};
+        }
+        const previous = committed[field]?.[name];
+        if (majorOf(previous) !== aliasMajor) continue;
+        manifest[field][name] = previous;
+        changed = true;
+      }
+    }
+    if (changed) fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  }
+'
 
 # The tracked manifests name exactly this checkout's packages. A repository-wide
 # `find` also reaches into any git worktree checked out under the repository and
