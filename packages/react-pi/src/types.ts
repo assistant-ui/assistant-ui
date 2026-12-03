@@ -535,6 +535,18 @@ export type PiClientEventBody =
   | { type: "extension_ui_request"; request: PiHostUiRequest }
   | { type: "extension_ui_resolved"; requestId: string }
   | {
+      type: "extension_error";
+      /** Recoverable extension-handler failure (structurally the SDK's
+       * `ExtensionError`). Reported while the provider stream keeps running —
+       * a diagnostic, never a fatal run error. */
+      diagnostic: {
+        extensionPath: string;
+        event: string;
+        error: string;
+        stack?: string;
+      };
+    }
+  | {
       type: "error";
       error: string;
       /** Set when the client ended the subscription's stream; subscribe again to receive events. */

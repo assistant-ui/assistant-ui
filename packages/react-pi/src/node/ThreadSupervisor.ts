@@ -546,8 +546,11 @@ export class PiThreadSupervisor {
       await session.bindExtensions({
         uiContext: uiBridge.ui,
         onError: (error) => {
-          record.lastError = error.error;
-          this.emit(record, { type: "error", error: error.error });
+          // Extension-handler failures are recoverable diagnostics: the SDK
+          // catches the throw and keeps the provider stream running. Preserve
+          // the full diagnostic instead of emitting a fatal error event, which
+          // would fail an active run and break followUp/steer queueing.
+          this.emit(record, { type: "extension_error", diagnostic: error });
         },
       });
     } catch (error) {

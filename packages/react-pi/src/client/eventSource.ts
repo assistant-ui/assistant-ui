@@ -190,6 +190,14 @@ const isKnownEventPayload = (event: Record<string, unknown>): boolean => {
       return isHostUiRequest(event.request);
     case "extension_ui_resolved":
       return typeof event.requestId === "string";
+    case "extension_error":
+      return (
+        isRecord(event.diagnostic) &&
+        typeof event.diagnostic.extensionPath === "string" &&
+        typeof event.diagnostic.event === "string" &&
+        typeof event.diagnostic.error === "string" &&
+        isOptionalString(event.diagnostic.stack)
+      );
     case "error":
       return typeof event.error === "string";
     default:

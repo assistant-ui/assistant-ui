@@ -1715,6 +1715,14 @@ type PiClientEventBody = {
   type: "extension_ui_resolved";
   requestId: string;
 } | {
+  type: "extension_error";
+  diagnostic: {
+    extensionPath: string;
+    event: string;
+    error: string;
+    stack?: string;
+  };
+} | {
   type: "error";
   error: string;
   terminal?: boolean;
@@ -1762,6 +1770,10 @@ interface PiEventStreamOptions {
   maxStreamLineLength?: number | undefined;
   maxStreamEventLength?: number | undefined;
 }
+
+type PiExtensionDiagnostic = Extract<PiClientEvent, {
+  type: "extension_error";
+}>["diagnostic"];
 
 type PiHostUiRequest = {
   id: string;
@@ -2121,6 +2133,7 @@ interface PiThreadState {
     attempt: number;
   };
   hostUiRequests: readonly PiHostUiRequest[];
+  extensionDiagnostics: readonly PiExtensionDiagnostic[];
   readiness: PiRuntimeReadiness | undefined;
   lastError: string | undefined;
   loadState: PiLoadState;

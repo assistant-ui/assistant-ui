@@ -212,6 +212,14 @@ const knownEventBodies = {
     type: "extension_ui_resolved",
     requestId: "request-1",
   },
+  extension_error: {
+    type: "extension_error",
+    diagnostic: {
+      extensionPath: "/ws/extensions/noisy.ts",
+      event: "provider_stream_event",
+      error: "extension boom",
+    },
+  },
   error: { type: "error", error: "model unavailable" },
 } satisfies {
   [Type in PiClientEventBody["type"]]: Extract<
@@ -1046,6 +1054,18 @@ describe("openPiEventStream", () => {
       },
       'event "compaction_start" has an invalid payload',
     ],
+    [
+      {
+        type: "extension_error",
+        threadId: "t1",
+        seq: 1,
+        diagnostic: {
+          extensionPath: "/ws/extensions/noisy.ts",
+          error: "extension boom",
+        },
+      },
+      'event "extension_error" has an invalid payload',
+    ],
   ])(
     "reports malformed event payloads without delivering them",
     async (malformedEvent, expectedMessage) => {
@@ -1089,6 +1109,50 @@ describe("openPiEventStream", () => {
       expect(fetchImpl).toHaveBeenCalledTimes(2);
     },
   );
+
+  it("accepts a valid extension_error payload", async () => {
+    const diagnostic = {
+      extensionPath: "/ws/extensions/noisy.ts",
+      event: "provider_stream_event",
+      error: "extension boom",
+      stack: "Error: extension boom\n    at noisy.ts:1:1",
+    };
+    const events: PiAnyClientEvent[] = [];
+    const fetchImpl = (async () =>
+      sseResponse([
+        rawSseFrame({
+          type: "extension_error",
+          threadId: "t1",
+          seq: 1,
+          diagnostic,
+        }),
+        sseFrame({ type: "agent_end", threadId: "t1", seq: 2 }),
+      ])) as unknown as typeof fetch;
+
+    await new Promise<void>((resolve, reject) => {
+      const close = openPiEventStream({
+        url: "/events",
+        fetchImpl,
+        reconnectDelay: () => Promise.resolve(),
+        onError: (error) => {
+          close();
+          reject(error);
+        },
+        onEvent: (event) => {
+          events.push(event);
+          if (events.length === 2) {
+            close();
+            resolve();
+          }
+        },
+      });
+    });
+
+    expect(events).toEqual([
+      { type: "extension_error", threadId: "t1", seq: 1, diagnostic },
+      expect.objectContaining({ type: "agent_end", seq: 2 }),
+    ]);
+  });
 
   it("reconnects when an event belongs to another thread", async () => {
     const events: PiAnyClientEvent[] = [];
