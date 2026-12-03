@@ -12,7 +12,7 @@ export type PackageManagerName = "npm" | "pnpm" | "yarn" | "bun";
  * new shadcn release from changing what `create`, `init` and `add` do; bump it
  * with the CLI.
  */
-export const SHADCN_PACKAGE = "shadcn@4.23.0";
+export const SHADCN_PACKAGE = "shadcn@4.23.1";
 
 export function dlxCommand(pm: PackageManagerName): [string, string[]] {
   switch (pm) {

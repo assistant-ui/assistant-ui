@@ -345,46 +345,13 @@ export function RemoteFrame(
     if (Math.abs(s.width - layout.width) < 0.01) setRevealed(true);
   }, [readLayout]);
 
-  // Controller lifecycle: one per (src, sandbox, reload).
-  useLayoutEffect(() => {
-    const iframe = iframeRef.current;
-    if (!visible || (isolation === "url" && iframe === null)) return;
-    const inline = htmlRef.current !== undefined;
-    if (absoluteSrc === null) {
-      const err = new RemoteComponentError(
-        "load",
-        `Invalid remote component URL: ${src}`,
-      );
-      setError(err);
-      setStatus("error");
-      onErrorRef.current?.(err, { fatal: true });
-      return;
-    }
-    const opaque = inline || !/(^|\s)allow-same-origin(\s|$)/.test(sandbox);
+  const inline = html !== undefined;
+  const opaque = inline || !/(^|\s)allow-same-origin(\s|$)/.test(sandbox);
+  const startController = (
+    absoluteSrc: string,
+    iframe: HTMLIFrameElement | null,
+  ) => {
     const remoteOrigin = new URL(absoluteSrc).origin;
-    if (
-      isolation === "url" &&
-      !inline &&
-      !opaque &&
-      // The host document's own origin: a blob: or about:blank host page keeps
-      // its creator's http(s) origin. remoteOrigin is never "null" here.
-      remoteOrigin === window.location.origin &&
-      config.dangerouslyAllowSameOrigin !== true
-    ) {
-      const err = new RemoteComponentError(
-        "security",
-        "Refusing to load a same-origin remote with allow-same-origin: it could script the host page. Serve remotes from a separate origin.",
-      );
-      setError(err);
-      setStatus("error");
-      onErrorRef.current?.(err, { fatal: true });
-      return;
-    }
-
-    setStatus("loading");
-    setError(null);
-    setSize(null);
-    setRevealed(false);
     sizeRef.current = null;
     readyRef.current = false;
 
@@ -594,6 +561,50 @@ export function RemoteFrame(
       if (controllerRef.current === controller) controllerRef.current = null;
       setOverlays([]);
     };
+  };
+
+  const lifecycle = useMemo(() => {
+    let start: (() => void | (() => void)) | undefined;
+    const attachSlot = (slot: HTMLDivElement | null) => {
+      slotRef.current = slot;
+      start = undefined;
+      const iframe = iframeRef.current;
+      if (slot === null || !visible || (isolation === "url" && iframe === null))
+        return;
+
+      let error: RemoteComponentError;
+      if (absoluteSrc === null) {
+        error = new RemoteComponentError(
+          "load",
+          `Invalid remote component URL: ${src}`,
+        );
+      } else if (
+        isolation === "url" &&
+        !inline &&
+        !opaque &&
+        // A blob: or about:blank host document keeps its creator's http(s) origin.
+        new URL(absoluteSrc).origin === window.location.origin &&
+        config.dangerouslyAllowSameOrigin !== true
+      ) {
+        error = new RemoteComponentError(
+          "security",
+          "Refusing to load a same-origin remote with allow-same-origin: it could script the host page. Serve remotes from a separate origin.",
+        );
+      } else {
+        setStatus("loading");
+        setError(null);
+        setSize(null);
+        setRevealed(false);
+        start = () => startController(absoluteSrc, iframe);
+        return;
+      }
+      setError(error);
+      setStatus("error");
+      start = () => {
+        onErrorRef.current?.(error, { fatal: true });
+      };
+    };
+    return { attachSlot, start: () => start?.() };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart only on these
   }, [
     absoluteSrc,
@@ -605,6 +616,8 @@ export function RemoteFrame(
     isolation,
     networkKey,
   ]);
+
+  useLayoutEffect(() => lifecycle.start(), [lifecycle]);
 
   // Props: diffed and sent after every render (coalesced per microtask).
   useLayoutEffect(() => {
@@ -766,7 +779,7 @@ export function RemoteFrame(
 
   return (
     <div
-      ref={slotRef}
+      ref={lifecycle.attachSlot}
       data-rc-slot=""
       data-rc-status={status}
       data-rc-revealed={ready && revealed ? "" : undefined}

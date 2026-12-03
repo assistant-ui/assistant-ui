@@ -4,6 +4,6 @@
   "private": true,
   "description": "Internal: pins the Vercel CLI that the registry deploy workflow runs, outside every app's install",
   "devDependencies": {
-    "vercel": "^65.2.0"
+    "vercel": "^68.2.0"
   }
 }

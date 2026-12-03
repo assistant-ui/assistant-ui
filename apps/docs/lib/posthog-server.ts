@@ -90,10 +90,9 @@ export async function captureRequestError(
 
   // The path keeps no query string, because search parameters can carry what
   // a visitor typed.
-  await posthogServer.captureExceptionImmediate(
-    error,
-    SERVER_ERROR_DISTINCT_ID,
-    {
+  await posthogServer.captureExceptionImmediate(error, {
+    distinctId: SERVER_ERROR_DISTINCT_ID,
+    properties: {
       $process_person_profile: false,
       path: request.path.split("?")[0],
       method: request.method,
@@ -106,5 +105,5 @@ export async function captureRequestError(
         : {}),
       ...(digest ? { digest } : {}),
     },
-  );
+  });
 }

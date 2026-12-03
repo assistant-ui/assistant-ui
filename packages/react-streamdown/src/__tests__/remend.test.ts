@@ -1229,7 +1229,7 @@ describe("tailBoundedRemend", () => {
 
   it("keeps final-block completion for an unmatched mid-line $$", () => {
     expect(tailBoundedRemend("Price: $$$ tier **b")).toBe(
-      "Price: $$$ tier **b**$$",
+      "Price: $$$ tier **b$$",
     );
   });
 

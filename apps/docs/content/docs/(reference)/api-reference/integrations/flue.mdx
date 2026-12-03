@@ -32,7 +32,7 @@ const convertFlueMessages: (messages: readonly FlueConversationMessage[], option
 
 ### getFlueSendMessage
 
-Convert one assistant-ui append into Flue's text-and-images send shape.
+Convert one assistant-ui append into Flue's send shape: text, images, and PDF documents.
 
 ```ts
 const getFlueSendMessage: (message: AppendMessage) => FlueSendMessage;
