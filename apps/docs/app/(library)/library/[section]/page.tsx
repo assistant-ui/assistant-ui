@@ -56,12 +56,12 @@ export default async function LibrarySectionPage(props: {
                 {category.items.length}
               </span>
             </h2>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="-mx-3 mt-1 grid gap-x-2 sm:grid-cols-2 xl:grid-cols-3">
               {category.items.map((item) => (
                 <li key={item.slug}>
                   <Link
                     href={`/library/${item.section}/${item.slug}`}
-                    className="border-foreground/10 hover:bg-foreground/[0.03] focus-visible:ring-ring/50 flex h-full flex-col gap-0.5 rounded-xl border px-3.5 py-3 transition-colors outline-none focus-visible:ring-1"
+                    className="hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-full flex-col gap-0.5 rounded-[var(--lib-field,12px)] px-3 py-2.5 transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
                   >
                     <span className="text-[13px] font-medium">
                       {item.title}

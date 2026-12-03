@@ -88,7 +88,7 @@ const STATUS = {
   stopped: ["Stopped", "The answer was stopped partway through."],
 } as const;
 
-/** Ask once, then switch the model under the answer to hear another take. */
+/** Ask once, then switch the model in the composer to hear another take. */
 export function WiredModelSelector() {
   const [model, setModel] = useState<ModelId>(MODELS[0].id);
   const [effort, setEffort] = useState("medium");
@@ -117,34 +117,32 @@ export function WiredModelSelector() {
     <WiredThread
       starters={QUESTIONS.map((question) => question.prompt)}
       placeholder="Or ask something else"
-      hint="Ask something, then switch models under the answer to compare."
+      hint="Ask something, then switch models in the composer to compare."
       prompt={run?.question.prompt ?? null}
       running={running}
       onSend={(prompt) => ask(questionFor(prompt))}
       onStop={() =>
         setRun((current) => current && { ...current, stoppedAt: ticks })
       }
+      composerTools={
+        <ModelSelectorRoot
+          models={MODELS}
+          value={model}
+          onValueChange={(next) => {
+            if (!isModelId(next) || next === model) return;
+            setModel(next);
+            if (run) ask(run.question);
+          }}
+          effort={effort}
+          onEffortChange={setEffort}
+        >
+          <ModelSelectorTrigger variant="ghost" size="sm" />
+          <ModelSelectorContent />
+        </ModelSelectorRoot>
+      }
     >
       {run && (
         <>
-          <ModelSelectorRoot
-            models={MODELS}
-            value={model}
-            onValueChange={(next) => {
-              if (!isModelId(next) || next === model) return;
-              setModel(next);
-              ask(run.question);
-            }}
-            effort={effort}
-            onEffortChange={setEffort}
-          >
-            <ModelSelectorTrigger
-              variant="ghost"
-              size="sm"
-              className="-ms-2.5"
-            />
-            <ModelSelectorContent />
-          </ModelSelectorRoot>
           <p className="text-sm leading-relaxed">
             {words.slice(0, run.stoppedAt ?? ticks).join(" ")}
             {stopped && (

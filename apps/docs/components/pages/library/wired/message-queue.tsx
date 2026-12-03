@@ -78,9 +78,10 @@ export function WiredMessageQueue() {
       onStop={() =>
         setRun((state) => state && { ...state, stoppedAt: finished })
       }
-    >
-      {run &&
-        (active && current ? (
+      aboveComposer={
+        run &&
+        active &&
+        current && (
           <MessageQueue
             running={current.text}
             queued={queued}
@@ -94,6 +95,14 @@ export function WiredMessageQueue() {
               )
             }
           />
+        )
+      }
+    >
+      {run &&
+        (active && current ? (
+          <p className="text-muted-foreground shimmer text-sm">
+            Working on: {current.text}
+          </p>
         ) : run.stoppedAt !== null ? (
           <p className="text-muted-foreground text-sm">
             {finished === 0

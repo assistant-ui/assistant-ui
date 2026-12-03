@@ -114,6 +114,17 @@ export function WiredContextDisplay() {
       onStop={() =>
         setRun((current) => current && { ...current, stoppedAt: tick })
       }
+      composerTools={
+        <ContextDisplayRing
+          modelContextWindow={WINDOW}
+          usage={{
+            totalTokens: now.input + now.output,
+            inputTokens: now.input,
+            outputTokens: now.output,
+          }}
+          side="top"
+        />
+      }
     >
       {run && (
         <>
@@ -126,16 +137,6 @@ export function WiredContextDisplay() {
               {stopped ? "Stopped partway through." : run.task.reply}
             </p>
           )}
-          <ContextDisplayRing
-            modelContextWindow={WINDOW}
-            usage={{
-              totalTokens: now.input + now.output,
-              inputTokens: now.input,
-              outputTokens: now.output,
-            }}
-            side="top"
-            className="-ms-1.5"
-          />
         </>
       )}
     </WiredThread>

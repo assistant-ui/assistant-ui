@@ -1,3 +1,4 @@
+import { LibraryDesignStyle } from "@/components/pages/library/library-design";
 import { notFound } from "next/navigation";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { PreviewStage } from "@/components/pages/library/preview-stage";
@@ -28,6 +29,7 @@ export default async function FullPreviewPage(props: {
 
   return (
     <TooltipProvider>
+      <LibraryDesignStyle />
       <PreviewStage
         full
         examples={[first, ...rest]}

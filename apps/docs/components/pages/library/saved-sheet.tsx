@@ -30,7 +30,7 @@ export function SavedSheet() {
 
   return (
     <Sheet>
-      <SheetTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-1">
+      <SheetTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1">
         Saved
         {items.length > 0 && (
           <span className="text-foreground text-xs tabular-nums">
@@ -52,7 +52,7 @@ export function SavedSheet() {
             {items.map((item) => (
               <li
                 key={item.href}
-                className="hover:bg-foreground/[0.06] flex items-center gap-1 rounded-md pe-1"
+                className="hover:bg-foreground/[0.06] flex items-center gap-1 rounded-[var(--lib-field,12px)] pe-1"
               >
                 <SheetClose
                   nativeButton={false}

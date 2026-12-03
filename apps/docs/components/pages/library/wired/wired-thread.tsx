@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -44,6 +45,10 @@ export function useWiredStatus(label: string, note: string) {
   }, [label, note]);
 }
 
+/** Lays a wired demo's starters out in one row, which scrolls sideways when they outgrow the thread. */
+export const starterRow =
+  "max-w-full flex-nowrap justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0 [&>button]:whitespace-nowrap";
+
 /** The small thread every wired demo is built on: starters and a composer below, the reader's message and the element's answer above. */
 export function WiredThread({
   starters,
@@ -53,6 +58,8 @@ export function WiredThread({
   running,
   onSend,
   onStop,
+  composerTools,
+  aboveComposer,
   children,
 }: {
   starters: readonly string[];
@@ -64,10 +71,20 @@ export function WiredThread({
   running: boolean;
   onSend: (prompt: string) => void;
   onStop: () => void;
+  /** An element that belongs in the composer bar, drawn beside send. */
+  composerTools?: ReactNode;
+  /** An element that sits on top of the composer bar, such as a banner or a queue. */
+  aboveComposer?: ReactNode;
   /** The element's answer to the message. */
   children: ReactNode;
 }) {
   const [draft, setDraft] = useState("");
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  // The answer grows as it streams, so the thread follows its end the way a chat does.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
   const send = (text = draft) => {
     const next = text.trim();
     if (!next) return;
@@ -76,37 +93,44 @@ export function WiredThread({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center">
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center pb-28">
-        {prompt === null ? (
-          <p className="text-muted-foreground max-w-xs text-center text-sm text-pretty">
-            {hint}
-          </p>
-        ) : (
-          <div className="flex w-full max-w-md flex-col gap-5">
-            <p
-              className={cn(
-                paper,
-                "max-w-[85%] self-end rounded-2xl px-3.5 py-2 text-sm",
-              )}
-            >
-              {prompt}
+    <div className="flex h-full w-full flex-col items-center">
+      <div
+        ref={scrollerRef}
+        className="min-h-0 w-full flex-1 [scrollbar-width:none] overflow-y-auto [&::-webkit-scrollbar]:hidden"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center py-4">
+          {prompt === null ? (
+            <p className="text-muted-foreground mx-auto max-w-xs text-center text-sm text-pretty">
+              {hint}
             </p>
-            <div className="flex min-h-28 flex-col items-start gap-3">
-              {children}
+          ) : (
+            <div className="flex w-full flex-col gap-5">
+              <p
+                className={cn(
+                  paper,
+                  "max-w-[85%] shrink-0 self-end rounded-2xl px-3.5 py-2 text-sm",
+                )}
+              >
+                {prompt}
+              </p>
+              <div className="flex min-h-28 w-full min-w-0 flex-col items-start gap-3 *:max-w-full *:shrink-0">
+                {children}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-      <Composer className="absolute bottom-0 flex max-w-md flex-col items-center gap-3">
+      <Composer className="flex max-w-md shrink-0 flex-col items-center gap-3 pt-3">
         {!running && (
           <Suggestions
             suggestions={starters}
             selectedSuggestion={null}
             cycle={0}
             onSuggestion={send}
+            className={starterRow}
           />
         )}
+        {aboveComposer}
         <ComposerBar className="flex-row items-center gap-1 p-1.5 shadow-sm">
           <ComposerInput
             value={draft}
@@ -116,6 +140,7 @@ export function WiredThread({
             aria-label="Message"
             className="min-h-8"
           />
+          {composerTools}
           <ComposerSend
             streaming={running}
             idle={draft.trim() === ""}

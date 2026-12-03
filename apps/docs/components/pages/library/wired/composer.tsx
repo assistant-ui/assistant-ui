@@ -36,7 +36,7 @@ import {
 import { Suggestions } from "@/components/assistant-ui/elements/suggestions";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-import { useTicks, useWiredStatus } from "./wired-thread";
+import { starterRow, useTicks, useWiredStatus } from "./wired-thread";
 
 const REPLY_TENTHS = 18;
 const UPLOAD_TENTHS = 12;
@@ -238,6 +238,7 @@ export function WiredComposer() {
       <Composer className="absolute bottom-0 flex max-w-md flex-col items-center gap-3">
         {!running && draft === "" && !voiceActive && (
           <Suggestions
+            className={starterRow}
             suggestions={STARTERS}
             selectedSuggestion={null}
             cycle={0}

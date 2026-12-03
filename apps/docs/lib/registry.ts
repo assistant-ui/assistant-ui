@@ -11,6 +11,7 @@ import {
 } from "@/components/pages/library/blocks/blocks";
 import {
   getWiredDemo,
+  WIRED_DEMOS,
   WIRED_THREAD_FILE,
   wiredDemoKey,
 } from "@/components/pages/library/wired/wired";
@@ -359,9 +360,35 @@ function themeItems(): LibraryItem[] {
   }));
 }
 
+const WIRED_CATEGORY = "wired";
+
+/** Each wired demo as an example of its own: the element at work in a thread, with a link back to it. */
+function wiredItems(): LibraryItem[] {
+  return WIRED_DEMOS.flatMap((demo) => {
+    const element = publishedItems.find((item) => item.name === demo.element);
+    if (!element) return [];
+    const title = element.title ?? element.name;
+    return [
+      {
+        name: demo.element,
+        slug: `wired-${demo.slug}`,
+        title,
+        description: `${title} at work in a thread.`,
+        category: WIRED_CATEGORY,
+        theme: null,
+        section: "examples" as const,
+        command: null,
+        related: [{ label: "Uses", items: publishedLinks([demo.element]) }],
+        examples: [{ name: wiredDemoKey(demo.slug), label: null }],
+      },
+    ];
+  });
+}
+
 const STARTER_CATEGORIES = [
   { name: "Templates", slug: "templates" },
   { name: "Examples", slug: "example-apps" },
+  { name: "Wired", slug: WIRED_CATEGORY },
 ] as const;
 
 type Starter = {
@@ -535,7 +562,8 @@ export async function getLibraryItems(
 ): Promise<LibraryItem[]> {
   if (section === "blocks") return blockItems();
   if (section === "themes") return themeItems();
-  if (section === "examples") return (await getStarters()).map(starterItem);
+  if (section === "examples")
+    return [...(await getStarters()).map(starterItem), ...wiredItems()];
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
   return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
@@ -665,6 +693,12 @@ export async function getLibraryItemFiles(
         : [],
     };
   }
+  if (item.category === WIRED_CATEGORY)
+    return {
+      name: item.slug,
+      title: item.title,
+      files: await getWiredFiles(item.name),
+    };
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);

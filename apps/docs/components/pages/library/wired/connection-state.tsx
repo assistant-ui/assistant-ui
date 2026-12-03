@@ -125,19 +125,22 @@ export function WiredConnectionState() {
       onStop={() =>
         setRun((current) => current && { ...current, stopped: true })
       }
+      aboveComposer={
+        run &&
+        !run.stopped && (
+          <ConnectionState
+            phase={connection}
+            attempt={since < RECONNECT_TICKS / 2 ? 1 : 2}
+            resumedTokens={11}
+            onRetry={() =>
+              setRun((current) => current && { ...current, retriedAt: ticks })
+            }
+          />
+        )
+      }
     >
       {run && (
         <>
-          {!run.stopped && (
-            <ConnectionState
-              phase={connection}
-              attempt={since < RECONNECT_TICKS / 2 ? 1 : 2}
-              resumedTokens={11}
-              onRetry={() =>
-                setRun((current) => current && { ...current, retriedAt: ticks })
-              }
-            />
-          )}
           <p className="text-sm leading-relaxed">
             {words.slice(0, shown).join(" ")}
           </p>

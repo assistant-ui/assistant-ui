@@ -86,12 +86,12 @@ export const VIEWPORTS = [
 
 const MIN_PREVIEW_WIDTH = 320;
 
-export const control = "size-8 rounded-full";
+export const control = "size-8 rounded-[var(--lib-press,9999px)]";
 
 /** The floating bar every control of the viewer sits in. */
 export const capsule = cn(
   floating,
-  "flex h-9 items-center gap-0.5 rounded-full p-px",
+  "flex h-9 items-center gap-0.5 rounded-[var(--lib-press,9999px)] p-px",
 );
 
 /** Hides a control of the preview while the viewer shows code. */
@@ -101,7 +101,7 @@ const codeHidden =
 const divider = "bg-foreground/10 mx-0.5 h-4 w-px shrink-0";
 
 export const menuItem =
-  "data-highlighted:bg-foreground/[0.06] flex h-7 shrink-0 cursor-default items-center gap-2 rounded-full px-2.5 text-xs font-medium outline-none select-none [&_svg]:size-4 [&_svg]:shrink-0";
+  "data-highlighted:bg-foreground/[0.06] flex h-7 shrink-0 cursor-default items-center gap-2 rounded-[var(--lib-press,9999px)] px-2.5 text-xs font-medium outline-none select-none [&_svg]:size-4 [&_svg]:shrink-0";
 
 const dots =
   "bg-[radial-gradient(color-mix(in_oklab,var(--foreground)_16%,transparent)_1px,transparent_1px)] [background-size:20px_20px]";
@@ -135,7 +135,7 @@ export function MenuPopup({
         <Menu.Popup
           className={cn(
             floating,
-            "text-popover-foreground flex max-h-(--available-height) min-w-36 origin-(--transform-origin) flex-col gap-0.5 overflow-y-auto rounded-[1.125rem] p-1 outline-none",
+            "text-popover-foreground flex max-h-(--available-height) min-w-36 origin-(--transform-origin) flex-col gap-0.5 overflow-y-auto rounded-[var(--lib-float,18px)] p-1 outline-none",
             "transition-[opacity,scale] duration-150 data-ending-style:scale-[0.96] data-ending-style:opacity-0 data-starting-style:scale-[0.96] data-starting-style:opacity-0 motion-reduce:transition-none",
             className,
           )}
@@ -189,7 +189,7 @@ export function ChoiceMenu({
     <Menu.Root>
       <Menu.Trigger
         aria-label={label}
-        className="hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 flex h-8 shrink-0 items-center gap-1 rounded-full ps-3 pe-2.5 text-xs font-medium outline-none select-none focus-visible:ring-2"
+        className="hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 flex h-8 shrink-0 items-center gap-1 rounded-[var(--lib-press,9999px)] ps-3 pe-2.5 text-xs font-medium outline-none select-none focus-visible:ring-2"
       >
         {options.find((option) => option.key === value)?.label}
         <ChevronDownIcon aria-hidden className="text-muted-foreground size-3" />
@@ -246,10 +246,14 @@ function ChoiceTabs({
   onChange: (key: string) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-0.5">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-wrap items-center gap-0.5"
+    >
       <span
         aria-hidden
-        className="text-muted-foreground/70 shrink-0 ps-1.5 pe-1 text-[11px]"
+        className="text-muted-foreground/70 shrink-0 ps-1.5 pe-1 text-xs"
       >
         {label}
       </span>
@@ -262,7 +266,7 @@ function ChoiceTabs({
             aria-pressed={selected}
             onClick={() => onChange(option.key)}
             className={cn(
-              "focus-visible:ring-ring/50 h-7 shrink-0 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 motion-reduce:transition-none",
+              "focus-visible:ring-ring/50 h-7 shrink-0 rounded-[var(--lib-press,9999px)] px-2.5 text-xs font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 motion-reduce:transition-none",
               selected
                 ? "bg-foreground/[0.06] text-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -502,12 +506,9 @@ export function PreviewStage({
     ),
   ].filter(Boolean);
   const choices = rows.length > 0 && (
-    <div className="border-foreground/10 flex h-10 shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t px-1.5">
+    <div className="border-foreground/10 flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-1.5 py-1.5">
       {rows.map((row, index) => (
-        <Fragment key={index}>
-          {index > 0 && <div aria-hidden className={divider} />}
-          {row}
-        </Fragment>
+        <Fragment key={index}>{row}</Fragment>
       ))}
     </div>
   );
@@ -560,7 +561,7 @@ export function PreviewStage({
         >
           <div
             className={cn(
-              "border-foreground/10 bg-background flex h-full flex-col overflow-hidden rounded-xl border",
+              "border-foreground/10 bg-background flex h-full flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border",
               dragging && "pointer-events-none",
             )}
           >

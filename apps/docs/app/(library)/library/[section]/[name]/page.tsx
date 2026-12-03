@@ -69,7 +69,7 @@ export default async function LibraryComponentPage(props: {
         </div>
         <p
           title={component.description}
-          className="text-muted-foreground mt-1 truncate text-[14px] leading-relaxed"
+          className="text-muted-foreground mt-1 truncate text-sm leading-relaxed"
         >
           {component.description}
         </p>

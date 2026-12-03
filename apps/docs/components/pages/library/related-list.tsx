@@ -38,7 +38,7 @@ export function RelatedList({ related }: { related: readonly RelatedGroup[] }) {
               <li key={entry.href}>
                 <Link
                   href={entry.href}
-                  className="group/row hover:bg-foreground/[0.03] -mx-2 flex h-10 items-center gap-3 rounded-lg px-2 text-sm transition-colors motion-reduce:transition-none"
+                  className="group/row hover:bg-foreground/[0.03] -mx-2 flex h-10 items-center gap-3 rounded-[var(--lib-field,12px)] px-2 text-sm transition-colors motion-reduce:transition-none"
                 >
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {entry.title}

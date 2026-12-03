@@ -11,7 +11,7 @@ import {
 } from "@/components/assistant-ui/elements/chat-panel";
 import { StreamingText } from "@/components/assistant-ui/elements/streaming-text";
 import { Suggestions } from "@/components/assistant-ui/elements/suggestions";
-import { useTicks, useWiredStatus } from "./wired-thread";
+import { starterRow, useTicks, useWiredStatus } from "./wired-thread";
 
 const TYPING_TICKS = 6;
 
@@ -95,6 +95,7 @@ export function WiredChatPanel() {
       </ChatPanel>
       {!running && (
         <Suggestions
+          className={starterRow}
           suggestions={QUESTIONS.map((question) => question.prompt)}
           selectedSuggestion={null}
           cycle={0}

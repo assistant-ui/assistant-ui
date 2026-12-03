@@ -51,7 +51,7 @@ import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
 const viewTab =
-  "text-muted-foreground hover:text-foreground/70 data-active:bg-background data-active:text-foreground/90! dark:text-muted-foreground dark:hover:text-foreground/70 dark:data-active:bg-background h-7 rounded-full border-0 px-3 text-xs transition-[background-color,color,scale] duration-150 active:scale-[0.97]";
+  "text-muted-foreground hover:text-foreground/70 data-active:bg-background data-active:text-foreground/90! dark:text-muted-foreground dark:hover:text-foreground/70 dark:data-active:bg-background h-7 rounded-[var(--lib-press,9999px)] border-0 px-3 text-xs transition-[background-color,color,scale] duration-150 active:scale-[0.97]";
 
 type View = "preview" | "code" | "related" | "checks";
 
@@ -238,7 +238,7 @@ function BlockViewerToolbar({
         <TabsList
           className={cn(
             field,
-            "gap-0.5 rounded-full p-0.5 group-data-[orientation=horizontal]/tabs:h-8",
+            "gap-0.5 rounded-[var(--lib-press,9999px)] p-0.5 group-data-[orientation=horizontal]/tabs:h-8",
           )}
         >
           <TabsTrigger
@@ -324,7 +324,7 @@ function BlockViewerRendered() {
   const { activeFile, rendered } = useBlockViewer();
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-xl border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -375,7 +375,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-xl border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -550,7 +550,7 @@ function BlockViewerChecks() {
   if (view !== "checks") return null;
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col gap-8 overflow-y-auto rounded-xl border p-6 md:me-3 md:h-(--height)">
+    <div className="border-foreground/10 bg-background flex flex-col gap-8 overflow-y-auto rounded-[var(--lib-frame,12px)] border p-6 md:me-3 md:h-(--height)">
       <ChecksPanel views={views} checks={checks} />
     </div>
   );
@@ -562,7 +562,7 @@ function BlockViewerRelated() {
   if (view !== "related") return null;
 
   return (
-    <div className="border-foreground/10 bg-background overflow-y-auto rounded-xl border md:me-3 md:h-(--height)">
+    <div className="border-foreground/10 bg-background overflow-y-auto rounded-[var(--lib-frame,12px)] border md:me-3 md:h-(--height)">
       <RelatedList related={related} />
     </div>
   );

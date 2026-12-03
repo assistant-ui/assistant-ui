@@ -6,7 +6,7 @@ import {
   type ScrollAnchorMessage,
 } from "@/components/assistant-ui/elements/scroll-anchor";
 import { Suggestions } from "@/components/assistant-ui/elements/suggestions";
-import { useWiredStatus } from "./wired-thread";
+import { starterRow, useWiredStatus } from "./wired-thread";
 
 const HISTORY: ScrollAnchorMessage[] = [
   { role: "user", text: "Why does the thread jump while streaming?" },
@@ -89,6 +89,7 @@ export function WiredScrollAnchor() {
       />
       {phase !== "running" && (
         <Suggestions
+          className={starterRow}
           suggestions={QUESTIONS.map((question) => question.prompt)}
           selectedSuggestion={null}
           cycle={0}

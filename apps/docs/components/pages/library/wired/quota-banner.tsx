@@ -104,6 +104,23 @@ export function WiredQuotaBanner() {
       onStop={() =>
         setRun((current) => current && { ...current, stopped: true })
       }
+      aboveComposer={
+        run &&
+        !running && (
+          <QuotaBanner
+            used={used}
+            limit={limit}
+            unit="images"
+            resetsIn="6h 12m"
+            upgradeLabel={limit === PRO_LIMIT ? "Manage plan" : "Upgrade"}
+            onUpgrade={() => {
+              if (limit === PRO_LIMIT) return;
+              setLimit(PRO_LIMIT);
+              setRun((current) => current && { ...current, upgraded: true });
+            }}
+          />
+        )
+      }
     >
       {run && (
         <>
@@ -116,20 +133,6 @@ export function WiredQuotaBanner() {
                   ? "Making the image."
                   : run.image.reply}
           </p>
-          {!running && (
-            <QuotaBanner
-              used={used}
-              limit={limit}
-              unit="images"
-              resetsIn="6h 12m"
-              upgradeLabel={limit === PRO_LIMIT ? "Manage plan" : "Upgrade"}
-              onUpgrade={() => {
-                if (limit === PRO_LIMIT) return;
-                setLimit(PRO_LIMIT);
-                setRun((current) => current && { ...current, upgraded: true });
-              }}
-            />
-          )}
           {run.upgraded && (
             <p className="fade-in animate-in text-sm leading-relaxed duration-500">
               You are on Pro now, with 500 images a day.

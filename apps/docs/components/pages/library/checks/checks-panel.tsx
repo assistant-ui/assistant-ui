@@ -187,7 +187,7 @@ function Row({
             {found.map((entry) => (
               <li
                 key={entry}
-                className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-full px-2 py-0.5 font-mono text-[11px]"
+                className="bg-foreground/[0.04] dark:bg-foreground/[0.06] rounded-[var(--lib-press,9999px)] px-2 py-0.5 font-mono text-xs"
               >
                 {entry}
               </li>

@@ -110,6 +110,17 @@ export function WiredDraftRestore() {
       onStop={() =>
         setRun((current) => current && { ...current, stopped: true })
       }
+      aboveComposer={
+        run &&
+        phase === "offered" && (
+          <DraftRestore
+            draft={run.thread.draft}
+            savedAt={run.thread.savedAt}
+            onRestore={() => choose("restored")}
+            onDiscard={() => choose("discarded")}
+          />
+        )
+      }
     >
       {run &&
         (phase === "opening" ? (
@@ -117,17 +128,9 @@ export function WiredDraftRestore() {
             Opening {run.thread.title}
           </p>
         ) : phase === "offered" ? (
-          <>
-            <p className="fade-in animate-in text-sm leading-relaxed duration-500">
-              {run.thread.title} is open. You left a message here.
-            </p>
-            <DraftRestore
-              draft={run.thread.draft}
-              savedAt={run.thread.savedAt}
-              onRestore={() => choose("restored")}
-              onDiscard={() => choose("discarded")}
-            />
-          </>
+          <p className="fade-in animate-in text-sm leading-relaxed duration-500">
+            {run.thread.title} is open. You left a message here.
+          </p>
         ) : phase === "discarded" ? (
           <p className="text-muted-foreground text-sm">
             Draft discarded. {run.thread.title} is open.

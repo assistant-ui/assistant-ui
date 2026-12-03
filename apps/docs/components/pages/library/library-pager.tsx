@@ -19,7 +19,7 @@ export type PagerGroup = {
 };
 
 const stepClass =
-  "grid size-8 place-items-center rounded-full transition-colors";
+  "grid size-8 place-items-center rounded-[var(--lib-press,9999px)] transition-colors";
 
 const stepLinkClass =
   "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground";
@@ -94,7 +94,7 @@ export function LibraryPager({
           aria-label={`Jump to one of the ${label}`}
           className={cn(
             stepLinkClass,
-            "flex h-8 items-center rounded-full px-2 text-xs tabular-nums transition-colors",
+            "flex h-8 items-center rounded-[var(--lib-press,9999px)] px-2 text-xs tabular-nums transition-colors",
           )}
         >
           {String(index + 1).padStart(2, "0")}
@@ -111,7 +111,7 @@ export function LibraryPager({
         >
           <FilterInput
             autoFocus
-            className="[&_input]:rounded-full [&_input]:px-3 [&_input]:text-xs md:[&_input]:text-xs"
+            className="[&_input]:rounded-[var(--lib-press,9999px)] [&_input]:px-3 [&_input]:text-xs md:[&_input]:text-xs"
             value={query}
             onValueChange={setQuery}
             onEnter={jumpToFirst}
@@ -139,7 +139,7 @@ export function LibraryPager({
                         aria-current={active ? "page" : undefined}
                         onClick={() => handleOpenChange(false)}
                         className={cn(
-                          "flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition-colors outline-none select-none",
+                          "flex h-7 items-center rounded-[var(--lib-press,9999px)] px-2.5 text-xs font-medium transition-colors outline-none select-none",
                           active
                             ? "bg-foreground/[0.06]"
                             : "hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06]",

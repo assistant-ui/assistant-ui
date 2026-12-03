@@ -37,10 +37,10 @@ import {
 } from "./themes";
 
 const pill =
-  "bg-foreground/[0.04] hover:bg-foreground/[0.08] dark:bg-foreground/[0.06] dark:hover:bg-foreground/[0.1] flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium transition-colors [&_svg]:size-3.5";
+  "bg-foreground/[0.04] hover:bg-foreground/[0.08] dark:bg-foreground/[0.06] dark:hover:bg-foreground/[0.1] flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-3 font-medium transition-colors [&_svg]:size-3.5";
 
 const input =
-  "bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 h-7 min-w-0 flex-1 rounded-full px-2.5 font-mono text-[11px] outline-none focus-visible:ring-2";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 h-7 min-w-0 flex-1 rounded-[var(--lib-press,9999px)] px-2.5 font-mono text-xs outline-none focus-visible:ring-2";
 
 const sizes = (...rems: number[]) =>
   rems.map((rem) => ({ key: `${rem}rem`, label: `${rem * 16}px` }));
@@ -136,14 +136,14 @@ const SECTIONS = ["Colors", "Shape", "Spacing", "Type", "Icons"] as const;
 
 const segment = (active: boolean) =>
   cn(
-    "h-6 rounded-full px-2.5 font-medium capitalize transition-colors",
+    "h-6 rounded-[var(--lib-press,9999px)] px-2.5 font-medium capitalize transition-colors",
     active
       ? "bg-background text-foreground/90"
       : "text-muted-foreground hover:text-foreground/70",
   );
 
 const segments =
-  "bg-foreground/[0.04] dark:bg-foreground/[0.06] flex gap-0.5 rounded-full p-0.5";
+  "bg-foreground/[0.04] dark:bg-foreground/[0.06] flex gap-0.5 rounded-[var(--lib-press,9999px)] p-0.5";
 
 /** Every value of the reader's own theme, each written straight into the previews as it is typed. */
 function ThemeEditor() {
@@ -228,7 +228,7 @@ function ThemeEditor() {
               onChange={(event) => setPasted(event.target.value)}
               spellCheck={false}
               rows={3}
-              className="bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 resize-none rounded-xl p-2.5 font-mono text-[11px] outline-none focus-visible:ring-2"
+              className="bg-foreground/[0.04] dark:bg-foreground/[0.06] focus-visible:ring-ring/50 resize-none rounded-[var(--lib-field,12px)] p-2.5 font-mono text-xs outline-none focus-visible:ring-2"
             />
           </label>
           {pasted.trim() !== "" && (
@@ -363,7 +363,7 @@ export function ThemeActions({ theme }: { theme: string }) {
               sideOffset={8}
               className={cn(
                 floating,
-                "w-96 gap-0 rounded-2xl p-0 shadow-lg ring-0",
+                "w-96 gap-0 rounded-[var(--lib-float,18px)] p-0 shadow-lg ring-0",
               )}
             >
               <ThemeEditor />

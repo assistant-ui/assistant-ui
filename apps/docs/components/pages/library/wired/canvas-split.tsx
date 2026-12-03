@@ -11,7 +11,7 @@ import {
   CanvasSplitThread,
 } from "@/components/assistant-ui/elements/canvas-split";
 import { Suggestions } from "@/components/assistant-ui/elements/suggestions";
-import { useTicks, useWiredStatus } from "./wired-thread";
+import { starterRow, useTicks, useWiredStatus } from "./wired-thread";
 
 const LINE_MS = 800;
 
@@ -135,6 +135,7 @@ export function WiredCanvasSplit() {
       </CanvasSplit>
       {!writing && (
         <Suggestions
+          className={starterRow}
           suggestions={DOCS.map((doc) => doc.prompt)}
           selectedSuggestion={null}
           cycle={0}

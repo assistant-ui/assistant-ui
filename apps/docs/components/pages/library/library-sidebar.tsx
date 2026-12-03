@@ -8,12 +8,19 @@ import {
   CheckIcon,
   ChevronRightIcon,
   ListFilterIcon,
+  PanelLeftIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react";
 import { SidebarNav } from "@/components/pages/library/sidebar-nav";
 import { MenuPopup, menuItem } from "@/components/pages/library/preview-stage";
 import { useSavedItems } from "@/components/pages/library/saved-items";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 type SidebarItem = {
@@ -114,16 +121,14 @@ function FilterMenu({
       <Menu.Trigger
         aria-label={active ? `Filters, ${active} on` : "Filters"}
         className={cn(
-          "hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 rounded-control relative grid shrink-0 place-items-center transition-colors outline-none focus-visible:ring-1",
+          "hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 relative grid shrink-0 place-items-center rounded-[var(--lib-press,9999px)] transition-colors outline-none focus-visible:ring-1",
           "hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] size-6",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
         <ListFilterIcon className="size-3.5" />
         {active > 0 && (
-          <span className="bg-foreground text-background absolute -end-1 -top-1 grid size-3.5 place-items-center rounded-full text-[9px] font-medium tabular-nums">
-            {active}
-          </span>
+          <span className="bg-foreground absolute end-0 top-0 size-1.5 rounded-full" />
         )}
       </Menu.Trigger>
       <MenuPopup side="bottom" align="end" className="min-w-44">
@@ -240,7 +245,7 @@ function FilterInput({
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="bg-foreground/[0.04] focus-within:bg-foreground/[0.07] dark:bg-foreground/[0.06] dark:focus-within:bg-foreground/[0.09] flex h-8 items-center gap-2 rounded-xl ps-2.5 pe-1 transition-colors motion-reduce:transition-none forced-colors:border">
+    <div className="bg-foreground/[0.04] focus-within:bg-foreground/[0.07] dark:bg-foreground/[0.06] dark:focus-within:bg-foreground/[0.09] flex h-8 items-center gap-2 rounded-[var(--lib-field,12px)] ps-2.5 pe-1 transition-colors motion-reduce:transition-none forced-colors:border">
       <SearchIcon
         aria-hidden
         className="text-muted-foreground size-3.5 shrink-0"
@@ -273,7 +278,7 @@ function FilterInput({
             onValueChange("");
             inputRef.current?.focus();
           }}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid size-5 shrink-0 place-items-center rounded-sm transition-colors outline-none focus-visible:ring-1"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid size-5 shrink-0 place-items-center rounded-[var(--lib-press,9999px)] transition-colors outline-none focus-visible:ring-1"
         >
           <XIcon className="size-3.5" />
         </button>
@@ -296,6 +301,7 @@ export function LibrarySidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [openAt, setOpenAt] = useState<string | null>(null);
   const onOverview = pathname === basePath;
   const current = onOverview
     ? ""
@@ -358,31 +364,89 @@ export function LibrarySidebar({
     0,
   );
 
+  const currentTitle = all.find(
+    (component) => component.slug === current,
+  )?.title;
+  const head = (
+    <>
+      <div className="mb-2 flex h-7 items-center gap-2 px-1.5">
+        <Link
+          href={basePath}
+          aria-current={onOverview ? "page" : undefined}
+          className="hover:text-foreground/70 text-sm font-medium transition-colors"
+        >
+          {label}
+        </Link>
+        <span className="text-muted-foreground text-xs tabular-nums">
+          {filtering ? `${matchCount} / ${total}` : total}
+        </span>
+      </div>
+      <FilterInput
+        value={query}
+        onValueChange={setQuery}
+        onEnter={() => {
+          const first = shown[0]?.components[0];
+          if (first) router.push(href(first.slug), { scroll: false });
+        }}
+      >
+        <FilterMenu
+          groups={categories.map((category) => category.name)}
+          themes={themes}
+          installKinds={installKinds}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
+      </FilterInput>
+    </>
+  );
+  const list = (
+    <>
+      {filtering && shown.length === 0 && (
+        <p className="text-muted-foreground mt-4 px-2 text-xs">
+          Nothing matches.
+        </p>
+      )}
+      <SidebarNav
+        label={label}
+        groups={shown}
+        current={current}
+        href={href}
+        filtering={filtering}
+      />
+    </>
+  );
+
   return (
     <>
-      <label className="mb-6 block lg:hidden">
-        <span className="text-muted-foreground text-[13px]">{label}</span>
-        <select
-          value={current}
-          onChange={(event) =>
-            router.push(
-              event.target.value ? href(event.target.value) : basePath,
-            )
-          }
-          className="border-foreground/10 bg-background focus-visible:ring-ring/50 rounded-control mt-1.5 block h-9 w-full border px-2.5 text-sm outline-none focus-visible:ring-1"
+      <Sheet
+        open={openAt === pathname}
+        onOpenChange={(open) => setOpenAt(open ? pathname : null)}
+      >
+        <SheetTrigger className="bg-foreground/[0.04] hover:bg-foreground/[0.07] dark:bg-foreground/[0.06] dark:hover:bg-foreground/[0.09] focus-visible:ring-ring/50 mb-6 flex h-9 w-full items-center gap-2 rounded-[var(--lib-field,12px)] px-2.5 text-start text-[13px] transition-colors outline-none focus-visible:ring-1 lg:hidden">
+          <PanelLeftIcon
+            aria-hidden
+            className="text-muted-foreground size-3.5 shrink-0"
+          />
+          <span className="text-muted-foreground">{label}</span>
+          <span className="min-w-0 flex-1 truncate font-medium">
+            {currentTitle ?? "All"}
+          </span>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {total}
+          </span>
+        </SheetTrigger>
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          className="bg-background w-72 gap-0 data-[side=left]:w-72"
         >
-          <option value="">All {label.toLowerCase()}</option>
-          {categories.map((category) => (
-            <optgroup key={category.name} label={category.name}>
-              {category.components.map((component) => (
-                <option key={component.slug} value={component.slug}>
-                  {component.title}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+          <SheetTitle className="sr-only">{label}</SheetTitle>
+          <div className="px-2.5 pt-3 pb-2">{head}</div>
+          <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-contain px-2 pb-6 [&::-webkit-scrollbar]:hidden">
+            {list}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <aside className="hidden lg:block">
         <div
@@ -390,47 +454,9 @@ export function LibrarySidebar({
           className="bg-background sticky top-12 -mt-8 max-h-[calc(100dvh-8.75rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-8 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           <div className="bg-background sticky -top-8 z-10 -mt-8 px-0.5 pt-8 pb-2">
-            <div className="mb-2 flex h-7 items-center gap-2 px-1.5">
-              <Link
-                href={basePath}
-                aria-current={onOverview ? "page" : undefined}
-                className="hover:text-foreground/70 text-sm font-medium transition-colors"
-              >
-                {label}
-              </Link>
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {filtering ? `${matchCount} / ${total}` : total}
-              </span>
-            </div>
-            <FilterInput
-              value={query}
-              onValueChange={setQuery}
-              onEnter={() => {
-                const first = shown[0]?.components[0];
-                if (first) router.push(href(first.slug), { scroll: false });
-              }}
-            >
-              <FilterMenu
-                groups={categories.map((category) => category.name)}
-                themes={themes}
-                installKinds={installKinds}
-                filters={filters}
-                onFiltersChange={setFilters}
-              />
-            </FilterInput>
+            {head}
           </div>
-          {filtering && shown.length === 0 && (
-            <p className="text-muted-foreground mt-4 px-2 text-xs">
-              Nothing matches.
-            </p>
-          )}
-          <SidebarNav
-            label={label}
-            groups={shown}
-            current={current}
-            href={href}
-            filtering={filtering}
-          />
+          {list}
         </div>
       </aside>
     </>

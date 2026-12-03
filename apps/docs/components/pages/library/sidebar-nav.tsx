@@ -44,7 +44,7 @@ export function SidebarNav({
               onClick={() =>
                 setToggled((value) => ({ ...value, [group.name]: !open }))
               }
-              className="rounded-control hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-7 w-full items-center gap-1.5 px-2 text-left text-[13px] font-medium transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
+              className="hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-7 w-full items-center gap-1.5 rounded-[var(--lib-field,12px)] px-2 text-left text-[13px] font-medium transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
             >
               <ChevronRightIcon
                 className={cn(
