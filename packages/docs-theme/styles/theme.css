@@ -440,18 +440,21 @@ html.dark
   font-weight: 500 !important;
 }
 
-:is(.aui-docs, [data-fd-theme="assistant-ui"])
-  #nd-page
-  .not-prose
-  :where(code):not(:where(pre code)) {
-  padding: 0.0625rem 0.3rem !important;
-  border: 0 !important;
-  border-radius: 0.5rem !important;
-  background: var(--color-fd-muted) !important;
-  color: inherit;
-  font-family: var(--fd-font-mono);
-  font-size: 0.75rem !important;
-  font-weight: 500 !important;
+/* The components layer lets utilities on a not-prose component's code win. */
+@layer components {
+  :is(.aui-docs, [data-fd-theme="assistant-ui"])
+    #nd-page
+    .not-prose
+    :where(code):not(:where(pre code)) {
+    padding: 0.0625rem 0.3rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--color-fd-muted);
+    color: inherit;
+    font-family: var(--fd-font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
 }
 
 :is(.aui-docs, [data-fd-theme="assistant-ui"])

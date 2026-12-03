@@ -94,6 +94,15 @@ describe("published stylesheets", () => {
     );
   });
 
+  it("leaves a not-prose component's inline code to its own utilities", () => {
+    // In the components layer and without !important, so a utility on the <code> wins.
+    const layered = themeCss().match(
+      /@layer components \{\s*:is\(\.aui-docs, \[data-fd-theme="assistant-ui"\]\)\s+#nd-page\s+\.not-prose\s+:where\(code\)[^{]*\{([^{}]*)\}/,
+    );
+    expect(layered?.[1]).toContain("background: var(--color-fd-muted)");
+    expect(layered?.[1]).not.toContain("!important");
+  });
+
   it("keeps the fixed sidebar width on the Next layout only", () => {
     expect(themeCss()).toMatch(
       /\.aui-docs #nd-docs-layout \{\s*--fd-sidebar-width: 260px !important;/,
