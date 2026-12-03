@@ -1,4 +1,4 @@
-import { spawn } from "cross-spawn";
+import spawn from "cross-spawn";
 import { detectAgentKind } from "./agents";
 import { createBrowserGate } from "./browser";
 import type { AskReason, BrowserGateAction } from "./browser";

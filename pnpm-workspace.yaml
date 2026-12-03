@@ -27,6 +27,7 @@ overrides:
   'fflate@>=0.7.0 <0.7.5': ^0.7.5 # rupic: CVE-2026-45820
   'js-yaml@>=4.0.0 <4.3.2': ^4.3.2 # rupic: CVE-2026-53550, CVE-2026-59869, CVE-2026-84375, GHSA-5P4M-2WFM-XMQJ
   'minimatch@>=10.0.0 <10.2.3': ^10.2.3 # rupic: CVE-2026-26996, CVE-2026-27903, CVE-2026-27904
+  'minimatch@>=11.0.0 <11.0.7': ^11.0.7 # rupic: GHSA-CF2H-PXJQ-68XW
   'path-to-regexp@>=6.0.0 <6.3.0': ^6.3.0 # rupic: CVE-2024-45296
   'path-to-regexp@>=8.0.0 <8.4.0': ^8.4.0 # rupic: CVE-2026-4923, CVE-2026-4926
   'seroval-plugins@>=1.0.0 <1.7.8': ^1.7.8 # rupic: GHSA-77X5-2QJH-Q7GP, GHSA-FC89-M4RJ-8472, GHSA-G966-MC3V-W67R
@@ -49,6 +50,15 @@ update:
     - '@babel/parser'
     - '@babel/traverse'
     - '@babel/types'
+    # `@types/vscode` must not pass the `engines.vscode` floor of the VS Code example and template, which is a support decision.
+    - '@types/vscode'
+    # cross-spawn 8 and string-width 9 require Node 22, while setup-agent and Ink 6 support Node 20.
+    - cross-spawn
+    - string-width
+    # jsdom 31 serializes CSS unlike browsers, oxlint 1.95 flags effects whose rewrite changes behavior, and pnpm 12.25 moves the store the Vercel build cache links to.
+    - jsdom
+    - oxlint
+    - pnpm
 
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440

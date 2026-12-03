@@ -1,4 +1,4 @@
-import { spawn } from "cross-spawn";
+import spawn from "cross-spawn";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative, sep } from "node:path";

@@ -10,7 +10,8 @@ vi.mock("next/cache", async (importOriginal) => ({
 if (typeof Blob.prototype.stream !== "function") {
   Blob.prototype.stream = function stream(this: Blob) {
     const bytes = this.arrayBuffer();
-    return new ReadableStream<Uint8Array<ArrayBuffer>>({
+    return new ReadableStream({
+      type: "bytes",
       async start(controller) {
         controller.enqueue(new Uint8Array(await bytes));
         controller.close();

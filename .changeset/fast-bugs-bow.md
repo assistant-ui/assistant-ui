@@ -1,8 +1,6 @@
 ---
-"@assistant-ui/agent-launcher": patch
 "@assistant-ui/ai-sdk": patch
 "assistant-ui": patch
-"create-assistant-ui": patch
 "@assistant-ui/docs-theme": patch
 "@assistant-ui/react-ag-ui": patch
 "@assistant-ui/react-data-stream": patch

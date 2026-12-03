@@ -74,7 +74,7 @@ node -e '
 # alone. No published package name contains `@` followed by a comparator.
 npx taze major -f -w -r --exclude '/@[<>=]/'
 
-# An alias named for a major (`"react-v18": "npm:react@^18.3.1"`) exists to test that
+# An alias named for a major (`"react-v18": "npm:react@^18.3.1"`, `typescript-7`) exists to test that
 # major, but taze raises the aliased package to its newest one. Such an entry goes back
 # to its committed range; the fresh resolve below still installs that major's newest release.
 # shellcheck disable=SC2016 # the JS body must not be expanded by the shell
@@ -88,7 +88,7 @@ git ls-files -z -- '*/package.json' 'package.json' | xargs -0 node -e '
     let changed = false;
     for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
-        const aliasMajor = /-v(\d+)$/.exec(name)?.[1];
+        const aliasMajor = /-v?(\d+)$/.exec(name)?.[1];
         if (!aliasMajor || majorOf(spec) === undefined || majorOf(spec) === aliasMajor) continue;
         try {
           committed ??= JSON.parse(execFileSync("git", ["show", `HEAD:${manifestPath}`], { encoding: "utf8" }));

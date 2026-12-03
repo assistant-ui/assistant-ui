@@ -1,5 +1,5 @@
 import { constants } from "node:os";
-import { spawnSync } from "cross-spawn";
+import spawn from "cross-spawn";
 
 export interface LaunchOptions {
   /** Absolute path to the Claude Code plugin directory */
@@ -35,7 +35,7 @@ export function launch(options: LaunchOptions): void {
     return;
   }
 
-  const result = spawnSync("claude", claudeArgs, { stdio: "inherit" });
+  const result = spawn.sync("claude", claudeArgs, { stdio: "inherit" });
 
   if (result.error) {
     if ((result.error as NodeJS.ErrnoException).code === "ENOENT") {
