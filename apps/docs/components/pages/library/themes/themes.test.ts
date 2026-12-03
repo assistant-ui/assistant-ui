@@ -22,7 +22,7 @@ describe("Library themes", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("keeps Elements equal to this site's stylesheet", () => {
+  it("keeps aui-elements equal to this site's stylesheet", () => {
     const site = parseThemeCss(
       read("styles", "globals.css").replaceAll("var(--tint)", "106"),
     );

@@ -77,12 +77,12 @@ export default async function LibraryComponentPage(props: {
       <div
         className={cn(
           "mt-5",
-          component.section === "themes" && "[--viewer-offset:21.75rem]",
+          component.category === "themes" && "[--viewer-offset:21.75rem]",
         )}
       >
         <BlockDisplay item={component} />
       </div>
-      {component.section === "themes" && (
+      {component.category === "themes" && (
         <ThemeActions theme={component.slug} />
       )}
     </article>

@@ -165,14 +165,14 @@ export const DEFAULT_THEME_KEY = "elements";
 export const CUSTOM_THEME_KEY = "custom";
 
 /**
- * The Library's themes. Elements is this site's own stylesheet and
+ * The Library's themes. aui-elements is this site's own stylesheet and
  * assistant-ui is the one `assistant-ui create` writes; `themes.test.ts` fails
  * when either drifts from its source.
  */
 export const LIBRARY_THEMES: readonly [LibraryTheme, ...LibraryTheme[]] = [
   {
     key: DEFAULT_THEME_KEY,
-    name: "Elements",
+    name: "aui-elements",
     description:
       "How the elements are drawn on this site: warm near-neutral greys and hairline borders.",
     scale: DEFAULT_SCALE,

@@ -110,14 +110,14 @@ export function getLibrarySection(slug: string) {
 const REGISTRY_CATEGORIES = [
   { name: "Elements", slug: "elements" },
   { name: "UI", slug: "ui" },
+  { name: "Kit", slug: "kit" },
   { name: "Primitives", slug: "primitives" },
   { name: "Pages and backends", slug: "pages-and-backends" },
-  { name: "Styles", slug: "styles" },
   { name: "Hooks", slug: "hooks" },
   { name: "Helpers", slug: "helpers" },
 ] as const;
 
-const UTILITY_CATEGORIES: readonly string[] = ["styles", "hooks", "helpers"];
+const UTILITY_CATEGORIES: readonly string[] = ["hooks", "helpers"];
 
 type PublishedItem = (typeof publishedItems)[number];
 
@@ -173,8 +173,35 @@ function itemDemos(name: string): LibraryItem["examples"] {
   }));
 }
 
+/** The registry items an item installs with, by name. */
+const dependenciesOf = (item: PublishedItem) =>
+  (item.registryDependencies ?? []).map(
+    (entry) => /([^/]+)\.json$/.exec(entry)?.[1] ?? entry,
+  );
+
+const isElement = (item: PublishedItem) =>
+  item.type !== "registry:ui" &&
+  (item.files ?? []).some((file) => file.path.includes("/assistant-ui/"));
+
+/** The UI components the elements are built on: the registry's own and the shadcn/ui ones they install. */
+const ELEMENT_UI = new Set(
+  publishedItems
+    .filter(isElement)
+    .flatMap(dependenciesOf)
+    .filter((name) => {
+      const item = publishedItems.find((entry) => entry.name === name);
+      return item ? item.type === "registry:ui" : !name.includes("/");
+    }),
+);
+
+/** The shadcn/ui components among them, which the registry installs but does not publish. */
+const SHADCN_UI = [...ELEMENT_UI]
+  .filter((name) => !publishedItems.some((entry) => entry.name === name))
+  .sort();
+
 function categoryOf(item: PublishedItem): string {
-  if (item.type === "registry:ui") return "ui";
+  if (item.type === "registry:ui")
+    return ELEMENT_UI.has(item.name) ? "ui" : "kit";
   if (item.type === "registry:hook") return "hooks";
   if (item.type === "registry:style") return "styles";
   if (item.type === "registry:lib") return "helpers";
@@ -185,13 +212,27 @@ function categoryOf(item: PublishedItem): string {
     : "pages-and-backends";
 }
 
+const titleOfName = (name: string) =>
+  name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ");
+
+/** The registry's style items sit with the themes: both are CSS a project adds to its stylesheet. */
+const STYLES_CATEGORY = { name: "Styles", slug: "styles" } as const;
+
 const sectionOf = (category: string) =>
-  UTILITY_CATEGORIES.includes(category) ? "utilities" : "components";
+  category === STYLES_CATEGORY.slug
+    ? "themes"
+    : UTILITY_CATEGORIES.includes(category)
+      ? "utilities"
+      : "components";
 
 /** The Library pages of the registry items named, skipping names it has no page for. */
 function publishedLinks(names: readonly string[]) {
   return names.flatMap((name) => {
     const item = publishedItems.find((entry) => entry.name === name);
+    if (!item && SHADCN_UI.includes(name))
+      return [
+        { title: titleOfName(name), href: `/library/components/${name}` },
+      ];
     return item
       ? [
           {
@@ -203,17 +244,32 @@ function publishedLinks(names: readonly string[]) {
   });
 }
 
-/** The registry items an item installs with, by name. */
-const dependenciesOf = (item: PublishedItem) =>
-  (item.registryDependencies ?? []).map(
-    (entry) => /([^/]+)\.json$/.exec(entry)?.[1] ?? entry,
-  );
-
 /** The names of the registry items that install with each item. */
 const DEPENDENTS = new Map<string, string[]>();
 for (const item of publishedItems)
   for (const name of dependenciesOf(item))
     DEPENDENTS.set(name, [...(DEPENDENTS.get(name) ?? []), item.name]);
+
+/** The shadcn/ui components the elements install, each with the elements that use it. */
+function shadcnItems(): LibraryItem[] {
+  return SHADCN_UI.map((name) => {
+    const users = publishedLinks(DEPENDENTS.get(name) ?? []);
+    return {
+      name,
+      slug: name,
+      title: titleOfName(name),
+      description: `The shadcn/ui ${titleOfName(name).toLowerCase()} the elements are built on.`,
+      category: "ui",
+      theme: null,
+      section: "components",
+      command: `npx shadcn@latest add ${name}`,
+      ...(users.length > 0
+        ? { related: [{ label: "Used in", items: users }] }
+        : {}),
+      examples: itemDemos(name),
+    };
+  });
+}
 
 function toLibraryItem(item: PublishedItem): LibraryItem {
   const alone = itemDemos(item.name);
@@ -561,14 +617,22 @@ export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
   if (section === "blocks") return blockItems();
-  if (section === "themes") return themeItems();
+  if (section === "themes")
+    return [
+      ...themeItems(),
+      ...publishedItems
+        .map(toLibraryItem)
+        .filter((item) => item.section === "themes"),
+    ];
   if (section === "examples")
     return [...(await getStarters()).map(starterItem), ...wiredItems()];
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
-  return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
-    (item) => item.section === section,
-  );
+  return [
+    ...publishedItems.map(toLibraryItem),
+    ...shadcnItems(),
+    ...primitiveItems(),
+  ].filter((item) => item.section === section);
 }
 
 export async function getLibraryItem(
@@ -595,6 +659,7 @@ export async function getLibraryCategories(
     ...REGISTRY_CATEGORIES,
     BLOCKS_CATEGORY,
     THEMES_CATEGORY,
+    STYLES_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
     SKILLS_CATEGORY,
@@ -682,7 +747,7 @@ export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
   if (item.section === "blocks") return getBlockFiles(item);
-  if (item.section === "themes") {
+  if (item.category === THEMES_CATEGORY.slug) {
     const theme = LIBRARY_THEMES.find((entry) => entry.key === item.slug);
     // The reader's own theme lives in their browser, so its page has no file to show.
     return {
@@ -702,6 +767,8 @@ export async function getLibraryItemFiles(
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
+  if (item.category === STYLES_CATEGORY.slug) return getStyleFiles(item.name);
+  if (SHADCN_UI.includes(item.name)) return getKitUiFiles(item.name);
   if (item.section !== "skills") return getRegistryItem(item.name);
 
   const skill = getSkill(item.name);
@@ -718,6 +785,84 @@ export async function getLibraryItemFiles(
         content: file.content.trimEnd(),
       })),
     ],
+  };
+}
+
+type CssTree = { [key: string]: string | CssTree };
+
+const cssText = (tree: CssTree, depth = 0): string =>
+  Object.entries(tree)
+    .map(([key, value]) => {
+      const pad = "  ".repeat(depth);
+      return typeof value === "string"
+        ? `${pad}${key}: ${value};`
+        : `${pad}${key} {\n${cssText(value, depth + 1)}\n${pad}}`;
+    })
+    .join("\n");
+
+/** A registry style item as the CSS it adds to a project's stylesheet. */
+function getStyleFiles(name: string): RegistryItemWithFiles | null {
+  const item = publishedItems.find((entry) => entry.name === name);
+  if (!item) return null;
+  const { cssVars, css } = item as {
+    cssVars?: { theme?: CssTree; light?: CssTree; dark?: CssTree };
+    css?: CssTree;
+  };
+  const blocks = [
+    cssVars?.theme && cssText({ "@theme inline": cssVars.theme }),
+    cssVars?.light && cssText({ ":root": cssVars.light }),
+    cssVars?.dark && cssText({ ".dark": cssVars.dark }),
+    css && cssText(css),
+  ].filter(Boolean);
+  return {
+    name,
+    ...(item.title ? { title: item.title } : {}),
+    files: [{ target: `${name}.css`, content: blocks.join("\n\n") }],
+  };
+}
+
+/** A shadcn/ui component as the kit ships it. */
+async function getKitUiFiles(
+  name: string,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const flavors = (
+    await Promise.all(
+      (["base", "radix"] as const).map(async (flavor) => {
+        try {
+          return {
+            flavor,
+            content: await readRepoFile(
+              "..",
+              "..",
+              "packages",
+              "ui",
+              "src",
+              "components",
+              "react",
+              "ui",
+              flavor,
+              `${name}.tsx`,
+            ),
+          };
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((entry) => entry !== null);
+  if (flavors.length === 0) return null;
+  return {
+    name,
+    files: flavors.map((entry) => ({
+      target:
+        flavors.length > 1
+          ? `${entry.flavor === "base" ? "base-ui" : "radix"}/components/ui/${name}.tsx`
+          : `components/ui/${name}.tsx`,
+      content: entry.content,
+    })),
   };
 }
 

@@ -216,22 +216,37 @@ export function ChoiceMenu({
 }
 
 /** How a demo feeds the element: bound to a live chat, by props alone, or at work in a thread. */
-type Mode = "runtime" | "standalone" | "wired";
+type Mode = "runtime" | "standalone" | "wired" | "base" | "radix";
 
 const MODE_LABELS: Record<Mode, string> = {
   runtime: "Runtime",
   standalone: "Standalone",
   wired: "Wired",
+  base: "Base UI",
+  radix: "Radix",
 };
 
-const MODE_ORDER: readonly Mode[] = ["standalone", "runtime", "wired"];
+const MODE_ORDER: readonly Mode[] = [
+  "standalone",
+  "runtime",
+  "wired",
+  "base",
+  "radix",
+];
+
+/** A UI component's demo is keyed by the flavor of the kit it is built on. */
+const FLAVORS: readonly string[] = ["base", "radix"] satisfies Mode[];
 
 const modeOf = (demo: string): Mode =>
   demo.startsWith("wired/")
     ? "wired"
-    : demo.endsWith("/runtime")
-      ? "runtime"
-      : "standalone";
+    : demo.startsWith("base/")
+      ? "base"
+      : demo.startsWith("radix/")
+        ? "radix"
+        : demo.endsWith("/runtime")
+          ? "runtime"
+          : "standalone";
 
 /** One set of choices as a labelled row of tabs. */
 function ChoiceTabs({
@@ -486,12 +501,21 @@ export function PreviewStage({
   const rows = [
     modes.length > 1 && (
       <ChoiceTabs
-        label="Mode"
+        label={
+          modes.every((key) => FLAVORS.includes(key)) ? "Built on" : "Mode"
+        }
         value={mode}
         options={modes.map((key) => ({ key, label: MODE_LABELS[key] }))}
         onChange={(key) => {
-          const first = examples.find((entry) => modeOf(entry.name) === key);
-          if (first) setExampleName(first.name);
+          const inMode = examples.filter((entry) => modeOf(entry.name) === key);
+          // A flavor keeps the look on show when the other flavor has it too.
+          const same = inMode.find(
+            (entry) =>
+              entry.name.replace(/^[^/]+\//, "") ===
+              example.name.replace(/^[^/]+\//, ""),
+          );
+          const next = (FLAVORS.includes(key) && same) || inMode[0];
+          if (next) setExampleName(next.name);
         }}
       />
     ),

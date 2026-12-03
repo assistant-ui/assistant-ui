@@ -51,10 +51,22 @@ describe("Library demos", () => {
     expect(missing).toEqual([]);
   });
 
-  it("lists demos only for items the registry app publishes", () => {
+  it("lists demos only for items the registry app publishes or installs from the kit", () => {
     const published = new Set(publishedItems.map((item) => item.name));
+    const inKit = (name: string) =>
+      ["base", "radix"].some((flavor) =>
+        existsSync(
+          path.join(
+            process.cwd(),
+            "../../packages/ui/src/components/react/ui",
+            flavor,
+            `${name}.tsx`,
+          ),
+        ),
+      );
     const unknown = Object.keys(LIBRARY_ITEM_DEMOS).filter(
-      (name) => !published.has(name) && !primitiveNames.has(name),
+      (name) =>
+        !published.has(name) && !primitiveNames.has(name) && !inKit(name),
     );
     expect(unknown).toEqual([]);
   });
