@@ -1,0 +1,372 @@
+{
+  "activity-graph": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "demos/wired"
+  ],
+  "agent-card": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "agent-handoff": ["style/reduced-motion", "theme/icons", "demos/wired"],
+  "agent-plan": ["theme/type", "theme/icons", "demos/wired"],
+  "agent-status": ["theme/icons", "install/packages", "demos/wired"],
+  "approval-card": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "artifact-card": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "assistant-modal": [
+    "style/surfaces",
+    "theme/type",
+    "theme/icons",
+    "install/packages",
+    "install/files",
+    "demos/wired"
+  ],
+  "assistant-sidebar": ["style/surfaces", "demos/wired"],
+  "attachment": ["style/flat", "theme/colors", "theme/icons", "demos/wired"],
+  "background-inbox": ["theme/type", "theme/icons", "demos/wired"],
+  "canvas-split": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "chart": ["style/reduced-motion", "theme/icons", "demos/wired"],
+  "chat-panel": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "checkpoint-history": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "code-diff": ["style/reduced-motion", "demos/wired"],
+  "code-runner": ["theme/icons", "demos/wired"],
+  "command-palette": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "comparison-card": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-attachments": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-context": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-mentions": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-model-picker": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-slash-commands": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-trigger-popover": [
+    "style/surfaces",
+    "style/reduced-motion",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "composer-voice": [
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "computer-use": ["theme/type", "theme/icons", "demos/wired"],
+  "confidence-marker": ["style/reduced-motion", "theme/type", "demos/wired"],
+  "connection-state": ["theme/type", "theme/icons", "demos/wired"],
+  "context-breakdown": ["theme/type", "demos/wired"],
+  "context-display": ["demos/wired"],
+  "conversation-map": ["demos/wired"],
+  "conversation-search": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "cost-meter": ["theme/type", "demos/wired"],
+  "data-table": ["theme/type", "demos/wired"],
+  "day-separator": ["style/reduced-motion", "theme/type", "demos/wired"],
+  "diagram": ["theme/type", "theme/icons", "demos/wired"],
+  "directive-text": ["demos/wired"],
+  "document-reference": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "draft-restore": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "edit-message": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "elicitation-form": [
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "empty-state": ["theme/type", "theme/icons", "demos/wired"],
+  "error-state": ["theme/type", "theme/icons", "demos/wired"],
+  "feedback-dialog": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "file": [
+    "style/focus",
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "file-tree": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "flow-graph": ["theme/type", "theme/icons", "demos/wired"],
+  "follow-up-suggestions": ["style/surfaces", "demos/wired"],
+  "generative-ui": ["style/reduced-motion", "demos/wired"],
+  "geo-map": ["style/reduced-motion", "theme/type", "demos/wired"],
+  "guardrail-notice": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "heat-graph": ["style/surfaces", "theme/spacing", "demos/wired"],
+  "image": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "image-gallery": ["theme/icons", "demos/wired"],
+  "image-generation": ["theme/colors", "theme/icons", "demos/wired"],
+  "inline-citation": ["theme/radius", "theme/type", "demos/wired"],
+  "job-progress": ["theme/type", "theme/icons", "demos/wired"],
+  "launcher-bubble": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "link-preview": ["theme/type", "demos/wired"],
+  "loading-state": ["theme/radius"],
+  "logos": ["style/surfaces", "theme/colors", "theme/icons", "demos/wired"],
+  "map-answer": ["theme/type", "demos/wired"],
+  "markdown-text": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "math-block": ["style/reduced-motion", "theme/type", "demos/wired"],
+  "mcp-config": [
+    "style/surfaces",
+    "style/reduced-motion",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "mcp-server-panel": ["theme/type", "theme/icons", "demos/wired"],
+  "media-player": ["theme/type", "theme/icons", "demos/wired"],
+  "memory-chips": ["style/reduced-motion", "theme/icons", "demos/wired"],
+  "mermaid-diagram": ["demos/wired"],
+  "message-actions": ["theme/icons", "demos/wired"],
+  "message-branches": ["theme/icons", "demos/wired"],
+  "message-pair": ["theme/icons", "demos/wired"],
+  "message-queue": ["theme/type", "theme/icons", "demos/wired"],
+  "message-timing": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "demos/wired"
+  ],
+  "mobile-composer": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "model-selector": ["demos/wired"],
+  "number-ticker": ["theme/type", "demos/wired"],
+  "onboarding": ["theme/radius", "theme/type", "demos/wired"],
+  "option-list": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "orb": ["style/reduced-motion", "theme/icons", "demos/wired"],
+  "permission-grant": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "prompt-library": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "question-flow": ["theme/type", "demos/wired"],
+  "quota-banner": ["theme/type", "demos/wired"],
+  "quote": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "read-aloud": ["theme/type", "theme/icons", "demos/wired"],
+  "reasoning": ["demos/wired"],
+  "reasoning-effort": ["theme/type", "demos/wired"],
+  "recommendation-card": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "regenerate-menu": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "research-report": ["theme/type", "theme/icons", "demos/wired"],
+  "retrieval-chunks": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "reviewable-diff": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "run-activity": ["theme/icons", "demos/wired"],
+  "schedule-card": ["theme/type", "theme/icons", "demos/wired"],
+  "score-breakdown": ["theme/type", "demos/wired"],
+  "scroll-anchor": ["theme/icons", "demos/wired"],
+  "settings-panel": ["theme/radius", "theme/type", "demos/wired"],
+  "shared-conversation": ["theme/type", "theme/icons", "demos/wired"],
+  "shiki-highlighter": ["demos/wired"],
+  "sources": [
+    "style/surfaces",
+    "theme/type",
+    "theme/icons",
+    "install/packages",
+    "demos/wired"
+  ],
+  "speaker-identity": ["theme/type", "theme/icons", "demos/wired"],
+  "spec-sheet": ["style/reduced-motion", "theme/type", "demos/wired"],
+  "stopped-run": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "streaming-text": ["style/surfaces", "theme/type", "demos/wired"],
+  "subagent-list": ["theme/type", "theme/icons", "demos/wired"],
+  "syntax-highlighter": ["style/surfaces", "demos/wired"],
+  "task-card": ["theme/type", "theme/icons", "demos/wired"],
+  "terminal-block": ["style/status-hues", "theme/icons"],
+  "thinking-indicator": ["demos/wired"],
+  "thread": ["style/surfaces", "theme/icons", "demos/wired"],
+  "thread-list": [
+    "style/surfaces",
+    "style/reduced-motion",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "thread-list-sidebar": [
+    "style/surfaces",
+    "style/focus",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "thread-search": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "timeline": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/spacing",
+    "demos/wired"
+  ],
+  "todo-list": ["theme/radius", "theme/type", "theme/icons", "demos/wired"],
+  "tool-call": ["theme/type", "theme/icons", "demos/wired"],
+  "tool-error": ["theme/type", "theme/icons", "demos/wired"],
+  "tool-fallback": ["theme/icons", "demos/wired"],
+  "tool-group": ["theme/icons", "demos/wired"],
+  "tool-timeline": ["theme/type", "theme/icons", "demos/wired"],
+  "tooltip-icon-button": ["style/surfaces", "demos/wired"],
+  "trace-waterfall": ["theme/type", "demos/wired"],
+  "typing-indicator": ["demos/wired"],
+  "voice-conversation": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "web-preview": ["theme/icons", "demos/wired"],
+  "web-search": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ]
+}

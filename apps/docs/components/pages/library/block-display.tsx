@@ -1,3 +1,11 @@
+import {
+  checkElementDemos,
+  checkElementInstall,
+  checkElementSource,
+  installRegistry,
+} from "@/components/pages/library/checks/element-checks";
+import { registry as publishedItems } from "../../../../registry/src/registry";
+import { LIBRARY_BLOCKS } from "@/components/pages/library/blocks/blocks";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { BlockViewer } from "@/components/pages/library/block-viewer";
 import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
@@ -7,6 +15,8 @@ import {
   getLibraryItemFiles,
   type LibraryItem,
 } from "@/lib/registry";
+
+const REGISTRY = installRegistry(publishedItems);
 
 export async function BlockDisplay({
   item,
@@ -48,6 +58,31 @@ export async function BlockDisplay({
         }),
         ...(rendered ? { rendered } : {}),
         ...(item.related ? { related: item.related } : {}),
+        ...(item.category === "elements" && files.files.length > 0
+          ? {
+              checks: [
+                ...checkElementSource(
+                  files.files.map((file) => file.content).join("\n"),
+                ),
+                checkElementInstall(
+                  {
+                    ...REGISTRY.get(item.name),
+                    name: item.name,
+                    files: files.files.map((file) => ({
+                      path: file.target,
+                      content: file.content,
+                    })),
+                  },
+                  REGISTRY,
+                ),
+                checkElementDemos({
+                  wired: LIBRARY_BLOCKS.some(
+                    (block) => block.elements[0] === item.name,
+                  ),
+                }),
+              ],
+            }
+          : {}),
       }}
     />
   );

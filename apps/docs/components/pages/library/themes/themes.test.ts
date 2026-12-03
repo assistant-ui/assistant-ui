@@ -55,6 +55,7 @@ describe("Library themes", () => {
         radius: "2px",
         "radius-2xl": "6px",
         pill: "8px",
+        "icon-stroke": "1.5",
         spacing: "0.3rem",
         "font-sans": "Georgia, serif",
         "font-weight-medium": "700",

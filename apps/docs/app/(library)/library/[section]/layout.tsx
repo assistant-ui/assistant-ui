@@ -26,6 +26,8 @@ export default async function LibrarySectionLayout(props: {
       components: category.items.map((item) => ({
         slug: item.slug,
         title: item.title,
+        theme: item.theme,
+        installable: item.command !== null,
       })),
     }),
   );

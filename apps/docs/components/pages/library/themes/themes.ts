@@ -127,10 +127,11 @@ export const THEME_SCALES = [
     value: "600",
     theme: "--font-weight-semibold",
   },
+  { key: "icon-stroke", label: "Line weight", group: "Icons", value: "2" },
 ] as const satisfies readonly {
   key: string;
   label: string;
-  group: "Shape" | "Spacing" | "Type";
+  group: "Shape" | "Spacing" | "Type" | "Icons";
   /** The value this site has, which a theme changes nothing by keeping. */
   value: string;
   theme?: string;
@@ -315,6 +316,13 @@ export function themeCss(values: ThemeValues): string {
           ]),
         ]
       : []),
+    ...(changed.some((entry) => entry.key === "icon-stroke")
+      ? [
+          block(".lucide", [
+            `stroke-width: ${clean(values.scale["icon-stroke"])};`,
+          ]),
+        ]
+      : []),
   ].join("\n\n")}\n`;
 }
 
@@ -342,7 +350,10 @@ export function themeFrameCss(values: ThemeValues): string {
         : [],
     )
     .join("");
-  return `html:root{--radius: ${clean(values.scale.radius)};${colorLines(values, "light").join("")}${variables.join("")}}html.dark{${colorLines(values, "dark").join("")}}${font}${rounded}`;
+  const icons = changed.some((entry) => entry.key === "icon-stroke")
+    ? `html svg.lucide{stroke-width:${clean(values.scale["icon-stroke"])}}`
+    : "";
+  return `html:root{--radius: ${clean(values.scale.radius)};${colorLines(values, "light").join("")}${variables.join("")}}html.dark{${colorLines(values, "dark").join("")}}${font}${rounded}${icons}`;
 }
 
 /**
@@ -376,6 +387,7 @@ export function parseThemeCss(css: string): ThemeValues | null {
   const pill = /@utility rounded-full\s*\{\s*border-radius:\s*([^;]+);/.exec(
     css,
   )?.[1];
+  const stroke = /\.lucide\s*\{\s*stroke-width:\s*([^;]+);/.exec(css)?.[1];
   const scale = Object.fromEntries(
     THEME_SCALES.map((entry) => [
       entry.key,
@@ -386,7 +398,12 @@ export function parseThemeCss(css: string): ThemeValues | null {
   return {
     light: lightColors,
     dark: darkColors,
-    scale: { ...scale, radius, ...(pill ? { pill: pill.trim() } : {}) },
+    scale: {
+      ...scale,
+      radius,
+      ...(pill ? { pill: pill.trim() } : {}),
+      ...(stroke ? { "icon-stroke": stroke.trim() } : {}),
+    },
   };
 }
 

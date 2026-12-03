@@ -94,7 +94,7 @@ export const capsule = cn(
 
 /** Hides a control of the preview while the viewer shows code. */
 const codeHidden =
-  "group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden";
+  "group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden group-data-[view=checks]/block-view-wrapper:hidden";
 
 const divider = "bg-foreground/10 mx-0.5 h-4 w-px shrink-0";
 
@@ -429,33 +429,32 @@ export function PreviewStage({
     setViewport(next >= max ? "100%" : `${Math.round(next)}px`);
   };
 
-  const choices = !block &&
-    (examples.length > 1 || (states && states.length > 1)) && (
-      <div className="border-foreground/10 flex h-10 shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t px-1.5">
-        {examples.length > 1 && (
-          <ChoiceTabs
-            label="Variant"
-            value={example.name}
-            options={examples.map((entry) => ({
-              key: entry.name,
-              label: entry.label ?? entry.name,
-            }))}
-            onChange={setExampleName}
-          />
-        )}
-        {examples.length > 1 && states && states.length > 1 && (
-          <div aria-hidden className={divider} />
-        )}
-        {states && states.length > 1 && (
-          <ChoiceTabs
-            label="State"
-            value={stateKey}
-            options={states}
-            onChange={setChosenState}
-          />
-        )}
-      </div>
-    );
+  const choices = (examples.length > 1 || (states && states.length > 1)) && (
+    <div className="border-foreground/10 flex h-10 shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t px-1.5">
+      {examples.length > 1 && (
+        <ChoiceTabs
+          label="Variant"
+          value={example.name}
+          options={examples.map((entry) => ({
+            key: entry.name,
+            label: entry.label ?? entry.name,
+          }))}
+          onChange={setExampleName}
+        />
+      )}
+      {examples.length > 1 && states && states.length > 1 && (
+        <div aria-hidden className={divider} />
+      )}
+      {states && states.length > 1 && (
+        <ChoiceTabs
+          label="State"
+          value={stateKey}
+          options={states}
+          onChange={setChosenState}
+        />
+      )}
+    </div>
+  );
 
   const playback = (
     <>

@@ -205,7 +205,21 @@ for (const item of publishedItems)
     DEPENDENTS.set(name, [...(DEPENDENTS.get(name) ?? []), item.name]);
 
 function toLibraryItem(item: PublishedItem): LibraryItem {
-  const examples = itemDemos(item.name);
+  const alone = itemDemos(item.name);
+  // A block built around the element is its wired demo.
+  const wired = LIBRARY_BLOCKS.filter(
+    (block) => block.elements[0] === item.name,
+  ).map((block) => ({ name: blockDemoKey(block.slug), label: "Wired" }));
+  const examples =
+    wired.length > 0
+      ? [
+          ...alone.map((demo) => ({
+            ...demo,
+            label: demo.label ?? "Element",
+          })),
+          ...wired,
+        ]
+      : alone;
   const category = categoryOf(item);
   const related = [
     { label: "Uses", items: publishedLinks(dependenciesOf(item)) },
