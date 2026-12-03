@@ -57,12 +57,7 @@ const SESSION: SessionInfo = {
   allMessagesText: "",
 };
 
-type SessionEvent =
-  Parameters<
-    Extract<Parameters<AgentSession["subscribe"]>[0], (event: never) => void>
-  > extends [(event: infer E) => void]
-    ? E
-    : never;
+type SessionEvent = Parameters<Parameters<AgentSession["subscribe"]>[0]>[0];
 
 /** A fake live session whose run is driven manually by the test. */
 const createStreamableSession = () => {
@@ -194,7 +189,7 @@ describe("PiThreadSupervisor extension error regression", () => {
 
     session.prompt.mockImplementation(async () => {
       session.isStreaming = true;
-      session.emitSessionEvent({ type: "agent_start" } as SessionEvent);
+      session.emitSessionEvent({ type: "agent_start" });
       // Recoverable diagnostic: the SDK continues the stream after this.
       session.failExtension(EXTENSION_ERROR);
       // The run is still active — check the state the controller exposes.
@@ -204,8 +199,9 @@ describe("PiThreadSupervisor extension error regression", () => {
       // The stream keeps delivering events after the diagnostic.
       session.emitSessionEvent({
         type: "agent_end",
+        messages: [],
         willRetry: false,
-      } as SessionEvent);
+      });
       session.isStreaming = false;
     });
 
@@ -277,8 +273,9 @@ describe("PiThreadSupervisor extension error regression", () => {
     // The run settles through its own terminal stream events.
     session.emitSessionEvent({
       type: "agent_end",
+      messages: [],
       willRetry: false,
-    } as SessionEvent);
+    });
     session.isStreaming = false;
     await first;
     await second;
@@ -296,13 +293,14 @@ describe("PiThreadSupervisor extension error regression", () => {
 
     session.prompt.mockImplementation(async () => {
       session.isStreaming = true;
-      session.emitSessionEvent({ type: "agent_start" } as SessionEvent);
+      session.emitSessionEvent({ type: "agent_start" });
       // Genuine provider failure surfaces as the settled session error.
       session.state.errorMessage = "provider boom";
       session.emitSessionEvent({
         type: "agent_end",
+        messages: [],
         willRetry: false,
-      } as SessionEvent);
+      });
       session.isStreaming = false;
     });
 
@@ -310,5 +308,61 @@ describe("PiThreadSupervisor extension error regression", () => {
 
     expect(controller.getState().runStatus).toBe("failed");
     expect(controller.getState().lastError).toBe("provider boom");
+  });
+
+  it("replays bind-time extension diagnostics to late subscribers", async () => {
+    const session = createStreamableSession();
+    // The SDK runs session_start handlers inside bindExtensions; a handler
+    // that throws reaches onError before the record is registered, when no
+    // subscriber can hold a listener. The diagnostic must be retained and
+    // replayed to every subscriber that attaches afterwards.
+    session.bindExtensions.mockImplementation(
+      async (options?: { onError?: (error: PiSdk.ExtensionError) => void }) => {
+        options?.onError?.(EXTENSION_ERROR);
+      },
+    );
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+
+    const diagnostics: PiSdk.ExtensionError[] = [];
+    const fatalErrors: unknown[] = [];
+    supervisor.subscribe(
+      "t1",
+      (event) => {
+        const e = event as {
+          type: string;
+          diagnostic?: unknown;
+          error?: string;
+        };
+        if (e.type === "extension_error")
+          diagnostics.push(e.diagnostic as PiSdk.ExtensionError);
+        if (e.type === "error") fatalErrors.push(e.error);
+      },
+      { includeSnapshot: false },
+    );
+
+    await vi.waitFor(() => {
+      expect(diagnostics).toHaveLength(1);
+    });
+    expect(diagnostics[0]).toEqual(EXTENSION_ERROR);
+    expect(fatalErrors).toEqual([]);
+
+    // A second subscriber receives the replay too (snapshots carry no event
+    // history, so the replay is per-subscriber after its snapshot).
+    const secondDiagnostics: PiSdk.ExtensionError[] = [];
+    supervisor.subscribe(
+      "t1",
+      (event) => {
+        const e = event as { type: string; diagnostic?: unknown };
+        if (e.type === "extension_error")
+          secondDiagnostics.push(e.diagnostic as PiSdk.ExtensionError);
+      },
+      { includeSnapshot: false },
+    );
+    await vi.waitFor(() => {
+      expect(secondDiagnostics).toHaveLength(1);
+    });
+    expect(secondDiagnostics[0]).toEqual(EXTENSION_ERROR);
+    expect(diagnostics).toHaveLength(1);
   });
 });

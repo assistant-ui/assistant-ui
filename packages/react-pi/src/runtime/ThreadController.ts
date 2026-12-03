@@ -145,6 +145,7 @@ const MESSAGE_DIRTY_EVENT_TYPES: ReadonlySet<string> = new Set([
   "tool_execution_end",
   "extension_ui_request",
   "extension_ui_resolved",
+  "extension_error",
   "error",
 ]);
 

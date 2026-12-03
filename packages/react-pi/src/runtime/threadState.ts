@@ -264,6 +264,9 @@ export const reducePiThreadState = (
         runStatus: "running",
         lastError: undefined,
         metadata: withMetadataStatus(state.metadata, "running"),
+        // Diagnostics are run-scoped: a new run starts with a clean list so
+        // prior-run failures never surface as current diagnostics.
+        extensionDiagnostics: [],
       });
 
     case "agent_end": {

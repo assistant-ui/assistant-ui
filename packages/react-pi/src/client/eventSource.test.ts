@@ -1066,6 +1066,46 @@ describe("openPiEventStream", () => {
       },
       'event "extension_error" has an invalid payload',
     ],
+    [
+      {
+        type: "extension_error",
+        threadId: "t1",
+        seq: 1,
+        diagnostic: {
+          extensionPath: 42,
+          event: "provider_stream_event",
+          error: "extension boom",
+        },
+      },
+      'event "extension_error" has an invalid payload',
+    ],
+    [
+      {
+        type: "extension_error",
+        threadId: "t1",
+        seq: 1,
+        diagnostic: {
+          extensionPath: "/ws/extensions/noisy.ts",
+          event: "provider_stream_event",
+          error: 42,
+        },
+      },
+      'event "extension_error" has an invalid payload',
+    ],
+    [
+      {
+        type: "extension_error",
+        threadId: "t1",
+        seq: 1,
+        diagnostic: {
+          extensionPath: "/ws/extensions/noisy.ts",
+          event: "provider_stream_event",
+          error: "extension boom",
+          stack: 42,
+        },
+      },
+      'event "extension_error" has an invalid payload',
+    ],
   ])(
     "reports malformed event payloads without delivering them",
     async (malformedEvent, expectedMessage) => {

@@ -18,6 +18,7 @@ import {
   type AgentSession,
   type AgentSessionEvent,
   createAgentSession,
+  type ExtensionError,
   ModelRuntime,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
@@ -118,6 +119,11 @@ type ThreadRecord = {
   requestCounter: number;
   workspacePath: string;
   lastError: string | undefined;
+  /** Extension-handler diagnostics that fired while the open was still in
+   * flight — before `this.records` held the record, so no subscriber could
+   * have attached. Replayed to each new subscriber (snapshots carry no event
+   * history); live diagnostics after registration reach listeners directly. */
+  bindTimeDiagnostics: ExtensionError[];
 };
 
 export class PiThreadSupervisor {
@@ -417,6 +423,19 @@ export class PiThreadSupervisor {
             seq: r.seq,
           });
         }
+        // Replay bind-time diagnostics after the snapshot with fresh,
+        // strictly increasing seqs. They fired before any subscriber could
+        // attach, so each new subscriber receives them exactly once — live
+        // diagnostics for later runs arrive through the ordinary emit path.
+        for (const diagnostic of r.bindTimeDiagnostics) {
+          r.seq += 1;
+          this.notifyListener(listener, {
+            type: "extension_error",
+            diagnostic,
+            threadId,
+            seq: r.seq,
+          });
+        }
       })
       .catch((err) => {
         if (active) {
@@ -522,6 +541,7 @@ export class PiThreadSupervisor {
       requestCounter: 0,
       workspacePath: cwd,
       lastError: undefined,
+      bindTimeDiagnostics: [],
     };
 
     const uiBridge = createSupervisorUiBridge({
@@ -550,6 +570,11 @@ export class PiThreadSupervisor {
           // catches the throw and keeps the provider stream running. Preserve
           // the full diagnostic instead of emitting a fatal error event, which
           // would fail an active run and break followUp/steer queueing.
+          // Diagnostics during binding precede registration, when no
+          // subscriber can hold a listener; retain them for replay.
+          if (!this.records.has(threadId)) {
+            record.bindTimeDiagnostics.push(error);
+          }
           this.emit(record, { type: "extension_error", diagnostic: error });
         },
       });
