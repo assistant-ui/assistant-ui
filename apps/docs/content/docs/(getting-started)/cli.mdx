@@ -362,6 +362,8 @@ This command:
 - Updates them to the latest versions using your package manager
 - Preserves other dependencies
 
+Use `--cwd` to select the project directory when running from another directory, such as targeting one app from a monorepo root.
+
 **Examples**
 
 ```bash
@@ -370,6 +372,9 @@ npx assistant-ui update
 
 # Dry run to see what would be updated
 npx assistant-ui update --dry
+
+# Preview the update for an app in a monorepo
+npx assistant-ui update --dry --cwd ./apps/web
 ```
 
 **Options**
