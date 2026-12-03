@@ -5,8 +5,6 @@ export type CheckItem = {
   rule: string;
   /** The class names or values that break the rule. Empty when it passes. */
   found: string[];
-  /** Set when the element has nothing for the check to judge. */
-  skipped?: true;
 };
 
 export type CheckGroup = {
@@ -150,20 +148,15 @@ export function checkElementSource(source: string): CheckGroup[] {
             /\b(?:p[xytbselr]?|m[xytbselr]?|gap(?:-[xy])?|space-[xy])-\[\d[^\]]*\]/g,
           ),
         },
-        icons.length === 0
-          ? {
-              key: "icons",
-              label: "Icons",
-              rule: "Draws no icons, so there are none to swap.",
-              found: [],
-              skipped: true as const,
-            }
-          : {
-              key: "icons",
-              label: "Icons",
-              rule: "Takes its icons through an icons prop, so a project can pass Lucide, Hugeicons or any other set.",
-              found: /\bicons\??\s*:/.test(source) ? [] : icons,
-            },
+        {
+          key: "icons",
+          label: "Icons",
+          rule:
+            icons.length === 0
+              ? "Draws no icons, so there are none to swap."
+              : "Takes its icons through an icons prop, so a project can pass Lucide, Hugeicons or any other set.",
+          found: /\bicons\??\s*:/.test(source) ? [] : icons,
+        },
       ],
     },
   ];

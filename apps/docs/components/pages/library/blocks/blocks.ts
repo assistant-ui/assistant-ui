@@ -4,7 +4,7 @@ export type LibraryBlock = {
   slug: string;
   title: string;
   description: string;
-  /** The registry items the block uses. The first is the one it is built around, whose page links here. */
+  /** The registry items the block uses. */
   elements: readonly [string, ...string[]];
   /** The element's looks the viewer switches between, the first being the one the block opens in. */
   looks: readonly [Look, ...Look[]];
@@ -13,46 +13,11 @@ export type LibraryBlock = {
 };
 
 /**
- * The Library's blocks: an element at work among the others it is used with.
- * An element's own page shows it alone, in each variant and state.
+ * The Library's blocks: several elements composed into one piece of an app.
+ * An element at work on its own in a thread is its wired demo, under `wired/`.
  * `blocks.test.tsx` fails on a block with no demo, no source or no element.
  */
-export const LIBRARY_BLOCKS: readonly LibraryBlock[] = [
-  {
-    slug: "file-job",
-    title: "File job",
-    description:
-      "A chat that holds a slow job's place with the loading state, then hands back the file it made.",
-    elements: [
-      "elements-loading-state",
-      "elements-composer",
-      "elements-suggestions",
-      "elements-artifact-card",
-    ],
-    looks: [
-      { key: "dots", label: "Dots" },
-      { key: "squares", label: "Squares" },
-      { key: "rounded", label: "Rounded" },
-    ],
-    files: ["file-job.tsx", "block-chat.tsx"],
-  },
-  {
-    slug: "terminal-run",
-    title: "Terminal run",
-    description:
-      "A chat that runs a command and streams its output into a terminal block, whether it passes, fails or prints nothing.",
-    elements: [
-      "elements-terminal-block",
-      "elements-composer",
-      "elements-suggestions",
-    ],
-    looks: [
-      { key: "paper", label: "Paper" },
-      { key: "ink", label: "Ink" },
-    ],
-    files: ["terminal-run.tsx", "block-chat.tsx"],
-  },
-];
+export const LIBRARY_BLOCKS: readonly LibraryBlock[] = [];
 
 /** The name a block installs under, as an element's is `elements-<slug>`. */
 export const blockRegistryName = (slug: string) => `blocks-${slug}`;

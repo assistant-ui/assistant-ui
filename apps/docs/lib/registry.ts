@@ -10,6 +10,11 @@ import {
   LIBRARY_BLOCKS,
 } from "@/components/pages/library/blocks/blocks";
 import {
+  getWiredDemo,
+  WIRED_THREAD_FILE,
+  wiredDemoKey,
+} from "@/components/pages/library/wired/wired";
+import {
   CUSTOM_THEME_KEY,
   LIBRARY_THEMES,
   themeCss,
@@ -88,6 +93,11 @@ export const LIBRARY_SECTIONS = [
   { slug: "utilities", name: "Utilities" },
   { slug: "skills", name: "Skills" },
 ] as const;
+
+/** The tabs the header shows: a section with nothing in it yet stays out. */
+export const LIBRARY_TABS = LIBRARY_SECTIONS.filter(
+  (section) => section.slug !== "blocks" || LIBRARY_BLOCKS.length > 0,
+);
 
 export type LibrarySectionSlug = (typeof LIBRARY_SECTIONS)[number]["slug"];
 
@@ -206,10 +216,8 @@ for (const item of publishedItems)
 
 function toLibraryItem(item: PublishedItem): LibraryItem {
   const alone = itemDemos(item.name);
-  // A block built around the element is its wired demo.
-  const wired = LIBRARY_BLOCKS.filter(
-    (block) => block.elements[0] === item.name,
-  ).map((block) => ({ name: blockDemoKey(block.slug), label: "Wired" }));
+  const demo = getWiredDemo(item.name);
+  const wired = demo ? [{ name: wiredDemoKey(demo.slug), label: "Wired" }] : [];
   const examples =
     wired.length > 0
       ? [
@@ -686,6 +694,27 @@ async function readRepoFile(...segments: string[]) {
     "utf8",
   );
   return content.trimEnd();
+}
+
+/** The source of an element's wired demo and the thread it is built on, or nothing when it has none. */
+export async function getWiredFiles(element: string): Promise<RegistryFile[]> {
+  "use cache";
+  cacheLife("max");
+
+  const demo = getWiredDemo(element);
+  if (!demo) return [];
+  return Promise.all(
+    [`${demo.slug}.tsx`, WIRED_THREAD_FILE].map(async (file) => ({
+      target: `wired/${file}`,
+      content: await readRepoFile(
+        "components",
+        "pages",
+        "library",
+        "wired",
+        file,
+      ),
+    })),
+  );
 }
 
 /** A block's source, read from the Library's blocks folder. */

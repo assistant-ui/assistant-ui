@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 import type { ElementStates } from "@/components/demo/elements/states/types";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { BLOCK_DEMOS } from "./blocks/block-demos";
+import { WIRED_DEMO_COMPONENTS } from "./wired/wired-demos";
 import { THEME_DEMOS } from "./themes/theme-demos";
 
 /** A docs primitive sample, at the width it has on its docs page. */
@@ -315,6 +316,7 @@ export function LibraryDemo({ demo }: { demo: string }) {
   const Demo =
     LIBRARY_DEMOS[demo] ??
     ELEMENT_DEMOS[demo] ??
+    WIRED_DEMO_COMPONENTS[demo] ??
     BLOCK_DEMOS[demo] ??
     THEME_DEMOS[demo];
   if (!Demo) throw new Error(`Missing Library demo: ${demo}`);

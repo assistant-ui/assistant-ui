@@ -5,7 +5,7 @@ import {
   ELEMENTS,
   elementRegistryName,
 } from "@/components/pages/elements/registry";
-import { LIBRARY_BLOCKS } from "@/components/pages/library/blocks/blocks";
+import { getWiredDemo } from "@/components/pages/library/wired/wired";
 import { registry as publishedItems } from "../../../../../registry/src/registry";
 import {
   checkElementDemos,
@@ -72,7 +72,7 @@ describe("element checks", () => {
     expect(found(source, "surfaces")).toEqual(["no surfaces import"]);
   });
 
-  it("names each icon a project cannot swap, and skips an element with none", () => {
+  it("names each icon a project cannot swap, and passes an element with none", () => {
     const fixed =
       'import { CheckIcon, type LucideIcon, XIcon } from "lucide-react";\nimport { GitHubIcon } from "@/components/icons/github";\nconst a = <button><svg><path d="M0 0" /></svg></button>;';
     expect(found(fixed, "icons")).toEqual([
@@ -88,7 +88,7 @@ describe("element checks", () => {
     const none = checkElementSource('const a = "p-2";')
       .flatMap((group) => group.items)
       .find((item) => item.key === "icons")!;
-    expect(none).toMatchObject({ found: [], skipped: true });
+    expect(none.found).toEqual([]);
   });
 
   it("asks for a wired demo", () => {
@@ -174,9 +174,7 @@ describe("element checks", () => {
                   ]
                 : []),
               checkElementDemos({
-                wired: LIBRARY_BLOCKS.some(
-                  (block) => block.elements[0] === name,
-                ),
+                wired: getWiredDemo(name) !== undefined,
               }),
             ]),
           ] as const,

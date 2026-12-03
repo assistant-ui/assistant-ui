@@ -17,7 +17,7 @@ import {
   PREVIEW_MESSAGE,
   type PreviewMessage,
 } from "@/components/pages/library/preview-message";
-import { BlockLookContext } from "@/components/pages/library/blocks/block-chat";
+import { WiredLookContext } from "@/components/pages/library/wired/wired-thread";
 import { ThemeStyle } from "@/components/pages/library/themes/theme-style";
 import { LibraryDemo } from "@/components/pages/library/library-demo";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -91,11 +91,11 @@ function FrameStage({
 
   return (
     <DemoStageContext.Provider value={controls}>
-      <BlockLookContext.Provider value={look}>
+      <WiredLookContext.Provider value={look}>
         <div className="flex h-full w-full items-center justify-center">
           {children}
         </div>
-      </BlockLookContext.Provider>
+      </WiredLookContext.Provider>
     </DemoStageContext.Provider>
   );
 }

@@ -34,6 +34,7 @@ import {
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { DEFAULT_STATE_KEY } from "@/components/demo/elements/states/types";
 import { BLOCK_LOOKS } from "@/components/pages/library/blocks/blocks";
+import { WIRED_LOOKS } from "@/components/pages/library/wired/wired";
 import {
   loadLibraryStates,
   type LibraryStates,
@@ -333,9 +334,9 @@ export function PreviewStage({
   const example =
     examples.find((entry) => entry.name === exampleName) ?? examples[0];
   const [slug, variant] = example.name.split("/");
-  const states = useElementStates(
-    BLOCK_LOOKS[example.name] ? undefined : slug,
-  )?.filter(
+  // A block or a wired demo is its own whole preview: the reader reaches each state by using it.
+  const looks = WIRED_LOOKS[example.name] ?? BLOCK_LOOKS[example.name];
+  const states = useElementStates(looks ? undefined : slug)?.filter(
     (state) =>
       !state.only || (variant !== undefined && state.only.includes(variant)),
   );
@@ -361,8 +362,6 @@ export function PreviewStage({
     label: string;
     note: string;
   } | null>(null);
-  // A block is its own whole preview: the reader reaches each state by using it.
-  const looks = BLOCK_LOOKS[example.name];
   const [chosenLook, setChosenLook] = useState<string | null>(null);
   const block = looks && {
     looks,

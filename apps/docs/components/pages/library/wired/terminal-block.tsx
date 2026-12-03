@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { TerminalBlock } from "@/components/assistant-ui/elements/terminal-block";
 import {
-  BlockChat,
+  WiredThread,
   useTicks,
-  useBlockLook,
-  useBlockStatus,
-} from "./block-chat";
+  useWiredLook,
+  useWiredStatus,
+} from "./wired-thread";
 
 type Command = {
   prompt: string;
@@ -82,8 +82,8 @@ const STATUS = {
 } as const;
 
 /** Ask for a command, watch its output stream into the block, and see how it ended. */
-export function TerminalRunBlock() {
-  const look = useBlockLook();
+export function WiredTerminalBlock() {
+  const look = useWiredLook();
   const [run, setRun] = useState<{
     id: number;
     command: Command;
@@ -108,10 +108,10 @@ export function TerminalRunBlock() {
             ? "empty"
             : "passed";
   const [label, note] = STATUS[phase];
-  useBlockStatus(label, note);
+  useWiredStatus(label, note);
 
   return (
-    <BlockChat
+    <WiredThread
       starters={COMMANDS.map((entry) => entry.prompt)}
       placeholder="Or type something to echo"
       hint="Ask for a command and its output streams into the block."
@@ -153,6 +153,6 @@ export function TerminalRunBlock() {
           )}
         </>
       )}
-    </BlockChat>
+    </WiredThread>
   );
 }

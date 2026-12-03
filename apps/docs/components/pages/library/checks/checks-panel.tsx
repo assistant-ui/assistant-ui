@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, LoaderIcon, MinusIcon, XIcon } from "lucide-react";
+import { CheckIcon, LoaderIcon, XIcon } from "lucide-react";
 import { VIEWPORTS } from "@/components/pages/library/preview-stage";
 import { cn } from "@/lib/utils";
 import type { CheckGroup } from "./element-checks";
@@ -99,8 +99,8 @@ export function countChecks(
   return {
     passed:
       (views?.filter((view) => view.overflow === 0).length ?? 0) +
-      items.filter((item) => !item.skipped && item.found.length === 0).length,
-    total: VIEWPORTS.length + items.filter((item) => !item.skipped).length,
+      items.filter((item) => item.found.length === 0).length,
+    total: VIEWPORTS.length + items.length,
     measuring: views === null,
   };
 }
@@ -150,7 +150,7 @@ function Row({
   detail,
   found,
 }: {
-  state: "pass" | "fail" | "running" | "skipped";
+  state: "pass" | "fail" | "running";
   label: string;
   detail: string;
   found?: readonly string[];
@@ -163,17 +163,13 @@ function Row({
           state === "pass" &&
             "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
           state === "fail" && "bg-red-500/15 text-red-600 dark:text-red-400",
-          (state === "running" || state === "skipped") &&
-            "text-muted-foreground",
-          state === "skipped" && "bg-foreground/[0.06]",
+          state === "running" && "text-muted-foreground",
         )}
       >
         {state === "pass" ? (
           <CheckIcon />
         ) : state === "fail" ? (
           <XIcon />
-        ) : state === "skipped" ? (
-          <MinusIcon />
         ) : (
           <LoaderIcon className="animate-spin motion-reduce:animate-none" />
         )}
@@ -182,13 +178,7 @@ function Row({
         <p className="text-xs font-medium">
           {label}
           <span className="sr-only">
-            {state === "pass"
-              ? ": passes"
-              : state === "fail"
-                ? ": fails"
-                : state === "skipped"
-                  ? ": not applicable"
-                  : ""}
+            {state === "pass" ? ": passes" : state === "fail" ? ": fails" : ""}
           </span>
         </p>
         <p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>
@@ -285,23 +275,13 @@ export function ChecksPanel({
         <Group
           key={group.key}
           label={group.label}
-          passed={
-            group.items.filter(
-              (item) => !item.skipped && item.found.length === 0,
-            ).length
-          }
-          total={group.items.filter((item) => !item.skipped).length}
+          passed={group.items.filter((item) => item.found.length === 0).length}
+          total={group.items.length}
         >
           {group.items.map((item) => (
             <Row
               key={item.key}
-              state={
-                item.skipped
-                  ? "skipped"
-                  : item.found.length === 0
-                    ? "pass"
-                    : "fail"
-              }
+              state={item.found.length === 0 ? "pass" : "fail"}
               label={item.label}
               detail={item.rule}
               found={item.found}

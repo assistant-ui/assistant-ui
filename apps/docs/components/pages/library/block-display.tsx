@@ -5,7 +5,7 @@ import {
   installRegistry,
 } from "@/components/pages/library/checks/element-checks";
 import { registry as publishedItems } from "../../../../registry/src/registry";
-import { LIBRARY_BLOCKS } from "@/components/pages/library/blocks/blocks";
+import { getWiredDemo } from "@/components/pages/library/wired/wired";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { BlockViewer } from "@/components/pages/library/block-viewer";
 import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import {
   createFileTreeForRegistryItemFiles,
   getLibraryItemFiles,
+  getWiredFiles,
   type LibraryItem,
 } from "@/lib/registry";
 
@@ -31,8 +32,13 @@ export async function BlockDisplay({
   /** Whether the viewer's bar holds the item's link. */
   link?: boolean;
 }) {
-  const files = await getLibraryItemFiles(item);
-  if (!files) return null;
+  const own = await getLibraryItemFiles(item);
+  if (!own) return null;
+  // The checks read the element's own files; the Code tab adds its wired demo's.
+  const files =
+    item.category === "elements"
+      ? { ...own, files: [...own.files, ...(await getWiredFiles(item.name))] }
+      : own;
 
   const rendered =
     item.section === "skills" || item.section === "packages"
@@ -58,17 +64,17 @@ export async function BlockDisplay({
         }),
         ...(rendered ? { rendered } : {}),
         ...(item.related ? { related: item.related } : {}),
-        ...(item.category === "elements" && files.files.length > 0
+        ...(item.category === "elements" && own.files.length > 0
           ? {
               checks: [
                 ...checkElementSource(
-                  files.files.map((file) => file.content).join("\n"),
+                  own.files.map((file) => file.content).join("\n"),
                 ),
                 checkElementInstall(
                   {
                     ...REGISTRY.get(item.name),
                     name: item.name,
-                    files: files.files.map((file) => ({
+                    files: own.files.map((file) => ({
                       path: file.target,
                       content: file.content,
                     })),
@@ -76,9 +82,7 @@ export async function BlockDisplay({
                   REGISTRY,
                 ),
                 checkElementDemos({
-                  wired: LIBRARY_BLOCKS.some(
-                    (block) => block.elements[0] === item.name,
-                  ),
+                  wired: getWiredDemo(item.name) !== undefined,
                 }),
               ],
             }

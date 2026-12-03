@@ -23,14 +23,14 @@ import {
 import { cn } from "@/lib/utils";
 
 /** The look the viewer's switch picked. Undefined until it says. */
-export const BlockLookContext = createContext<string | undefined>(undefined);
+export const WiredLookContext = createContext<string | undefined>(undefined);
 
-export function useBlockLook() {
-  return useContext(BlockLookContext);
+export function useWiredLook() {
+  return useContext(WiredLookContext);
 }
 
-/** Tells the viewer which state the block is in, for the caption under it. */
-export function useBlockStatus(label: string, note: string) {
+/** Tells the viewer which state the demo is in, for the caption under it. */
+export function useWiredStatus(label: string, note: string) {
   const stage = useContext(DemoStageContext);
   useEffect(() => stage?.setPlaying(false), [stage]);
   useEffect(() => {
@@ -44,8 +44,8 @@ export function useBlockStatus(label: string, note: string) {
   }, [label, note]);
 }
 
-/** The small conversation every block is built on: starters and a composer below, the reader's message and the element's answer above. */
-export function BlockChat({
+/** The small thread every wired demo is built on: starters and a composer below, the reader's message and the element's answer above. */
+export function WiredThread({
   starters,
   placeholder,
   hint,

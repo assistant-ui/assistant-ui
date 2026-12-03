@@ -7,11 +7,11 @@ import {
   type GenerationLoaderVariant,
 } from "@/components/assistant-ui/elements/loading-state";
 import {
-  BlockChat,
+  WiredThread,
   useTicks,
-  useBlockLook,
-  useBlockStatus,
-} from "./block-chat";
+  useWiredLook,
+  useWiredStatus,
+} from "./wired-thread";
 
 const RUN_TENTHS = 32;
 
@@ -70,8 +70,8 @@ const STATUS = {
 } as const;
 
 /** Send a job, watch the loader hold its place, and get the file it made. */
-export function FileJobBlock() {
-  const look = useBlockLook();
+export function WiredLoadingState() {
+  const look = useWiredLook();
   const [run, setRun] = useState<{
     id: number;
     job: Job;
@@ -87,10 +87,10 @@ export function FileJobBlock() {
         ? "running"
         : "done";
   const [label, note] = STATUS[phase];
-  useBlockStatus(label, note);
+  useWiredStatus(label, note);
 
   return (
-    <BlockChat
+    <WiredThread
       starters={JOBS.map((job) => job.prompt)}
       placeholder="Or ask for something else"
       hint="The loader is for jobs with nothing to show until they finish. Pick one."
@@ -127,6 +127,6 @@ export function FileJobBlock() {
             />
           </>
         ))}
-    </BlockChat>
+    </WiredThread>
   );
 }
