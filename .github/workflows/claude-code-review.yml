@@ -107,7 +107,7 @@ jobs:
 
       - name: Review
         id: review
-        uses: anthropics/claude-code-action@58985842b834ed26087302ba27d07bc24ca8697a # ratchet:anthropics/claude-code-action@v1.0.244
+        uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # ratchet:anthropics/claude-code-action@v1.0.292
         env:
           ANTHROPIC_BASE_URL: ${{ env.BILLING_GATEWAY }}
         with:
