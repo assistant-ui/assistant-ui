@@ -2421,6 +2421,43 @@ describe("PiThreadController state snapshot", () => {
     expect(seen[1]).toBe(controller.getState());
   });
 
+  it("publishes extension_error to subscribers and advances the snapshot", () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    const seen: PiThreadState[] = [];
+    controller.subscribe(() => seen.push(controller.getStateSnapshot()));
+    controller.connect();
+
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(
+      ev(
+        {
+          type: "extension_error",
+          diagnostic: {
+            extensionPath: "/ws/extensions/noisy.ts",
+            event: "provider_stream_event",
+            error: "extension boom",
+          },
+        },
+        2,
+      ),
+    );
+
+    // The extension_error state change notified the subscriber immediately —
+    // no later notifying event required — and the published snapshot carries
+    // the diagnostic without failing the run.
+    expect(seen).toHaveLength(2);
+    const published = seen[1]!;
+    expect(published.extensionDiagnostics).toHaveLength(1);
+    expect(published.extensionDiagnostics[0]).toEqual({
+      extensionPath: "/ws/extensions/noisy.ts",
+      event: "provider_stream_event",
+      error: "extension boom",
+    });
+    expect(published.runStatus).toBe("running");
+    expect(controller.getStateSnapshot()).toBe(controller.getState());
+  });
+
   it("publishes state when a message event leaves the projection unchanged", () => {
     const client = createFakeClient();
     const scheduled: Array<() => void> = [];

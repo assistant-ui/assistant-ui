@@ -785,6 +785,12 @@ export class PiThreadSupervisor {
 
   private onSessionEvent(record: ThreadRecord, event: AgentSessionEvent): void {
     if (event.type === "turn_start") record.turnIndex += 1;
+    // Run boundary: the reducer clears run-scoped extension diagnostics on
+    // agent_start, so the bind-time replay buffer ends here too. A subscriber
+    // attaching after this point sees the same state as everyone else — no
+    // resurrected setup diagnostics — and live diagnostics keep flowing
+    // through emit without buffering.
+    if (event.type === "agent_start") record.bindTimeDiagnostics.length = 0;
     // Pi renames sessions itself (e.g. auto-titling after the first turn);
     // without this the cached catalog would keep serving the stale title.
     if (event.type === "session_info_changed") {

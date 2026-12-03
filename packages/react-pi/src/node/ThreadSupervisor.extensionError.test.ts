@@ -243,7 +243,7 @@ describe("PiThreadSupervisor extension error regression", () => {
     session.prompt.mockImplementation(async () => {
       if (session.isStreaming) return;
       session.isStreaming = true;
-      session.emitSessionEvent({ type: "agent_start" } as SessionEvent);
+      session.emitSessionEvent({ type: "agent_start" });
       session.failExtension(EXTENSION_ERROR);
     });
 
@@ -364,5 +364,62 @@ describe("PiThreadSupervisor extension error regression", () => {
     });
     expect(secondDiagnostics[0]).toEqual(EXTENSION_ERROR);
     expect(diagnostics).toHaveLength(1);
+  });
+
+  it("stops replaying bind-time diagnostics after the run boundary", async () => {
+    const session = createStreamableSession();
+    let bindOnError: ((error: PiSdk.ExtensionError) => void) | undefined;
+    session.bindExtensions.mockImplementation(
+      async (options?: { onError?: (error: PiSdk.ExtensionError) => void }) => {
+        bindOnError = options?.onError;
+        options?.onError?.(EXTENSION_ERROR);
+      },
+    );
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+
+    const preRunDiagnostics: unknown[] = [];
+    supervisor.subscribe(
+      "t1",
+      (event) => {
+        const e = event as { type: string; diagnostic?: unknown };
+        if (e.type === "extension_error") preRunDiagnostics.push(e.diagnostic);
+      },
+      { includeSnapshot: false },
+    );
+    await vi.waitFor(() => {
+      expect(preRunDiagnostics).toHaveLength(1);
+    });
+
+    // A run begins: the reducer clears run-scoped diagnostics at this boundary,
+    // so the supervisor's replay buffer must end here as well.
+    session.emitSessionEvent({ type: "agent_start" });
+    // A live diagnostic mid-run: registered record means no buffering — it is
+    // delivered to attached listeners through the ordinary emit path only.
+    bindOnError?.({
+      ...EXTENSION_ERROR,
+      error: "mid-run boom",
+    });
+    expect(preRunDiagnostics).toHaveLength(2);
+
+    // A subscriber attaching after the run boundary receives no resurrected
+    // setup diagnostic and no duplicate of the live one. The snapshot handshake
+    // proves the subscribe callback ran; the replay loop — if any — executes in
+    // the same synchronous block right after it, so the absence check is final.
+    const postRunDiagnostics: unknown[] = [];
+    const postRunEventTypes: string[] = [];
+    supervisor.subscribe(
+      "t1",
+      (event) => {
+        const e = event as { type: string; diagnostic?: unknown };
+        postRunEventTypes.push(e.type);
+        if (e.type === "extension_error") postRunDiagnostics.push(e.diagnostic);
+      },
+      { includeSnapshot: true },
+    );
+    await vi.waitFor(() => {
+      expect(postRunEventTypes).toContain("snapshot");
+    });
+    expect(postRunDiagnostics).toEqual([]);
   });
 });
