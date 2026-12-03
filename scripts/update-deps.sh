@@ -145,8 +145,10 @@ if ! run_logged pnpm install --no-frozen-lockfile ||
     const [backupPath, manifestPath, projectDir, matrixPath] = process.argv.slice(1);
     // The SDK native-module matrix, read rather than hardcoded so the set tracks
     // the SDK. `expo install --fix` also merges relatedPackages from the versions
-    // endpoint, which needs the network, so those entries are left to taze.
-    const expoFamily = /^(@expo\/.+|expo|expo-.+|react|react-dom|react-native|react-native-.+)$/;
+    // endpoint, which needs the network, so those entries are left to taze. The name
+    // pattern covers only the Expo packages and the three Expo pins, so a community
+    // react-native-* package comes back only when the matrix keys it.
+    const expoFamily = /^(@expo\/.+|expo|expo-.+|react|react-dom|react-native)$/;
     let matrixKeys = new Set();
     try {
       const matrix = fs.statSync(matrixPath).size > 0

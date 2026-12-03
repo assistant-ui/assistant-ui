@@ -65,6 +65,11 @@ update:
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
+  - '@expo/cli@58.1.23'
+  - '@expo/metro-config@58.0.25'
+  - '@expo/metro-file-map@58.0.8'
+  - '@expo/metro-runtime@58.0.18'
+  - '@expo/router-server@58.0.25'
   - '@lexical/a11y@0.53.0'
   - '@lexical/clipboard@0.53.0'
   - '@lexical/code-core@0.53.0'
@@ -88,6 +93,12 @@ minimumReleaseAgeExclude:
   - '@lexical/text@0.53.0'
   - '@lexical/utils@0.53.0'
   - '@lexical/yjs@0.53.0'
+  - 'babel-preset-expo@58.0.28'
+  - 'expo-file-system@58.0.16'
+  - 'expo-modules-core@58.2.1'
+  - 'expo-router@58.0.34'
+  - 'expo-server@58.1.1'
+  - 'expo@58.1.1'
   - 'lexical@0.53.0'
   - '@assistant-ui/*'
   - '@next/*'
@@ -109,24 +120,6 @@ minimumReleaseAgeExclude:
 trustPolicy: no-downgrade
 # Exact releases the policy flags, each checked on the registry before trusting it.
 trustPolicyExclude:
-  - '@expo/cli@57.0.35'
-  - '@expo/config-plugins@57.0.13'
-  - '@expo/config@57.0.12'
-  - '@expo/env@2.4.4'
-  - '@expo/fingerprint@0.20.17'
-  - '@expo/image-utils@0.11.7'
-  - '@expo/inline-modules@0.1.10'
-  - '@expo/local-build-cache-provider@57.0.10'
-  - '@expo/log-box@57.0.5'
-  - '@expo/metro-config@57.0.14'
-  - '@expo/metro-file-map@57.0.5'
-  - '@expo/metro-runtime@57.0.19'
-  - '@expo/plist@0.8.2'
-  - '@expo/prebuild-config@57.0.21'
-  - '@expo/require-utils@57.0.7'
-  - '@expo/router-server@57.0.16'
-  - '@expo/schema-utils@57.0.3'
-  - '@expo/ui@57.0.26'
   - '@flue/react@2.3.1'
   - '@flue/runtime@2.3.1'
   - '@flue/sdk@2.3.1'
@@ -169,29 +162,8 @@ trustPolicyExclude:
   - '@vercel/vc-native-linux-arm64@68.2.0'
   - '@vercel/vc-native-linux-x64@68.2.0'
   - '@vercel/vc-native-win32-x64@68.2.0'
-  - babel-preset-expo@57.0.17
   - chokidar@4.0.3
   - chromium-bidi@157.0.8090-0
-  - expo-asset@57.0.22
-  - expo-build-properties@57.0.24
-  - expo-clipboard@57.0.2
-  - expo-constants@57.0.25
-  - expo-file-system@57.0.7
-  - expo-font@57.0.4
-  - expo-glass-effect@57.0.5
-  - expo-image-manipulator@57.0.23
-  - expo-image-picker@57.0.22
-  - expo-keep-awake@57.0.2
-  - expo-linking@57.0.14
-  - expo-modules-autolinking@57.0.18
-  - expo-modules-core@57.0.26
-  - expo-modules-jsi@57.1.3
-  - expo-router@57.0.32
-  - expo-server@57.0.3
-  - expo-splash-screen@57.0.12
-  - expo-symbols@57.0.3
-  - expo-system-ui@57.0.4
-  - expo@57.0.34
   - semver@6.3.1
   - solid-js@1.9.20
   - ua-parser-js@1.0.41
