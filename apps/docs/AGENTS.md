@@ -19,3 +19,11 @@ The documentation site; the root AGENTS.md still applies.
 - Call `await connection()` before a GET route handler reads secrets or runtime config, because the handler otherwise prerenders with the build env, which withholds undeclared secrets.
 - Verify a docs change with the app's `pnpm build` (a bare `next build` skips the source snapshot and trace checks) and both production flags set (`NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1`, `NEXT_PUBLIC_WEBMCP_ENABLED=1`), because no pull request builds the docs.
 - Quote a frontmatter value that contains a colon followed by a space, because CI never compiles MDX.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
