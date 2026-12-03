@@ -1,4 +1,5 @@
-import { StatewireClient, StatewireHttp, StatewireWebsocket } from "statewire";
+import { StatewireClient, StatewireWebsocket } from "statewire";
+import { StatewireHttp } from "statewire/http";
 import type { Checkout } from "./protocol";
 
 export type CheckoutClient = StatewireClient<

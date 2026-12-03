@@ -12,9 +12,12 @@ const { created } = vi.hoisted(() => ({
   }[],
 }));
 
+vi.mock("statewire/http", () => ({
+  StatewireHttp: (options: unknown) => ({ http: options }),
+}));
+
 vi.mock("statewire", async (importOriginal) => ({
   ...(await importOriginal()),
-  StatewireHttp: (options: unknown) => ({ http: options }),
   StatewireWebsocket: (options: unknown) => ({ websocket: options }),
   StatewireClient: class {
     state: unknown = undefined;

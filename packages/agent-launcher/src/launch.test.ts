@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("cross-spawn", async (importOriginal) => ({
   ...(await importOriginal()),
-  default: { sync: mocks.sync },
+  spawnSync: mocks.sync,
 }));
 
 import { launch } from "./launch";

@@ -75,7 +75,7 @@ export const ChartToolUI: ToolCallMessagePartComponent<ChartArgs, ChartResult> =
                   <Bar
                     key={key}
                     dataKey={key}
-                    fill={COLORS[i % COLORS.length]}
+                    fill={COLORS[i % COLORS.length] ?? "#8884d8"}
                     radius={[4, 4, 0, 0]}
                   />
                 ))}
