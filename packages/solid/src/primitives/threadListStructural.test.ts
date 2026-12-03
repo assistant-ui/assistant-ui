@@ -1,8 +1,9 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
+import { flush, createComponent, createSignal } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { useState } from "react";
-import { flushTapSync, resource } from "@assistant-ui/tap";
+import { resource } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ExternalStoreAdapter } from "@assistant-ui/core";
@@ -74,8 +75,7 @@ const createClients = () => {
   const Item = resource(useItem);
   return {
     config: AuiConfig({ threads: Threads(), threadListItem: Item() } as never),
-    update: (flags: Partial<typeof initial>) =>
-      flushTapSync(() => update(flags)),
+    update: (flags: Partial<typeof initial>) => flushSync(() => update(flags)),
     loadMore,
     archive,
     unarchive,
@@ -164,7 +164,7 @@ describe("thread list structural primitives", () => {
     expect(button.className).toBe("load-more");
     expect(button.textContent).toBe("Load more");
     expect(button.disabled).toBe(false);
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(loadMore).toHaveBeenCalledTimes(1);
     update({ isLoading: true });
     expect(button.disabled).toBe(true);
@@ -227,7 +227,7 @@ describe("thread list structural primitives", () => {
       }),
     ]);
     expect(el.querySelectorAll(".regular-item")).toHaveLength(2);
-    flushTapSync(() =>
+    flushSync(() =>
       findThreadItem(el, ".regular-item", "First thread")
         .querySelector<HTMLButtonElement>("button.archive")!
         .click(),
@@ -238,7 +238,7 @@ describe("thread list structural primitives", () => {
         findThreadItem(el, ".archived-item", "First thread"),
       ).toBeDefined();
     });
-    flushTapSync(() =>
+    flushSync(() =>
       findThreadItem(el, ".archived-item", "First thread")
         .querySelector<HTMLButtonElement>("button.unarchive")!
         .click(),
@@ -247,7 +247,7 @@ describe("thread list structural primitives", () => {
       expect(onUnarchive).toHaveBeenCalledWith("t1");
       expect(findThreadItem(el, ".regular-item", "First thread")).toBeDefined();
     });
-    flushTapSync(() =>
+    flushSync(() =>
       findThreadItem(el, ".regular-item", "First thread")
         .querySelector<HTMLButtonElement>("button.delete")!
         .click(),
@@ -283,11 +283,11 @@ describe("thread list structural primitives", () => {
       const el = mount(clients.config, () =>
         createComponent(Component, { onClick: [handler, "caller"] }),
       );
-      flushTapSync(() => el.querySelector("button")!.click());
+      flushSync(() => el.querySelector("button")!.click());
       expect(handler).toHaveBeenCalledOnce();
       expect(clients[action]).not.toHaveBeenCalled();
-      setVeto(false);
-      flushTapSync(() => el.querySelector("button")!.click());
+      flush(() => setVeto(false));
+      flushSync(() => el.querySelector("button")!.click());
       expect(clients[action]).toHaveBeenCalledOnce();
     },
   );
@@ -312,10 +312,10 @@ describe("thread list structural primitives", () => {
       const button = el.querySelector("button")!;
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(clients[action]).not.toHaveBeenCalled();
-      setDisabled(false);
-      flushTapSync(() => button.click());
+      flush(() => setDisabled(false));
+      flushSync(() => button.click());
       expect(clients[action]).toHaveBeenCalledOnce();
     },
   );
@@ -329,7 +329,7 @@ describe("thread list structural primitives", () => {
     const button = el.querySelector("button")!;
     expect(button.disabled).toBe(true);
     button.disabled = false;
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(clients.unarchive).not.toHaveBeenCalled();
   });
 });

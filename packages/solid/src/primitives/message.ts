@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  onCleanup,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, onCleanup, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
@@ -14,11 +8,7 @@ import { callEventHandler } from "./callEventHandler";
 export const MessagePrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, [
-    "onMouseEnter",
-    "onMouseLeave",
-    "ref",
-  ]);
+  const rest = omit(props, "onMouseEnter", "onMouseLeave", "ref");
   const aui = useAui();
   const messageId = useAuiState((s) => s.message.id);
   let active = true;
@@ -29,24 +19,26 @@ export const MessagePrimitiveRoot = (
   });
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "div",
       get "data-message-id"() {
         return messageId();
       },
-      ref: (element: HTMLDivElement) => {
-        queueMicrotask(() => {
-          if (active && element.matches(":hover")) {
-            hovering = true;
-            aui.message.setIsHovering(true);
-          }
-        });
-        if (typeof local.ref === "function") local.ref(element);
-      },
+      ref: [
+        (element: HTMLDivElement) => {
+          queueMicrotask(() => {
+            if (active && element.matches(":hover")) {
+              hovering = true;
+              aui.message.setIsHovering(true);
+            }
+          });
+        },
+        props.ref,
+      ],
       onMouseEnter: (
         event: MouseEvent & { currentTarget: HTMLDivElement; target: Element },
       ) => {
-        callEventHandler(local.onMouseEnter, event);
+        callEventHandler(props.onMouseEnter, event);
         if (!active) return;
         hovering = true;
         aui.message.setIsHovering(true);
@@ -54,7 +46,7 @@ export const MessagePrimitiveRoot = (
       onMouseLeave: (
         event: MouseEvent & { currentTarget: HTMLDivElement; target: Element },
       ) => {
-        callEventHandler(local.onMouseLeave, event);
+        callEventHandler(props.onMouseLeave, event);
         if (!active) return;
         hovering = false;
         aui.message.setIsHovering(false);

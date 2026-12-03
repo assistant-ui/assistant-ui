@@ -1,6 +1,11 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createComponent, type JSX } from "solid-js";
-import { isServer, renderToStream, renderToString } from "solid-js/web";
+import { createComponent } from "solid-js";
+import {
+  isServer,
+  renderToStream,
+  renderToString,
+  type JSX,
+} from "@solidjs/web";
 import {
   AuiConfig,
   type AssistantClientHandle,

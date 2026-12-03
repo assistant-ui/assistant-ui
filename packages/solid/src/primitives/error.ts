@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  Show,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, Show } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { messageErrorText } from "@assistant-ui/core/store/internal";
 import { useAuiState } from "../useAuiState";
 
@@ -13,10 +7,9 @@ import { useAuiState } from "../useAuiState";
 export const ErrorPrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [, rest] = splitProps(props, []);
   return createComponent(
     Dynamic,
-    mergeProps({ role: "alert" }, rest, { component: "div" }),
+    merge({ role: "alert" }, props, { component: "div" }),
   );
 };
 
@@ -29,7 +22,7 @@ export const ErrorPrimitiveMessage = (props: {
   children?: JSX.Element;
 }): JSX.Element => {
   const error = useAuiState(messageErrorText);
-  return createComponent(Show, {
+  return Show({
     keyed: true,
     get when() {
       return error() !== undefined;

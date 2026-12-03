@@ -14,7 +14,8 @@
     "@assistant-ui/solid": "workspace:*",
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
-    "solid-js": "^1.9.20"
+    "@solidjs/web": "^2.0.4",
+    "solid-js": "^2.0.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -22,6 +23,6 @@
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.0",
-    "vite-plugin-solid": "^2.11.17"
+    "@solidjs/vite-plugin": "^3.0.1"
   }
 }
