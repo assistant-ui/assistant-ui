@@ -44,6 +44,7 @@ import {
   viewHost,
   type ViewResult,
 } from "@/components/pages/library/checks/checks-panel";
+import { RelatedList } from "@/components/pages/library/related-list";
 import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
 import { InstallMenu } from "@/components/pages/library/install-menu";
 import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
@@ -561,30 +562,8 @@ function BlockViewerRelated() {
   if (view !== "related") return null;
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col gap-8 overflow-y-auto rounded-xl border p-6 md:me-3 md:h-(--height)">
-      {related.map((group) => (
-        <section key={group.label} aria-label={group.label}>
-          <h2 className="text-muted-foreground flex items-baseline gap-2 text-xs">
-            {group.label}
-            <span className="tabular-nums">{group.items.length}</span>
-          </h2>
-          <ul className="mt-3 flex flex-wrap gap-1.5">
-            {group.items.map((entry) => (
-              <li key={entry.href}>
-                <Link
-                  href={entry.href}
-                  className={cn(
-                    field,
-                    "hover:bg-foreground/[0.08] dark:hover:bg-foreground/[0.1] flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors",
-                  )}
-                >
-                  {entry.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <div className="border-foreground/10 bg-background overflow-y-auto rounded-xl border md:me-3 md:h-(--height)">
+      <RelatedList related={related} />
     </div>
   );
 }

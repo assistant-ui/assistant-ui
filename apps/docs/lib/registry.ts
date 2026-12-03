@@ -717,6 +717,31 @@ export async function getWiredFiles(element: string): Promise<RegistryFile[]> {
   );
 }
 
+/** The source of an element's React Native twin, or null when the kit has none under that file name. */
+export async function getNativeElementSource(
+  file: string,
+): Promise<string | null> {
+  "use cache";
+  cacheLife("max");
+
+  try {
+    return await readRepoFile(
+      "..",
+      "..",
+      "packages",
+      "ui",
+      "src",
+      "components",
+      "react-native",
+      "assistant-ui",
+      "elements",
+      path.basename(file),
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** A block's source, read from the Library's blocks folder. */
 async function getBlockFiles(
   item: LibraryItem,

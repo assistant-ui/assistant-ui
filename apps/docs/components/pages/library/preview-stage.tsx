@@ -4,6 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import {
   useEffect,
   useRef,
+  Fragment,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -214,7 +215,25 @@ export function ChoiceMenu({
   );
 }
 
-/** The same choices as a row of tabs. */
+/** How a demo feeds the element: bound to a live chat, by props alone, or at work in a thread. */
+type Mode = "runtime" | "standalone" | "wired";
+
+const MODE_LABELS: Record<Mode, string> = {
+  runtime: "Runtime",
+  standalone: "Standalone",
+  wired: "Wired",
+};
+
+const MODE_ORDER: readonly Mode[] = ["standalone", "runtime", "wired"];
+
+const modeOf = (demo: string): Mode =>
+  demo.startsWith("wired/")
+    ? "wired"
+    : demo.endsWith("/runtime")
+      ? "runtime"
+      : "standalone";
+
+/** One set of choices as a labelled row of tabs. */
 function ChoiceTabs({
   label,
   value,
@@ -228,6 +247,12 @@ function ChoiceTabs({
 }) {
   return (
     <div role="group" aria-label={label} className="flex items-center gap-0.5">
+      <span
+        aria-hidden
+        className="text-muted-foreground/70 shrink-0 ps-1.5 pe-1 text-[11px]"
+      >
+        {label}
+      </span>
       {options.map((option) => {
         const selected = option.key === value;
         return (
@@ -397,6 +422,11 @@ export function PreviewStage({
   // A frame that has not said yet is taken to be playing, as a demo starts.
   const playing = report?.frameId === frameId ? report.playing : true;
 
+  const mode = modeOf(example.name);
+  const modes = MODE_ORDER.filter((key) =>
+    examples.some((entry) => modeOf(entry.name) === key),
+  );
+  const modeExamples = examples.filter((entry) => modeOf(entry.name) === mode);
   const state = states?.find((entry) => entry.key === stateKey);
   const caption = (
     block
@@ -409,7 +439,8 @@ export function PreviewStage({
         ]
       : [
           "fig. 01",
-          examples.length > 1 ? example.label : null,
+          modes.length > 1 ? MODE_LABELS[mode] : null,
+          modeExamples.length > 1 ? example.label : null,
           state && state.key !== DEFAULT_STATE_KEY
             ? `${state.label}${state.note ? `: ${state.note}` : ""}`
             : playing
@@ -428,48 +459,61 @@ export function PreviewStage({
     setViewport(next >= max ? "100%" : `${Math.round(next)}px`);
   };
 
-  const choices = (examples.length > 1 || (states && states.length > 1)) && (
-    <div className="border-foreground/10 flex h-10 shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t px-1.5">
-      {examples.length > 1 && (
+  const looksRow = block
+    ? block.looks.length > 1 && (
         <ChoiceTabs
-          label="Variant"
+          label="Look"
+          value={block.look.key}
+          options={block.looks}
+          onChange={setChosenLook}
+        />
+      )
+    : modeExamples.length > 1 && (
+        <ChoiceTabs
+          label="Look"
           value={example.name}
-          options={examples.map((entry) => ({
+          options={modeExamples.map((entry) => ({
             key: entry.name,
             label: entry.label ?? entry.name,
           }))}
           onChange={setExampleName}
         />
-      )}
-      {examples.length > 1 && states && states.length > 1 && (
-        <div aria-hidden className={divider} />
-      )}
-      {states && states.length > 1 && (
-        <ChoiceTabs
-          label="State"
-          value={stateKey}
-          options={states}
-          onChange={setChosenState}
-        />
-      )}
+      );
+  const rows = [
+    modes.length > 1 && (
+      <ChoiceTabs
+        label="Mode"
+        value={mode}
+        options={modes.map((key) => ({ key, label: MODE_LABELS[key] }))}
+        onChange={(key) => {
+          const first = examples.find((entry) => modeOf(entry.name) === key);
+          if (first) setExampleName(first.name);
+        }}
+      />
+    ),
+    looksRow,
+    states && states.length > 1 && (
+      <ChoiceTabs
+        label="State"
+        value={stateKey}
+        options={states}
+        onChange={setChosenState}
+      />
+    ),
+  ].filter(Boolean);
+  const choices = rows.length > 0 && (
+    <div className="border-foreground/10 flex h-10 shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t px-1.5">
+      {rows.map((row, index) => (
+        <Fragment key={index}>
+          {index > 0 && <div aria-hidden className={divider} />}
+          {row}
+        </Fragment>
+      ))}
     </div>
   );
 
   const playback = (
     <>
-      {block && block.looks.length > 1 && (
-        <>
-          <ChoiceMenu
-            label="Look"
-            value={block.look.key}
-            options={block.looks}
-            onChange={setChosenLook}
-            side="bottom"
-            align="end"
-          />
-          <div aria-hidden className={divider} />
-        </>
-      )}
       <TooltipIconButton
         tooltip={playing ? "Pause" : "Replay"}
         side="bottom"

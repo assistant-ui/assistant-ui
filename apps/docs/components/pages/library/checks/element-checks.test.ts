@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,6 +10,7 @@ import { registry as publishedItems } from "../../../../../registry/src/registry
 import {
   checkElementDemos,
   checkElementInstall,
+  checkElementPlatforms,
   checkElementSource,
   failedChecks,
   installRegistry,
@@ -28,6 +29,15 @@ const ELEMENTS_DIR = path.join(
   "assistant-ui",
   "elements",
 );
+const NATIVE_DIR = path.join(
+  ELEMENTS_DIR,
+  "..",
+  "..",
+  "..",
+  "react-native",
+  "assistant-ui",
+  "elements",
+);
 const BASELINE = path.join(__dirname, "element-checks.baseline.json");
 
 const found = (source: string, key: string) =>
@@ -40,7 +50,7 @@ describe("element checks", () => {
     expect(
       failedChecks(
         checkElementSource(
-          'import { paper } from "./surfaces";\nconst a = "rounded-2xl bg-background p-3 text-sm text-red-500 transition-colors motion-reduce:transition-none";',
+          'import { paper } from "./surfaces";\nconst a = "rounded-2xl bg-background p-3 text-sm text-destructive transition-colors motion-reduce:transition-none";',
         ),
       ),
     ).toEqual([]);
@@ -48,13 +58,14 @@ describe("element checks", () => {
 
   it("names each value a theme cannot reach", () => {
     const source =
-      'import { paper } from "./surfaces";\nconst a = "rounded-[20px] text-[13px] gap-[3px] bg-zinc-900 text-white fill-[#D97757] p-2 rounded-full";';
+      'import { paper } from "./surfaces";\nconst a = "rounded-[20px] text-[13px] gap-[3px] bg-zinc-900 text-white text-blue-500 fill-[#D97757] p-2 rounded-full";';
     expect(found(source, "radius")).toEqual(["rounded-[20px]"]);
     expect(found(source, "type")).toEqual(["text-[13px]"]);
     expect(found(source, "spacing")).toEqual(["gap-[3px]"]);
     expect(found(source, "colors")).toEqual([
       "#D97757",
       "bg-zinc-900",
+      "text-blue-500",
       "text-white",
     ]);
   });
@@ -89,6 +100,18 @@ describe("element checks", () => {
       .flatMap((group) => group.items)
       .find((item) => item.key === "icons")!;
     expect(none.found).toEqual([]);
+  });
+
+  it("asks for a React Native twin with the same exports", () => {
+    const source =
+      "export function Card() {}\nexport const cardLabel = 1;\nexport type CardProps = {};";
+    const failed = (native: string | null) =>
+      checkElementPlatforms({ source, native }).items[0]!.found;
+    expect(failed(null)).toEqual(["no native file"]);
+    expect(failed("export function Card() {}")).toEqual(["cardLabel"]);
+    expect(
+      failed("export const cardLabel = 2;\nexport function Card() {}"),
+    ).toEqual([]);
   });
 
   it("asks for a wired demo", () => {
@@ -173,6 +196,15 @@ describe("element checks", () => {
                     ),
                   ]
                 : []),
+              checkElementPlatforms({
+                source: readFileSync(
+                  path.join(ELEMENTS_DIR, element.file),
+                  "utf8",
+                ),
+                native: existsSync(path.join(NATIVE_DIR, element.file))
+                  ? readFileSync(path.join(NATIVE_DIR, element.file), "utf8")
+                  : null,
+              }),
               checkElementDemos({
                 wired: getWiredDemo(name) !== undefined,
               }),

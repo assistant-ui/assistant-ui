@@ -8,7 +8,7 @@ export type CheckItem = {
 };
 
 export type CheckGroup = {
-  key: "style" | "theme" | "install" | "demos";
+  key: "style" | "theme" | "install" | "demos" | "platforms";
   label: string;
   items: CheckItem[];
 };
@@ -115,16 +115,15 @@ export function checkElementSource(source: string): CheckGroup[] {
         {
           key: "colors",
           label: "Colors",
-          rule: "Every neutral and action color comes from the theme's tokens.",
+          rule: "Every color comes from the theme's tokens, status and accent hues included.",
           found: unique([
             ...matches(
               source,
               /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-zA-Z])/g,
             ),
+            ...matches(source, /\b(?:oklch|oklab|rgba?|hsla?)\([^)]*\)/g),
             ...matches(source, /\b(?:text|bg|border)-(?:white|black)\b/g),
-            ...hueClasses(source).filter((name) =>
-              /-(?:slate|gray|zinc|neutral|stone)-/.test(name),
-            ),
+            ...hueClasses(source),
           ]),
         },
         {
@@ -173,6 +172,45 @@ export function checkElementDemos({ wired }: { wired: boolean }): CheckGroup {
         label: "Wired",
         rule: "Has a wired demo, the element at work in a chat.",
         found: wired ? [] : ["no wired demo"],
+      },
+    ],
+  };
+}
+
+const exportsOf = (source: string) =>
+  unique(
+    [
+      ...source.matchAll(
+        /export\s+(?:async\s+)?(?:function|const|class)\s+([A-Za-z_$][\w$]*)/g,
+      ),
+    ].map((match) => match[1]!),
+  );
+
+/**
+ * Whether the element also ships for React Native: a file of the same name in
+ * the native elements, exporting every component and helper the React one does.
+ * `native` is that file's source, or null when there is none.
+ */
+export function checkElementPlatforms({
+  source,
+  native,
+}: {
+  source: string;
+  native: string | null;
+}): CheckGroup {
+  const nativeExports = new Set(native === null ? [] : exportsOf(native));
+  return {
+    key: "platforms",
+    label: "Platforms",
+    items: [
+      {
+        key: "react-native",
+        label: "React Native",
+        rule: "Has a React Native twin that exports the same names.",
+        found:
+          native === null
+            ? ["no native file"]
+            : exportsOf(source).filter((name) => !nativeExports.has(name)),
       },
     ],
   };

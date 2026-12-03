@@ -8,11 +8,12 @@ import {
   CheckIcon,
   ChevronRightIcon,
   ListFilterIcon,
+  SearchIcon,
   XIcon,
 } from "lucide-react";
+import { SidebarNav } from "@/components/pages/library/sidebar-nav";
 import { MenuPopup, menuItem } from "@/components/pages/library/preview-stage";
 import { useSavedItems } from "@/components/pages/library/saved-items";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type SidebarItem = {
@@ -113,7 +114,8 @@ function FilterMenu({
       <Menu.Trigger
         aria-label={active ? `Filters, ${active} on` : "Filters"}
         className={cn(
-          "border-input hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 rounded-control relative grid size-8 shrink-0 place-items-center border transition-colors outline-none focus-visible:ring-1",
+          "hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 rounded-control relative grid shrink-0 place-items-center transition-colors outline-none focus-visible:ring-1",
+          "hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] size-6",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
@@ -222,25 +224,33 @@ function FilterMenu({
   );
 }
 
+/** The search field, drawn as the elements draw theirs: a filled surface with no border and no ring. */
 function FilterInput({
   value,
   onValueChange,
   onEnter,
+  children,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   onEnter: () => void;
+  /** A control drawn at the field's end, after the clear button. */
+  children?: React.ReactNode;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="relative min-w-0 flex-1">
-      <Input
+    <div className="bg-foreground/[0.04] focus-within:bg-foreground/[0.07] dark:bg-foreground/[0.06] dark:focus-within:bg-foreground/[0.09] flex h-8 items-center gap-2 rounded-xl ps-2.5 pe-1 transition-colors motion-reduce:transition-none forced-colors:border">
+      <SearchIcon
+        aria-hidden
+        className="text-muted-foreground size-3.5 shrink-0"
+      />
+      <input
         ref={inputRef}
         type="search"
         value={value}
-        placeholder="Filter"
-        aria-label="Filter"
+        placeholder="Search"
+        aria-label="Search"
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -253,21 +263,22 @@ function FilterInput({
             onValueChange("");
           }
         }}
-        className="h-8 px-2.5 pe-7 text-[13px] md:text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
+        className="text-foreground/85 placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13px] outline-none [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value && (
         <button
           type="button"
-          aria-label="Clear filter"
+          aria-label="Clear search"
           onClick={() => {
             onValueChange("");
             inputRef.current?.focus();
           }}
-          className="text-muted-foreground hover:text-foreground absolute end-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-sm transition-colors"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid size-5 shrink-0 place-items-center rounded-sm transition-colors outline-none focus-visible:ring-1"
         >
           <XIcon className="size-3.5" />
         </button>
       )}
+      {children}
     </div>
   );
 }
@@ -378,22 +389,19 @@ export function LibrarySidebar({
           ref={scrollerRef}
           className="bg-background sticky top-12 -mt-8 max-h-[calc(100dvh-8.75rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-8 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
-          <Link
-            href={basePath}
-            aria-current={onOverview ? "page" : undefined}
-            className={cn(
-              "rounded-control flex h-7 items-center justify-between px-2 text-[13px] transition-colors",
-              onOverview
-                ? "bg-foreground/[0.06] text-foreground"
-                : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
-            )}
-          >
-            {label}
-            <span className="text-xs tabular-nums">
-              {filtering ? `${matchCount} / ${total}` : total}
-            </span>
-          </Link>
-          <div className="mx-0.5 mt-2 flex items-center gap-1.5">
+          <div className="bg-background sticky -top-8 z-10 -mt-8 px-0.5 pt-8 pb-2">
+            <div className="mb-2 flex h-7 items-center gap-2 px-1.5">
+              <Link
+                href={basePath}
+                aria-current={onOverview ? "page" : undefined}
+                className="hover:text-foreground/70 text-sm font-medium transition-colors"
+              >
+                {label}
+              </Link>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {filtering ? `${matchCount} / ${total}` : total}
+              </span>
+            </div>
             <FilterInput
               value={query}
               onValueChange={setQuery}
@@ -401,52 +409,28 @@ export function LibrarySidebar({
                 const first = shown[0]?.components[0];
                 if (first) router.push(href(first.slug), { scroll: false });
               }}
-            />
-            <FilterMenu
-              groups={categories.map((category) => category.name)}
-              themes={themes}
-              installKinds={installKinds}
-              filters={filters}
-              onFiltersChange={setFilters}
-            />
+            >
+              <FilterMenu
+                groups={categories.map((category) => category.name)}
+                themes={themes}
+                installKinds={installKinds}
+                filters={filters}
+                onFiltersChange={setFilters}
+              />
+            </FilterInput>
           </div>
           {filtering && shown.length === 0 && (
             <p className="text-muted-foreground mt-4 px-2 text-xs">
               Nothing matches.
             </p>
           )}
-          <nav aria-label={label} className="mt-5 flex flex-col gap-5">
-            {shown.map((category) => (
-              <div key={category.name} className="flex flex-col gap-1">
-                <p className="text-muted-foreground px-2 text-xs font-medium">
-                  {category.name}
-                </p>
-                <div className="flex flex-col gap-0.5">
-                  {category.components.map((component) => {
-                    const active = component.slug === current;
-                    return (
-                      <Link
-                        key={component.slug}
-                        href={href(component.slug)}
-                        scroll={false}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "rounded-control flex h-7 items-center px-2 text-[13px] transition-colors",
-                          active
-                            ? "bg-foreground/[0.06] text-foreground"
-                            : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
-                        )}
-                      >
-                        <span className="min-w-0 truncate">
-                          {component.title}
-                        </span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
+          <SidebarNav
+            label={label}
+            groups={shown}
+            current={current}
+            href={href}
+            filtering={filtering}
+          />
         </div>
       </aside>
     </>

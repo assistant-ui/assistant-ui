@@ -1,6 +1,7 @@
 import {
   checkElementDemos,
   checkElementInstall,
+  checkElementPlatforms,
   checkElementSource,
   installRegistry,
 } from "@/components/pages/library/checks/element-checks";
@@ -13,6 +14,7 @@ import type { ReactNode } from "react";
 import {
   createFileTreeForRegistryItemFiles,
   getLibraryItemFiles,
+  getNativeElementSource,
   getWiredFiles,
   type LibraryItem,
 } from "@/lib/registry";
@@ -81,6 +83,10 @@ export async function BlockDisplay({
                   },
                   REGISTRY,
                 ),
+                checkElementPlatforms({
+                  source: own.files[0]!.content,
+                  native: await getNativeElementSource(own.files[0]!.target),
+                }),
                 checkElementDemos({
                   wired: getWiredDemo(item.name) !== undefined,
                 }),
