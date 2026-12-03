@@ -76,7 +76,7 @@ concurrency:
 
 env:
   # Pinned so a VS Code release cannot turn CI red on its own; examples/with-vscode/README.md explains how to bump it.
-  AUI_TESTBED_VSCODE_VERSION: 1.140.0
+  AUI_TESTBED_VSCODE_VERSION: 1.149.0
 
 jobs:
   probes:
