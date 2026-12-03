@@ -65,7 +65,7 @@
     --_overlay: var(--shimmer-color, white);
     --_fg: var(
       --shimmer-color,
-      oklch(from currentColor l c h / calc(alpha* 0.2))
+      oklch(from currentColor l c h / calc(alpha * 0.2))
     );
 
     /* Clip only where both the clip and the gradient work; blanking the fill

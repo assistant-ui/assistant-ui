@@ -40,12 +40,11 @@ type WithRender<T, TArgs extends Record<string, unknown>, TResult> = T extends {
 }
   ? T &
       (T extends { type: "frontend" }
-        ?
-            | { render: ToolCallMessagePartComponent<TArgs, TResult> }
-            | {
-                render?: ToolCallMessagePartComponent<TArgs, TResult>;
-                renderText: ToolCallText<TArgs, TResult>;
-              }
+        ? | { render: ToolCallMessagePartComponent<TArgs, TResult> }
+          | {
+              render?: ToolCallMessagePartComponent<TArgs, TResult>;
+              renderText: ToolCallText<TArgs, TResult>;
+            }
         : { render: ToolCallMessagePartComponent<TArgs, TResult> })
   : T & {
       render?: ToolCallMessagePartComponent<TArgs, TResult> | undefined;
