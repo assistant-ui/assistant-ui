@@ -20,6 +20,7 @@ import {
 import {
   CUSTOM_THEME_KEY,
   getLibraryTheme,
+  LIBRARY_THEMES,
   parseThemeCss,
   THEME_SCALES,
   THEME_TOKENS,
@@ -184,6 +185,19 @@ function ThemeEditor() {
           )}
         </ul>
       )}
+      <div className="border-foreground/10 flex flex-wrap items-center gap-1.5 border-t pt-3">
+        <span className="text-muted-foreground me-1.5">Reset to</span>
+        {LIBRARY_THEMES.map((preset) => (
+          <button
+            key={preset.key}
+            type="button"
+            onClick={() => setCustomTheme(preset)}
+            className={pill}
+          >
+            {preset.name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
