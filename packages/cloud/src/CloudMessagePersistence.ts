@@ -494,8 +494,8 @@ export class CloudMessagePersistence {
         return created.message_id;
       });
     remote = openFirst
-      ? this.openThreadRun(threadId, messageId, parentId, true).then(
-          (opened) => (opened ? store() : undefined),
+      ? this.openThreadRun(threadId, messageId, parentId, true).then((opened) =>
+          opened ? store() : undefined,
         )
       : store();
     this.failedAppends.delete(messageId);

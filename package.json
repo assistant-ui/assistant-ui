@@ -7,7 +7,7 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "26.13.0",
+      "version": "26.14.0",
       "onFail": "ignore"
     }
   },
@@ -65,22 +65,22 @@
     "test:react-compiler": "turbo test:react-compiler --filter=@assistant-ui/ai-sdk --filter=@assistant-ui/core --filter=@assistant-ui/store",
     "typecheck": "bash scripts/typecheck.sh",
     "prepare": "node scripts/setup-git-hooks.mjs && pnpm --filter @assistant-ui/react-devtools run build:css",
-    "deps:check": "npx taze major -f -r",
+    "deps:check": "npx taze major -f -r --exclude '/@[<>=]/'",
     "deps:update": "bash scripts/update-deps.sh"
   },
   "devDependencies": {
     "@assistant-ui/x-changelog": "workspace:*",
-    "@changesets/cli": "^3.0.3",
-    "@vitest/coverage-v8": "^5.0.5",
-    "knip": "^6.43.0",
-    "lint-staged": "^17.6.0",
-    "oxfmt": "^0.74.0",
-    "oxlint": "^1.89.0",
-    "pkg-pr-new": "^0.0.92",
-    "sharp": "^0.35.5",
-    "turbo": "^2.11.10",
+    "@changesets/cli": "^3.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "knip": "^6.50.0",
+    "lint-staged": "^17.6.3",
+    "oxfmt": "^0.81.0",
+    "oxlint": "~1.94.0",
+    "pkg-pr-new": "^0.0.95",
+    "sharp": "^0.35.6",
+    "turbo": "^2.11.13",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.15.0",
   "lint-staged": {

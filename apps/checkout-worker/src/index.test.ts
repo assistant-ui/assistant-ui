@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import worker, { CheckoutDO, SetupStatsDO } from "./index";
 import { EMPTY_ROOM_IDLE_MS, MAX_MESSAGE_BYTES, ROOM_IDLE_MS } from "./limits";
-import { StatewireClient, StatewireHttp } from "statewire";
+import { StatewireClient } from "statewire";
+import { StatewireHttp } from "statewire/http";
 import { initialCheckoutState, type Checkout } from "setup-agent";
 
 const instances: CheckoutDO[] = [];
@@ -888,6 +889,10 @@ describe("limits", () => {
     await client.commands["checkout/create"]({ id: "setup-a", products: [] });
     await vi.waitFor(() => expect(client.state?.id).toBe("setup-a"));
     await fixture.ready();
+    await vi.waitFor(
+      () => expect(fixture.stored.has("statewire:snapshot")).toBe(true),
+      { timeout: 3000 },
+    );
     const start = fixture.stored.get("room:lastActiveAt") as number;
     expect(fixture.alarm.at).toBe(start + EMPTY_ROOM_IDLE_MS);
 

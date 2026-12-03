@@ -155,16 +155,18 @@ describe("server request errors", () => {
 
     expect(posthog.captureExceptionImmediate).toHaveBeenCalledExactlyOnceWith(
       error,
-      "docs-server",
       {
-        $process_person_profile: false,
-        path: "/docs/runtimes",
-        method: "GET",
-        router_kind: "App Router",
-        route_path: "/docs/[[...slug]]",
-        route_type: "render",
-        render_source: "react-server-components",
-        digest: "123",
+        distinctId: "docs-server",
+        properties: {
+          $process_person_profile: false,
+          path: "/docs/runtimes",
+          method: "GET",
+          router_kind: "App Router",
+          route_path: "/docs/[[...slug]]",
+          route_type: "render",
+          render_source: "react-server-components",
+          digest: "123",
+        },
       },
     );
   });
@@ -185,8 +187,13 @@ describe("server request errors", () => {
 
     expect(posthog.captureExceptionImmediate).toHaveBeenCalledExactlyOnceWith(
       "thrown string",
-      "docs-server",
-      expect.objectContaining({ path: "/api/chat", method: "POST" }),
+      {
+        distinctId: "docs-server",
+        properties: expect.objectContaining({
+          path: "/api/chat",
+          method: "POST",
+        }),
+      },
     );
   });
 

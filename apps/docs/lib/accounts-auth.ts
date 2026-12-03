@@ -5,7 +5,7 @@ import { createNextAuth, type NextAuth } from "aui-auth/next";
 import aui from "@/aui.json";
 
 /**
- * Sign-in through accounts with aui-auth 0.2: the session is the access token
+ * Sign-in through accounts with aui-auth: the session is the access token
  * in `__Host-aui.at`, verified on every request, and a refresh token accounts
  * rotates. Nothing is stored here. Production is the origin client
  * `https://www.assistant-ui.com` (aui.json), proven by the Vercel deployment;

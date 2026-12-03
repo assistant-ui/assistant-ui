@@ -32,9 +32,11 @@ const fixture = vi.hoisted(() => ({
   dispose: vi.fn(),
   transport: vi.fn(),
 }));
+vi.mock("statewire/http", () => ({
+  StatewireHttp: (...args: unknown[]) => fixture.transport(...args),
+}));
 vi.mock("statewire", async (importOriginal) => ({
   ...(await importOriginal<typeof import("statewire")>()),
-  StatewireHttp: (...args: unknown[]) => fixture.transport(...args),
   StatewireClient: class {
     get state() {
       return fixture.state;
