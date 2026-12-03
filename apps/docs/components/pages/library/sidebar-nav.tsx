@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 
 type NavGroup = {
   name: string;
+  /** The heading drawn over the first of a run of groups that share it. */
+  parent?: string;
   components: readonly { slug: string; title: string }[];
 };
 
@@ -34,10 +36,19 @@ export function SidebarNav({
 
   return (
     <nav aria-label={label} className="mt-2 flex flex-col gap-1">
-      {groups.map((group) => {
+      {groups.map((group, index) => {
         const open = isOpen(group.name);
+        const before = groups[index - 1]?.parent;
         return (
           <div key={group.name} className="flex flex-col gap-0.5">
+            {group.parent && group.parent !== before && (
+              <p className="text-muted-foreground px-2 pb-1 text-xs">
+                {group.parent}
+              </p>
+            )}
+            {!group.parent && before && (
+              <div aria-hidden className="bg-foreground/10 mx-2 my-2 h-px" />
+            )}
             <button
               type="button"
               aria-expanded={open}

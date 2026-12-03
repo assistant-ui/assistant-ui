@@ -23,6 +23,7 @@ export default async function LibrarySectionLayout(props: {
   const categories = (await getLibraryCategories(section.slug)).map(
     (category) => ({
       name: category.name,
+      ...(category.parent ? { parent: category.parent } : {}),
       components: category.items.map((item) => ({
         slug: item.slug,
         title: item.title,

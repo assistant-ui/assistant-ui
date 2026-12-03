@@ -30,6 +30,7 @@ export const OUTPUT_FILE_TRACING_INCLUDES: Record<string, string[]> = {
     "../../packages/*/README.md",
     "./components/pages/docs/samples/*-primitive.tsx",
     "./components/pages/library/{blocks,wired}/*.tsx",
+    "./components/pages/library/demos/primitives/*.tsx",
     "./content/docs/*/manual-installation.mdx",
   ],
   "/api/doc/chat": REPO_SOURCE_TRACE,

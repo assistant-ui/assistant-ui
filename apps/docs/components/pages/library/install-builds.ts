@@ -15,7 +15,8 @@ function isRegistryItem(item: LibraryItem) {
   return (
     item.section === "components" ||
     item.section === "utilities" ||
-    item.section === "blocks"
+    item.section === "blocks" ||
+    item.category === "pages-and-backends"
   );
 }
 

@@ -108,6 +108,7 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
   ],
   "eve-ask-question": [{ key: "eve-ask-question" }],
   "elements-collapsible-root": [{ key: "elements-collapsible-root" }],
+  "elements-surfaces": [{ key: "elements-surfaces" }],
   "elements-context-display": [{ key: "elements-context-display" }],
   "elements-directive-text": [{ key: "elements-directive-text" }],
   "elements-generative-markdown": [{ key: "elements-generative-markdown" }],
@@ -116,8 +117,10 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
   "elements-shiki-highlighter": [{ key: "elements-shiki-highlighter" }],
   "elements-model-picker": [{ key: "model-selector/static" }],
   "elements-reasoning-panel": [{ key: "reasoning/static" }],
-  // A primitive's demo is its docs sample, `<slug>-primitive.tsx`.
+  // A primitive's demo is the Library's own, `demos/primitives/<slug>.tsx`.
   "primitive-action-bar": [{ key: "primitive-action-bar" }],
+  "primitive-assistant-modal": [{ key: "primitive-assistant-modal" }],
+  "primitive-attachment": [{ key: "primitive-attachment" }],
   "primitive-branch-picker": [{ key: "primitive-branch-picker" }],
   "primitive-chain-of-thought": [{ key: "primitive-chain-of-thought" }],
   "primitive-composer": [{ key: "primitive-composer" }],

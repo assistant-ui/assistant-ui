@@ -32,6 +32,7 @@ type SidebarItem = {
 
 export type LibrarySidebarCategory = {
   name: string;
+  parent?: string;
   components: readonly SidebarItem[];
 };
 
@@ -354,7 +355,7 @@ export function LibrarySidebar({
             filters.groups.includes(category.name),
         )
         .map((category) => ({
-          name: category.name,
+          ...category,
           components: category.components.filter(keep),
         }))
         .filter((category) => category.components.length > 0)

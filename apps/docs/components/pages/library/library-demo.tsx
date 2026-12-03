@@ -8,22 +8,6 @@ import { BLOCK_DEMOS } from "./blocks/block-demos";
 import { WIRED_DEMO_COMPONENTS } from "./wired/wired-demos";
 import { THEME_DEMOS } from "./themes/theme-demos";
 
-/** A docs primitive sample, at the width it has on its docs page. */
-function primitiveSample(load: () => Promise<ComponentType>) {
-  return dynamic(() =>
-    load().then(
-      (Sample) =>
-        function PrimitiveSample() {
-          return (
-            <div className="w-full max-w-2xl">
-              <Sample />
-            </div>
-          );
-        },
-    ),
-  );
-}
-
 /** An /elements state fixture that the Library shows as a variant, being a look rather than a condition. */
 function fixtureDemo(load: () => Promise<ElementStates>, key: string) {
   return dynamic(() =>
@@ -53,6 +37,9 @@ function radixUiDemo(
  * `element-demos.tsx`, so a preview page bundles only the demo it shows.
  */
 export const LIBRARY_DEMOS: Record<string, ComponentType> = {
+  "elements-surfaces": dynamic(() =>
+    import("./demos/surfaces").then((m) => m.SurfacesDemo),
+  ),
   "base/avatar": uiDemo((m) => m.AvatarDemo),
   "base/badge": uiDemo((m) => m.BadgeDemo),
   "base/badge/icons": uiDemo((m) => m.BadgeIconsDemo),
@@ -286,54 +273,56 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       import("@/components/demo/elements/states/logos").then((m) => m.states),
     "tinted",
   ),
-  "primitive-action-bar": primitiveSample(() =>
-    import("@/components/pages/docs/samples/action-bar-primitive").then(
-      (m) => m.ActionBarPrimitiveSample,
+  "primitive-action-bar": dynamic(() =>
+    import("./demos/primitives/action-bar").then(
+      (m) => m.PrimitiveActionBarDemo,
     ),
   ),
-  "primitive-branch-picker": primitiveSample(() =>
-    import("@/components/pages/docs/samples/branch-picker-primitive").then(
-      (m) => m.BranchPickerPrimitiveSample,
+  "primitive-assistant-modal": dynamic(() =>
+    import("./demos/primitives/assistant-modal").then(
+      (m) => m.PrimitiveAssistantModalDemo,
     ),
   ),
-  "primitive-chain-of-thought": primitiveSample(() =>
-    import("@/components/pages/docs/samples/chain-of-thought-primitive").then(
-      (m) => m.ChainOfThoughtPrimitiveSample,
+  "primitive-attachment": dynamic(() =>
+    import("./demos/primitives/attachment").then(
+      (m) => m.PrimitiveAttachmentDemo,
     ),
   ),
-  "primitive-composer": primitiveSample(() =>
-    import("@/components/pages/docs/samples/composer-primitive").then(
-      (m) => m.ComposerPrimitiveSample,
+  "primitive-branch-picker": dynamic(() =>
+    import("./demos/primitives/branch-picker").then(
+      (m) => m.PrimitiveBranchPickerDemo,
     ),
   ),
-  "primitive-error": primitiveSample(() =>
-    import("@/components/pages/docs/samples/error-primitive").then(
-      (m) => m.ErrorPrimitiveSample,
+  "primitive-chain-of-thought": dynamic(() =>
+    import("./demos/primitives/chain-of-thought").then(
+      (m) => m.PrimitiveChainOfThoughtDemo,
     ),
   ),
-  "primitive-message": primitiveSample(() =>
-    import("@/components/pages/docs/samples/message-primitive").then(
-      (m) => m.MessagePrimitiveSample,
+  "primitive-composer": dynamic(() =>
+    import("./demos/primitives/composer").then((m) => m.PrimitiveComposerDemo),
+  ),
+  "primitive-error": dynamic(() =>
+    import("./demos/primitives/error").then((m) => m.PrimitiveErrorDemo),
+  ),
+  "primitive-message": dynamic(() =>
+    import("./demos/primitives/message").then((m) => m.PrimitiveMessageDemo),
+  ),
+  "primitive-selection-toolbar": dynamic(() =>
+    import("./demos/primitives/selection-toolbar").then(
+      (m) => m.PrimitiveSelectionToolbarDemo,
     ),
   ),
-  "primitive-selection-toolbar": primitiveSample(() =>
-    import("@/components/pages/docs/samples/selection-toolbar-primitive").then(
-      (m) => m.SelectionToolbarPrimitiveSample,
+  "primitive-suggestion": dynamic(() =>
+    import("./demos/primitives/suggestion").then(
+      (m) => m.PrimitiveSuggestionDemo,
     ),
   ),
-  "primitive-suggestion": primitiveSample(() =>
-    import("@/components/pages/docs/samples/suggestion-primitive").then(
-      (m) => m.SuggestionPrimitiveSample,
-    ),
+  "primitive-thread": dynamic(() =>
+    import("./demos/primitives/thread").then((m) => m.PrimitiveThreadDemo),
   ),
-  "primitive-thread-list": primitiveSample(() =>
-    import("@/components/pages/docs/samples/thread-list-primitive").then(
-      (m) => m.ThreadListPrimitiveSample,
-    ),
-  ),
-  "primitive-thread": primitiveSample(() =>
-    import("@/components/pages/docs/samples/thread-primitive").then(
-      (m) => m.ThreadPrimitiveSample,
+  "primitive-thread-list": dynamic(() =>
+    import("./demos/primitives/thread-list").then(
+      (m) => m.PrimitiveThreadListDemo,
     ),
   ),
 };

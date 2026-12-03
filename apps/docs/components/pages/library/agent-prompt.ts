@@ -22,7 +22,7 @@ export function libraryAgentPrompt(item: LibraryItem): string | null {
   const run = `with \`${item.command}\``;
   if (item.section === "skills")
     return `install the assistant-ui ${item.title} skill ${run}`;
-  if (item.section === "examples")
+  if (item.section === "examples" && item.category !== "pages-and-backends")
     return `create a new project from the assistant-ui ${item.title} ${item.category === "templates" ? "template" : "example"} ${run}`;
   if (item.category === "primitives" && item.link)
     return `build with the assistant-ui ${item.title} primitive: install it ${run} and follow ${new URL(`${item.link.href}.md`, BASE_URL).href}`;

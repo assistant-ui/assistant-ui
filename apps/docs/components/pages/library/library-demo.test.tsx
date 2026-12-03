@@ -40,12 +40,12 @@ describe("Library demos", () => {
     ).toEqual([]);
   });
 
-  it("gives a primitive a demo only with its docs page and sample", () => {
+  it("gives a primitive a demo only with its docs page and Library demo", () => {
     const missing = [...primitiveNames].flatMap((name) => {
       const slug = name.replace(/^primitive-/, "");
       return [
         `content/docs/primitives/${slug}.mdx`,
-        `components/pages/docs/samples/${slug}-primitive.tsx`,
+        `components/pages/library/demos/primitives/${slug}.tsx`,
       ].filter((file) => !existsSync(path.join(process.cwd(), file)));
     });
     expect(missing).toEqual([]);
