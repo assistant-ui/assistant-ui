@@ -52,8 +52,6 @@ update:
     - '@babel/parser'
     - '@babel/traverse'
     - '@babel/types'
-    # `@types/vscode` must not pass the `engines.vscode` floor of the VS Code example and template, which is a support decision.
-    - '@types/vscode'
     # cross-spawn 8 and string-width 9 require Node 22, while setup-agent and Ink 6 support Node 20.
     - cross-spawn
     - string-width
