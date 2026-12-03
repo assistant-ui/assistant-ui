@@ -74,29 +74,36 @@ node -e '
 # alone. No published package name contains `@` followed by a comparator.
 npx taze major -f -w -r --exclude '/@[<>=]/'
 
-# An alias named for a major (`"react-v18": "npm:react@^18.3.1"`, `typescript-7`) exists to test that
-# major, but taze raises the aliased package to its newest one. Such an entry goes back
-# to its committed range; the fresh resolve below still installs that major's newest release.
+# Two kinds of entry go back to their committed range after taze. An alias named for a
+# major (`"react-v18": "npm:react@^18.3.1"`, `typescript-7`) exists to test that major,
+# but taze raises the aliased package to its newest one; the fresh resolve below still
+# installs that major's newest release. A range on another workspace package moves with
+# the release, and raising a floor on tap or store installs a second copy beside the host's.
 # shellcheck disable=SC2016 # the JS body must not be expanded by the shell
 git ls-files -z -- '*/package.json' 'package.json' | xargs -0 node -e '
   const fs = require("node:fs");
   const { execFileSync } = require("node:child_process");
   const majorOf = (spec) => /^npm:(?:@[^/]+\/)?[^@]+@[\^~]?(\d+)/.exec(spec ?? "")?.[1];
-  for (const manifestPath of process.argv.slice(1)) {
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifestPaths = process.argv.slice(1);
+  const manifests = new Map(manifestPaths.map((path) => [path, JSON.parse(fs.readFileSync(path, "utf8"))]));
+  const workspaceNames = new Set([...manifests.values()].map((manifest) => manifest.name).filter(Boolean));
+  for (const [manifestPath, manifest] of manifests) {
     let committed;
     let changed = false;
     for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
         const aliasMajor = /-v?(\d+)$/.exec(name)?.[1];
-        if (!aliasMajor || majorOf(spec) === undefined || majorOf(spec) === aliasMajor) continue;
+        const aliasMoved = aliasMajor !== undefined && majorOf(spec) !== undefined && majorOf(spec) !== aliasMajor;
+        const workspaceRange = workspaceNames.has(name) && !spec.startsWith("workspace:");
+        if (!aliasMoved && !workspaceRange) continue;
         try {
           committed ??= JSON.parse(execFileSync("git", ["show", `HEAD:${manifestPath}`], { encoding: "utf8" }));
         } catch {
           committed = {};
         }
         const previous = committed[field]?.[name];
-        if (majorOf(previous) !== aliasMajor) continue;
+        if (previous === undefined || previous === spec) continue;
+        if (aliasMoved && majorOf(previous) !== aliasMajor) continue;
         manifest[field][name] = previous;
         changed = true;
       }

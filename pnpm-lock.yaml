@@ -5097,7 +5097,7 @@ importers:
   packages/cloud:
     dependencies:
       assistant-stream:
-        specifier: ^0.3.59
+        specifier: ^0.3.58
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/x-buildutils':
@@ -6091,19 +6091,19 @@ importers:
   packages/react-ink:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.38
+        specifier: ^0.3.37
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.25
+        specifier: ^0.3.24
         version: link:../store
       '@assistant-ui/tap':
-        specifier: ^0.9.27
+        specifier: ^0.9.26
         version: link:../tap
       assistant-cloud:
         specifier: workspace:^
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.59
+        specifier: ^0.3.58
         version: link:../assistant-stream
       diff:
         specifier: ^9.0.0
@@ -6433,19 +6433,19 @@ importers:
   packages/react-native:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.38
+        specifier: ^0.3.37
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.25
+        specifier: ^0.3.24
         version: link:../store
       '@assistant-ui/tap':
-        specifier: ^0.9.27
+        specifier: ^0.9.26
         version: link:../tap
       assistant-cloud:
         specifier: workspace:^
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.59
+        specifier: ^0.3.58
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/x-buildutils':
@@ -6626,7 +6626,7 @@ importers:
   packages/react-streamdown:
     dependencies:
       '@assistant-ui/react-markdown':
-        specifier: ^0.14.26
+        specifier: ^0.14.25
         version: link:../react-markdown
       '@types/hast':
         specifier: ^3.0.5
@@ -7453,13 +7453,13 @@ importers:
   packages/vue:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.38
+        specifier: ^0.3.37
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.25
+        specifier: ^0.3.24
         version: link:../store
       '@assistant-ui/tap':
-        specifier: ^0.9.27
+        specifier: ^0.9.26
         version: link:../tap
     devDependencies:
       '@assistant-ui/x-buildutils':
