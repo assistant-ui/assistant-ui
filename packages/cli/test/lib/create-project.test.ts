@@ -773,7 +773,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCalls = mocks.spawn.mock.calls.filter(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.23.0") &&
+          args.includes("shadcn@4.23.1") &&
           args.includes("add"),
       );
       expect(addCalls).toHaveLength(1);
@@ -809,7 +809,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCall = mocks.spawn.mock.calls.find(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.23.0") &&
+          args.includes("shadcn@4.23.1") &&
           args.includes("add"),
       );
       const args = addCall![1] as string[];
@@ -837,7 +837,7 @@ describe("transformProject — hasLocalComponents: false", () => {
         hasLocalComponents: false,
       });
 
-      expect(result.registryInstallCommand).toContain("shadcn@4.23.0 add");
+      expect(result.registryInstallCommand).toContain("shadcn@4.23.1 add");
       expect(result.registryInstallCommand).toContain(
         "https://r.assistant-ui.com/utils.json",
       );
@@ -911,7 +911,7 @@ describe("installShadcnRegistry behavior", () => {
     });
 
     expect(result.registryInstallFailure?.retryCommand).toContain(
-      "shadcn@4.23.0",
+      "shadcn@4.23.1",
     );
     expect(result.registryInstallFailure?.retryCommand).not.toMatch(/--yes$/);
   });
