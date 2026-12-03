@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export type UseShikiHighlighterOptions = {
   /** Shiki theme name (default: "github-dark"). */
@@ -64,11 +64,9 @@ export function useShikiHighlighter(
     ((code: string, lang?: string) => string) | undefined
   >(undefined);
 
-  const shikiRef = useRef<{ dispose: () => void } | null>(null);
-
   useEffect(() => {
     let cancelled = false;
-    setHighlighter(undefined);
+    let active: { dispose: () => void } | undefined;
 
     import("shiki")
       .then(({ createHighlighter }) =>
@@ -83,7 +81,7 @@ export function useShikiHighlighter(
           return;
         }
 
-        shikiRef.current = shiki;
+        active = shiki;
 
         const fn = (code: string, lang?: string): string => {
           if (!lang) return code;
@@ -108,7 +106,6 @@ export function useShikiHighlighter(
           }
         };
 
-        // Wrap in arrow to prevent React from calling fn as a state updater
         setHighlighter(() => fn);
       })
       .catch(() => {
@@ -117,8 +114,10 @@ export function useShikiHighlighter(
 
     return () => {
       cancelled = true;
-      shikiRef.current?.dispose();
-      shikiRef.current = null;
+      if (active) {
+        active.dispose();
+        setHighlighter(undefined);
+      }
     };
     // oxlint-disable-next-line react/exhaustive-deps -- langsKey stabilizes langs by value
   }, [theme, langsKey]);
