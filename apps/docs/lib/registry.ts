@@ -270,7 +270,8 @@ async function getStarters(): Promise<Starter[]> {
   cacheLife("max");
 
   // The CLI's own list says which folders `assistant-ui create` offers, and
-  // under what name; its module pulls in the whole CLI, so only the text is read.
+  // under what name; the docs app does not depend on the CLI package, so only
+  // the text of that list is read.
   const cli = await fs.readFile(
     path.join(
       repoRoot(),
