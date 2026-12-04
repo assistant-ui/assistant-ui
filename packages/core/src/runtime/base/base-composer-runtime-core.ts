@@ -48,6 +48,7 @@ import {
   retainInTransit,
 } from "../utils/composer-submission";
 import {
+  attachmentAddErrorPayload,
   attachmentAddPayload,
   composerSendPayload,
   composerTextChangePayload,
@@ -929,11 +930,13 @@ export abstract class BaseComposerRuntimeCore
   ) {
     try {
       this._notifyEventSubscribers("attachmentAddError", {
-        reason,
-        message,
-        ...(attachmentId !== undefined && { attachmentId }),
+        ...attachmentAddErrorPayload(
+          reason,
+          message,
+          attachmentId,
+          contentType,
+        ),
         ...(error !== undefined && { error }),
-        ...attachmentAddPayload(contentType),
       });
     } catch (subscriberError) {
       console.error(
