@@ -23,4 +23,6 @@ export const AGENT_NAMES: Readonly<Record<string, string>> = {
 
 /** The display name for an agent kind the CLI reported, or `undefined` for one it has no name for. */
 export const agentKindName = (kind: string | null | undefined) =>
-  kind == null ? undefined : AGENT_NAMES[kind];
+  kind != null && Object.hasOwn(AGENT_NAMES, kind)
+    ? AGENT_NAMES[kind]
+    : undefined;
