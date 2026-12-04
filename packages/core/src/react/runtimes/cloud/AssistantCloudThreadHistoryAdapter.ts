@@ -20,7 +20,6 @@ import {
   type CloudRunState,
   CloudRunReporter,
   createFormattedPersistence,
-  listThreadMessagePages,
   type RunMessageTelemetry,
 } from "assistant-cloud";
 import { auiV0DecodeSafely, auiV0Encode } from "./auiV0";
@@ -847,16 +846,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
           closed: false,
           interactions: new Map(),
         };
-        const pages = listThreadMessagePages(
-          {
-            list: (threadId, query) => {
-              this.assertCurrentScope(context);
-              return context.cloud.threads.messages.list(threadId, query);
-            },
-          },
+        this.assertCurrentScope(context);
+        for await (const page of context.cloud.threads.messages.listPages(
           remoteId,
-        );
-        for await (const page of pages) {
+        )) {
           this.assertCurrentScope(context);
           for (const row of page.messages) {
             if (!row.external_id || row.format !== "aui/v0") continue;
@@ -874,6 +867,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
               if (merged) copied.interactions.set(part.toolCallId, merged);
             }
           }
+          this.assertCurrentScope(context);
         }
         return copied;
       })();
