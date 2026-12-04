@@ -2500,25 +2500,7 @@ type MessageCommonProps = {
   readonly createdAt: Date;
 };
 
-type MessageComponents = {
-  Message: ComponentType;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage?: ComponentType | undefined;
-  AssistantMessage?: ComponentType | undefined;
-  SystemMessage?: ComponentType | undefined;
-} | {
-  Message?: ComponentType | undefined;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage: ComponentType;
-  AssistantMessage: ComponentType;
-  SystemMessage?: ComponentType | undefined;
-};
+type MessageComponents = ThreadPrimitiveMessageByIndex.Props["components"];
 
 declare const MessageContent: (_param37: MessageContentProps) => import("react").JSX.Element;
 

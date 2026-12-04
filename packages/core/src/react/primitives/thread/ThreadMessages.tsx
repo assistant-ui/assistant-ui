@@ -139,7 +139,7 @@ type ThreadMessageComponentProps = {
   components: MessagesComponentConfig;
 };
 
-const ThreadMessageComponent: FC<ThreadMessageComponentProps> = ({
+export const ThreadMessageComponent: FC<ThreadMessageComponentProps> = ({
   components,
 }) => {
   const role = useAuiState((s) => s.message.role);
