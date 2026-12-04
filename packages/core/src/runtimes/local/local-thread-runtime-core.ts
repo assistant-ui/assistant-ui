@@ -1,4 +1,5 @@
 import { fromThreadMessageLike } from "../../runtime/utils/thread-message-like";
+import { hasFinalResult } from "../../runtime/utils/tool-call-result";
 import { appendToolInteraction } from "../../runtime/utils/tool-interactions";
 import { generateId } from "../../utils/id";
 import type {
@@ -100,10 +101,7 @@ const withContinuation = (
 ): ThreadAssistantMessagePart[] => {
   const open = new Map<string, ToolCallMessagePart>();
   for (const part of initial) {
-    if (
-      part.type === "tool-call" &&
-      (part.result === undefined || part.isPreliminary === true)
-    )
+    if (part.type === "tool-call" && !hasFinalResult(part))
       open.set(part.toolCallId, part);
   }
   if (open.size === 0) return [...initial, ...incoming];
@@ -1444,15 +1442,9 @@ export class LocalThreadRuntimeCore
         if (part.type !== "tool-call") return part;
         const occurrence = incomingOccurrences.get(part.toolCallId) ?? 0;
         incomingOccurrences.set(part.toolCallId, occurrence + 1);
-        if (part.result !== undefined && part.isPreliminary !== true)
-          return part;
+        if (hasFinalResult(part)) return part;
         const completed = previousToolCalls.get(part.toolCallId)?.[occurrence];
-        if (
-          !completed ||
-          completed.result === undefined ||
-          completed.isPreliminary === true
-        )
-          return part;
+        if (!completed || !hasFinalResult(completed)) return part;
         const {
           isPreliminary: _,
           artifact: _artifact,
@@ -1788,7 +1780,7 @@ export class LocalThreadRuntimeCore
     for (const [index, c] of message.content.entries()) {
       if (c.type !== "tool-call" || c.toolCallId !== toolCallId) continue;
       targetIndex = index;
-      if (c.result === undefined || c.isPreliminary === true) {
+      if (!hasFinalResult(c)) {
         added = true;
         break;
       }
