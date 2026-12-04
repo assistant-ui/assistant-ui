@@ -63,24 +63,26 @@ const allowlist: Record<string, number> = {
   "voice-conversation.tsx": 2,
 };
 
-const isUnguarded = (classes: string) => {
-  const tokens = classes.split(/\s+/).map((token) => {
+const tokens = (classes: string) =>
+  classes.split(/\s+/).map((token) => {
     const parts = token.split(":");
     return { variants: parts.slice(0, -1), utility: parts.at(-1) ?? "" };
   });
-  const animates = tokens.some(
+
+const animates = (classes: string) =>
+  tokens(classes).some(
     ({ variants, utility }) =>
       utility.startsWith("animate-") &&
       utility !== "animate-none" &&
       !variants.includes("motion-safe"),
   );
-  const stops = tokens.some(
+
+const stops = (classes: string) =>
+  tokens(classes).some(
     ({ variants, utility }) =>
       variants.includes("motion-reduce") &&
       (utility === "animate-none" || utility === "hidden"),
   );
-  return animates && !stops;
-};
 
 const isClassExpression = (node: ts.Node) =>
   (ts.isJsxAttribute(node) && node.name.getText() === "className") ||
@@ -88,35 +90,72 @@ const isClassExpression = (node: ts.Node) =>
     ts.isIdentifier(node.expression) &&
     ["cn", "cva"].includes(node.expression.text));
 
-const isStringPart = (
-  node: ts.Node,
-): node is
+type StringPart =
   | ts.StringLiteral
   | ts.NoSubstitutionTemplateLiteral
-  | ts.TemplateLiteralToken =>
+  | ts.TemplateLiteralToken;
+
+const isStringPart = (node: ts.Node): node is StringPart =>
   ts.isStringLiteral(node) ||
   ts.isNoSubstitutionTemplateLiteral(node) ||
   ts.isTemplateLiteralToken(node);
 
-const strings = (node: ts.Node): string[] =>
-  isStringPart(node) ? [node.text] : node.getChildren().flatMap(strings);
+const stringParts = (node: ts.Node): StringPart[] =>
+  isStringPart(node) ? [node] : node.getChildren().flatMap(stringParts);
 
-// A guard in one cn() argument covers an animation in another, so each
-// className attribute, cn() or cva() call is checked as a whole; a string
+const logicalOperators = [
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+];
+
+const isBranch = (node: ts.Node) =>
+  ts.isConditionalExpression(node.parent) ||
+  ts.isPropertyAssignment(node.parent) ||
+  (ts.isBinaryExpression(node.parent) &&
+    logicalOperators.includes(node.parent.operatorToken.kind));
+
+const branchesOf = (node: ts.Node, root: ts.Node) => {
+  const branches: ts.Node[] = [];
+  for (let current = node; current !== root; current = current.parent) {
+    if (isBranch(current)) branches.push(current);
+  }
+  return branches;
+};
+
+// A guard covers an animation only when every conditional branch around the
+// guard also surrounds the animation, so an unconditional guard in one cn()
+// argument covers the others and a guard in a sibling branch covers nothing.
+const isUnguarded = (root: ts.Node) => {
+  const parts = stringParts(root).map((node) => ({
+    text: node.text,
+    branches: branchesOf(node, root),
+  }));
+  const guards = parts.filter((part) => stops(part.text));
+  return parts.some(
+    (part) =>
+      animates(part.text) &&
+      !guards.some((guard) =>
+        guard.branches.every((branch) => part.branches.includes(branch)),
+      ),
+  );
+};
+
+// Each className attribute, cn() or cva() call is checked as a whole; a string
 // outside all of them is checked on its own.
-const unguardedCount = (file: string) => {
+const unguardedCount = (code: string) => {
   let count = 0;
   const visit = (node: ts.Node) => {
     if (isClassExpression(node) || isStringPart(node)) {
-      if (isUnguarded(strings(node).join(" "))) count++;
+      if (isUnguarded(node)) count++;
       return;
     }
     node.getChildren().forEach(visit);
   };
   visit(
     ts.createSourceFile(
-      file,
-      readFileSync(file, "utf8"),
+      "element.tsx",
+      code,
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.TSX,
@@ -129,9 +168,34 @@ it("stops element animations under prefers-reduced-motion", () => {
   const counts = Object.fromEntries(
     readdirSync(elements)
       .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
-      .map((name) => [name, unguardedCount(join(elements, name))] as const)
+      .map(
+        (name) =>
+          [
+            name,
+            unguardedCount(readFileSync(join(elements, name), "utf8")),
+          ] as const,
+      )
       .filter(([, count]) => count > 0),
   );
 
   expect(counts).toEqual(allowlist);
+});
+
+it("ignores a guard in a sibling branch", () => {
+  const code = `<span className={cn(
+    "size-2.5",
+    state === "idle" && "bg-muted-foreground motion-reduce:animate-none",
+    state === "connecting" && "animate-pulse bg-amber-500",
+  )} />`;
+
+  expect(unguardedCount(code)).toBe(1);
+});
+
+it("lets an unconditional guard cover another cn() argument", () => {
+  const code = `<span className={cn(
+    "size-1.5 motion-reduce:animate-none",
+    state === "working" ? "animate-pulse bg-blue-500" : "border",
+  )} />`;
+
+  expect(unguardedCount(code)).toBe(0);
 });
