@@ -1,0 +1,98 @@
+[data-fd-theme="assistant-ui"] .fd-skip-link {
+  border-radius: 0.375rem;
+  font-weight: 400;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] {
+  gap: 1.5rem;
+  border-bottom: 0;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-controls {
+  gap: 1rem;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-search {
+  width: clamp(9rem, 20vw, 20rem);
+  height: 1.875rem;
+  border-radius: 0.5rem;
+  background: transparent;
+  font-size: 0.75rem;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-search svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-search kbd {
+  padding: 0.0625rem 0.25rem;
+  border: 0;
+  background: var(--color-fd-muted);
+  font-size: 0.625rem;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-links {
+  gap: 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-theme-toggle {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  color: var(--color-fd-muted-foreground);
+  cursor: pointer;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] .fd-top-header-theme-toggle > svg {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  fill: none;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"]
+  .fd-top-header-theme-toggle
+  > svg:first-child,
+.dark
+  .fd-top-header[data-fd-theme="assistant-ui"]
+  .fd-top-header-theme-toggle
+  > svg:last-child {
+  display: none;
+}
+
+.dark
+  .fd-top-header[data-fd-theme="assistant-ui"]
+  .fd-top-header-theme-toggle
+  > svg:first-child {
+  display: block;
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"]
+  :is(
+    .fd-top-header-search,
+    .fd-top-header-ask-ai,
+    .fd-top-header-theme-toggle
+  ):hover {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-foreground);
+}
+
+.fd-top-header[data-fd-theme="assistant-ui"] :is(a, button):focus-visible {
+  outline-offset: 3px;
+}
+

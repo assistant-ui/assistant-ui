@@ -1,0 +1,80 @@
+body:has(.aui-docs),
+[data-fd-theme="assistant-ui"],
+body:has([data-fd-theme="assistant-ui"])
+  > :is(.omni-overlay, .omni-content, [data-radix-popper-content-wrapper]) {
+  --tint: 106;
+  --color-fd-background: oklch(0.992 0.002 var(--tint));
+  --color-fd-foreground: oklch(0.145 0.006 var(--tint));
+  --color-fd-card: var(--color-fd-background);
+  --color-fd-card-foreground: var(--color-fd-foreground);
+  --color-fd-popover: var(--color-fd-background);
+  --color-fd-popover-foreground: var(--color-fd-foreground);
+  --color-fd-primary: oklch(0.205 0.006 var(--tint));
+  --color-fd-primary-foreground: oklch(0.985 0.003 var(--tint));
+  --color-fd-secondary: oklch(0.97 0.004 var(--tint));
+  --color-fd-secondary-foreground: var(--color-fd-primary);
+  --color-fd-muted: oklch(0.97 0.004 var(--tint));
+  --color-fd-muted-foreground: oklch(0.556 0.007 var(--tint));
+  --color-fd-accent: var(--color-fd-muted);
+  --color-fd-accent-foreground: var(--color-fd-primary);
+  --color-fd-border: oklch(0.922 0.005 var(--tint));
+  --color-fd-ring: oklch(0.708 0.006 var(--tint));
+  --fd-font-sans:
+    var(--font-public-sans, "Public Sans"), ui-sans-serif, system-ui, sans-serif;
+  --fd-font-mono:
+    var(--font-jetbrains-mono, "JetBrains Mono"), ui-monospace, monospace;
+  --fd-body-size: 0.875rem;
+  --fd-body-line-height: 1.7;
+  --fd-nav-height: 48px;
+  --fd-shadcn-control: var(--color-fd-muted);
+  --fd-shadcn-control-hover: var(--color-fd-accent);
+  --fd-shadcn-nav-active: color-mix(
+    in oklab,
+    var(--color-fd-accent) 50%,
+    transparent
+  );
+  --fd-shadcn-code: color-mix(
+    in oklab,
+    var(--color-fd-foreground) 4%,
+    var(--color-fd-background)
+  );
+  --radius: 0.5rem;
+  font-family: var(--fd-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+html.dark body:has(.aui-docs),
+html.dark [data-fd-theme="assistant-ui"],
+html.dark
+  body:has([data-fd-theme="assistant-ui"])
+  > :is(.omni-overlay, .omni-content, [data-radix-popper-content-wrapper]) {
+  --color-fd-background: oklch(0.17 0.003 var(--tint));
+  --color-fd-foreground: oklch(0.985 0.002 var(--tint));
+  --color-fd-card: oklch(0.215 0.003 var(--tint));
+  --color-fd-popover: var(--color-fd-card);
+  --color-fd-primary: oklch(0.922 0.002 var(--tint));
+  --color-fd-primary-foreground: oklch(0.215 0.003 var(--tint));
+  --color-fd-secondary: oklch(0.275 0.004 var(--tint));
+  --color-fd-secondary-foreground: var(--color-fd-foreground);
+  --color-fd-muted: oklch(0.275 0.004 var(--tint));
+  --color-fd-muted-foreground: oklch(0.708 0.004 var(--tint));
+  --color-fd-accent-foreground: var(--color-fd-foreground);
+  --color-fd-border: oklch(0.985 0.002 var(--tint) / 10%);
+  --color-fd-ring: oklch(0.556 0.004 var(--tint));
+}
+
+.aui-docs,
+[data-fd-theme="assistant-ui"] {
+  --font-sans: var(--fd-font-sans);
+  --font-mono: var(--fd-font-mono);
+}
+
+.aui-docs {
+  min-height: 100dvh;
+}
+
+#nd-docs-layout[data-fd-theme="assistant-ui"] {
+  background-color: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+}
+

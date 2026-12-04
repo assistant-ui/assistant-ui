@@ -1,0 +1,209 @@
+:is(.aui-docs #nd-docs-layout, #nd-docs-layout[data-fd-theme="assistant-ui"]) {
+  --fd-layout-width: 100vw;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-sidebar::after {
+  display: none !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) [data-sidebar-panel] {
+  display: none;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-sidebar
+  [data-radix-scroll-area-viewport] {
+  padding: 1rem 0.75rem !important;
+  mask-image: none !important;
+  scrollbar-width: none;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  :is(#nd-sidebar, #nd-sidebar-mobile)
+  [data-radix-scroll-area-viewport]
+  a[data-active] {
+  width: 100% !important;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.3125rem 0.5rem !important;
+  border-radius: 0.375rem !important;
+  color: var(--color-fd-muted-foreground) !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.25rem;
+  letter-spacing: normal;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  :is(#nd-sidebar, #nd-sidebar-mobile)
+  a[data-active="true"] {
+  background: var(--fd-shadcn-nav-active) !important;
+  color: var(--color-fd-foreground) !important;
+  font-weight: 500 !important;
+}
+
+:is(.aui-docs #nd-docs-layout, #nd-docs-layout[data-fd-theme="assistant-ui"])
+  article#nd-page {
+  width: 100%;
+  max-width: 56rem;
+  min-width: 0;
+  padding: 1rem 1rem 2.5rem;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page .fd-page-title,
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page h1 {
+  font-size: 1.5rem !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.025em !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .fd-page-description {
+  max-width: 42rem;
+  margin: 0.5rem 0 0;
+  font-size: 1rem !important;
+  line-height: 1.5 !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  .fd-generated-page-header
+  .fd-page-title {
+  margin: 0;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .fd-docs-content,
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page .prose {
+  color: color-mix(in oklab, var(--color-fd-foreground) 90%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  :is(p, li, td, blockquote) {
+  color: inherit;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  :is(ul, ol):not(:where(.not-prose, .not-prose *)) {
+  margin: 1rem 0 !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  li:not(:where(.not-prose, .not-prose *)) {
+  margin: 0.25rem 0 !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  :where(p, li, td, blockquote) {
+  line-height: 1.7;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  :where(p):not(:where(.not-prose, .not-prose *)) {
+  margin-block: 1.25rem !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page h2 {
+  margin: 2.5rem 0 1rem !important;
+  font-size: 1.25rem !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  letter-spacing: -0.02em !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page h3 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1rem !important;
+  font-weight: 500 !important;
+  line-height: 1.5 !important;
+  letter-spacing: -0.01em !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  :is(h1, h2, h3, h4, h5, h6)
+  > a:is(.peer, [data-card]) {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  text-decoration: none !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  :where(h2 + p, h3 + p, h4 + p):not(:where(.not-prose, .not-prose *)) {
+  margin-top: 0 !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  :where(code):not(:where(pre code, .not-prose, .not-prose *)) {
+  padding: 0.15rem 0.4rem !important;
+  border: 0 !important;
+  border-radius: 0.5rem !important;
+  background: var(--color-fd-muted) !important;
+  color: var(--color-fd-foreground);
+  font-family: var(--fd-font-mono);
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+}
+
+/* The components layer lets utilities on a not-prose component's code win. */
+@layer components {
+  :is(.aui-docs, [data-fd-theme="assistant-ui"])
+    #nd-page
+    .not-prose
+    :where(code):not(:where(pre code)) {
+    padding: 0.0625rem 0.3rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--color-fd-muted);
+    color: inherit;
+    font-family: var(--fd-font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  figure:has(pre):not(.aui-docs-codeblock) {
+  border: 0 !important;
+  border-radius: 0.75rem !important;
+  background: var(--fd-shadcn-code) !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  [data-fd-code-group],
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  .prose
+  [data-fd-code-group]
+  > [role="tabpanel"] {
+  background: var(--fd-shadcn-code) !important;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"])
+  #nd-page
+  [data-fd-code-group]
+  > [role="tablist"]
+  > [role="tab"]
+  > .absolute.inset-x-2.bottom-0.h-px {
+  display: none;
+}
+

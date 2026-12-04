@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
@@ -31,17 +32,19 @@ const selectors = (css: string) =>
     .filter((prelude) => !prelude.startsWith("@"))
     .flatMap(splitSelectorList);
 
-const themeCss = () =>
-  readFileSync(resolve(packageJson.exports["./styles.css"]), {
-    encoding: "utf8",
-  });
-
-const themeSelectors = () =>
-  selectors(
-    readFileSync(resolve(packageJson.exports["./styles.css"]), {
-      encoding: "utf8",
-    }),
+const readThemeOwnedCss = (path: string): string =>
+  readFileSync(path, "utf8").replace(
+    /^@import "(\.\/[^"]+)";$/gm,
+    (importStatement, specifier: string) =>
+      specifier === "./mdx.css"
+        ? importStatement
+        : readThemeOwnedCss(resolvePath(dirname(path), specifier)),
   );
+
+const themeCss = () =>
+  readThemeOwnedCss(resolve(packageJson.exports["./styles.css"]));
+
+const themeSelectors = () => selectors(themeCss());
 
 describe("published stylesheets", () => {
   it.each(["./styles.css", "./site.css"] as const)(

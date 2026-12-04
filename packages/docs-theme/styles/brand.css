@@ -1,0 +1,42 @@
+.aui-docs-brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--color-fd-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.aui-docs-brand-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+.aui-docs-brand-source {
+  font-weight: 650;
+}
+
+.aui-docs-brand-slash {
+  color: var(--color-fd-muted-foreground);
+  font-weight: 400;
+}
+
+.aui-docs-brand-product {
+  overflow: hidden;
+  color: color-mix(in oklab, var(--color-fd-foreground) 82%, transparent);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .aui-docs-brand-slash,
+  .aui-docs-brand-product {
+    display: none;
+  }
+}
+

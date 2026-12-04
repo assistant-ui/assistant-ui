@@ -1,0 +1,92 @@
+@media (min-width: 768px) {
+  .aui-docs-header {
+    display: flex;
+  }
+
+  /* createDocsLayout keeps its fixed 260px rail; the shared layout reads ui.layout.sidebarWidth. */
+  .aui-docs #nd-docs-layout {
+    --fd-sidebar-width: 260px !important;
+  }
+
+  .aui-docs #nd-docs-layout {
+    --fd-banner-height: 48px;
+    padding-top: 48px;
+  }
+
+  .aui-docs
+    #nd-sidebar
+    > div:first-child:not(:has([data-docs-sidebar-banner])) {
+    display: none;
+  }
+
+  .aui-docs
+    #nd-sidebar
+    > div:first-child:has([data-docs-sidebar-banner])
+    > :not([data-docs-sidebar-banner]) {
+    display: none;
+  }
+
+  .aui-docs
+    #nd-sidebar
+    > div:last-child:not([data-radix-scroll-area-viewport]) {
+    display: none;
+  }
+
+  :is(.aui-docs #nd-docs-layout, #nd-docs-layout[data-fd-theme="assistant-ui"])
+    article#nd-page {
+    padding-inline: 1.5rem;
+  }
+
+  .aui-docs [data-sidebar-placeholder] {
+    height: calc(100dvh - 48px);
+  }
+
+  .aui-docs #nd-sidebar {
+    position: absolute !important;
+    height: 100% !important;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .aui-docs-header-links a:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  :is(
+    .aui-docs #nd-docs-layout,
+    #nd-docs-layout[data-fd-theme="assistant-ui"]
+  ) {
+    --fd-toc-width: 0px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-source,
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-slash {
+    display: none;
+  }
+
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-product {
+    display: inline;
+  }
+
+  :is(
+    .aui-docs #nd-docs-layout,
+    #nd-docs-layout[data-fd-theme="assistant-ui"]
+  ) {
+    --fd-header-height: 48px;
+  }
+
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page h1,
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) #nd-page .fd-page-title {
+    font-size: 1.25rem !important;
+  }
+
+  :is(.aui-docs, [data-fd-theme="assistant-ui"]) .fd-page-description {
+    max-width: 100%;
+    font-size: 0.875rem !important;
+  }
+}
+
