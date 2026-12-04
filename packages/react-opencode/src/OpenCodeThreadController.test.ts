@@ -1743,12 +1743,11 @@ describe("OpenCodeThreadController", () => {
       });
     }
     expect(
-      controller["interactionRecoveryEvents"].permissions.get("ses_child")
-        ?.size,
+      controller["recovery"].permission.events.get("ses_child")?.size,
     ).toBe(31);
-    expect(
-      controller["interactionRecoveryEvents"].questions.get("ses_child")?.size,
-    ).toBe(31);
+    expect(controller["recovery"].question.events.get("ses_child")?.size).toBe(
+      31,
+    );
 
     reconnectHistory.resolve({
       data: [
@@ -1756,8 +1755,8 @@ describe("OpenCodeThreadController", () => {
       ],
     });
     await waitFor(() => {
-      expect(controller["interactionRecoveryEvents"].permissions.size).toBe(0);
-      expect(controller["interactionRecoveryEvents"].questions.size).toBe(0);
+      expect(controller["recovery"].permission.events.size).toBe(0);
+      expect(controller["recovery"].question.events.size).toBe(0);
       const interactions =
         controller.getState().childSessionsById.ses_child?.interactions;
       expect(interactions?.permissions.resolved.perm_0).toBeDefined();
@@ -1853,11 +1852,7 @@ describe("OpenCodeThreadController", () => {
 
       list.resolve({ data: [request] });
       await waitFor(() =>
-        expect(
-          kind === "permission"
-            ? controller["permissionRecoveryToken"]
-            : controller["questionRecoveryToken"],
-        ).toBeNull(),
+        expect(controller["recovery"][kind]["token"]).toBeNull(),
       );
       const child = controller.getState().childSessionsById.ses_child;
       expect(
@@ -1918,11 +1913,7 @@ describe("OpenCodeThreadController", () => {
         ).toHaveBeenCalled();
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(
-        kind === "permission"
-          ? controller["permissionRecoveryToken"]
-          : controller["questionRecoveryToken"],
-      ).not.toBeNull();
+      expect(controller["recovery"][kind]["token"]).not.toBeNull();
       const request =
         kind === "permission"
           ? createPermissionRequest({ sessionID: "ses_child" })
