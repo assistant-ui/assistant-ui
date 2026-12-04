@@ -47,8 +47,6 @@ import {
 } from "../../../utils/groupMessageParts";
 import { getDataRenderer } from "../../../utils/getDataRenderer";
 
-export { groupMessageParts };
-
 const useMessagePartsGroups = (
   useChainOfThought: boolean,
 ): { ranges: MessagePartRange[]; partIds: string[] } => {
