@@ -277,12 +277,14 @@ describe("MessagePrimitiveParts tool UI registry", () => {
     unmount();
   });
 
-  it("renders tools.mcpApp for a tool call with a ui:// resource", async () => {
+  it("renders the MCP app for a ui:// tool call and skips unrelated message updates", async () => {
     const { runtime, append } = createTestRuntime();
+    const render = vi.fn((tool: ToolUIProps) =>
+      h("span", { class: "mcp" }, tool.part.toolName),
+    );
     const Mcp = defineComponent({
       props: ["tool"],
-      setup: (props: { tool: ToolUIProps }) => () =>
-        h("span", { class: "mcp" }, props.tool.part.toolName),
+      setup: (props: { tool: ToolUIProps }) => () => render(props.tool),
     });
     const McpApp = resource(function McpApp() {
       return {
@@ -316,6 +318,13 @@ describe("MessagePrimitiveParts tool UI registry", () => {
     expect(el.querySelector("span.mcp")?.getAttribute("tool")).toBeNull();
     expect(el.querySelector("span.mcp")?.getAttribute("name")).toBeNull();
     expect(el.querySelector("span.slot")).toBeNull();
+
+    const initialRenders = render.mock.calls.length;
+    flushTapSync(() => append({ role: "user", content: "another message" }));
+    await vi.waitFor(() =>
+      expect(el.querySelector("p")?.textContent).toBe("another message"),
+    );
+    expect(render).toHaveBeenCalledTimes(initialRenders);
 
     unmount();
   });

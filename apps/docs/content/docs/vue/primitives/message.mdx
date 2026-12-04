@@ -137,7 +137,7 @@ const partComponents = { ToolGroup, ReasoningGroup };
 </template>
 ```
 
-Each wrapper is optional. Both receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. To combine adjacent tool calls and reasoning, import your own `ChainOfThought.vue` and use `const partComponents = { ChainOfThought }`. The [chain-of-thought example](/docs/vue/primitives/chain-of-thought) defines that component and shows how to read its scoped parts.
+Use either or both of `ToolGroup` and `ReasoningGroup`. These wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. `ChainOfThought` is mutually exclusive with both wrappers. To combine adjacent tool calls and reasoning, import your own `ChainOfThought.vue` and use `const partComponents = { ChainOfThought }`. The [chain-of-thought example](/docs/vue/primitives/chain-of-thought) defines that component and shows how to read its scoped parts.
 
 Vue supports these three wrappers through the `components` prop. React marks the corresponding wrappers as deprecated and recommends [`MessagePrimitive.GroupedParts`](/docs/primitives/message#groupedparts) for new React code.
 

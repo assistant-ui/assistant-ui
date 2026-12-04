@@ -1,4 +1,5 @@
 import {
+  computed,
   defineComponent,
   h,
   type Component,
@@ -97,6 +98,8 @@ export const MessagePrimitiveParts = defineComponent({
             ? resolveToolUI(s.optional.tools, s.part)
             : null,
         );
+        const toolRenderer = computed(() => toolUI.value?.render);
+        const toolRenderText = computed(() => toolUI.value?.renderText);
         const dataRenderer = useAuiState((s) =>
           s.part.type === "data"
             ? getDataRenderer(s.optional.dataRenderers, s.part.name)
@@ -105,12 +108,9 @@ export const MessagePrimitiveParts = defineComponent({
         return () => {
           const part = state.value;
           if (part.type === "tool-call") {
-            const registration = toolUI.value;
-            if (registration?.renderText) {
-              const resolved = resolveToolCallText(
-                registration.renderText,
-                part,
-              );
+            const renderText = toolRenderText.value;
+            if (renderText) {
+              const resolved = resolveToolCallText(renderText, part);
               if (
                 typeof resolved === "string" ||
                 typeof resolved === "number"
@@ -119,7 +119,7 @@ export const MessagePrimitiveParts = defineComponent({
               }
               return null;
             }
-            const Render = registration?.render;
+            const Render = toolRenderer.value;
             if (Render) {
               return h(Render as unknown as Component, {
                 tool: {
