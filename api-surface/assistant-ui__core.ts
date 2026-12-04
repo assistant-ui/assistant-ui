@@ -1695,6 +1695,14 @@ declare class CompositeContextProvider implements ModelContextProvider {
 
 type ConverterCallback<TIn> = (cache: ThreadMessage | undefined, message: TIn, idx: number) => ThreadMessage;
 
+type CopyOptions = {
+  message: Pick<MessageMethods, "getCopyText" | "setIsCopied">;
+  messageId?: string;
+  composer: Pick<ComposerState, "isEditing" | "text">;
+  copyToClipboard: (text: string) => void | Promise<void>;
+  copiedDuration?: number | undefined;
+};
+
 type CoreChatModelRunResult = Omit<ChatModelRunResult, "content"> & {
   readonly content: readonly (TextMessagePart | ReasoningMessagePart | ToolCallMessagePart | SourceMessagePart | FileMessagePart)[];
 };
@@ -6787,6 +6795,11 @@ declare const createCloudThreadListAdapter: (options: CloudThreadListAdapterOpti
 
 declare const createCloudThreadListAdapterCreateFallback: (create: (() => Promise<ThreadData$2>) | undefined, threadListItem: ThreadListItem) => (() => Promise<ThreadData$2>);
 
+declare const createCopyFeedbackSession: (getMessageId: () => string, batch?: (update: () => void) => void) => {
+  copy: (options: CopyOptions) => void;
+  dispose: () => void;
+};
+
 declare const createExternalMessageConversionCache: () => ExternalMessageConversionCache;
 
 declare const createExternalMessageMetadataKey: <TMessage extends WeakKey>(selectors: readonly ExternalMessageMetadataKeySelector<TMessage>[]) => (message: TMessage, metadata: ExternalMessageConverterMetadata) => object;
@@ -6880,6 +6893,8 @@ declare const defaultComponents: {
   ToolGroup: (_param17: PropsWithChildren) => ReactNode;
   ReasoningGroup: (_param18: PropsWithChildren) => ReactNode;
 };
+
+declare const defaultCopyToClipboard: (text: string) => Promise<void>;
 
 declare const defaultDirectiveFormatter: DirectiveFormatter;
 
@@ -6988,7 +7003,7 @@ declare namespace entry_react_internal_exports {
 }
 
 declare namespace entry_store_internal_exports {
-  export { AttachmentRuntimeClient, ComposerClient, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, isDevelopment, messageErrorText, setThreadReplyState, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadReplyScopeOf, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
+  export { AttachmentRuntimeClient, ComposerClient, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, createCopyFeedbackSession, defaultCopyToClipboard, isDevelopment, messageErrorText, setThreadReplyState, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadReplyScopeOf, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
 }
 
 declare function invokeUserCallback<TArgs extends readonly unknown[]>(tag: string, name: string, callback: ((...args: TArgs) => unknown) | undefined, ...args: TArgs): void | Promise<void>;
