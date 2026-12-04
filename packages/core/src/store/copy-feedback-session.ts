@@ -24,6 +24,7 @@ export const createCopyFeedbackSession = (
   let feedbackTarget: MessageMethods["setIsCopied"] | undefined;
   let disposed = false;
   let latestRequest = 0;
+  let latestSuccessfulRequest = 0;
 
   const clearFeedback = () => {
     const target = feedbackTarget;
@@ -51,10 +52,11 @@ export const createCopyFeedbackSession = (
       () => {
         if (
           disposed ||
-          request !== latestRequest ||
+          request < latestSuccessfulRequest ||
           getMessageId() !== messageId
         )
           return;
+        latestSuccessfulRequest = request;
         clearTimeout(timer);
         batch(() => {
           if (feedbackTarget !== setIsCopied) feedbackTarget?.(false);
