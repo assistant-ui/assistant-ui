@@ -2301,26 +2301,6 @@ type MessageCommonProps = {
   readonly createdAt: Date;
 };
 
-type MessageComponents = {
-  Message: ComponentType;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage?: ComponentType | undefined;
-  AssistantMessage?: ComponentType | undefined;
-  SystemMessage?: ComponentType | undefined;
-} | {
-  Message?: ComponentType | undefined;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage: ComponentType;
-  AssistantMessage: ComponentType;
-  SystemMessage?: ComponentType | undefined;
-};
-
 declare const MessageContent: (_param21: MessageContentProps) => import("react").JSX.Element;
 
 type MessageContentPart = ThreadUserMessagePart | ThreadAssistantMessagePart;
@@ -2833,16 +2813,6 @@ type MessagesComponentConfig = {
   UserMessage: ComponentType;
   AssistantMessage: ComponentType;
   SystemMessage?: ComponentType | undefined;
-};
-
-type MessagesContent = {
-  components: MessageComponents;
-  children?: never;
-} | {
-  children: (value: {
-    message: MessageState;
-  }) => ReactNode;
-  components?: never;
 };
 
 declare const ModelContext: Resource<ClientOutput<"modelContext">, [
@@ -4048,7 +4018,7 @@ declare const ThreadMessages: import("react").ForwardRefExoticComponent<ThreadMe
 
 declare const ThreadMessagesFlatList: import("react").ForwardRefExoticComponent<ThreadMessagesFlatListProps & import("react").RefAttributes<FlatList<ThreadMessage>>>;
 
-type ThreadMessagesFlatListProps = Omit<FlatListProps<ThreadMessage>, "children" | "data" | "renderItem"> & MessagesContent & {
+type ThreadMessagesFlatListProps = Omit<FlatListProps<ThreadMessage>, "children" | "data" | "renderItem"> & ThreadPrimitiveMessages.Props & {
   autoScroll?: boolean | undefined;
   scrollToBottomOnRunStart?: boolean | undefined;
   scrollToBottomOnInitialize?: boolean | undefined;

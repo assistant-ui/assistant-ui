@@ -5428,6 +5428,12 @@ type ThreadMessageClientProps = {
   submission?: ComposerSubmission | undefined;
 };
 
+declare const ThreadMessageComponent: FC<ThreadMessageComponentProps>;
+
+type ThreadMessageComponentProps = {
+  components: MessagesComponentConfig;
+};
+
 declare class ThreadMessageConverter {
   #private;
   convertMessages<TIn extends WeakKey>(messages: readonly TIn[], converter: ConverterCallback<TIn>): ThreadMessage[];
@@ -6975,7 +6981,7 @@ declare namespace entry_internal_exports {
 }
 
 declare namespace entry_react_internal_exports {
-  export { useLatestRef, useThreadResume };
+  export { ThreadMessageComponent, useLatestRef, useThreadResume };
 }
 
 declare namespace entry_store_internal_exports {
