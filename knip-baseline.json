@@ -380,10 +380,7 @@
     ],
     "packages/react/src/sandbox-host/SandboxHost.tsx": ["SandboxContent"],
     "packages/react/src/utils/Primitive.tsx": ["PrimitiveProps"],
-    "packages/tap/src/__tests__/parity/describeParity.tsx": [
-      "DriveContext",
-      "Log"
-    ],
+    "packages/tap/src/__tests__/parity/describeParity.tsx": ["DriveContext"],
     "packages/tap/src/core/types.ts": ["CommitCallback", "RefCell"],
     "packages/variants/src/agent.ts": ["AgentLink"],
     "packages/variants/src/notes.ts": ["Notes"],
