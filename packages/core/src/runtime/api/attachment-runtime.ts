@@ -94,7 +94,8 @@ abstract class ComposerAttachmentRuntime<
   public remove() {
     const core = this._composerApi.getState();
     if (!core) throw new Error("Composer is not available");
-    return core.removeAttachment(this.getState().id);
+    const index = this.path.attachmentSelector.index;
+    return core.removeAttachment(this.getState().id, index);
   }
 }
 

@@ -1,3 +1,4 @@
+import { collectStagedRunMessages } from "@assistant-ui/core/internal";
 import {
   createAdkThreadState,
   reduceAdkThreadState,
@@ -16,20 +17,10 @@ export class AdkThreadController {
   public getStagedRun = (
     parentId: string | null,
     messages: AdkMessage[] = this.state.messages,
-  ) => {
-    const entries = this.state.stagedEntries;
-    if (!parentId || !entries.has(parentId)) return null;
-
-    const staged: AdkMessage[] = [];
-    for (const message of messages) {
-      if (message.id && entries.has(message.id)) {
-        staged.push(entries.get(message.id)!.message);
-      }
-      if (message.id === parentId) break;
-    }
-
-    return { messages: staged, runConfig: entries.get(parentId)!.runConfig };
-  };
+  ) =>
+    collectStagedRunMessages(messages, parentId, (id) =>
+      this.state.stagedEntries.get(id),
+    );
 
   public subscribe = (listener: () => void) => {
     this.listeners.add(listener);

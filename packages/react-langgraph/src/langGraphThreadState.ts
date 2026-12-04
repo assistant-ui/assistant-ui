@@ -1,3 +1,4 @@
+import { takeCompleteToolResultBatch } from "@assistant-ui/core/internal";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -516,19 +517,19 @@ export const reduceLangGraphThreadState = (
       const pendingToolCallIdsByRun = new Map(
         state.pendingToolCallIdsByRun,
       ).set(action.runId, action.expected);
-      if (
-        action.failed ||
-        !action.expected.some((id) => state.toolResultBuffer.has(id)) ||
-        !action.expected.every((id) => state.toolResultBuffer.has(id))
-      )
+      if (action.failed)
         return { ...state, pendingToolCallIdsByRun, readyBatch: null };
       const toolResultBuffer = new Map(state.toolResultBuffer);
-      const readyBatch = action.expected.map((id) => toolResultBuffer.get(id)!);
-      for (const id of action.expected) toolResultBuffer.delete(id);
+      const readyBatch = takeCompleteToolResultBatch(
+        toolResultBuffer,
+        action.expected,
+      );
       return {
         ...state,
         pendingToolCallIdsByRun,
-        toolResultBuffer,
+        toolResultBuffer: readyBatch
+          ? toolResultBuffer
+          : state.toolResultBuffer,
         readyBatch,
       };
     }
