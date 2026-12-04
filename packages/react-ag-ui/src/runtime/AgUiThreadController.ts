@@ -24,7 +24,7 @@ import type {
 } from "@assistant-ui/core";
 import {
   appendToolInteraction,
-  createHistoryWriteChain,
+  createThreadHistoryWriter,
   createMessageRepositorySession,
   invokeUserCallback,
   iterateToolCallParts,
@@ -398,19 +398,17 @@ export class AgUiThreadController {
    * approval seam could project the interrupt that named it.
    */
   private readonly interruptNamedToolCallIds = new Set<string>();
-  private readonly assistantHistoryParents = new Map<string, string | null>();
   private readonly subagentParentToolCallIds = new Map<
     string,
     string | undefined
   >();
   private readonly snapshotHistoryIds = new Set<string>();
-  private readonly persistedHistoryIds = new Set<string>();
   private readonly historyMessageIds = new Map<string, string>();
   private readonly wireMessageIds = new Map<string, string>();
   // Ids whose append has not succeeded yet. A write queued behind that append
   // runs as an append too, since an update may not move the stored head.
   private unappendedHistoryIds = new Set<string>();
-  private historyWrites = createHistoryWriteChain();
+  private readonly historyWriter = createThreadHistoryWriter("on-success");
   private _historyImportPromise: Promise<void> | undefined;
   private _loadPromise: Promise<void> | undefined;
 
@@ -561,16 +559,16 @@ export class AgUiThreadController {
 
       this.session.applyExternalMessageRepository(repo);
       this.snapshotHeadMovedAssistantIds.clear();
-      this.assistantHistoryParents.clear();
+      this.historyWriter.pendingParents.clear();
       this.subagentParentToolCallIds.clear();
       this.interruptNamedToolCallIds.clear();
       this.snapshotHistoryIds.clear();
-      this.persistedHistoryIds.clear();
+      this.historyWriter.recorded.clear();
       this.historyMessageIds.clear();
       this.wireMessageIds.clear();
       this.unappendedHistoryIds.clear();
       for (const { message } of repo.messages) {
-        this.persistedHistoryIds.add(message.id);
+        this.historyWriter.recorded.add(message.id);
         this.historyMessageIds.set(agUiWireMessageId(message), message.id);
         this.wireMessageIds.set(agUiWireMessageId(message), message.id);
       }
@@ -737,7 +735,7 @@ export class AgUiThreadController {
     this.session.deleteMessage(messageId, parentId);
     this.wireMessageIds.delete(wireId);
     this.historyMessageIds.delete(wireId);
-    this.persistedHistoryIds.delete(historyItem.message.id);
+    this.historyWriter.recorded.delete(historyItem.message.id);
     this.snapshotHistoryIds.delete(messageId);
     this.publishUpdate();
     await this.history?.delete?.([historyItem]);
@@ -1542,7 +1540,7 @@ export class AgUiThreadController {
     }
 
     const historyItem = this.toHistoryItem(item.parentId, message);
-    await this.historyWrites.chain(historyItem.message.id, () =>
+    await this.historyWriter.writes.chain(historyItem.message.id, () =>
       history.update!(historyItem),
     );
   }
@@ -1685,7 +1683,7 @@ export class AgUiThreadController {
     this.dispatch({
       type: "a2uiContinuationsCleared",
     });
-    this.assistantHistoryParents.clear();
+    this.historyWriter.pendingParents.clear();
 
     if (messages.length === 0) {
       this.session.clear();
@@ -1819,16 +1817,14 @@ export class AgUiThreadController {
 
     this.dispatch({ type: "resetThread" });
     this.snapshotHeadMovedAssistantIds.clear();
-    this.assistantHistoryParents.clear();
     this.subagentParentToolCallIds.clear();
     this.interruptNamedToolCallIds.clear();
     this.optimisticIds.clear();
     this.snapshotHistoryIds.clear();
-    this.persistedHistoryIds.clear();
     this.historyMessageIds.clear();
     this.wireMessageIds.clear();
     this.unappendedHistoryIds = new Set();
-    this.historyWrites = createHistoryWriteChain();
+    this.historyWriter.reset("clear-history");
 
     if (controller) {
       this.abortController = null;
@@ -2831,8 +2827,8 @@ export class AgUiThreadController {
             if (!previousIds.has(message.id))
               importedRunAssistants.add(message.id);
             if (
-              !this.persistedHistoryIds.has(message.id) &&
-              this.historyWrites.pending(message.id) === undefined
+              !this.historyWriter.recorded.has(message.id) &&
+              this.historyWriter.writes.pending(message.id) === undefined
             )
               this.snapshotHistoryIds.delete(message.id);
           }
@@ -3390,17 +3386,17 @@ export class AgUiThreadController {
     const { isOptimistic: _, ...metadata } = item.message.metadata;
     if (existing) {
       this.session.deleteMessage(localId, item.parentId ?? null);
-      this.assistantHistoryParents.delete(localId);
+      this.historyWriter.pendingParents.delete(localId);
       this.snapshotHistoryIds.delete(localId);
-      this.persistedHistoryIds.delete(localId);
-      this.historyWrites.move(localId, undefined);
+      this.historyWriter.recorded.delete(localId);
+      this.historyWriter.writes.move(localId, undefined);
       this.unappendedHistoryIds.delete(localId);
     } else if (
       followsRun &&
       item.message.content.length === 0 &&
       !this.session.hasMessage(wireId) &&
-      !this.persistedHistoryIds.has(localId) &&
-      this.historyWrites.pending(localId) === undefined
+      !this.historyWriter.recorded.has(localId) &&
+      this.historyWriter.writes.pending(localId) === undefined
     ) {
       // Other clients may follow a run joined in flight, and only the agent's
       // id is shared, so a row with nothing mounted or stored yet takes it.
@@ -3412,10 +3408,10 @@ export class AgUiThreadController {
       } as ThreadMessage);
       if (wasHead) this.session.switchToBranch(wireId);
       this.session.tryDeleteMessage(localId);
-      const pendingParent = this.assistantHistoryParents.get(localId);
-      this.assistantHistoryParents.delete(localId);
+      const pendingParent = this.historyWriter.pendingParents.get(localId);
+      this.historyWriter.pendingParents.delete(localId);
       if (pendingParent !== undefined)
-        this.assistantHistoryParents.set(wireId, pendingParent);
+        this.historyWriter.pendingParents.set(wireId, pendingParent);
       if (this.snapshotHistoryIds.delete(localId))
         this.snapshotHistoryIds.add(wireId);
       this.publishUpdate(deferNotification);
@@ -4257,7 +4253,7 @@ export class AgUiThreadController {
   }
 
   private recordHistoryEntry(parentId: string | null, message: ThreadMessage) {
-    void this.appendHistoryItem(parentId, message)?.catch((error) => {
+    void this.appendHistoryItem(parentId, message)?.promise.catch((error) => {
       this.logger.error?.("[agui] failed to append history entry", error);
     });
   }
@@ -4267,7 +4263,7 @@ export class AgUiThreadController {
     parentId: string | null,
   ) {
     if (!this.history) return;
-    this.assistantHistoryParents.set(messageId, parentId);
+    this.historyWriter.pendingParents.set(messageId, parentId);
   }
 
   private persistSettledAssistant(messageId: string): void {
@@ -4277,8 +4273,8 @@ export class AgUiThreadController {
     const historyMessageId = this.toHistoryItem(item.parentId, item.message)
       .message.id;
     if (
-      !this.persistedHistoryIds.has(historyMessageId) &&
-      this.historyWrites.pending(historyMessageId) === undefined
+      !this.historyWriter.recorded.has(historyMessageId) &&
+      this.historyWriter.writes.pending(historyMessageId) === undefined
     )
       return;
     this.markPendingAssistantHistory(messageId, item.parentId);
@@ -4288,25 +4284,24 @@ export class AgUiThreadController {
   private persistAssistantHistory(messageId: string) {
     const history = this.history;
     if (!history) return;
-    const historyWrites = this.historyWrites;
     const unappendedHistoryIds = this.unappendedHistoryIds;
-    const parentId = this.assistantHistoryParents.get(messageId);
+    const parentId = this.historyWriter.pendingParents.get(messageId);
     if (parentId === undefined) return;
     const message = this.session.tryGetMessage(messageId)?.message;
     if (!message || message.role !== "assistant") return;
     if (!this.isPersistableMessage(message)) return;
     const item = this.toHistoryItem(parentId, message);
     const historyMessageId = item.message.id;
-    const wasPersisted = this.persistedHistoryIds.has(historyMessageId);
+    const wasPersisted = this.historyWriter.recorded.has(historyMessageId);
     const update = history.update;
     const shouldUpdate =
       update !== undefined &&
       (wasPersisted ||
         this.snapshotHistoryIds.has(messageId) ||
-        this.historyWrites.pending(historyMessageId) !== undefined);
+        this.historyWriter.writes.pending(historyMessageId) !== undefined);
 
     if (shouldUpdate) {
-      const write = historyWrites.chain(historyMessageId, () =>
+      const write = this.historyWriter.update(historyMessageId, () =>
         unappendedHistoryIds.has(historyMessageId)
           ? this.appendOnce(
               history,
@@ -4316,47 +4311,26 @@ export class AgUiThreadController {
             )
           : update.call(history, item),
       );
-      this.assistantHistoryParents.delete(messageId);
-      void write.then(
-        () => {
-          if (this.historyWrites !== historyWrites) return;
-          this.persistedHistoryIds.add(historyMessageId);
-        },
-        (error) => {
-          const pending = historyWrites.pending(historyMessageId);
-          if (
-            this.historyWrites === historyWrites &&
-            (pending === undefined || pending === write)
-          ) {
-            this.assistantHistoryParents.set(messageId, parentId);
-          }
-          this.logger.error?.("[agui] failed to update history entry", error);
-        },
-      );
+      this.historyWriter.pendingParents.delete(messageId);
+      void write.promise.catch((error) => {
+        write.restorePendingParent(messageId, parentId);
+        this.logger.error?.("[agui] failed to update history entry", error);
+      });
       return;
     }
 
     if (wasPersisted) {
-      this.assistantHistoryParents.delete(messageId);
+      this.historyWriter.pendingParents.delete(messageId);
       return;
     }
 
     const write = this.appendHistoryItem(parentId, message);
     if (!write) return;
-    this.assistantHistoryParents.delete(messageId);
-    void write.then(
-      () => {},
-      (error) => {
-        const pending = historyWrites.pending(historyMessageId);
-        if (
-          this.historyWrites === historyWrites &&
-          (pending === undefined || pending === write)
-        ) {
-          this.assistantHistoryParents.set(messageId, parentId);
-        }
-        this.logger.error?.("[agui] failed to append history entry", error);
-      },
-    );
+    this.historyWriter.pendingParents.delete(messageId);
+    void write.promise.catch((error) => {
+      write.restorePendingParent(messageId, parentId);
+      this.logger.error?.("[agui] failed to append history entry", error);
+    });
   }
 
   private async appendOnce(
@@ -4390,33 +4364,22 @@ export class AgUiThreadController {
     };
   }
 
-  private appendHistoryItem(
-    parentId: string | null,
-    message: ThreadMessage,
-  ): Promise<void> | undefined {
-    if (!this.history) return;
+  private appendHistoryItem(parentId: string | null, message: ThreadMessage) {
+    const history = this.history;
+    if (!history) return;
     const wireId = agUiWireMessageId(message);
     const item = this.toHistoryItem(parentId, message);
     const historyMessageId = item.message.id;
-    if (this.persistedHistoryIds.has(historyMessageId)) return;
-    const pending = this.historyWrites.pending(historyMessageId);
-    if (pending) return pending;
-
-    const history = this.history;
-    const historyWrites = this.historyWrites;
     const unappendedHistoryIds = this.unappendedHistoryIds;
-    this.historyMessageIds.set(wireId, historyMessageId);
-    unappendedHistoryIds.add(historyMessageId);
-    const write = historyWrites.chain(historyMessageId, () =>
-      this.appendOnce(history, historyMessageId, item, unappendedHistoryIds),
-    );
-    void write.then(
-      () => {
-        if (this.historyWrites !== historyWrites) return;
-        this.persistedHistoryIds.add(historyMessageId);
-      },
-      () => {},
-    );
-    return write;
+    return this.historyWriter.append(historyMessageId, () => {
+      this.historyMessageIds.set(wireId, historyMessageId);
+      unappendedHistoryIds.add(historyMessageId);
+      return this.appendOnce(
+        history,
+        historyMessageId,
+        item,
+        unappendedHistoryIds,
+      );
+    });
   }
 }

@@ -98,8 +98,15 @@ export {
   openAbortableIterable,
 } from "./utils/abortable-iterable";
 export { raceWithAbortSignal } from "./utils/abortable-promise";
-export { RunLeases, type RunLease } from "./utils/run-lease";
-export { createHistoryWriteChain } from "./runtime/utils/history-write-chain";
+export {
+  createThreadSwitchGuard,
+  RunLeases,
+  type RunLease,
+} from "./utils/run-lease";
+export {
+  createHistoryWriteChain,
+  createThreadHistoryWriter,
+} from "./runtime/utils/history-write-chain";
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
   resolveFileMediaType,
