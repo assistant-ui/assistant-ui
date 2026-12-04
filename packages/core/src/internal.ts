@@ -49,6 +49,7 @@ export {
   TOOL_INTERACTION_LIMITS,
   appendToolInteraction,
   createToolInteraction,
+  mergeToolInteractionLogs,
   readToolInteractionLog,
 } from "./runtime/utils/tool-interactions";
 export { consumeSuggestionResult } from "./adapters/suggestion";

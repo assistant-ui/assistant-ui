@@ -3,6 +3,7 @@ import {
   TOOL_INTERACTION_LIMITS,
   appendToolInteraction,
   createToolInteraction,
+  mergeToolInteractionLogs,
   readToolInteractionLog,
 } from "./tool-interactions";
 
@@ -89,6 +90,59 @@ describe("createToolInteraction", () => {
         10,
       ),
     ).toThrow("limited");
+  });
+});
+
+describe("mergeToolInteractionLogs", () => {
+  const entry = {
+    type: "action",
+    occurredAt: 1,
+    payload: { a: 1, b: 2 },
+  } as const;
+
+  it("reads the current log when stored history is absent", () => {
+    expect(mergeToolInteractionLogs(undefined, undefined)).toBeUndefined();
+    expect(
+      mergeToolInteractionLogs(undefined, { entries: [] }),
+    ).toBeUndefined();
+    expect(
+      mergeToolInteractionLogs(undefined, { entries: [entry, entry] }),
+    ).toEqual({ entries: [entry, entry] });
+  });
+
+  it("keeps stored history when the current log is unreadable", () => {
+    const stored = { entries: [entry], omitted: 2 };
+    expect(mergeToolInteractionLogs(stored, { entries: [] })).toBe(stored);
+  });
+
+  it("appends distinct entries in order and skips structural duplicates", () => {
+    const duplicate = { ...entry, payload: { b: 2, a: 1 } };
+    const response = { ...entry, type: "human-response" } as const;
+    const later = { ...entry, occurredAt: 2 };
+    const changed = { ...entry, payload: { a: 2, b: 2 } };
+    expect(
+      mergeToolInteractionLogs(
+        { entries: [entry], omitted: 2 },
+        {
+          entries: [duplicate, response, later, changed, response],
+          omitted: 1,
+        },
+      ),
+    ).toEqual({ entries: [entry, response, later, changed], omitted: 2 });
+  });
+
+  it("counts evictions on top of the larger incoming omitted count", () => {
+    const entries = Array.from(
+      { length: TOOL_INTERACTION_LIMITS.entries },
+      (_, occurredAt) => ({ ...entry, occurredAt }),
+    );
+    const next = { ...entry, occurredAt: entries.length };
+    expect(
+      mergeToolInteractionLogs(
+        { entries, omitted: 1 },
+        { entries: [next], omitted: 3 },
+      ),
+    ).toEqual({ entries: [...entries.slice(1), next], omitted: 4 });
   });
 });
 
