@@ -64,8 +64,8 @@ const replaceTextParts = (content: Content, source: Content): Content => {
   return result;
 };
 
-// The aggregator sends only the agui keys it owns (interrupts and
-// opaqueReasoning, each as a full replacement), so a shallow spread at the
+// The aggregator sends only the agui keys it owns (interrupts,
+// pendingToolCallIds and opaqueReasoning, each as a full replacement), so a shallow spread at the
 // custom level would drop any sibling agui state a snapshot import attached.
 export const mergeAgUiNamespace = (
   current: Record<string, unknown> | undefined,
