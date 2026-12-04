@@ -26,7 +26,6 @@ import {
   provisionCloudHarness,
   resolveProvisionRequest,
 } from "../lib/cloud-provision";
-import { isLoopbackHostname } from "../lib/cloud-url";
 import { logger } from "../lib/utils/logger";
 import { create } from "./create";
 
@@ -292,10 +291,9 @@ export const setupCloud = async (
     throw new Error(
       "Organization slugs must use lowercase letters, numbers, and hyphens.",
     );
-  if (
-    backend.protocol !== "https:" &&
-    !(backend.protocol === "http:" && isLoopbackHostname(backend.hostname))
-  ) {
+  try {
+    validateCloudUrl(backend.href);
+  } catch {
     throw new Error(
       "Use an HTTPS backend URL or an HTTP localhost URL for development.",
     );

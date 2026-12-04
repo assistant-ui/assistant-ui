@@ -6,6 +6,7 @@ import { parseReleaseLine, readChangesetSource } from "./lib/changesets.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { optionValues } from "./lib/script-options.mjs";
 import { pendingChangesets } from "./pending-changesets.mjs";
+import { readJson } from "./lib/workspace.mjs";
 
 const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 10_000;
@@ -78,8 +79,8 @@ export async function checkSetupAgentReleased(root, options) {
     };
   }
 
-  const { version } = JSON.parse(
-    readFileSync(path.join(root, "packages/setup-agent/package.json"), "utf8"),
+  const { version } = readJson(
+    path.join(root, "packages/setup-agent/package.json"),
   );
   const result = await (options.lookup ?? lookupNpmVersion)(version, options);
   return result === "HTTP 200"
