@@ -42,7 +42,7 @@ export const ComposerPrimitiveAttachments = defineComponent({
 /**
  * A button that opens a file picker and adds the selected files to the
  * composer. Disabled while the thread is disabled, the composer is not
- * editable, or the runtime has no attachment adapter. The picker's accept
+ * editable, or the runtime reports no attachment support. The picker's accept
  * filter follows the composer's `attachmentAccept`.
  */
 export const ComposerPrimitiveAddAttachment = defineComponent({
