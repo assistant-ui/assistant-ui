@@ -30,6 +30,8 @@ export {
   isErrorMessageId,
 } from "./utils/id";
 
+export { acquireScrollLock } from "./utils/acquireScrollLock";
+
 // Message utilities
 export { getThreadMessageText } from "./utils/text";
 export { getMessagePartKeys } from "./utils/getMessagePartKeys";
