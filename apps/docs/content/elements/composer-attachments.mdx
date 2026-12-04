@@ -16,7 +16,7 @@ A composer stages files the same way it stages text: `aui.composer.addAttachment
 
 ### Configure an attachment adapter
 
-Attachments are opt-in: without an adapter, `s.thread.capabilities.attachments` is `false` and `AddAttachment`, paste, and drop all no-op. assistant-ui ships adapters for the common cases:
+Attachments are opt-in: without an adapter, `s.thread.capabilities.attachments` is `false`, `AddAttachment` is disabled, and paste and drop do nothing. assistant-ui ships adapters for the common cases:
 
 ```tsx title="app/chat-provider.tsx"
 import { useLocalRuntime, CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter } from "@assistant-ui/react";
@@ -74,7 +74,7 @@ export function AddAttachmentButton() {
 }
 ```
 
-`ComposerPrimitive.Attachments` is a render-prop over every staged file; `AttachmentPrimitive.Root` scopes `.Name`, `.Remove`, and `.unstable_Thumb` to the attachment at that position, so they need no index or id passed in by hand. `AddAttachment` opens a native file picker filtered to `s.composer.attachmentAccept` (the adapter's `accept`, or every file type when none is configured).
+`ComposerPrimitive.Attachments` is a render-prop over every staged file; `AttachmentPrimitive.Root` scopes `.Name`, `.Remove`, and `.unstable_Thumb` to the attachment at that position, so they need no index or id passed in by hand. `AddAttachment` opens a native file picker filtered to `s.composer.attachmentAccept` (the adapter's `accept`).
 
   </Step>
   <Step>
@@ -212,7 +212,7 @@ Attachments in the composer are still local and removable; once a message sends,
 |------|---------|-------|
 | `Attachments` | render prop | `{({ attachment }) => ReactNode}`, once per staged file. |
 | `AttachmentByIndex` | wrapper | Renders one attachment at a fixed `index`; used internally by `Attachments`. |
-| `AddAttachment` | `button` | Opens a native file picker filtered to `attachmentAccept`; disabled only while the composer is not editable, so a pick made with no adapter configured opens the picker but silently fails to add the file. |
+| `AddAttachment` | `button` | Opens a native file picker filtered to `attachmentAccept`; disabled while the composer is not editable or the runtime has no attachment adapter. |
 | `AttachmentDropzone` | `div` (or `asChild`) | `data-dragging="true"` while a file drag is over it; drops call `addAttachment` per file. |
 
 ### AttachmentPrimitive

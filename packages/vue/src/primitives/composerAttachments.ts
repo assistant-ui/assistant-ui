@@ -41,8 +41,9 @@ export const ComposerPrimitiveAttachments = defineComponent({
 
 /**
  * A button that opens a file picker and adds the selected files to the
- * composer. Disabled while the thread is disabled or the composer is not
- * editable. The picker's accept filter follows the composer's `attachmentAccept`.
+ * composer. Disabled while the thread is disabled, the composer is not
+ * editable, or the runtime has no attachment adapter. The picker's accept
+ * filter follows the composer's `attachmentAccept`.
  */
 export const ComposerPrimitiveAddAttachment = defineComponent({
   name: "ComposerPrimitiveAddAttachment",
@@ -61,7 +62,10 @@ export const ComposerPrimitiveAddAttachment = defineComponent({
     watch(threadId, () => scopeGeneration++, { flush: "sync" });
     onScopeDispose(() => scopeGeneration++);
     const disabled = useAuiState(
-      (s) => s.thread.isDisabled || !s.composer.isEditing,
+      (s) =>
+        s.thread.isDisabled ||
+        !s.composer.isEditing ||
+        !s.thread.capabilities.attachments,
     );
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || disabled.value || isAttrDisabled(attrs))

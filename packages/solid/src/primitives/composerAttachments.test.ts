@@ -301,6 +301,19 @@ describe("ComposerPrimitiveAddAttachment", () => {
     expect(picker()).toBeNull();
   });
 
+  it("stays disabled without an attachment adapter until one is configured", () => {
+    const { el, setSupported } = mountPicker({ withAttachments: false });
+    const button = el.querySelector("button")!;
+    expect(button.disabled).toBe(true);
+    button.disabled = false;
+    button.click();
+    expect(picker()).toBeNull();
+    setSupported(true);
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(picker()).not.toBeNull();
+  });
+
   it("honors live caller disabled state and forwards reactive children, attributes and refs", () => {
     const [disabled, setDisabled] = createSignal(true);
     const [label, setLabel] = createSignal("Add");

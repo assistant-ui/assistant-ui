@@ -211,7 +211,7 @@ Every piece here takes `className`, and the rounded corners, borders, and hover 
 | `Input` | auto-resizing `textarea` | Controlled by the runtime; disabled while the thread is disabled or dictation is active. `submitMode` (`"enter"` \| `"ctrlEnter"` \| `"none"`) controls Enter's behavior. |
 | `Send` | `button` | Disabled while `!s.composer.canSend`, and also while the thread is running unless it has the queue capability. |
 | `Cancel` | `button` | Disabled while `!s.composer.canCancel`. |
-| `AddAttachment` | `button` | Opens a native file picker filtered by `attachmentAccept`; disabled only while the composer is not editable, so a pick made with no adapter configured opens the picker but silently fails to add the file. |
+| `AddAttachment` | `button` | Opens a native file picker filtered by `attachmentAccept`; disabled while the composer is not editable or the runtime has no attachment adapter. |
 | `AttachmentDropzone` | `div` (or `asChild`) | Sets `data-dragging="true"` while a file is dragged over; drops call `addAttachment` per file. |
 
 ### Composer state
