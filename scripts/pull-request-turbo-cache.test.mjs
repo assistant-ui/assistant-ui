@@ -16,6 +16,16 @@ const jobSteps = (text, job) => {
   return steps(body.split(/^  [a-z-]+:\n/m)[0]);
 };
 
+const actionField = (step, name) =>
+  step.match(new RegExp(`^ {6,8}${name}: (.+)$`, "m"))?.[1];
+const restoreAction = "./.github/actions/restore-coverage-turbo-cache";
+const restoreActionSteps = readFileSync(
+  path.join(root, restoreAction, "action.yml"),
+  "utf8",
+)
+  .split(/^ {4}- /m)
+  .slice(1);
+
 const coverage = workflow("test-coverage.yaml");
 const save = steps(coverage).find((step) =>
   step.startsWith("name: Save the Turbo cache for pull requests\n"),
@@ -84,43 +94,49 @@ const jobs = [
   ],
 ];
 
+test("the restore action restores every coverage shard's Turbo cache", () => {
+  assert(saveKey?.includes("${{ matrix.shard }}"));
+  assert(shards?.length);
+  const names = restoreActionSteps.map(
+    (step) => step.match(/^name: (.+)$/m)?.[1],
+  );
+  assert.equal(names.length, shards.length);
+  for (const shard of shards) {
+    const index = names.indexOf(
+      `Restore main's coverage Turbo cache, shard ${shard}`,
+    );
+    assert.notEqual(index, -1, `shard ${shard}`);
+    const restore = restoreActionSteps[index];
+    assert.match(actionField(restore, "uses"), /^actions\/cache\/restore@/);
+    assert.equal(actionField(restore, "path"), ".turbo/cache");
+    const key = saveKey.replace("${{ matrix.shard }}", shard);
+    assert.equal(actionField(restore, "key"), key);
+    assert.equal(
+      actionField(restore, "restore-keys"),
+      key.replace("${{ github.sha }}", ""),
+    );
+  }
+});
+
 for (const [file, job, turboStep, restoreGate] of jobs) {
-  test(`${job} restores every coverage shard's Turbo cache on pull requests before ${turboStep}`, () => {
-    assert(saveKey?.includes("${{ matrix.shard }}"));
-    assert(shards?.length);
+  test(`${job} restores the coverage Turbo cache on pull requests before ${turboStep}`, () => {
     const all = jobSteps(workflow(file), job);
     const names = all.map((step) => step.match(/^name: (.+)$/m)?.[1]);
     const turbo = names.indexOf(turboStep);
     assert.notEqual(turbo, -1);
-    assert.equal(
-      names.filter((name) =>
-        name?.startsWith("Restore main's coverage Turbo cache, shard "),
-      ).length,
-      shards.length,
+    const restores = all.filter(
+      (step) => field(step, "uses") === restoreAction,
     );
+    assert.equal(restores.length, 1);
+    const index = all.indexOf(restores[0]);
     const gateStepId = restoreGate.match(/steps\.(\w+)\.outputs/)?.[1];
-    for (const shard of shards) {
-      const index = names.indexOf(
-        `Restore main's coverage Turbo cache, shard ${shard}`,
-      );
-      assert.notEqual(index, -1, `shard ${shard}`);
-      if (gateStepId) {
-        assert(
-          all.slice(0, index).some((step) => field(step, "id") === gateStepId),
-        );
-      }
-      assert(index < turbo);
-      const restore = all[index];
-      assert.equal(field(restore, "if"), restoreGate);
-      assert.match(field(restore, "uses"), /^actions\/cache\/restore@/);
-      assert.equal(field(restore, "path"), ".turbo/cache");
-      const key = saveKey.replace("${{ matrix.shard }}", shard);
-      assert.equal(field(restore, "key"), key);
-      assert.equal(
-        field(restore, "restore-keys"),
-        key.replace("${{ github.sha }}", ""),
+    if (gateStepId) {
+      assert(
+        all.slice(0, index).some((step) => field(step, "id") === gateStepId),
       );
     }
+    assert(index < turbo);
+    assert.equal(field(restores[0], "if"), restoreGate);
   });
 }
 

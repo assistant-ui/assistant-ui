@@ -104,21 +104,9 @@ jobs:
           cache: false
           install: false
 
-      - name: Restore main's coverage Turbo cache, shard 0
+      - name: Restore main's coverage Turbo cache
         if: github.event_name == 'pull_request' && steps.inputs.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-0-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-0-
-
-      - name: Restore main's coverage Turbo cache, shard 1
-        if: github.event_name == 'pull_request' && steps.inputs.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-1-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-1-
+        uses: ./.github/actions/restore-coverage-turbo-cache
 
       # Both shards read this one split, because shards that each weighed their own cache view could leave a workspace on neither. Cached workspaces weigh nothing; without a restored cache every workspace misses and the split is the static runtime split.
       - name: Split coverage workspaces
@@ -180,21 +168,9 @@ jobs:
         run: node --test scripts/test-coverage-contract.test.mjs scripts/coverage-summary.test.mjs scripts/coverage-shards.test.mjs scripts/coverage-runtimes.test.mjs
 
       # Pull requests run without Turbo's remote cache, so they restore the local caches the latest main push saved. Both shards restore both entries, because a package can land on either shard. GitHub scopes a cache a pull request writes to its merge ref, so main never reads one.
-      - name: Restore main's coverage Turbo cache, shard 0
+      - name: Restore main's coverage Turbo cache
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-0-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-0-
-
-      - name: Restore main's coverage Turbo cache, shard 1
-        if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-1-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-1-
+        uses: ./.github/actions/restore-coverage-turbo-cache
 
       # Each vitest run already spreads its files across every core, so prebuild its prerequisites at turbo's default concurrency before coverage limits concurrency to two.
       - name: Build packages

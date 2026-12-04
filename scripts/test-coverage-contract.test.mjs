@@ -520,24 +520,17 @@ test("pull requests split coverage once from main's restored caches, and both sh
     [shards, "github.event_name == 'pull_request'", "Build packages"],
   ]) {
     const names = [...steps.keys()];
-    for (const shard of [0, 1]) {
-      const name = `Restore main's coverage Turbo cache, shard ${shard}`;
-      const restore = steps.get(name);
-      assert(restore, name);
-      assert(restore.includes(`\n        if: ${gate}\n`), name);
-      assert.match(restore, /uses: actions\/cache\/restore@/);
-      assert.match(restore, /^ {10}path: \.turbo\/cache$/m);
-      assert.equal(
-        key(restore),
-        key(save).replace("${{ matrix.shard }}", String(shard)),
-      );
-      assert.equal(
-        restore.match(/^ {10}restore-keys: (.+)$/m)?.[1],
-        key(restore).replace("${{ github.sha }}", ""),
-      );
-      assert(names.indexOf(name) < names.indexOf(consumer), name);
-    }
+    const name = "Restore main's coverage Turbo cache";
+    const restore = steps.get(name);
+    assert(restore, name);
+    assert(restore.includes(`\n        if: ${gate}\n`), name);
+    assert.match(
+      restore,
+      /^ {8}uses: \.\/\.github\/actions\/restore-coverage-turbo-cache$/m,
+    );
+    assert(names.indexOf(name) < names.indexOf(consumer), name);
   }
+  assert(key(save)?.includes("${{ matrix.shard }}"));
 
   const planNames = [...plan.keys()];
   const setup = plan.get("Setup pnpm and node.js");
