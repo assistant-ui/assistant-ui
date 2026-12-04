@@ -14,4 +14,11 @@ describe("agentKindName", () => {
     expect(agentKindName(null)).toBeUndefined();
     expect(agentKindName(undefined)).toBeUndefined();
   });
+
+  it.each(["constructor", "toString", "__proto__"])(
+    "has no name for the inherited key %s",
+    (kind) => {
+      expect(agentKindName(kind)).toBeUndefined();
+    },
+  );
 });

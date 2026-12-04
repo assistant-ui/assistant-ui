@@ -1,21 +1,29 @@
 import { spawn } from "node:child_process";
 import type { Checkout } from "setup-agent";
 import {
+  AGENT_SETUP_PROMPT,
+  DEFAULT_DOCS_URL,
+  DEFAULT_SETUP_APP_URL,
+  DEFAULT_SETUP_SERVER,
+  parseCatalog,
+} from "setup-agent/internal";
+import {
   OFFICIAL_SETUP_APPS,
   OFFICIAL_SETUP_SERVERS,
   parseSetupUrl,
   parseTrustedSetupUrl,
 } from "setup-agent/cli";
 
+export {
+  DEFAULT_DOCS_URL,
+  DEFAULT_SETUP_APP_URL,
+  DEFAULT_SETUP_SERVER,
+  parseCatalog,
+};
+
 /** How an agent runs setup commands: `<SETUP_COMMAND> <url> <command>`. */
 export const SETUP_COMMAND = "npx assistant-ui@latest setup";
 
-/** The docs site: the catalog and the install guides. */
-export const DEFAULT_DOCS_URL = "https://www.assistant-ui.com";
-/** The setup worker the agent and the browser meet on. */
-export const DEFAULT_SETUP_SERVER = "https://checkout.assistant-ui.com";
-/** The setup app the user follows the setup in. */
-export const DEFAULT_SETUP_APP_URL = "https://setup.assistant-ui.com";
 const DEFAULT_PRODUCTS = ["assistant-ui"] as const;
 
 /** A catalog slug: lowercase words joined by `-`, in `/`-separated segments (`guides/latex`). */
@@ -35,24 +43,6 @@ export const parseProducts = (value: string | undefined): string[] => {
     if (!SLUG.test(slug)) throw new Error(`"${slug}" is not a product slug`);
   }
   return slugs.length > 0 ? slugs : [...DEFAULT_PRODUCTS];
-};
-
-/**
- * Product names by slug, read from the catalog: its products are `## Name`
- * sections with a `Slug: slug` line, its guides and elements are
- * `- slug: Name (url, …)` bullets.
- */
-export const parseCatalog = (markdown: string): Map<string, string> => {
-  const names = new Map<string, string>();
-  for (const match of markdown.matchAll(/^## (.+)\n+Slug: (\S+)$/gm)) {
-    names.set(match[2]!, match[1]!.trim());
-  }
-  for (const match of markdown.matchAll(
-    /^- ([a-z0-9][a-z0-9/-]*): ([^(\n]+?) \(https?:\/\//gm,
-  )) {
-    names.set(match[1]!, match[2]!.trim());
-  }
-  return names;
 };
 
 const fetchCatalog = async (docsUrl: string) => {
@@ -134,8 +124,8 @@ export const setupPrompt = (products?: readonly string[]) => {
     (products.length !== DEFAULT_PRODUCTS.length ||
       products.some((slug, index) => slug !== DEFAULT_PRODUCTS[index]));
   return custom
-    ? `install and set up assistant-ui with \`npx assistant-ui@latest setup --products ${products.join(",")}\``
-    : "install and set up assistant-ui";
+    ? `${AGENT_SETUP_PROMPT} with \`${SETUP_COMMAND} --products ${products.join(",")}\``
+    : AGENT_SETUP_PROMPT;
 };
 
 /** `text` framed in a box, one line per row, for the terminal. */
