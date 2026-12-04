@@ -53,8 +53,8 @@
     "lucide-react": "^1.85.0"
   },
   "peerDependencies": {
-    "@farming-labs/docs": ">=0.2.141 <0.2.148 || ^0.2.152",
-    "@farming-labs/theme": ">=0.2.141 <0.2.148 || ^0.2.152",
+    "@farming-labs/docs": "^0.2.158",
+    "@farming-labs/theme": "^0.2.158",
     "fumadocs-core": "16.17.8",
     "fumadocs-ui": "16.17.8",
     "next": "^16.0.0",
@@ -65,8 +65,8 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@farming-labs/docs": "0.2.155",
-    "@farming-labs/theme": "0.2.155",
+    "@farming-labs/docs": "0.2.158",
+    "@farming-labs/theme": "0.2.158",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

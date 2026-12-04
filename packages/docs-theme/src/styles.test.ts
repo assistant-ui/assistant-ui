@@ -95,7 +95,20 @@ describe("published stylesheets", () => {
   });
 
   it("leaves a not-prose component's inline code to its own utilities", () => {
-    // In the components layer and without !important, so a utility on the <code> wins.
+    const upstream = readFileSync(
+      fileURLToPath(
+        import.meta.resolve("@farming-labs/docs/styles/themes/shadcn.css"),
+      ),
+      "utf8",
+    );
+    const inlineCode = selectors(upstream).filter((selector) =>
+      selector.includes(":not(pre) > code"),
+    );
+    expect(inlineCode.length).toBeGreaterThan(0);
+    for (const selector of inlineCode) {
+      expect(selector).toContain(":not(:where(.not-prose, .not-prose *))");
+    }
+
     const layered = themeCss().match(
       /@layer components \{\s*:is\(\.aui-docs, \[data-fd-theme="assistant-ui"\]\)\s+#nd-page\s+\.not-prose\s+:where\(code\)[^{]*\{([^{}]*)\}/,
     );
