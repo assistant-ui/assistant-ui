@@ -2,18 +2,24 @@ import { describe, expect, it } from "vitest";
 import { getAttachmentKeys } from "./getAttachmentKeys";
 
 describe("getAttachmentKeys", () => {
-  it("keys unique attachments by id and repeated ids by position", () => {
-    expect(
-      getAttachmentKeys([{ id: "a" }, { id: "b" }, { id: "a" }, { id: "c" }]),
-    ).toEqual(["attachment@0", "attachment:b", "attachment@2", "attachment:c"]);
+  it("keeps duplicate keys with their objects across reorders and removals", () => {
+    const a = { id: "shared" };
+    const b = { id: "shared" };
+    const c = { id: "shared" };
+    const keys = getAttachmentKeys([a, b, c]);
+    expect(new Set(keys).size).toBe(3);
+    expect(getAttachmentKeys([c, b])).toEqual([keys[2], keys[1]]);
+    expect(getAttachmentKeys([b])).toEqual(["attachment:shared"]);
   });
 
-  it("never lets an id collide with a positional key", () => {
-    const keys = getAttachmentKeys([
-      { id: "x" },
-      { id: "x" },
-      { id: "attachment@0" },
-    ]);
-    expect(new Set(keys).size).toBe(keys.length);
+  it("distinguishes repeated references from each other and from unique ids", () => {
+    const repeated = { id: "x" };
+    const other = { id: "x" };
+    const keys = getAttachmentKeys([repeated, other, repeated]);
+    const unique = { id: keys[0]! };
+    expect(
+      new Set(getAttachmentKeys([repeated, unique, repeated, other])).size,
+    ).toBe(4);
+    expect(getAttachmentKeys([repeated, repeated])).toEqual([keys[0], keys[2]]);
   });
 });

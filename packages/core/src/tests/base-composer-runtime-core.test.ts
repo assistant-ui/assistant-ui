@@ -881,6 +881,24 @@ describe("BaseComposerRuntimeCore", () => {
       expect(composer.attachments).toHaveLength(0);
     });
 
+    it.each([
+      [1, "middle", "last"],
+      [2, "last", "middle"],
+    ] as const)(
+      "removes the requested id after index %i becomes stale",
+      async (index, requestedId, survivor) => {
+        for (const id of ["first", "middle", "last"])
+          await composer.addAttachment(makeCreateAttachment({ id }));
+
+        await composer.removeAttachment("first");
+        await composer.removeAttachment(requestedId, index);
+
+        expect(composer.attachments.map((attachment) => attachment.id)).toEqual(
+          [survivor],
+        );
+      },
+    );
+
     it("isEmpty returns false when external attachment present", async () => {
       expect(composer.isEmpty).toBe(true);
 
@@ -1112,10 +1130,11 @@ describe("BaseComposerRuntimeCore.retractDraft", () => {
 
   it("clears the composer while it still holds the exact draft", () => {
     const composer = new TestComposerCore();
+    const attachment = makeCompleteAttachment("a1");
     const draft = {
       text: "returned",
       quote: { text: "quoted", messageId: "m-1" },
-      attachments: [makeCompleteAttachment("a1")],
+      attachments: [attachment, attachment],
     };
 
     expect(composer.restoreDraft(draft)).toBe(true);

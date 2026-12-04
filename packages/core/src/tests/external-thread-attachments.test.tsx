@@ -4,7 +4,12 @@ import { getEventListeners } from "node:events";
 import { act, render, waitFor } from "@testing-library/react";
 import { Activity, type FC, version } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuiConfig, AuiProvider, useAui } from "@assistant-ui/store";
+import {
+  AuiConfig,
+  AuiProvider,
+  getClientId,
+  useAui,
+} from "@assistant-ui/store";
 import { useAssistantClientDestroySignal } from "@assistant-ui/store/internal";
 import { flushTapSync } from "@assistant-ui/tap";
 import {
@@ -142,6 +147,77 @@ const setupPartialSend = (type: "thread" | "edit" = "thread") => {
 };
 
 describe("ExternalThread attachments", () => {
+  it.each([0, 1])(
+    "removes duplicate attachment %i and retains the other clients",
+    async (index) => {
+      const aui = renderThread();
+      const composer = () => aui().thread.composer();
+      const names = ["first", "second", "third"];
+      for (const name of names) {
+        await act(() =>
+          composer().addAttachment({ id: "shared", name, content: [] }),
+        );
+      }
+      const clients = names.map((_, index) =>
+        getClientId(composer().attachment({ index })),
+      );
+      await act(() => composer().attachment({ index }).remove());
+      const survivors = names.filter((_, i) => i !== index);
+      expect(
+        composer()
+          .getState()
+          .attachments.map((a) => a.name),
+      ).toEqual(survivors);
+      expect(composer().attachment({ id: "shared" }).getState().name).toBe(
+        survivors[0],
+      );
+      expect(
+        survivors.map((_, index) =>
+          getClientId(composer().attachment({ index })),
+        ),
+      ).toEqual(clients.filter((_, i) => i !== index));
+    },
+  );
+
+  it("keeps the attachment list snapshot when the composer rerenders", async () => {
+    const aui = renderThread();
+    const composer = () => aui().thread.composer();
+    await act(() => composer().addAttachment({ name: "file", content: [] }));
+    await waitFor(() =>
+      expect(composer().getState().attachments).toHaveLength(1),
+    );
+    const previous = composer().getState().attachments;
+    await act(async () => composer().setText("edited"));
+    expect(composer().getState().text).toBe("edited");
+    expect(composer().getState().attachments).toBe(previous);
+  });
+
+  it("reads both message attachments with the same id by index", () => {
+    const attachments = ["first", "second"].map<CompleteAttachment>((name) => ({
+      id: "shared",
+      type: "file",
+      name,
+      content: [],
+      status: { type: "complete" },
+    }));
+    const aui = renderThreadWithProps({
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          createdAt: new Date(0),
+          content: [],
+          metadata: { custom: {} },
+          attachments,
+        },
+      ],
+    });
+    const message = aui().thread.message({ id: "m1" });
+    expect(message.attachment({ id: "shared" }).getState().name).toBe("first");
+    expect(message.attachment({ index: 0 }).getState().name).toBe("first");
+    expect(message.attachment({ index: 1 }).getState().name).toBe("second");
+  });
+
   it("returns a failed removal when onNew throws and retries it on reset", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { composer, successfulUpload, failedUpload, remove, onNew } =

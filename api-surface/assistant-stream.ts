@@ -1313,7 +1313,7 @@ declare namespace entry_root_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { ModelContentEnvelope, assertEventStreamContentType, markPartialJsonObjectComplete, readSSEEvents, toAISDKContent, toAISDKDefaultOutput, unwrapModelContentEnvelope, wrapModelContentEnvelope };
+  export { ModelContentEnvelope, assertEventStreamContentType, markPartialJsonObjectComplete, readSSEEvents, toAISDKContent, toAISDKDefaultOutput, unwrapModelContentEnvelope, withConnectionDeadline, wrapModelContentEnvelope };
 }
 
 declare namespace entry_resumable_ioredis_exports {
@@ -1372,6 +1372,8 @@ declare function unwrapModelContentEnvelope<TResult>(output: TResult | ModelCont
 declare namespace entry_utils_exports {
   export { AssistantMetaTransformStream, AssistantTransformStream, AsyncIterableStream, IncrementalJsonObjectParser, ReadonlyJSONArray, ReadonlyJSONObject, ReadonlyJSONValue, SSEEvent, SSEEventDecoder, SSEEventDecoderError, SSEEventDecoderOptions, asAsyncIterableStream, getPartialJsonObjectFieldState, getPartialJsonObjectMeta, parsePartialJsonObject };
 }
+
+declare const withConnectionDeadline: <T>(promise: Promise<T>, startedAt: number, timeoutMs: number | undefined, makeError: (timeoutMs: number) => Error) => Promise<T>;
 
 declare function wrapModelContentEnvelope<TResult>(result: TResult, modelContent: readonly ToolModelContentPart[]): ModelContentEnvelope<TResult>;
 
