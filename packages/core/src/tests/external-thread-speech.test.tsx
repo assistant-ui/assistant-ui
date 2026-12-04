@@ -255,11 +255,18 @@ describe("ExternalThread speech", () => {
   });
 
   it("keeps the nested start when the outer adapter call returns", async () => {
+    const queue: string[] = [];
     const { adapter, utterances } = createFakeAdapter();
     const aui = renderThreadWithProps({
       speechAdapter: {
         speak: (text) => {
+          queue.push(text);
           const utterance = adapter.speak(text);
+          const cancel = utterance.cancel;
+          utterance.cancel = () => {
+            queue.length = 0;
+            cancel();
+          };
           if (text === "hello there")
             aui().thread.message({ id: "u1" }).speak();
           return utterance;
@@ -273,6 +280,7 @@ describe("ExternalThread speech", () => {
 
     expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
     expect(utterances[1]!.cancel).not.toHaveBeenCalled();
+    expect(queue).toEqual(["hi"]);
     await waitFor(() => {
       expect(aui().thread.getState().speech?.messageId).toBe("u1");
     });
@@ -280,6 +288,7 @@ describe("ExternalThread speech", () => {
       aui().thread.stopSpeaking();
     });
     expect(utterances[1]!.cancel).toHaveBeenCalledOnce();
+    expect(queue).toEqual([]);
     await waitFor(() => {
       expect(aui().thread.getState().speech).toBeUndefined();
     });

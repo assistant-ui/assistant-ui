@@ -11,9 +11,12 @@ type SpeechSessionHost = {
   onReplacementCleared?: () => void;
 };
 
+type SpeechStart = { pending?: () => void };
+
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
   private replacing = false;
+  private starting: SpeechStart | undefined;
 
   private readonly host: SpeechSessionHost;
 
@@ -43,6 +46,12 @@ export class SpeechSessionController {
     // A speak from inside the replaced utterance's cancel is superseded by
     // this one, which would otherwise leave it playing untracked.
     if (this.replacing) return;
+    if (this.starting) {
+      this.starting.pending = () => this.speak(adapter, message);
+      return;
+    }
+
+    const start: SpeechStart = {};
     const previous = this.session;
     let utterance: SpeechSynthesisAdapter.Utterance;
     try {
@@ -55,8 +64,21 @@ export class SpeechSessionController {
           this.replacing = false;
         }
       }
-      utterance = adapter.speak(getThreadMessageText(message));
+      this.starting = start;
+      try {
+        utterance = adapter.speak(getThreadMessageText(message));
+      } finally {
+        this.starting = undefined;
+      }
     } catch (error) {
+      try {
+        start.pending?.();
+      } catch (pendingError) {
+        console.error(
+          "[assistant-ui] Pending speech start threw",
+          pendingError,
+        );
+      }
       if (previous && !this.session) {
         try {
           this.notify();
@@ -68,11 +90,6 @@ export class SpeechSessionController {
         }
       }
       throw error;
-    }
-
-    if (this.session) {
-      utterance.cancel();
-      return;
     }
 
     let unsubscribe: Unsubscribe | undefined;
@@ -106,6 +123,10 @@ export class SpeechSessionController {
     };
 
     this.session = session;
+    if (start.pending) {
+      start.pending();
+      return;
+    }
     try {
       unsubscribe = utterance.subscribe(update);
       if (this.session !== session) {
