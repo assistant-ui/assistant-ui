@@ -44,7 +44,7 @@ Renders the message list with automatic runtime integration. Each message is wra
 |------|------|-------------|
 | `children` | `(value: { message: ThreadMessage }) => ReactNode` | Render function for each message. Hoist or memoize it so per-message memoization applies |
 | `components` | `MessageComponents` | Alternative to `children`. Component map with `Message`, `UserMessage`, `AssistantMessage`, `SystemMessage`, and edit composer variants |
-| `windowSize` | `number` | Number of recent messages kept in the live render region. Older messages move into terminal scrollback through Ink's `<Static>` and stop repainting. When unset, all messages stay live |
+| `windowSize` | `number` | Number of recent messages kept in the live render region. Unprinted messages before the window append to terminal scrollback through Ink's `<Static>`. Printed rows stay in scrollback even if an edit, reload, or branch switch moves their IDs back into the window. When unset, all unprinted messages render live |
 | `windowOverscan` | `number` | Extra live messages kept above the window (default: `4`) |
 
 ### AuiIf
