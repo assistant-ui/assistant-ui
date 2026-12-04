@@ -606,3 +606,18 @@ async def test_data_stream_response_declares_the_protocol_header() -> None:
     assert response.headers["x-vercel-ai-data-stream"] == "v1"
     assert response.headers["content-type"].startswith("text/plain")
     assert [line async for line in response.body_iterator] == ['0:"hello"\n']
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"type": "text"},
+        {"type": "file", "data": "aGk="},
+        {"type": "file", "mediaType": "text/plain"},
+        {"type": "file", "data": "aGk=", "mediaType": "text/plain", "filename": 1},
+        {"type": "image", "data": "aGk="},
+    ],
+)
+def test_tool_result_rejects_malformed_model_content(part):
+    with pytest.raises(ValueError):
+        ToolResultChunk(tool_call_id="t1", result=None, model_content=[part])

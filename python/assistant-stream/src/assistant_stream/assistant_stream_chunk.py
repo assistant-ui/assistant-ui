@@ -65,6 +65,26 @@ class ToolModelFilePart(_ToolModelFileFields, total=False):
 ToolModelContentPart = ToolModelTextPart | ToolModelFilePart
 
 
+def _validate_model_content_part(part: Any) -> None:
+    if not isinstance(part, dict):
+        raise ValueError("model_content parts must be dicts")
+    kind = part.get("type")
+    if kind == "text":
+        if not isinstance(part.get("text"), str):
+            raise ValueError("a text model_content part needs a string text")
+    elif kind == "file":
+        if not isinstance(part.get("data"), str) or not isinstance(
+            part.get("mediaType"), str
+        ):
+            raise ValueError(
+                "a file model_content part needs string data and mediaType"
+            )
+        if "filename" in part and not isinstance(part["filename"], str):
+            raise ValueError("a file model_content part filename must be a string")
+    else:
+        raise ValueError("model_content parts must have type 'text' or 'file'")
+
+
 @dataclass
 class ToolResultChunk:
     tool_call_id: str
@@ -79,8 +99,7 @@ class ToolResultChunk:
     def __post_init__(self) -> None:
         if self.model_content is not None:
             for part in self.model_content:
-                if not isinstance(part, dict) or part.get("type") not in ("text", "file"):
-                    raise ValueError("model_content parts must have type 'text' or 'file'")
+                _validate_model_content_part(part)
 
 
 @dataclass
