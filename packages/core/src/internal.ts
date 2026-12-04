@@ -138,3 +138,8 @@ export * from "./runtime/internal";
 export * from "./runtimes/internal";
 
 export { resolveToolRender } from "./utils/resolveToolRender";
+export {
+  bindAuiEvent,
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "./store/provider-bindings";

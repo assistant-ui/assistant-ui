@@ -15,6 +15,7 @@ import {
 } from "assistant-stream/utils";
 import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 import type { ThreadMessage, ToolCallMessagePart } from "../../types/message";
+import { hasFinalResult } from "../../runtime/utils/tool-call-result";
 import { walkToolCallTree } from "../../runtime/utils/tool-call-tree";
 
 const TOOL_EXECUTION_ID = Symbol.for("assistant-stream.tool-execution-id");
@@ -97,9 +98,6 @@ const isEquivalentCompleteArgsText = (previous: string, next: string) => {
   if (previousValue === undefined || nextValue === undefined) return false;
   return isJSONValueEqual(previousValue, nextValue);
 };
-
-const hasFinalResult = (part: ToolCallMessagePart) =>
-  part.result !== undefined && part.isPreliminary !== true;
 
 const getToolExecutionId = (value: object): symbol | undefined =>
   (value as Record<PropertyKey, unknown>)[TOOL_EXECUTION_ID] as
