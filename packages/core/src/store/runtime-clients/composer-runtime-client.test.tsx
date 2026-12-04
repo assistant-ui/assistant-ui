@@ -49,6 +49,41 @@ it("reads composer text synchronously and returns the committed state after rend
   expect(aui.composer.getState()).toBe(rendered.at(-1));
 });
 
+it("publishes a new snapshot when the core updates an attachment in place", async () => {
+  const runtime = new AssistantRuntimeImpl(
+    new ExternalStoreRuntimeCore({
+      messages: [] as ThreadMessage[],
+      onNew: async () => {},
+    }),
+  );
+  const composer = runtime.thread.composer;
+  await composer.addAttachment({ name: "original", content: [] });
+  let aui!: AssistantClient;
+  const Reader = () => {
+    aui = useAui();
+    return (
+      <span>{useAuiState((state) => state.composer.attachments[0]?.name)}</span>
+    );
+  };
+  const view = render(
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Reader />
+    </AssistantRuntimeProvider>,
+  );
+  const previous = aui.composer.attachment({ index: 0 }).getState();
+
+  act(() => {
+    composer.getState().attachments[0]!.name = "renamed";
+    composer.setText("edited");
+  });
+
+  expect(view.container.textContent).toBe("renamed");
+  expect(previous.name).toBe("original");
+  const current = aui.composer.attachment({ index: 0 }).getState();
+  expect(Object.isFrozen(current)).toBe(true);
+  expect(composer.getAttachmentByIndex(0).getState()).toBe(current);
+});
+
 it.each([0, 1])(
   "removes duplicate attachment %i and preserves the surviving rows",
   async (index) => {

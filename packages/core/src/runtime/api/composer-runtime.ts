@@ -1,3 +1,4 @@
+import { shallowEqual } from "@assistant-ui/store/client";
 import type { Attachment, CreateAttachment } from "../../types/attachment";
 import type { MessageRole } from "../../types/message";
 import type { QuoteInfo } from "../../types/quote";
@@ -452,11 +453,11 @@ const attachmentSnapshots = <
 ) => {
   const cache = new WeakMap<Attachment, Attachment & { source: Source }>();
   return (attachment: Attachment) => {
-    let snapshot = cache.get(attachment);
-    if (!snapshot) {
-      snapshot = { ...attachment, source };
-      cache.set(attachment, snapshot);
-    }
+    const previous = cache.get(attachment);
+    const next = { ...attachment, source };
+    if (previous && shallowEqual(previous, next)) return previous;
+    const snapshot = Object.freeze(next);
+    cache.set(attachment, snapshot);
     return snapshot;
   };
 };

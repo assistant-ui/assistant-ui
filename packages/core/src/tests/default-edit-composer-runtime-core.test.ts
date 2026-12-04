@@ -105,16 +105,17 @@ describe("DefaultEditComposerRuntimeCore", () => {
   });
 
   describe("construction", () => {
-    it("removes only the selected occurrence when the message repeats an attachment object", async () => {
-      const repeated = makeCompleteAttachment("shared", "repeated");
-      const other = makeCompleteAttachment("shared", "other");
+    it("removes the middle attachment when three attachments share an id", async () => {
+      const first = makeCompleteAttachment("shared", "first");
+      const second = makeCompleteAttachment("shared", "second");
+      const third = makeCompleteAttachment("shared", "third");
       const { runtime } = makeRuntime();
       const composer = new DefaultEditComposerRuntimeCore(runtime, () => {}, {
         parentId: null,
-        message: makeUserMessage({ attachments: [repeated, repeated, other] }),
+        message: makeUserMessage({ attachments: [first, second, third] }),
       });
       await composer.removeAttachment("shared", 1);
-      expect(composer.attachments).toEqual([repeated, other]);
+      expect(composer.attachments).toEqual([first, third]);
     });
 
     it("seeds composer text from the edited message", () => {
