@@ -271,13 +271,13 @@ describe("composer attachment primitives", () => {
     unmount();
   });
 
-  it("applies a non-wildcard adapter accept to the file picker", async () => {
+  it("opens a single-file image picker and removes it on cancel", async () => {
     const { runtime } = createTestRuntime({ accept: "image/*" });
     const view = defineComponent({
       setup: () => () =>
         h(
           ComposerPrimitiveAddAttachment,
-          { class: "add" },
+          { class: "add", multiple: false },
           {
             default: () => "+",
           },
@@ -291,7 +291,9 @@ describe("composer attachment primitives", () => {
       'input[type="file"]',
     ) as HTMLInputElement;
     expect(input.accept).toBe("image/*");
-    input.remove();
+    expect(input.multiple).toBe(false);
+    input.dispatchEvent(new Event("cancel"));
+    expect(input.isConnected).toBe(false);
 
     unmount();
   });
