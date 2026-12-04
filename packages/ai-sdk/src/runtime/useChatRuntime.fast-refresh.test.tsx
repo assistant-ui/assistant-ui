@@ -1,31 +1,10 @@
 // @vitest-environment jsdom
 
 import { act, type ReactNode } from "react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-// Fast Refresh drives React through the renderer internals handed to the DevTools hook, so the hook has to exist before react-dom loads.
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render, waitFor } = await import("@testing-library/react");
 const { AssistantRuntimeProvider } = await import("@assistant-ui/core/react");
 const { useChatRuntime } = await import("./useChatRuntime");
@@ -67,18 +46,7 @@ it("keeps a running thread across a Fast Refresh of its host and aborts it on un
   const messages = client().thread.getState().messages;
   const error = vi.spyOn(console, "error");
 
-  const family: Family = { current: After };
-  renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const fiberRoot of fiberRoots) {
-      renderer!.scheduleRefresh(fiberRoot, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 
   expect(rendered).toBe("after");

@@ -3,6 +3,7 @@
 import { Activity, act, type ReactNode, version } from "react";
 import { AssistantCloud } from "assistant-cloud";
 import { emptySessionView } from "eve/events";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { EveCloudSessions } from "./eveCloudSessions";
 import { createEveDelivery, createEveDeliveryAfter } from "./testUtils";
@@ -68,28 +69,7 @@ vi.mock("./eveCloudSessions", async (importOriginal) => {
   };
 });
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { rendererState, fiberRoots, scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render, waitFor } = await import("@testing-library/react");
 const { AssistantRuntimeProvider } = await import("@assistant-ui/core/react");
 const { useEveAgentRuntime } = await import("./useEveAgentRuntime");
@@ -101,7 +81,7 @@ afterEach(() => {
   mockUseEveAgent.mockReset();
   directRuntimeHook.current = false;
   sessionInstances.length = 0;
-  renderer!.setRefreshHandler(() => undefined);
+  rendererState.current!.setRefreshHandler(() => undefined);
   fiberRoots.clear();
 });
 afterAll(() => vi.unstubAllGlobals());
@@ -110,18 +90,7 @@ afterAll(() => vi.unstubAllGlobals());
 const onReact18 = version.startsWith("18.");
 
 const refresh = async (Before: unknown, After: unknown) => {
-  const family: Family = { current: After };
-  renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of fiberRoots) {
-      renderer!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 };
 

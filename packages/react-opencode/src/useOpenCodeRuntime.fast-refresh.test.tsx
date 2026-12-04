@@ -1,53 +1,17 @@
 // @vitest-environment jsdom
 
-import { Activity, act, type ReactNode, version } from "react";
-import type { Root } from "react-dom/client";
+import { Activity, act, version } from "react";
+import { createRefreshRenderer } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { OpencodeClient } from "@opencode-ai/sdk/v2/client";
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-const { rendererState, fiberRoots } = vi.hoisted(() => {
-  const rendererState = { current: undefined as RendererInternals | undefined };
-  const fiberRoots = new Set<unknown>();
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-    supportsFiber: true,
-    inject: (internals: RendererInternals) => {
-      rendererState.current = internals;
-      return 1;
-    },
-    onScheduleFiberRoot: () => {},
-    onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-    onCommitFiberUnmount: () => {},
-  });
-  return { rendererState, fiberRoots };
+const { fiberRoots, scheduleRefresh } = await vi.hoisted(async () => {
+  const { installFastRefresh } =
+    await import("@assistant-ui/x-react18/testing");
+  return installFastRefresh(vi);
 });
 const { createRoot } = await import("react-dom/client");
-const roots = new Set<Root>();
-const render = (element: ReactNode) => {
-  const root = createRoot(document.createElement("div"));
-  roots.add(root);
-  act(() => root.render(element));
-  return {
-    rerender: (next: ReactNode) => act(() => root.render(next)),
-    unmount: () => {
-      act(() => root.unmount());
-      roots.delete(root);
-    },
-  };
-};
-const cleanup = () => {
-  for (const root of roots) act(() => root.unmount());
-  roots.clear();
-};
+const { render, cleanup } = createRefreshRenderer(createRoot, act);
 
 const mocks = vi.hoisted(() => ({
   adapters: [] as unknown[],
@@ -122,18 +86,7 @@ const onReact18 = version.startsWith("18.");
 mocks.state = EMPTY_OPENCODE_THREAD_STATE;
 
 const refresh = async (Before: unknown, After: unknown) => {
-  const family: Family = { current: After };
-  rendererState.current!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of fiberRoots) {
-      rendererState.current!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 };
 
