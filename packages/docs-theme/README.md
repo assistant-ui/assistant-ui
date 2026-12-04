@@ -34,7 +34,7 @@ Fumadocs Core's Zod 4 peer with the version resolved by `@farming-labs/theme`. P
 peer environments even when the Fumadocs versions match.
 
 Fumadocs UI and Fumadocs Core remain pinned to 16.17.8 as an exception to the
-repository's caret-range convention. Both framework versions above use these
+repository's caret-range convention. The framework version above uses these
 versions. Duplicate Fumadocs instances can split the tree, search, and TOC React
 contexts and break rendering. Before adopting a newer framework patch, check
 its Fumadocs dependencies, verify that the installed packages share the same
