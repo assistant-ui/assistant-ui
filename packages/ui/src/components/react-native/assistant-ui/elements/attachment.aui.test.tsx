@@ -180,6 +180,7 @@ describe("attachments", () => {
     h.state.composer.attachments = [];
     h.state.composer.isEditing = true;
     h.state.thread.isDisabled = false;
+    h.state.thread.capabilities.attachments = true;
     h.addAttachment.mockReset();
     h.removeAttachment.mockReset();
     h.launchImageLibraryAsync.mockReset();
@@ -384,6 +385,14 @@ describe("attachments", () => {
     });
 
     expect(h.addAttachment).not.toHaveBeenCalled();
+  });
+
+  it("opens the picker without an attachment adapter", async () => {
+    h.state.thread.capabilities.attachments = false;
+
+    await render();
+
+    expect(labeled("Add image").getAttribute("aria-disabled")).not.toBe("true");
   });
 
   it("keeps the picker closed while the composer cannot accept attachments", async () => {
