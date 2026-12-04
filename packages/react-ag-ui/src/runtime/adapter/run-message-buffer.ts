@@ -49,8 +49,8 @@ export type MessageBuffer = {
   activeReasoningKeyByScope: Map<string, string>;
   subagentRuns: Map<string, SubagentRunState>;
   // The nesting graph only moves when a run is announced or a tool call is
-  // created, which is rare next to emit(), so it is derived once per change
-  // rather than per streamed delta.
+  // created or removed, which is rare next to emit(), so it is derived once
+  // per change rather than per streamed delta.
   nestingMemo:
     | {
         subagentsByParentToolCallId: Map<string, string[]>;
