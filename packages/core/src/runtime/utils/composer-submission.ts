@@ -1,5 +1,28 @@
 import type { Attachment } from "../../types/attachment";
 
+const draftAttachments = new WeakMap<
+  readonly Attachment[],
+  readonly Attachment[]
+>();
+
+export const getDraftAttachments = (attachments: readonly Attachment[]) => {
+  const cached = draftAttachments.get(attachments);
+  if (cached) return cached;
+
+  const seen = new Set<Attachment>();
+  let distinct: Attachment[] | undefined;
+  attachments.forEach((attachment, index) => {
+    if (seen.has(attachment)) {
+      distinct ??= [...attachments];
+      distinct[index] = { ...attachment };
+    } else {
+      seen.add(attachment);
+    }
+  });
+  if (distinct) draftAttachments.set(attachments, distinct);
+  return distinct ?? attachments;
+};
+
 export const mergeDraftText = (returned: string, current: string) =>
   [returned, current].filter(Boolean).join("\n");
 

@@ -221,7 +221,7 @@ const useMessageClient = ({
   const attachmentClients = useAttachmentLookup(
     message.attachments ?? [],
     (key, attachment) =>
-      withKey(key, AttachmentResource({ attachment, onRemove: () => {} })),
+      withKey(key, AttachmentResource({ attachment }), [attachment]),
   );
 
   const handleBeginEdit = () => {

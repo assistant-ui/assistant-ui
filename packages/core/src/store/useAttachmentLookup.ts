@@ -1,4 +1,5 @@
 import type { ClientElement } from "@assistant-ui/store";
+import { useShallowStable } from "@assistant-ui/store/internal";
 import { useClientLookup } from "@assistant-ui/store/client";
 import type { Attachment } from "../types/attachment";
 import { getAttachmentKeys } from "../utils/getAttachmentKeys";
@@ -18,7 +19,7 @@ export const useAttachmentLookup = (
   );
 
   return {
-    state: lookup.state,
+    state: useShallowStable(lookup.state),
     get: (selector: { id: string } | { index: number }) => {
       if ("index" in selector) return lookup.get(selector);
       const index = attachments.findIndex(

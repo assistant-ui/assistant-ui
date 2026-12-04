@@ -2,6 +2,8 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { useState } from "react";
+import { ComposerPrimitiveAttachments } from "../../react/primitives/composer/ComposerAttachments";
 import { flushTapSync } from "@assistant-ui/tap";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { AuiProvider } from "@assistant-ui/store";
@@ -46,6 +48,50 @@ it("reads composer text synchronously and returns the committed state after rend
   expect(rendered.at(-1)?.text).toBe("x");
   expect(aui.composer.getState()).toBe(rendered.at(-1));
 });
+
+it.each([0, 1])(
+  "removes duplicate attachment %i and preserves the surviving rows",
+  async (index) => {
+    const runtime = new AssistantRuntimeImpl(
+      new ExternalStoreRuntimeCore({
+        messages: [] as ThreadMessage[],
+        onNew: async () => {},
+      }),
+    );
+    let aui!: AssistantClient;
+    const Row = ({ name }: { name: string }) => {
+      const [initialName] = useState(name);
+      return <span>{initialName}</span>;
+    };
+    const Reader = () => {
+      aui = useAui();
+      return (
+        <ComposerPrimitiveAttachments>
+          {({ attachment }) => <Row name={attachment.name} />}
+        </ComposerPrimitiveAttachments>
+      );
+    };
+    const view = render(
+      <AssistantRuntimeProvider runtime={runtime}>
+        <Reader />
+      </AssistantRuntimeProvider>,
+    );
+    const names = ["first", "second", "third"];
+    for (const name of names) {
+      await act(() =>
+        aui.composer.addAttachment({ id: "shared", name, content: [] }),
+      );
+    }
+    const survivors = names.filter((_, i) => i !== index);
+    const rows = survivors.map((name) => view.getByText(name));
+    await act(() => aui.composer.attachment({ index }).remove());
+    expect(aui.composer.getState().attachments.map((a) => a.name)).toEqual(
+      survivors,
+    );
+    survivors.forEach((name, i) => expect(view.getByText(name)).toBe(rows[i]));
+    expect(view.queryByText(names[index]!)).toBeNull();
+  },
+);
 
 it.each(["reorder", "enqueue"] as const)(
   "keeps queue state and item lookups aligned before a synchronous %s commits",

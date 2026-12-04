@@ -41,6 +41,7 @@ import {
   settleAttachmentBatch,
 } from "../../runtime/utils/attachment-send-operations";
 import {
+  getDraftAttachments,
   matchInTransit,
   mergeDraftText,
   retainInTransit,
@@ -306,7 +307,7 @@ const useComposerClientResource = ({
     setText(messageText);
     setRole(message.role);
     setQuote(message.metadata.custom.quote as QuoteInfo | undefined);
-    const restored = message.attachments ?? [];
+    const restored = getDraftAttachments(message.attachments ?? []);
     for (const attachment of restored)
       attachmentSends.abandonRemoval(attachment);
     if (message.role === "user") {
@@ -361,7 +362,8 @@ const useComposerClientResource = ({
   const handleRemoveAttachment = useCallback(
     async (attachment: Attachment) => {
       if (!attachmentSends.beginRemoval(attachment)) return;
-      attachmentAddOperations.cancel(attachment.id);
+      if (!isAttachmentComplete(attachment))
+        attachmentAddOperations.cancel(attachment.id);
       setAttachments((prev) =>
         prev.some((candidate) => candidate === attachment) ? [...prev] : prev,
       );
@@ -440,6 +442,7 @@ const useComposerClientResource = ({
         attachment,
         onRemove: () => handleRemoveAttachment(attachment),
       }),
+      [attachment, handleRemoveAttachment],
     );
   const attachmentClients = useAttachmentLookup(
     attachments,

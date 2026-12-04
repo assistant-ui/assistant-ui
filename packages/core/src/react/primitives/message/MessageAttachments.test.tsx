@@ -100,6 +100,26 @@ describe("MessagePrimitiveAttachments", () => {
     },
   );
 
+  it("keeps duplicate attachment rows mounted when a sibling is removed and the rest reordered", () => {
+    mocks.attachments = ["first", "second", "third"].map((name) => ({
+      ...attachment("shared"),
+      name,
+    }));
+    const rows = () => (
+      <MessagePrimitiveAttachments>
+        {({ attachment }) => <StatefulAttachment attachment={attachment} />}
+      </MessagePrimitiveAttachments>
+    );
+    const view = render(rows());
+    const second = view.getByText("second");
+    const third = view.getByText("third");
+    mocks.attachments = [mocks.attachments[2]!, mocks.attachments[1]!];
+    view.rerender(rows());
+    expect(view.container.childElementCount).toBe(2);
+    expect(view.container.firstElementChild).toBe(third);
+    expect(view.container.lastElementChild).toBe(second);
+  });
+
   it("keeps component state with attachments when they are reordered", () => {
     mocks.role = "user";
     mocks.attachments = [attachment("first-file"), attachment("second-file")];

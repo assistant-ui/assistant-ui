@@ -1112,10 +1112,11 @@ describe("BaseComposerRuntimeCore.retractDraft", () => {
 
   it("clears the composer while it still holds the exact draft", () => {
     const composer = new TestComposerCore();
+    const attachment = makeCompleteAttachment("a1");
     const draft = {
       text: "returned",
       quote: { text: "quoted", messageId: "m-1" },
-      attachments: [makeCompleteAttachment("a1")],
+      attachments: [attachment, attachment],
     };
 
     expect(composer.restoreDraft(draft)).toBe(true);
