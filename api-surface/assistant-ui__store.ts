@@ -272,6 +272,8 @@ declare function attachTransformScopes(hook: Hook, transform: TransformScopesFn)
 
 declare const auiConfigBrand: unique symbol;
 
+declare const bindAuiEvent: <TEvent extends AssistantEventName>(source: AssistantClientSource, selector: AssistantEventSelector<TEvent>, callback: AssistantEventCallback<TEvent>) => Unsubscribe;
+
 declare const clientIdBrand: unique symbol;
 
 declare namespace entry_client_exports {
@@ -318,7 +320,7 @@ declare namespace entry_root_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { shallowEqual, useAssistantClientDestroySignal, useForwardingClient, useHostDestroySignal, useIsServerRender, useIsomorphicLayoutEffect, useOptionalAssistantClientRef, useOptionalAssistantEmit, useOptionalAssistantScopeEffect, useReplaySafeEffect, useShallowSelector, useShallowStable };
+  export { bindAuiEvent, reportAuiDestroyError, resolveAuiParent, shallowEqual, useAssistantClientDestroySignal, useForwardingClient, useHostDestroySignal, useIsServerRender, useIsomorphicLayoutEffect, useOptionalAssistantClientRef, useOptionalAssistantEmit, useOptionalAssistantScopeEffect, useReplaySafeEffect, useShallowSelector, useShallowStable };
 }
 
 declare const isUserScrollUp: (previous: {
@@ -334,6 +336,16 @@ declare const normalizeEventSelector: <TEvent extends AssistantEventName>(select
 };
 
 declare const observeContentResize: (el: HTMLElement, callback: () => void) => (() => void);
+
+declare const reportAuiDestroyError: (provider: string, error: unknown) => void;
+
+declare const resolveAuiParent: (_param1: {
+  injected: {
+    aui: AssistantClient;
+    source: AssistantClientSource;
+  } | null;
+  extends: AssistantClient | null | undefined;
+}) => AssistantClient | AssistantClientSource | undefined;
 
 declare const shallowEqual: (a: object, b: object) => boolean;
 
