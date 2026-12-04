@@ -35,6 +35,7 @@ export { acquireScrollLock } from "./utils/acquireScrollLock";
 // Message utilities
 export { getThreadMessageText } from "./utils/text";
 export { getMessagePartKeys } from "./utils/getMessagePartKeys";
+export { nextEnabledTrigger } from "./utils/nextEnabledTrigger";
 export { isCompositionKey } from "./utils/isCompositionKey";
 export { getAttachmentKeys } from "./utils/getAttachmentKeys";
 export { hasMessageId } from "./utils/hasMessageId";
