@@ -184,6 +184,7 @@ describe("Python encoder interop", () => {
       filename: "forecast.pdf",
       parentId: "call_report",
     });
+    expect(message.parts[13]).not.toHaveProperty("url");
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);
     expect(message.metadata.unstable_annotations).toEqual([
