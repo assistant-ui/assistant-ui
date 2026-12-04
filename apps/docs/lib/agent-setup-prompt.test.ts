@@ -63,10 +63,7 @@ describe("agent setup prompt", () => {
   it("matches the prompt the setup app and the CLI show", () => {
     const read = (file: string) =>
       readFileSync(path.resolve(__dirname, "../../..", file), "utf8");
-    expect(read("apps/setup/lib/config.ts")).toContain(
-      `"${AGENT_SETUP_PROMPT}"`,
-    );
-    expect(read("packages/cli/src/lib/setup-session.ts")).toContain(
+    expect(read("packages/setup-agent/src/catalog.ts")).toContain(
       `"${AGENT_SETUP_PROMPT}"`,
     );
   });
