@@ -1,0 +1,153 @@
+.aui-docs-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-150%);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+}
+
+.aui-docs-skip-link:focus {
+  transform: translateY(0);
+}
+
+.aui-docs-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  display: none;
+  height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-inline: 1rem;
+  background: color-mix(in oklab, var(--color-fd-background) 90%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.aui-docs-header-brand,
+.aui-docs-header-controls,
+.aui-docs-header-links {
+  display: flex;
+  align-items: center;
+}
+
+.aui-docs-header-brand {
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand {
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  letter-spacing: -0.025em;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-logo {
+  width: 18px;
+  height: 18px;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-source {
+  font-weight: 500;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-slash {
+  margin-inline: 0.25rem;
+  opacity: 0.4;
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) .aui-docs-brand-product {
+  color: var(--color-fd-foreground);
+}
+
+.aui-docs-header-controls {
+  min-width: 0;
+  gap: 1rem;
+}
+
+.aui-docs-header-search {
+  display: flex;
+  width: clamp(9rem, 20vw, 20rem);
+  height: 1.875rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.aui-docs-header-search svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+}
+
+.aui-docs-header-search kbd {
+  margin-left: auto;
+  padding: 0.0625rem 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--color-fd-muted);
+  font-family: var(--fd-font-mono);
+  font-size: 0.625rem;
+  white-space: nowrap;
+}
+
+.aui-docs-header-links {
+  gap: 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.aui-docs-header-links a {
+  color: var(--color-fd-muted-foreground);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.aui-docs-header-links a[aria-current],
+.aui-docs-header-links a:hover {
+  color: var(--color-fd-foreground);
+}
+
+.aui-docs-theme-toggle {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.375rem;
+  color: var(--color-fd-muted-foreground);
+  cursor: pointer;
+}
+
+.aui-docs-theme-toggle svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.aui-docs-theme-sun,
+.dark .aui-docs-theme-moon {
+  display: none;
+}
+
+.dark .aui-docs-theme-sun {
+  display: block;
+}
+
+.aui-docs-theme-toggle:hover,
+.aui-docs-header-search:hover {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-foreground);
+}
+
+:is(.aui-docs, [data-fd-theme="assistant-ui"]) :is(a, button):focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 3px;
+}
