@@ -1,17 +1,9 @@
 // @vitest-environment jsdom
 
 import { act, useMemo } from "react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { UIMessage } from "./types";
-
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
 
 const { streamController } = vi.hoisted(() => ({
   streamController: Symbol("STREAM_CONTROLLER"),
@@ -22,25 +14,13 @@ vi.mock("@langchain/react", async (importOriginal) => ({
   STREAM_CONTROLLER: streamController,
 }));
 
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { rendererState, fiberRoots, scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render, waitFor } = await import("@testing-library/react");
 const { useSubagentTranscripts } = await import("./useSubagentTranscripts");
 
 afterEach(() => {
   cleanup();
-  renderer?.setRefreshHandler(() => undefined);
+  rendererState.current?.setRefreshHandler(() => undefined);
   fiberRoots.clear();
 });
 afterAll(() => vi.unstubAllGlobals());
@@ -110,18 +90,7 @@ it("keeps a live subagent projection and namespace request through Fast Refresh,
     for (const listener of listeners) listener();
   });
 
-  const family: Family = { current: After };
-  renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of fiberRoots) {
-      renderer!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 
   expect(rendered).toBe("after");
