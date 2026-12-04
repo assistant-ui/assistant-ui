@@ -1,3 +1,7 @@
+export {
+  createCopyFeedbackSession,
+  defaultCopyToClipboard,
+} from "./copy-feedback-session";
 export { AttachmentRuntimeClient } from "./runtime-clients/attachment-runtime-client";
 export { MessagePartClient } from "./runtime-clients/message-part-runtime-client";
 export { ComposerClient } from "./runtime-clients/composer-runtime-client";
