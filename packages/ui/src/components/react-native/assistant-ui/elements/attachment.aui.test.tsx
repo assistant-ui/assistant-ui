@@ -7,7 +7,7 @@ import { iconButtonHitSlop } from "./icon-button";
 const h = vi.hoisted(() => {
   const state: any = {
     composer: { attachments: [], isEditing: true },
-    thread: { isDisabled: false },
+    thread: { isDisabled: false, capabilities: { attachments: true } },
     attachment: undefined,
   };
   state.optional = { thread: state.thread };

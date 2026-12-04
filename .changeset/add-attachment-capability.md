@@ -1,7 +1,6 @@
 ---
 "@assistant-ui/core": patch
 "@assistant-ui/react": patch
-"@assistant-ui/solid": patch
 "@assistant-ui/vue": patch
 ---
 
