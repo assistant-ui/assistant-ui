@@ -7,7 +7,10 @@ import {
   type AuiConfig,
 } from "@assistant-ui/store/client";
 import { auiContextKey, createClientFacade, type AuiContext } from "./context";
-import { isDevelopment } from "@assistant-ui/core/store/internal";
+import {
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "@assistant-ui/core/internal";
 
 const thunkToSource = (getConfig: () => AuiConfig): AssistantConfigSource => {
   const store = toStore(getConfig);
@@ -51,24 +54,12 @@ export const provideAui = (
   options?: { extends?: AssistantClient | null | undefined },
 ): AssistantClient => {
   const injected = getContext<AuiContext | undefined>(auiContextKey) ?? null;
-  const ext = options?.extends;
-  const hasExtends = ext !== undefined;
-
-  if (isDevelopment) {
-    if (injected && !hasExtends) {
-      throw new Error(
-        "A parent provideAui exists. Pass { extends: aui } to inherit it or { extends: null } to isolate.",
-      );
-    }
-  }
-
-  const parent = !hasExtends
-    ? injected?.source
-    : ext === null
-      ? undefined
-      : injected && ext === injected.aui
-        ? injected.source
-        : ext;
+  const parent = resolveAuiParent({
+    injected,
+    extends: options?.extends,
+    missingExtendsError:
+      "A parent provideAui exists. Pass { extends: aui } to inherit it or { extends: null } to isolate.",
+  });
 
   const handle = createAssistantClient(
     typeof config === "function" ? thunkToSource(config) : config,
@@ -83,7 +74,7 @@ export const provideAui = (
     try {
       handle.destroy();
     } catch (error) {
-      console.error("[assistant-ui] provideAui cleanup threw an error", error);
+      reportAuiDestroyError("provideAui", error);
     }
   });
 

@@ -108,10 +108,11 @@ describe("useAuiEvent", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const present = ref(false);
+    const selector = { scope: "message", event: "message.pinged" };
     const Probe = defineComponent({
       setup() {
         aui = useAui() as AnyClient;
-        useAuiEvent("message.pinged" as never, cb as never);
+        useAuiEvent(selector as never, cb as never);
         return () => null;
       },
     });
@@ -141,6 +142,7 @@ describe("useAuiEvent", () => {
       expect(warnSpy).toHaveBeenCalled();
       expect(cb).not.toHaveBeenCalled();
 
+      selector.event = "*";
       present.value = true;
       await vi.waitFor(() =>
         expect((aui.message as AnyClient).getState().id).toBe("m0"),

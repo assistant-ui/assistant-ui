@@ -133,3 +133,8 @@ export * from "./runtimes/internal";
 export { groupMessageParts } from "./utils/groupMessageParts";
 export { getDataRenderer } from "./utils/getDataRenderer";
 export { resolveToolUI, resolveToolRender } from "./utils/resolveToolRender";
+export {
+  bindAuiEvent,
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "./store/provider-bindings";
