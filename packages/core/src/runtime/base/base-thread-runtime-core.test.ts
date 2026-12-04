@@ -553,86 +553,48 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(subscriber).not.toHaveBeenCalled();
   });
 
-  it("keeps the nested start when the outer adapter call returns", () => {
+  it("ignores a nested speak during utterance creation", () => {
     const queue: string[] = [];
-    const { utterance: outer } = createUtterance();
-    const { utterance: nested } = createUtterance();
-    outer.cancel = vi.fn(() => queue.splice(0));
-    nested.cancel = vi.fn(() => queue.splice(0));
+    const { utterance } = createUtterance();
+    utterance.cancel = vi.fn(() => queue.splice(0));
     const speak = vi.fn((text: string) => {
       queue.push(text);
-      return nested;
+      if (text === "Hello") thread.speak("second");
+      return utterance;
     });
     const thread = createThread({ speak });
-    speak.mockImplementationOnce((text) => {
-      queue.push(text);
-      thread.speak("first");
-      thread.speak("second");
-      return outer;
-    });
 
     thread.speak("first");
 
-    expect(speak.mock.calls).toEqual([["Hello"], ["Again"]]);
-    expect(thread.speech?.messageId).toBe("second");
-    expect(outer.cancel).toHaveBeenCalledOnce();
-    expect(outer.cancel).toHaveReturnedWith(["Hello"]);
-    expect(queue).toEqual(["Again"]);
-    expect(nested.cancel).not.toHaveBeenCalled();
+    expect(speak).toHaveBeenCalledExactlyOnceWith("Hello");
+    expect(thread.speech?.messageId).toBe("first");
+    expect(queue).toEqual(["Hello"]);
+    expect(utterance.cancel).not.toHaveBeenCalled();
     thread.stopSpeaking();
-    expect(nested.cancel).toHaveBeenCalledOnce();
+    expect(utterance.cancel).toHaveBeenCalledOnce();
     expect(queue).toEqual([]);
     expect(thread.speech).toBeUndefined();
   });
 
-  it("preserves reentrant speech when the outer creation throws", () => {
+  it("ignores a nested speak when replacement creation throws", () => {
     const first = createUtterance();
-    const replacement = createUtterance();
     const error = new Error("outer creation failed");
     const speak = vi.fn().mockReturnValue(first.utterance);
     const thread = createThread({ speak });
     thread.speak("first");
-    speak
-      .mockImplementationOnce(() => {
-        thread.speak("second");
-        throw error;
-      })
-      .mockReturnValueOnce(replacement.utterance);
+    speak.mockImplementationOnce(() => {
+      thread.speak("second");
+      throw error;
+    });
     const subscriber = vi.fn();
     thread.subscribe(subscriber);
 
     expect(() => thread.speak("second")).toThrow(error);
 
-    expect(thread.speech?.messageId).toBe("second");
-    expect(replacement.utterance.cancel).not.toHaveBeenCalled();
-    expect(subscriber).toHaveBeenCalledOnce();
-    thread.stopSpeaking();
-    expect(replacement.unsubscribe).toHaveBeenCalledOnce();
-  });
-
-  it("rethrows the outer creation error when the pending start also fails", () => {
-    const outerError = new Error("outer creation failed");
-    const pendingError = new Error("pending creation failed");
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const speak = vi.fn<SpeechSynthesisAdapter["speak"]>();
-    const thread = createThread({ speak });
-    speak
-      .mockImplementationOnce(() => {
-        thread.speak("second");
-        throw outerError;
-      })
-      .mockImplementationOnce(() => {
-        throw pendingError;
-      });
-
-    expect(() => thread.speak("first")).toThrow(outerError);
-    expect(consoleError).toHaveBeenCalledWith(
-      "[assistant-ui] Pending speech start threw",
-      pendingError,
-    );
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(first.utterance.cancel).toHaveBeenCalledOnce();
     expect(thread.speech).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledOnce();
   });
 
   it("preserves the setup error when rollback cancellation throws", () => {

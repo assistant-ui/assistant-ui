@@ -11,12 +11,9 @@ type SpeechSessionHost = {
   onReplacementCleared?: () => void;
 };
 
-type SpeechStart = { pending?: () => void };
-
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
-  private replacing = false;
-  private starting: SpeechStart | undefined;
+  private starting = false;
 
   private readonly host: SpeechSessionHost;
 
@@ -43,43 +40,23 @@ export class SpeechSessionController {
   }
 
   public speak(adapter: SpeechSynthesisAdapter, message: ThreadMessage) {
-    // A speak from inside the replaced utterance's cancel is superseded by
-    // this one, which would otherwise leave it playing untracked.
-    if (this.replacing) return;
-    if (this.starting) {
-      this.starting.pending = () => this.speak(adapter, message);
-      return;
-    }
+    if (this.starting) return;
 
-    const start: SpeechStart = {};
     const previous = this.session;
     let utterance: SpeechSynthesisAdapter.Utterance;
     try {
-      if (previous) {
-        this.replacing = true;
-        try {
+      this.starting = true;
+      try {
+        if (previous) {
           previous.cancel();
           this.host.onReplacementCleared?.();
-        } finally {
-          this.replacing = false;
         }
-      }
-      this.starting = start;
-      try {
         utterance = adapter.speak(getThreadMessageText(message));
       } finally {
-        this.starting = undefined;
+        this.starting = false;
       }
     } catch (error) {
-      try {
-        start.pending?.();
-      } catch (pendingError) {
-        console.error(
-          "[assistant-ui] Pending speech start threw",
-          pendingError,
-        );
-      }
-      if (previous && !this.session) {
+      if (previous) {
         try {
           this.notify();
         } catch (notificationError) {
@@ -123,10 +100,6 @@ export class SpeechSessionController {
     };
 
     this.session = session;
-    if (start.pending) {
-      start.pending();
-      return;
-    }
     try {
       unsubscribe = utterance.subscribe(update);
       if (this.session !== session) {
