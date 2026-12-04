@@ -34,6 +34,7 @@ import type { Unstable_ToolInteractionInput } from "../../types/message";
 import type { CreateResumeRunConfig } from "../../runtime/api/thread-runtime";
 import { toAppendMessage } from "../../runtime/utils/append-message";
 import { dedupeMessagesById } from "../../runtime/utils/external-store-message";
+import { SpeechSessionController } from "../../runtime/base/speech-session";
 import { LoadEarlier } from "../../runtime/utils/load-earlier";
 import type { ExternalThreadQueueAdapter } from "../../runtime/queue/external-thread-queue-adapter";
 import type { ExternalThreadBranchAdapter } from "../../runtime/branch/external-thread-branch-adapter";
@@ -465,83 +466,6 @@ const usePartResource = ({
 
 const PartResource = resource(usePartResource);
 
-const createSpeechController = (
-  notify: (speech: SpeechState | undefined) => void,
-) => {
-  let session: { messageId: string; cancel: () => void } | undefined;
-  let replacing = false;
-
-  const clear = () => {
-    const current = session;
-    if (!current) return;
-    session = undefined;
-    try {
-      current.cancel();
-    } finally {
-      if (!session) notify(undefined);
-    }
-  };
-
-  return {
-    speak: (
-      adapter: SpeechSynthesisAdapter,
-      message: ExternalThreadMessage,
-    ) => {
-      // A speak from inside the replaced utterance's cancel is superseded by
-      // this one, which would otherwise leave it playing untracked.
-      if (replacing) return;
-      replacing = true;
-      try {
-        clear();
-      } finally {
-        replacing = false;
-      }
-
-      const utterance = adapter.speak(getThreadMessageText(message));
-      let active = true;
-      let unsub: (() => void) | undefined;
-      unsub = utterance.subscribe(() => {
-        if (!active) return;
-        if (utterance.status.type === "ended") {
-          active = false;
-          unsub?.();
-          session = undefined;
-          notify(undefined);
-        } else {
-          notify({ messageId: message.id, status: utterance.status });
-        }
-      });
-
-      if (utterance.status.type === "ended") {
-        active = false;
-        unsub();
-        notify(undefined);
-        return;
-      }
-
-      session = {
-        messageId: message.id,
-        cancel: () => {
-          active = false;
-          unsub!();
-          utterance.cancel();
-        },
-      };
-      notify({ messageId: message.id, status: utterance.status });
-    },
-    stop: () => {
-      if (!session) throw new Error("No message is being spoken");
-      clear();
-    },
-    stopMessage: (messageId: string) => {
-      if (session?.messageId !== messageId)
-        throw new Error("Message is not being spoken");
-      clear();
-    },
-    dispose: clear,
-  };
-};
-
 // External Thread Client
 const useExternalThread = ({
   messages: messagesProp,
@@ -685,15 +609,27 @@ const useExternalThread = ({
   };
 
   const [speechState, setSpeech] = useState<SpeechState | undefined>(undefined);
-  const [speechController] = useState(() => createSpeechController(setSpeech));
+  const [speechController] = useState(
+    () =>
+      new SpeechSessionController({
+        state: { speech: undefined },
+        notify: setSpeech,
+        onReplacementCleared: () => setSpeech(undefined),
+      }),
+  );
 
   const hasSpeechAdapter = !!speechAdapter;
   const speech = hasSpeechAdapter ? speechState : undefined;
   useEffect(() => {
-    if (!hasSpeechAdapter) speechController.dispose();
+    if (!hasSpeechAdapter) speechController.stop();
   }, [hasSpeechAdapter, speechController]);
 
-  useEffect(() => () => speechController.dispose(), [speechController]);
+  useEffect(
+    () => () => {
+      speechController.stop();
+    },
+    [speechController],
+  );
 
   const handleSpeak = (message: ExternalThreadMessage) => {
     if (!speechAdapter) throw new Error("Speech adapter not configured");
@@ -793,7 +729,10 @@ const useExternalThread = ({
         onSubmitFeedback: (feedback) => handleSubmitFeedback(msg, feedback),
         speech: speech?.messageId === msg.id ? speech : undefined,
         onSpeak: () => handleSpeak(msg),
-        onStopSpeaking: () => speechController.stopMessage(msg.id),
+        onStopSpeaking: () => {
+          if (!speechController.stop(msg.id))
+            throw new Error("Message is not being spoken");
+        },
       };
       if (onEdit) props.onEdit = onEdit;
       return withKey(msg.id, MessageClient(props));
@@ -992,7 +931,10 @@ const useExternalThread = ({
         });
       return messageClients.get(selector);
     },
-    stopSpeaking: speechController.stop,
+    stopSpeaking: () => {
+      if (!speechController.stop())
+        throw new Error("No message is being spoken");
+    },
     connectVoice: () => {},
     disconnectVoice: () => {},
     getVoiceVolume: () => 0,
