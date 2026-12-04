@@ -1,3 +1,4 @@
+import { getAttachmentKeys } from "../../../utils/getAttachmentKeys";
 import type { Attachment } from "../../../types/attachment";
 import {
   type ComponentType,
@@ -92,16 +93,14 @@ ComposerPrimitiveAttachmentByIndex.displayName =
 const ComposerPrimitiveAttachmentsInner: FC<{
   children: (value: { attachment: Attachment }) => ReactNode;
 }> = ({ children }) => {
-  const attachmentIds = useAuiState(
-    useShallowSelector((s) =>
-      s.composer.attachments.map((attachment) => attachment.id),
-    ),
+  const attachmentKeys = useAuiState(
+    useShallowSelector((s) => getAttachmentKeys(s.composer.attachments)),
   );
 
   return useMemo(
     () =>
-      attachmentIds.map((attachmentId, index) => (
-        <ComposerAttachmentByIndexProvider key={attachmentId} index={index}>
+      attachmentKeys.map((attachmentKey, index) => (
+        <ComposerAttachmentByIndexProvider key={attachmentKey} index={index}>
           <RenderChildrenWithAccessor
             getItemState={(aui) =>
               aui.composer.attachment({ index }).getState()
@@ -117,7 +116,7 @@ const ComposerPrimitiveAttachmentsInner: FC<{
           </RenderChildrenWithAccessor>
         </ComposerAttachmentByIndexProvider>
       )),
-    [attachmentIds, children],
+    [attachmentKeys, children],
   );
 };
 

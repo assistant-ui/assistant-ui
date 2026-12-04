@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useEffectEvent } from "react";
 import { resource, useResource, withKey } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
+import { withConnectionDeadline } from "assistant-stream/internal";
 import { shallowEqual } from "@assistant-ui/store/internal";
 import {
   Client,
@@ -174,32 +175,20 @@ const useMcpServerResourceInstance = (
     );
 
   const withConnectionTimeout = useEffectEvent(
-    async <T>(
+    <T>(
       promise: Promise<T>,
       phase: "connecting" | "listing tools",
       startedAt: number,
-    ): Promise<T> => {
-      const timeoutMs = props.connectionTimeout;
-      if (timeoutMs === undefined) return await promise;
-      const remainingMs = timeoutMs - (Date.now() - startedAt);
-      const timeoutError = () =>
-        new Error(
-          `MCP server "${props.id}" timed out while ${phase} after ${timeoutMs}ms.`,
-        );
-      if (remainingMs <= 0) throw timeoutError();
-
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await Promise.race([
-          promise,
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(timeoutError()), remainingMs);
-          }),
-        ]);
-      } finally {
-        if (timeout !== undefined) clearTimeout(timeout);
-      }
-    },
+    ) =>
+      withConnectionDeadline(
+        promise,
+        startedAt,
+        props.connectionTimeout,
+        (timeoutMs) =>
+          new Error(
+            `MCP server "${props.id}" timed out while ${phase} after ${timeoutMs}ms.`,
+          ),
+      ),
   );
 
   const unboundAuthMessage = () =>

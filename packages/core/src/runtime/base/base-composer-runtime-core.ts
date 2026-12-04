@@ -42,6 +42,7 @@ import {
   settleAttachmentBatch,
 } from "../utils/attachment-send-operations";
 import {
+  getDraftAttachments,
   matchInTransit,
   mergeDraftText,
   retainInTransit,
@@ -90,7 +91,7 @@ export abstract class BaseComposerRuntimeCore
   }
 
   protected setAttachments(value: readonly Attachment[]) {
-    this._attachments = value;
+    this._attachments = getDraftAttachments(value);
     this._notifySubscribers();
   }
 
@@ -683,7 +684,7 @@ export abstract class BaseComposerRuntimeCore
     this._writeText(draft.text, "return");
     this._rebaseDictation(draft.text);
     this._quote = draft.quote;
-    this._attachments = draft.attachments ?? [];
+    this._attachments = getDraftAttachments(draft.attachments ?? []);
     this._notifySubscribers();
     return true;
   }
@@ -700,7 +701,7 @@ export abstract class BaseComposerRuntimeCore
   }): void {
     const attachmentsUntouched =
       draft.attachments !== undefined
-        ? this._attachments === draft.attachments
+        ? this._attachments === getDraftAttachments(draft.attachments)
         : this._attachments.length === 0;
     if (
       this._text !== draft.text ||
@@ -937,19 +938,25 @@ export abstract class BaseComposerRuntimeCore
     }
   }
 
-  async removeAttachment(attachmentId: string) {
+  async removeAttachment(attachmentId: string, index?: number) {
+    const indexed = index === undefined ? undefined : this._attachments[index];
     const attachment =
-      this._attachments.find((candidate) => candidate.id === attachmentId) ??
-      this._submission?.attachments.find(
-        (candidate) => candidate.id === attachmentId,
-      );
+      indexed?.id === attachmentId
+        ? indexed
+        : (this._attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ) ??
+          this._submission?.attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ));
     if (!attachment) throw new Error("Attachment not found");
     const adapter = this.getAttachmentAdapter();
     if (!isAttachmentComplete(attachment) && !adapter)
       throw new Error("Attachments are not supported");
     if (!this._attachmentSends.beginRemoval(attachment)) return;
 
-    this._cancelAttachmentAdd(attachmentId);
+    if (!isAttachmentComplete(attachment))
+      this._cancelAttachmentAdd(attachment.id);
     this._notifySubscribers();
 
     await this._attachmentSends.remove(

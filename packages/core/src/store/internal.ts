@@ -13,6 +13,8 @@ export { baseRuntimeAdapterTransformScopes } from "./clients/runtime-adapter";
 export {
   actionBarCopyDisabled,
   actionBarEditDisabled,
+  actionBarFloatStatus,
+  HideAndFloatStatus,
   actionBarRefreshRunDisabled,
   actionBarReloadDisabled,
   actionBarResumeDisabled,
