@@ -2,7 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isExecutedAsMain } from "./lib/main.mjs";
-import { readWorkspaceManifestEntries } from "./lib/workspace.mjs";
+import { posixPath, readRequiredWorkspaceManifests } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -32,14 +32,11 @@ const HOST_SUPPLIED_PEERS = new Set([
 ]);
 
 function readWorkspaceManifests(root) {
-  const { globs, manifests: entries } = readWorkspaceManifestEntries(root);
-  if (globs.length === 0) {
-    throw new Error("pnpm-workspace.yaml declares no `packages:` entries.");
-  }
+  const entries = readRequiredWorkspaceManifests(root);
   const manifests = [];
   const seen = new Set();
   for (const { manifest, pkg } of entries) {
-    const posix = manifest.replaceAll("\\", "/");
+    const posix = posixPath(manifest);
     if (seen.has(posix)) continue;
     seen.add(posix);
     if (typeof pkg.name !== "string") continue;

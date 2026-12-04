@@ -7,10 +7,12 @@ import {
   apiSurfaceFileName,
   collectPackages,
   packageDirectories,
+  packageManifestFiles,
   parseWorkspaceGlobs,
   posixPath,
   readJson,
   readPackageDirectories,
+  readRequiredWorkspaceManifests,
   readWorkspaceManifestEntries,
 } from "./workspace.mjs";
 
@@ -93,6 +95,14 @@ test("package directory helpers retain private and manifestless directories", ()
       packageDirectories(repoRoot).map((dir) => path.basename(dir)),
       ["alpha", "beta", "orphan"],
     );
+    const packages = path.join(repoRoot, "packages");
+    assert.deepEqual(
+      packageManifestFiles(packages),
+      ["alpha", "beta"].map((name) => ({
+        packageDir: path.join(packages, name),
+        manifest: path.join(packages, name, "package.json"),
+      })),
+    );
     assert.deepEqual(
       readPackageDirectories(repoRoot).map(({ pkg }) => pkg.name),
       ["alpha", "beta"],
@@ -137,4 +147,16 @@ test("readWorkspaceManifestEntries follows globs and includes private packages",
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
   }
+});
+
+test("readRequiredWorkspaceManifests requires a declared package glob even in an empty workspace", (t) => {
+  const root = makeRepo({});
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = path.join(root, "pnpm-workspace.yaml");
+  writeFileSync(workspace, "packages: []\n");
+  assert.throws(() => readRequiredWorkspaceManifests(root), {
+    message: "pnpm-workspace.yaml declares no `packages:` entries.",
+  });
+  writeFileSync(workspace, "packages:\n  - packages/*\n");
+  assert.deepEqual(readRequiredWorkspaceManifests(root), []);
 });

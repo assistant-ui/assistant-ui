@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { readJson } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -12,9 +13,6 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 // with an augmented and an unaugmented `AssistantClient` in the same program.
 const AUGMENTED_PACKAGES = ["core", "store"];
 const SOURCE_WILDCARD = "@assistant-ui/*";
-
-const readJson = (file) =>
-  JSON.parse(readFileSync(path.join(repoRoot, file), "utf8"));
 
 function resolveThroughPaths(paths, specifier) {
   let best;
@@ -55,7 +53,10 @@ const sourceMappedTsconfigs = execFileSync(
   .split("\0")
   .filter(
     (file) =>
-      file !== "" && readJson(file).compilerOptions?.paths?.[SOURCE_WILDCARD],
+      file !== "" &&
+      readJson(path.join(repoRoot, file)).compilerOptions?.paths?.[
+        SOURCE_WILDCARD
+      ],
   );
 
 test("finds the tsconfigs that map workspace packages to source", () => {
@@ -68,9 +69,11 @@ test("finds the tsconfigs that map workspace packages to source", () => {
 
 for (const file of sourceMappedTsconfigs) {
   test(`${file} reads every entry point of an augmented package from source`, () => {
-    const { paths } = readJson(file).compilerOptions;
+    const { paths } = readJson(path.join(repoRoot, file)).compilerOptions;
     for (const dir of AUGMENTED_PACKAGES) {
-      const pkg = readJson(`packages/${dir}/package.json`);
+      const pkg = readJson(
+        path.join(repoRoot, "packages", dir, "package.json"),
+      );
       const sourceRoot = path.join(repoRoot, "packages", dir, "src", path.sep);
       for (const entry of Object.keys(pkg.exports)) {
         if (entry === "./package.json") continue;
@@ -93,7 +96,8 @@ for (const file of sourceMappedTsconfigs) {
 
 for (const file of globSync("templates/*/tsconfig.json", { cwd: repoRoot })) {
   const directory = path.dirname(file);
-  const paths = readJson(file).compilerOptions?.paths ?? {};
+  const paths =
+    readJson(path.join(repoRoot, file)).compilerOptions?.paths ?? {};
   const uiRoot = path.join(repoRoot, "packages/ui/src", path.sep);
   const readsUi = Object.values(paths)
     .flat()
@@ -103,7 +107,7 @@ for (const file of globSync("templates/*/tsconfig.json", { cwd: repoRoot })) {
   if (!readsUi) continue;
 
   test(`${directory} exposes its canonical UI source dependency to the build graph`, () => {
-    const pkg = readJson(path.join(directory, "package.json"));
+    const pkg = readJson(path.join(repoRoot, directory, "package.json"));
     assert.equal(pkg.dependencies?.["@assistant-ui/ui"], "workspace:*");
   });
 }

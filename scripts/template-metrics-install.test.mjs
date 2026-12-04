@@ -77,7 +77,13 @@ function fixture(t) {
     write(`templates/${name}/package.json`, JSON.stringify({ name }));
     write(`templates/${name}/app.ts`, "export const title = 'Chat';\n");
   }
-  mkdirSync(path.join(root, "scripts"));
+  mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
+  for (const file of ["workspace.mjs", "script-options.mjs"]) {
+    cpSync(
+      new URL(`./lib/${file}`, import.meta.url),
+      path.join(root, "scripts/lib", file),
+    );
+  }
   cpSync(
     new URL("./template-metrics.mjs", import.meta.url),
     path.join(root, "scripts/template-metrics.mjs"),

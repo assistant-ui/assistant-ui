@@ -830,7 +830,7 @@ function writeOrCheck(file, content, changedFiles) {
   if (previous === content) return;
 
   changedFiles.push({
-    file: path.relative(repoRoot, file).replaceAll("\\", "/"),
+    file: posixPath(path.relative(repoRoot, file)),
     content,
   });
   if (!checkMode) writeFileSync(file, content);
@@ -921,7 +921,7 @@ async function main() {
       for (const file of stale) {
         if (checkMode) {
           changedFiles.push({
-            file: path.relative(repoRoot, file).replaceAll("\\", "/"),
+            file: posixPath(path.relative(repoRoot, file)),
           });
         } else {
           rmSync(file);
