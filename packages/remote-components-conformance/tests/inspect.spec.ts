@@ -9,7 +9,7 @@ import { test } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PNG } from "pngjs";
-import { OUT, settle, VARIANT } from "./helpers.js";
+import { captureColumns, OUT, settle, VARIANT } from "./helpers.js";
 
 const spec = process.env.INSPECT ?? "";
 test.skip(spec === "", "set INSPECT=<case>[:x,y,w,h]");
@@ -36,16 +36,7 @@ test("inspect", async ({ page }) => {
     );
     await settle(page);
   }
-  const shot = async (ox: number) =>
-    PNG.sync.read(
-      await page.screenshot({
-        clip: { x: ox + x, y: 40 + y, width: w, height: h },
-        animations: "disabled",
-        caret: "hide",
-      }),
-    );
-  const a = await shot(20);
-  const b = await shot(660);
+  const [a, b] = await captureColumns(page, { x, y, width: w, height: h });
   const W = a.width;
   const H = a.height;
   const S = Math.max(1, Math.floor(1200 / (W * 2)));
