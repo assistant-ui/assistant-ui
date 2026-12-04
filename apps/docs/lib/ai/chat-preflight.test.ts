@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ANONYMOUS_SESSION_HEADER,
   createAnonymousSessionToken,
@@ -7,6 +7,13 @@ import {
 import { checkChatPreflight } from "./chat-preflight";
 
 const sessionId = "signed-session-1234567890";
+
+beforeEach(() => {
+  vi.stubEnv("AUI_ANONYMOUS_SESSION_SECRET", "chat-preflight-test-secret");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function request(signed: boolean) {
   const headers = new Headers({
