@@ -121,7 +121,9 @@ Renders each message part in order without a wrapper element. Its slots choose t
 | `#source`, `#image`, `#file`, `#generative-ui`, `#audio` | The corresponding part types. |
 | `#default` | Any non-text part without a named slot or registered renderer. |
 
-It has no props. Parts use stable keys from their unique ids where available; otherwise the key uses their type and position.
+Pass `:components="{ ToolGroup, ReasoningGroup }"` to wrap consecutive parts of each type. Both wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. Each wrapper is optional. To group adjacent tool calls and reasoning together, pass `:components="{ ChainOfThought }"` on its own. That component reads its parts from the [chain-of-thought scope](/docs/vue/primitives/chain-of-thought).
+
+Parts use stable keys from their unique ids where available. Otherwise the key uses their type and position.
 
 ### MessagePrimitiveAttachments
 
@@ -165,4 +167,4 @@ A registered Vue data component declares one `data` prop of this shape.
 
 ## Compared with React
 
-Vue has no counterpart for React's `MessagePrimitive.If`, `MessagePrimitive.Quote`, the grouped parts components, or the `MessagePartPrimitive` text and image parts. Use `AuiIf` for conditions, [Error](/docs/vue/primitives/error) for failed responses, and slots with `useAuiState` for part content.
+Vue has no counterpart for React's `MessagePrimitive.If`, `MessagePrimitive.Quote`, `MessagePrimitive.GroupedParts`, or the `MessagePartPrimitive` text and image parts. Use `AuiIf` for conditions, [Error](/docs/vue/primitives/error) for failed responses, and slots with `useAuiState` for part content.

@@ -3,69 +3,37 @@ title: Chain of thought
 description: Group reasoning and tool-call parts into one collapsible block.
 ---
 
-The app provides the `chainOfThought` scope for a message. Vue provides `ChainOfThoughtPrimitiveParts` to iterate that scope and `ChainOfThoughtPrimitiveAccordionTrigger` to toggle it. Render this component inside a message row from `ThreadPrimitiveMessages`.
+Inside a message row, pass `:components="{ ChainOfThought }"` to `MessagePrimitiveParts`. Each consecutive run of reasoning and tool calls gets its own `ChainOfThought` instance with a scoped `s.chainOfThought`. Other part types end the run and render in their original position.
 
-## Provide the chain-of-thought scope
+## Render a chain of thought
 
 ```vue title="app/components/ChainOfThought.vue"
 <script setup lang="ts">
-import { computed } from "vue";
-import { ChainOfThoughtClient } from "@assistant-ui/core/store";
 import {
-  AuiConfig,
   AuiIf,
-  AuiProvider,
   ChainOfThoughtPrimitiveAccordionTrigger,
   ChainOfThoughtPrimitiveParts,
-  useAui,
-  useAuiState,
 } from "@assistant-ui/vue";
-
-const aui = useAui();
-const messageParts = useAuiState((s) => s.message.parts);
-const entries = computed(() =>
-  messageParts.value.flatMap((part, index) =>
-    part.type === "reasoning" || part.type === "tool-call"
-      ? [{ part, index }]
-      : [],
-  ),
-);
-const config = computed(() =>
-  AuiConfig({
-    chainOfThought: ChainOfThoughtClient({
-      parts: entries.value.map(({ part }) => part),
-      getMessagePart: ({ index }) => {
-        const entry = entries.value[index];
-        if (!entry) throw new Error("Chain of thought part index is out of bounds.");
-        return aui.message.part({ index: entry.index });
-      },
-    }),
-  }),
-);
 </script>
 
 <template>
-  <AuiProvider v-if="entries.length" :config="config" :extends="aui">
-    <section class="rounded-lg border p-3">
-      <ChainOfThoughtPrimitiveAccordionTrigger class="text-sm font-medium">
-        Thinking
-      </ChainOfThoughtPrimitiveAccordionTrigger>
-      <AuiIf :condition="(s) => !s.chainOfThought.collapsed">
-        <div class="mt-2 space-y-2 text-sm">
-          <ChainOfThoughtPrimitiveParts v-slot="{ part }">
-            <p v-if="part.type === 'reasoning'" class="whitespace-pre-wrap">
-              {{ part.text }}
-            </p>
-            <p v-else-if="part.type === 'tool-call'">Tool: {{ part.toolName }}</p>
-          </ChainOfThoughtPrimitiveParts>
-        </div>
-      </AuiIf>
-    </section>
-  </AuiProvider>
+  <section class="rounded-lg border p-3">
+    <ChainOfThoughtPrimitiveAccordionTrigger class="text-sm font-medium">
+      Thinking
+    </ChainOfThoughtPrimitiveAccordionTrigger>
+    <AuiIf :condition="(s) => !s.chainOfThought.collapsed">
+      <div class="mt-2 space-y-2 text-sm">
+        <ChainOfThoughtPrimitiveParts v-slot="{ part }">
+          <p v-if="part.type === 'reasoning'" class="whitespace-pre-wrap">
+            {{ part.text }}
+          </p>
+          <p v-else-if="part.type === 'tool-call'">Tool: {{ part.toolName }}</p>
+        </ChainOfThoughtPrimitiveParts>
+      </div>
+    </AuiIf>
+  </section>
 </template>
 ```
-
-This selects reasoning and tool calls from the current message. `entries` retains each part's original index because `getMessagePart` must look up the matching part in `s.message.parts`. Place this block once per message and render other content separately; rendering the same reasoning and tool parts through `MessagePrimitiveParts` would show them twice. A nested `AuiProvider` uses `:extends="aui"` to keep the message scope.
 
 ## Render the parts
 
@@ -100,4 +68,4 @@ Builds the scope supplied to the nested provider.
 
 ## Compared with React
 
-React's `MessagePrimitive.Parts` can group adjacent reasoning and tool-call parts for a `components.ChainOfThought` renderer. React also offers `MessagePrimitive.GroupedParts` for explicit grouping. Vue has no matching grouped message iterator; supply `ChainOfThoughtClient` with the parts and their message indexes yourself. The styled Vue [reasoning component](/docs/vue/reasoning) uses its own disclosure UI instead of these primitives.
+React and Vue both accept `components.ChainOfThought` for adjacent reasoning and tool calls. React also offers `MessagePrimitive.GroupedParts` for custom group paths.

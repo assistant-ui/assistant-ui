@@ -90,7 +90,7 @@ Parts that repeat content render no element of their own. Each one renders its d
 | `ThreadListPrimitiveItems` | Threads in the list | `s.threadListItem` |
 | `ChainOfThoughtPrimitiveParts` | Parts in the chain-of-thought scope | `s.part`, and the slot prop `{ part }` |
 
-Where React passes a render function or a `components` prop, Vue uses slots. `MessagePrimitiveParts` takes one named slot per part type (`#text`, `#reasoning`, `#tool-call`, and so on), described on the [message page](/docs/vue/primitives/message).
+`MessagePrimitiveParts` accepts group wrappers through its `components` prop and one named slot per part type (`#text`, `#reasoning`, `#tool-call`, and so on), described on the [message page](/docs/vue/primitives/message).
 
 Rows are keyed by identity, such as the message or thread id, so per-row component state follows the item when the list changes.
 
