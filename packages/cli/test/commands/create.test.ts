@@ -183,6 +183,29 @@ describe("create failure cleanup", () => {
     expect(mocks.scaffoldProject).not.toHaveBeenCalled();
   });
 
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "reports an existing destination it cannot read instead of throwing",
+    async () => {
+      fs.mkdirSync(target);
+      fs.chmodSync(target, 0o000);
+      const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+
+      try {
+        await expectCreateToFail();
+      } finally {
+        fs.chmodSync(target, 0o700);
+      }
+
+      const { display } = resolveProjectDirectoryGuidance({
+        absoluteProjectDir: target,
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`Cannot access ${display}: EACCES`),
+      );
+      expect(mocks.scaffoldProject).not.toHaveBeenCalled();
+    },
+  );
+
   it("leaves a directory swapped in at the destination alone on cleanup", async () => {
     fs.mkdirSync(target);
     const victim = path.join(path.dirname(target), "victim");
@@ -746,6 +769,10 @@ describe("projectNamePromptOptions", () => {
 
   it.each([
     { name: "   ", message: "Project name cannot be empty" },
+    {
+      name: " my-app ",
+      message: "Project name cannot start or end with whitespace",
+    },
     { name: ".", message: "Project name cannot be . or .." },
     { name: "a/b", message: "Project name cannot contain path separators" },
   ])("still rejects $name", ({ name, message }) => {
