@@ -39,6 +39,48 @@ export const composerCancelDisabled = (s: AssistantState): boolean =>
 export const composerInputDisabled = (s: AssistantState): boolean =>
   s.thread.isDisabled || s.composer.dictation?.inputDisabled === true;
 
+export const HideAndFloatStatus = {
+  Hidden: "hidden",
+  Floating: "floating",
+  Normal: "normal",
+} as const;
+export type HideAndFloatStatus =
+  (typeof HideAndFloatStatus)[keyof typeof HideAndFloatStatus];
+
+type ActionBarFloatOptions = {
+  hideWhenRunning?: boolean | undefined;
+  autohide?: "always" | "not-last" | "never" | undefined;
+  autohideFloat?: "always" | "single-branch" | "never" | undefined;
+  forceVisible?: boolean | undefined;
+};
+
+export const actionBarFloatStatus = (
+  s: AssistantState,
+  {
+    hideWhenRunning,
+    autohide,
+    autohideFloat,
+    forceVisible,
+  }: ActionBarFloatOptions,
+): HideAndFloatStatus => {
+  if (
+    hideWhenRunning &&
+    (s.thread.isRunning || s.message.runState === "in-progress")
+  )
+    return HideAndFloatStatus.Hidden;
+
+  const autohideEnabled =
+    autohide === "always" || (autohide === "not-last" && !s.message.isLast);
+  if (!autohideEnabled) return HideAndFloatStatus.Normal;
+  if (!forceVisible && !s.message.isHovering) return HideAndFloatStatus.Hidden;
+  if (
+    autohideFloat === "always" ||
+    (autohideFloat === "single-branch" && s.message.branchCount <= 1)
+  )
+    return HideAndFloatStatus.Floating;
+  return HideAndFloatStatus.Normal;
+};
+
 export const actionBarEditDisabled = (s: AssistantState): boolean =>
   s.composer.isEditing ||
   s.optional.message?.submission !== undefined ||

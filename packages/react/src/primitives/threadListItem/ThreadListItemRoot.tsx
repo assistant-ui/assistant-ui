@@ -1,5 +1,6 @@
 "use client";
 
+import { nextEnabledTrigger } from "@assistant-ui/core/internal";
 import { Primitive } from "../../utils/Primitive";
 import {
   type ComponentRef,
@@ -49,16 +50,11 @@ export const ThreadListItemPrimitiveRoot = forwardRef<
 
     if (trigger && event.target === trigger) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const triggers = getItems()
-          .map((item) => item.ref.current)
-          .filter(
-            (node): node is HTMLButtonElement =>
-              node !== null && !node.disabled,
-          );
-        const next =
-          triggers[
-            triggers.indexOf(trigger) + (event.key === "ArrowDown" ? 1 : -1)
-          ];
+        const next = nextEnabledTrigger(
+          getItems().map((item) => item.ref.current),
+          trigger,
+          event.key,
+        );
         if (next) {
           next.focus();
           event.preventDefault();
