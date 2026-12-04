@@ -28,8 +28,18 @@ export { flushResourcesSync } from "./core/scheduler";
 export {
   createResourceContext,
   tap,
+  withContextProvider as useContextProvider,
   withContextProvider,
 } from "./core/context";
+
+// React/resource bridge
+export {
+  useResource,
+  useResources,
+  useResourceRoot,
+  useTapHost,
+  useTapRoot,
+} from "./react/hooks";
 
 // types
 export type {
@@ -37,3 +47,8 @@ export type {
   ContravariantResource,
   ResourceElement,
 } from "./core/types";
+export type { LifecycleHost, LifecycleChild } from "./core/lifecycle";
+export {
+  SchedulerLifecycleHost,
+  CompositeHookLifecycle,
+} from "./core/lifecycle";

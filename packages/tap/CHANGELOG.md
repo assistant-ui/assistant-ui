@@ -1,5 +1,17 @@
 # @assistant-ui/tap
 
+## 0.5.16
+
+### Patch Changes
+
+- feat: add the `@assistant-ui/tap/react-shim/compiler-runtime` entry, so packages precompiled with React Compiler can run on tap 0.5
+
+## 0.5.15
+
+### Patch Changes
+
+- feat: backport the `@assistant-ui/tap/react-shim` entry and the lifecycle hooks from tap 0.6, so `@assistant-ui/store@0.2.20` can share one tap 0.5 install with `@assistant-ui/react@0.12`
+
 ## 0.5.14
 
 ### Patch Changes

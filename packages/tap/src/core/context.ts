@@ -26,3 +26,11 @@ export const withContextProvider = <T, TResult>(
 export const tap = <T>(context: Context<T>) => {
   return context[contextValue];
 };
+
+export const isResourceContext = (value: unknown): boolean => {
+  return typeof value === "object" && value !== null && contextValue in value;
+};
+
+export const useResourceContext = <T>(context: Context<T>) => {
+  return context[contextValue];
+};

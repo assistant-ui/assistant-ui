@@ -4,6 +4,7 @@ import {
   renderResourceFiber,
   unmountResourceFiber,
 } from "./core/ResourceFiber";
+import { LifecycleChild, LifecycleHost } from "./core/lifecycle";
 import { UpdateScheduler } from "./core/scheduler";
 import { tapConst } from "./hooks/tap-const";
 import { tapMemo } from "./hooks/tap-memo";
@@ -34,13 +35,13 @@ export namespace tapResourceRoot {
   }
 }
 
-// currently we never reset the root, because rollbakcs are not supported in tapResourceRoot
-
 export const tapResourceRoot = <TState>(
   element: ResourceElement<TState>,
+  host?: LifecycleHost,
 ): tapResourceRoot.SubscribableResource<TState> => {
   const scheduler = tapConst(
-    () => new UpdateScheduler(() => handleUpdate(null)),
+    () =>
+      host ? null : new UpdateScheduler(() => handleScheduledUpdate(null)),
     [],
   );
   const queue = tapConst(() => [] as (() => void)[], []);
@@ -51,12 +52,17 @@ export const tapResourceRoot = <TState>(
     return createResourceFiber(
       element.type,
       createResourceFiberRoot((callback) => {
-        if (!scheduler.isDirty && !callback()) return;
+        if (host) {
+          host.dispatch(callback);
+          return;
+        }
+
+        if (!scheduler!.isDirty && !callback()) return;
         queue.push(callback);
-        scheduler.markDirty();
+        scheduler!.markDirty();
       }),
     );
-  }, [element.type, element.key]);
+  }, [element.type, element.key, host, scheduler]);
 
   setRootVersion(fiber.root, fiber.root.committedVersion);
   const render = renderResourceFiber(fiber, element.props);
@@ -65,55 +71,85 @@ export const tapResourceRoot = <TState>(
   const committedPropsRef = tapRef(element.props);
   const valueRef = tapRef<TState>(render.output);
   const subscribers = tapConst(() => new Set<() => void>(), []);
-  const handleUpdate = tapEffectEvent((render: RenderResult | null) => {
-    if (render === null) {
-      setRootVersion(fiber.root, 2);
-      setRootVersion(fiber.root, 1);
-
-      queue.forEach((callback) => {
-        if (isDevelopment && fiber.devStrictMode) {
-          callback();
-        }
-
-        callback();
-      });
-
-      if (isDevelopment && fiber.devStrictMode) {
-        void renderResourceFiber(fiber, committedPropsRef.current);
+  const handleScheduledUpdate = tapEffectEvent(
+    (render: RenderResult | null) => {
+      if (host) {
+        throw new Error("Scheduled update received for a hosted resource root");
       }
 
-      render = renderResourceFiber(fiber, committedPropsRef.current);
-    }
+      if (render === null) {
+        setRootVersion(fiber.root, 2);
+        setRootVersion(fiber.root, 1);
 
-    if (scheduler.isDirty)
-      throw new Error("Scheduler is dirty, this should never happen");
+        queue.forEach((callback) => {
+          if (isDevelopment && fiber.devStrictMode) {
+            callback();
+          }
 
-    commitRoot(fiber.root);
-    queue.length = 0;
+          callback();
+        });
 
-    if (isMountedRef.current) {
-      commitResourceFiber(fiber, render);
-    }
+        if (isDevelopment && fiber.devStrictMode) {
+          void renderResourceFiber(fiber, committedPropsRef.current);
+        }
 
-    if (scheduler.isDirty || valueRef.current === render.output) return;
-    valueRef.current = render.output;
-    subscribers.forEach((callback) => callback());
-  });
+        render = renderResourceFiber(fiber, committedPropsRef.current);
+      }
+
+      if (scheduler!.isDirty)
+        throw new Error("Scheduler is dirty, this should never happen");
+
+      commitRoot(fiber.root);
+      queue.length = 0;
+
+      if (isMountedRef.current) {
+        commitResourceFiber(fiber, render);
+      }
+
+      if (scheduler!.isDirty || valueRef.current === render.output) return;
+      valueRef.current = render.output;
+      subscribers.forEach((callback) => callback());
+    },
+  );
+
+  const child: LifecycleChild = tapMemo(
+    () => ({
+      devStrictMode: isDevelopment && !!fiber.devStrictMode,
+      setVersion: (v: number) => setRootVersion(fiber.root, v),
+      render: () => renderResourceFiber(fiber, committedPropsRef.current),
+      commit: (r: RenderResult) => {
+        commitRoot(fiber.root);
+        commitResourceFiber(fiber, r);
+        if (valueRef.current !== r.output) {
+          valueRef.current = r.output;
+          subscribers.forEach((callback) => callback());
+        }
+      },
+    }),
+    [fiber],
+  );
 
   tapEffect(() => {
     isMountedRef.current = true;
+    if (host) {
+      host.mount(child);
+    }
     return () => {
       isMountedRef.current = false;
+      if (host) {
+        host.unmount();
+      }
       unmountResourceFiber(fiber);
     };
-  }, [fiber]);
+  }, [fiber, child, host]);
 
   tapEffect(() => {
     committedPropsRef.current = render.props;
     commitRoot(fiber.root);
     commitResourceFiber(fiber, render);
 
-    if (scheduler.isDirty || valueRef.current === render.output) return;
+    if ((!host && scheduler!.isDirty) || valueRef.current === render.output)
+      return;
     valueRef.current = render.output;
     subscribers.forEach((callback) => callback());
   });
