@@ -1,3 +1,4 @@
+import { composerSendPayload } from "../../runtime/utils/composer-event-payload";
 import type { Unsubscribe } from "../../types/unsubscribe";
 import type { ThreadRuntimeEventType } from "../../runtime/interfaces/thread-runtime-core";
 import type {
@@ -130,9 +131,11 @@ const useThreadRuntimeBinding = (
           .join("");
         emit("composer.send", {
           threadId: runtime.getState()!.threadId,
-          chars: text.length,
-          attachments: appended.attachments?.length ?? 0,
-          ...(isSuggestion(text) ? { suggestion: true } : undefined),
+          ...composerSendPayload(
+            text.length,
+            appended.attachments?.length ?? 0,
+            isSuggestion(text),
+          ),
         });
       }
       runtime.append(message);

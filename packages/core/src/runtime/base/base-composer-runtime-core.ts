@@ -47,6 +47,12 @@ import {
   mergeDraftText,
   retainInTransit,
 } from "../utils/composer-submission";
+import {
+  attachmentAddErrorPayload,
+  attachmentAddPayload,
+  composerSendPayload,
+  composerTextChangePayload,
+} from "../utils/composer-event-payload";
 import { DictationSessionController } from "./dictation-session";
 
 type InTransit = {
@@ -163,7 +169,7 @@ export abstract class BaseComposerRuntimeCore
     if (this._text === value) return;
 
     this._text = value;
-    this._pendingTextChanges.push({ text: value, origin });
+    this._pendingTextChanges.push(composerTextChangePayload(value, origin));
   }
 
   protected override _notifySubscribers() {
@@ -561,10 +567,10 @@ export abstract class BaseComposerRuntimeCore
               ),
           );
 
-    this._notifyEventSubscribers("send", {
-      chars: draft.text.length,
-      attachments: attachments.length,
-    });
+    this._notifyEventSubscribers(
+      "send",
+      composerSendPayload(draft.text.length, attachments.length),
+    );
 
     if (!isSubmission) return;
     // A queued message has its own place in the UI.
@@ -782,9 +788,10 @@ export abstract class BaseComposerRuntimeCore
       };
       this._attachments = [...this._attachments, a];
       this._notifySubscribers();
-      this._notifyEventSubscribers("attachmentAdd", {
-        ...(a.contentType ? { contentType: a.contentType } : undefined),
-      });
+      this._notifyEventSubscribers(
+        "attachmentAdd",
+        attachmentAddPayload(a.contentType),
+      );
       return;
     }
 
@@ -905,13 +912,12 @@ export abstract class BaseComposerRuntimeCore
         lastAttachment.contentType || fileOrAttachment.type,
       );
     } else {
-      this._notifyEventSubscribers("attachmentAdd", {
-        ...(lastAttachment?.contentType
-          ? { contentType: lastAttachment.contentType }
-          : fileOrAttachment.type
-            ? { contentType: fileOrAttachment.type }
-            : undefined),
-      });
+      this._notifyEventSubscribers(
+        "attachmentAdd",
+        attachmentAddPayload(
+          lastAttachment?.contentType || fileOrAttachment.type,
+        ),
+      );
     }
   }
 
@@ -924,11 +930,13 @@ export abstract class BaseComposerRuntimeCore
   ) {
     try {
       this._notifyEventSubscribers("attachmentAddError", {
-        reason,
-        message,
-        ...(attachmentId !== undefined && { attachmentId }),
+        ...attachmentAddErrorPayload(
+          reason,
+          message,
+          attachmentId,
+          contentType,
+        ),
         ...(error !== undefined && { error }),
-        ...(contentType ? { contentType } : undefined),
       });
     } catch (subscriberError) {
       console.error(

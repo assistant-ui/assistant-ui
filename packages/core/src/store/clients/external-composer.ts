@@ -19,7 +19,7 @@ import {
   isAttachmentComplete,
   isCreateAttachment,
 } from "../../types/attachment";
-import type { QuoteInfo } from "../../types/quote";
+import { getComposerEditDraft } from "../../runtime/utils/composer-edit-draft";
 import type { ExternalThreadQueueAdapter } from "../../runtime/queue/external-thread-queue-adapter";
 import type {
   AttachmentAddErrorReason,
@@ -31,7 +31,7 @@ import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { QueueItemState } from "../scopes/queue-item";
 import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { ComposerSendOptions } from "../scopes/composer";
-import { fileMatchesAccept, liftNonTextParts } from "../../adapters/attachment";
+import { fileMatchesAccept } from "../../adapters/attachment";
 import {
   AttachmentAddOperations,
   drainAttachmentAdd,
@@ -46,16 +46,20 @@ import {
   mergeDraftText,
   retainInTransit,
 } from "../../runtime/utils/composer-submission";
+import {
+  attachmentAddErrorPayload,
+  attachmentAddPayload,
+  composerEventContext,
+  composerSendPayload,
+  composerTextChangePayload,
+} from "../../runtime/utils/composer-event-payload";
 import { generateId } from "../../utils/id";
 import type { ExternalThreadMessage } from "./external-thread";
 import { QueueItemClient } from "./queue-item-client";
 
 const EMPTY_QUEUE_ITEMS: readonly QueueItemState[] = [];
 
-type ComposerEventContext = {
-  readonly threadId: string;
-  readonly messageId?: string;
-};
+type ComposerEventContext = ReturnType<typeof composerEventContext>;
 
 export const getEventThreadId = (
   client: AssistantClient | null | undefined,
@@ -222,12 +226,11 @@ const useComposerClientResource = ({
   const cleanupEpoch = useRef(0);
   const messageId = message?.id;
   const getEventContext = useCallback(
-    (): ComposerEventContext => ({
-      threadId: getEventThreadId(clientRef?.current),
-      ...(type === "edit" && messageId !== undefined
-        ? { messageId }
-        : undefined),
-    }),
+    () =>
+      composerEventContext(
+        getEventThreadId(clientRef?.current),
+        type === "edit" ? messageId : undefined,
+      ),
     [clientRef, messageId, type],
   );
   const writeText = useCallback(
@@ -238,7 +241,10 @@ const useComposerClientResource = ({
     ) => {
       if (next === textRef.current) return;
       setTextState(next);
-      emit("composer.textChange", { ...eventContext, text: next, origin });
+      emit("composer.textChange", {
+        ...eventContext,
+        ...composerTextChangePayload(next, origin),
+      });
     },
     [emit, setTextState, textRef],
   );
@@ -253,7 +259,7 @@ const useComposerClientResource = ({
   ) => {
     emit("composer.attachmentAdd", {
       ...eventContext,
-      ...(contentType ? { contentType } : undefined),
+      ...attachmentAddPayload(contentType),
     });
   };
   const emitAttachmentAddError = (
@@ -265,10 +271,7 @@ const useComposerClientResource = ({
   ) => {
     emit("composer.attachmentAddError", {
       ...eventContext,
-      ...(attachmentId !== undefined ? { attachmentId } : undefined),
-      reason,
-      message,
-      ...(contentType ? { contentType } : undefined),
+      ...attachmentAddErrorPayload(reason, message, attachmentId, contentType),
     });
   };
 
@@ -300,25 +303,15 @@ const useComposerClientResource = ({
 
   const updateFromMessage = () => {
     if (!message) return;
-    const messageText = message.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n\n");
-    setText(messageText);
-    setRole(message.role);
-    setQuote(message.metadata.custom.quote as QuoteInfo | undefined);
     const restored = getDraftAttachments(message.attachments ?? []);
+    const draft = getComposerEditDraft(message, restored);
+    setText(draft.text);
+    setRole(draft.role);
+    setQuote(draft.quote);
     for (const attachment of restored)
       attachmentSends.abandonRemoval(attachment);
-    if (message.role === "user") {
-      setAttachments([...restored, ...liftNonTextParts(message.content)]);
-      nonTextPassthrough.current = [];
-    } else {
-      setAttachments(restored);
-      nonTextPassthrough.current = message.content.filter(
-        (part) => part.type !== "text",
-      );
-    }
+    setAttachments(draft.attachments);
+    nonTextPassthrough.current = draft.nonTextPassthrough;
   };
 
   const captureLocalCleanupOwner = useCallback((): CleanupOwner => {
@@ -712,8 +705,7 @@ const useComposerClientResource = ({
     }
     emit("composer.send", {
       ...context.eventContext,
-      chars: current.text.length,
-      attachments: attachments.length,
+      ...composerSendPayload(current.text.length, attachments.length),
     });
     if (isSubmission)
       for (const attachment of current.attachments)

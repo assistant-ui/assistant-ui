@@ -1,11 +1,6 @@
 import type { AppendMessage, ThreadMessage } from "../../types/message";
-import type {
-  CompleteAttachment,
-  CreateAttachment,
-} from "../../types/attachment";
-import type { QuoteInfo } from "../../types/quote";
-import { getThreadMessageText } from "../../utils/text";
-import { liftNonTextParts } from "../../adapters/attachment";
+import type { CreateAttachment } from "../../types/attachment";
+import { getComposerEditDraft } from "../utils/composer-edit-draft";
 import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { DictationAdapter } from "../../adapters/speech";
 import type { SendOptions } from "../interfaces/composer-runtime-core";
@@ -111,26 +106,12 @@ export class DefaultEditComposerRuntimeCore extends BaseComposerRuntimeCore {
     };
     this._parentId = parentId;
     this._sourceId = message.id;
-    this.setText(getThreadMessageText(message));
-
-    this.setRole(message.role);
-
-    let attachments: readonly CompleteAttachment[];
-    if (message.role === "user") {
-      attachments = [
-        ...(message.attachments ?? []),
-        ...liftNonTextParts(message.content),
-      ];
-      this._nonTextPassthrough = [];
-    } else {
-      attachments = message.attachments ?? [];
-      this._nonTextPassthrough = message.content.filter(
-        (p) => p.type !== "text",
-      );
-    }
-    this.setAttachments(attachments);
-    this.setQuote(message.metadata.custom.quote as QuoteInfo | undefined);
-
+    const draft = getComposerEditDraft(message);
+    this.setText(draft.text);
+    this.setRole(draft.role);
+    this._nonTextPassthrough = draft.nonTextPassthrough;
+    this.setAttachments(draft.attachments);
+    this.setQuote(draft.quote);
     this.setRunConfig({ ...runtime.composer.runConfig });
   }
 
