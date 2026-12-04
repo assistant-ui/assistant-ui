@@ -846,20 +846,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
           closed: false,
           interactions: new Map(),
         };
-        const seen = new Set<string>();
-        let after: string | undefined;
-        while (true) {
+        this.assertCurrentScope(context);
+        for await (const page of context.cloud.threads.messages.listPages(
+          remoteId,
+        )) {
           this.assertCurrentScope(context);
-          const page = await context.cloud.threads.messages.list(remoteId, {
-            limit: 200,
-            ...(after ? { after } : undefined),
-          });
-          this.assertCurrentScope(context);
-          // A cursor the server cannot resolve drops the keyset filter and replays
-          // an earlier page, so already-seen rows end the walk instead of repeating.
-          const fresh = page.messages.filter((row) => !seen.has(row.id));
-          for (const row of fresh) {
-            seen.add(row.id);
+          for (const row of page.messages) {
             if (!row.external_id || row.format !== "aui/v0") continue;
             copied.stored.add(row.external_id);
             context.persistence.record(row.external_id, row.id);
@@ -875,21 +867,6 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
               if (merged) copied.interactions.set(part.toolCallId, merged);
             }
           }
-          if (page.messages.length > 0 && fresh.length === 0) break;
-          // A page can end before its limit when its messages are large, so a
-          // server that sends `has_more` is followed by it; an older one ends
-          // at a short page.
-          const last = page.messages.at(-1)?.id;
-          const next =
-            page.has_more !== undefined
-              ? page.has_more
-                ? (page.next_cursor ?? last)
-                : undefined
-              : page.messages.length >= 200
-                ? last
-                : undefined;
-          if (next === undefined || next === after) break;
-          after = next;
         }
         return copied;
       })();

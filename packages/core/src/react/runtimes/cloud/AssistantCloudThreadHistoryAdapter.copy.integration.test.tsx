@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, render, waitFor } from "@testing-library/react";
-import type { AssistantCloud } from "assistant-cloud";
+import { AssistantCloud } from "assistant-cloud";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { AssistantRuntime } from "../../../runtime/api/assistant-runtime";
@@ -54,6 +54,10 @@ const makeCloud = (
   const createMessage = vi.fn().mockImplementation(async () => ({
     message_id: `cloud-message-${createMessage.mock.calls.length}`,
   }));
+  const { messages } = new AssistantCloud({
+    baseUrl: "https://cloud.test",
+    anonymous: true,
+  }).threads;
   const cloud = {
     threads: {
       list: vi.fn().mockResolvedValue({ threads: [] }),
@@ -63,11 +67,11 @@ const makeCloud = (
       update: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
       get: vi.fn(),
-      messages: {
+      messages: Object.assign(messages, {
         list: listMessages,
         create: createMessage,
         update: vi.fn().mockResolvedValue(undefined),
-      },
+      }),
     },
     events: { track: vi.fn() },
     telemetry: { enabled: true, ...telemetry },

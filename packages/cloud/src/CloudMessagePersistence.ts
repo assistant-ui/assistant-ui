@@ -1,35 +1,14 @@
 import type { ReadonlyJSONObject } from "assistant-stream/utils";
 import type { AssistantCloud } from "./AssistantCloud";
-import type {
-  CloudMessage,
-  CloudMessageRun,
-  CloudRunLease,
-  CloudThreadRun,
+import {
+  listThreadMessagePages,
+  type CloudMessage,
+  type CloudMessageRun,
+  type CloudRunLease,
+  type CloudThreadRun,
 } from "./AssistantCloudThreadMessages";
 import { CloudAPIError } from "./AssistantCloudAPI";
 import type { CloudRunEndReason } from "./AssistantCloudThreadRuns";
-
-const CLOUD_MESSAGE_PAGE_SIZE = 200;
-
-/**
- * The `after` cursor for the page after `page`, or undefined at the end. A
- * server that sends `has_more` is followed by it, since a page can end before
- * its `limit` when its messages are large; an older one ends at a short page.
- */
-const nextMessagePageCursor = (
-  page: {
-    messages: readonly { id: string }[];
-    has_more?: boolean;
-    next_cursor?: string | null;
-  },
-  limit: number,
-): string | undefined => {
-  const last = page.messages.at(-1)?.id;
-  if (page.has_more !== undefined) {
-    return page.has_more ? (page.next_cursor ?? last) : undefined;
-  }
-  return page.messages.length >= limit ? last : undefined;
-};
 
 /** How a write relates to the message's run: `running` opens or renews its lease, a reason ends it. */
 export type CloudMessageRunPhase = "running" | CloudRunEndReason;
@@ -782,29 +761,17 @@ export class CloudMessagePersistence {
     const idMapping = this.idMapping;
     const cloud = this.getCloud();
     const messages: CloudMessage[] = [];
-    const seen = new Set<string>();
-    let after: string | undefined;
-
-    while (true) {
-      const page = await cloud.threads.messages.list(threadId, {
-        ...(format ? { format } : undefined),
-        limit: CLOUD_MESSAGE_PAGE_SIZE,
-        ...(after ? { after } : undefined),
-      });
-      // The server measured the run's quiet time when it answered.
-      const readAt = Date.now();
-      if (after === undefined && this.idMapping === idMapping)
-        this.recordThreadRun(threadId, page.run ?? null, readAt);
-      // A cursor the server cannot resolve drops the keyset filter and replays
-      // an earlier page, so already-seen rows end the walk instead of repeating.
-      const fresh = page.messages.filter((m) => !seen.has(m.id));
-      if (page.messages.length > 0 && fresh.length === 0) break;
-      for (const m of fresh) seen.add(m.id);
-      messages.push(...fresh);
-
-      const next = nextMessagePageCursor(page, CLOUD_MESSAGE_PAGE_SIZE);
-      if (next === undefined || next === after) break;
-      after = next;
+    const pages = listThreadMessagePages(
+      cloud.threads.messages,
+      threadId,
+      format,
+    );
+    let firstPage = true;
+    for await (const page of pages) {
+      if (firstPage && this.idMapping === idMapping)
+        this.recordThreadRun(threadId, page.run ?? null, page.readAt);
+      firstPage = false;
+      messages.push(...page.messages);
     }
 
     if (this.idMapping === idMapping) {
