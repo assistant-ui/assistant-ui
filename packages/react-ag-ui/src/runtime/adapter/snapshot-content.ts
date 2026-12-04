@@ -64,7 +64,9 @@ const replaceTextParts = (content: Content, source: Content): Content => {
   return result;
 };
 
-// The aggregator sends only the agui keys it owns.
+// The aggregator sends only the agui keys it owns (interrupts and
+// opaqueReasoning, each as a full replacement), so a shallow spread at the
+// custom level would drop any sibling agui state a snapshot import attached.
 export const mergeAgUiNamespace = (
   current: Record<string, unknown> | undefined,
   incoming: Record<string, unknown>,
@@ -83,7 +85,10 @@ export const mergeAgUiNamespace = (
   return merged;
 };
 
-// Stream events omit frontend results submitted through addToolResult.
+// The RunAggregator rebuilds the assistant content from stream events only,
+// so a fresh snapshot omits results injected via addToolResult (frontend tool
+// execution). Carry those results forward so the aggregator never clobbers
+// them. Results are only ever added in this flow, so preserving is safe.
 export function preserveToolResults(
   previous: Content,
   next: Content,
@@ -141,7 +146,10 @@ function preserveToolInteractions(previous: Content, next: Content): Content {
   return changed ? content : next;
 }
 
-// Snapshots containing only user, assistant, and tool records omit locally streamed reasoning, activity, and custom data.
+// A snapshot built from user, assistant, and tool records alone carries no
+// reasoning, activity, or custom data of its own, so locally streamed parts would be
+// lost on every refresh; keep the local ones where they streamed when the
+// snapshot has none of that kind, matching the merge rule of @ag-ui/client.
 export function mergeSnapshotAssistantContent(
   previous: Content,
   next: Content,
