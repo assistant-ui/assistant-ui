@@ -80,7 +80,10 @@ export const acquireScrollLock = (target: HTMLElement | null | undefined) => {
   }
   lock.count++;
 
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
     if (--lock.count === 0) {
       lock.restore();
       scrollLocks.delete(scroller);

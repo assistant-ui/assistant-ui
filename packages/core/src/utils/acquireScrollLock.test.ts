@@ -9,6 +9,24 @@ describe("acquireScrollLock", () => {
     expect(acquireScrollLock(document.body)).toBeNull();
   });
 
+  it("ignores a repeated release while another holder keeps the lock", () => {
+    const scroller = document.createElement("div");
+    const target = document.createElement("div");
+    document.body.append(scroller);
+    scroller.append(target);
+    scroller.style.overflowY = "auto";
+
+    const releaseFirst = acquireScrollLock(target)!;
+    const releaseSecond = acquireScrollLock(target)!;
+    releaseFirst();
+    releaseFirst();
+    expect(scroller.style.scrollbarWidth).toBe("none");
+
+    releaseSecond();
+    expect(scroller.style.scrollbarWidth).toBe("");
+    scroller.remove();
+  });
+
   it("keeps the nearest RTL scroller's gutter and position until the last release", () => {
     const outer = document.createElement("div");
     const inner = document.createElement("div");
