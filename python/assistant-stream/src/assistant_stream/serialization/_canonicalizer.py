@@ -119,6 +119,8 @@ class _Canonicalizer:
             "toolCallId": chunk.tool_call_id,
             "toolName": chunk.tool_name,
         }
+        if chunk.provider_executed:
+            part["providerExecuted"] = True
         if chunk.parent_id is not None:
             part["parentId"] = chunk.parent_id
         frames.append({"type": "part-start", "part": part, "path": []})

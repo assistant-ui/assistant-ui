@@ -79,7 +79,7 @@ describe("Python encoder interop", () => {
     });
 
     const message = messages.at(-1)!;
-    expect(message.parts).toHaveLength(11);
+    expect(message.parts).toHaveLength(12);
     expect(message.parts[0]).toMatchObject({
       type: "reasoning",
       text: "Let me check the weather.",
@@ -146,6 +146,12 @@ describe("Python encoder interop", () => {
       type: "file",
       data: "eQ==",
       parentId: "parent_1",
+    });
+    expect(message.parts[11]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_time",
+      providerExecuted: true,
+      result: "12:00 UTC",
     });
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);

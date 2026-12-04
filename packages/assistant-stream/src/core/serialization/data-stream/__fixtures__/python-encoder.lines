@@ -23,5 +23,7 @@ c:{"toolCallId": "call_2", "argsTextDelta": "", "isFinal": true}
 a:{"toolCallId": "call_2", "result": {"ok": true}}
 h:{"sourceType": "url", "id": "s2", "url": "https://nested.example", "title": "Nested", "parentId": "parent_1"}
 k:{"data": "eQ==", "mimeType": "text/plain", "parentId": "parent_1"}
+b:{"toolCallId": "call_time", "toolName": "get_time", "providerExecuted": true}
+a:{"toolCallId": "call_time", "result": "12:00 UTC"}
 e:{"finishReason": "stop", "usage": {"inputTokens": 12, "outputTokens": 34}, "isContinued": false}
 3:{"error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}

@@ -16,7 +16,15 @@ def generate_openai_style_tool_call_id():
 
 
 class ToolCallController:
-    def __init__(self, queue, tool_name: str, tool_call_id: str, parent_id: str = None):
+    def __init__(
+        self,
+        queue,
+        tool_name: str,
+        tool_call_id: str,
+        parent_id: str = None,
+        *,
+        provider_executed: bool = False,
+    ):
         self.tool_name = tool_name
         self.tool_call_id = tool_call_id
         self.queue = queue
@@ -27,6 +35,7 @@ class ToolCallController:
             tool_call_id=self.tool_call_id,
             tool_name=self.tool_name,
             parent_id=parent_id,
+            provider_executed=provider_executed,
         )
         self.queue.put_nowait(begin_chunk)
 
@@ -103,8 +112,12 @@ async def create_tool_call(
     tool_name: str,
     tool_call_id: str,
     parent_id: str = None,
+    *,
+    provider_executed: bool = False,
 ) -> tuple[AsyncGenerator[AssistantStreamChunk, None], ToolCallController]:
     queue = asyncio.Queue()
-    controller = ToolCallController(queue, tool_name, tool_call_id, parent_id)
+    controller = ToolCallController(
+        queue, tool_name, tool_call_id, parent_id, provider_executed=provider_executed
+    )
 
     return queue_stream(controller.queue), controller

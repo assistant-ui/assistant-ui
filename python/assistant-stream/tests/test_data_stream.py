@@ -158,6 +158,14 @@ async def test_data_stream_encoder_keeps_tool_args_open_across_noncritical_error
     assert json.loads(frames[2][2:]) == {"error": "slow", "severity": severity}
 
 
+def test_data_stream_encoder_marks_provider_executed_tool_calls() -> None:
+    encoded = DataStreamEncoder().encode_chunk(
+        ToolCallBeginChunk(tool_call_id="t1", tool_name="search", provider_executed=True)
+    )
+
+    assert encoded == 'b:{"toolCallId": "t1", "toolName": "search", "providerExecuted": true}\n'
+
+
 def test_data_stream_encoder_tool_result_carries_nested_messages() -> None:
     messages = [{"role": "assistant", "content": [{"type": "text", "text": "done"}]}]
     encoded = DataStreamEncoder().encode_chunk(

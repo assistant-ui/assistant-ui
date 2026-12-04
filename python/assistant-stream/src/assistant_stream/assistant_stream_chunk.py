@@ -30,6 +30,7 @@ class ToolCallBeginChunk:
     tool_name: str
     type: str = "tool-call-begin"
     parent_id: Optional[str] = None
+    provider_executed: bool = False
 
 
 @dataclass
