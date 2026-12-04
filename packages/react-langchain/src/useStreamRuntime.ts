@@ -18,6 +18,7 @@ import {
 } from "@assistant-ui/core";
 import type { ThreadMessage } from "@assistant-ui/core";
 import {
+  collectStagedRunMessages,
   createCloudThreadListAdapterCreateFallback,
   createToolCallCancellationStub,
   getThreadMessageText,
@@ -29,6 +30,7 @@ import {
   useExternalMessageConverter,
   useRemoteThreadListRuntime,
 } from "@assistant-ui/core/react";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { STREAM_CONTROLLER, useChannel, useStream } from "@langchain/react";
 import type {
@@ -298,10 +300,7 @@ const useStreamThreadRuntime = (
     [threadMessages, subagentTranscripts, memo],
   );
 
-  const streamRef = useRef(stream);
-  useInsertionEffect(() => {
-    streamRef.current = stream;
-  }, [stream]);
+  const streamRef = useLatestRef(stream);
 
   const activeRunConfigRef = useRef<
     NormalizedRunConfigOptions["config"] | undefined
@@ -378,10 +377,7 @@ const useStreamThreadRuntime = (
     [threadController],
   );
 
-  const threadMessagesRef = useRef(messagesWithTranscripts);
-  useInsertionEffect(() => {
-    threadMessagesRef.current = messagesWithTranscripts;
-  }, [messagesWithTranscripts]);
+  const threadMessagesRef = useLatestRef(messagesWithTranscripts);
 
   useEffect(() => {
     const state = threadController.getState();
@@ -398,23 +394,15 @@ const useStreamThreadRuntime = (
   }, [stream.messages, threadController, dispatchStaging]);
 
   const getStagedRun = (parentId: string | null) => {
-    const stagedEntries = threadController.getState().stagedEntries;
-    const parent = parentId ? stagedEntries.get(parentId) : undefined;
-    if (!parent || parent.transcriptStatus === "sent") return null;
-
-    const staged: LangChainBaseMessage[] = [];
-    for (const message of visibleMessagesRef.current) {
-      const entry = message.id ? stagedEntries.get(message.id) : undefined;
-      if (entry && entry.transcriptStatus !== "sent") {
-        staged.push(entry.message);
-      }
-      if (message.id === parentId) break;
-    }
-
-    return {
-      messages: staged,
-      runConfig: parent.runConfig,
-    };
+    const { stagedEntries } = threadController.getState();
+    return collectStagedRunMessages(
+      visibleMessagesRef.current,
+      parentId,
+      (id) => {
+        const entry = stagedEntries.get(id);
+        return entry?.transcriptStatus === "sent" ? undefined : entry;
+      },
+    );
   };
 
   const appendVoiceTranscript = (message: ThreadMessage) => {

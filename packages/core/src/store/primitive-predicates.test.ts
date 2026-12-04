@@ -3,6 +3,7 @@ import {
   actionBarCopyDisabled,
   attachmentThumbLabel,
   actionBarEditDisabled,
+  actionBarFloatStatus,
   actionBarReloadDisabled,
   actionBarSpeakDisabled,
   branchPickerNextDisabled,
@@ -114,6 +115,72 @@ describe("primitive predicates", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  describe("actionBarFloatStatus", () => {
+    it.each([
+      [true, true, undefined, "hidden"],
+      [true, false, "in-progress", "hidden"],
+      [true, false, "stale", "floating"],
+      [false, true, "in-progress", "floating"],
+    ] as const)(
+      "with a locked bar, hideWhenRunning=%s, isRunning=%s and runState=%s give %s",
+      (hideWhenRunning, isRunning, runState, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ thread: { isRunning }, message: { runState } }),
+            {
+              hideWhenRunning,
+              autohide: "always",
+              autohideFloat: "always",
+              forceVisible: true,
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
+
+    it.each([
+      ["always", true, "hidden"],
+      ["not-last", false, "hidden"],
+      ["not-last", true, "normal"],
+      ["never", false, "normal"],
+      [undefined, false, "normal"],
+    ] as const)(
+      "without interaction, autohide=%s and isLast=%s give %s",
+      (autohide, isLast, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ message: { isLast, isHovering: false } }),
+            {
+              autohide,
+              autohideFloat: "always",
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
+
+    it.each([
+      [true, false, "always", 2, "floating"],
+      [false, true, "single-branch", 1, "floating"],
+      [false, true, "single-branch", 2, "normal"],
+      [true, false, "never", 1, "normal"],
+    ] as const)(
+      "with autohide enabled, hover=%s, lock=%s, float=%s and branchCount=%i give %s",
+      (isHovering, forceVisible, autohideFloat, branchCount, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ message: { isHovering, branchCount } }),
+            {
+              autohide: "always",
+              autohideFloat,
+              forceVisible,
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
   });
 
   it("actionBarEditDisabled blocks edits on a disabled thread", () => {

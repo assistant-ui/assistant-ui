@@ -36,6 +36,13 @@ type AbortableThreadLoadOptions = {
 
 type AbortableThreadLoadPurpose = "initial" | "reload";
 
+type ActionBarFloatOptions = {
+  hideWhenRunning?: boolean | undefined;
+  autohide?: "always" | "not-last" | "never" | undefined;
+  autohideFloat?: "always" | "single-branch" | "never" | undefined;
+  forceVisible?: boolean | undefined;
+};
+
 type AddMessageCommand = {
   readonly type: "add-message";
   readonly message: UserMessage | AssistantMessage;
@@ -110,11 +117,6 @@ type AssistantClientAccessor<K extends ClientNames> = ClientSchemas[K]["methods"
   query: null;
 }) & {
   name: K;
-};
-
-type AssistantClientSource = {
-  getClient(): AssistantClient;
-  subscribe(listener: () => void): Unsubscribe;
 };
 
 declare class AssistantCloud {
@@ -1000,7 +1002,7 @@ declare abstract class BaseComposerRuntimeCore extends BaseSubscribable implemen
   protected abstract handleSend(message: Omit<AppendMessage, "parentId" | "sourceId">, options?: SendOptions): void | Promise<void>;
   protected abstract handleCancel(): void;
   addAttachment(fileOrAttachment: File | CreateAttachment): Promise<void>;
-  removeAttachment(attachmentId: string): Promise<void>;
+  removeAttachment(attachmentId: string, index?: number): Promise<void>;
   protected get cleanupOwner(): BaseComposerRuntimeCore;
   get dictation(): DictationState | undefined;
   get lastDictationEnd(): DictationEnd | undefined;
@@ -1556,7 +1558,7 @@ type ComposerRuntimeCore = Readonly<{
   attachments: readonly Attachment[];
   attachmentAccept: string;
   addAttachment: (fileOrAttachment: File | CreateAttachment) => Promise<void>;
-  removeAttachment: (attachmentId: string) => Promise<void>;
+  removeAttachment: (attachmentId: string, index?: number) => Promise<void>;
   text: string;
   setText: (value: string, options?: ComposerSetTextOptions) => void;
   role: MessageRole;
@@ -2468,6 +2470,14 @@ type GroupPartType = PartState["type"] | "standalone-tool-call" | `tool-call:${s
 
 type HeadersValue = Record<string, string> | Headers;
 
+declare const HideAndFloatStatus: {
+  readonly Hidden: "hidden";
+  readonly Floating: "floating";
+  readonly Normal: "normal";
+};
+
+type HideAndFloatStatus = (typeof HideAndFloatStatus)[keyof typeof HideAndFloatStatus];
+
 type HumanTool<TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = ToolBase<TArgs, TResult> & {
   type: "human";
   description?: string | undefined;
@@ -2478,6 +2488,10 @@ type HumanTool<TArgs extends Record<string, unknown> = Record<string, unknown>, 
   toModelOutput?: undefined;
   experimental_onSchemaValidationError?: undefined;
   providerOptions?: ProviderOptions;
+};
+
+type IdentifiedAttachment = {
+  readonly id: string;
 };
 
 type ImageMessagePart = {
@@ -2981,6 +2995,16 @@ interface MessageFormatRepository<TMessage> {
   messages: MessageFormatItem<TMessage>[];
 }
 
+declare const MessageIf: (_param9: MessageIfProps) => import("react").JSX.Element | null;
+
+type MessageIfProps = {
+  children: ReactNode;
+  user?: boolean | undefined;
+  assistant?: boolean | undefined;
+  running?: boolean | undefined;
+  last?: boolean | undefined;
+};
+
 type MessageMeta = {
   source: "thread";
   query: {
@@ -3178,7 +3202,7 @@ declare namespace MessagePrimitiveGroupedParts {
   };
 }
 
-declare function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>(_param9: MessagePrimitiveGroupedParts.Props<TKey>): ReactNode;
+declare function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>(_param10: MessagePrimitiveGroupedParts.Props<TKey>): ReactNode;
 
 declare namespace MessagePrimitiveGroupedParts {
   var displayName: string;
@@ -3304,7 +3328,7 @@ declare class MessageRepository {
   resetHead(messageId: string | null): void;
   clear(): void;
   export(): ExportedMessageRepository;
-  import(_param10: ExportedMessageRepository): void;
+  import(_param11: ExportedMessageRepository): void;
 }
 
 type MessageRepositorySession = ReturnType<typeof createMessageRepositorySession>;
@@ -3325,11 +3349,11 @@ type MessageRuntime = {
   reload(config?: ReloadConfig): void;
   speak(): void;
   stopSpeaking(): void;
-  submitFeedback(_param11: {
+  submitFeedback(_param12: {
     type: "positive" | "negative";
     comment?: string;
   }): void;
-  switchToBranch(_param12: {
+  switchToBranch(_param13: {
     position?: "previous" | "next" | undefined;
     branchId?: string | undefined;
   }): void;
@@ -3360,11 +3384,11 @@ declare class MessageRuntimeImpl implements MessageRuntime {
   reload(reloadConfig?: ReloadConfig): void;
   speak(): void;
   stopSpeaking(): void;
-  submitFeedback(_param13: {
+  submitFeedback(_param14: {
     type: "positive" | "negative";
     comment?: string;
   }): void;
-  switchToBranch(_param14: {
+  switchToBranch(_param15: {
     position?: "previous" | "next" | undefined;
     branchId?: string | undefined;
   }): void;
@@ -5086,6 +5110,14 @@ type ThreadHistoryAdapter = {
   withFormat?<TMessage, TStorageFormat extends Record<string, unknown>>(formatAdapter: MessageFormatAdapter<TMessage, TStorageFormat>): GenericThreadHistoryAdapter<TMessage>;
 };
 
+declare const ThreadIf: (_param16: ThreadIfProps) => import("react").JSX.Element | null;
+
+type ThreadIfProps = {
+  children: ReactNode;
+  empty?: boolean | undefined;
+  running?: boolean | undefined;
+};
+
 declare const ThreadListClient: Resource<ClientOutput<"threads">, [
   {
     runtime: ThreadListRuntime;
@@ -6763,6 +6795,8 @@ declare const actionBarCopyDisabled: (s: AssistantState) => boolean;
 
 declare const actionBarEditDisabled: (s: AssistantState) => boolean;
 
+declare const actionBarFloatStatus: (s: AssistantState, _param17: ActionBarFloatOptions) => HideAndFloatStatus;
+
 declare const actionBarRefreshRunDisabled: (s: AssistantState) => boolean;
 
 declare const actionBarReloadDisabled: (s: AssistantState) => boolean;
@@ -6779,8 +6813,6 @@ declare const auiConfigBrand: unique symbol;
 
 declare const baseRuntimeAdapterTransformScopes: (scopes: ScopesConfig, parent: AssistantClient) => void;
 
-declare const bindAuiEvent: <TEvent extends AssistantEventName>(source: AssistantClientSource, selector: AssistantEventSelector<TEvent>, callback: AssistantEventCallback<TEvent>) => Unsubscribe;
-
 declare const bindExternalStoreMessage: <T>(target: object, message: T | T[]) => void;
 
 declare const branchPickerNextDisabled: (s: AssistantState) => boolean;
@@ -6788,6 +6820,16 @@ declare const branchPickerNextDisabled: (s: AssistantState) => boolean;
 declare const branchPickerPreviousDisabled: (s: AssistantState) => boolean;
 
 declare const bytesToBase64: (bytes: Uint8Array) => string;
+
+declare const collectStagedRunMessages: <TMessage extends {
+  id?: string | undefined;
+}, TRunConfig>(messages: readonly TMessage[], parentId: string | null, getEntry: (id: string) => {
+  message: TMessage;
+  runConfig: TRunConfig;
+} | undefined, getUnstagedMessage?: (id: string, message: TMessage) => TMessage | undefined) => {
+  messages: TMessage[];
+  runConfig: TRunConfig;
+} | null;
 
 declare const composerCancelDisabled: (s: AssistantState) => boolean;
 
@@ -6806,7 +6848,7 @@ declare const convertExternalMessages: <T extends WeakKey>(messages: T[], callba
 
 declare const createAbortableThreadLoad: () => {
   abort(purpose?: AbortableThreadLoadPurpose): void;
-  run(_param15: AbortableThreadLoadOptions): Promise<void>;
+  run(_param18: AbortableThreadLoadOptions): Promise<void>;
 };
 
 declare const createCloudThreadListAdapter: (options: CloudThreadListAdapterOptions | (() => CloudThreadListAdapterOptions)) => RemoteThreadListAdapter & Pick<Required<RemoteThreadListAdapter>, "unarchive">;
@@ -6831,7 +6873,7 @@ declare const createHistoryWriteChain: () => {
 declare const createLocalStorageAdapter: (options: LocalStorageAdapterOptions) => RemoteThreadListAdapter & Pick<Required<RemoteThreadListAdapter>, "unarchive">;
 
 declare const createMessageConverter: <T extends object>(callback: useExternalMessageConverter.Callback<T>) => {
-  useThreadMessages: (_param16: {
+  useThreadMessages: (_param19: {
     messages: T[];
     isRunning: boolean;
     joinStrategy?: JoinStrategy | undefined;
@@ -6908,8 +6950,8 @@ declare const defaultComponents: {
   Image: () => null;
   File: () => null;
   Unstable_Audio: () => null;
-  ToolGroup: (_param17: PropsWithChildren) => ReactNode;
-  ReasoningGroup: (_param18: PropsWithChildren) => ReactNode;
+  ToolGroup: (_param20: PropsWithChildren) => ReactNode;
+  ReasoningGroup: (_param21: PropsWithChildren) => ReactNode;
 };
 
 declare const defaultCopyToClipboard: (text: string) => Promise<void>;
@@ -6947,9 +6989,7 @@ declare const generateErrorMessageId: () => string;
 
 declare const generateId: (size?: number) => string;
 
-declare const getAttachmentKeys: (attachments: readonly {
-  readonly id: string;
-}[]) => string[];
+declare const getAttachmentKeys: (attachments: readonly IdentifiedAttachment[]) => string[];
 
 declare const getAutoStatus: (isLast: boolean, isRunning: boolean, hasInterruptedToolCalls: boolean, hasPendingToolCalls: boolean, error?: ReadonlyJSONValue, isCancelled?: boolean, hasBackgroundToolCalls?: boolean) => MessageStatus;
 
@@ -7013,15 +7053,15 @@ declare namespace entry_store_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bindAuiEvent, bytesToBase64, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadMappingId, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, mergeToolInteractionLogs, notifyEventListeners, nullProtoRecord, openAbortableIterable, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, reportAuiDestroyError, resolveAuiParent, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, symbolInnerMessage, toMediaWireUrl, toMessagePartStatus, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
+  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bytesToBase64, collectStagedRunMessages, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadMappingId, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, mergeToolInteractionLogs, nextEnabledTrigger, notifyEventListeners, nullProtoRecord, openAbortableIterable, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, symbolInnerMessage, takeCompleteToolResultBatch, toMediaWireUrl, toMessagePartStatus, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
 }
 
 declare namespace entry_react_internal_exports {
-  export { ThreadMessageComponent, useLatestRef, useThreadResume };
+  export { MessageIf, MessageIfProps, ThreadIf, ThreadIfProps, ThreadMessageComponent, useLatestRef, useThreadResume };
 }
 
 declare namespace entry_store_internal_exports {
-  export { AttachmentRuntimeClient, ComposerClient, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, createCopyFeedbackSession, defaultCopyToClipboard, isDevelopment, messageErrorText, setThreadReplyState, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadReplyScopeOf, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
+  export { AttachmentRuntimeClient, ComposerClient, HideAndFloatStatus, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarFloatStatus, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, createCopyFeedbackSession, defaultCopyToClipboard, isDevelopment, messageErrorText, setThreadReplyState, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadReplyScopeOf, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
 }
 
 declare function invokeUserCallback<TArgs extends readonly unknown[]>(tag: string, name: string, callback: ((...args: TArgs) => unknown) | undefined, ...args: TArgs): void | Promise<void>;
@@ -7071,6 +7111,10 @@ declare function mergeToolInteractionLogs(stored: Unstable_ToolInteractionLog | 
 
 declare const messageErrorText: (s: AssistantState) => string | number | boolean | ReadonlyJSONObject | ReadonlyJSONArray | undefined;
 
+declare const nextEnabledTrigger: <T extends {
+  disabled: boolean;
+}>(triggers: readonly (T | null)[], current: T, key: "ArrowDown" | "ArrowUp") => T | undefined;
+
 declare const notifyEventListeners: <T>(listeners: Iterable<EventListener<T>>, payloadOrFactory: T | (() => T), errorContext: string) => void;
 
 declare const nullProtoRecord: <T>(base?: Readonly<Record<string, T>>, ...rest: readonly (Readonly<Record<string, NoInfer<T>>> | undefined)[]) => Record<string, T>;
@@ -7093,17 +7137,6 @@ declare function providerTool(_config: ProviderToolConfig): never;
 declare const raceWithAbortSignal: <T>(signal: AbortSignal | undefined, operation: () => T | PromiseLike<T>) => Promise<T>;
 
 declare function readToolInteractionLog(value: unknown): Unstable_ToolInteractionLog | undefined;
-
-declare const reportAuiDestroyError: (provider: string, error: unknown) => void;
-
-declare const resolveAuiParent: (_param19: {
-  injected: {
-    aui: AssistantClient;
-    source: AssistantClientSource;
-  } | null;
-  extends: AssistantClient | null | undefined;
-  missingExtendsError: string;
-}) => AssistantClient | AssistantClientSource | undefined;
 
 declare function resolveFileMediaType(data: string, mimeType?: string | undefined): string;
 
@@ -7169,6 +7202,8 @@ declare const suggestionSendMode: (thread: AssistantState["thread"]) => "blocked
 declare const suggestionTriggerDisabled: (s: AssistantState, send: boolean) => boolean;
 
 declare const symbolInnerMessage: unique symbol;
+
+declare const takeCompleteToolResultBatch: <T>(buffer: Map<string, T>, orderedIds: readonly string[]) => T[] | null;
 
 declare const threadListItemUnarchiveDisabled: (s: AssistantState) => boolean;
 
@@ -7251,7 +7286,7 @@ declare const unstable_useThreadMessageIds: typeof useThreadMessageIds;
 
 declare const updateStatusReducer: (state: RemoteThreadState, threadIdOrRemoteId: string, newStatus: "archived" | "deleted" | "regular") => RemoteThreadState;
 
-declare const useActionBarCopy: (_param20?: UseActionBarCopyOptions) => {
+declare const useActionBarCopy: (_param22?: UseActionBarCopyOptions) => {
   copy: () => void;
   disabled: boolean;
   isCopied: boolean;
@@ -7336,7 +7371,7 @@ declare const useBranchPickerPrevious: () => {
 
 declare const useCloudThreadListAdapter: (adapter: CloudThreadListAdapterOptions) => RemoteThreadListAdapter & Pick<Required<RemoteThreadListAdapter>, "unarchive">;
 
-declare function useCloudThreadListRuntime(_param21: CloudThreadListAdapter): AssistantRuntime;
+declare function useCloudThreadListRuntime(_param23: CloudThreadListAdapter): AssistantRuntime;
 
 declare const useComposerAddAttachment: () => {
   addAttachment: (file: File | CreateAttachment) => Promise<void>;
@@ -7379,7 +7414,7 @@ declare namespace useExternalMessageConverter {
   type GetMetadataKey<T> = (message: T, metadata: ExternalMessageConverterMetadata) => unknown;
 }
 
-declare const useExternalMessageConverter: <T extends WeakKey>(_param22: {
+declare const useExternalMessageConverter: <T extends WeakKey>(_param24: {
   callback: useExternalMessageConverter.Callback<T>;
   messages: T[];
   isRunning: boolean;
@@ -7409,7 +7444,7 @@ declare function useLatestRef<T>(value: T): {
   current: T;
 };
 
-declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param23?: LocalRuntimeOptions) => AssistantRuntime;
+declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param25?: LocalRuntimeOptions) => AssistantRuntime;
 
 declare const useMessageBranching: () => {
   branchNumber: number;
@@ -7431,7 +7466,7 @@ declare const useRuntimeAdapters: () => RuntimeAdapters | null;
 
 declare const useStreamingTiming: <TMessage>(messages: readonly TMessage[], isRunning: boolean, accessors: StreamingTimingAccessors<TMessage>, options?: StreamingTimingOptions) => Record<string, MessageTiming>;
 
-declare const useSuggestionTrigger: (_param24: UseSuggestionTriggerOptions) => {
+declare const useSuggestionTrigger: (_param26: UseSuggestionTriggerOptions) => {
   trigger: () => void;
   disabled: boolean;
 };

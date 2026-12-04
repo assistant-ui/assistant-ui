@@ -18,6 +18,7 @@ import {
   toAISDKContent,
   toAISDKDefaultOutput,
   unwrapModelContentEnvelope,
+  withConnectionDeadline,
   type ModelContentEnvelope,
 } from "assistant-stream/internal";
 
@@ -44,35 +45,6 @@ const createMcpConnectionTimeoutError = (
   new MCPConnectionTimeoutError(
     `MCP toolkit entry "${name}" timed out while ${phase} after ${timeoutMs}ms.`,
   );
-
-const withMcpConnectionTimeout = async <T>(
-  promise: Promise<T>,
-  options: {
-    name: string;
-    config: McpServerConfig;
-    phase: MCPConnectionTimeoutPhase;
-    startedAt: number;
-  },
-): Promise<T> => {
-  const timeoutMs = options.config.connectionTimeout;
-  if (timeoutMs === undefined) return await promise;
-  const remainingMs = timeoutMs - (Date.now() - options.startedAt);
-  const timeoutError = () =>
-    createMcpConnectionTimeoutError(options.name, options.phase, timeoutMs);
-  if (remainingMs <= 0) throw timeoutError();
-
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(timeoutError()), remainingMs);
-      }),
-    ]);
-  } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-  }
-};
 
 // Converted schemas are shared by parameter identity and treated as immutable.
 const convertedParameterSchemas = new WeakMap<
@@ -253,12 +225,17 @@ export class AISDKToolkit {
             throw toMcpToolkitError(name, "connect", error);
           });
           try {
-            const tools = await withMcpConnectionTimeout(client.tools(), {
-              name,
-              config: tool.server,
-              phase: "listing tools",
+            const tools = await withConnectionDeadline(
+              client.tools(),
               startedAt,
-            });
+              tool.server.connectionTimeout,
+              (timeoutMs) =>
+                createMcpConnectionTimeoutError(
+                  name,
+                  "listing tools",
+                  timeoutMs,
+                ),
+            );
             return [name, tool, tools] as const;
           } catch (error) {
             if (error instanceof MCPConnectionTimeoutError) {
@@ -303,12 +280,13 @@ export class AISDKToolkit {
       toMCPClientConfig(config),
     ) as Promise<MCPClient>;
     let next: Promise<MCPClient>;
-    next = withMcpConnectionTimeout(createPromise, {
-      name,
-      config,
-      phase: "connecting",
+    next = withConnectionDeadline(
+      createPromise,
       startedAt,
-    }).catch((error) => {
+      config.connectionTimeout,
+      (timeoutMs) =>
+        createMcpConnectionTimeoutError(name, "connecting", timeoutMs),
+    ).catch((error) => {
       if (this.#mcpClients.get(name) === next) {
         this.#mcpClients.delete(name);
       }

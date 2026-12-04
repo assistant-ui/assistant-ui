@@ -35,6 +35,7 @@ export { acquireScrollLock } from "./utils/acquireScrollLock";
 // Message utilities
 export { getThreadMessageText } from "./utils/text";
 export { getMessagePartKeys } from "./utils/getMessagePartKeys";
+export { nextEnabledTrigger } from "./utils/nextEnabledTrigger";
 export { isCompositionKey } from "./utils/isCompositionKey";
 export { getAttachmentKeys } from "./utils/getAttachmentKeys";
 export { hasMessageId } from "./utils/hasMessageId";
@@ -109,7 +110,9 @@ export {
 export {
   createToolCallCancellationStub,
   scanPendingToolCalls,
+  takeCompleteToolResultBatch,
 } from "./runtime/utils/pending-tool-calls";
+export { collectStagedRunMessages } from "./runtime/utils/staged-run";
 // Nested tool-call traversal, reused by framework adapters so the
 // ToolCallMessagePart.messages tree is walked one way.
 export {

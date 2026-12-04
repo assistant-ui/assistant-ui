@@ -5,6 +5,7 @@ import {
   type SlotsType,
   type VNodeChild,
 } from "vue";
+import { nextEnabledTrigger } from "@assistant-ui/core/internal";
 import { useAuiState } from "../useAuiState";
 import {
   provideThreadListItemFocus,
@@ -33,14 +34,12 @@ export const ThreadListItemPrimitiveRoot = defineComponent({
       ) {
         return;
       }
-      const triggers = collection
-        ?.getTriggers()
-        .filter((node) => !node.disabled);
-      if (!triggers) return;
-      const next =
-        triggers[
-          triggers.indexOf(trigger) + (event.key === "ArrowDown" ? 1 : -1)
-        ];
+      if (!collection) return;
+      const next = nextEnabledTrigger(
+        collection.getTriggers(),
+        trigger,
+        event.key,
+      );
       if (!next) return;
       next.focus();
       event.preventDefault();
