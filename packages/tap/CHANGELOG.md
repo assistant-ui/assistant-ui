@@ -1,5 +1,11 @@
 # @assistant-ui/tap
 
+## 0.5.17
+
+### Patch Changes
+
+- chore: republish 0.5.16 through the trusted publishing workflow, with npm provenance. The code is the same as 0.5.16. ([#11072](https://github.com/assistant-ui/assistant-ui/issues/11072))
+
 ## 0.5.16
 
 ### Patch Changes
