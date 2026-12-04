@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createThreadSwitchGuard } from "@assistant-ui/core/internal";
 import {
   useExternalStoreRuntime,
   useExternalStoreSharedOptions,
@@ -63,8 +64,7 @@ export function useAgUiRuntime(
 ): AgUiAssistantRuntime {
   const logger = useMemo(() => makeLogger(options.logger), [options.logger]);
   const coreRef = useRef<AgUiThreadController | null>(null);
-  const threadSwitchGenerationRef = useRef(0);
-  const switchingGenerationRef = useRef<number | null>(null);
+  const [switchGuard] = useState(createThreadSwitchGuard);
   const runtimeAdapters = useRuntimeAdapters();
 
   const historyAdapter = options.adapters?.history ?? runtimeAdapters?.history;
@@ -84,7 +84,7 @@ export function useAgUiRuntime(
       ...(options.onError && { onError: options.onError }),
       ...(options.onCancel && { onCancel: options.onCancel }),
       ...(historyAdapter && { history: historyAdapter }),
-      isThreadSwitching: () => switchingGenerationRef.current !== null,
+      isThreadSwitching: switchGuard.isSwitching,
     });
   }
 
@@ -137,7 +137,7 @@ export function useAgUiRuntime(
         const controller = queueRef.current;
         // A send dispatched mid-switch is dropped, and the queue released, or
         // it would wait for an idle edge that never comes.
-        if (switchingGenerationRef.current !== null) {
+        if (switchGuard.isSwitching()) {
           controller?.notifyIdle();
           return;
         }
@@ -239,69 +239,61 @@ export function useAgUiRuntime(
       queueRef.current?.clear();
     };
 
-    const releaseSwitch = (generation: number) => {
-      if (switchingGenerationRef.current === generation) {
-        switchingGenerationRef.current = null;
-      }
-    };
-
     return {
       ...rest,
       onSwitchToNewThread: onSwitchToNewThread
         ? async () => {
-            const generation = ++threadSwitchGenerationRef.current;
-            switchingGenerationRef.current = generation;
+            const lease = switchGuard.begin();
             try {
               abandonPreviousThread();
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               // Clear before the thread id flips, or the old messages leak
               // into the new thread as a sibling branch.
               core.applyExternalMessages([]);
               core.resetThreadState();
               await onSwitchToNewThread();
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               abandonPreviousThread();
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               core.applyExternalMessages([]);
               core.resetThreadState();
             } finally {
-              releaseSwitch(generation);
+              lease.release();
             }
           }
         : undefined,
       onSwitchToThread: onSwitchToThread
         ? async (threadId: string) => {
-            const generation = ++threadSwitchGenerationRef.current;
-            switchingGenerationRef.current = generation;
+            const lease = switchGuard.begin();
             try {
               abandonPreviousThread();
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               // Clear before the thread id flips, or the old messages leak
               // into the new thread as a sibling branch.
               core.applyExternalMessages([]);
               core.resetThreadState();
               const result = await onSwitchToThread(threadId);
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               abandonPreviousThread();
-              if (generation !== threadSwitchGenerationRef.current) return;
+              if (!lease.isCurrent()) return;
               core.applyExternalMessages([]);
               core.resetThreadState();
               core.applyExternalMessages(result.messages);
               if (result.state !== undefined) {
                 core.loadExternalState(result.state);
               }
-              if (generation !== threadSwitchGenerationRef.current) return;
-              releaseSwitch(generation);
+              if (!lease.isCurrent()) return;
+              lease.release();
               if (result.unstable_resume) {
                 void core.resumeInFlightRun(result.messages);
               }
             } finally {
-              releaseSwitch(generation);
+              lease.release();
             }
           }
         : undefined,
     };
-  }, [threadListAdapter, core, logger]);
+  }, [threadListAdapter, core, logger, switchGuard]);
 
   const adapters = options.adapters;
   const adapterAdapters = useMemo(
@@ -343,9 +335,7 @@ export function useAgUiRuntime(
         unstable_persistsHistory: true,
         setToolStatuses,
         onNew: (message: AppendMessage) =>
-          switchingGenerationRef.current !== null
-            ? Promise.resolve()
-            : core.append(message),
+          switchGuard.isSwitching() ? Promise.resolve() : core.append(message),
         onVoiceTranscript: (message) => core.appendVoiceTranscript(message),
         onEdit: (message: AppendMessage) => {
           queueController?.clear();
@@ -387,6 +377,7 @@ export function useAgUiRuntime(
       queueController,
       queueItems,
       steerQueueItems,
+      switchGuard,
       shared,
       snapshot,
     ],

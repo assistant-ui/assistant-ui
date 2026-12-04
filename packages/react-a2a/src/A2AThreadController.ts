@@ -15,7 +15,7 @@ import type {
 } from "@assistant-ui/core";
 import {
   appendToolInteraction,
-  createHistoryWriteChain,
+  createThreadHistoryWriter,
   createMessageRepositorySession,
   invokeUserCallback,
   RunLeases,
@@ -109,10 +109,7 @@ export class A2AThreadController {
   private pendingError: Error | null = null;
 
   // History tracking
-  private readonly assistantHistoryParents = new Map<string, string | null>();
-  private readonly recordedHistoryIds = new Set<string>();
-  private readonly historyWrites = createHistoryWriteChain();
-  private historyWriteGeneration = 0;
+  private readonly historyWriter = createThreadHistoryWriter("on-start");
   private _loadPromise: Promise<void> | undefined;
   private _historyLoadGeneration = 0;
   private _agentCardPromise: Promise<void> | undefined;
@@ -190,7 +187,7 @@ export class A2AThreadController {
    * switches, deletes, and cancel resyncs, which must keep the live context. */
   resetContext(): void {
     this._historyLoadGeneration++;
-    this.historyWriteGeneration++;
+    this.historyWriter.reset("keep-history");
     const wasLoading = this.state.isLoading;
     // Restore the seed before aborting: an onCancel callback that starts a
     // new run must not pick up the old thread's context, and its controller
@@ -491,10 +488,10 @@ export class A2AThreadController {
   }
 
   private finalizeExternalApply(): void {
-    this.assistantHistoryParents.clear();
-    this.recordedHistoryIds.clear();
+    this.historyWriter.pendingParents.clear();
+    this.historyWriter.recorded.clear();
     for (const { message } of this.getMessageRepository().messages) {
-      this.recordedHistoryIds.add(message.id);
+      this.historyWriter.recorded.add(message.id);
     }
     this.dispatch({ type: "reset" });
     this.publishUpdate();
@@ -961,7 +958,7 @@ export class A2AThreadController {
   // --- History persistence ---
 
   private recordHistoryEntry(parentId: string | null, message: ThreadMessage) {
-    void this.appendHistoryItem(parentId, message)?.catch((error) => {
+    void this.appendHistoryItem(parentId, message)?.promise.catch((error) => {
       console.error("[react-a2a] failed to append history entry", error);
     });
   }
@@ -971,14 +968,14 @@ export class A2AThreadController {
     parentId: string | null,
   ) {
     if (!this.history) return;
-    this.assistantHistoryParents.set(messageId, parentId);
+    this.historyWriter.pendingParents.set(messageId, parentId);
   }
 
   private persistAssistantHistory(messageId: string) {
     if (!this.history) return;
     const messageData = this.session.tryGetMessage(messageId);
-    const parentId = this.assistantHistoryParents.get(messageId);
-    if (parentId === undefined && !this.recordedHistoryIds.has(messageId)) {
+    const parentId = this.historyWriter.pendingParents.get(messageId);
+    if (parentId === undefined && !this.historyWriter.recorded.has(messageId)) {
       return;
     }
     const resolvedParentId =
@@ -991,73 +988,42 @@ export class A2AThreadController {
 
     if (isPausing && !this.history.update) return;
 
-    const generation = this.historyWriteGeneration;
-    if (this.recordedHistoryIds.has(messageId)) {
+    if (this.historyWriter.recorded.has(messageId)) {
       if (this.history.update) {
         const update = this.history.update.bind(this.history);
-        const write = this.historyWrites.chain(messageId, () =>
+        const write = this.historyWriter.update(messageId, () =>
           update({ parentId: resolvedParentId, message }),
         );
         if (!isPausing) {
-          this.assistantHistoryParents.delete(messageId);
+          this.historyWriter.pendingParents.delete(messageId);
         }
-        void write.then(
-          () => {
-            if (generation === this.historyWriteGeneration) {
-              this.recordedHistoryIds.add(messageId);
-            }
-          },
-          (error) => {
-            const pending = this.historyWrites.pending(messageId);
-            if (
-              generation === this.historyWriteGeneration &&
-              (pending === undefined || pending === write)
-            ) {
-              this.assistantHistoryParents.set(messageId, resolvedParentId);
-            }
-            console.error("[react-a2a] failed to update history entry", error);
-          },
-        );
+        void write.promise.catch((error) => {
+          write.restorePendingParent(messageId, resolvedParentId);
+          console.error("[react-a2a] failed to update history entry", error);
+        });
         return;
       }
       if (!isPausing) {
-        this.assistantHistoryParents.delete(messageId);
+        this.historyWriter.pendingParents.delete(messageId);
       }
       return;
     }
     const write = this.appendHistoryItem(resolvedParentId, message);
     if (!write) return;
     if (!isPausing) {
-      this.assistantHistoryParents.delete(messageId);
+      this.historyWriter.pendingParents.delete(messageId);
     }
-    void write.catch((error) => {
-      const pending = this.historyWrites.pending(messageId);
-      if (
-        generation === this.historyWriteGeneration &&
-        (pending === undefined || pending === write)
-      ) {
-        this.assistantHistoryParents.set(messageId, resolvedParentId);
-      }
+    void write.promise.catch((error) => {
+      write.restorePendingParent(messageId, resolvedParentId);
       console.error("[react-a2a] failed to append history entry", error);
     });
   }
 
-  private appendHistoryItem(
-    parentId: string | null,
-    message: ThreadMessage,
-  ): Promise<void> | undefined {
-    if (!this.history || this.recordedHistoryIds.has(message.id)) return;
-    const generation = this.historyWriteGeneration;
-    this.recordedHistoryIds.add(message.id);
+  private appendHistoryItem(parentId: string | null, message: ThreadMessage) {
+    if (!this.history) return;
     const append = this.history.append.bind(this.history);
-    const write = this.historyWrites.chain(message.id, () =>
+    return this.historyWriter.append(message.id, () =>
       append({ parentId, message }),
     );
-    void write.catch(() => {
-      if (generation === this.historyWriteGeneration) {
-        this.recordedHistoryIds.delete(message.id);
-      }
-    });
-    return write;
   }
 }
