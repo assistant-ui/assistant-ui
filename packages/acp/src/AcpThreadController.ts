@@ -6,7 +6,7 @@ import {
   type RespondToToolApprovalOptions,
   type ThreadMessageLike,
 } from "@assistant-ui/core";
-import { invokeUserCallback } from "@assistant-ui/core/internal";
+import { invokeUserCallback, toError } from "@assistant-ui/core/internal";
 import { autoAllowPermissionHandler, type AcpClient } from "./AcpClient";
 import {
   filterPromptBlocks,
@@ -45,9 +45,6 @@ const FALLBACK_USER_STATUS = { type: "complete", reason: "unknown" } as const;
 const CANCELLED_STATUS = { type: "incomplete", reason: "cancelled" } as const;
 
 const noop = () => {};
-
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 type PendingPermission = {
   request: AcpPermissionRequest;

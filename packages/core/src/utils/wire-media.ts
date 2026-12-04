@@ -1,4 +1,10 @@
-import { dataUrlMediaType, isParsableUrl, parseDataUrl } from "./data-url";
+import type { Unstable_AudioMessagePart } from "../types/message";
+import {
+  dataUrlMediaType,
+  isParsableUrl,
+  parseDataUrl,
+  resolveFilePartSource,
+} from "./data-url";
 import { detectImageMediaType } from "./image-media-type";
 
 /**
@@ -89,4 +95,21 @@ export function toMediaWireUrl(payload: string, mediaType: string): string {
 
   if (isParsableUrl(payload)) return payload;
   return `data:${mediaType};base64,${payload}`;
+}
+
+export function resolveAudioWireSource(
+  audio: Unstable_AudioMessagePart["audio"],
+) {
+  const mediaType = `audio/${audio.format}`;
+  const source = resolveFilePartSource({
+    data: audio.data,
+    mimeType: mediaType,
+  });
+  return {
+    mediaType,
+    url:
+      source.kind === "url"
+        ? source.url
+        : `data:${mediaType};base64,${source.data}`,
+  };
 }

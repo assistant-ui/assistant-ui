@@ -19,9 +19,12 @@ import {
 } from "@assistant-ui/core";
 import {
   httpUrlPattern,
+  resolveAudioWireSource,
   resolveFileMediaType,
-  resolveFilePartSource,
   resolveImageMediaType,
+  stringifyToolCallInput,
+  toReceivedFileAttachment,
+  toToolCallArgs,
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
 import type {
@@ -76,23 +79,6 @@ export type ConvertEveMessagesOptions = {
    * error.
    */
   readonly events?: readonly SessionStreamEvent[] | undefined;
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const toJsonObject = (value: unknown): ToolCallMessagePart["args"] => {
-  if (isRecord(value)) return value as ToolCallMessagePart["args"];
-  if (value === undefined) return {};
-  return { value } as ToolCallMessagePart["args"];
-};
-
-const stringifyArgs = (value: unknown): string => {
-  try {
-    return JSON.stringify(value ?? {});
-  } catch {
-    return "";
-  }
 };
 
 const toMessageStatus = (
@@ -292,9 +278,11 @@ const convertToolPart = (
     type: "tool-call",
     toolCallId: part.callId,
     toolName: part.name,
-    ...(part.state !== "streaming" && { args: toJsonObject(part.input) }),
+    ...(part.state !== "streaming" && { args: toToolCallArgs(part.input) }),
     argsText:
-      part.state === "streaming" ? part.inputText : stringifyArgs(part.input),
+      part.state === "streaming"
+        ? part.inputText
+        : stringifyToolCallInput(part.input),
     ...(part.interaction && {
       approval: toApproval(part.interaction),
       providerMetadata: toToolProviderMetadata(part.interaction),
@@ -411,8 +399,8 @@ const convertInteractionPart = (
     type: "tool-call",
     toolCallId: interaction.interactionId,
     toolName: interaction.call?.name ?? interaction.request.kind,
-    args: toJsonObject(interaction.call?.input),
-    argsText: stringifyArgs(interaction.call?.input),
+    args: toToolCallArgs(interaction.call?.input),
+    argsText: stringifyToolCallInput(interaction.call?.input),
     approval,
     providerMetadata: toToolProviderMetadata(interaction),
     ...(interaction.status === "settled" && {
@@ -500,23 +488,18 @@ const toUserAttachments = (
     if (part.type !== "file") continue;
     const file = convertFilePart(part);
     if (file === null) continue;
-    const isImage = file.mimeType.startsWith("image/");
-    attachments.push({
-      id: String(attachments.length),
-      type: isImage ? "image" : "file",
-      name: part.filename ?? "file",
-      content: [
-        isImage
-          ? {
-              type: "image",
-              image: file.data,
-              ...(part.filename && { filename: part.filename }),
-            }
-          : file,
-      ],
-      contentType: file.mimeType,
-      status: { type: "complete" },
-    });
+    attachments.push(
+      toReceivedFileAttachment(
+        String(attachments.length),
+        file,
+        {
+          type: "image",
+          image: file.data,
+          ...(part.filename && { filename: part.filename }),
+        },
+        part.filename,
+      ),
+    );
   }
   return attachments;
 };
@@ -742,17 +725,8 @@ export const getEveMessageContent = (
       }
 
       case "audio": {
-        const mediaType = `audio/${part.audio.format}`;
-        const data = part.audio.data;
-        const source = resolveFilePartSource({ data, mimeType: mediaType });
-        return {
-          type: "file" as const,
-          data:
-            source.kind === "url"
-              ? source.url
-              : `data:${mediaType};base64,${source.data}`,
-          mediaType,
-        };
+        const { mediaType, url } = resolveAudioWireSource(part.audio);
+        return { type: "file" as const, data: url, mediaType };
       }
 
       case "data":

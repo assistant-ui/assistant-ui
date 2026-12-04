@@ -1,7 +1,7 @@
 import type { AppendMessage } from "@assistant-ui/core";
 import {
+  resolveAudioWireSource,
   resolveFileMediaType,
-  resolveFilePartSource,
   resolveImageMediaType,
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
@@ -76,18 +76,9 @@ export const toCreateMessage = <UI_MESSAGE extends UIMessage = UIMessage>(
         };
       }
       case "audio": {
-        // A data URL's own media type wins over `mediaType` downstream, so the
-        // envelope is rebuilt from the typed format rather than forwarded.
-        const mediaType = `audio/${part.audio.format}`;
-        const data = part.audio.data;
-        const source = resolveFilePartSource({ data, mimeType: mediaType });
         return {
           type: "file",
-          url:
-            source.kind === "url"
-              ? source.url
-              : `data:${mediaType};base64,${source.data}`,
-          mediaType,
+          ...resolveAudioWireSource(part.audio),
           ...(part.filename && { filename: part.filename }),
         };
       }

@@ -71,7 +71,9 @@ export {
   bytesToBase64,
   getFileDataURL,
   fileMatchesAccept,
+  toReceivedFileAttachment,
 } from "./adapters/attachment";
+export { toError } from "./types/error";
 export { isCreateAttachment } from "./types/attachment";
 
 // Streaming-stable tool-args stringifier, reused by framework adapters so the
@@ -80,6 +82,11 @@ export {
   stableStringifyToolArgs,
   trackToolArgsKeyOrder,
 } from "./utils/json/stable-stringify-tool-args";
+
+export {
+  stringifyToolCallInput,
+  toToolCallArgs,
+} from "./utils/json/tool-call-input";
 
 // JSON type guards, reused by framework bindings so the depth-guarded
 // validation lives in one place.
@@ -114,6 +121,7 @@ export {
 } from "./runtime/utils/history-write-chain";
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
+  resolveAudioWireSource,
   resolveFileMediaType,
   resolveImageMediaType,
   toMediaWireUrl,

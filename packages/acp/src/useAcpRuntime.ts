@@ -19,7 +19,7 @@ import type {
   SpeechSynthesisAdapter,
   ThreadMessage,
 } from "@assistant-ui/core";
-import { invokeUserCallback } from "@assistant-ui/core/internal";
+import { invokeUserCallback, toError } from "@assistant-ui/core/internal";
 import {
   AcpClient,
   type AcpClientOptions,
@@ -129,9 +129,6 @@ const createRegistry = (
     },
   };
 };
-
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 const managedClientOptionsOf = (
   options: UseAcpRuntimeOptions,
