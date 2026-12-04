@@ -3,7 +3,22 @@ title: Chain of thought
 description: Group reasoning and tool-call parts into one collapsible block.
 ---
 
-In the message row’s script, define `const partComponents = { ChainOfThought }` and bind `:components="partComponents"` on `MessagePrimitiveParts`. Each consecutive run of reasoning and tool calls gets its own `ChainOfThought` instance with a scoped `s.chainOfThought`. Other part types end the run and render in their original position.
+Save the component below as `app/components/ChainOfThought.vue`. In a sibling `Message.vue`, import it and pass it to `MessagePrimitiveParts`:
+
+```vue
+<script setup lang="ts">
+import { MessagePrimitiveParts } from "@assistant-ui/vue";
+import ChainOfThought from "./ChainOfThought.vue";
+
+const partComponents = { ChainOfThought };
+</script>
+
+<template>
+  <MessagePrimitiveParts :components="partComponents" />
+</template>
+```
+
+Each consecutive run of reasoning and tool calls gets its own `ChainOfThought` instance with a scoped `s.chainOfThought`. Other part types end the run and render in their original position.
 
 ## Render a chain of thought
 

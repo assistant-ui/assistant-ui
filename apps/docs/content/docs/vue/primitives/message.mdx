@@ -121,7 +121,23 @@ Renders each message part in order without a wrapper element. Its slots choose t
 | `#source`, `#image`, `#file`, `#generative-ui`, `#audio` | The corresponding part types. |
 | `#default` | Any non-text part without a named slot or registered renderer. |
 
-Define `const partComponents = { ToolGroup, ReasoningGroup }` in your script and bind `:components="partComponents"` on `MessagePrimitiveParts`. Both wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. Each wrapper is optional. To combine adjacent tool calls and reasoning in one group, use `const partComponents = { ChainOfThought }`. That component reads its parts from the [chain-of-thought scope](/docs/vue/primitives/chain-of-thought).
+Supply your own wrapper components. For example, if your wrappers live alongside `Message.vue`, import them in the message row:
+
+```vue
+<script setup lang="ts">
+import { MessagePrimitiveParts } from "@assistant-ui/vue";
+import ToolGroup from "./ToolGroup.vue";
+import ReasoningGroup from "./ReasoningGroup.vue";
+
+const partComponents = { ToolGroup, ReasoningGroup };
+</script>
+
+<template>
+  <MessagePrimitiveParts :components="partComponents" />
+</template>
+```
+
+Each wrapper is optional. Both receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. To combine adjacent tool calls and reasoning, import your own `ChainOfThought.vue` and use `const partComponents = { ChainOfThought }`. The [chain-of-thought example](/docs/vue/primitives/chain-of-thought) defines that component and shows how to read its scoped parts.
 
 Vue supports these three wrappers through the `components` prop. React marks the corresponding wrappers as deprecated and recommends [`MessagePrimitive.GroupedParts`](/docs/primitives/message#groupedparts) for new React code.
 

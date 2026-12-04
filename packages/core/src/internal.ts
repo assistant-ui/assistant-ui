@@ -127,6 +127,6 @@ export { createCloudThreadListAdapterCreateFallback } from "./react/runtimes/clo
 export * from "./runtime/internal";
 export * from "./runtimes/internal";
 
-export { groupMessageParts, buildGroupTree } from "./utils/groupMessageParts";
+export { groupMessageParts } from "./utils/groupMessageParts";
 export { getDataRenderer } from "./utils/getDataRenderer";
 export { resolveToolUI, resolveToolRender } from "./utils/resolveToolRender";
