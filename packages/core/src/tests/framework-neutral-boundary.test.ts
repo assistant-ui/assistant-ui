@@ -65,26 +65,22 @@ function collectRuntimeImports(
       const bindings = node.specifiers.filter(
         (s) => s.type !== "ImportSpecifier" || s.importKind !== "type",
       );
-      if (bindings.length || !node.specifiers.length) {
-        imports.push({
-          spec: node.source.value,
-          names: bindings.flatMap((s) => {
-            if (s.type === "ImportSpecifier") return [nameOf(s.imported)];
-            return s.type === "ImportDefaultSpecifier" ? ["default"] : [];
-          }),
-        });
-      }
+      imports.push({
+        spec: node.source.value,
+        names: bindings.flatMap((s) => {
+          if (s.type === "ImportSpecifier") return [nameOf(s.imported)];
+          return s.type === "ImportDefaultSpecifier" ? ["default"] : [];
+        }),
+      });
       return;
     }
     if (node.type === "ExportNamedDeclaration" && node.source) {
       if (node.exportKind === "type") return;
       const bindings = node.specifiers.filter((s) => s.exportKind !== "type");
-      if (bindings.length || !node.specifiers.length) {
-        imports.push({
-          spec: node.source.value,
-          names: bindings.map((s) => nameOf(s.local)),
-        });
-      }
+      imports.push({
+        spec: node.source.value,
+        names: bindings.map((s) => nameOf(s.local)),
+      });
       return;
     }
     if (node.type === "ExportAllDeclaration" && node.exportKind !== "type") {
@@ -175,6 +171,22 @@ describe("framework neutral boundary", () => {
       { spec: "react-dom/client", names: [] },
       { spec: "react-dom/client", names: ["createRoot"] },
       { spec: "@assistant-ui/store/internal", names: [] },
+    ]);
+  });
+
+  it("retains module dependencies from inline type-only imports and re-exports", () => {
+    const imports = collectRuntimeImports(
+      "fixture.ts",
+      `
+      import { type ReactNode } from "react";
+      export { type Root } from "react-dom/client";
+      import type { AssistantClient } from "@assistant-ui/store/client";
+      export type { AssistantState } from "@assistant-ui/store";
+    `,
+    );
+    expect(imports.filter(({ spec }) => FORBIDDEN_MODULE.test(spec))).toEqual([
+      { spec: "react", names: [] },
+      { spec: "react-dom/client", names: [] },
     ]);
   });
 
