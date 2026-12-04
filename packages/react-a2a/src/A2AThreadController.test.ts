@@ -2255,6 +2255,61 @@ describe("A2AThreadController", () => {
       },
     );
 
+    it("updates a reused assistant message with its new parent after the previous thread's append rejects", async () => {
+      let rejectAppend!: (error: Error) => void;
+      const pending = new Promise<void>((_, reject) => {
+        rejectAppend = reject;
+      });
+      const history = {
+        load: vi.fn().mockResolvedValue({ messages: [] }),
+        append: vi
+          .fn()
+          .mockResolvedValue(undefined)
+          .mockResolvedValueOnce(undefined)
+          .mockReturnValueOnce(pending),
+        update: vi.fn().mockResolvedValue(undefined),
+      };
+      const core = createCore(
+        {
+          streamMessage: vi.fn().mockImplementation(async function* () {
+            yield statusUpdateEvent("completed", undefined, surfaceParts);
+          }),
+        },
+        { history },
+      );
+      await core.append(createUserAppendMessage("Original question"));
+      const messages = core.getMessages();
+      const assistant = messages[1]!;
+      expect(history.append).toHaveBeenNthCalledWith(2, {
+        parentId: messages[0]!.id,
+        message: assistant,
+      });
+
+      core.applyExternalMessages([]);
+      core.resetContext();
+      const newParent = createHistoryMessage(
+        "new-parent",
+        "user",
+        "New question",
+      );
+      core.applyExternalMessages([newParent, assistant]);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = new Error("Old assistant append failed");
+      rejectAppend(error);
+      await expect(pending).rejects.toBe(error);
+
+      await core.recordToolInteraction({
+        messageId: assistant.id,
+        toolCallId: "a2ui:summary",
+        interaction: toolInteraction,
+      });
+      expect(history.update).toHaveBeenCalledWith({
+        parentId: newParent.id,
+        message: expect.objectContaining({ id: assistant.id }),
+      });
+      expect(history.append).toHaveBeenCalledTimes(2);
+    });
+
     it("rejects an unknown message or tool call", async () => {
       const core = createCore();
       core.applyExternalMessages([
