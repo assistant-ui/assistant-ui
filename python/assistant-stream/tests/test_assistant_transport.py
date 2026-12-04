@@ -156,14 +156,17 @@ async def test_assistant_transport_encoder_media_type():
 
 
 @pytest.mark.anyio
-async def test_assistant_transport_encoder_tool_calls():
+@pytest.mark.parametrize("provider_executed", [False, True])
+async def test_assistant_transport_encoder_tool_calls(provider_executed):
     """Tool calls open a tool-call part, stream args as text-deltas, and close
     with result + tool-call-args-text-finish + part-finish."""
     encoder = AssistantTransportEncoder()
     collected_chunks = []
 
     async def run_callback(controller: RunController):
-        tool_controller = await controller.add_tool_call("get_weather", "tool_1")
+        tool_controller = await controller.add_tool_call(
+            "get_weather", "tool_1", provider_executed=provider_executed
+        )
         tool_controller.append_args_text('{"location": "NYC"}')
         tool_controller.set_response({"temp": 70})
 
@@ -182,6 +185,7 @@ async def test_assistant_transport_encoder_tool_calls():
                 "type": "tool-call",
                 "toolCallId": "tool_1",
                 "toolName": "get_weather",
+                **({"providerExecuted": True} if provider_executed else {}),
             },
             "path": [],
         },

@@ -46,7 +46,9 @@ class DataStreamEncoder(StreamEncoder):
             else:
                 return f"g:{json.dumps(chunk.reasoning_delta, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "tool-call-begin":
-            data = {"toolCallId": chunk.tool_call_id, "toolName": chunk.tool_name}
+            data: dict[str, Any] = {"toolCallId": chunk.tool_call_id, "toolName": chunk.tool_name}
+            if chunk.provider_executed:
+                data["providerExecuted"] = True
             if hasattr(chunk, 'parent_id') and chunk.parent_id:
                 data["parentId"] = chunk.parent_id
             return f'b:{json.dumps(data, cls=StateProxyJSONEncoder)}\n'

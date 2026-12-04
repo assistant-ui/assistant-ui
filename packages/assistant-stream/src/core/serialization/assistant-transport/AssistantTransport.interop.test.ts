@@ -81,7 +81,7 @@ describe("Python encoder interop", () => {
     });
 
     const message = messages.at(-1)!;
-    expect(message.parts).toHaveLength(6);
+    expect(message.parts).toHaveLength(7);
     expect(message.parts[0]).toMatchObject({
       type: "reasoning",
       text: "Let me check the weather.",
@@ -119,6 +119,12 @@ describe("Python encoder interop", () => {
       type: "file",
       mimeType: "image/png",
       data: "aGVsbG8=",
+    });
+    expect(message.parts[6]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_time",
+      providerExecuted: true,
+      result: "12:00 UTC",
     });
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);

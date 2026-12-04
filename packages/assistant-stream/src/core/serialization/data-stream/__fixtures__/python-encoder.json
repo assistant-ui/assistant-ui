@@ -106,6 +106,17 @@
       "parent_id": "parent_1"
     },
     {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_time",
+      "tool_name": "get_time",
+      "provider_executed": true
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_time",
+      "result": "12:00 UTC"
+    },
+    {
       "type": "step-finish",
       "finish_reason": "stop",
       "input_tokens": 12,
@@ -264,6 +275,20 @@
       "path": []
     },
     { "type": "part-finish", "path": [10] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_time",
+        "toolName": "get_time",
+        "providerExecuted": true
+      },
+      "path": []
+    },
+    { "type": "result", "result": "12:00 UTC", "isError": false, "path": [11] },
+    { "type": "text-delta", "textDelta": "{}", "path": [11] },
+    { "type": "tool-call-args-text-finish", "path": [11] },
+    { "type": "part-finish", "path": [11] },
     {
       "type": "step-finish",
       "finishReason": "stop",

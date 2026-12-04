@@ -155,6 +155,8 @@ The request body includes `messages`, `tools`, `system` (if configured), and `th
 
 A Python backend can stream the same format with the [`assistant-stream`](https://pypi.org/project/assistant-stream/) package: `create_run` hands your callback a `RunController` (`append_text`, `append_reasoning`, `add_tool_call`), and `DataStreamResponse` encodes the run as a Starlette response for FastAPI. That response doesn't send the `x-vercel-ai-data-stream` header, so set `protocol: "data-stream"` on `useDataStreamRuntime`.
 
+When the provider executes a tool, pass `provider_executed=True` to `controller.add_tool_call` so the frontend skips local execution of that call.
+
 ```python title="main.py"
 from assistant_stream import RunController, create_run
 from assistant_stream.serialization import DataStreamResponse

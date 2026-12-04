@@ -100,13 +100,15 @@ class RunController:
         self._state_manager.flush()
 
     async def add_tool_call(
-        self, tool_name: str, tool_call_id: str = None
+        self, tool_name: str, tool_call_id: str = None, *, provider_executed: bool = False
     ) -> ToolCallController:
-        """Add a tool call to the stream."""
+        """Add a tool call. Set provider_executed when the provider handles execution."""
         if tool_call_id is None:
             tool_call_id = generate_openai_style_tool_call_id()
 
-        stream, controller = await create_tool_call(tool_name, tool_call_id, self._parent_id)
+        stream, controller = await create_tool_call(
+            tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
+        )
         self._dispose_callbacks.append(controller.close)
 
         task = self._add_stream_task(stream)
