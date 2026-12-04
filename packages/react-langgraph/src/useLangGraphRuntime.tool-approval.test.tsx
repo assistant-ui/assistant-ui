@@ -1,12 +1,15 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { AssistantRuntime, ToolCallMessagePart } from "@assistant-ui/core";
 import { AssistantRuntimeProvider } from "@assistant-ui/core/react";
-import { useAui } from "@assistant-ui/store";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { useLangGraphRuntime } from "./useLangGraphRuntime";
-import type { LangChainMessage } from "./types";
-import type { LangGraphCommand } from "./useLangGraphMessages";
+import { useLangGraphInterruptState } from "./hooks";
+import type { LangChainMessage, UseLangGraphRuntimeOptions } from "./types";
+import type {
+  LangGraphCommand,
+  LangGraphInterruptState,
+} from "./useLangGraphMessages";
 
 const gatedTurn: LangChainMessage = {
   id: "ai-1",
@@ -43,11 +46,28 @@ const reviewRequest = {
   ],
 };
 
+const reviewInterrupt = { value: reviewRequest };
+const multipleInterrupts = [reviewInterrupt, { value: "Confirm the run" }];
+
+const renderRuntime = (options: UseLangGraphRuntimeOptions) => {
+  const { result: runtime } = renderHook(() => useLangGraphRuntime(options));
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <AssistantRuntimeProvider runtime={runtime.current}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
+  const { result: interrupt } = renderHook(useLangGraphInterruptState, {
+    wrapper: Wrapper,
+  });
+  return { runtime, interrupt };
+};
+
 const renderInterruptedRun = (
   resume: (command: LangGraphCommand) => AsyncGenerator<{
     event: string;
     data: unknown;
   }>,
+  interrupts: LangGraphInterruptState[] = [reviewInterrupt],
 ) => {
   const stream = vi.fn(async function* (
     _messages: LangChainMessage[],
@@ -60,17 +80,10 @@ const renderInterruptedRun = (
     yield { event: "messages/complete", data: [gatedTurn] };
     yield {
       event: "updates",
-      data: { __interrupt__: [{ value: reviewRequest }] },
+      data: { __interrupt__: interrupts },
     };
   });
-  const { result } = renderHook(() => useLangGraphRuntime({ stream }));
-  const Wrapper = ({ children }: { children: ReactNode }) => (
-    <AssistantRuntimeProvider runtime={result.current}>
-      {children}
-    </AssistantRuntimeProvider>
-  );
-  renderHook(() => useAui(), { wrapper: Wrapper });
-  return { stream, runtime: result };
+  return { stream, ...renderRuntime({ stream }) };
 };
 
 const toolCallPart = (runtime: AssistantRuntime, toolCallId: string) =>
@@ -143,11 +156,77 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
         ],
       },
     });
-    await waitFor(() =>
+    await waitFor(() => {
       expect(
         toolCallPart(runtime.current, "call-delete")?.approval,
-      ).toBeUndefined(),
-    );
+      ).toBeUndefined();
+      expect(
+        toolCallPart(runtime.current, "call-email")?.approval,
+      ).toBeUndefined();
+    });
+  });
+
+  it("offers no approvals when a stream update includes multiple interrupts", async () => {
+    const { runtime, interrupt } = renderInterruptedRun(async function* () {
+      yield { event: "updates", data: {} };
+    }, multipleInterrupts);
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() => {
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
+      expect(interrupt.current).toBe(reviewInterrupt);
+      expect(toolCallPart(runtime.current, "call-delete")).toBeDefined();
+      expect(toolCallPart(runtime.current, "call-email")).toBeDefined();
+    });
+    expect(
+      toolCallPart(runtime.current, "call-delete")?.approval,
+    ).toBeUndefined();
+    expect(
+      toolCallPart(runtime.current, "call-email")?.approval,
+    ).toBeUndefined();
+  });
+
+  it("offers no approvals when thread history includes multiple interrupts", async () => {
+    const stream = vi.fn(async function* () {
+      yield { event: "updates", data: {} };
+    });
+    const load = vi.fn(async () => ({
+      messages: [gatedTurn],
+      interrupts: multipleInterrupts,
+    }));
+    const { runtime, interrupt } = renderRuntime({
+      stream,
+      load,
+      threadId: "thread-1",
+      unstable_threadListAdapter: {
+        list: async () => ({ threads: [] }),
+        fetch: async (threadId) => ({
+          status: "regular",
+          remoteId: threadId,
+          externalId: threadId,
+        }),
+        initialize: async (threadId) => ({ remoteId: threadId }),
+        rename: async () => {},
+        archive: async () => {},
+        unarchive: async () => {},
+        delete: async () => {},
+        generateTitle: async () => new ReadableStream(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(interrupt.current).toBe(reviewInterrupt);
+      expect(toolCallPart(runtime.current, "call-delete")).toBeDefined();
+      expect(toolCallPart(runtime.current, "call-email")).toBeDefined();
+    });
+    expect(
+      toolCallPart(runtime.current, "call-delete")?.approval,
+    ).toBeUndefined();
+    expect(
+      toolCallPart(runtime.current, "call-email")?.approval,
+    ).toBeUndefined();
   });
 
   it("reopens the approvals when the resume fails", async () => {

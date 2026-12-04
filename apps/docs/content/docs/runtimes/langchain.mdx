@@ -875,7 +875,7 @@ Both packages connect assistant-ui to LangGraph backends. They are independent a
 | Interrupt state | Yes | Yes |
 | Thread history loading state (`thread.isLoading`) | Yes | Yes |
 | Send raw state update / resume command | Yes | Yes (`useLangChainSubmit`; `useLangChainRespond` for payload resume) |
-| `HumanInTheLoopMiddleware` reviews in the tool approval UI | Yes | Yes (one pending interrupt) |
+| `HumanInTheLoopMiddleware` reviews in the tool approval UI | Yes (one pending interrupt) | Yes (one pending interrupt) |
 | Forward per-run `runConfig` | Yes (whole object → `config`) | Yes (`custom` → `config.configurable`) |
 | Read arbitrary custom state key | Yes (`useLangGraphState` returns the whole state) | Yes (`useLangChainState<T>(key)`) |
 | Root tool-calls projection | Via message parts | Yes (`useLangChainToolCalls`) |

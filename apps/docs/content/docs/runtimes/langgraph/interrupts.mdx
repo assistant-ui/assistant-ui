@@ -7,29 +7,44 @@ Both interrupt persistence and message editing rely on LangGraph's server-side c
 
 ## Interrupt persistence
 
-LangGraph supports interrupting the execution flow to request user input or handle specific interactions. These interrupts can be persisted and restored when switching between threads:
-
-1. Make sure your thread state type includes the `interrupts` field.
-2. Return the interrupts from the `load` function along with the messages.
-3. The runtime automatically restores the interrupt state when switching threads.
+Return the thread's messages and all pending task interrupts from `load` so the runtime can restore interrupt state when switching threads. The stream helper uses `client.runs.stream` for both new messages and resume commands.
 
 ```ts
-import { getThreadState, sendMessage } from "@/lib/chatApi";
+import { useMemo } from "react";
+import type { Client } from "@langchain/langgraph-sdk";
+import {
+  unstable_createLangGraphStream,
+  useLangGraphRuntime,
+  type LangChainMessage,
+} from "@assistant-ui/react-langgraph";
+import { createClient } from "@/lib/chatApi";
 
-const runtime = useLangGraphRuntime({
-  stream: async (messages, { initialize, ...config }) => {
-    const { externalId } = await initialize();
-    if (!externalId) throw new Error("Thread not found");
-    return sendMessage({ threadId: externalId, messages, config });
-  },
-  load: async (externalId) => {
-    const state = await getThreadState(externalId);
-    return {
-      messages: state.values.messages,
-      interrupts: state.tasks[0]?.interrupts,
-    };
-  },
-});
+const ASSISTANT_ID = process.env["NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID"]!;
+
+export function useGraphRuntime() {
+  const client = useMemo<Client>(() => createClient(), []);
+  const stream = useMemo(
+    () => unstable_createLangGraphStream({ client, assistantId: ASSISTANT_ID }),
+    [client],
+  );
+
+  return useLangGraphRuntime({
+    stream,
+    create: async () => {
+      const { thread_id } = await client.threads.create();
+      return { externalId: thread_id };
+    },
+    load: async (externalId) => {
+      const state = await client.threads.getState<{
+        messages: LangChainMessage[];
+      }>(externalId);
+      return {
+        messages: state.values.messages,
+        interrupts: state.tasks.flatMap((task) => task.interrupts ?? []),
+      };
+    },
+  });
+}
 ```
 
 `useLangGraphInterruptState` reads the pending interrupt, and `useLangGraphSendCommand` resumes the graph. `resume` takes whatever value the interrupted node's `interrupt()` call should return, such as a string or an object:
@@ -56,7 +71,7 @@ The command reaches your `stream` callback as `config.command`. `unstable_create
 
 ## Tool approvals
 
-LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. `useLangGraphRuntime` shows that review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders working **Allow** and **Deny** buttons without an interrupt component.
+LangChain's [`HumanInTheLoopMiddleware`](https://docs.langchain.com/oss/python/langchain/human-in-the-loop) pauses the agent before a gated tool call runs and raises an interrupt that asks for a review. When exactly one interrupt is pending, `useLangGraphRuntime` can show the review as a tool approval on each gated call, so the stock [`ToolFallback`](/elements/tool-fallback) renders **Allow** and **Deny** buttons without an interrupt component.
 
 ```python
 import os
@@ -87,33 +102,26 @@ agent = create_agent(
 - Each action request's `description` becomes the approval prompt.
 - When one model turn gates several calls, each call shows its own approval. Once every gated call has an answer, the runtime resumes the graph once with `config.command` set to `{ resume: { decisions } }`, one decision per call in the order the middleware listed them. That is the same path as `useLangGraphSendCommand`, so your `stream` callback must forward `command`.
 
-If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with `useLangGraphInterruptState`. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, and an action request that matches no tool call in the last assistant message. Use the interrupt hooks for `edit` and `respond` decisions too.
+If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with `useLangGraphInterruptState`. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, and an action request that matches no tool call in the last assistant message. Use the interrupt hooks for multiple pending interrupts and for `edit` and `respond` decisions.
 
 ## Message editing and regeneration
 
-LangGraph uses server-side checkpoints for state management. To support message editing (branching) and regeneration, provide a `getCheckpointId` callback that resolves the appropriate checkpoint for server-side forking.
+LangGraph uses server-side checkpoints for state management. To support message editing (branching) and regeneration, pass a `getCheckpointId` callback to `useLangGraphRuntime` that resolves the checkpoint for server-side forking.
 
 ```ts
-const runtime = useLangGraphRuntime({
-  stream: async (messages, { initialize, ...config }) => {
-    const { externalId } = await initialize();
-    if (!externalId) throw new Error("Thread not found");
-    return sendMessage({ threadId: externalId, messages, config });
-  },
-  create: async () => {
-    const { thread_id } = await createThread();
-    return { externalId: thread_id };
-  },
-  load: async (externalId) => {
-    const state = await getThreadState(externalId);
-    return {
-      messages: state.values.messages,
-      interrupts: state.tasks[0]?.interrupts,
-    };
-  },
-  getCheckpointId: async (threadId, parentMessages) => {
-    const client = createClient();
-    const history = await client.threads.getHistory(threadId);
+import type { Client } from "@langchain/langgraph-sdk";
+import type {
+  LangChainMessage,
+  UseLangGraphRuntimeOptions,
+} from "@assistant-ui/react-langgraph";
+import { createClient } from "@/lib/chatApi";
+
+const getCheckpointId: NonNullable<UseLangGraphRuntimeOptions["getCheckpointId"]> =
+  async (threadId, parentMessages) => {
+    const client: Client = createClient();
+    const history = await client.threads.getHistory<{
+      messages: LangChainMessage[];
+    }>(threadId);
     for (const state of history) {
       const stateMessages = state.values.messages;
       if (!stateMessages || stateMessages.length !== parentMessages.length) {
@@ -132,8 +140,7 @@ const runtime = useLangGraphRuntime({
       }
     }
     return null;
-  },
-});
+  };
 ```
 
 When `getCheckpointId` is provided:
