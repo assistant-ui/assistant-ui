@@ -1,11 +1,13 @@
 import { useEffect } from "react";
 import type { AssistantClient } from "@assistant-ui/store";
 import type { ThreadMessage } from "../../../types";
-import { getMessageRunState } from "../../../store/message-run-state";
 import {
-  type AssistantCloudThreadHistoryAdapter,
-  type CloudRunWriter,
+  getMessageRunState,
   isEmptyReply,
+} from "../../../store/message-run-state";
+import type {
+  AssistantCloudThreadHistoryAdapter,
+  CloudRunWriter,
 } from "./AssistantCloudThreadHistoryAdapter";
 import {
   registerThreadRunRefresh,

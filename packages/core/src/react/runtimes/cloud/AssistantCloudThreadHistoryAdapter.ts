@@ -117,8 +117,6 @@ const runStatusOf = (state: CloudRunState | undefined) =>
 // A run another session drives is the newest message of its branch, so it sits on the first page.
 export const RUN_STATE_PAGE_SIZE = 20;
 
-export { isEmptyReply } from "../../../store/message-run-state";
-
 const endPhaseOf = (message: ThreadMessage): CloudMessageRunPhase => {
   const { status } = message;
   if (status?.type !== "incomplete") return "done";
