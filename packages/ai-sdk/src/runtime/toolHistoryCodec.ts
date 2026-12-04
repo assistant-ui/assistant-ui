@@ -4,9 +4,8 @@ import type {
   Unstable_ToolInteractionLog,
 } from "@assistant-ui/core";
 import {
-  appendToolInteraction,
-  isJSONValueEqual,
   isRecord,
+  mergeToolInteractionLogs,
   readToolInteractionLog,
 } from "@assistant-ui/core/internal";
 import { normalizeToolApprovalAnswers } from "../converters/toolApprovalAnswers";
@@ -19,33 +18,6 @@ export type StoredToolApprovalResponse = Omit<
   RespondToToolApprovalOptions,
   "approvalId"
 >;
-
-const mergeInteractionLogs = (
-  stored: Unstable_ToolInteractionLog,
-  current: Unstable_ToolInteractionLog | undefined,
-): Unstable_ToolInteractionLog => {
-  const incoming = readToolInteractionLog(current);
-  if (!incoming) return stored;
-  const omitted = Math.max(stored.omitted ?? 0, incoming.omitted ?? 0);
-  let merged: Unstable_ToolInteractionLog = {
-    entries: stored.entries,
-    ...(omitted ? { omitted } : undefined),
-  };
-  for (const entry of incoming.entries) {
-    if (
-      merged.entries.some(
-        (existing) =>
-          existing.type === entry.type &&
-          existing.occurredAt === entry.occurredAt &&
-          isJSONValueEqual(existing.payload, entry.payload),
-      )
-    ) {
-      continue;
-    }
-    merged = appendToolInteraction(merged, entry);
-  }
-  return merged;
-};
 
 export const collectToolArtifacts = (
   message: ThreadMessage,
@@ -208,7 +180,7 @@ export const restoreToolData = <TMessage>(
       if (log) {
         toolInteractions.set(
           toolCallId,
-          mergeInteractionLogs(log, toolInteractions.get(toolCallId)),
+          mergeToolInteractionLogs(log, toolInteractions.get(toolCallId)),
         );
       }
     }
