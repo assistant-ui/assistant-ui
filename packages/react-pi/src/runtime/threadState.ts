@@ -28,13 +28,6 @@ import type {
 
 export type PiRunStatus = "idle" | "running" | "failed";
 
-/** Recoverable extension-handler failure (structurally the SDK's
- * `ExtensionError`), carried on `extension_error` events. */
-type PiExtensionDiagnostic = Extract<
-  PiClientEvent,
-  { type: "extension_error" }
->["diagnostic"];
-
 export type PiLoadState = "pending" | "loading" | "loaded";
 
 export interface PiToolExecutionState {
@@ -65,9 +58,6 @@ export interface PiThreadState {
   retry: { active: boolean; attempt: number };
   /** Pending blocking host-UI requests (Pi's approval surface). */
   hostUiRequests: readonly PiHostUiRequest[];
-  /** Recoverable extension-handler diagnostics observed this run. Never
-   * affects run status — the provider stream continues through them. */
-  extensionDiagnostics: readonly PiExtensionDiagnostic[];
   readiness: PiRuntimeReadiness | undefined;
   lastError: string | undefined;
   loadState: PiLoadState;
@@ -87,7 +77,6 @@ export const createPiThreadState = (threadId: string): PiThreadState => ({
   messages: [],
   streamingMessageIndex: undefined,
   toolExecutions: {},
-  extensionDiagnostics: [],
   runStatus: "idle",
   queue: { steering: [], followUp: [] },
   contextUsage: undefined,
@@ -163,7 +152,6 @@ const applySnapshot = (
     // any divergence self-heals.
     streamingMessageIndex: undefined,
     toolExecutions: {},
-    extensionDiagnostics: [],
     runStatus,
     compaction,
     retry,
@@ -264,9 +252,6 @@ export const reducePiThreadState = (
         runStatus: "running",
         lastError: undefined,
         metadata: withMetadataStatus(state.metadata, "running"),
-        // Diagnostics are run-scoped: a new run starts with a clean list so
-        // prior-run failures never surface as current diagnostics.
-        extensionDiagnostics: [],
       });
 
     case "agent_end": {
@@ -436,15 +421,6 @@ export const reducePiThreadState = (
 
     case "extension_ui_resolved":
       return stamped(removeHostUiRequest(state, event.requestId));
-
-    case "extension_error":
-      // A recoverable extension-handler diagnostic. The SDK reports these
-      // while the provider stream continues, so the run stays active; only
-      // genuine terminal errors (the `error` case) may fail it.
-      return stamped({
-        ...state,
-        extensionDiagnostics: [...state.extensionDiagnostics, event.diagnostic],
-      });
 
     case "error":
       return stamped({

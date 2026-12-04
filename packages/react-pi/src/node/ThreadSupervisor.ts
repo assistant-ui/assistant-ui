@@ -18,7 +18,6 @@ import {
   type AgentSession,
   type AgentSessionEvent,
   createAgentSession,
-  type ExtensionError,
   ModelRuntime,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
@@ -119,11 +118,6 @@ type ThreadRecord = {
   requestCounter: number;
   workspacePath: string;
   lastError: string | undefined;
-  /** Extension-handler diagnostics that fired while the open was still in
-   * flight — before `this.records` held the record, so no subscriber could
-   * have attached. Replayed to each new subscriber (snapshots carry no event
-   * history); live diagnostics after registration reach listeners directly. */
-  bindTimeDiagnostics: ExtensionError[];
 };
 
 export class PiThreadSupervisor {
@@ -423,19 +417,6 @@ export class PiThreadSupervisor {
             seq: r.seq,
           });
         }
-        // Replay bind-time diagnostics after the snapshot with fresh,
-        // strictly increasing seqs. They fired before any subscriber could
-        // attach, so each new subscriber receives them exactly once — live
-        // diagnostics for later runs arrive through the ordinary emit path.
-        for (const diagnostic of r.bindTimeDiagnostics) {
-          r.seq += 1;
-          this.notifyListener(listener, {
-            type: "extension_error",
-            diagnostic,
-            threadId,
-            seq: r.seq,
-          });
-        }
       })
       .catch((err) => {
         if (active) {
@@ -541,7 +522,6 @@ export class PiThreadSupervisor {
       requestCounter: 0,
       workspacePath: cwd,
       lastError: undefined,
-      bindTimeDiagnostics: [],
     };
 
     const uiBridge = createSupervisorUiBridge({
@@ -565,18 +545,7 @@ export class PiThreadSupervisor {
     try {
       await session.bindExtensions({
         uiContext: uiBridge.ui,
-        onError: (error) => {
-          // Extension-handler failures are recoverable diagnostics: the SDK
-          // catches the throw and keeps the provider stream running. Preserve
-          // the full diagnostic instead of emitting a fatal error event, which
-          // would fail an active run and break followUp/steer queueing.
-          // Diagnostics during binding precede registration, when no
-          // subscriber can hold a listener; retain them for replay.
-          if (!this.records.has(threadId)) {
-            record.bindTimeDiagnostics.push(error);
-          }
-          this.emit(record, { type: "extension_error", diagnostic: error });
-        },
+        onError: () => {},
       });
     } catch (error) {
       uiBridge.dismissAll();
@@ -785,12 +754,6 @@ export class PiThreadSupervisor {
 
   private onSessionEvent(record: ThreadRecord, event: AgentSessionEvent): void {
     if (event.type === "turn_start") record.turnIndex += 1;
-    // Run boundary: the reducer clears run-scoped extension diagnostics on
-    // agent_start, so the bind-time replay buffer ends here too. A subscriber
-    // attaching after this point sees the same state as everyone else — no
-    // resurrected setup diagnostics — and live diagnostics keep flowing
-    // through emit without buffering.
-    if (event.type === "agent_start") record.bindTimeDiagnostics.length = 0;
     // Pi renames sessions itself (e.g. auto-titling after the first turn);
     // without this the cached catalog would keep serving the stale title.
     if (event.type === "session_info_changed") {

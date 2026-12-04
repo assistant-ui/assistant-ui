@@ -24,7 +24,6 @@ const KNOWN_PI_CLIENT_EVENT_TYPES = {
   context_usage: true,
   extension_ui_request: true,
   extension_ui_resolved: true,
-  extension_error: true,
   error: true,
 } satisfies Record<PiClientEventBody["type"], true>;
 
