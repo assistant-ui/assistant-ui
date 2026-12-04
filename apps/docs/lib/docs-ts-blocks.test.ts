@@ -152,4 +152,84 @@ describe("the TypeScript block checker", () => {
       results.map((result) => result.errors.map((e) => e.split(" ")[1])),
     ).toEqual([[], [], [], ["TS2322"]]);
   }, 120_000);
+  it("resolves public exports and upstream types in integration signatures", async () => {
+    const integrationPages =
+      "apps/docs/content/docs/(reference)/api-reference/integrations";
+    const sources: Record<string, string> = {
+      [`${integrationPages}/flue.mdx`]: [
+        `${fence}ts`,
+        "const useFlueRuntimeExtras: () => FlueRuntimeExtras;",
+        fence,
+        `${fence}ts`,
+        "const invalidExtras: FlueRuntimeExtras = 123;",
+        fence,
+        `${fence}ts`,
+        "const convertFlueMessage: (message: FlueConversationMessage) => void;",
+        fence,
+        `${fence}ts`,
+        'const convertFlueMessages: (message: Pick<FlueConversationMessage, "missing">) => void;',
+        fence,
+        `${fence}ts`,
+        "const example: FlueConversationMessage = {};",
+        fence,
+      ].join("\n"),
+      [`${integrationPages}/assistant-cloud-ai-sdk.mdx`]: [
+        `${fence}ts`,
+        "const format: AISDKStorageFormat;",
+        fence,
+      ].join("\n"),
+    };
+    const { results, checkerErrors } = await checkTsBlocks(
+      Object.keys(sources),
+      (page) => sources[page]!,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([[], ["TS2322"], [], ["TS2344"], ["TS2304"], []]);
+  }, 120_000);
+
+  it("borrows types only for documented signatures on generated pages", async () => {
+    const marker =
+      "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}";
+    const rootType =
+      "function useAssistantTransportState(): UserExternalState;";
+    const blocks = [
+      "const unstable_createExternalMessageConversionCache: () => ExternalMessageConversionCache;",
+      rootType,
+      'const unstable_useTriggerPopoverRootContext: () => Pick<TriggerPopoverRootContextValue, "missing">;',
+      "function useAssistantTransportState(): GenerativeUIComponent;",
+      "const example: UserExternalState = {};",
+      "const unknownSignature: UserExternalState;",
+    ];
+    const fenced = (code: string) => [`${fence}ts`, code, fence].join("\n");
+    const sources: Record<string, string> = {
+      [page]: [marker, ...blocks.map(fenced)].join("\n"),
+      "apps/docs/content/docs/vue/__checker-fixture__.mdx": fenced(rootType),
+      "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx":
+        [
+          marker,
+          fenced(
+            'type GenerativeUILibrary = Pick<GenerativeUIComponent, "render">;',
+          ),
+        ].join("\n"),
+    };
+    const { results, checkerErrors } = await checkTsBlocks(
+      Object.keys(sources),
+      (file) => sources[file]!,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([
+      [],
+      [],
+      ["TS2344"],
+      ["TS2304"],
+      ["TS2304"],
+      ["TS2304"],
+      ["TS2304"],
+      [],
+    ]);
+  }, 120_000);
 });

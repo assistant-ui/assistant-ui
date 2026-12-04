@@ -6,6 +6,7 @@ This example is a complete chat app: assistant-ui renders the interface, `@assis
 
 ```bash
 pnpm install
+pnpm turbo build --filter="with-flue^..."
 cp examples/with-flue/.env.example examples/with-flue/.env.local
 # Add your OPENAI_API_KEY to examples/with-flue/.env.local
 pnpm --filter with-flue dev

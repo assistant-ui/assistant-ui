@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { DeviceAuthorization } from "aui-auth/device";
 import { OFFICIAL_SETUP_SERVERS, parseTrustedSetupUrl } from "setup-agent/cli";
-import { StatewireClient, StatewireHttp } from "statewire";
+import { StatewireClient } from "statewire";
+import { StatewireHttp } from "statewire/http";
 import { abortable } from "./cloud-abort";
 import { validateCloudUrl } from "./cloud-url";
 

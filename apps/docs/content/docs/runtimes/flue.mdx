@@ -1,6 +1,6 @@
 ---
 title: Flue Runtime
-description: Connect a durable Flue agent conversation to an assistant-ui chat UI with useFlueRuntime, including streaming, tool calls, image attachments, cancellation, and reconnects.
+description: Connect a durable Flue agent conversation to an assistant-ui chat UI with useFlueRuntime, including streaming, tool calls, image and PDF attachments, cancellation, and reconnects.
 ---
 
 `@assistant-ui/flue` connects one durable [Flue](https://flueframework.com/) conversation to assistant-ui. It wraps `useFlueAgent` from `@flue/react` and exposes it as an `ExternalStoreRuntime`, so Flue owns execution, streaming, and history on the server while assistant-ui renders the thread.
@@ -157,16 +157,25 @@ The agent routes have no access control of their own. Protect the mount with you
 
 ## Attachments
 
-The runtime forwards image attachments and rejects other file types. Configure an image attachment adapter so the composer accepts images:
+The runtime forwards images as Flue images and PDF files as Flue documents, and rejects other file types. Both must arrive as base64 data, not a URL or id reference. assistant-ui ships an image attachment adapter but no PDF adapter, so write one like the [PDF document adapter](/docs/guides/attachments#pdf-document-adapter) in the attachments guide and combine the two so the composer accepts both:
 
 ```tsx
 import { useFlueRuntime } from "@assistant-ui/flue";
-import { SimpleImageAttachmentAdapter } from "@assistant-ui/react";
+import {
+  CompositeAttachmentAdapter,
+  SimpleImageAttachmentAdapter,
+} from "@assistant-ui/react";
 import { useMemo } from "react";
+import { PDFAttachmentAdapter } from "./pdf-attachment-adapter";
 
-export function useImageChatRuntime(url: string) {
+export function useAttachmentChatRuntime(url: string) {
   const adapters = useMemo(
-    () => ({ attachments: new SimpleImageAttachmentAdapter() }),
+    () => ({
+      attachments: new CompositeAttachmentAdapter([
+        new SimpleImageAttachmentAdapter(),
+        new PDFAttachmentAdapter(),
+      ]),
+    }),
     [],
   );
   return useFlueRuntime({ url, adapters });

@@ -13,7 +13,7 @@ The private website in `apps/docs` is named `@assistant-ui/docs-site`.
 ## Install
 
 ```sh
-pnpm add @assistant-ui/docs-theme @farming-labs/docs@0.2.152 @farming-labs/theme@0.2.152 fumadocs-core@16.17.8 fumadocs-ui@16.17.8 motion@^14
+pnpm add @assistant-ui/docs-theme @farming-labs/docs@0.2.155 @farming-labs/theme@0.2.155 fumadocs-core@16.17.8 fumadocs-ui@16.17.8 motion@^14
 ```
 
 Add your framework's adapter at the same version: `@farming-labs/next`,
@@ -23,7 +23,7 @@ The Farming Labs Docs and Theme peers accept 0.2.141 through 0.2.147 and
 `^0.2.152`; existing sites on 0.2.141 can keep that version. They exclude 0.2.148
 through 0.2.151, whose Next adapter fails in deployed functions with
 `MODULE_NOT_FOUND` for `@shikijs/langs/dist/index.mjs`. Development and the
-assistant-ui site use 0.2.152.
+assistant-ui site use 0.2.155.
 Keep Docs, Theme, and your adapter on the same version. The 0.2.141 floor provides
 the theme options, shared-layout page features, theme-supplied MDX components,
 and focused `@farming-labs/docs/config` entry this package uses.

@@ -19,6 +19,10 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ts } from "ts-morph";
+import {
+  API_REFERENCE_DIR,
+  INTEGRATION_PACKAGES,
+} from "../scripts/generated-docs/paths.mts";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -117,20 +121,25 @@ function declareSignatures(block: TsBlock) {
     block.lang === "tsx" ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   const at: number[] = [];
+  let signatureOnly = sf.statements.length > 0;
   for (const statement of sf.statements) {
-    const declared = (
-      ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []) : []
-    ).some((m) => m.kind === ts.SyntaxKind.DeclareKeyword);
-    if (declared) continue;
     const signature =
       (ts.isVariableStatement(statement) &&
         statement.declarationList.declarations.every(
           (d) => !d.initializer && d.type,
         )) ||
       (ts.isFunctionDeclaration(statement) && !statement.body);
+    signatureOnly &&=
+      signature ||
+      ts.isInterfaceDeclaration(statement) ||
+      ts.isTypeAliasDeclaration(statement) ||
+      ts.isModuleDeclaration(statement);
     if (!signature) continue;
+    const modifiers = ts.getModifiers(statement) ?? [];
+    if (modifiers.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword))
+      continue;
     // after `export`, if any
-    const exported = (ts.getModifiers(statement) ?? []).find(
+    const exported = modifiers.find(
       (m) => m.kind === ts.SyntaxKind.ExportKeyword,
     );
     at.push(exported ? exported.getEnd() + 1 : statement.getStart(sf));
@@ -138,7 +147,7 @@ function declareSignatures(block: TsBlock) {
   let code = block.code;
   for (const position of at.reverse())
     code = `${code.slice(0, position)}declare ${code.slice(position)}`;
-  return { ...block, code };
+  return { ...block, code, signatureOnly };
 }
 
 function readNames(block: TsBlock): Names {
@@ -424,39 +433,230 @@ const REACT_NAMES = new Set([
   "CSSProperties",
 ]);
 
-/** Root exports of every package with an `api-surface/` file. */
-function packageExports() {
-  const surface = path.join(ROOT, "api-surface");
-  const exports = new Map<string, Set<string>>();
-  for (const file of readdirSync(surface)) {
-    if (!file.endsWith(".ts")) continue;
-    const name = file.replace(/\.ts$/, "").replace(/^([\w-]+)__/, "@$1/");
-    const text = readFileSync(path.join(surface, file), "utf8");
-    const root =
-      /declare namespace entry_root_exports \{\s*export \{([^}]*)\}/.exec(text);
-    if (!root) continue;
-    exports.set(
-      name,
-      new Set(
-        root[1]!
-          .split(",")
-          .map((part) =>
-            part
-              .trim()
-              .split(/\s+as\s+/)
-              .pop()!,
-          )
-          .filter(Boolean),
-      ),
+function packageEntries(workspace: Map<string, string>) {
+  const entries: { specifier: string; file: string; implicit: boolean }[] = [];
+  for (const [name, dir] of workspace) {
+    const manifest = JSON.parse(
+      readFileSync(path.join(dir, "package.json"), "utf8"),
     );
+    if (manifest.private) continue;
+    for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
+      const specifier = subpath === "." ? name : name + subpath.slice(1);
+      const visit = (value: unknown, conditional: boolean) => {
+        if (!value || typeof value !== "object") return;
+        for (const [key, nested] of Object.entries(value)) {
+          if (key === "types" && typeof nested === "string") {
+            const types = path.resolve(dir, nested);
+            const source = types
+              .replace("/dist/", "/src/")
+              .replace(/\.d\.([cm]?ts)$/, ".$1");
+            const file = [types, source, source + "x"].find(existsSync);
+            if (file)
+              entries.push({
+                specifier,
+                file,
+                implicit:
+                  !conditional &&
+                  (subpath === "." ||
+                    INTEGRATION_PACKAGES.some(
+                      (p) => p.packageName === specifier,
+                    )),
+              });
+          } else {
+            visit(nested, true);
+          }
+        }
+      };
+      visit(target, false);
+    }
   }
-  return exports;
+  return entries;
+}
+
+const INTEGRATION_PAGES = new Map(
+  INTEGRATION_PACKAGES.map((integration) => [
+    path.join(API_REFERENCE_DIR, "integrations", `${integration.slug}.mdx`),
+    integration,
+  ]),
+);
+
+const originalSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol) =>
+  symbol.flags & ts.SymbolFlags.Alias
+    ? checker.getAliasedSymbol(symbol)
+    : symbol;
+
+function sourceImports(checker: ts.TypeChecker, entry: ts.SourceFile) {
+  const files = new Set([entry]);
+  const imports = new Map<string, { source: ts.SourceFile; line: string }[]>();
+  for (const source of files) {
+    const record = (name: string, clause: string, target: ts.SourceFile) => {
+      const bindings = imports.get(name) ?? [];
+      bindings.push({
+        source,
+        line: `import type ${clause} from ${JSON.stringify(target.fileName)};`,
+      });
+      imports.set(name, bindings);
+    };
+    const module = checker.getSymbolAtLocation(source);
+    for (const symbol of module ? checker.getExportsOfModule(module) : []) {
+      const origin = originalSymbol(checker, symbol);
+      if (origin.declarations?.some((d) => d.getSourceFile() === source))
+        record(symbol.name, `{ ${symbol.name} }`, source);
+    }
+    const visit = (node: ts.Node) => {
+      ts.forEachChild(node, visit);
+      const specifier =
+        ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+          ? node.moduleSpecifier
+          : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)
+            ? node.argument.literal
+            : undefined;
+      if (!specifier || !ts.isStringLiteral(specifier)) return;
+      const target = checker
+        .getSymbolAtLocation(specifier)
+        ?.declarations?.[0]?.getSourceFile();
+      if (!target) return;
+      if (specifier.text.startsWith(".")) files.add(target);
+      if (ts.isImportTypeNode(node) && node.qualifier) {
+        let name = node.qualifier;
+        while (ts.isQualifiedName(name)) name = name.left;
+        record(name.text, `{ ${name.text} }`, target);
+      }
+      if (!ts.isImportDeclaration(node)) return;
+      const clause = node.importClause;
+      if (clause?.name) record(clause.name.text, clause.name.text, target);
+      const bindings = clause?.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings))
+        record(bindings.name.text, `* as ${bindings.name.text}`, target);
+      if (bindings && ts.isNamedImports(bindings))
+        for (const binding of bindings.elements) {
+          const name = binding.name.text;
+          record(
+            name,
+            binding.propertyName
+              ? `{ ${binding.propertyName.text} as ${name} }`
+              : `{ ${name} }`,
+            target,
+          );
+        }
+    };
+    visit(source);
+  }
+  return imports;
+}
+
+function packageExports(workspace: Map<string, string>) {
+  const targets = packageEntries(workspace);
+  const options = {
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.ReactJSX,
+    types: [],
+    skipLibCheck: true,
+  };
+  const program = ts.createProgram(
+    targets.map((e) => e.file),
+    options,
+  );
+  const checker = program.getTypeChecker();
+  const resolve = (specifier: string, from: string) =>
+    ts.resolveModuleName(specifier, from, options, ts.sys).resolvedModule
+      ?.resolvedFileName;
+  const entries = targets.flatMap((target) => {
+    const source = program.getSourceFile(target.file);
+    if (!source) return [];
+    const module = checker.getSymbolAtLocation(source);
+    if (!module) return [];
+    const names = new Map(
+      checker
+        .getExportsOfModule(module)
+        .map((symbol) => [symbol.name, originalSymbol(checker, symbol)]),
+    );
+    return [{ ...target, names, source }];
+  });
+  const implicitExports = new Map(
+    entries.filter((e) => e.implicit).map((e) => [e.specifier, e.names]),
+  );
+  const unique = (candidates: typeof entries, name: string) => {
+    const entry = candidates[0];
+    if (!entry) return;
+    const symbol = entry.names.get(name);
+    if (
+      symbol?.declarations?.length &&
+      candidates.every((e) => e.names.get(name) === symbol)
+    )
+      return { entry, declarations: symbol.declarations };
+    return undefined;
+  };
+  const graph = new Map<ts.SourceFile, ReturnType<typeof sourceImports>>();
+  const signatureImports = (
+    signature: NonNullable<Prepared["signature"]>,
+    preferred: string[],
+    file: string,
+  ) => {
+    const owners = signature.names.flatMap((name) => {
+      const candidates = entries.filter(
+        (e) =>
+          e.names.has(name) &&
+          (!signature.packageName || signature.packageName === e.specifier),
+      );
+      const specifier = preferred.find((pkg) =>
+        candidates.some((e) => e.specifier === pkg),
+      );
+      const matching = specifier
+        ? candidates.filter((e) => e.specifier === specifier)
+        : candidates;
+      const active = specifier && resolve(specifier, matching[0]!.file);
+      const selected = matching.find((e) => e.file === active);
+      const owner = unique(selected ? [selected] : matching, name);
+      return owner ? [owner] : [];
+    });
+    if (!owners.length) return;
+    return (name: string) => {
+      const ownExports = owners
+        .map(({ entry }) => entry)
+        .filter((e) => e.names.has(name));
+      const candidate = unique(
+        ownExports.length
+          ? ownExports
+          : entries.filter((e) => e.names.has(name)),
+        name,
+      );
+      if (candidate) {
+        const { specifier } = candidate.entry;
+        const target =
+          resolve(specifier, file) === candidate.entry.file
+            ? specifier
+            : candidate.entry.file;
+        return `import type { ${name} } from ${JSON.stringify(target)};`;
+      }
+      const bindings = new Set(
+        owners.flatMap(({ entry, declarations }) => {
+          const origins = new Set(declarations.map((d) => d.getSourceFile()));
+          const sources = new Set([entry.source, ...origins]);
+          const candidates = [...sources].flatMap((source) => {
+            let imports = graph.get(source);
+            if (!imports) {
+              imports = sourceImports(checker, source);
+              graph.set(source, imports);
+            }
+            return imports.get(name) ?? [];
+          });
+          const local = candidates.filter(({ source }) => origins.has(source));
+          return (local.length ? local : candidates).map(({ line }) => line);
+        }),
+      );
+      return bindings.size === 1 ? [...bindings][0] : undefined;
+    };
+  };
+  return { implicitExports, signatureImports };
 }
 
 const SECTION_PACKAGES: [RegExp, string][] = [
   [/\/react-native\//, "@assistant-ui/react-native"],
   [/\/vue\//, "@assistant-ui/vue"],
   [/\/ink\//, "@assistant-ui/react-ink"],
+  [/\/api-reference\/generative-ui\//, "@assistant-ui/generative-ui/react"],
 ];
 
 const NATIVE_PAGES = /\/react-native\/|\/examples\/expo\.mdx$/;
@@ -469,6 +669,7 @@ type Prepared = {
   text: string;
   /** bare packages the page imports, in order */
   pagePackages: string[];
+  signature?: { names: string[]; packageName?: string };
   /** the tsc program: pages that augment a module get their own */
   program: string;
 };
@@ -514,12 +715,19 @@ export async function checkTsBlocks(
   };
 
   for (const page of pages) {
-    const blocks = extractTsBlocks(page, read(page));
+    const source = read(page);
+    const generated = source.includes(
+      "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
+    );
+    const blocks = extractTsBlocks(page, source);
     all.push(...blocks);
     const pageDir = path.join(dir, "pages", slug(page));
     const parsed = blocks
       .filter((b) => !b.fragment)
-      .map((block) => ({ block, names: readNames(declareSignatures(block)) }));
+      .map((block) => {
+        const declared = declareSignatures(block);
+        return { block, declared, names: readNames(declared) };
+      });
     for (const { block, names } of parsed)
       if (names.syntax.length) syntaxErrors.set(block, names.syntax);
     const valid = parsed.filter(({ names }) => !names.syntax.length);
@@ -534,14 +742,24 @@ export async function checkTsBlocks(
       : native
         ? "native"
         : "main";
+    const integration = INTEGRATION_PAGES.get(path.resolve(ROOT, page));
+    const integrationPackage = integration?.packageName;
+    if (integrationPackage) {
+      const name = packageName(integrationPackage);
+      if (!located.has(name))
+        located.set(name, locatePackage(name, workspace, closure));
+    }
     const pagePackages = [
-      ...new Set(
-        names.flatMap((n) =>
+      ...new Set([
+        ...names.flatMap((n) =>
           n.specifiers
             .filter((s) => isBare(s.specifier))
             .map((s) => s.specifier),
         ),
-      ),
+        ...(integrationPackage && located.get(packageName(integrationPackage))
+          ? [integrationPackage]
+          : []),
+      ]),
     ];
     const used = new Set<string>();
     const titles = new Map<string, string>(); // title without extension -> file
@@ -603,7 +821,7 @@ export async function checkTsBlocks(
         }
       }
       // point `./x` and `@/x` at the page block titled x, or at a stub
-      let code = declareSignatures(block).code;
+      let code = valid[i]!.declared.code;
       for (const {
         specifier,
         names: imported,
@@ -673,6 +891,16 @@ export async function checkTsBlocks(
         file: fileOf[i]!,
         text,
         pagePackages,
+        ...((generated || integration) && valid[i]!.declared.signatureOnly
+          ? {
+              signature: {
+                names: [...names[i]!.declared],
+                ...(integrationPackage
+                  ? { packageName: integrationPackage }
+                  : {}),
+              },
+            }
+          : {}),
         program,
       });
     });
@@ -783,6 +1011,7 @@ export async function checkTsBlocks(
       );
     });
 
+  const borrowedImportLines = new Map<string, Set<number>>();
   const tsc = async () => {
     for (const { file, text } of prepared.values()) {
       if (!file.startsWith(`${dir}${path.sep}`))
@@ -815,12 +1044,19 @@ export async function checkTsBlocks(
           continue;
         }
         // a signature shown on its own, as API references do
-        if (match[4] === "TS2391") continue;
+        if (match[4] === "TS2391") {
+          current = undefined;
+          continue;
+        }
         // a carried import repeats the error of the block it came from
         if (
           Number(match[2]) > prepared.get(file)!.block.code.split("\n").length
-        )
+        ) {
+          current = undefined;
+          if (borrowedImportLines.get(file)?.has(Number(match[2])))
+            checkerErrors.push(line);
           continue;
+        }
         const list = errors.get(file) ?? [];
         list.push({
           line: Number(match[2]),
@@ -842,9 +1078,9 @@ export async function checkTsBlocks(
   // Pass 1 finds names a block uses without importing them. A block may
   // leave out an import of a package's public export, as an editor adds it;
   // pass 2 adds those imports and reports what is still wrong.
-  const exportsByPackage = packageExports();
   const first = await tsc();
   const implicit = new Map<string, string[]>();
+  let packages: ReturnType<typeof packageExports> | undefined;
   for (const [file, list] of first.errors) {
     const entry = prepared.get(file)!;
     const sectionPackage = SECTION_PACKAGES.find(([re]) =>
@@ -863,22 +1099,37 @@ export async function checkTsBlocks(
         return m ? [m[2]!] : [];
       }),
     );
+    if (!names.size) continue;
+    const { implicitExports, signatureImports } = (packages ??=
+      packageExports(workspace));
     const lines: string[] = [];
+    const imported: string[] = [];
+    const borrowedLines = new Set<number>();
+    const lookup =
+      entry.signature && signatureImports(entry.signature, order, file);
     for (const name of names) {
-      const from = REACT_NAMES.has(name)
+      const pinned = REACT_NAMES.has(name)
         ? "react"
         : name === "z"
           ? "zod"
-          : order.find((pkg) => exportsByPackage.get(pkg)?.has(name));
-      if (!from) continue;
-      lines.push(`import { ${name} } from ${JSON.stringify(from)};`);
+          : undefined;
+      const borrowed = pinned ? undefined : lookup?.(name);
+      if (borrowed) {
+        borrowedLines.add(entry.text.split("\n").length + lines.length + 1);
+        lines.push(borrowed);
+      } else {
+        const from =
+          pinned ??
+          (!lookup && order.find((pkg) => implicitExports.get(pkg)?.has(name)));
+        if (!from) continue;
+        lines.push(`import { ${name} } from ${JSON.stringify(from)};`);
+      }
+      imported.push(name);
     }
     if (!lines.length) continue;
+    if (borrowedLines.size) borrowedImportLines.set(file, borrowedLines);
     entry.text = `${entry.text}\n${lines.join("\n")}`;
-    implicit.set(
-      file,
-      lines.map((l) => /import \{ (\w+) \}/.exec(l)![1]!),
-    );
+    implicit.set(file, imported);
   }
   const second = implicit.size ? await tsc() : first;
 

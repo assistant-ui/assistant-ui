@@ -11,20 +11,10 @@
     "TS7031 function MessageScope({ index, children }) {",
     "TS7031 function MessageScope({ index, children }) {"
   ],
-  "apps/docs/content/docs/(reference)/api-reference/external-store/message-conversion.mdx": [
-    "TS2304 const unstable_convertExternalMessages: <T extends WeakKey>(messages: T[], callback: useExternalMessageConverter.Callbac",
-    "TS2304 const unstable_createExternalMessageConversionCache: () => ExternalMessageConversionCache;"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/generative-ui/actions.mdx": [
-    "TS2304 const emptyActionRegistry: ActionRegistry;",
-    "TS2304 ctx: ActionDispatchContext,"
-  ],
   "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx": [
-    "TS2304 const defaultGenerativeUILibrary: GenerativeUILibrary;",
     "TS2304 const generative = new JSONGenerativeUI({",
     "TS2304 library: defineGenerativeComponents({",
     "TS2304 render: (props) => <Card {...props} />,",
-    "TS2304 type GenerativeUILibrary = Record<string, GenerativeUIComponent>;",
     "TS7006 render: (props) => <Card {...props} />,"
   ],
   "apps/docs/content/docs/(reference)/api-reference/hooks/composer-triggers.mdx": [
@@ -32,82 +22,25 @@
     "TS2304 <ComposerTriggerPopover",
     "TS2304 <ComposerTriggerPopover char=\"/\" {...slash} />",
     "TS2304 <ComposerTriggerPopover char=\"@\" {...mention} />",
-    "TS2304 const unstable_useTriggerPopoverRootContext: () => TriggerPopoverRootContextValue;",
-    "TS2304 const unstable_useTriggerPopoverRootContextOptional: () => TriggerPopoverRootContextValue | null;",
-    "TS2304 const unstable_useTriggerPopoverScopeContext: () => TriggerPopoverResourceOutput;",
-    "TS2304 const unstable_useTriggerPopoverScopeContextOptional: () => TriggerPopoverResourceOutput | null;",
-    "TS2304 const unstable_useTriggerPopoverTriggers: () => ReadonlyMap<string, RegisteredTrigger>;",
-    "TS2304 const unstable_useTriggerPopoverTriggersOptional: () => ReadonlyMap<string, RegisteredTrigger>;",
     "TS2304 fetcher: (query) => searchUsers(query),",
     "TS2304 { id: \"summarize\", execute: () => runSummarize(), icon: \"FileText\" },",
     "TS2304 { id: \"translate\", execute: () => runTranslate(), icon: \"Languages\" },"
   ],
   "apps/docs/content/docs/(reference)/api-reference/hooks/primitives.mdx": [
     "TS1345 s.part.type === \"data\" && (!name || s.part.name === name)",
-    "TS2304 setIsOpen(false);",
-    "TS2552 const useThreadViewportStore: { (): ReadonlyStore<ThreadViewportState>; (options: { optional: true; }): ReadonlyStore<Th",
-    "TS2552 const useThreadViewportStore: { (): ReadonlyStore<ThreadViewportState>; (options: { optional: true; }): ReadonlyStore<Th"
+    "TS2304 setIsOpen(false);"
   ],
   "apps/docs/content/docs/(reference)/api-reference/integrations/ai-sdk.mdx": [
     "TS2304 abortSignal: req.signal,",
     "TS2304 const aiToolkit = new AISDKToolkit({ toolkit: docsToolkit });",
-    "TS2304 const frontendTools: (tools: FrontendTools) => ToolSet;",
-    "TS2304 const generativeTools: (options: GenerativeToolsOptions) => ToolSet;",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2304 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
     "TS2304 const { tools } = await req.json();",
-    "TS2552 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
-    "TS2552 const useAISDKChat: <UI_MESSAGE extends UIMessage = UIMessage<unknown, UIDataTypes, UITools>>() => UseChatHelpers<UI_MES",
     "TS2552 messages,",
     "TS2552 model: myModel,",
     "TS2552 model: myModel,"
   ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud-ai-sdk.mdx": [
-    "TS2304 AISDKStorageFormat",
-    "TS2304 UIMessage,"
-  ],
   "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud.mdx": [
-    "TS2304 const collector = createSamplingCollector();",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS2304 const samplingCalls: SamplingCallData[] = [];",
-    "TS2304 const wrapped = wrapSamplingHandler(",
     "TS2304 const wrappedHandler = wrapSamplingHandler(handler, collector.collect);",
-    "TS2304 const wrappedHandler = wrapSamplingHandler(handler, collector.collect);",
-    "TS2304 function createSamplingCollector(): { collect: (data: SamplingCallData) => number; getCalls: () => SamplingCallData[]; r",
-    "TS2304 function createSamplingCollector(): { collect: (data: SamplingCallData) => number; getCalls: () => SamplingCallData[]; r",
-    "TS2304 originalHandler,",
-    "TS2344 const createFormattedPersistence: <TMessage, TStorageFormat>(persistence: { append: (threadId: string, messageId: string",
-    "TS7006 (data) => samplingCalls.push(data),"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/eve.mdx": [
-    "TS2304 const convertEveMessage: (message: EveMessage, index: number, messages: readonly EveMessage[], options?: ConvertEveMessa",
-    "TS2304 const convertEveMessage: (message: EveMessage, index: number, messages: readonly EveMessage[], options?: ConvertEveMessa",
-    "TS2304 const convertEveMessage: (message: EveMessage, index: number, messages: readonly EveMessage[], options?: ConvertEveMessa",
-    "TS2304 const convertEveMessages: (data: Pick<ConversationState, \"messages\">, options?: ConvertEveMessagesOptions) => ThreadMess",
-    "TS2304 const convertEveMessages: (data: Pick<ConversationState, \"messages\">, options?: ConvertEveMessagesOptions) => ThreadMess",
-    "TS2304 const getEveMessageContent: (message: AppendMessage) => EveMessageContent;",
-    "TS2304 const toEveInputResponse: (response: RespondToToolApprovalOptions, inputRequest?: Interaction[\"request\"]) => Answer;",
-    "TS2304 const toEveInputResponse: (response: RespondToToolApprovalOptions, inputRequest?: Interaction[\"request\"]) => Answer;",
-    "TS2304 const useEveEvents: () => EveRuntimeExtras[\"events\"];",
-    "TS2304 const useEveSession: () => EveRuntimeExtras[\"session\"] | undefined;"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/integrations/flue.mdx": [
-    "TS2304 const convertFlueMessage: (message: FlueConversationMessage, options?: ConvertFlueMessagesOptions) => useExternalMessage",
-    "TS2304 const convertFlueMessage: (message: FlueConversationMessage, options?: ConvertFlueMessagesOptions) => useExternalMessage",
-    "TS2304 const convertFlueMessages: (messages: readonly FlueConversationMessage[], options?: ConvertFlueMessagesOptions) => Threa",
-    "TS2304 const convertFlueMessages: (messages: readonly FlueConversationMessage[], options?: ConvertFlueMessagesOptions) => Threa",
-    "TS2304 const getFlueSendMessage: (message: AppendMessage) => FlueSendMessage;",
-    "TS2304 const useFlueRuntimeExtras: () => FlueRuntimeExtras;"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/model-context/context.mdx": [
-    "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;",
-    "TS2304 const ModelContextClient: Resource<ClientOutput<\"modelContext\">, [options?: ModelContextOptions | undefined]>;"
+    "TS2304 originalHandler,"
   ],
   "apps/docs/content/docs/(reference)/api-reference/primitives/action-bar-more.mdx": [
     "TS2304 <MoreHorizontalIcon />"
@@ -178,9 +111,6 @@
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}"
-  ],
-  "apps/docs/content/docs/(reference)/api-reference/transport/assistant-transport.mdx": [
-    "TS2304 function useAssistantTransportState(): UserExternalState;"
   ],
   "apps/docs/content/docs/(reference)/api-reference/transport/frame.mdx": [
     "TS1005 return <iframe ref={iframeRef} src=\"...\" />;",
@@ -408,7 +338,6 @@
     "TS7031 const Input = ({ label, ...props }) => ("
   ],
   "apps/docs/content/docs/copilots/model-context.mdx": [
-    "TS2304 const ClickableButton = makeAssistantVisible(Button, {",
     "TS2304 const ReadableComponent = makeAssistantVisible(MyComponent);",
     "TS2304 const result = await searchDatabase(query);",
     "TS2304 getModelContext: () => ({ system: longReferenceText, priority: -1 }),"
@@ -564,8 +493,6 @@
     "TS2304 const runtime = useLocalRuntime(myChatModel, {",
     "TS2304 const user = useUser(); // Your user hook",
     "TS2304 model: yourModel,",
-    "TS2304 tools: Tools({ toolkit: myToolkit }),",
-    "TS2304 tools: Tools({ toolkit: myToolkit }),",
     "TS2345 const runtime = useExternalStoreRuntime({",
     "TS2552 messages,"
   ],
@@ -786,13 +713,16 @@
   ],
   "apps/docs/content/docs/migrations/toolkit-tools.mdx": [
     "TS2304 <SearchResults query={args.query} results={result?.results ?? []} />",
-    "TS2304 <TaskList tasks={tasks} />",
+    "TS2304 <SearchResults query={args.query} results={result?.results ?? []} />",
     "TS2304 <WeatherCard city={args.city} weather={result} />",
     "TS2304 <WeatherCard city={args.city} weather={result} />",
+    "TS2304 <WeatherCard city={args.city} weather={result} />",
+    "TS2304 const [tasks, setTasks] = useState<Task[]>([]);",
     "TS2304 execute: async ({ city }) => fetchWeather(city),",
-    "TS2304 render: ChartTool,",
+    "TS2304 execute: async ({ city }) => fetchWeather(city),",
+    "TS2304 return <TaskList tasks={tasks} />;",
     "TS2304 return fetchWeather(city);",
-    "TS2304 return renderChart(title, values);"
+    "TS2339 <SearchResults query={args.query} results={result?.results ?? []} />"
   ],
   "apps/docs/content/docs/migrations/v0-12.mdx": [
     "TS2305 useAssistantEvent,",
@@ -1324,7 +1254,8 @@
     "TS2304 Authorization: `Bearer ${await getAuthToken()}`,",
     "TS2304 attachments: myAttachmentAdapter,",
     "TS2304 cloud: assistantCloud,",
-    "TS2304 const response = await ai.generateText({ messages, tools });",
+    "TS2304 const response = await ai.generateText({ messages, tools: toProviderTools(tools) });",
+    "TS2304 const response = await ai.generateText({ messages, tools: toProviderTools(tools) });",
     "TS2304 const stream = await processWithAI({ messages, tools, system });",
     "TS2304 const weather = await fetchWeather(location);",
     "TS2304 feedback: myFeedbackAdapter,",
@@ -1333,11 +1264,7 @@
     "TS2304 signature: await computeSignature(),",
     "TS2304 speech: mySpeechAdapter,",
     "TS2304 suggestion: mySuggestionAdapter,",
-    "TS2345 body: { tools: toToolsJSONSchema(myTools) },",
-    "TS2552 const genericMessages = toGenericMessages(messages);",
-    "TS2552 const languageModelMessages = toLanguageModelMessages(messages, {",
-    "TS2552 const response = await ai.generateText({ messages, tools });",
-    "TS2552 const { tools } = await request.json();"
+    "TS2552 const { messages, tools } = await request.json();"
   ],
   "apps/docs/content/docs/runtimes/custom/external-store.mdx": [
     "TS18004 isRunning,",

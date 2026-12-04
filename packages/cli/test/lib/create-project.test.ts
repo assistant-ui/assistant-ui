@@ -11,6 +11,7 @@ import {
   scaffoldProject,
   transformProject,
 } from "../../src/lib/create-project";
+import { DOWNLOAD_TIMEOUT_MS } from "../../src/lib/utils/download";
 
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn<(...args: Parameters<typeof spawn>) => EventEmitter>(),
@@ -220,9 +221,13 @@ describe("downloadProject", () => {
       timeout: 1_000,
     });
     try {
-      const rejection = expect(result).rejects.toThrow("Download timed out");
-      await vi.advanceTimersByTimeAsync(30_000);
-      await rejection;
+      const rejection = expect(result).rejects.toThrow(
+        /Download timed out.*ASSISTANT_UI_DOWNLOAD_TIMEOUT_MS\b/,
+      );
+      await Promise.all([
+        rejection,
+        vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS),
+      ]);
       fs.rmSync(destDir, { recursive: true, force: true });
     } finally {
       finishDownload();
@@ -253,7 +258,7 @@ describe("downloadProject", () => {
       timeout: 1_000,
     });
     const rejection = expect(result).rejects.toThrow("Download timed out");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS);
     await rejection;
 
     cleanupPendingProjectDownloads();
@@ -282,7 +287,7 @@ describe("downloadProject", () => {
       timeout: 1_000,
     });
     const rejection = expect(result).rejects.toThrow("Download timed out");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS);
     await rejection;
 
     const exitListener = process
@@ -768,7 +773,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCalls = mocks.spawn.mock.calls.filter(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.23.0") &&
+          args.includes("shadcn@4.23.1") &&
           args.includes("add"),
       );
       expect(addCalls).toHaveLength(1);
@@ -804,7 +809,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCall = mocks.spawn.mock.calls.find(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.23.0") &&
+          args.includes("shadcn@4.23.1") &&
           args.includes("add"),
       );
       const args = addCall![1] as string[];
@@ -832,7 +837,7 @@ describe("transformProject — hasLocalComponents: false", () => {
         hasLocalComponents: false,
       });
 
-      expect(result.registryInstallCommand).toContain("shadcn@4.23.0 add");
+      expect(result.registryInstallCommand).toContain("shadcn@4.23.1 add");
       expect(result.registryInstallCommand).toContain(
         "https://r.assistant-ui.com/utils.json",
       );
@@ -906,7 +911,7 @@ describe("installShadcnRegistry behavior", () => {
     });
 
     expect(result.registryInstallFailure?.retryCommand).toContain(
-      "shadcn@4.23.0",
+      "shadcn@4.23.1",
     );
     expect(result.registryInstallFailure?.retryCommand).not.toMatch(/--yes$/);
   });

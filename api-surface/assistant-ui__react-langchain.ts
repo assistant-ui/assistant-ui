@@ -4,6 +4,8 @@ import { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { JSONSchema7 } from "json-schema";
 
+import "react";
+
 type AddToolResultOptions = {
   messageId: string;
   toolName: string;
@@ -315,6 +317,7 @@ type AssistantCloudThreadMessageListQuery = {
 
 type AssistantCloudThreadMessageListResponse = {
   messages: CloudMessage[];
+  run?: CloudThreadRun | null | undefined;
   has_more?: boolean;
   next_cursor?: string | null;
 };
@@ -334,9 +337,15 @@ declare class AssistantCloudThreadMessages {
   feedback(threadId: string, messageId: string, body: AssistantCloudThreadMessageFeedbackBody): Promise<AssistantCloudThreadMessageFeedbackResponse>;
 }
 
+type AssistantCloudThreadRunOpenBody = {
+  parent_id?: string | null | undefined;
+  parent_external_id?: string | undefined;
+};
+
 declare class AssistantCloudThreadRuns {
   #private;
   constructor(cloud: AssistantCloudAPI);
+  open(threadId: string, body?: AssistantCloudThreadRunOpenBody): Promise<CloudRunLease>;
   heartbeat(threadId: string, leaseId: string): Promise<AssistantCloudRunHeartbeatResponse>;
   end(threadId: string, leaseId: string, body?: {
     reason?: CloudRunEndReason;
@@ -666,6 +675,13 @@ type CloudThread = {
   updated_at: Date;
   workspace_id: string;
   is_archived: boolean;
+};
+
+type CloudThreadRun = {
+  status: "running";
+  message_id: string | null;
+  parent_id: string | null;
+  last_heartbeat_ms_ago: number;
 };
 
 type CompleteAttachment = BaseAttachment & {
@@ -2651,7 +2667,7 @@ declare const groupUIMessagesByParent: <T extends {
 }>(value: unknown) => Map<string, T[]>;
 
 declare namespace entry_root_exports {
-  export { LangChainBaseMessage, LangChainContentBlock, LangChainToolCall, RemoveUIMessage, SubagentDiscoverySnapshot$1 as SubagentDiscoverySnapshot, SubgraphDiscoverySnapshot$1 as SubgraphDiscoverySnapshot, UIMessage, UseStreamRuntimeOptions, convertLangChainBaseMessage, useLangChainError, useLangChainInterruptState, useLangChainInterrupts, useLangChainRespond, useLangChainRespondAll, useLangChainSend, useLangChainSendCommand, useLangChainState, useLangChainStream, useLangChainStreamingTiming, useLangChainSubagents, useLangChainSubgraphs, useLangChainSubmit, useLangChainToolCalls, useStreamRuntime };
+  export { LangChainBaseMessage, LangChainContentBlock, LangChainToolCall, RemoveUIMessage, SubagentDiscoverySnapshot, SubgraphDiscoverySnapshot, UIMessage, UseStreamRuntimeOptions, convertLangChainBaseMessage, useLangChainError, useLangChainInterruptState, useLangChainInterrupts, useLangChainRespond, useLangChainRespondAll, useLangChainSend, useLangChainSendCommand, useLangChainState, useLangChainStream, useLangChainStreamingTiming, useLangChainSubagents, useLangChainSubgraphs, useLangChainSubmit, useLangChainToolCalls, useStreamRuntime };
 }
 
 declare const normalizeToolCallArgs: (args: unknown) => ReadonlyJSONObject;
@@ -2706,9 +2722,9 @@ declare const useLangChainStream: () => import("@langchain/react").AnyStream | u
 
 declare const useLangChainStreamingTiming: (messages: readonly LangChainBaseMessage[], isRunning: boolean) => Record<string, MessageTiming>;
 
-declare const useLangChainSubagents: () => ReadonlyMap<string, SubagentDiscoverySnapshot>;
+declare const useLangChainSubagents: () => ReadonlyMap<string, SubagentDiscoverySnapshot$1>;
 
-declare const useLangChainSubgraphs: () => ReadonlyMap<string, SubgraphDiscoverySnapshot>;
+declare const useLangChainSubgraphs: () => ReadonlyMap<string, SubgraphDiscoverySnapshot$1>;
 
 declare const useLangChainSubmit: () => (values: Record<string, unknown> | null | undefined, options?: Record<string, unknown>) => Promise<void>;
 

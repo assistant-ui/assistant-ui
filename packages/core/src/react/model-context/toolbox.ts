@@ -40,12 +40,11 @@ type WithRender<T, TArgs extends Record<string, unknown>, TResult> = T extends {
 }
   ? T &
       (T extends { type: "frontend" }
-        ?
-            | { render: ToolCallMessagePartComponent<TArgs, TResult> }
-            | {
-                render?: ToolCallMessagePartComponent<TArgs, TResult>;
-                renderText: ToolCallText<TArgs, TResult>;
-              }
+        ? | { render: ToolCallMessagePartComponent<TArgs, TResult> }
+          | {
+              render?: ToolCallMessagePartComponent<TArgs, TResult>;
+              renderText: ToolCallText<TArgs, TResult>;
+            }
         : { render: ToolCallMessagePartComponent<TArgs, TResult> })
   : T & {
       render?: ToolCallMessagePartComponent<TArgs, TResult> | undefined;
@@ -223,10 +222,4 @@ export type ToolkitDefinition<
     TArgsByName[K],
     TResultByName[K]
   >;
-};
-
-/** Configuration for the {@link Tools} resource. */
-export type ToolsConfig = {
-  /** Tools to register with model context and, when provided, message renderers. */
-  toolkit: Toolkit;
 };

@@ -22,6 +22,20 @@ import { ThreadComposerRuntime, ThreadComposerState, ThreadRuntime, ThreadRuntim
 
 <ParametersTable {...ThreadComposerState} />
 
+### ThreadReplyState
+
+Where the reply to a thread's last message stands when that message is
+the user's and this session is not running it: `in-progress` while another
+tab or session holds a fresh run lease answering it, `interrupted` once no
+run does (it never started, or went `staleAfter` without a heartbeat
+before it stored anything). A reply that is already stored carries its own
+run state instead. Undefined for every other thread, and for runtimes that
+do not report runs (only Assistant Cloud does).
+
+```ts
+type ThreadReplyState = "in-progress" | "interrupted";
+```
+
 ### ThreadRuntime
 
 <ParametersTable {...ThreadRuntime} />

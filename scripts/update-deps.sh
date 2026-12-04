@@ -35,7 +35,9 @@ report_trust_downgrade() {
   echo "" >&2
   echo "pnpm refused a release that lost the trusted publishing or provenance an earlier" >&2
   echo "release had. Check the release named above on the registry, add its exact" >&2
-  echo "name@version to trustPolicyExclude in pnpm-workspace.yaml, and rerun." >&2
+  echo "name@version to trustPolicyExclude in pnpm-workspace.yaml, restore the manifests" >&2
+  echo "and lockfile, and rerun with \`bash scripts/update-deps.sh\`: \`pnpm deps:update\`" >&2
+  echo "first installs the old lockfile, which prunes the new entry." >&2
   return 0
 }
 
@@ -66,7 +68,49 @@ node -e '
   } catch {}
 ' examples/with-expo "$expo_matrix_backup"
 
-npx taze major -f -w -r
+# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=5.0.0 <5.29.0`) are
+# security floors for one major. taze would raise their targets across majors and force
+# every consumer of the old major onto the new one, so keys carrying a selector are left
+# alone. No published package name contains `@` followed by a comparator.
+npx taze major -f -w -r --exclude '/@[<>=]/'
+
+# Two kinds of entry go back to their committed range after taze. An alias named for a
+# major (`"react-v18": "npm:react@^18.3.1"`, `typescript-7`) exists to test that major,
+# but taze raises the aliased package to its newest one; the fresh resolve below still
+# installs that major's newest release. A range on another workspace package moves with
+# the release, and raising a floor on tap or store installs a second copy beside the host's.
+# shellcheck disable=SC2016 # the JS body must not be expanded by the shell
+git ls-files -z -- '*/package.json' 'package.json' | xargs -0 node -e '
+  const fs = require("node:fs");
+  const { execFileSync } = require("node:child_process");
+  const majorOf = (spec) => /^npm:(?:@[^/]+\/)?[^@]+@[\^~]?(\d+)/.exec(spec ?? "")?.[1];
+  const manifestPaths = process.argv.slice(1);
+  const manifests = new Map(manifestPaths.map((path) => [path, JSON.parse(fs.readFileSync(path, "utf8"))]));
+  const workspaceNames = new Set([...manifests.values()].map((manifest) => manifest.name).filter(Boolean));
+  for (const [manifestPath, manifest] of manifests) {
+    let committed;
+    let changed = false;
+    for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+      for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
+        const aliasMajor = /-v?(\d+)$/.exec(name)?.[1];
+        const aliasMoved = aliasMajor !== undefined && majorOf(spec) !== undefined && majorOf(spec) !== aliasMajor;
+        const workspaceRange = workspaceNames.has(name) && !spec.startsWith("workspace:");
+        if (!aliasMoved && !workspaceRange) continue;
+        try {
+          committed ??= JSON.parse(execFileSync("git", ["show", `HEAD:${manifestPath}`], { encoding: "utf8" }));
+        } catch {
+          committed = {};
+        }
+        const previous = committed[field]?.[name];
+        if (previous === undefined || previous === spec) continue;
+        if (aliasMoved && majorOf(previous) !== aliasMajor) continue;
+        manifest[field][name] = previous;
+        changed = true;
+      }
+    }
+    if (changed) fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  }
+'
 
 # The tracked manifests name exactly this checkout's packages. A repository-wide
 # `find` also reaches into any git worktree checked out under the repository and
@@ -101,8 +145,10 @@ if ! run_logged pnpm install --no-frozen-lockfile ||
     const [backupPath, manifestPath, projectDir, matrixPath] = process.argv.slice(1);
     // The SDK native-module matrix, read rather than hardcoded so the set tracks
     // the SDK. `expo install --fix` also merges relatedPackages from the versions
-    // endpoint, which needs the network, so those entries are left to taze.
-    const expoFamily = /^(@expo\/.+|expo|expo-.+|react|react-dom|react-native|react-native-.+)$/;
+    // endpoint, which needs the network, so those entries are left to taze. The name
+    // pattern covers only the Expo packages and the three Expo pins, so a community
+    // react-native-* package comes back only when the matrix keys it.
+    const expoFamily = /^(@expo\/.+|expo|expo-.+|react|react-dom|react-native)$/;
     let matrixKeys = new Set();
     try {
       const matrix = fs.statSync(matrixPath).size > 0

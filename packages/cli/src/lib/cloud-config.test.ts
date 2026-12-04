@@ -130,7 +130,7 @@ describe("cloud environment", () => {
 
   it("encodes multiline values and quotes", () => {
     expect(mergeCloudEnvironment("", { KEY: 'hello\nworld"' })).toBe(
-      'KEY="hello\\nworld\\\""\n',
+      'KEY="hello\\nworld\\""\n',
     );
   });
 
