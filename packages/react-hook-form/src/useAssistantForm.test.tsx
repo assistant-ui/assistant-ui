@@ -11,7 +11,15 @@ import type { ModelContext } from "@assistant-ui/core";
 import type { FormEvent, ReactNode } from "react";
 import { Controller } from "react-hook-form";
 import type { Mode, Resolver, ResolverResult } from "react-hook-form";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 const mocks = vi.hoisted(() => {
   const register = vi.fn();
@@ -680,7 +688,11 @@ describe("useAssistantForm", () => {
     });
 
     const renderEmailForm = (
-      options: { mode?: Mode; reValidateMode?: "onBlur" } = {},
+      options: {
+        mode?: Mode;
+        reValidateMode?: "onBlur";
+        delayError?: number;
+      } = {},
     ) => {
       let form!: ReturnType<typeof useAssistantForm<{ email: string }>>;
       const Form = () => {
@@ -762,6 +774,25 @@ describe("useAssistantForm", () => {
         expect(getByTestId("dirty").textContent).toBe("true");
       },
     );
+
+    it("holds a filled field's error for the form's delayError", async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { getByTestId } = renderEmailForm({
+        mode: "onChange",
+        delayError: 1000,
+      });
+
+      await act(() => setField("email", "ada"));
+
+      expect(getByTestId("email-error").textContent).toBe("");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(getByTestId("email-error").textContent).toBe(
+        "Enter a valid email",
+      );
+    });
 
     it("validates a filled field with mode onTouched once the field was blurred", async () => {
       const { getByTestId } = renderEmailForm({ mode: "onTouched" });

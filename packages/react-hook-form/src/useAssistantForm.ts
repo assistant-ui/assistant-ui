@@ -346,7 +346,7 @@ export const useAssistantForm = <
             setValue(
               name as Path<TFieldValues>,
               next as PathValue<TFieldValues, Path<TFieldValues>>,
-              { shouldDirty: true, shouldValidate },
+              { shouldDirty: true, shouldValidate, delayError: true },
             );
 
             return { success: true };
