@@ -2,14 +2,12 @@ import {
   createComponent,
   createEffect,
   createSignal,
-  mergeProps,
-  on,
+  merge,
   onCleanup,
-  onMount,
-  splitProps,
-  type JSX,
+  onSettled,
+  omit,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import type {} from "@assistant-ui/core/store";
 import { createThreadViewportAutoScroll } from "@assistant-ui/store/client";
 import { useAuiEvent } from "../useAuiEvent";
@@ -29,27 +27,28 @@ export const ThreadPrimitiveViewport = (
     scrollToBottomOnThreadSwitch?: boolean;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "ref",
     "autoScroll",
     "scrollToBottomOnInitialize",
     "scrollToBottomOnRunStart",
     "scrollToBottomOnThreadSwitch",
-  ]);
+  );
   let div!: HTMLDivElement;
   const [isAtBottom, setIsAtBottom] = createSignal(true);
   const autoScroll = createThreadViewportAutoScroll({
     getOptions: () => ({
-      autoScroll: local.autoScroll ?? true,
-      scrollToBottomOnInitialize: local.scrollToBottomOnInitialize ?? true,
-      scrollToBottomOnRunStart: local.scrollToBottomOnRunStart ?? true,
-      scrollToBottomOnThreadSwitch: local.scrollToBottomOnThreadSwitch ?? true,
+      autoScroll: props.autoScroll ?? true,
+      scrollToBottomOnInitialize: props.scrollToBottomOnInitialize ?? true,
+      scrollToBottomOnRunStart: props.scrollToBottomOnRunStart ?? true,
+      scrollToBottomOnThreadSwitch: props.scrollToBottomOnThreadSwitch ?? true,
     }),
     onAtBottomChange: setIsAtBottom,
   });
 
   let detach: (() => void) | undefined;
-  onMount(() => {
+  onSettled(() => {
     detach = autoScroll.attach(div);
   });
   onCleanup(() => {
@@ -59,15 +58,14 @@ export const ThreadPrimitiveViewport = (
 
   const hasMessages = useAuiState((s) => s.thread.messages.length > 0);
   createEffect(
-    on([hasMessages, () => local.scrollToBottomOnInitialize], ([has]) =>
-      autoScroll.setHasMessages(has),
-    ),
+    () => [hasMessages(), props.scrollToBottomOnInitialize] as const,
+    ([has]) => autoScroll.setHasMessages(has),
   );
 
   useAuiEvent("thread.runStart", () => autoScroll.runStarted());
   useAuiEvent("threads.selectionChanged", () => autoScroll.threadSwitched());
 
-  return createComponent(ViewportContext.Provider, {
+  return createComponent(ViewportContext, {
     value: {
       isAtBottom,
       scrollToBottom: (behavior: ScrollBehavior = "auto") =>
@@ -77,12 +75,14 @@ export const ThreadPrimitiveViewport = (
     get children() {
       return createComponent(
         Dynamic,
-        mergeProps(rest, {
+        merge(rest, {
           component: "div",
-          ref: (element: HTMLDivElement) => {
-            div = element;
-            if (typeof local.ref === "function") local.ref(element);
-          },
+          ref: [
+            (element: HTMLDivElement) => {
+              div = element;
+            },
+            props.ref,
+          ],
         }),
       );
     },

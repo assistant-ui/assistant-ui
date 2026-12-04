@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  onCleanup,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, onCleanup, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { flushTapSync } from "@assistant-ui/tap";
 import {
   actionBarCopyDisabled,
@@ -20,13 +14,13 @@ import { callEventHandler } from "./callEventHandler";
 export const ActionBarPrimitiveEdit = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   const disabled = useAuiState(actionBarEditDisabled);
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -38,7 +32,7 @@ export const ActionBarPrimitiveEdit = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         aui.composer.beginEdit();
       },
@@ -54,13 +48,13 @@ export const ActionBarPrimitiveEdit = (
 export const ActionBarPrimitiveReload = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   const disabled = useAuiState(actionBarReloadDisabled);
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -72,7 +66,7 @@ export const ActionBarPrimitiveReload = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         aui.message.reload();
       },
@@ -98,7 +92,7 @@ export const ActionBarPrimitiveCopy = (
     copiedDuration?: number;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["copiedDuration", "onClick"]);
+  const rest = omit(props, "copiedDuration", "onClick");
   const aui = useAui();
   const disabled = useAuiState(actionBarCopyDisabled);
   const isCopied = useAuiState((s) => s.message.isCopied);
@@ -118,7 +112,7 @@ export const ActionBarPrimitiveCopy = (
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -133,7 +127,7 @@ export const ActionBarPrimitiveCopy = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         const value = isEditing() ? composerText() : aui.message.getCopyText();
         if (!value) return;
@@ -155,7 +149,7 @@ export const ActionBarPrimitiveCopy = (
               copiedTimer = undefined;
               flushTapSync(() => setIsCopied(false));
               copiedFeedbackTarget = undefined;
-            }, local.copiedDuration ?? 3000);
+            }, props.copiedDuration ?? 3000);
           },
           () => {},
         );

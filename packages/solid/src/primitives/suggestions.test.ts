@@ -1,13 +1,13 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createSignal,
-  mergeProps,
+  merge,
   onCleanup,
-  type JSX,
 } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter, Suggestions } from "@assistant-ui/core/store";
 import type {
@@ -139,7 +139,7 @@ const mountView = (
 const chip = (props: Parameters<typeof SuggestionPrimitiveTrigger>[0] = {}) =>
   createComponent(
     SuggestionPrimitiveTrigger,
-    mergeProps(
+    merge(
       {
         class: "chip",
         get children() {
@@ -199,7 +199,7 @@ describe("suggestion primitives", () => {
   it("sends the scoped prompt, forwards runConfig, and clears the composer by default", async () => {
     const { runtime, onNew } = createTestRuntime();
     const { el } = mountSuggestions(runtime, { send: true });
-    flushTapSync(() => {
+    flushSync(() => {
       runtime.thread.composer.setText("draft");
       runtime.thread.composer.setRunConfig({ custom: { mode: "echo" } });
     });
@@ -216,7 +216,7 @@ describe("suggestion primitives", () => {
   it("replaces the composer text without send", () => {
     const { runtime, onNew } = createTestRuntime();
     const { el } = mountSuggestions(runtime);
-    flushTapSync(() => runtime.thread.composer.setText("Existing draft"));
+    flushSync(() => runtime.thread.composer.setText("Existing draft"));
     chips(el)[0]!.click();
     expect(runtime.thread.composer.getState().text).toBe("Hello there!");
     expect(onNew).not.toHaveBeenCalled();
@@ -225,15 +225,15 @@ describe("suggestion primitives", () => {
   it("appends when clearComposer is false and ignores blank parts", () => {
     const { runtime } = createTestRuntime();
     const { el } = mountSuggestions(runtime, { clearComposer: false });
-    flushTapSync(() => runtime.thread.composer.setText("Existing draft"));
+    flushSync(() => runtime.thread.composer.setText("Existing draft"));
     chips(el)[0]!.click();
     expect(runtime.thread.composer.getState().text).toBe(
       "Existing draft Hello there!",
     );
-    flushTapSync(() => runtime.thread.composer.setText("Existing draft"));
+    flushSync(() => runtime.thread.composer.setText("Existing draft"));
     chips(el)[2]!.click();
     expect(runtime.thread.composer.getState().text).toBe("Existing draft");
-    flushTapSync(() => runtime.thread.composer.setText("  \n "));
+    flushSync(() => runtime.thread.composer.setText("  \n "));
     chips(el)[0]!.click();
     expect(runtime.thread.composer.getState().text).toBe("Hello there!");
   });
@@ -244,7 +244,7 @@ describe("suggestion primitives", () => {
       send: true,
       clearComposer: false,
     });
-    flushTapSync(() => runtime.thread.composer.setText("keep this draft"));
+    flushSync(() => runtime.thread.composer.setText("keep this draft"));
     chips(el)[0]!.click();
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
     expect(runtime.thread.composer.getState().text).toBe("keep this draft");
@@ -255,7 +255,7 @@ describe("suggestion primitives", () => {
       queue: true,
     });
     const { el } = mountSuggestions(runtime, { send: true });
-    flushTapSync(() => {
+    flushSync(() => {
       runtime.thread.composer.setRunConfig({ custom: { mode: "echo" } });
       runtime.thread.composer.setText("half-typed draft");
       update({ isRunning: true });
@@ -276,12 +276,12 @@ describe("suggestion primitives", () => {
     const { el } = mountSuggestions(runtime, { send: true });
     const button = chips(el)[0]!;
     expect(button.disabled).toBe(false);
-    flushTapSync(() => update({ isRunning: true }));
+    flushSync(() => update({ isRunning: true }));
     expect(button.disabled).toBe(true);
     button.disabled = false;
     button.click();
     expect(onNew).not.toHaveBeenCalled();
-    flushTapSync(() => update({ isRunning: false }));
+    flushSync(() => update({ isRunning: false }));
     expect(button.disabled).toBe(false);
   });
 
@@ -291,7 +291,7 @@ describe("suggestion primitives", () => {
       voice: voiceSession(sendText),
     });
     const { el } = mountSuggestions(runtime, { send: true });
-    flushTapSync(() => {
+    flushSync(() => {
       runtime.thread.connectVoice();
       runtime.thread.composer.setText("half-typed draft");
       update({ isRunning: true });
@@ -309,13 +309,13 @@ describe("suggestion primitives", () => {
   it("disables sending chips while a voice session cannot take typed text", () => {
     const { runtime, onNew } = createTestRuntime({ voice: voiceSession() });
     const { el } = mountSuggestions(runtime, { send: true });
-    flushTapSync(() => runtime.thread.connectVoice());
+    flushSync(() => runtime.thread.connectVoice());
     const button = chips(el)[0]!;
     expect(button.disabled).toBe(true);
     button.disabled = false;
     button.click();
     expect(onNew).not.toHaveBeenCalled();
-    flushTapSync(() => runtime.thread.disconnectVoice());
+    flushSync(() => runtime.thread.disconnectVoice());
     expect(button.disabled).toBe(false);
   });
 
@@ -334,19 +334,19 @@ describe("suggestion primitives", () => {
     const button = chips(el)[0]!;
     expect(button.hasAttribute("send")).toBe(false);
     expect(button.hasAttribute("clearComposer")).toBe(false);
-    flushTapSync(() => update({ isRunning: true, isSendDisabled: true }));
+    flushSync(() => update({ isRunning: true, isSendDisabled: true }));
     expect(button.disabled).toBe(true);
-    setSend(false);
+    flush(() => setSend(false));
     expect(button.disabled).toBe(false);
-    flushTapSync(() => runtime.thread.composer.setText("draft"));
+    flushSync(() => runtime.thread.composer.setText("draft"));
     button.click();
     expect(runtime.thread.composer.getState().text).toBe("draft Hello there!");
-    setClear(true);
+    flush(() => setClear(true));
     button.click();
     expect(runtime.thread.composer.getState().text).toBe("Hello there!");
-    setSend(true);
+    flush(() => setSend(true));
     expect(button.disabled).toBe(true);
-    flushTapSync(() => update({ isRunning: false, isSendDisabled: false }));
+    flushSync(() => update({ isRunning: false, isSendDisabled: false }));
     expect(button.disabled).toBe(false);
     button.click();
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
@@ -357,7 +357,7 @@ describe("suggestion primitives", () => {
     const { runtime, onNew, update } = createTestRuntime();
     const { el } = mountSuggestions(runtime, { send, disabled: false });
     const button = chips(el)[0]!;
-    flushTapSync(() => {
+    flushSync(() => {
       runtime.thread.composer.setText("draft");
       update({ isDisabled: true });
     });
@@ -366,7 +366,7 @@ describe("suggestion primitives", () => {
     button.click();
     expect(runtime.thread.composer.getState().text).toBe("draft");
     expect(onNew).not.toHaveBeenCalled();
-    flushTapSync(() => update({ isDisabled: false }));
+    flushSync(() => update({ isDisabled: false }));
     expect(button.disabled).toBe(false);
   });
 
@@ -383,7 +383,7 @@ describe("suggestion primitives", () => {
     button.disabled = false;
     button.click();
     expect(runtime.thread.composer.getState().text).toBe("");
-    setDisabled(false);
+    flush(() => setDisabled(false));
     button.click();
     expect(runtime.thread.composer.getState().text).toBe("Hello there!");
   });
@@ -407,7 +407,7 @@ describe("suggestion primitives", () => {
       chips(el)[0]!.click();
       expect(handler).toHaveBeenCalledOnce();
       expect(runtime.thread.composer.getState().text).toBe("");
-      setVeto(false);
+      flush(() => setVeto(false));
       chips(el)[0]!.click();
       expect(runtime.thread.composer.getState().text).toBe("Hello there!");
     },
@@ -459,7 +459,7 @@ describe("suggestion primitives", () => {
     expect(ref).toHaveBeenCalledOnce();
     expect(ref.mock.calls[0]![0]).toBe(button);
     expect(button.textContent).toBe("Choose");
-    setLabel("Use prompt");
+    flush(() => setLabel("Use prompt"));
     expect(button.textContent).toBe("Use prompt");
     expect(button.getAttribute("aria-label")).toBe("Use prompt");
   });
@@ -489,7 +489,7 @@ describe("suggestion identity and scopes", () => {
     );
     const [first, second] = chips(el);
     expect(mounts).toBe(2);
-    setSuggestions(([a, b]) => [b!, a!]);
+    flush(() => setSuggestions(([a, b]) => [b!, a!]));
     await vi.waitFor(() => expect(chips(el)).toEqual([second, first]));
     expect(chips(el).map((button) => button.title)).toEqual([
       "Ask the time",
@@ -532,7 +532,7 @@ describe("suggestion identity and scopes", () => {
     );
     const [first, second] = chips(el);
     expect(first).not.toBe(second);
-    setSuggestions((items) => items.map((item) => ({ ...item })));
+    flush(() => setSuggestions((items) => items.map((item) => ({ ...item }))));
     await vi.waitFor(() => expect(chips(el)).toEqual([first, second]));
     expect(mounts).toBe(2);
     setSuggestions((items) => [
@@ -553,17 +553,19 @@ describe("suggestion identity and scopes", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { el } = mountSuggestions(runtime, {}, suggestions);
     expect(chips(el)).toHaveLength(0);
-    setSuggestions(initialSuggestions);
+    flush(() => setSuggestions(initialSuggestions));
     await vi.waitFor(() => expect(chips(el)).toHaveLength(3));
     const [first, , third] = chips(el);
-    setSuggestions([initialSuggestions[0]!, initialSuggestions[2]!]);
+    flush(() =>
+      setSuggestions([initialSuggestions[0]!, initialSuggestions[2]!]),
+    );
     await vi.waitFor(() => expect(chips(el)).toEqual([first, third]));
     expect(third!.querySelector("b")!.textContent).toBe("Empty");
-    setSuggestions([initialSuggestions[2]!]);
+    flush(() => setSuggestions([initialSuggestions[2]!]));
     await vi.waitFor(() => expect(chips(el)).toEqual([third]));
     third!.click();
     expect(runtime.thread.composer.getState().text).toBe("");
-    setSuggestions([]);
+    flush(() => setSuggestions([]));
     await vi.waitFor(() => expect(chips(el)).toHaveLength(0));
     await Promise.resolve();
     expect(error).not.toHaveBeenCalled();
@@ -587,7 +589,7 @@ describe("suggestion identity and scopes", () => {
       suggestions,
     );
     const button = chips(el)[0]!;
-    setIndex(1);
+    flush(() => setIndex(1));
     await vi.waitFor(() =>
       expect(button.querySelector("b")!.textContent).toBe("Ask the time"),
     );
@@ -628,7 +630,7 @@ describe("suggestion identity and scopes", () => {
       suggestions,
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setSuggestions([]));
+    flushSync(() => setSuggestions([]));
     expect(el.textContent).toBe("Say hello");
     expect(error).not.toHaveBeenCalled();
     await Promise.resolve();
@@ -637,7 +639,7 @@ describe("suggestion identity and scopes", () => {
         "SuggestionByIndexProvider: index 0 is still out of bounds",
       ),
     );
-    flushTapSync(() => setSuggestions([initialSuggestions[1]!]));
+    flushSync(() => setSuggestions([initialSuggestions[1]!]));
     expect(el.textContent).toBe("Ask the time");
   });
 
@@ -658,12 +660,12 @@ describe("suggestion identity and scopes", () => {
       suggestions,
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setSuggestions([]));
-    flushTapSync(() => setSuggestions([initialSuggestions[1]!]));
+    flushSync(() => setSuggestions([]));
+    flushSync(() => setSuggestions([initialSuggestions[1]!]));
     await Promise.resolve();
     expect(el.textContent).toBe("Ask the time");
     expect(error).not.toHaveBeenCalled();
-    flushTapSync(() => setSuggestions([]));
+    flushSync(() => setSuggestions([]));
     expect(error).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(error).toHaveBeenCalledTimes(1);
@@ -689,8 +691,8 @@ describe("suggestion identity and scopes", () => {
       suggestions,
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setSuggestions([initialSuggestions[0]!]));
-    setIndex(0);
+    flushSync(() => setSuggestions([initialSuggestions[0]!]));
+    flush(() => setIndex(0));
     await vi.waitFor(() => expect(el.textContent).toBe("Say hello"));
     expect(error).not.toHaveBeenCalled();
   });
@@ -712,7 +714,7 @@ describe("suggestion identity and scopes", () => {
       suggestions,
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setSuggestions([]));
+    flushSync(() => setSuggestions([]));
     unmount();
     await Promise.resolve();
     expect(error).not.toHaveBeenCalled();

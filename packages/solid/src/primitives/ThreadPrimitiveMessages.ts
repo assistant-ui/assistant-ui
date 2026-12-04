@@ -1,4 +1,5 @@
-import { createComponent, For, type JSX } from "solid-js";
+import { createComponent, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type {} from "@assistant-ui/core/store";
 import { useAuiState } from "../useAuiState";
 import { MessageByIdProvider } from "./MessageByIdProvider";
@@ -10,7 +11,7 @@ export const ThreadPrimitiveMessages = (props: {
   const ids = useAuiState((s) =>
     s.thread.messages.map((message) => message.id),
   );
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return ids();
     },

@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import type { AssistantState } from "@assistant-ui/store/client";
 import {
   branchPickerNextDisabled,
@@ -15,12 +15,12 @@ const branchButton =
     position: "previous" | "next",
   ) =>
   (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element => {
-    const [local, rest] = splitProps(props, ["onClick"]);
+    const rest = omit(props, "onClick");
     const aui = useAui();
     const disabled = useAuiState(isDisabled);
     return createComponent(
       Dynamic,
-      mergeProps(rest, {
+      merge(rest, {
         component: "button",
         type: "button" as const,
         get disabled() {
@@ -32,7 +32,7 @@ const branchButton =
             target: Element;
           },
         ) => {
-          callEventHandler(local.onClick, event);
+          callEventHandler(props.onClick, event);
           if (event.defaultPrevented || disabled() || rest.disabled) return;
           aui.message.switchToBranch({ position });
         },

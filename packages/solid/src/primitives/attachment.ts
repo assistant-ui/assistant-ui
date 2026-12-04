@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
@@ -8,8 +8,7 @@ import { callEventHandler } from "./callEventHandler";
 export const AttachmentPrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [, rest] = splitProps(props, []);
-  return createComponent(Dynamic, mergeProps(rest, { component: "div" }));
+  return createComponent(Dynamic, merge(props, { component: "div" }));
 };
 
 /** Renders the current attachment's file name as raw text. */
@@ -27,7 +26,7 @@ export const AttachmentPrimitiveName = (props: {
 export const AttachmentPrimitiveThumb = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["children"]);
+  const rest = omit(props, "children");
   const label = useAuiState((s) => {
     const name = s.attachment.name;
     const dot = name.lastIndexOf(".");
@@ -37,10 +36,10 @@ export const AttachmentPrimitiveThumb = (
   });
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "div",
       get children() {
-        return local.children ?? label();
+        return props.children ?? label();
       },
     }),
   );
@@ -50,11 +49,11 @@ export const AttachmentPrimitiveThumb = (
 export const AttachmentPrimitiveRemove = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       onClick: (
@@ -63,7 +62,7 @@ export const AttachmentPrimitiveRemove = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || rest.disabled) return;
         void aui.attachment.remove();
       },

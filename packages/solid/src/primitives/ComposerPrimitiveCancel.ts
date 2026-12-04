@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { composerCancelDisabled } from "@assistant-ui/core/store/internal";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
@@ -11,13 +11,13 @@ import { callEventHandler } from "./callEventHandler";
 export const ComposerPrimitiveCancel = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   const disabled = useAuiState(composerCancelDisabled);
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -29,7 +29,7 @@ export const ComposerPrimitiveCancel = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         aui.composer.cancel();
       },

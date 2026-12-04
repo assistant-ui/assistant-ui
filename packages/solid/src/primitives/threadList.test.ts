@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ExternalStoreAdapter } from "@assistant-ui/core";
@@ -192,7 +192,7 @@ describe("thread list primitives", () => {
     });
     expect(div.textContent).toBe("hello from one");
     expect(scrollTo).not.toHaveBeenCalled();
-    flushTapSync(() => items(el)[1]!.click());
+    flushSync(() => items(el)[1]!.click());
     await vi.waitFor(() => {
       expect(scrollTo).toHaveBeenCalledWith({ top: 500, behavior: "instant" });
       expect(div.textContent).toBe("hello from two");
@@ -229,7 +229,7 @@ describe("thread list primitives", () => {
       }),
     );
     const second = el.querySelectorAll(".stateful-item")[1];
-    flushTapSync(() => removeThread("t1"));
+    flushSync(() => removeThread("t1"));
     await vi.waitFor(() => {
       expect(el.querySelectorAll(".stateful-item")).toHaveLength(1);
       expect(el.querySelector(".stateful-item")).toBe(second);
@@ -244,7 +244,7 @@ describe("thread list primitives", () => {
     const [first, second] = items(el);
     expect(first!.getAttribute("data-active")).toBe("true");
     expect(second!.hasAttribute("data-active")).toBe(false);
-    flushTapSync(() => second!.click());
+    flushSync(() => second!.click());
     expect(onSwitchToThread).toHaveBeenCalledWith("t2");
     expect(second!.getAttribute("aria-current")).toBe("true");
     expect(first!.hasAttribute("data-active")).toBe(false);
@@ -259,9 +259,7 @@ describe("thread list primitives", () => {
     const { runtime, onSwitchToNewThread } = createMultiThreadRuntime();
     const el = mountView(runtime, SidebarView);
     expect(items(el)).toHaveLength(2);
-    flushTapSync(() =>
-      el.querySelector<HTMLButtonElement>("button.new")!.click(),
-    );
+    flushSync(() => el.querySelector<HTMLButtonElement>("button.new")!.click());
     expect(onSwitchToNewThread).toHaveBeenCalledTimes(1);
     expect(items(el)).toHaveLength(3);
     expect(items(el)[2]!.textContent).toBe("New Chat");
@@ -305,7 +303,7 @@ describe("thread list primitives", () => {
     const newButton = el.querySelector<HTMLButtonElement>("button.new")!;
     expect(newButton.disabled).toBe(true);
     newButton.disabled = false;
-    flushTapSync(() => {
+    flushSync(() => {
       newButton.click();
       items(el)[1]!.click();
     });
@@ -328,7 +326,7 @@ describe("thread list primitives", () => {
     const trigger = items(el)[1]!;
     expect(trigger.disabled).toBe(true);
     trigger.disabled = false;
-    flushTapSync(() => trigger.click());
+    flushSync(() => trigger.click());
     expect(onSwitchToThread).not.toHaveBeenCalled();
   });
 
@@ -360,9 +358,7 @@ describe("thread list primitives", () => {
     ]);
     expect(items(el)[0]!.textContent).toBe("First thread");
     expect(el.querySelector("em")).toBeNull();
-    flushTapSync(() =>
-      el.querySelector<HTMLButtonElement>("button.new")!.click(),
-    );
+    flushSync(() => el.querySelector<HTMLButtonElement>("button.new")!.click());
     expect(items(el)).toHaveLength(3);
     expect(items(el)[2]!.querySelector("em")!.textContent).toBe("Untitled");
   });
@@ -372,7 +368,7 @@ describe("thread list primitives", () => {
       createMultiThreadRuntime();
     const el = mountView(runtime, SidebarView);
     const [first, second] = items(el);
-    flushTapSync(reverseThreads);
+    flushSync(reverseThreads);
     await vi.waitFor(() => {
       expect(items(el)).toEqual([second, first]);
       expect(items(el).map((item) => item.textContent)).toEqual([
@@ -380,7 +376,7 @@ describe("thread list primitives", () => {
         "First thread",
       ]);
     });
-    flushTapSync(() => items(el)[0]!.click());
+    flushSync(() => items(el)[0]!.click());
     expect(onSwitchToThread).toHaveBeenCalledWith("t2");
   });
 
@@ -402,10 +398,10 @@ describe("thread list primitives", () => {
       }),
     );
     expect(el.textContent).toBe("First thread");
-    setIndex(1);
+    flush(() => setIndex(1));
     await vi.waitFor(() => expect(el.textContent).toBe("Second thread"));
-    setIndex(0);
-    setArchived(true);
+    flush(() => setIndex(0));
+    flush(() => setArchived(true));
     await vi.waitFor(() => expect(el.textContent).toBe("Archived one"));
   });
 
@@ -427,10 +423,10 @@ describe("thread list primitives", () => {
         },
       }),
     );
-    setArchived(true);
+    flush(() => setArchived(true));
     expect(items(el).map((item) => item.textContent)).toEqual(["Archived one"]);
-    setArchived(false);
-    flushTapSync(() => {
+    flush(() => setArchived(false));
+    flushSync(() => {
       removeThread("t1");
       removeThread("t2");
     });
@@ -453,17 +449,17 @@ describe("thread list primitives", () => {
       }),
     );
     expect(el.textContent).toBe("First thread");
-    flushTapSync(() => renameThread("t1", ""));
+    flushSync(() => renameThread("t1", ""));
     expect(el.textContent).toBe("Untitled");
-    setFallback("New Chat");
+    flush(() => setFallback("New Chat"));
     expect(el.textContent).toBe("New Chat");
-    flushTapSync(() => renameThread("t1", "Renamed"));
+    flushSync(() => renameThread("t1", "Renamed"));
     expect(el.textContent).toBe("Renamed");
   });
 
   it("renders an empty title without a fallback and honors empty children", () => {
     const { runtime, renameThread } = createMultiThreadRuntime();
-    flushTapSync(() => renameThread("t1", ""));
+    flushSync(() => renameThread("t1", ""));
     const el = mountView(runtime, () =>
       createComponent(ThreadListItemByIndexProvider, {
         index: 0,
@@ -504,7 +500,7 @@ describe("thread list primitives", () => {
       }),
     );
     expect(ref).toHaveBeenCalledWith(el.querySelector("button"));
-    flushTapSync(() => el.querySelector("button")!.click());
+    flushSync(() => el.querySelector("button")!.click());
     expect(onClick).toHaveBeenCalledOnce();
     expect(onSwitchToThread).toHaveBeenCalledWith("t2");
   });

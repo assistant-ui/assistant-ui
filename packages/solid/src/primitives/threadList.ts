@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  createMemo,
-  For,
-  onCleanup,
-  Show,
-  type JSX,
-} from "solid-js";
+import { createComponent, createMemo, For, onCleanup, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   AuiConfig,
   Derived,
@@ -84,7 +78,7 @@ export const ThreadListPrimitiveItems = (props: {
   const threadIds = useAuiState((s) =>
     props.archived ? s.threads.archivedThreadIds : s.threads.threadIds,
   );
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return threadIds();
     },
@@ -112,7 +106,7 @@ export const ThreadListItemPrimitiveTitle = (props: {
   children?: JSX.Element;
 }): JSX.Element => {
   const title = useAuiState((s) => s.threadListItem.title);
-  return createComponent(Show, {
+  return Show({
     keyed: true,
     get when() {
       return title();
