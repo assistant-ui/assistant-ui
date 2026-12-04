@@ -24,7 +24,7 @@ import { AuiProvider } from "../AuiProvider";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { PartByIndexProvider } from "./PartByIndexProvider";
-import { useStableKeys } from "./stableKeys";
+import { chainOfThoughtKeysByParts, useStableKeys } from "./stableKeys";
 
 const warnedTypes = new Set<string>();
 
@@ -189,6 +189,10 @@ export const MessagePrimitiveParts = defineComponent({
             startIndex,
             endIndex + 1,
           ) as ChainOfThoughtPart[];
+          chainOfThoughtKeysByParts.set(
+            group,
+            partKeys.value.slice(startIndex, endIndex + 1),
+          );
           const config = AuiConfig({
             chainOfThought: ChainOfThoughtClient({
               parts: group,

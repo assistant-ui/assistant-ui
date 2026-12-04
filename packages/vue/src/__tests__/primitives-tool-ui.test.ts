@@ -285,7 +285,10 @@ describe("MessagePrimitiveParts tool UI registry", () => {
         h("span", { class: "mcp" }, props.tool.part.toolName),
     });
     const McpApp = resource(function McpApp() {
-      return { render: Mcp as never };
+      return {
+        render: Mcp as never,
+        renderText: { complete: "extra metadata" },
+      };
     });
     const { el, unmount } = mountChat(runtime, PartsWithToolSlot, {
       tools: Tools({ mcpApp: McpApp() }),

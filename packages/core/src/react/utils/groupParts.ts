@@ -120,6 +120,4 @@ export {
   buildGroupTree,
   groupIdKeysByMember,
   type GroupNode,
-  type GroupNodeGroup,
-  type GroupNodePart,
 } from "../../utils/groupMessageParts";

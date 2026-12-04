@@ -23,6 +23,7 @@ import {
 import { AuiProvider } from "../AuiProvider";
 import { useAuiState } from "../useAuiState";
 import { ThreadPrimitiveMessages } from "../primitives/ThreadPrimitiveMessages";
+import { ChainOfThoughtPrimitiveParts } from "../primitives/ChainOfThoughtPrimitiveParts";
 import { MessagePrimitiveParts } from "../primitives/MessagePrimitiveParts";
 import { MessagePrimitiveAttachments } from "../primitives/messageAttachments";
 import { ThreadPrimitiveSuggestions } from "../primitives/suggestions";
@@ -115,6 +116,66 @@ describe("Vue list item keys", () => {
     });
     expect(mounts).toHaveBeenCalledTimes(2);
     unmount();
+  });
+
+  it("remounts a shifted duplicate within a growing chain while retaining other leaves", async () => {
+    const { runtime, setMessage } = createTestRuntime();
+    const Leaf = defineComponent({
+      setup() {
+        const text = useAuiState((s) =>
+          s.part.type === "reasoning" ? s.part.text : "",
+        );
+        const initial = text.value;
+        return () => h("li", `${initial}:${text.value}`);
+      },
+    });
+    const components = {
+      ChainOfThought: () =>
+        h(ChainOfThoughtPrimitiveParts, null, { default: () => h(Leaf) }),
+    };
+    const view = () =>
+      h(ThreadPrimitiveMessages, null, {
+        default: () => h(MessagePrimitiveParts, { components }),
+      });
+    const reasoning = (id: string, text: string) => ({
+      type: "reasoning" as const,
+      id,
+      text,
+    });
+    const update = (content: DemoMessage["content"]) =>
+      setMessage({ id: "m1", role: "assistant", content });
+    const boundary = { type: "text" as const, text: "between" };
+    update([
+      reasoning("dup", "first"),
+      boundary,
+      reasoning("anchor", "anchor"),
+      reasoning("dup", "second"),
+    ]);
+    const { el, unmount } = mountChat(runtime, view);
+    try {
+      expect(labels(el)).toEqual([
+        "first:first",
+        "anchor:anchor",
+        "second:second",
+      ]);
+      update([
+        reasoning("dup", "first updated"),
+        boundary,
+        reasoning("anchor", "anchor updated"),
+        reasoning("new", "inserted"),
+        reasoning("dup", "second updated"),
+      ]);
+      await vi.waitFor(() =>
+        expect(labels(el)).toEqual([
+          "first:first updated",
+          "anchor:anchor updated",
+          "inserted:inserted",
+          "second updated:second updated",
+        ]),
+      );
+    } finally {
+      unmount();
+    }
   });
 
   it("keeps part keys by reference across source array rebuilds and updates them on identity changes", async () => {

@@ -28,9 +28,10 @@ export const resolveToolUI = <TRender>(
   const named = toolsState?.toolUIs[part.toolName]?.[0];
   if (named?.render) return named;
   if (byName) return { render: byName };
-  return isMcpAppUri(part.mcp?.app?.resourceUri)
-    ? (toolsState?.mcpApp ?? null)
-    : null;
+  if (toolsState?.mcpApp && isMcpAppUri(part.mcp?.app?.resourceUri)) {
+    return { render: toolsState.mcpApp.render };
+  }
+  return null;
 };
 
 export const resolveToolRender = <TRender>(

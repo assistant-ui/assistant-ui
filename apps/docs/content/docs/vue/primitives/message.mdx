@@ -121,7 +121,9 @@ Renders each message part in order without a wrapper element. Its slots choose t
 | `#source`, `#image`, `#file`, `#generative-ui`, `#audio` | The corresponding part types. |
 | `#default` | Any non-text part without a named slot or registered renderer. |
 
-Pass `:components="{ ToolGroup, ReasoningGroup }"` to wrap consecutive parts of each type. Both wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. Each wrapper is optional. To group adjacent tool calls and reasoning together, pass `:components="{ ChainOfThought }"` on its own. That component reads its parts from the [chain-of-thought scope](/docs/vue/primitives/chain-of-thought).
+Define `const partComponents = { ToolGroup, ReasoningGroup }` in your script and bind `:components="partComponents"` on `MessagePrimitiveParts`. Both wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. Each wrapper is optional. To combine adjacent tool calls and reasoning in one group, use `const partComponents = { ChainOfThought }`. That component reads its parts from the [chain-of-thought scope](/docs/vue/primitives/chain-of-thought).
+
+Vue supports these three wrappers through the `components` prop. React marks the corresponding wrappers as deprecated and recommends [`MessagePrimitive.GroupedParts`](/docs/primitives/message#groupedparts) for new React code.
 
 Parts use stable keys from their unique ids where available. Otherwise the key uses their type and position.
 

@@ -3,7 +3,7 @@ title: Chain of thought
 description: Group reasoning and tool-call parts into one collapsible block.
 ---
 
-Inside a message row, pass `:components="{ ChainOfThought }"` to `MessagePrimitiveParts`. Each consecutive run of reasoning and tool calls gets its own `ChainOfThought` instance with a scoped `s.chainOfThought`. Other part types end the run and render in their original position.
+In the message row’s script, define `const partComponents = { ChainOfThought }` and bind `:components="partComponents"` on `MessagePrimitiveParts`. Each consecutive run of reasoning and tool calls gets its own `ChainOfThought` instance with a scoped `s.chainOfThought`. Other part types end the run and render in their original position.
 
 ## Render a chain of thought
 
@@ -59,7 +59,7 @@ Renders a `<button type="button">` and toggles the collapsed state on click. Its
 
 ### ChainOfThoughtClient
 
-Builds the scope supplied to the nested provider.
+Import `ChainOfThoughtClient` from `@assistant-ui/core/store` to supply the scope from a custom provider.
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
