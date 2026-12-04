@@ -18,9 +18,9 @@ import { useLocalRuntime } from "../useLocalRuntime";
 import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
 import { useCloudThreadListAdapter } from "./useCloudThreadListAdapter";
 import { actionBarResumeDisabled } from "../../../store/primitive-predicates";
-import { refreshCloudRun } from "./runLeases";
 import { getMessageRunState } from "../../../store/message-run-state";
 import { MessageByIndexProvider } from "../../providers/MessageByIndexProvider";
+import { useActionBarRefreshRun } from "../../primitive-hooks/useActionBarRefreshRun";
 import { useActionBarResume } from "../../primitive-hooks/useActionBarResume";
 import { useAuiState } from "@assistant-ui/store";
 import { useThreadReplyState } from "../../primitive-hooks/useThreadReplyState";
@@ -119,6 +119,7 @@ const renderRuntime = async (
     current: ReturnType<typeof useActionBarResume> | undefined;
   } = { current: undefined };
   const hooks: {
+    refreshRun?: ReturnType<typeof useActionBarRefreshRun>;
     replyState?: ReturnType<typeof useThreadReplyState>;
     resume?: ReturnType<typeof useThreadResume>;
   } = {};
@@ -129,6 +130,7 @@ const renderRuntime = async (
     return null;
   };
   const CaptureResume = () => {
+    hooks.refreshRun = useActionBarRefreshRun();
     resume.current = useActionBarResume();
     return null;
   };
@@ -617,6 +619,41 @@ describe("cloud run leases", () => {
     expect(getMessageRunState(remote)).toBe("in-progress");
   });
 
+  it("refreshes only its own runtime when thread item ids match, including after the other runtime unmounts", async () => {
+    const mount = async () => {
+      const { cloud, messages } = makeCloud([
+        replyRow([{ type: "text", text: "partial" }], {
+          status: "running",
+          last_heartbeat_ms_ago: 0,
+        }),
+        userRow,
+      ]);
+      const runtime = await renderRuntime(cloud);
+      await actSettled(() =>
+        runtime.getRuntime().threads.switchToThread("remote-1"),
+      );
+      await waitFor(() =>
+        expect(runtime.hooks.refreshRun?.disabled).toBe(false),
+      );
+      messages.list.mockClear();
+      return { ...runtime, list: messages.list };
+    };
+    const first = await mount();
+    const second = await mount();
+    expect(first.getAui().threadListItem.getState().id).toBe(
+      second.getAui().threadListItem.getState().id,
+    );
+
+    await act(async () => first.hooks.refreshRun!.refresh());
+    expect.soft(first.list).toHaveBeenCalledTimes(1);
+    expect.soft(second.list).not.toHaveBeenCalled();
+
+    second.unmount();
+    first.list.mockClear();
+    await act(async () => first.hooks.refreshRun!.refresh());
+    expect(first.list).toHaveBeenCalledTimes(1);
+  });
+
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {
     const textRow = (
       text: string,
@@ -642,7 +679,7 @@ describe("cloud run leases", () => {
     ];
     const { cloud, messages } = makeCloud(rows);
     messages.list.mockImplementation(async () => ({ messages: rows }));
-    const { getRuntime, getAui } = await renderRuntime(cloud, {
+    const { getRuntime, getAui, hooks } = await renderRuntime(cloud, {
       staleAfter: 3_000,
     });
     await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
@@ -661,9 +698,7 @@ describe("cloud run leases", () => {
       ),
       userRow,
     ];
-    await act(async () => {
-      await refreshCloudRun(getAui().threadListItem.getState().id);
-    });
+    await act(async () => hooks.refreshRun!.refresh());
     expect(reply()?.content).toEqual([
       { type: "text", text: "Step one, step two" },
     ]);
@@ -703,17 +738,13 @@ describe("cloud run leases", () => {
       ),
       userRow,
     ];
-    await act(async () => {
-      await refreshCloudRun(getAui().threadListItem.getState().id);
-    });
+    await act(async () => hooks.refreshRun!.refresh());
     expect(reply()?.status).toMatchObject({
       error: { code: "run_in_progress" },
     });
 
     rows = [textRow("All three steps", undefined, 5), userRow];
-    await act(async () => {
-      await refreshCloudRun(getAui().threadListItem.getState().id);
-    });
+    await act(async () => hooks.refreshRun!.refresh());
     expect(reply()?.content).toEqual([
       { type: "text", text: "All three steps" },
     ]);
