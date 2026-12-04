@@ -118,7 +118,7 @@ export type ComposerRuntimeCore = Readonly<{
   attachmentAccept: string;
 
   addAttachment: (fileOrAttachment: File | CreateAttachment) => Promise<void>;
-  removeAttachment: (attachmentId: string) => Promise<void>;
+  removeAttachment: (attachmentId: string, index?: number) => Promise<void>;
 
   text: string;
   setText: (value: string, options?: ComposerSetTextOptions) => void;
