@@ -55,10 +55,12 @@ const Message: FC = () => {
   return <Text>{id}</Text>;
 };
 
-const Thread: FC<{
-  ids: readonly string[];
-  windowOverscan?: number | undefined;
-}> = ({ ids, windowOverscan }) => {
+type WindowProps = { windowSize?: number; windowOverscan?: number };
+
+const Thread: FC<{ ids: readonly string[] } & WindowProps> = ({
+  ids,
+  ...windowProps
+}) => {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: ids.map((id, index) => ({
       id,
@@ -70,11 +72,7 @@ const Thread: FC<{
   });
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ThreadPrimitive.Messages
-        windowSize={2}
-        windowOverscan={windowOverscan}
-        components={{ Message }}
-      />
+      <ThreadPrimitive.Messages {...windowProps} components={{ Message }} />
     </AssistantRuntimeProvider>
   );
 };
@@ -82,23 +80,23 @@ const Thread: FC<{
 const ids = (prefix: string, from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => `${prefix}${from + i}`);
 
+const twoLiveRows = { windowSize: 2, windowOverscan: 0 };
+
 // ink-testing-library renders in Ink's debug mode, where a frame is the
 // <Static> output since that <Static> mounted followed by the live region.
 const renderThread = async (
   initial: readonly string[],
-  windowOverscan?: number,
+  windowProps: WindowProps = { windowSize: 2 },
 ) => {
   const instance = await act(async () =>
-    render(<Thread ids={initial} windowOverscan={windowOverscan} />),
+    render(<Thread ids={initial} {...windowProps} />),
   );
   return {
     lines: () =>
       (instance.lastFrame() ?? "").split("\n").filter((line) => line !== ""),
-    update: (next: readonly string[]) =>
+    update: (next: readonly string[], nextWindowProps = windowProps) =>
       act(async () =>
-        instance.rerender(
-          <Thread ids={next} windowOverscan={windowOverscan} />,
-        ),
+        instance.rerender(<Thread ids={next} {...nextWindowProps} />),
       ),
   };
 };
@@ -126,7 +124,7 @@ describe("ThreadPrimitive.Messages terminal scrollback", () => {
   });
 
   it("renders a replaced message below the printed history and prints it once when it graduates", async () => {
-    const thread = await renderThread(ids("a", 0, 10), 0);
+    const thread = await renderThread(ids("a", 0, 10), twoLiveRows);
     expect(hoisted.printed).toEqual(ids("a", 0, 8));
 
     await thread.update([...ids("a", 0, 7), "c7"]);
@@ -135,5 +133,51 @@ describe("ThreadPrimitive.Messages terminal scrollback", () => {
     await thread.update([...ids("a", 0, 7), "c7", "c8", "c9"]);
     expect(hoisted.printed).toEqual([...ids("a", 0, 8), "c7"]);
     expect(thread.lines()).toEqual([...ids("a", 0, 8), "c7", "c8", "c9"]);
+  });
+
+  it("prints only the replacement when a message changes inside the printed history", async () => {
+    const thread = await renderThread(ids("a", 0, 10), twoLiveRows);
+    await thread.update(["a0", "a1", "s2", ...ids("a", 3, 10)]);
+
+    expect(hoisted.printed).toEqual([...ids("a", 0, 8), "s2"]);
+    expect(thread.lines()).toEqual([...ids("a", 0, 8), "s2", "a8", "a9"]);
+  });
+
+  it("prints only the new messages when history is prepended", async () => {
+    const thread = await renderThread(ids("a", 0, 10), twoLiveRows);
+    await thread.update(["p0", "p1", ...ids("a", 0, 10)]);
+
+    expect(hoisted.printed).toEqual([...ids("a", 0, 8), "p0", "p1"]);
+    expect(thread.lines()).toEqual([...ids("a", 0, 8), "p0", "p1", "a8", "a9"]);
+  });
+
+  it("keeps printed rows in scrollback and new rows live after windowing is disabled", async () => {
+    const thread = await renderThread(ids("a", 0, 10), twoLiveRows);
+    expect(hoisted.printed).toEqual(ids("a", 0, 8));
+
+    await thread.update(ids("a", 0, 10), { windowOverscan: 0 });
+    expect(thread.lines()).toEqual(ids("a", 0, 10));
+
+    await thread.update(ids("a", 0, 12), { windowOverscan: 0 });
+    expect(hoisted.printed).toEqual(ids("a", 0, 8));
+    expect(thread.lines()).toEqual(ids("a", 0, 12));
+  });
+
+  it("skips a printed message after an unprinted one in the live window", async () => {
+    const thread = await renderThread(ids("a", 0, 10), twoLiveRows);
+    await thread.update([...ids("a", 0, 6), "x", "a7"]);
+
+    expect(hoisted.printed).toEqual(ids("a", 0, 8));
+    expect(thread.lines()).toEqual([...ids("a", 0, 8), "x"]);
+  });
+
+  it("rounds the scrollback boundary down for a fractional window size", async () => {
+    const thread = await renderThread(ids("a", 0, 10), {
+      windowSize: 2.5,
+      windowOverscan: 0,
+    });
+
+    expect(hoisted.printed).toEqual(ids("a", 0, 7));
+    expect(thread.lines()).toEqual(ids("a", 0, 10));
   });
 });
