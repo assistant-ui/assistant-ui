@@ -5,6 +5,7 @@ import {
   type SlotsType,
   type VNodeChild,
 } from "vue";
+import { attachmentThumbLabel } from "@assistant-ui/core/store/internal";
 import { isAttrDisabled } from "./attrDisabled";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
@@ -38,14 +39,7 @@ export const AttachmentPrimitiveThumb = defineComponent({
   inheritAttrs: false,
   slots: Object as SlotsType<{ default?: () => VNodeChild[] }>,
   setup(_, { attrs, slots }) {
-    const label = useAuiState((s) => {
-      const name = s.attachment.name;
-      const dot = name.lastIndexOf(".");
-      if (dot > 0 && dot < name.length - 1) {
-        return `.${name.slice(dot + 1)}`;
-      }
-      return s.attachment.type;
-    });
+    const label = useAuiState(attachmentThumbLabel);
     return () =>
       h("div", mergeProps(attrs, {}), slots.default?.() ?? label.value);
   },

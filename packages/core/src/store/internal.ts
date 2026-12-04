@@ -14,6 +14,7 @@ export {
   actionBarResumeDisabled,
   threadResumeDisabled,
   actionBarSpeakDisabled,
+  attachmentThumbLabel,
   branchPickerNextDisabled,
   branchPickerPreviousDisabled,
   composerCancelDisabled,
@@ -23,6 +24,7 @@ export {
   messageErrorText,
   suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
   threadListItemUnarchiveDisabled,
   threadListLoadMoreDisabled,
 } from "./primitive-predicates";
