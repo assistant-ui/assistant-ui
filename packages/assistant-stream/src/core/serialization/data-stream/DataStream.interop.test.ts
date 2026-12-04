@@ -79,7 +79,7 @@ describe("Python encoder interop", () => {
     });
 
     const message = messages.at(-1)!;
-    expect(message.parts).toHaveLength(13);
+    expect(message.parts).toHaveLength(14);
     expect(message.parts[0]).toMatchObject({
       type: "reasoning",
       text: "Let me check the weather.",
@@ -174,6 +174,15 @@ describe("Python encoder interop", () => {
           filename: "forecast.txt",
         },
       ],
+    });
+    expect(message.parts[13]).toMatchObject({
+      type: "source",
+      sourceType: "document",
+      id: "d1",
+      title: "Weather report",
+      mediaType: "application/pdf",
+      filename: "forecast.pdf",
+      parentId: "call_report",
     });
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);

@@ -143,6 +143,14 @@
       ]
     },
     {
+      "type": "document-source",
+      "id": "d1",
+      "title": "Weather report",
+      "media_type": "application/pdf",
+      "filename": "forecast.pdf",
+      "parent_id": "call_report"
+    },
+    {
       "type": "step-finish",
       "finish_reason": "stop",
       "input_tokens": 12,
@@ -350,6 +358,20 @@
       "path": [12]
     },
     { "type": "part-finish", "path": [12] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "source",
+        "sourceType": "document",
+        "id": "d1",
+        "title": "Weather report",
+        "mediaType": "application/pdf",
+        "filename": "forecast.pdf",
+        "parentId": "call_report"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [13] },
     {
       "type": "step-finish",
       "finishReason": "stop",
