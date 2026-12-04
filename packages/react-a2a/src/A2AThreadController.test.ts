@@ -2130,6 +2130,30 @@ describe("A2AThreadController", () => {
   });
 
   describe("tool interactions", () => {
+    const surfaceParts: A2APart[] = [
+      {
+        data: [
+          {
+            version: "v0.9",
+            createSurface: { surfaceId: "summary" },
+          },
+          {
+            version: "v0.9",
+            updateComponents: {
+              surfaceId: "summary",
+              components: [
+                {
+                  id: "root",
+                  component: "Text",
+                  text: "Ready",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
     it("updates a settled assistant message in history", async () => {
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
@@ -2139,29 +2163,7 @@ describe("A2AThreadController", () => {
       const core = createCore(
         {
           streamMessage: vi.fn().mockImplementation(async function* () {
-            yield statusUpdateEvent("completed", undefined, [
-              {
-                data: [
-                  {
-                    version: "v0.9",
-                    createSurface: { surfaceId: "summary" },
-                  },
-                  {
-                    version: "v0.9",
-                    updateComponents: {
-                      surfaceId: "summary",
-                      components: [
-                        {
-                          id: "root",
-                          component: "Text",
-                          text: "Ready",
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-            ]);
+            yield statusUpdateEvent("completed", undefined, surfaceParts);
           }),
         },
         { history },
@@ -2187,6 +2189,71 @@ describe("A2AThreadController", () => {
         }),
       );
     });
+
+    it.each(["completed", "input_required"])(
+      "retries the %s assistant append that rejects after a branch switch",
+      async (state) => {
+        let rejectAppend!: (error: Error) => void;
+        const pending = new Promise<void>((_, reject) => {
+          rejectAppend = reject;
+        });
+        const history = {
+          load: vi.fn().mockResolvedValue({ messages: [] }),
+          append: vi
+            .fn()
+            .mockResolvedValue(undefined)
+            .mockResolvedValueOnce(undefined)
+            .mockReturnValueOnce(pending),
+          update: vi.fn().mockResolvedValue(undefined),
+        };
+        const core = createCore(
+          {
+            streamMessage: vi.fn().mockImplementation(async function* () {
+              yield statusUpdateEvent(state, undefined, surfaceParts);
+            }),
+          },
+          { history },
+        );
+        await core.append(createUserAppendMessage("Go"));
+        const messages = core.getMessages();
+        const user = messages[0]!;
+        const assistant = messages[1]!;
+        expect(history.append).toHaveBeenNthCalledWith(2, {
+          parentId: user.id,
+          message: assistant,
+        });
+
+        const sibling = createHistoryMessage(
+          "sibling",
+          "assistant",
+          "Other answer",
+        );
+        core.applyExternalMessages([user, sibling]);
+        core.applyExternalMessages(messages);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const error = new Error("Assistant append failed");
+        rejectAppend(error);
+        await expect(pending).rejects.toBe(error);
+
+        await core.recordToolInteraction({
+          messageId: assistant.id,
+          toolCallId: "a2ui:summary",
+          interaction: toolInteraction,
+        });
+        expect(history.append).toHaveBeenNthCalledWith(3, {
+          parentId: user.id,
+          message: expect.objectContaining({
+            id: assistant.id,
+            content: [
+              expect.objectContaining({
+                unstable_interactions: { entries: [toolInteraction] },
+              }),
+            ],
+          }),
+        });
+        expect(history.update).not.toHaveBeenCalled();
+      },
+    );
 
     it("rejects an unknown message or tool call", async () => {
       const core = createCore();
@@ -2961,7 +3028,7 @@ describe("A2AThreadController", () => {
   // --- applyExternalMessages ---
 
   describe("applyExternalMessages", () => {
-    it("keeps a reused message ID recorded when an earlier history append rejects", async () => {
+    it("keeps a reused message ID recorded when a previous thread's append rejects", async () => {
       let rejectAppend!: (error: Error) => void;
       const pending = new Promise<void>((_, reject) => {
         rejectAppend = reject;
@@ -2979,6 +3046,8 @@ describe("A2AThreadController", () => {
         message: original,
       });
 
+      core.applyExternalMessages([]);
+      core.resetContext();
       core.applyExternalMessages([
         {
           ...createHistoryMessage("shared", "assistant", ""),

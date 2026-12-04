@@ -190,6 +190,7 @@ export class A2AThreadController {
    * switches, deletes, and cancel resyncs, which must keep the live context. */
   resetContext(): void {
     this._historyLoadGeneration++;
+    this.historyWriteGeneration++;
     const wasLoading = this.state.isLoading;
     // Restore the seed before aborting: an onCancel callback that starts a
     // new run must not pick up the old thread's context, and its controller
@@ -490,7 +491,6 @@ export class A2AThreadController {
   }
 
   private finalizeExternalApply(): void {
-    this.historyWriteGeneration++;
     this.assistantHistoryParents.clear();
     this.recordedHistoryIds.clear();
     for (const { message } of this.getMessageRepository().messages) {
