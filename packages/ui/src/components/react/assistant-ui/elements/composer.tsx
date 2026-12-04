@@ -541,7 +541,7 @@ export function ComposerModelItem({
       </span>
       <span className="flex w-4 justify-end">
         {selected && (
-          <CheckIcon className="fade-in zoom-in-90 animate-in size-3.5 duration-200" />
+          <CheckIcon className="fade-in zoom-in-90 animate-in size-3.5 duration-200 motion-reduce:animate-none" />
         )}
       </span>
     </ComposerMenuItem>

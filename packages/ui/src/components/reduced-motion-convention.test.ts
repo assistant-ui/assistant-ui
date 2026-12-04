@@ -20,7 +20,6 @@ const allowlist: Record<string, number> = {
   "chat-panel.tsx": 2,
   "code-diff.tsx": 1,
   "code-runner.tsx": 2,
-  "composer.tsx": 1,
   "confidence-marker.tsx": 1,
   "connection-state.tsx": 1,
   "conversation-search.tsx": 1,
