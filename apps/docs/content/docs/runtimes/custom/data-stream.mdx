@@ -241,6 +241,8 @@ Human-in-the-loop tools (`unstable_humanToolNames`, `human()` interrupts) are no
 
 A tool the server gates with the AI SDK's `needsApproval` shows its approval request on the tool call, and the next request carries the user's decision back to the server.
 
+In Python, request approval on an open tool call with `tool.set_approval({"id": "review", "prompt": "Share the report?"})`. Omit `approved` for a request. Once you have a decision, send the same approval ID with `approved` set to `True` or `False`. For example, `controller.set_tool_call_approval(tool_call_id, {"id": "review", "approved": False, "reason": "Keep it private"})` records a denial by tool call ID. Either method replaces the entire approval, so include any metadata you want to retain.
+
 ### Frontend tools
 
 Register tools with `Tools({ toolkit })`, as [Defining tools](/docs/tools/defining-tools#registering-a-toolkit-with-tools) describes. On every request the runtime sends `tools`, a record keyed by tool name whose values hold `description` and a JSON Schema `parameters` object, and it runs a frontend tool's `execute` in the client when the stream calls it:

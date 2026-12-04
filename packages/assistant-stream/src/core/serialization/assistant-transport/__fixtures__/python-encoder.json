@@ -73,6 +73,16 @@
       "tool_name": "get_report"
     },
     {
+      "type": "tool-call-approval",
+      "tool_call_id": "call_report",
+      "approval": { "id": "approval_report", "prompt": "Share the report?" }
+    },
+    {
+      "type": "tool-call-approval",
+      "tool_call_id": "call_report",
+      "approval": { "id": "approval_report", "approved": true }
+    },
+    {
       "type": "tool-result",
       "tool_call_id": "call_report",
       "result": "working",
@@ -214,6 +224,16 @@
         "toolName": "get_report"
       },
       "path": []
+    },
+    {
+      "type": "tool-call-approval",
+      "path": [7],
+      "approval": { "id": "approval_report", "prompt": "Share the report?" }
+    },
+    {
+      "type": "tool-call-approval",
+      "path": [7],
+      "approval": { "id": "approval_report", "approved": true }
     },
     {
       "type": "result",

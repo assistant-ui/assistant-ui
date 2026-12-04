@@ -6,6 +6,8 @@ from assistant_stream.assistant_stream_chunk import (
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
+    ToolCallApproval,
+    ToolCallApprovalChunk,
     ToolModelContentPart,
     ToolResultChunk,
     DataChunk,
@@ -46,6 +48,7 @@ class RunController:
         self._dispose_callbacks = []
         self._stream_tasks = []
         self._stream_tasks_to_drain = []
+        self._tool_calls: dict[str, ToolCallController] = {}
         self._state_manager = StateManager(self._put_chunk_nowait, state_data)
         self._parent_id = parent_id
         self._cancelled_event = asyncio.Event()
@@ -64,6 +67,7 @@ class RunController:
         controller._dispose_callbacks = self._dispose_callbacks
         controller._stream_tasks = self._stream_tasks
         controller._stream_tasks_to_drain = self._stream_tasks_to_drain
+        controller._tool_calls = self._tool_calls
         controller._state_manager = self._state_manager
         controller._parent_id = parent_id
         controller._cancelled_event = self._cancelled_event
@@ -112,10 +116,18 @@ class RunController:
             tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
         )
         self._dispose_callbacks.append(controller.close)
+        self._tool_calls[tool_call_id] = controller
 
         task = self._add_stream_task(stream)
         self._stream_tasks_to_drain.append(task)
         return controller
+
+    def set_tool_call_approval(self, tool_call_id: str, approval: ToolCallApproval) -> None:
+        tool = self._tool_calls.get(tool_call_id)
+        if tool is not None:
+            tool.set_approval(approval)
+        else:
+            self._flush_and_put_chunk(ToolCallApprovalChunk(tool_call_id, approval))
 
     def add_tool_result(
         self,

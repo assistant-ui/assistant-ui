@@ -26,6 +26,8 @@ k:{"data": "eQ==", "mimeType": "text/plain", "parentId": "parent_1"}
 b:{"toolCallId": "call_time", "toolName": "get_time", "providerExecuted": true}
 a:{"toolCallId": "call_time", "result": "12:00 UTC"}
 b:{"toolCallId": "call_report", "toolName": "get_report"}
+aui-tool-call-approval:{"toolCallId": "call_report", "approval": {"id": "approval_report", "prompt": "Share the report?"}}
+aui-tool-call-approval:{"toolCallId": "call_report", "approval": {"id": "approval_report", "approved": true}}
 a:{"toolCallId": "call_report", "result": "working", "isPreliminary": true, "modelContent": [{"type": "text", "text": "Preparing forecast"}]}
 a:{"toolCallId": "call_report", "result": "ready", "modelContent": [{"type": "text", "text": "Forecast attached"}, {"type": "file", "data": "NzA=", "mediaType": "text/plain", "filename": "forecast.txt"}]}
 h:{"sourceType": "document", "id": "d1", "title": "Weather report", "mediaType": "application/pdf", "filename": "forecast.pdf", "parentId": "call_report"}

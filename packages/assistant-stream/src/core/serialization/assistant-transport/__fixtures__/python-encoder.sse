@@ -60,6 +60,10 @@ data: {"type": "part-finish", "path": [6]}
 
 data: {"type": "part-start", "part": {"type": "tool-call", "toolCallId": "call_report", "toolName": "get_report"}, "path": []}
 
+data: {"type": "tool-call-approval", "path": [7], "approval": {"id": "approval_report", "prompt": "Share the report?"}}
+
+data: {"type": "tool-call-approval", "path": [7], "approval": {"id": "approval_report", "approved": true}}
+
 data: {"type": "result", "result": "working", "isError": false, "isPreliminary": true, "modelContent": [{"type": "text", "text": "Preparing forecast"}], "path": [7]}
 
 data: {"type": "text-delta", "textDelta": "{}", "path": [7]}

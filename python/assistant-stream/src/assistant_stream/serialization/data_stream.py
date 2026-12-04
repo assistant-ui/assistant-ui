@@ -57,6 +57,9 @@ class DataStreamEncoder(StreamEncoder):
             return f'c:{json.dumps({ "toolCallId": chunk.tool_call_id, "argsTextDelta": chunk.args_text_delta }, cls=StateProxyJSONEncoder)}\n'
         elif chunk.type == "tool-call-args-text-finish":
             return f'c:{json.dumps({ "toolCallId": chunk.tool_call_id, "argsTextDelta": chunk.args_text_delta, "isFinal": True }, cls=StateProxyJSONEncoder)}\n'
+        elif chunk.type == "tool-call-approval":
+            data = {"toolCallId": chunk.tool_call_id, "approval": chunk.approval}
+            return f"aui-tool-call-approval:{json.dumps(data, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "tool-result":
             res = {"toolCallId": chunk.tool_call_id, "result": chunk.result}
             if chunk.artifact is not None:
@@ -161,6 +164,9 @@ class DataStreamEncoder(StreamEncoder):
                     yield finish
             if chunk.type == "tool-call-begin":
                 tool_call_args.begin(chunk.tool_call_id)
+            elif chunk.type == "tool-call-approval":
+                if not tool_call_args.has_begun(chunk.tool_call_id):
+                    raise ValueError(f"Approval for unknown tool call: {chunk.tool_call_id}")
             elif chunk.type == "tool-result":
                 tool_call_args.settle_without_emitting(chunk.tool_call_id)
             elif chunk.type == "tool-call-delta":
