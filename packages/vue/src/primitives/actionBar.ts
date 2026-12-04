@@ -11,6 +11,8 @@ import {
   actionBarCopyDisabled,
   actionBarEditDisabled,
   actionBarReloadDisabled,
+  createCopyFeedbackSession,
+  defaultCopyToClipboard,
 } from "@assistant-ui/core/store/internal";
 import { isAttrDisabled } from "./attrDisabled";
 import { useAui } from "../useAui";
@@ -72,13 +74,6 @@ export const ActionBarPrimitiveReload = defineComponent({
   },
 });
 
-const defaultCopyToClipboard = (text: string) => {
-  if (typeof navigator === "undefined" || !navigator.clipboard) {
-    return Promise.reject(new Error("Clipboard API is not available."));
-  }
-  return navigator.clipboard.writeText(text);
-};
-
 /**
  * A button that copies the current message (or, while editing, the edit
  * composer text). `data-copied` is present for `copiedDuration` milliseconds
@@ -99,52 +94,24 @@ export const ActionBarPrimitiveCopy = defineComponent({
     const aui = useAui();
     const disabled = useAuiState(actionBarCopyDisabled);
     const isCopied = useAuiState((s) => s.message.isCopied);
-    const isEditing = useAuiState((s) => s.composer.isEditing);
-    const composerText = useAuiState((s) => s.composer.text);
 
-    let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-    let copiedFeedbackTarget: ((value: boolean) => void) | undefined;
-    let disposed = false;
-    onScopeDispose(() => {
-      disposed = true;
-      if (copiedTimer !== undefined) clearTimeout(copiedTimer);
-      copiedTimer = undefined;
-      flushTapSync(() => copiedFeedbackTarget?.(false));
-      copiedFeedbackTarget = undefined;
-    });
+    const session = createCopyFeedbackSession(
+      () => aui.message.getState().id,
+      flushTapSync,
+    );
+    onScopeDispose(session.dispose);
 
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || disabled.value || isAttrDisabled(attrs))
         return;
-      const value = isEditing.value
-        ? composerText.value
-        : aui.message.getCopyText();
-      if (!value) return;
-      const copiedMessageId = aui.message.getState().id;
-      const setIsCopied = aui.message.setIsCopied;
-      const stillCopiedMessage = () =>
-        !disposed && aui.message.getState().id === copiedMessageId;
-      // The rejection handler swallows clipboard write failures (permission
-      // denied, API unavailable) so they don't surface as unhandled promise
-      // rejections.
-      Promise.resolve(defaultCopyToClipboard(value)).then(
-        () => {
-          if (!stillCopiedMessage()) return;
-          if (copiedTimer !== undefined) clearTimeout(copiedTimer);
-          flushTapSync(() => {
-            copiedFeedbackTarget?.(false);
-            copiedFeedbackTarget = setIsCopied;
-            setIsCopied(true);
-          });
-          if (disposed) return;
-          copiedTimer = setTimeout(() => {
-            copiedTimer = undefined;
-            flushTapSync(() => setIsCopied(false));
-            copiedFeedbackTarget = undefined;
-          }, props.copiedDuration);
+      session.copy({
+        message: aui.message,
+        composer: aui.composer.getState(),
+        get copiedDuration() {
+          return props.copiedDuration;
         },
-        () => {},
-      );
+        copyToClipboard: defaultCopyToClipboard,
+      });
     };
 
     return () =>
