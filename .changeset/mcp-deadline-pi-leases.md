@@ -5,4 +5,4 @@
 "@assistant-ui/react-pi": patch
 ---
 
-Browser and AI SDK MCP connections share one connect-and-list deadline helper, and Pi event subscriptions use core's run leases for stale event checks.
+MCP connections in the browser and in AI SDK tools share one connect-and-list deadline. A `connectionTimeout` above 2,147,483,647 ms now waits the full time instead of firing almost at once, and a connection that rejects after its deadline no longer surfaces an unhandled rejection. Pi event subscriptions use core's run leases for stale event checks.
