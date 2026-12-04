@@ -102,7 +102,7 @@ agent = create_agent(
 - Each action request's `description` becomes the approval prompt.
 - When one model turn gates several calls, each call shows its own approval. Once every gated call has an answer, the runtime resumes the graph once with `config.command` set to `{ resume: { decisions } }`, one decision per call in the order the middleware listed them. That is the same path as `useLangGraphSendCommand`, so your `stream` callback must forward `command`.
 
-If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with `useLangGraphInterruptState`. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, and an action request that matches no tool call in the last assistant message. Use the interrupt hooks for multiple pending interrupts and for `edit` and `respond` decisions.
+If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with `useLangGraphInterruptState`. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, and an action request that matches no tool call in the last assistant message. Answer `edit` and `respond` decisions with `useLangGraphInterruptState` and `useLangGraphSendCommand`. With more than one pending interrupt the runtime shows no approvals, and `useLangGraphInterruptState` returns only the first.
 
 ## Message editing and regeneration
 
