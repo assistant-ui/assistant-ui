@@ -94,6 +94,28 @@ describe("published stylesheets", () => {
     );
   });
 
+  it("leaves a not-prose component's inline code to its own utilities", () => {
+    const upstream = readFileSync(
+      fileURLToPath(
+        import.meta.resolve("@farming-labs/docs/styles/themes/shadcn.css"),
+      ),
+      "utf8",
+    );
+    const inlineCode = selectors(upstream).filter((selector) =>
+      selector.includes(":not(pre) > code"),
+    );
+    expect(inlineCode.length).toBeGreaterThan(0);
+    for (const selector of inlineCode) {
+      expect(selector).toContain(":not(:where(.not-prose, .not-prose *))");
+    }
+
+    const layered = themeCss().match(
+      /@layer components \{\s*:is\(\.aui-docs, \[data-fd-theme="assistant-ui"\]\)\s+#nd-page\s+\.not-prose\s+:where\(code\)[^{]*\{([^{}]*)\}/,
+    );
+    expect(layered?.[1]).toContain("background: var(--color-fd-muted)");
+    expect(layered?.[1]).not.toContain("!important");
+  });
+
   it("keeps the fixed sidebar width on the Next layout only", () => {
     expect(themeCss()).toMatch(
       /\.aui-docs #nd-docs-layout \{\s*--fd-sidebar-width: 260px !important;/,
