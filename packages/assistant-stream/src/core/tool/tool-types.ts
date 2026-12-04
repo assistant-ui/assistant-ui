@@ -391,6 +391,29 @@ export type McpServerConfig =
       connectionTimeout?: number | undefined;
     };
 
+export const withConnectionDeadline = async <T>(
+  promise: Promise<T>,
+  startedAt: number,
+  timeoutMs: number | undefined,
+  makeError: (timeoutMs: number) => Error,
+): Promise<T> => {
+  if (timeoutMs === undefined) return await promise;
+  const remainingMs = timeoutMs - (Date.now() - startedAt);
+  if (remainingMs <= 0) throw makeError(timeoutMs);
+
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(makeError(timeoutMs)), remainingMs);
+      }),
+    ]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+  }
+};
+
 type McpTool = ToolBase<Record<string, unknown>, unknown> & {
   /** Tools loaded from an MCP server by a server adapter. */
   type: "mcp";
