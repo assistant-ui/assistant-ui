@@ -407,7 +407,7 @@ In an edit composer, ends the edit and restores the message. In the thread's mai
 
 ### AddAttachment
 
-Opens file picker for attachments. Renders a `<button>` element unless `asChild` is set.
+Opens a file picker filtered to `s.composer.attachmentAccept`, or every file type when the adapter sets none. The button is disabled when the thread is disabled, the composer is not editing, or the runtime reports no attachment support (`s.thread.capabilities.attachments` is `false`). Renders a `<button>` element unless `asChild` is set.
 
 ```tsx
 <ComposerPrimitive.AddAttachment multiple>

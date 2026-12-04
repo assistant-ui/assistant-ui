@@ -838,7 +838,6 @@ const useExternalThread = ({
   const hasResume = !!onResume;
   const resumePendingRef = useRef<Promise<void> | null>(null);
   const [resumePending, setResumePending] = useState(false);
-  const hasAttachments = !!attachmentAdapter;
   const hasFeedback = !!feedbackAdapter;
   const hasSpeech = !!speechAdapter;
   const hasAnswerToolCall =
@@ -866,7 +865,7 @@ const useExternalThread = ({
         refetchThread: hasRefetchThread,
         cancel: hasCancel,
         speech: hasSpeech,
-        attachments: hasAttachments,
+        attachments: true,
         feedback: hasFeedback,
         voice: false,
         switchToBranch: hasBranches,
@@ -902,7 +901,6 @@ const useExternalThread = ({
     hasReload,
     hasCancel,
     hasRefetchThread,
-    hasAttachments,
     hasFeedback,
     hasSpeech,
     hasAnswerToolCall,

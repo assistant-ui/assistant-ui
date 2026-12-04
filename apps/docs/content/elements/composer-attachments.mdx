@@ -16,7 +16,7 @@ A composer stages files the same way it stages text: `aui.composer.addAttachment
 
 ### Configure an attachment adapter
 
-Attachments are opt-in: without an adapter, `s.thread.capabilities.attachments` is `false` and `AddAttachment`, paste, and drop all no-op. assistant-ui ships adapters for the common cases:
+With `useLocalRuntime`, configure an attachment adapter to enable attachments. `ExternalThread` can also stage raw files without an adapter. assistant-ui ships adapters for common file types.
 
 ```tsx title="app/chat-provider.tsx"
 import { useLocalRuntime, CompositeAttachmentAdapter, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter } from "@assistant-ui/react";
@@ -74,7 +74,7 @@ export function AddAttachmentButton() {
 }
 ```
 
-`ComposerPrimitive.Attachments` is a render-prop over every staged file; `AttachmentPrimitive.Root` scopes `.Name`, `.Remove`, and `.unstable_Thumb` to the attachment at that position, so they need no index or id passed in by hand. `AddAttachment` opens a native file picker filtered to `s.composer.attachmentAccept` (the adapter's `accept`, or every file type when none is configured).
+`ComposerPrimitive.Attachments` is a render-prop over every staged file; `AttachmentPrimitive.Root` scopes `.Name`, `.Remove`, and `.unstable_Thumb` to the attachment at that position, so they need no index or id passed in by hand. `AddAttachment` opens a native file picker filtered to `s.composer.attachmentAccept`, or every file type when the adapter sets none.
 
   </Step>
   <Step>
@@ -212,7 +212,7 @@ Attachments in the composer are still local and removable; once a message sends,
 |------|---------|-------|
 | `Attachments` | render prop | `{({ attachment }) => ReactNode}`, once per staged file. |
 | `AttachmentByIndex` | wrapper | Renders one attachment at a fixed `index`; used internally by `Attachments`. |
-| `AddAttachment` | `button` | Opens a native file picker filtered to `attachmentAccept`; disabled only while the composer is not editable, so a pick made with no adapter configured opens the picker but silently fails to add the file. |
+| `AddAttachment` | `button` | Opens a native file picker filtered to `attachmentAccept`. Disabled when the thread is disabled, the composer is not editing, or the runtime reports no attachment support. |
 | `AttachmentDropzone` | `div` (or `asChild`) | `data-dragging="true"` while a file drag is over it; drops call `addAttachment` per file. |
 
 ### AttachmentPrimitive
@@ -230,7 +230,7 @@ Attachments in the composer are still local and removable; once a message sends,
 |----------|------|-------------|
 | `s.composer.attachments` | `readonly Attachment[]` | Every file staged on this composer. |
 | `s.composer.attachmentAccept` | `string` | The configured adapter's `accept`, or `"*"`. |
-| `s.thread.capabilities.attachments` | `boolean` | Whether an attachment adapter is configured at all. |
+| `s.thread.capabilities.attachments` | `boolean` | Whether the runtime supports attachments. |
 | `s.attachment.name` / `.type` / `.contentType?` | `string` | Identity of the attachment in scope. |
 | `s.attachment.status` | `PendingAttachmentStatus \| CompleteAttachmentStatus` | See below. |
 | `aui.composer.addAttachment(file)` | `(file: File \| CreateAttachment) => Promise<void>` | Stages a file. |
