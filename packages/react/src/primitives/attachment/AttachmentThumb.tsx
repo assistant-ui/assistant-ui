@@ -6,6 +6,7 @@ import {
   type ComponentRef,
 } from "react";
 import { useAuiState } from "@assistant-ui/store";
+import { attachmentThumbLabel } from "@assistant-ui/core/store/internal";
 import { Primitive } from "../../utils/Primitive";
 
 type PrimitiveDivProps = ComponentPropsWithoutRef<typeof Primitive.div>;
@@ -19,14 +20,7 @@ export const AttachmentPrimitiveThumb = forwardRef<
   AttachmentPrimitiveThumb.Element,
   AttachmentPrimitiveThumb.Props
 >((props, ref) => {
-  const label = useAuiState((s) => {
-    const name = s.attachment.name;
-    const dot = name.lastIndexOf(".");
-    if (dot > 0 && dot < name.length - 1) {
-      return `.${name.slice(dot + 1)}`;
-    }
-    return s.attachment.type;
-  });
+  const label = useAuiState(attachmentThumbLabel);
   return (
     <Primitive.div {...props} ref={ref}>
       {props.children ?? label}
