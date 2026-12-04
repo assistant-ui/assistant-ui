@@ -6,4 +6,4 @@
 "@assistant-ui/vue": patch
 ---
 
-Attachment thumbnail labels and suggestion triggers come from one shared implementation in core, so every binding behaves the same.
+Attachment thumbnail labels and suggestion triggers in React, React Native, React Ink and Vue come from one shared implementation in core.

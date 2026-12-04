@@ -353,7 +353,7 @@ describe("primitive predicates", () => {
     });
 
     it("keeps the draft when sending now with clearComposer false", () => {
-      const { setText, aui } = setup({ text: "my draft" });
+      const { append, setText, aui } = setup({ text: "my draft" });
 
       triggerSuggestion(aui, {
         prompt: "Hello",
@@ -361,6 +361,10 @@ describe("primitive predicates", () => {
         clearComposer: false,
       });
 
+      expect(append).toHaveBeenCalledWith({
+        content: [{ type: "text", text: "Hello" }],
+        runConfig: { custom: { model: "gpt-test" } },
+      });
       expect(setText).not.toHaveBeenCalled();
     });
 
