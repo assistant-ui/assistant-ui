@@ -6,7 +6,7 @@ import {
   createActionButton,
 } from "../../utils/createActionButton";
 import { useCallback, useInsertionEffect, useRef } from "react";
-import { useAui, useAuiState } from "@assistant-ui/store";
+import { useAui } from "@assistant-ui/store";
 import { useComposerAddAttachment as useComposerAddAttachmentBehavior } from "@assistant-ui/core/react";
 
 const useComposerAddAttachment = ({
@@ -16,9 +16,6 @@ const useComposerAddAttachment = ({
   multiple?: boolean | undefined;
 } = {}) => {
   const { disabled, addAttachment } = useComposerAddAttachmentBehavior();
-  const attachmentsSupported = useAuiState(
-    (s) => s.thread.capabilities.attachments,
-  );
   const aui = useAui();
   const scopeGenerationRef = useRef(0);
 
@@ -69,7 +66,7 @@ const useComposerAddAttachment = ({
     input.click();
   }, [aui, multiple, addAttachment]);
 
-  if (disabled || !attachmentsSupported) return null;
+  if (disabled) return null;
   return callback;
 };
 

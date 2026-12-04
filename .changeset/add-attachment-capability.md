@@ -1,6 +1,8 @@
 ---
+"@assistant-ui/core": patch
 "@assistant-ui/react": patch
+"@assistant-ui/solid": patch
 "@assistant-ui/vue": patch
 ---
 
-`ComposerPrimitive.AddAttachment` (React) and `ComposerPrimitiveAddAttachment` (Vue) are now disabled when the runtime has no attachment adapter (`s.thread.capabilities.attachments` is `false`), matching the attachment dropzone and paste. Before, the button opened the file picker and the chosen file was then rejected with `Attachments are not supported`, so nothing appeared.
+disable `AddAttachment` when the runtime reports no attachment support. `ExternalThread` reports attachment support with or without an adapter because its composer accepts raw files.

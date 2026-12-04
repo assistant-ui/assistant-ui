@@ -35,11 +35,6 @@ vi.mock("@assistant-ui/store", async (importOriginal) => {
         getState: () => ({ attachmentAccept: "*" }),
       },
     }),
-    useAuiState: <T,>(
-      selector: (state: {
-        thread: { capabilities: { attachments: boolean } };
-      }) => T,
-    ) => selector({ thread: { capabilities: { attachments: true } } }),
   };
 });
 

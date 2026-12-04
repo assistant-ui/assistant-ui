@@ -308,6 +308,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
     button.disabled = false;
     button.click();
     expect(picker()).toBeNull();
+    button.disabled = true;
     setSupported(true);
     expect(button.disabled).toBe(false);
     button.click();
