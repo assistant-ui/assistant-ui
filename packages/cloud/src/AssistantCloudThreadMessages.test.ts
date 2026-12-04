@@ -205,6 +205,120 @@ describe("AssistantCloudThreadMessages paging", () => {
   });
 });
 
+describe("AssistantCloudThreadMessages.listPages", () => {
+  const row = (id: string) => ({
+    id,
+    parent_id: null,
+    height: 0,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    format: "aui/v0",
+    content: {},
+  });
+
+  it("yields metadata before following has_more past an empty page", async () => {
+    const { messages, makeRequest } = createCloudThreadMessages();
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "parent",
+      last_heartbeat_ms_ago: 50,
+    };
+    const full = Array.from({ length: 200 }, (_, i) => row(String(i)));
+    makeRequest
+      .mockResolvedValueOnce({
+        messages: [],
+        run,
+        has_more: true,
+        next_cursor: "opaque",
+      })
+      .mockResolvedValueOnce({ messages: full, has_more: false });
+
+    const pages = messages.listPages("thread/1", "aui/v0");
+    expect((await pages.next()).value).toEqual({
+      messages: [],
+      run,
+      has_more: true,
+      next_cursor: "opaque",
+      readAt: expect.any(Number),
+    });
+    expect(makeRequest).toHaveBeenCalledTimes(1);
+    expect((await pages.next()).value).toMatchObject({
+      messages: full.map(({ id }) => ({ id })),
+    });
+    expect(makeRequest).toHaveBeenLastCalledWith(
+      "/threads/thread%2F1/messages",
+      {
+        query: { format: "aui/v0", limit: 200, after: "opaque" },
+      },
+    );
+    expect((await pages.next()).done).toBe(true);
+  });
+
+  it("uses the last ID on a full legacy page and ends on a short page", async () => {
+    const { messages, makeRequest } = createCloudThreadMessages();
+    makeRequest
+      .mockResolvedValueOnce({
+        messages: Array.from({ length: 200 }, (_, i) => row(String(i))),
+        next_cursor: "ignored",
+      })
+      .mockResolvedValueOnce({ messages: [row("final")] });
+
+    const sizes = [];
+    for await (const page of messages.listPages("thread")) {
+      sizes.push(page.messages.length);
+    }
+    expect(sizes).toEqual([200, 1]);
+    expect(makeRequest.mock.calls).toEqual([
+      ["/threads/thread/messages", { query: { limit: 200 } }],
+      ["/threads/thread/messages", { query: { limit: 200, after: "199" } }],
+    ]);
+  });
+
+  it("skips rows from earlier pages and ends on a complete replay", async () => {
+    const { messages, makeRequest } = createCloudThreadMessages();
+    makeRequest
+      .mockResolvedValueOnce({ messages: [row("a")], has_more: true })
+      .mockResolvedValueOnce({ messages: [row("a"), row("b")], has_more: true })
+      .mockResolvedValueOnce({
+        messages: [row("a")],
+        has_more: true,
+        next_cursor: "new-cursor",
+      });
+
+    const ids = [];
+    for await (const page of messages.listPages("thread")) {
+      ids.push(page.messages.map((message) => message.id));
+    }
+    expect(ids).toEqual([["a"], ["b"], []]);
+    expect(
+      makeRequest.mock.calls.map(([, options]) => options.query.after),
+    ).toEqual([undefined, "a", "b"]);
+  });
+
+  it("yields fresh rows on a stationary cursor and stops", async () => {
+    const { messages, makeRequest } = createCloudThreadMessages();
+    makeRequest
+      .mockResolvedValueOnce({
+        messages: [row("a")],
+        has_more: true,
+        next_cursor: "cursor",
+      })
+      .mockResolvedValueOnce({
+        messages: [row("b")],
+        has_more: true,
+        next_cursor: "cursor",
+      });
+
+    const ids = [];
+    for await (const page of messages.listPages("thread")) {
+      ids.push(...page.messages.map((message) => message.id));
+    }
+    expect(ids).toEqual(["a", "b"]);
+    expect(makeRequest).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("AssistantCloudThreadMessages run leases", () => {
   it("opens a run on create and decodes the lease", async () => {
     const { messages, makeRequest } = createCloudThreadMessages();
