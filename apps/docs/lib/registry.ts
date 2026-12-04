@@ -272,7 +272,15 @@ async function getStarters(): Promise<Starter[]> {
   // The CLI's own list says which folders `assistant-ui create` offers, and
   // under what name; its module pulls in the whole CLI, so only the text is read.
   const cli = await fs.readFile(
-    path.join(repoRoot(), "packages", "cli", "src", "commands", "create.ts"),
+    path.join(
+      repoRoot(),
+      "packages",
+      "cli",
+      "src",
+      "commands",
+      "create",
+      "metadata.ts",
+    ),
     "utf8",
   );
   const offered = new Map(
