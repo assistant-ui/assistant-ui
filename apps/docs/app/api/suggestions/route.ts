@@ -1,5 +1,5 @@
 import { getDistinctId } from "@/lib/posthog-server";
-import { requirePublicAssistantSession } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import { checkFollowUpSuggestionRateLimit } from "@/lib/rate-limit";
 import { resolveChatModel } from "@/lib/ai/provider";
 import {
@@ -26,11 +26,11 @@ function boundPrompt(prompt: string): string {
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    const session = requirePublicAssistantSession(req);
+    const session = await checkChatPreflight(
+      req,
+      checkFollowUpSuggestionRateLimit,
+    );
     if (session instanceof Response) return session;
-
-    const rateLimitResponse = await checkFollowUpSuggestionRateLimit(req);
-    if (rateLimitResponse) return rateLimitResponse;
 
     const body = await req.json().catch(() => null);
     const prompt = (body as { prompt?: unknown } | null)?.prompt;
