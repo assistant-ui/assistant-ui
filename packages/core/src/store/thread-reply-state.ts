@@ -19,6 +19,10 @@ const SHARED_SCOPE: ThreadReplyScope = {};
 
 const states = new WeakMap<ThreadReplyScope, Map<string, ThreadReplyState>>();
 const listeners = new WeakMap<ThreadReplyScope, Map<string, Set<() => void>>>();
+const refreshers = new WeakMap<
+  ThreadReplyScope,
+  Map<string, () => Promise<void>>
+>();
 
 const entryOf = <T>(
   map: WeakMap<ThreadReplyScope, Map<string, T>>,
@@ -60,6 +64,24 @@ export const getThreadReplyState = (
   threadItemId: string | undefined,
 ): ThreadReplyState | undefined =>
   threadItemId === undefined ? undefined : states.get(scope)?.get(threadItemId);
+
+export const registerThreadRunRefresh = (
+  scope: ThreadReplyScope,
+  threadItemId: string,
+  refresh: () => Promise<void>,
+): (() => void) => {
+  const scoped = entryOf(refreshers, scope);
+  scoped.set(threadItemId, refresh);
+  return () => {
+    if (scoped.get(threadItemId) === refresh) scoped.delete(threadItemId);
+  };
+};
+
+export const refreshThreadRun = (
+  scope: ThreadReplyScope,
+  threadItemId: string,
+): Promise<void> =>
+  refreshers.get(scope)?.get(threadItemId)?.() ?? Promise.resolve();
 
 export const subscribeThreadReplyState = (
   scope: ThreadReplyScope,

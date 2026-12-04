@@ -8,6 +8,7 @@ import {
   isEmptyReply,
 } from "./AssistantCloudThreadHistoryAdapter";
 import {
+  registerThreadRunRefresh,
   setThreadReplyState,
   threadReplyScopeOf,
   type ThreadReplyState,
@@ -62,13 +63,6 @@ const pollDelay = (message: ThreadMessage) => {
     Math.max(POLL_MIN_MS, staleInMs + POLL_STALE_MARGIN_MS),
   );
 };
-
-// Keyed by thread list item id, so a message's Refresh button reaches the tracker of the thread that renders it.
-const refreshers = new Map<string, () => Promise<void>>();
-
-/** Re-reads a thread whose run another session drives; resolves when the thread shows the stored state. */
-export const refreshCloudRun = (threadItemId: string): Promise<void> =>
-  refreshers.get(threadItemId)?.() ?? Promise.resolve();
 
 const findMessage = (
   aui: AssistantClient,
@@ -322,14 +316,16 @@ export const useCloudRunLeases = (
       clearInterval(checkpoint);
       return;
     }
-    if (threadItemId !== undefined) refreshers.set(threadItemId, refresh);
+    const unregisterRefresh =
+      threadItemId === undefined
+        ? undefined
+        : registerThreadRunRefresh(replyScope, threadItemId, refresh);
     const unsubscribe = thread.subscribe(check);
     check();
     return () => {
       disposed = true;
       if (threadItemId !== undefined) {
-        if (refreshers.get(threadItemId) === refresh)
-          refreshers.delete(threadItemId);
+        unregisterRefresh?.();
         setThreadReplyState(replyScope, threadItemId, undefined);
       }
       if (replyTimer !== undefined) clearTimeout(replyTimer);
