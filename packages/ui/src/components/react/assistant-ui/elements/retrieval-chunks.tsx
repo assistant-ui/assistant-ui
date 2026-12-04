@@ -53,7 +53,7 @@ export function RetrievalChunks({
             Retrieving
           </ShimmerLabel>
         ) : (
-          <span className="fade-in animate-in duration-300">
+          <span className="fade-in animate-in duration-300 motion-reduce:animate-none">
             {chunks.length} passages above threshold
           </span>
         )}
@@ -65,7 +65,7 @@ export function RetrievalChunks({
             key={chunk.id}
             className={cn(
               paper,
-              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 duration-300",
+              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 duration-300 motion-reduce:animate-none",
             )}
           >
             <div className="flex items-baseline gap-2">
