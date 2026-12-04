@@ -15,8 +15,12 @@ import type {
   UseLangGraphRuntimeOptions,
 } from "./types";
 import {
+  decideHitlToolApproval,
+  getHitlToolApprovalGates,
   getMessageModality,
   groupUIMessagesByParent,
+  projectHitlToolApprovals,
+  type HitlToolApprovalDecision,
 } from "@assistant-ui/react-langchain/converter";
 import {
   pickExternalStoreSharedOptions,
@@ -76,6 +80,21 @@ const EMPTY_QUEUE_ITEMS: readonly QueueItemState[] = Object.freeze([]);
 const subscribeNoop = () => () => {};
 
 const STOPPED = Symbol("stopped");
+
+const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
+
+const getToolApprovalGates = (
+  interrupt: LangGraphInterruptState | undefined,
+  messages: readonly LangChainMessage[],
+) =>
+  getHitlToolApprovalGates(
+    interrupt?.value,
+    interrupt &&
+      messages.findLast(
+        (message): message is LangChainMessage & { type: "ai" } =>
+          message.type === "ai",
+      )?.tool_calls,
+  );
 
 const restoreInOrder = <T extends { id?: string | undefined }>(
   current: readonly T[],
@@ -311,9 +330,10 @@ const useLangGraphRuntimeImpl = (
   );
 
   const {
-    interrupt,
+    interrupts,
+    interruptsRef,
     values,
-    setInterrupt,
+    setInterrupts,
     messages,
     messageMetadata,
     uiMessages,
@@ -324,7 +344,7 @@ const useLangGraphRuntimeImpl = (
     setUIMessages,
     reconcileMessages,
     reconcileUIMessages,
-    reconcileInterrupt,
+    reconcileInterrupts,
   } = useLangGraphMessagesInternal({
     appendMessage: appendLangChainChunk,
     stream,
@@ -333,10 +353,7 @@ const useLangGraphRuntimeImpl = (
     onInterrupt: rememberInterruptOwnership,
     ...(uiStateKey !== undefined && { uiStateKey }),
   });
-  const interruptRef = useRef(interrupt);
-  useInsertionEffect(() => {
-    interruptRef.current = interrupt;
-  }, [interrupt]);
+  const interrupt = interrupts?.[0];
 
   const heldToolCallIdsRef = useRef<{
     interrupt: LangGraphInterruptState;
@@ -394,6 +411,29 @@ const useLangGraphRuntimeImpl = (
     [uiMessages],
   );
 
+  const toolApprovalInterrupt =
+    interrupts?.length === 1 ? interrupt : undefined;
+  const toolApprovalGates = useMemo(
+    () => getToolApprovalGates(toolApprovalInterrupt, messages),
+    [toolApprovalInterrupt, messages],
+  );
+  const [heldToolApprovals, setHeldToolApprovals] = useState<{
+    interrupt: LangGraphInterruptState;
+    decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
+  } | null>(null);
+  const heldToolApprovalsRef = useRef(heldToolApprovals);
+  const toolApprovals = useMemo(
+    () =>
+      projectHitlToolApprovals(
+        toolApprovalGates,
+        heldToolApprovals !== null &&
+          heldToolApprovals.interrupt === toolApprovalInterrupt
+          ? heldToolApprovals.decisions
+          : NO_DECISIONS,
+      ),
+    [toolApprovalGates, heldToolApprovals, toolApprovalInterrupt],
+  );
+
   const converterMetadata = useMemo(
     () =>
       ({
@@ -403,6 +443,7 @@ const useLangGraphRuntimeImpl = (
         attachmentsByMessageId,
         streamingMessage: isRunning ? messages.at(-1) : undefined,
         bufferedReplyIds: queuedReplyIds,
+        toolApprovals,
       }) as unknown as useExternalMessageConverter.Metadata,
     [
       uiMessagesByParent,
@@ -411,6 +452,7 @@ const useLangGraphRuntimeImpl = (
       isRunning,
       messages,
       queuedReplyIds,
+      toolApprovals,
     ],
   );
 
@@ -574,7 +616,7 @@ const useLangGraphRuntimeImpl = (
     const runConfig =
       config.command != null &&
       config.runConfig === undefined &&
-      interruptRef.current !== undefined
+      interruptsRef.current?.[0] !== undefined
         ? threadController.getState().interruptRunConfig
         : config.runConfig;
     const resolvedConfig =
@@ -789,7 +831,7 @@ const useLangGraphRuntimeImpl = (
     loadGeneration: loadGenerationRef.current,
     messages: langGraphMessagesRef.current,
     uiMessages: uiMessagesRef.current,
-    interrupt: interruptRef.current,
+    interrupts: interruptsRef.current,
     threadState: threadController.getState(),
     pendingState: pendingStateRef.current,
   });
@@ -849,7 +891,7 @@ const useLangGraphRuntimeImpl = (
     });
     if (pendingStateRef.current === undefined)
       pendingStateRef.current = snapshot.pendingState;
-    setInterrupt((current) => current ?? snapshot.interrupt);
+    setInterrupts((current) => current ?? snapshot.interrupts);
     pruneMessageCaches(restoredMessages);
   };
 
@@ -949,7 +991,7 @@ const useLangGraphRuntimeImpl = (
         load: async (signal) => {
           const messagesAtLoadStart = langGraphMessagesRef.current;
           const uiMessagesAtLoadStart = uiMessagesRef.current;
-          const interruptAtLoadStart = interruptRef.current;
+          const interruptsAtLoadStart = interruptsRef.current;
 
           if (purpose === "initial") {
             threadController.dispatch({ type: "run.initialLoad" });
@@ -972,7 +1014,7 @@ const useLangGraphRuntimeImpl = (
           reconcileMessages(messages, messagesAtLoadStart, opts);
           seedMessageOwnership(messages);
           reconcileUIMessages(uiMessages ?? [], uiMessagesAtLoadStart, opts);
-          reconcileInterrupt(interrupts?.[0], interruptAtLoadStart);
+          reconcileInterrupts(interrupts, interruptsAtLoadStart);
         },
         onSettled: () => {
           setIsLoadingThread(false);
@@ -991,7 +1033,7 @@ const useLangGraphRuntimeImpl = (
       seedMessageOwnership,
       threadController,
       reconcileUIMessages,
-      reconcileInterrupt,
+      reconcileInterrupts,
     ],
   );
 
@@ -1018,7 +1060,7 @@ const useLangGraphRuntimeImpl = (
       if (
         isRunningRef.current ||
         held === null ||
-        held.interrupt !== interruptRef.current
+        held.interrupt !== interruptsRef.current?.[0]
       )
         return undefined;
       return held.ids.has(toolCall.toolCallId) ? false : undefined;
@@ -1140,6 +1182,31 @@ const useLangGraphRuntimeImpl = (
       if (!batch) return;
       await releaseToolResultBatch(groupKey, batch);
     },
+    onRespondToToolApproval: async (options) => {
+      const pending = interruptsRef.current;
+      const current = pending?.length === 1 ? pending[0] : undefined;
+      if (current === undefined) return;
+      const held = heldToolApprovalsRef.current;
+      const { decisions, response } = decideHitlToolApproval(
+        getToolApprovalGates(current, langGraphMessagesRef.current),
+        held !== null && held.interrupt === current
+          ? held.decisions
+          : NO_DECISIONS,
+        options,
+      );
+      const next = { interrupt: current, decisions };
+      heldToolApprovalsRef.current = next;
+      setHeldToolApprovals(next);
+      if (!response) return;
+      try {
+        await handleSendMessage([], { command: { resume: response } });
+      } finally {
+        if (heldToolApprovalsRef.current === next) {
+          heldToolApprovalsRef.current = null;
+          setHeldToolApprovals(null);
+        }
+      }
+    },
     onEdit: getCheckpointId
       ? async (msg) => {
           const truncation = ++truncationRef.current;
@@ -1160,7 +1227,7 @@ const useLangGraphRuntimeImpl = (
             type: "interrupt.set",
             runConfig: undefined,
           });
-          setInterrupt(undefined);
+          setInterrupts(undefined);
           if (!(msg.startRun ?? msg.role === "user")) {
             pruneMessageCaches(truncated);
             const stagedMessage = toLangGraphUserMessage(msg);
@@ -1260,7 +1327,7 @@ const useLangGraphRuntimeImpl = (
               type: "interrupt.set",
               runConfig: undefined,
             });
-            setInterrupt(undefined);
+            setInterrupts(undefined);
             const externalId = aui.threadListItem.getState().externalId;
             const { base, transcripts } = splitTranscriptTail(truncated);
             if (!externalId) {
