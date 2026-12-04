@@ -4,18 +4,15 @@ import { runCreate } from "./create/action";
 import { exampleNames, templateNames } from "./create/metadata";
 
 export {
-  DEFAULT_PROJECT_DIRECTORY,
   projectNamePromptOptions,
   resolveCreateProjectDirectory,
   resolveProjectDirectoryGuidance,
 } from "./create/project-directory";
-export { PROJECT_METADATA, type ProjectMetadata } from "./create/metadata";
+export { PROJECT_METADATA } from "./create/metadata";
 export {
   resolvePresetUrl,
   resolveProject,
   resolveScaffoldSelector,
-  type ResolvedScaffoldSelector,
-  type ScaffoldSelectorOptions,
 } from "./create/selection";
 
 export const create = new Command()

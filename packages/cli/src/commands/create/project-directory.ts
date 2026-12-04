@@ -13,7 +13,7 @@ export function resolveCreateProjectDirectory(params: {
   return undefined;
 }
 
-export const DEFAULT_PROJECT_DIRECTORY = "my-aui-app";
+const DEFAULT_PROJECT_DIRECTORY = "my-aui-app";
 
 export const projectNamePromptOptions = {
   message: "Project name:",

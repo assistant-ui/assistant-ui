@@ -78,7 +78,6 @@
     "packages/assistant-stream/src/core/utils/stream/path-utils.ts": [
       "PathAppendDecoder"
     ],
-    "packages/cli/src/commands/create.ts": ["DEFAULT_PROJECT_DIRECTORY"],
     "packages/cli/src/lib/cloud-config.ts": ["cloudProjectConfigPath"],
     "packages/cli/src/lib/cloud-remote.ts": ["CLOUD_CLI_RUN_PATH"],
     "packages/cli/src/lib/create-project.ts": [
