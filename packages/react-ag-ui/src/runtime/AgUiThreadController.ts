@@ -44,6 +44,7 @@ import {
   type AgUiThreadAction,
   type AgUiThreadState,
 } from "./agUiThreadState";
+import { AgUiRun } from "./AgUiRun";
 import type { Logger } from "./logger";
 import { readMcpAppResourceUri, toolContentText } from "./mcp-tool-result";
 import type {
@@ -58,7 +59,7 @@ import { AG_UI_METADATA_NAMESPACE, MCP_APPS_ACTIVITY_TYPE } from "./types";
 import type { ReadonlyJSONValue } from "assistant-stream/utils";
 import {
   isPlainObject,
-  RunAggregator,
+  type RunAggregator,
   tryParseJSON,
   type RetainedMessageState,
 } from "./adapter/run-aggregator";
@@ -377,17 +378,9 @@ export class AgUiThreadController {
     },
   });
   private state: AgUiThreadState = createAgUiThreadState();
-  private abortController: AbortController | null = null;
-  // The agent that started the active run. updateOptions can swap this.agent
-  // mid-run, and cancelling has to reach the agent holding the live request.
-  private activeRunAgent: AbstractAgent | null = null;
+  private activeRun: AgUiRun | null = null;
   // Finished responses retain request ownership until server cleanup closes them.
-  private drainingRun: {
-    owner: AbortController;
-    closed: Promise<void>;
-    waiter: object | null;
-    ignoreEvents: boolean;
-  } | null = null;
+  private drainingRun: AgUiRun | null = null;
   // Counts runs started, so a finished run can tell a newer one began.
   private runCount = 0;
   private history: ThreadHistoryAdapter | undefined;
@@ -757,13 +750,13 @@ export class AgUiThreadController {
   // controller it installed, and a throw from a subclass's abortRun would
   // otherwise strand the thread as running.
   private abortActiveRun(leaveRunning = false): void {
-    const controller = this.abortController;
-    if (!controller) return;
+    const run = this.activeRun;
+    if (!run) return;
     let reason: typeof detachReason | undefined;
     try {
-      reason = this.stopAgent(this.activeRunAgent ?? this.agent, leaveRunning);
+      reason = this.stopAgent(run.agent, leaveRunning);
     } finally {
-      controller.abort(reason);
+      run.abortController.abort(reason);
     }
   }
 
@@ -789,17 +782,13 @@ export class AgUiThreadController {
   // this twice for one run is harmless, because the second call finds no active
   // run to supersede.
   private supersedeActiveRun(): boolean {
-    if (
-      this.abortController &&
-      this.drainingRun?.owner === this.abortController
-    )
-      return true;
+    if (this.activeRun && this.drainingRun === this.activeRun) return true;
     try {
       this.abortActiveRun();
     } catch (error) {
       this.logger.error?.("[agui] agent abortRun failed", error);
     }
-    if (this.abortController === null) return true;
+    if (this.activeRun === null) return true;
     this.logger.debug?.(
       "[agui] onCancel started a replacement run; dropping the superseding send",
     );
@@ -1173,7 +1162,7 @@ export class AgUiThreadController {
       pending.interrupts,
     );
     if (!resume) {
-      if (this.abortController === null) this.setRunning(false);
+      if (this.activeRun === null) this.setRunning(false);
       return;
     }
 
@@ -1569,13 +1558,13 @@ export class AgUiThreadController {
       action: userAction,
     });
 
-    const owner = this.abortController;
-    if (owner) {
+    const run = this.activeRun;
+    if (run) {
       this.dispatch({
         type: "a2uiResumeDeferred",
-        owner,
+        owner: run.abortController,
       });
-      if (this.drainingRun?.owner === owner) this.setRunning(true);
+      if (this.drainingRun === run) this.setRunning(true);
       return;
     }
     this.startResumeRun(parentId);
@@ -1604,16 +1593,16 @@ export class AgUiThreadController {
     if (this.getPendingInterrupts()) return;
     const turn = this.getTrailingAssistantTurn();
     if (!turn.some((message) => message.id === messageId)) return;
-    const owner = this.abortController;
-    if (owner) {
+    const run = this.activeRun;
+    if (run) {
       // A run is still draining (RUN_FINISHED arrived but the stream has not
       // closed). Defer until startRun's tail so we never start two runs.
       this.dispatch({
         type: "resumeDeferred",
-        owner,
+        owner: run.abortController,
         messageId,
       });
-      if (this.drainingRun?.owner === owner) this.setRunning(true);
+      if (this.drainingRun === run) this.setRunning(true);
       return;
     }
     if (this.getPendingToolCalls()) return;
@@ -1813,8 +1802,7 @@ export class AgUiThreadController {
     this.dispatch({
       type: "historyMutationAdvanced",
     });
-    const controller = this.abortController;
-    const activeRunAgent = this.activeRunAgent;
+    const run = this.activeRun;
 
     this.dispatch({ type: "resetThread" });
     this.snapshotHeadMovedAssistantIds.clear();
@@ -1827,17 +1815,16 @@ export class AgUiThreadController {
     this.unappendedHistoryIds = new Set();
     this.historyWriter.reset("clear-history");
 
-    if (controller) {
-      this.abortController = null;
-      this.activeRunAgent = null;
+    if (run) {
+      this.activeRun = null;
       this.setRunning(false);
       let reason: typeof detachReason | undefined;
       try {
-        reason = this.stopAgent(activeRunAgent ?? this.agent, true);
+        reason = this.stopAgent(run.agent, true);
       } catch (error) {
         this.logger.error?.("[agui] agent abortRun failed", error);
       } finally {
-        controller.abort(reason);
+        run.abortController.abort(reason);
       }
     } else {
       this.publishUpdate();
@@ -1861,7 +1848,7 @@ export class AgUiThreadController {
         waitGeneration !== this.state.historyMutationGeneration ||
         this.isThreadSwitching?.()
       ) {
-        if (this.abortController === null) this.setRunning(false);
+        if (this.activeRun === null) this.setRunning(false);
         return false;
       }
     }
@@ -1958,13 +1945,10 @@ export class AgUiThreadController {
     const joinStrategy = this.joinStrategy;
     const hasRunUserBoundary = parent?.message.role === "user" && !resume;
 
-    let pendingError: Error | null = null;
     const assistantParentId = parent ? parentId : this.session.headId;
     let assistantMessageId: string | undefined;
     let assistantWireMessageId: string | undefined;
     let snapshotAssistantId: string | undefined;
-    const importedRunAssistants = new Set<string>();
-    const runSubagentIds = new Set<string>();
     let replayInterruptMessageId: string | undefined;
     // A snapshot the preserve gate declines still evicts the in-flight
     // assistant; recreating under the cached id on the next content-bearing
@@ -1974,19 +1958,10 @@ export class AgUiThreadController {
     // resurrecting for custom-event data would leave a trailing data-only
     // duplicate.
     let assistantCollided = false;
-    const heldMessages = new Map<string, Set<string>>();
-    let frameOwnerIds = new Set<string>();
-    let restrictedPendingToolCallIds: ReadonlySet<string> | undefined;
     let settlingRun = false;
     let deferUpdateNotifications = false;
     let latestSnapshot: ThreadAssistantMessage | undefined;
-    let snapshotToolCallIds = new Set<string>();
-    const snapshotResultIds = new Set<string>();
     let announcingMove = false;
-    const retainedSnapshots = new Map<
-      string,
-      { message: ThreadAssistantMessage; toolCallIds: ReadonlySet<string> }
-    >();
     const ensureAssistant = (allowRecreate = false): string => {
       const cached = assistantMessageId;
       if (cached !== undefined && this.session.tryGetMessage(cached))
@@ -2046,7 +2021,7 @@ export class AgUiThreadController {
 
     const settleHeldMessages = (terminalStatus: MessageStatus): string[] => {
       const pendingMessages: string[] = [];
-      const producerPending = restrictedPendingToolCallIds;
+      const producerPending = run.restrictedPendingToolCallIds;
       const canWaitForTools =
         terminalStatus.type === "complete" ||
         terminalStatus.type === "requires-action";
@@ -2055,7 +2030,7 @@ export class AgUiThreadController {
           const replay = replayContexts.get(message.id);
           if (
             message.id === assistantMessageId ||
-            heldMessages.has(message.id) ||
+            run.heldMessages.has(message.id) ||
             !replay ||
             (message.status?.type === "requires-action" &&
               message.status.reason === "interrupt")
@@ -2070,10 +2045,10 @@ export class AgUiThreadController {
                 !accountedResultIds.has(part.toolCallId),
             )
           )
-            heldMessages.set(message.id, new Set());
+            run.heldMessages.set(message.id, new Set());
         }
       }
-      for (const [messageId, openToolCallIds] of heldMessages) {
+      for (const [messageId, openToolCallIds] of run.heldMessages) {
         const existing = this.session.tryGetMessage(messageId);
         if (!canWaitForTools && this.isTerminalStatus(existing?.message.status))
           continue;
@@ -2109,7 +2084,8 @@ export class AgUiThreadController {
             status,
             metadata:
               status.type === "requires-action" &&
-              (restrictedPendingToolCallIds || replayContexts.has(messageId))
+              (run.restrictedPendingToolCallIds ||
+                replayContexts.has(messageId))
                 ? withPendingToolCallIds(metadata, pendingToolCallIds)
                 : metadata,
           };
@@ -2122,7 +2098,7 @@ export class AgUiThreadController {
           }
         }
       }
-      heldMessages.clear();
+      run.heldMessages.clear();
       return pendingMessages;
     };
 
@@ -2141,8 +2117,8 @@ export class AgUiThreadController {
       const replay = candidateContexts.get(snapshot.id);
       if (!replay) return snapshot;
       replay.admittedToolCallIds = actionableToolCallIds(snapshot);
-      if (heldMessages.has(snapshot.id))
-        heldMessages.set(snapshot.id, new Set(replay.admittedToolCallIds));
+      if (run.heldMessages.has(snapshot.id))
+        run.heldMessages.set(snapshot.id, new Set(replay.admittedToolCallIds));
       if (!replayContexts.has(snapshot.id)) return snapshot;
       return previous
         ? {
@@ -2214,10 +2190,10 @@ export class AgUiThreadController {
             : new Map([[streamMessageId, [...(update.content ?? [])]]]);
         if (update.content !== undefined) {
           const currentOwnerIds = new Set(grouped.keys());
-          for (const ownerId of frameOwnerIds)
+          for (const ownerId of run.frameOwnerIds)
             grouped.set(ownerId, grouped.get(ownerId) ?? []);
           contentOwnerIds = new Set(grouped.keys());
-          frameOwnerIds = currentOwnerIds;
+          run.frameOwnerIds = currentOwnerIds;
         }
         ownerParts = grouped;
         if (replayInterrupt) {
@@ -2283,7 +2259,7 @@ export class AgUiThreadController {
               ...(ownerStatus ? { status: ownerStatus } : {}),
             },
             replayContexts.get(ownerId),
-            interrupt ? new Set<string>() : restrictedPendingToolCallIds,
+            interrupt ? new Set<string>() : run.restrictedPendingToolCallIds,
             deferUpdateNotifications,
           );
         }
@@ -2301,7 +2277,7 @@ export class AgUiThreadController {
         messageId,
         primaryUpdate,
         replayContexts.get(messageId),
-        restrictedPendingToolCallIds,
+        run.restrictedPendingToolCallIds,
         deferUpdateNotifications,
       );
       if (messageId === frameMessageId && resolved !== assistantMessageId) {
@@ -2374,7 +2350,7 @@ export class AgUiThreadController {
           }
         }
         if (openToolCallIds.length > 0 || hasReplayCallsToHold) {
-          heldMessages.set(assistantMessageId, new Set(openToolCallIds));
+          run.heldMessages.set(assistantMessageId, new Set(openToolCallIds));
         } else {
           applyUpdate({ status: { type: "complete", reason: "unknown" } });
         }
@@ -2438,7 +2414,7 @@ export class AgUiThreadController {
       const item = this.session.tryGetMessage(messageId);
       if (item?.message.role !== "assistant") return;
       this.markPendingAssistantHistory(messageId, item.parentId);
-      let snapshot = retainedSnapshots.get(messageId);
+      let snapshot = run.retainedSnapshots.get(messageId);
       if (!snapshot) {
         snapshot = {
           message: item.message as ThreadAssistantMessage,
@@ -2449,7 +2425,7 @@ export class AgUiThreadController {
             ),
           ),
         };
-        retainedSnapshots.set(messageId, snapshot);
+        run.retainedSnapshots.set(messageId, snapshot);
       }
       const content =
         update.content !== undefined
@@ -2478,14 +2454,14 @@ export class AgUiThreadController {
             )
             .map((part) => part.toolCallId),
         ]),
-      ].filter((id) => !snapshotResultIds.has(id));
+      ].filter((id) => !run.snapshotResultIds.has(id));
       // A terminal event settles a held message with the run instead.
       const held =
         streaming ||
         unresolved.length > 0 ||
-        (settlingRun && heldMessages.has(messageId));
-      if (held) heldMessages.set(messageId, new Set(unresolved));
-      else heldMessages.delete(messageId);
+        (settlingRun && run.heldMessages.has(messageId));
+      if (held) run.heldMessages.set(messageId, new Set(unresolved));
+      else run.heldMessages.delete(messageId);
       this.updateAssistantMessage(
         messageId,
         {
@@ -2501,7 +2477,7 @@ export class AgUiThreadController {
       );
       const current = this.session.tryGetMessage(messageId)?.message;
       if (current?.role === "assistant")
-        retainedSnapshots.set(messageId, { ...snapshot, message: current });
+        run.retainedSnapshots.set(messageId, { ...snapshot, message: current });
       // The run is still streaming, which the message it streams into shows
       // as soon as any event arrives after the move.
       const head =
@@ -2525,9 +2501,7 @@ export class AgUiThreadController {
         );
     };
 
-    const abortController = new AbortController();
-    const abortSignal = abortController.signal;
-    const aggregator = new RunAggregator({
+    const run = new AgUiRun(this.agent, {
       showThinking: this.showThinking,
       resolveMessageId: (wireId) =>
         (assistantWireMessageId === wireId ? assistantMessageId : undefined) ??
@@ -2554,8 +2528,8 @@ export class AgUiThreadController {
               !isResolvedToolCall(part) &&
               (!listedSnapshotToolCallIds ||
                 listedSnapshotToolCallIds.has(part.toolCallId)) &&
-              (!restrictedPendingToolCallIds ||
-                restrictedPendingToolCallIds.has(part.toolCallId)),
+              (!run.restrictedPendingToolCallIds ||
+                run.restrictedPendingToolCallIds.has(part.toolCallId)),
           );
         const reconciledUpdate =
           settlingRun &&
@@ -2567,7 +2541,7 @@ export class AgUiThreadController {
                   type: "requires-action",
                   reason: "tool-calls",
                 } as const,
-                ...(restrictedPendingToolCallIds
+                ...(run.restrictedPendingToolCallIds
                   ? {
                       metadata: {
                         ...update.metadata,
@@ -2578,7 +2552,7 @@ export class AgUiThreadController {
                               AG_UI_METADATA_NAMESPACE
                             ] as AgUiCustomMetadata | undefined),
                             pendingToolCallIds: [
-                              ...restrictedPendingToolCallIds,
+                              ...run.restrictedPendingToolCallIds,
                             ],
                           },
                         },
@@ -2620,7 +2594,7 @@ export class AgUiThreadController {
               ),
               snapshotHasActivity:
                 reconciledUpdate.content.some(isActivityPart),
-              keepMissingToolCalls: snapshotToolCallIds,
+              keepMissingToolCalls: run.snapshotToolCallIds,
             },
           );
           applyUpdate({ ...reconciledUpdate, content });
@@ -2663,30 +2637,32 @@ export class AgUiThreadController {
           const ownerId = toolOwners.get(id);
           if (!ownerId || ownerId === assistantMessageId || assistantCollided)
             return true;
-          const held = heldMessages.get(ownerId) ?? new Set<string>();
+          const held = run.heldMessages.get(ownerId) ?? new Set<string>();
           held.add(id);
-          heldMessages.set(ownerId, held);
+          run.heldMessages.set(ownerId, held);
           return false;
         });
         // The native accumulator just reset; prior frame contributions are
         // retained history, while removals within this frame remain authoritative.
-        for (const ownerId of frameOwnerIds) {
+        for (const ownerId of run.frameOwnerIds) {
           const replay = replayContexts.get(ownerId);
           if (replay) replay.merge = createReplayContentMerger();
         }
-        frameOwnerIds.clear();
+        run.frameOwnerIds.clear();
         adoptServerMessageId(serverId, true, frameOpenIds);
         return outgoingId;
       },
     });
+    const { abortController, agent, aggregator } = run;
+    const abortSignal = abortController.signal;
     const settleRunSubagents = (status: MessageStatus) => {
-      if (runSubagentIds.size === 0) return;
+      if (run.subagentIds.size === 0) return;
       for (const message of this.session.getMessages()) {
         if (message.role !== "assistant") continue;
         const content = settleNestedContent(
           message.content,
           status,
-          runSubagentIds,
+          run.subagentIds,
         );
         if (content === message.content) continue;
         this.updateAssistantMessage(message.id, { content });
@@ -2706,7 +2682,6 @@ export class AgUiThreadController {
           this.persistAssistantHistory(message.id);
       }
     };
-    let runFinished = false;
     const settleInterruptedRun = () => {
       const item = assistantMessageId
         ? this.session.tryGetMessage(assistantMessageId)
@@ -2714,7 +2689,7 @@ export class AgUiThreadController {
       const current = item?.message;
       const currentRunning =
         current?.role === "assistant" && current.status?.type === "running";
-      if (currentRunning || heldMessages.size > 0) {
+      if (currentRunning || run.heldMessages.size > 0) {
         persistRunAssistants(true);
         settleHeldMessages(connectionEndedStatus);
         if (currentRunning) {
@@ -2728,7 +2703,7 @@ export class AgUiThreadController {
           });
         }
       }
-      if (!runFinished) {
+      if (!run.finished) {
         const settled = assistantMessageId
           ? this.session.tryGetMessage(assistantMessageId)?.message
           : undefined;
@@ -2740,53 +2715,20 @@ export class AgUiThreadController {
       }
     };
     let superseded = false;
-    let closeDrain!: () => void;
-    const drainClosed = new Promise<void>((resolve) => {
-      closeDrain = resolve;
-    });
     const dispatch = (event: AgUiEvent) => {
-      if (
-        this.abortController !== abortController ||
-        this.drainingRun?.ignoreEvents
-      )
-        return;
-      if (event.type === "SUBAGENT_STARTED")
-        runSubagentIds.add(event.subagentRunId);
+      if (this.activeRun !== run || this.drainingRun?.ignoreEvents) return;
+      run.observeEvent(event);
       if (event.type === "RUN_FINISHED") {
-        runFinished = true;
-        this.drainingRun ??= {
-          owner: abortController,
-          closed: drainClosed,
-          waiter: null,
-          ignoreEvents: false,
-        };
+        this.drainingRun ??= run;
         if (event.outcome?.type === "interrupt")
           replayInterruptMessageId = assistantMessageId ?? replayTail;
-        const ids =
-          event.outcome?.type === "success"
-            ? event.outcome.pendingToolCallIds
-            : undefined;
-        restrictedPendingToolCallIds =
-          ids === undefined ? undefined : new Set(ids);
       }
-      if (event.type === "TOOL_CALL_RESULT") {
-        if (!assistantCollided && candidateContexts.size)
-          accountedResultIds.add(event.toolCallId);
-        for (const openToolCallIds of heldMessages.values()) {
-          openToolCallIds.delete(event.toolCallId);
-        }
-      }
-      // A result a snapshot delivers answers its call the way a streamed
-      // TOOL_CALL_RESULT does.
-      if (event.type === "MESSAGES_SNAPSHOT") {
-        for (const record of event.messages) {
-          if (record?.role !== "tool" || typeof record.toolCallId !== "string")
-            continue;
-          snapshotResultIds.add(record.toolCallId);
-          for (const openToolCallIds of heldMessages.values())
-            openToolCallIds.delete(record.toolCallId);
-        }
-      }
+      if (
+        event.type === "TOOL_CALL_RESULT" &&
+        !assistantCollided &&
+        candidateContexts.size
+      )
+        accountedResultIds.add(event.toolCallId);
       settlingRun =
         event.type === "RUN_FINISHED" ||
         event.type === "RUN_ERROR" ||
@@ -2809,7 +2751,7 @@ export class AgUiThreadController {
           joinStrategy,
           runStartMessageIds,
           hasRunUserBoundary,
-          heldMessages,
+          run.heldMessages,
           candidateContexts.size ? reconcileReplaySnapshot : undefined,
         );
         if (event.type === "MESSAGES_SNAPSHOT") {
@@ -2826,14 +2768,14 @@ export class AgUiThreadController {
             )
               continue;
             if (!previousIds.has(message.id))
-              importedRunAssistants.add(message.id);
+              run.importedRunAssistants.add(message.id);
             if (
               !this.persistedHistoryIds.has(message.id) &&
               this.historyWriter.writes.pending(message.id) === undefined
             )
               this.snapshotHistoryIds.delete(message.id);
           }
-          for (const messageId of importedRunAssistants) {
+          for (const messageId of run.importedRunAssistants) {
             const item = this.session.tryGetMessage(messageId);
             if (item)
               this.markPendingAssistantHistory(messageId, item.parentId);
@@ -2843,7 +2785,7 @@ export class AgUiThreadController {
             const current = this.session.tryGetMessage(message.id)?.message;
             if (context && current?.content !== message.content) {
               context.merge = createReplayContentMerger();
-              frameOwnerIds.delete(message.id);
+              run.frameOwnerIds.delete(message.id);
             }
           }
           assistantMessageId = nextAssistantMessageId;
@@ -2867,7 +2809,7 @@ export class AgUiThreadController {
           );
           latestSnapshot =
             imported?.role === "assistant" && source ? imported : undefined;
-          snapshotToolCallIds = snapshotRecordToolCallIds(source);
+          run.snapshotToolCallIds = snapshotRecordToolCallIds(source);
           if (!replayEnded && assistantMessageId === undefined) {
             const tail = this.session.getMessages().at(-1);
             snapshotAssistantId =
@@ -2881,7 +2823,7 @@ export class AgUiThreadController {
               continue;
             const message = this.findMessageByWireId(record.id)?.message;
             if (message?.role !== "assistant") continue;
-            retainedSnapshots.set(message.id, {
+            run.retainedSnapshots.set(message.id, {
               message,
               toolCallIds: snapshotRecordToolCallIds(record),
             });
@@ -2905,7 +2847,7 @@ export class AgUiThreadController {
         if (settlingRun) persistRunAssistants(false);
         if (
           event.type === "RUN_FINISHED" &&
-          this.abortController === abortController &&
+          this.activeRun === run &&
           !this.drainingRun?.waiter &&
           this.state.pendingResume?.owner !== abortController &&
           this.state.pendingA2uiResumeOwner !== abortController
@@ -2918,9 +2860,7 @@ export class AgUiThreadController {
       }
     };
 
-    this.abortController = abortController;
-    const runAgentInstance = this.agent;
-    this.activeRunAgent = runAgentInstance;
+    this.activeRun = run;
     const runNumber = ++this.runCount;
 
     let cancelRun = () => dispatch({ type: "RUN_CANCELLED" });
@@ -2929,13 +2869,13 @@ export class AgUiThreadController {
       () => {
         if (generation !== this.state.historyMutationGeneration)
           this.clearDeferredContinuations(abortController);
-        if (this.drainingRun?.owner === abortController) {
+        if (this.drainingRun === run) {
           this.drainingRun = null;
-          closeDrain();
+          run.closeDrain();
         }
         if (abortSignal.reason === detachReason) settleInterruptedRun();
         else cancelRun();
-        this.finishRun(abortController);
+        this.finishRun(run);
         invokeRuntimeCallback("onCancel", this.onCancel);
       },
       { once: true },
@@ -2954,7 +2894,7 @@ export class AgUiThreadController {
           if (current?.status?.type === "complete") return;
           applyUpdate({ status: { type: "incomplete", reason: "cancelled" } });
         };
-        pendingError =
+        run.pendingError =
           (await this.consumeResumeStream(resumeStream, {
             runConfig: normalizedRunConfig,
             threadId: this.agent.threadId || "main",
@@ -2979,49 +2919,49 @@ export class AgUiThreadController {
           logger: this.logger,
           onRunFailed: (error) => {
             if (abortSignal.aborted || this.drainingRun?.ignoreEvents) return;
-            pendingError = error;
+            run.pendingError = error;
             invokeRuntimeCallback("onError", this.onError, error);
           },
           onRunStarted: () => {
             const drain = this.drainingRun;
-            if (this.abortController !== abortController) return false;
+            if (this.activeRun !== run) return false;
             if (drain?.waiter) {
               drain.ignoreEvents = true;
               return false;
             }
-            runFinished = false;
-            if (drain?.owner === abortController) {
+            run.finished = false;
+            if (drain === run) {
               this.setRunning(true);
             }
             return true;
           },
         });
         try {
-          runAgentInstance.messages = input.messages;
-          runAgentInstance.threadId = input.threadId;
-          runAgentInstance.state = input.state;
+          agent.messages = input.messages;
+          agent.threadId = input.threadId;
+          agent.state = input.state;
         } catch {
           // ignore
         }
         if (resumeSource === "connect") {
-          await runAgentInstance.connectAgent(input, subscriber);
+          await agent.connectAgent(input, subscriber);
         } else {
-          const runAgent: RunAgentWithRunOptions =
-            runAgentInstance.runAgent.bind(runAgentInstance);
+          const runAgent: RunAgentWithRunOptions = agent.runAgent.bind(agent);
           await runAgent(input, subscriber, { signal: abortSignal });
         }
       }
     } catch (error) {
       // HttpAgent rethrows a failure it already passed to the subscriber's
       // onRunFailed, which reported it.
-      if (!abortSignal.aborted && !pendingError) {
+      if (!abortSignal.aborted && !run.pendingError) {
         const err = error instanceof Error ? error : new Error(String(error));
-        if (!runFinished) dispatch({ type: "RUN_ERROR", message: err.message });
+        if (!run.finished)
+          dispatch({ type: "RUN_ERROR", message: err.message });
         invokeRuntimeCallback("onError", this.onError, err);
-        pendingError = err;
+        run.pendingError = err;
       }
     } finally {
-      if (this.abortController === abortController) settleInterruptedRun();
+      if (this.activeRun === run) settleInterruptedRun();
       // Stop may have finished this run already; a newer run owns its own
       // writes.
       if (this.runCount === runNumber) {
@@ -3030,19 +2970,19 @@ export class AgUiThreadController {
           this.persistAssistantHistory(assistantMessageId);
         persistRunAssistants(false);
       }
-      if (pendingError) this.clearDeferredContinuations(abortController);
-      if (this.drainingRun?.owner === abortController) {
-        superseded = this.drainingRun.waiter !== null;
+      if (run.pendingError) this.clearDeferredContinuations(abortController);
+      if (this.drainingRun === run) {
+        superseded = run.waiter !== null;
       }
-      this.finishRun(abortController);
-      if (this.drainingRun?.owner === abortController) {
+      this.finishRun(run);
+      if (this.drainingRun === run) {
         this.drainingRun = null;
       }
-      closeDrain();
+      run.closeDrain();
     }
 
-    if (pendingError) {
-      const err = pendingError;
+    if (run.pendingError) {
+      const err = run.pendingError;
       this.reportedErrors.add(err);
       this.clearDeferredContinuations(abortController);
       throw err;
@@ -3064,7 +3004,7 @@ export class AgUiThreadController {
       pending.messageId === replayInterruptMessageId &&
       replayContexts.has(pending.messageId) &&
       !abortSignal.aborted &&
-      this.abortController === null &&
+      this.activeRun === null &&
       generation === this.state.historyMutationGeneration &&
       !this.isThreadSwitching?.()
     ) {
@@ -3090,7 +3030,7 @@ export class AgUiThreadController {
           }
           throw err;
         } finally {
-          if (this.abortController === null) this.setRunning(false);
+          if (this.activeRun === null) this.setRunning(false);
         }
         return;
       }
@@ -3138,7 +3078,7 @@ export class AgUiThreadController {
           this.logger.debug(
             "[agui] sendA2uiAction: pending interrupts, dropping action",
           );
-          if (this.abortController === null) this.setRunning(false);
+          if (this.activeRun === null) this.setRunning(false);
           return;
         }
         this.maybeAutoCancelPendingToolCalls();
@@ -3159,7 +3099,7 @@ export class AgUiThreadController {
         });
       }
     }
-    if (this.abortController === null) this.setRunning(false);
+    if (this.activeRun === null) this.setRunning(false);
   }
 
   // Replays a persisted run's snapshots into the existing assistant message, bypassing agent.runAgent so it is not re-invoked.
@@ -3318,12 +3258,12 @@ export class AgUiThreadController {
     this.publishUpdate();
   }
 
-  private finishRun(controller: AbortController | null) {
-    if (this.abortController !== controller) return;
-    this.abortController = null;
-    this.activeRunAgent = null;
+  private finishRun(run: AgUiRun) {
+    if (this.activeRun !== run) return;
+    this.activeRun = null;
+    const controller = run.abortController;
     if (
-      controller?.signal.aborted ||
+      controller.signal.aborted ||
       (!this.drainingRun?.waiter &&
         this.state.pendingResume?.owner !== controller &&
         this.state.pendingA2uiResumeOwner !== controller)
