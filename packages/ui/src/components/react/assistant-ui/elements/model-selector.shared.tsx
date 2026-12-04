@@ -198,16 +198,8 @@ export type ModelSelectorItemProps = Omit<
   model: ModelOption;
 };
 
-export function createModelSelectorParts(
-  {
-    Command,
-    CommandInput,
-    CommandList,
-    CommandEmpty,
-    CommandGroup,
-    CommandSeparator,
-    CommandItem,
-  }: Pick<
+type CommandProps = {
+  commands: Pick<
     typeof CommandParts,
     | "Command"
     | "CommandInput"
@@ -216,190 +208,203 @@ export function createModelSelectorParts(
     | "CommandGroup"
     | "CommandSeparator"
     | "CommandItem"
-  >,
+  >;
+};
+
+export function ModelSelectorRoot({
+  Popover,
+  children,
+  ...stateProps
+}: ModelSelectorRootProps & {
   Popover: FC<{
     open: boolean;
-    onOpenChange: (open: boolean) => void;
+    onOpenChange(open: boolean): void;
     children: ReactNode;
-  }>,
-  ModelSelectorEffort: FC<ModelSelectorEffortProps>,
-) {
-  function ModelSelectorRoot({
-    children,
-    ...stateProps
-  }: ModelSelectorRootProps) {
-    const { open, setOpen, contextValue } = useModelSelectorState(stateProps);
+  }>;
+}) {
+  const { open, setOpen, contextValue } = useModelSelectorState(stateProps);
 
-    return (
-      <ModelSelectorContext.Provider value={contextValue}>
-        <Popover open={open ?? false} onOpenChange={setOpen}>
-          {children}
-        </Popover>
-      </ModelSelectorContext.Provider>
-    );
-  }
+  return (
+    <ModelSelectorContext.Provider value={contextValue}>
+      <Popover open={open ?? false} onOpenChange={setOpen}>
+        {children}
+      </Popover>
+    </ModelSelectorContext.Provider>
+  );
+}
 
-  /**
-   * Hidden input that anchors cmdk's keyboard navigation, keeping the list
-   * keyboard-operable without a visible search box. ModelSelectorContent renders
-   * one automatically when unfiltered.
-   */
-  function ModelSelectorFocusAnchor() {
-    return (
-      <div className="sr-only">
-        <CommandInput readOnly aria-label="Model" />
-      </div>
-    );
-  }
+/**
+ * Hidden input that anchors cmdk's keyboard navigation, keeping the list
+ * keyboard-operable without a visible search box. ModelSelectorContent renders
+ * one automatically when unfiltered.
+ */
+export function ModelSelectorFocusAnchor({
+  commands: { CommandInput },
+}: CommandProps) {
+  return (
+    <div className="sr-only">
+      <CommandInput readOnly aria-label="Model" />
+    </div>
+  );
+}
 
-  function ModelSelectorCommand({
-    searchable,
-    children,
-  }: {
-    searchable?: boolean | undefined;
-    children?: ReactNode;
-  }) {
-    const { value } = useModelSelectorContext();
-    const unfiltered =
-      searchable === false || (!searchable && children === undefined);
+export function ModelSelectorCommand({
+  commands,
+  Effort,
+  searchable,
+  children,
+}: {
+  Effort: FC<ModelSelectorEffortProps>;
+  searchable?: boolean | undefined;
+  children?: ReactNode;
+} & CommandProps) {
+  const { value } = useModelSelectorContext();
+  const { Command } = commands;
+  const unfiltered =
+    searchable === false || (!searchable && children === undefined);
 
-    return (
-      <Command
-        className="bg-transparent"
-        shouldFilter={!unfiltered}
-        {...(value !== undefined ? { defaultValue: value } : {})}
-      >
-        {unfiltered && <ModelSelectorFocusAnchor />}
-        {children ?? (
-          <>
-            {searchable && <ModelSelectorSearch />}
-            <ModelSelectorList />
-            <ModelSelectorEffort />
-          </>
-        )}
-      </Command>
-    );
-  }
+  return (
+    <Command
+      className="bg-transparent"
+      shouldFilter={!unfiltered}
+      {...(value !== undefined ? { defaultValue: value } : {})}
+    >
+      {unfiltered && <ModelSelectorFocusAnchor commands={commands} />}
+      {children ?? (
+        <>
+          {searchable && <ModelSelectorSearch commands={commands} />}
+          <ModelSelectorList commands={commands} />
+          <Effort />
+        </>
+      )}
+    </Command>
+  );
+}
 
-  function ModelSelectorSearch({
-    placeholder = "Search models...",
-    ...props
-  }: ModelSelectorSearchProps) {
-    return (
-      <CommandInput
-        data-slot="model-selector-search"
-        placeholder={placeholder}
-        {...props}
-      />
-    );
-  }
+export function ModelSelectorSearch({
+  commands: { CommandInput },
+  placeholder = "Search models...",
+  ...props
+}: ModelSelectorSearchProps & CommandProps) {
+  return (
+    <CommandInput
+      data-slot="model-selector-search"
+      placeholder={placeholder}
+      {...props}
+    />
+  );
+}
 
-  function ModelSelectorList({
-    className,
-    children,
-    ...props
-  }: ModelSelectorListProps) {
-    const { models } = useModelSelectorContext();
+export function ModelSelectorList({
+  commands,
+  className,
+  children,
+  ...props
+}: ModelSelectorListProps & CommandProps) {
+  const { CommandList, CommandGroup } = commands;
+  const { models } = useModelSelectorContext();
 
-    return (
-      <CommandList
-        data-slot="model-selector-list"
-        className={cn(
-          "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
-          className,
-        )}
-        {...props}
-      >
-        {children ?? (
-          <>
-            <ModelSelectorEmpty />
-            <CommandGroup>
-              {models.map((model) => (
-                <ModelSelectorItem key={model.id} model={model} />
-              ))}
-            </CommandGroup>
-          </>
-        )}
-      </CommandList>
-    );
-  }
+  return (
+    <CommandList
+      data-slot="model-selector-list"
+      className={cn(
+        "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <>
+          <ModelSelectorEmpty commands={commands} />
+          <CommandGroup>
+            {models.map((model) => (
+              <ModelSelectorItem
+                commands={commands}
+                key={model.id}
+                model={model}
+              />
+            ))}
+          </CommandGroup>
+        </>
+      )}
+    </CommandList>
+  );
+}
 
-  function ModelSelectorEmpty({ children, ...props }: ModelSelectorEmptyProps) {
-    return (
-      <CommandEmpty data-slot="model-selector-empty" {...props}>
-        {children ?? "No models found."}
-      </CommandEmpty>
-    );
-  }
+export function ModelSelectorEmpty({
+  commands: { CommandEmpty },
+  children,
+  ...props
+}: ModelSelectorEmptyProps & CommandProps) {
+  return (
+    <CommandEmpty data-slot="model-selector-empty" {...props}>
+      {children ?? "No models found."}
+    </CommandEmpty>
+  );
+}
 
-  function ModelSelectorGroup(props: ModelSelectorGroupProps) {
-    return <CommandGroup data-slot="model-selector-group" {...props} />;
-  }
+export function ModelSelectorGroup({
+  commands: { CommandGroup },
+  ...props
+}: ModelSelectorGroupProps & CommandProps) {
+  return <CommandGroup data-slot="model-selector-group" {...props} />;
+}
 
-  function ModelSelectorSeparator(props: ModelSelectorSeparatorProps) {
-    return <CommandSeparator data-slot="model-selector-separator" {...props} />;
-  }
+export function ModelSelectorSeparator({
+  commands: { CommandSeparator },
+  ...props
+}: ModelSelectorSeparatorProps & CommandProps) {
+  return <CommandSeparator data-slot="model-selector-separator" {...props} />;
+}
 
-  function ModelSelectorItem({
-    model,
-    className,
-    children,
-    onSelect,
-    ...props
-  }: ModelSelectorItemProps) {
-    const { value, setValue, setOpen } = useModelSelectorContext();
-    const isSelected = value === model.id;
+export function ModelSelectorItem({
+  commands: { CommandItem },
+  model,
+  className,
+  children,
+  onSelect,
+  ...props
+}: ModelSelectorItemProps & CommandProps) {
+  const { value, setValue, setOpen } = useModelSelectorContext();
+  const isSelected = value === model.id;
 
-    return (
-      <CommandItem
-        data-slot="model-selector-item"
-        value={model.id}
-        keywords={[model.name, ...(model.keywords ?? [])]}
-        {...(model.disabled ? { disabled: true } : undefined)}
-        onSelect={(selectedValue) => {
-          setValue(model.id);
-          setOpen(false);
-          onSelect?.(selectedValue);
-        }}
-        className={cn(
-          "relative items-start gap-2 rounded-lg py-2 ps-3 pe-9 [&_svg:not([class*='size-'])]:size-3.5",
-          className,
-        )}
-        {...props}
-      >
-        {children ?? (
-          <>
-            {model.icon && (
-              <ModelIcon className="mt-[3px]">{model.icon}</ModelIcon>
+  return (
+    <CommandItem
+      data-slot="model-selector-item"
+      value={model.id}
+      keywords={[model.name, ...(model.keywords ?? [])]}
+      {...(model.disabled ? { disabled: true } : undefined)}
+      onSelect={(selectedValue) => {
+        setValue(model.id);
+        setOpen(false);
+        onSelect?.(selectedValue);
+      }}
+      className={cn(
+        "relative items-start gap-2 rounded-lg py-2 ps-3 pe-9 [&_svg:not([class*='size-'])]:size-3.5",
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <>
+          {model.icon && (
+            <ModelIcon className="mt-[3px]">{model.icon}</ModelIcon>
+          )}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{model.name}</span>
+            {model.description && (
+              <span className="text-muted-foreground truncate text-xs">
+                {model.description}
+              </span>
             )}
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate font-medium">{model.name}</span>
-              {model.description && (
-                <span className="text-muted-foreground truncate text-xs">
-                  {model.description}
-                </span>
-              )}
-            </span>
-          </>
-        )}
-        {isSelected && (
-          <span className="absolute end-3 top-2.5 flex size-4 items-center justify-center">
-            <CheckIcon className="size-4" />
           </span>
-        )}
-      </CommandItem>
-    );
-  }
-
-  return {
-    ModelSelectorCommand,
-    ModelSelectorSearch,
-    ModelSelectorList,
-    ModelSelectorEmpty,
-    ModelSelectorGroup,
-    ModelSelectorSeparator,
-    ModelSelectorItem,
-    ModelSelectorFocusAnchor,
-    ModelSelectorRoot,
-  };
+        </>
+      )}
+      {isSelected && (
+        <span className="absolute end-3 top-2.5 flex size-4 items-center justify-center">
+          <CheckIcon className="size-4" />
+        </span>
+      )}
+    </CommandItem>
+  );
 }

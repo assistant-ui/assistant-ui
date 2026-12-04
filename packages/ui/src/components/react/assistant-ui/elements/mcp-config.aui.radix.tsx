@@ -1,7 +1,12 @@
 "use client";
 
 import { type FC, type ReactNode } from "react";
-import { createMcpConfigContent, TriggerLabel } from "./mcp-config.shared";
+import {
+  McpConfigContent,
+  TriggerLabel,
+  type ActionButtonProps,
+  type TextFieldProps,
+} from "./mcp-config.shared";
 import { Badge } from "@/components/ui/radix/badge";
 import { Button, buttonVariants } from "@/components/ui/radix/button";
 import {
@@ -16,7 +21,26 @@ import { Input } from "@/components/ui/radix/input";
 import { Label } from "@/components/ui/radix/label";
 import { Separator } from "@/components/ui/radix/separator";
 
-const McpConfigContent = createMcpConfigContent({
+const ActionButton: FC<ActionButtonProps> = ({
+  primitive: Primitive,
+  ...props
+}) => (
+  <Primitive asChild>
+    <Button {...props} />
+  </Primitive>
+);
+
+const TextField: FC<TextFieldProps> = ({
+  primitive: Primitive,
+  placeholder,
+  ...props
+}) => (
+  <Primitive {...props} asChild>
+    <Input placeholder={placeholder} />
+  </Primitive>
+);
+
+const primitives = {
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -25,17 +49,9 @@ const McpConfigContent = createMcpConfigContent({
   Separator,
   Label,
   buttonVariants,
-  ActionButton: ({ primitive: Primitive, ...props }) => (
-    <Primitive asChild>
-      <Button {...props} />
-    </Primitive>
-  ),
-  TextField: ({ primitive: Primitive, placeholder, ...props }) => (
-    <Primitive {...props} asChild>
-      <Input placeholder={placeholder} />
-    </Primitive>
-  ),
-});
+  ActionButton,
+  TextField,
+};
 
 export namespace McpConfigDialog {
   export type Props = {
@@ -73,7 +89,7 @@ export const McpConfigDialog: FC<McpConfigDialog.Props> = ({ children }) => {
           </Button>
         )}
       </DialogTrigger>
-      <McpConfigContent />
+      <McpConfigContent primitives={primitives} />
     </Dialog>
   );
 };

@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/radix/popover";
+import * as Shared from "./model-selector.shared";
 import * as CommandParts from "@/components/ui/radix/command";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
@@ -29,17 +30,10 @@ export type {
   ModelSelectorEffortOption,
 } from "../utils/model-selection";
 
-import {
-  createModelSelectorParts,
-  EffortRow,
+export {
   ModelSelectorValue,
   modelSelectorTriggerVariants,
-  useModelSelectorTriggerProps,
-  type ModelSelectorRootProps,
-  type ModelSelectorEffortProps,
 } from "./model-selector.shared";
-
-export { modelSelectorTriggerVariants } from "./model-selector.shared";
 export type {
   ModelSelectorRootProps,
   ModelSelectorValueProps,
@@ -52,22 +46,42 @@ export type {
   ModelSelectorEffortProps,
 } from "./model-selector.shared";
 
-const {
-  ModelSelectorCommand,
-  ModelSelectorSearch,
-  ModelSelectorList,
-  ModelSelectorEmpty,
-  ModelSelectorGroup,
-  ModelSelectorSeparator,
-  ModelSelectorItem,
-  ModelSelectorFocusAnchor,
-  ModelSelectorRoot,
-} = createModelSelectorParts(CommandParts, Popover, ModelSelectorEffort);
+function ModelSelectorRoot(props: Shared.ModelSelectorRootProps) {
+  return <Shared.ModelSelectorRoot {...props} Popover={Popover} />;
+}
+
+function ModelSelectorFocusAnchor() {
+  return <Shared.ModelSelectorFocusAnchor commands={CommandParts} />;
+}
+
+function ModelSelectorSearch(props: Shared.ModelSelectorSearchProps) {
+  return <Shared.ModelSelectorSearch {...props} commands={CommandParts} />;
+}
+
+function ModelSelectorList(props: Shared.ModelSelectorListProps) {
+  return <Shared.ModelSelectorList {...props} commands={CommandParts} />;
+}
+
+function ModelSelectorEmpty(props: Shared.ModelSelectorEmptyProps) {
+  return <Shared.ModelSelectorEmpty {...props} commands={CommandParts} />;
+}
+
+function ModelSelectorGroup(props: Shared.ModelSelectorGroupProps) {
+  return <Shared.ModelSelectorGroup {...props} commands={CommandParts} />;
+}
+
+function ModelSelectorSeparator(props: Shared.ModelSelectorSeparatorProps) {
+  return <Shared.ModelSelectorSeparator {...props} commands={CommandParts} />;
+}
+
+function ModelSelectorItem(props: Shared.ModelSelectorItemProps) {
+  return <Shared.ModelSelectorItem {...props} commands={CommandParts} />;
+}
 
 export type ModelSelectorTriggerProps = ComponentPropsWithoutRef<
   typeof PopoverTrigger
 > &
-  VariantProps<typeof modelSelectorTriggerVariants>;
+  VariantProps<typeof Shared.modelSelectorTriggerVariants>;
 
 function ModelSelectorTrigger({
   className,
@@ -77,14 +91,14 @@ function ModelSelectorTrigger({
   onKeyDown,
   ...props
 }: ModelSelectorTriggerProps) {
-  const triggerProps = useModelSelectorTriggerProps(
+  const triggerProps = Shared.useModelSelectorTriggerProps(
     { variant, size },
     className,
     onKeyDown,
   );
   return (
     <PopoverTrigger {...triggerProps} {...props}>
-      {children ?? <ModelSelectorValue />}
+      {children ?? <Shared.ModelSelectorValue />}
       <ChevronDownIcon className="size-4 opacity-50" />
     </PopoverTrigger>
   );
@@ -130,9 +144,13 @@ function ModelSelectorContent({
       )}
       {...props}
     >
-      <ModelSelectorCommand searchable={searchable}>
+      <Shared.ModelSelectorCommand
+        commands={CommandParts}
+        Effort={ModelSelectorEffort}
+        searchable={searchable}
+      >
         {children}
-      </ModelSelectorCommand>
+      </Shared.ModelSelectorCommand>
     </PopoverContent>
   );
 }
@@ -142,13 +160,13 @@ function ModelSelectorEffort({
   className,
   onKeyDown,
   ...props
-}: ModelSelectorEffortProps) {
+}: Shared.ModelSelectorEffortProps) {
   const { efforts, effort, setEffort } = useModelSelectorEfforts();
 
   if (!efforts?.length) return null;
 
   return (
-    <EffortRow
+    <Shared.EffortRow
       label={label}
       className={className}
       onKeyDown={(e) => {
@@ -190,12 +208,15 @@ function ModelSelectorEffort({
           </RadioGroupPrimitive.Item>
         ))}
       </RadioGroupPrimitive.Root>
-    </EffortRow>
+    </Shared.EffortRow>
   );
 }
 
-export type ModelSelectorProps = Omit<ModelSelectorRootProps, "children"> &
-  VariantProps<typeof modelSelectorTriggerVariants> & {
+export type ModelSelectorProps = Omit<
+  Shared.ModelSelectorRootProps,
+  "children"
+> &
+  VariantProps<typeof Shared.modelSelectorTriggerVariants> & {
     /** Render a search input above the model list. */
     searchable?: boolean;
     /** Alignment of the dropdown relative to the trigger. Use `"end"` when the
@@ -208,7 +229,6 @@ export type ModelSelectorProps = Omit<ModelSelectorRootProps, "children"> &
 export {
   ModelSelectorRoot,
   ModelSelectorTrigger,
-  ModelSelectorValue,
   ModelSelectorContent,
   ModelSelectorSearch,
   ModelSelectorFocusAnchor,

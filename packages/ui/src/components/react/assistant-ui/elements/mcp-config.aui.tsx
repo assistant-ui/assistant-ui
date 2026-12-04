@@ -1,7 +1,12 @@
 "use client";
 
 import { isValidElement, type FC, type ReactNode } from "react";
-import { createMcpConfigContent, TriggerLabel } from "./mcp-config.shared";
+import {
+  McpConfigContent,
+  TriggerLabel,
+  type ActionButtonProps,
+  type TextFieldProps,
+} from "./mcp-config.shared";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -18,7 +23,25 @@ import { cn } from "@/lib/utils";
 
 const inputClassName =
   "border-input selection:bg-primary selection:text-primary-foreground file:text-foreground placeholder:text-muted-foreground dark:bg-input/30 h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base transition-colors outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-1 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40";
-const McpConfigContent = createMcpConfigContent({
+
+const ActionButton: FC<ActionButtonProps> = ({
+  primitive: Primitive,
+  variant,
+  size,
+  className,
+  ...props
+}) => (
+  <Primitive
+    className={cn(buttonVariants({ variant, size }), className)}
+    {...props}
+  />
+);
+
+const TextField: FC<TextFieldProps> = ({ primitive: Primitive, ...props }) => (
+  <Primitive {...props} className={inputClassName} />
+);
+
+const primitives = {
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -27,22 +50,9 @@ const McpConfigContent = createMcpConfigContent({
   Separator,
   Label,
   buttonVariants,
-  ActionButton: ({
-    primitive: Primitive,
-    variant,
-    size,
-    className,
-    ...props
-  }) => (
-    <Primitive
-      className={cn(buttonVariants({ variant, size }), className)}
-      {...props}
-    />
-  ),
-  TextField: ({ primitive: Primitive, ...props }) => (
-    <Primitive {...props} className={inputClassName} />
-  ),
-});
+  ActionButton,
+  TextField,
+};
 
 export namespace McpConfigDialog {
   export type Props = {
@@ -84,7 +94,7 @@ export const McpConfigDialog: FC<McpConfigDialog.Props> = ({ children }) => {
           <TriggerLabel />
         </DialogTrigger>
       )}
-      <McpConfigContent />
+      <McpConfigContent primitives={primitives} />
     </Dialog>
   );
 };
