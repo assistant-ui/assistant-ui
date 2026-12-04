@@ -28,6 +28,11 @@ import {
 import { LoadEarlier } from "../../runtime/utils/load-earlier";
 import { ThreadMessageConverter } from "./thread-message-converter";
 import {
+  evictDeletedMessage,
+  reconcileHostMessages,
+  reconcileHostRepository,
+} from "./reconcile-host-messages";
+import {
   getContentAutoStatus,
   isAutoStatus,
 } from "../../runtime/utils/auto-status";
@@ -53,8 +58,9 @@ import {
   assertImportable,
   ExportedMessageRepository,
   MessageRepository,
+  selectRepositoryHead,
 } from "../../runtime/utils/message-repository";
-import { generateId, isErrorMessageId } from "../../utils/id";
+import { generateId } from "../../utils/id";
 import { walkToolCallTree } from "../../runtime/utils/tool-call-tree";
 import {
   NO_TOOL_EXECUTIONS,
@@ -97,44 +103,6 @@ const sameSubmittedFeedback = (
   left: SubmittedFeedback | undefined,
   right: SubmittedFeedback | undefined,
 ) => left?.type === right?.type && left?.comment === right?.comment;
-
-const sameMessageValue = (
-  left: unknown,
-  right: unknown,
-  depth = 0,
-): boolean => {
-  if (Object.is(left, right)) return true;
-  if (
-    left === null ||
-    typeof left !== "object" ||
-    right === null ||
-    typeof right !== "object" ||
-    depth >= 100
-  )
-    return false;
-
-  const prototype = Object.getPrototypeOf(left);
-  if (prototype !== Object.getPrototypeOf(right)) return false;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    if (left.length !== right.length) return false;
-  } else if (prototype !== Object.prototype && prototype !== null) {
-    return false;
-  }
-
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every(
-      (key) =>
-        Object.hasOwn(right, key) &&
-        sameMessageValue(
-          Reflect.get(left, key),
-          Reflect.get(right, key),
-          depth + 1,
-        ),
-    )
-  );
-};
 
 type RetainedToolInvocations = {
   host: ExternalStoreThreadRuntimeCore;
@@ -350,21 +318,6 @@ export class ExternalStoreThreadRuntimeCore
   // Full host snapshot passes completed, so a pass resumed after a run event
   // can tell whether a listener already applied a newer one.
   private _completedHostSnapshots = 0;
-
-  private get _errorMessageIds() {
-    let ids = this._errorMessageIdsByRepository.get(this.repository);
-    if (!ids) {
-      // A repository can outlive the core that synthesized its error message.
-      ids = new Set(
-        this.repository
-          .export()
-          .messages.map(({ message }) => message.id)
-          .filter(isErrorMessageId),
-      );
-      this._errorMessageIdsByRepository.set(this.repository, ids);
-    }
-    return ids;
-  }
 
   // The last host branch with locally submitted feedback applied, or the array
   // last handed to setMessages, whichever was written last. Excludes the
@@ -767,33 +720,19 @@ export class ExternalStoreThreadRuntimeCore
       this._evictPlaceholder();
 
       if (
-        oldStore &&
-        !force &&
-        !repositoryChanged &&
-        oldStore.messageRepository === store.messageRepository
+        !oldStore ||
+        force ||
+        repositoryChanged ||
+        oldStore.messageRepository !== store.messageRepository
       ) {
-        this.repository.import({ headId, messages: [] });
-        messages = this.repository.getMessages();
-      } else {
-        const incomingIds = new Set(incoming.map(({ message }) => message.id));
         const reconciledMessages = this._applySubmittedFeedback(
           incoming.map(({ message }) => message),
         );
-        for (let i = 0; i < incoming.length; i++) {
-          this.repository.addOrUpdateMessage(
-            incoming[i]!.parentId,
-            reconciledMessages[i]!,
-          );
-        }
-        for (const { message } of this.repository.export().messages) {
-          if (!incomingIds.has(message.id)) {
-            this.repository.deleteMessage(message.id);
-          }
-        }
+        reconcileHostRepository(this.repository, incoming, reconciledMessages);
         this._pendingDeleteEvictions.clear();
-        this.repository.import({ headId, messages: [] });
-        messages = this.repository.getMessages();
       }
+      selectRepositoryHead(this.repository, headId);
+      messages = this.repository.getMessages();
     } else if (store.messages) {
       // Handle messages array
 
@@ -879,86 +818,13 @@ export class ExternalStoreThreadRuntimeCore
         this._importedMessageIds = undefined;
       }
 
-      const incomingIds = new Set(messages.map((message) => message.id));
-      const hostDeletedMessages = new Map<string, ThreadMessage>();
-      for (let i = 1; i < messages.length; i++) {
-        const messageId = messages[i]!.id;
-        const parentId = messages[i - 1]!.id;
-        let previousParentId: string | null;
-        try {
-          previousParentId = this.repository.getMessage(messageId).parentId;
-        } catch {
-          continue;
-        }
-        if (previousParentId === parentId) continue;
-
-        const previousPath = this.repository.getMessages(messageId);
-        const ancestorIndex = previousPath.findIndex(
-          (message) => message.id === parentId,
-        );
-        if (ancestorIndex === -1) continue;
-        for (let j = ancestorIndex + 1; j < previousPath.length - 1; j++) {
-          const skipped = previousPath[j]!;
-          if (!incomingIds.has(skipped.id)) {
-            hostDeletedMessages.set(skipped.id, skipped);
-          }
-        }
-      }
-
-      const previousHostTail =
-        isRunning && !repositoryChanged
-          ? this._storeMessages.at(-1)
-          : undefined;
-      const incomingTail = messages.at(-1);
-      const parentId = messages.at(-2)?.id ?? null;
-      if (
-        previousHostTail?.role === "user" &&
-        incomingTail?.role === "user" &&
-        !incomingIds.has(previousHostTail.id) &&
-        (this._storeMessages.at(-2)?.id ?? null) === parentId &&
-        this.getMessageById(previousHostTail.id)?.parentId === parentId
-      ) {
-        const candidates = this.getBranches(previousHostTail.id)
-          .map((id) => this.repository.getMessage(id).message)
-          .filter(
-            (message) =>
-              message.id === incomingTail.id ||
-              (message.role === "user" &&
-                sameMessageValue(message.content, incomingTail.content) &&
-                sameMessageValue(
-                  message.attachments,
-                  incomingTail.attachments,
-                ) &&
-                sameMessageValue(
-                  message.metadata.custom["quote"],
-                  incomingTail.metadata.custom["quote"],
-                )),
-          );
-        const [candidate] = candidates;
-        if (candidates.length === 1 && candidate?.id === previousHostTail.id) {
-          hostDeletedMessages.set(candidate.id, candidate);
-        }
-      }
-
-      for (let i = 0; i < messages.length; i++) {
-        const message = messages[i]!;
-        const parent = messages[i - 1];
-        this.repository.addOrUpdateMessage(parent?.id ?? null, message);
-      }
-      for (const [id, message] of hostDeletedMessages) {
-        this._evictDeletedMessage(id, message, false);
-      }
-      const errorMessageIds = this._errorMessageIds;
-      for (const id of errorMessageIds) {
-        if (incomingIds.has(id)) continue;
-        // A host that kept the error and built turns on it owns that branch.
-        if (this.repository.hasChildren(id)) continue;
-        errorMessageIds.delete(id);
-        this._evictDeletedMessage(id, undefined, false);
-      }
-      for (const message of messages) {
-        if (isErrorMessageId(message.id)) errorMessageIds.add(message.id);
-      }
+      const incomingIds = reconcileHostMessages(
+        this.repository,
+        messages,
+        isRunning && !repositoryChanged ? this._storeMessages : undefined,
+        this,
+        this._errorMessageIdsByRepository,
+      );
 
       // A pass over the host's previous array, such as a client tool's
       // running refresh, can predate the host's answer to onDelete.
@@ -967,7 +833,6 @@ export class ExternalStoreThreadRuntimeCore
           oldStore?.messages !== store.messages) ||
         (fromHostSnapshot && this._pendingDeleteWindows.size > 0)
       ) {
-        const incomingIds = new Set(messages.map((m) => m.id));
         if (fromHostSnapshot) this._closeDeleteWindows(incomingIds);
         if (oldStore?.messages !== store.messages) {
           for (const [id, pending] of this._pendingDeleteEvictions) {
@@ -1098,7 +963,7 @@ export class ExternalStoreThreadRuntimeCore
     if (optimisticId === null) this._optimistic = null;
     const visibleHeadId = optimisticId ?? messages.at(-1)?.id ?? null;
     if (store.messageRepository || preservingImportedMessages) {
-      this.repository.import({ headId: visibleHeadId, messages: [] });
+      selectRepositoryHead(this.repository, visibleHeadId);
     } else {
       this.repository.resetHead(visibleHeadId);
     }
@@ -1566,34 +1431,12 @@ export class ExternalStoreThreadRuntimeCore
     this._evictDeletedMessage(messageId);
   }
 
-  // The snapshot pass evicts only messages the host drops from the middle of
-  // its array, so a deletion through the runtime would otherwise survive as a
-  // sibling branch that the branch picker can resurrect into the host store.
-  // `_messages` is refreshed before notifying so `messages` and the branch
-  // graph agree at notify time, mirroring the end of the snapshot pass.
   private _evictDeletedMessage(
     messageId: string,
     expectedMessage?: ThreadMessage,
-    publish = true,
   ) {
-    // Positional fallback ids can be reused by another message after a snapshot.
-    if (messageId.startsWith(FALLBACK_ID_PREFIX) && !expectedMessage) return;
-    // A synchronous host update (e.g. a setMessages that re-entered the
-    // snapshot pass) may have evicted the message already; only that case is
-    // skipped, so genuine repository errors still propagate.
-    try {
-      const current = this.repository.getMessage(messageId).message;
-      if (
-        messageId.startsWith(FALLBACK_ID_PREFIX) &&
-        current !== expectedMessage
-      )
-        return;
-    } catch {
-      return;
-    }
-
-    this.repository.deleteMessage(messageId);
-    if (publish) this._publishRepositoryMessages();
+    if (evictDeletedMessage(this.repository, messageId, expectedMessage))
+      this._publishRepositoryMessages();
   }
 
   // Notifies even when the visible messages are unchanged: deleting an
@@ -1908,7 +1751,7 @@ export class ExternalStoreThreadRuntimeCore
     });
     const headId = previousHead?.id ?? parentId;
     if (headId !== this.repository.headId)
-      this.repository.import({ headId, messages: [] });
+      selectRepositoryHead(this.repository, headId);
   }
 
   private _settleCancelResyncs(): void {

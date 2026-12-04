@@ -696,6 +696,13 @@ export const assertImportable = (data: ExportedMessageRepository) => {
   new MessageRepository().import(data);
 };
 
+export const selectRepositoryHead = (
+  repository: MessageRepository,
+  headId: string | null,
+): void => {
+  repository.import({ headId, messages: [] });
+};
+
 /**
  * Replaces everything in `repository` with `data`. The data is placed on a
  * scratch repository first, so data that cannot be placed throws before the

@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { coverageWorkspaceDirectories, median } from "./coverage-runtimes.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
+import { readJson } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const recordedRuntimesMs = JSON.parse(
-  readFileSync(new URL("./coverage-runtimes.json", import.meta.url), "utf8"),
+const recordedRuntimesMs = readJson(
+  new URL("./coverage-runtimes.json", import.meta.url),
 );
 
 function coverageWorkspaces(root) {
@@ -142,7 +142,7 @@ if (isExecutedAsMain(import.meta.url, process.argv[1])) {
   const [mode, argument] = process.argv.slice(2);
   if (mode === "--plan") {
     const cached = argument
-      ? cachedCoverageWorkspaces(JSON.parse(readFileSync(argument, "utf8")))
+      ? cachedCoverageWorkspaces(readJson(argument))
       : new Set();
     const shards = coverageShards(repoRoot, recordedRuntimesMs, cached);
     const unmeasured = shards

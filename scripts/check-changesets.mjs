@@ -12,7 +12,11 @@ import {
 } from "./lib/cloud-harness-template.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { hasOption } from "./lib/script-options.mjs";
-import { readJson, readWorkspaceManifestEntries } from "./lib/workspace.mjs";
+import {
+  readJson,
+  posixPath,
+  readRequiredWorkspaceManifests,
+} from "./lib/workspace.mjs";
 import { pendingChangesets } from "./pending-changesets.mjs";
 
 const repoRoot = path.resolve(
@@ -88,15 +92,12 @@ function readChangesetReleases(source) {
 }
 
 export function readWorkspacePackages(root) {
-  const { globs, manifests } = readWorkspaceManifestEntries(root);
-  if (globs.length === 0) {
-    throw new Error("pnpm-workspace.yaml declares no `packages:` entries.");
-  }
+  const manifests = readRequiredWorkspaceManifests(root);
   const byName = new Map();
   for (const { manifest, pkg } of manifests) {
     if (typeof pkg.name !== "string") continue;
     byName.set(pkg.name, {
-      manifest: manifest.replaceAll("\\", "/"),
+      manifest: posixPath(manifest),
       isPrivate: pkg.private === true,
       hasVersion: Boolean(pkg.version),
       releaseFiles: (Array.isArray(pkg.files) ? pkg.files : ["."])

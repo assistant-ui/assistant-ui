@@ -4,7 +4,7 @@ import "json-schema";
 
 import "react";
 
-import { ComputedRef, PropType, Ref, SlotsType, VNodeChild } from "vue";
+import { Component, ComputedRef, PropType, Ref, SlotsType, VNodeChild } from "vue";
 
 declare const ActionBarPrimitiveCopy: import("vue").DefineComponent<import("vue").ExtractPropTypes<{
   copiedDuration: {
@@ -440,6 +440,21 @@ type GenerativeUISpec = {
   readonly root: GenerativeUINode | readonly GenerativeUINode[];
 };
 
+type GroupComponent = Component<{
+  startIndex: number;
+  endIndex: number;
+}>;
+
+type GroupComponents = {
+  ToolGroup?: GroupComponent;
+  ReasoningGroup?: GroupComponent;
+  ChainOfThought?: never;
+} | {
+  ChainOfThought: Component;
+  ToolGroup?: never;
+  ReasoningGroup?: never;
+};
+
 type ImageMessagePart = {
   readonly type: "image";
   readonly id?: string;
@@ -532,9 +547,13 @@ declare const MessagePrimitiveAttachments: import("vue").DefineComponent<{}, () 
   default?: () => VNodeChild[];
 }>, {}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;
 
-declare const MessagePrimitiveParts: import("vue").DefineComponent<{}, () => import("vue").VNode<import("vue").RendererNode, import("vue").RendererElement, {
+declare const MessagePrimitiveParts: import("vue").DefineComponent<import("vue").ExtractPropTypes<{
+  components: PropType<GroupComponents>;
+}>, () => import("vue").VNode<import("vue").RendererNode, import("vue").RendererElement, {
   [key: string]: any;
-}>[], {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<{}> & Readonly<{}>, {}, SlotsType<Record<string, (() => VNodeChild[]) | undefined>>, {}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;
+}>[], {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<import("vue").ExtractPropTypes<{
+  components: PropType<GroupComponents>;
+}>> & Readonly<{}>, {}, SlotsType<Record<string, (() => VNodeChild[]) | undefined>>, {}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;
 
 declare const MessagePrimitiveRoot: import("vue").DefineComponent<{}, () => import("vue").VNode<import("vue").RendererNode, import("vue").RendererElement, {
   [key: string]: any;

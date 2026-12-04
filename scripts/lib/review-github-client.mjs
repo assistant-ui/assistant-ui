@@ -25,26 +25,35 @@ export function createGitHubClient({
     }
   }
 
-  async function request(method, resource, body, accept) {
-    const url = /^https?:\/\//.test(resource)
+  const urlFor = (resource) =>
+    /^https?:\/\//.test(resource)
       ? resource
       : `${apiRoot.replace(/\/$/, "")}/${resource.replace(/^\//, "")}`;
+
+  function fetchResponse(method, resource, body, headers) {
+    return fetch(urlFor(resource), {
+      method,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
+  async function request(method, resource, body, accept) {
     let status = 0;
     try {
-      const response = await fetch(url, {
-        method,
-        headers: {
-          Accept: accept,
-          Authorization: `Bearer ${token}`,
-          "X-GitHub-Api-Version": "2022-11-28",
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      const response = await fetchResponse(method, resource, body, {
+        Accept: accept,
       });
       status = response.status;
       if (!response.ok) {
         throw new Error(
-          `GitHub request failed (${status} ${response.statusText}): ${method} ${url}`,
+          `GitHub request failed (${status} ${response.statusText}): ${method} ${urlFor(resource)}`,
         );
       }
       const text = await response.text().catch((error) => {
@@ -66,6 +75,7 @@ export function createGitHubClient({
   }
 
   return {
+    fetchResponse,
     rest,
     async paginate(resource) {
       const items = [];
