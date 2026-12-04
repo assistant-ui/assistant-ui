@@ -31,6 +31,11 @@ export function installFastRefresh(vi) {
 
   function scheduleRefresh(before, after, act) {
     const renderer = rendererState.current;
+    if (!renderer) {
+      throw new Error(
+        "installFastRefresh must run before react-dom loads; no renderer was injected",
+      );
+    }
     const family = { current: after };
     renderer.setRefreshHandler((type) =>
       type === before || type === after ? family : undefined,
