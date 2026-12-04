@@ -2961,6 +2961,55 @@ describe("A2AThreadController", () => {
   // --- applyExternalMessages ---
 
   describe("applyExternalMessages", () => {
+    it("keeps a reused message ID recorded when an earlier history append rejects", async () => {
+      let rejectAppend!: (error: Error) => void;
+      const pending = new Promise<void>((_, reject) => {
+        rejectAppend = reject;
+      });
+      const history = {
+        load: vi.fn().mockResolvedValue({ messages: [] }),
+        append: vi.fn(() => pending),
+        update: vi.fn().mockResolvedValue(undefined),
+      };
+      const core = createCore({}, { history });
+      const original = createHistoryMessage("shared", "user", "Original");
+      core.appendVoiceTranscript(original);
+      expect(history.append).toHaveBeenCalledWith({
+        parentId: null,
+        message: original,
+      });
+
+      core.applyExternalMessages([
+        {
+          ...createHistoryMessage("shared", "assistant", ""),
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "call",
+              toolName: "present",
+              args: {},
+              argsText: "{}",
+            },
+          ],
+        } as ThreadMessage,
+      ]);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = new Error("Old append failed");
+      rejectAppend(error);
+      await expect(pending).rejects.toBe(error);
+
+      await core.recordToolInteraction({
+        messageId: "shared",
+        toolCallId: "call",
+        interaction: toolInteraction,
+      });
+      expect(history.update).toHaveBeenCalledWith({
+        parentId: null,
+        message: expect.objectContaining({ id: "shared" }),
+      });
+    });
+
     it("replaces all messages", () => {
       const core = createCore();
 

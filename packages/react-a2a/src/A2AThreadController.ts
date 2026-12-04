@@ -112,6 +112,7 @@ export class A2AThreadController {
   private readonly assistantHistoryParents = new Map<string, string | null>();
   private readonly recordedHistoryIds = new Set<string>();
   private readonly historyWrites = createHistoryWriteChain();
+  private historyWriteGeneration = 0;
   private _loadPromise: Promise<void> | undefined;
   private _historyLoadGeneration = 0;
   private _agentCardPromise: Promise<void> | undefined;
@@ -489,6 +490,7 @@ export class A2AThreadController {
   }
 
   private finalizeExternalApply(): void {
+    this.historyWriteGeneration++;
     this.assistantHistoryParents.clear();
     this.recordedHistoryIds.clear();
     for (const { message } of this.getMessageRepository().messages) {
@@ -989,6 +991,7 @@ export class A2AThreadController {
 
     if (isPausing && !this.history.update) return;
 
+    const generation = this.historyWriteGeneration;
     if (this.recordedHistoryIds.has(messageId)) {
       if (this.history.update) {
         const update = this.history.update.bind(this.history);
@@ -1000,11 +1003,16 @@ export class A2AThreadController {
         }
         void write.then(
           () => {
-            this.recordedHistoryIds.add(messageId);
+            if (generation === this.historyWriteGeneration) {
+              this.recordedHistoryIds.add(messageId);
+            }
           },
           (error) => {
             const pending = this.historyWrites.pending(messageId);
-            if (pending === undefined || pending === write) {
+            if (
+              generation === this.historyWriteGeneration &&
+              (pending === undefined || pending === write)
+            ) {
               this.assistantHistoryParents.set(messageId, resolvedParentId);
             }
             console.error("[react-a2a] failed to update history entry", error);
@@ -1024,7 +1032,10 @@ export class A2AThreadController {
     }
     void write.catch((error) => {
       const pending = this.historyWrites.pending(messageId);
-      if (pending === undefined || pending === write) {
+      if (
+        generation === this.historyWriteGeneration &&
+        (pending === undefined || pending === write)
+      ) {
         this.assistantHistoryParents.set(messageId, resolvedParentId);
       }
       console.error("[react-a2a] failed to append history entry", error);
@@ -1036,13 +1047,16 @@ export class A2AThreadController {
     message: ThreadMessage,
   ): Promise<void> | undefined {
     if (!this.history || this.recordedHistoryIds.has(message.id)) return;
+    const generation = this.historyWriteGeneration;
     this.recordedHistoryIds.add(message.id);
     const append = this.history.append.bind(this.history);
     const write = this.historyWrites.chain(message.id, () =>
       append({ parentId, message }),
     );
     void write.catch(() => {
-      this.recordedHistoryIds.delete(message.id);
+      if (generation === this.historyWriteGeneration) {
+        this.recordedHistoryIds.delete(message.id);
+      }
     });
     return write;
   }
