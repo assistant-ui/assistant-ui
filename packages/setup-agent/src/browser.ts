@@ -164,3 +164,10 @@ export const noBrowserReason = (
     ? undefined
     : "no-display";
 };
+
+export const defaultBrowserCommand = (url: string): [string, string[]] => {
+  if (process.platform === "darwin") return ["open", [url]];
+  if (process.platform === "win32")
+    return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+  return ["xdg-open", [url]];
+};

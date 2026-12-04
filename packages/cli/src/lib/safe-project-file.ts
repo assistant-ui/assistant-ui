@@ -1,3 +1,4 @@
+import { isPathWithin } from "setup-agent/internal";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -20,12 +21,7 @@ export const assertSafeProjectFile = (file: string, projectRoot: string) => {
     parent = next;
   }
   const resolvedParent = path.join(fs.realpathSync(parent), ...missing);
-  const relative = path.relative(root, resolvedParent);
-  if (
-    relative === ".." ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  ) {
+  if (!isPathWithin(root, resolvedParent, path)) {
     throw new Error(`${file} has a parent directory outside the project`);
   }
 };

@@ -1,9 +1,8 @@
+import { DEFAULT_DOCS_URL } from "./catalog";
 import type { Checkout } from "./protocol";
 
 const TYPESCRIPT = { id: "typescript", label: "TypeScript" };
 const PYTHON = { id: "python", label: "Python" };
-
-const DOCS = "https://www.assistant-ui.com";
 
 export type PresetId = "framework" | "llm-provider" | "project";
 
@@ -56,7 +55,7 @@ export const INPUT_PRESETS: Record<PresetId, Preset> = {
     help: {
       summary:
         "Already on one of these? Pick it. Starting fresh in Next.js, the AI SDK is the shortest path. Mastra adds workflows and memory in TypeScript. LangGraph fits a Python backend or multi-step graphs that pause for a human.",
-      href: `${DOCS}/docs/runtimes/pick-a-runtime`,
+      href: `${DEFAULT_DOCS_URL}/docs/runtimes/pick-a-runtime`,
     },
   },
   "llm-provider": {
@@ -134,7 +133,7 @@ export const INPUT_PRESETS: Record<PresetId, Preset> = {
     help: {
       summary:
         "Pick the app the assistant should live in. For a new project, Next.js is the shortest path: the assistant-ui CLI scaffolds the chat route with it. Pick Vite, React Router or TanStack Start when the rest of your stack already uses them, and Expo for a native app.",
-      href: `${DOCS}/docs/manual-installation`,
+      href: `${DEFAULT_DOCS_URL}/docs/manual-installation`,
     },
   },
 };
