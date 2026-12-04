@@ -4,6 +4,21 @@ import {
   type Attachment,
   type CompleteAttachment,
 } from "../../types/attachment";
+import type { AttachmentAddOperations } from "./attachment-add-operations";
+import { mergeDraftAttachments } from "./composer-submission";
+
+export const settleAttachmentBatch = (
+  sent: readonly Attachment[],
+  results: readonly PromiseSettledResult<CompleteAttachment>[],
+  isRemoved: (attachment: Attachment) => boolean,
+) => {
+  const attachments: CompleteAttachment[] = [];
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") return result;
+    if (!isRemoved(sent[index]!)) attachments.push(result.value);
+  }
+  return { status: "fulfilled" as const, attachments };
+};
 
 type CleanupRecord = {
   phase: "pending" | "failed" | "complete";
@@ -117,6 +132,25 @@ export class AttachmentSendOperations {
     return this.restore(attachment);
   }
 
+  private restoreUnsentAttachments(attachments: readonly Attachment[]) {
+    return attachments.flatMap((attachment) => {
+      const restored = this.restoreUnsent(attachment);
+      return restored ? [restored] : [];
+    });
+  }
+
+  restoreDraftAttachments(
+    submitted: readonly Attachment[],
+    current: readonly Attachment[],
+    detached: boolean,
+  ) {
+    return mergeDraftAttachments(
+      this.restoreUnsentAttachments(submitted),
+      detached ? current : this.restoreUnsentAttachments(current),
+      detached,
+    );
+  }
+
   adoptFrom(source: AttachmentSendOperations, attachment: Attachment) {
     const record = source.removals.get(attachment);
     if (record) this.removals.set(attachment, record);
@@ -156,6 +190,22 @@ export class AttachmentSendOperations {
         },
       });
     });
+  }
+
+  sendBatch(
+    attachments: readonly Attachment[],
+    adds: AttachmentAddOperations,
+    adapter: AttachmentAdapter | undefined,
+    signal: AbortSignal,
+  ) {
+    const sent = attachments.filter(
+      (attachment) => !this.isRemoved(attachment),
+    );
+    for (const attachment of sent) adds.cancel(attachment.id);
+    const settled = Promise.allSettled(
+      sent.map((attachment) => this.send(attachment, adapter, signal)),
+    );
+    return { sent, settled };
   }
 
   async send(

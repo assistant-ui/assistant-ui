@@ -35,9 +35,13 @@ import {
   AttachmentAddOperations,
   drainAttachmentAdd,
 } from "../../runtime/utils/attachment-add-operations";
-import { AttachmentSendOperations } from "../../runtime/utils/attachment-send-operations";
+import {
+  AttachmentSendOperations,
+  settleAttachmentBatch,
+} from "../../runtime/utils/attachment-send-operations";
 import {
   matchInTransit,
+  mergeDraftText,
   retainInTransit,
 } from "../../runtime/utils/composer-submission";
 import { generateId } from "../../utils/id";
@@ -562,36 +566,20 @@ const useComposerClientResource = ({
     setSubmission(undefined);
   };
 
-  // Takes a send's content back into the draft, ahead of anything written
-  // since. An edit composer kept its draft, so it only takes back the state
-  // the attachments came back in, such as the reason one failed, and leaves
-  // an attachment being removed to its removal.
   const returnToDraft = (
     content: ComposerSubmission,
     eventContext: ComposerEventContext = getEventContext(),
   ) => {
-    if (type !== "thread") {
-      const returned = new Map(
-        content.attachments.flatMap((attachment) => {
-          const restored = attachmentSends.restoreUnsent(attachment);
-          return restored ? [[attachment.id, restored] as const] : [];
-        }),
-      );
-      setAttachments((prev) =>
-        prev.flatMap((attachment) => {
-          const restored = attachmentSends.restoreUnsent(attachment);
-          return restored ? [returned.get(attachment.id) ?? restored] : [];
-        }),
-      );
-      return;
-    }
-    const returned = content.attachments.flatMap((attachment) => {
-      const restored = attachmentSends.restoreUnsent(attachment);
-      return restored ? [restored] : [];
-    });
-    setAttachments((prev) => [...returned, ...prev]);
+    setAttachments((current) =>
+      attachmentSends.restoreDraftAttachments(
+        content.attachments,
+        current,
+        type === "thread",
+      ),
+    );
+    if (type !== "thread") return;
     writeText(
-      [content.text, textRef.current].filter(Boolean).join("\n"),
+      mergeDraftText(content.text, textRef.current),
       "return",
       eventContext,
     );
@@ -766,39 +754,30 @@ const useComposerClientResource = ({
 
     const current = submissionRef.current;
     if (!current) return;
-    const sent = current.attachments.filter(
-      (attachment) => !attachmentSends.isRemoved(attachment),
+    const batch = attachmentSends.sendBatch(
+      current.attachments,
+      attachmentAddOperations,
+      attachmentAdapter,
+      signal,
     );
-    for (const attachment of sent)
-      attachmentAddOperations.cancel(attachment.id);
-
-    const settled = await Promise.allSettled(
-      sent.map((attachment) =>
-        attachmentSends.send(attachment, attachmentAdapter, signal),
-      ),
-    );
+    const settled = await batch.settled;
     if (generation !== sendGeneration.current || signal.aborted) return;
 
-    const rejection = settled.find((result) => result.status === "rejected");
-    if (rejection) {
-      returnSubmissionToDraft(sent, settled, rejection.reason);
+    const result = settleAttachmentBatch(batch.sent, settled, (attachment) =>
+      attachmentSends.isRemoved(attachment),
+    );
+    if (result.status === "rejected") {
+      returnSubmissionToDraft(batch.sent, settled, result.reason);
       return;
     }
 
-    // An attachment removed mid-upload can't be cancelled, but it can still be
-    // dropped from the outgoing message instead of silently being sent anyway.
-    const finalAttachments = settled.flatMap((result, index) =>
-      attachmentSends.isRemoved(sent[index]!) || result.status === "rejected"
-        ? []
-        : [result.value],
-    );
     const submitted = submissionRef.current ?? current;
-    if (!submitted.text.trim() && finalAttachments.length === 0) {
+    if (!submitted.text.trim() && result.attachments.length === 0) {
       endSubmission();
       returnToDraft(submitted, context.eventContext);
       return;
     }
-    dispatchMessage(submitted, finalAttachments, context, true);
+    dispatchMessage(submitted, result.attachments, context, true);
   };
 
   return {
