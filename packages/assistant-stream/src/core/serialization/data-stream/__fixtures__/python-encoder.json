@@ -172,6 +172,12 @@
       "error": "Forecast delayed",
       "code": "weather_delay",
       "severity": "warning"
+    },
+    {
+      "type": "message-finish",
+      "finish_reason": "stop",
+      "input_tokens": 21,
+      "output_tokens": 48
     }
   ],
   "expectedChunks": [
@@ -404,6 +410,12 @@
       "error": "Forecast delayed",
       "code": "weather_delay",
       "severity": "warning",
+      "path": []
+    },
+    {
+      "type": "message-finish",
+      "finishReason": "stop",
+      "usage": { "inputTokens": 21, "outputTokens": 48 },
       "path": []
     }
   ]

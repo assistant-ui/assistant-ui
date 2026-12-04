@@ -18,6 +18,9 @@ from assistant_stream.assistant_stream_chunk import (
     AnnotationsChunk,
     StepStartChunk,
     StepFinishChunk,
+    StepResetChunk,
+    FinishReason,
+    MessageFinishChunk,
 )
 from assistant_stream.modules.tool_call import (
     create_tool_call,
@@ -241,6 +244,14 @@ class RunController:
             is_continued=is_continued,
         )
         self._flush_and_put_chunk(chunk)
+
+    def add_step_reset(self) -> None:
+        self._flush_and_put_chunk(StepResetChunk())
+
+    def add_message_finish(
+        self, finish_reason: FinishReason, input_tokens: int = 0, output_tokens: int = 0
+    ) -> None:
+        self._flush_and_put_chunk(MessageFinishChunk(finish_reason, input_tokens, output_tokens))
 
     def _put_chunk_nowait(self, chunk):
         """Helper method to put a chunk in the queue without waiting.

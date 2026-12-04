@@ -159,6 +159,10 @@ Use `controller.add_source(id, url, title=None)` to cite a URL. To cite a docume
 
 When the provider executes a tool, pass `provider_executed=True` to `controller.add_tool_call` so the frontend skips local execution of that call.
 
+Call `controller.add_message_finish("stop", input_tokens=12, output_tokens=34)` to report total usage for the message. Both encoders send `finishReason` and a `usage` object with `inputTokens` and `outputTokens`. Each count defaults to zero. The accepted reasons are `stop`, `length`, `content-filter`, `tool-calls`, `error`, `other`, and `unknown`.
+
+With `AssistantTransportResponse`, call `controller.add_step_reset()` to discard parts opened since the last `controller.add_step_start(message_id)`. The data stream protocol has no reset frame, so `DataStreamResponse` skips this event.
+
 Use `model_content` on `controller.add_tool_result`, or on `tool.set_response` where `tool = await controller.add_tool_call(...)`, when the model needs a different representation of the tool result than the UI. Both preliminary and final results accept a list of text and file parts. A text part has `type: "text"` and `text`. A file part has `type: "file"`, `data`, `mediaType`, and an optional `filename`.
 
 ```python title="main.py"

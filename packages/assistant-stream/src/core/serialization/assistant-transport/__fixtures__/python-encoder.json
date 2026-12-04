@@ -123,6 +123,16 @@
       "error": "Forecast delayed",
       "code": "weather_delay",
       "severity": "warning"
+    },
+    { "type": "step-start", "message_id": "retry" },
+    { "type": "text-delta", "text_delta": "Old forecast" },
+    { "type": "step-reset" },
+    { "type": "text-delta", "text_delta": "Updated forecast" },
+    {
+      "type": "message-finish",
+      "finish_reason": "stop",
+      "input_tokens": 21,
+      "output_tokens": 48
     }
   ],
   "expectedChunks": [
@@ -287,6 +297,20 @@
       "error": "Forecast delayed",
       "code": "weather_delay",
       "severity": "warning",
+      "path": []
+    },
+    { "type": "step-start", "messageId": "retry", "path": [] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "Old forecast", "path": [9] },
+    { "type": "part-finish", "path": [9] },
+    { "type": "step-reset", "path": [] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "Updated forecast", "path": [10] },
+    { "type": "part-finish", "path": [10] },
+    {
+      "type": "message-finish",
+      "finishReason": "stop",
+      "usage": { "inputTokens": 21, "outputTokens": 48 },
       "path": []
     }
   ]

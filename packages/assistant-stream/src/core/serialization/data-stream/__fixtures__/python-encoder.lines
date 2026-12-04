@@ -33,3 +33,4 @@ a:{"toolCallId": "call_report", "result": "ready", "modelContent": [{"type": "te
 h:{"sourceType": "document", "id": "d1", "title": "Weather report", "mediaType": "application/pdf", "filename": "forecast.pdf", "parentId": "call_report"}
 e:{"finishReason": "stop", "usage": {"inputTokens": 12, "outputTokens": 34}, "isContinued": false}
 3:{"error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}
+d:{"finishReason": "stop", "usage": {"inputTokens": 21, "outputTokens": 48}}

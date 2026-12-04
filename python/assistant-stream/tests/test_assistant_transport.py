@@ -875,6 +875,33 @@ async def test_assistant_transport_encoder_step_finish_message_level():
 
 
 @pytest.mark.anyio
+async def test_run_controller_resets_open_text_and_finishes_the_message():
+    async def run(controller: RunController):
+        controller.add_step_start("attempt")
+        controller.append_text("draft")
+        controller.add_step_reset()
+        controller.append_text("answer")
+        controller.add_message_finish("length", input_tokens=13, output_tokens=8)
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {"type": "step-start", "messageId": "attempt"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "draft", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "step-reset"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "answer", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "message-finish", "finishReason": "length", "usage": {"inputTokens": 13, "outputTokens": 8}},
+    ]
+
+
+@pytest.mark.anyio
 async def test_assistant_transport_encoder_step_finish_defaults():
     """A `step-finish` with only a finish reason still emits a complete wire
     frame: usage defaults to zero tokens and isContinued to false, so the TS

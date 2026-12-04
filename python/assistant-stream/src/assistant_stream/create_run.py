@@ -5,6 +5,7 @@ from typing import Any, AsyncGenerator, Callable, Coroutine, List, Literal, Opti
 from assistant_stream._run_controller import ReadOnlyCancellationSignal, RunController
 from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
+    MessageFinishChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
@@ -130,10 +131,14 @@ async def create_run(
 
     task = asyncio.create_task(background_task())
     ended_normally = False
+    finish = None
 
     try:
         async for chunk in queue_stream(controller._queue):
-            yield chunk
+            if isinstance(chunk, MessageFinishChunk):
+                finish = chunk
+            else:
+                yield chunk
         ended_normally = True
     finally:
         if ended_normally:
@@ -168,3 +173,6 @@ async def create_run(
                     "Suppressed callback exception during early-close cleanup",
                     exc_info=error,
                 )
+
+    if finish is not None:
+        yield finish

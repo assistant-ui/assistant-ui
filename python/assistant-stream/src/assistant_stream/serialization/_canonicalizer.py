@@ -272,18 +272,21 @@ class _Canonicalizer:
                 return [{"type": "annotations", "annotations": chunk.annotations}]
             case "step-start":
                 return [{"type": "step-start", "messageId": chunk.message_id}]
-            case "step-finish":
-                return [
-                    {
-                        "type": "step-finish",
-                        "finishReason": chunk.finish_reason,
-                        "usage": {
-                            "inputTokens": chunk.input_tokens,
-                            "outputTokens": chunk.output_tokens,
-                        },
-                        "isContinued": chunk.is_continued,
-                    }
-                ]
+            case "step-reset":
+                return [*self._close_append_part(), {"type": chunk.type}]
+            case "step-finish" | "message-finish":
+                frame = {
+                    "type": chunk.type,
+                    "finishReason": chunk.finish_reason,
+                    "usage": {
+                        "inputTokens": chunk.input_tokens,
+                        "outputTokens": chunk.output_tokens,
+                    },
+                }
+                if chunk.type == "step-finish":
+                    frame["isContinued"] = chunk.is_continued
+                    return [frame]
+                return [*self.close(), frame]
             case "error":
                 error = {"type": "error", "error": chunk.error}
                 if chunk.code is not None:
