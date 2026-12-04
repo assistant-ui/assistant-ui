@@ -77,7 +77,7 @@ export const createMessageRepositorySession = (
   };
 
   const selectHead = (messageId: string): void => {
-    repository.import({ headId: messageId, messages: [] });
+    repository.selectHead(messageId);
     exportedRepository = undefined;
   };
 
@@ -137,8 +137,7 @@ export const createMessageRepositorySession = (
       }
       resetHead(previousId);
     } else if (headId !== null) {
-      repository.import({ headId, messages: [] });
-      exportedRepository = undefined;
+      selectHead(headId);
     }
   };
 
