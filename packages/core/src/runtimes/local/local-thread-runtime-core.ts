@@ -1021,7 +1021,8 @@ export class LocalThreadRuntimeCore
     // generation, so an append that waited out initialization can otherwise
     // write stale history and start a run against a missing parent.
     try {
-      if (this.repository.getMessage(newMessage.id).message !== newMessage)
+      const entry = this.repository.getMessage(newMessage.id);
+      if (entry.message !== newMessage || entry.parentId !== message.parentId)
         return;
     } catch {
       return;
