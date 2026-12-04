@@ -1,13 +1,7 @@
-import {
-  type ComponentProps,
-  type FC,
-  type ReactNode,
-  useCallback,
-  useMemo,
-  useState,
-} from "react";
+import { type FC, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Box, Static } from "ink";
 import type { ThreadMessage } from "@assistant-ui/core";
+import type { ThreadPrimitiveMessageByIndex } from "@assistant-ui/core/react";
 import { ThreadMessageComponent } from "@assistant-ui/core/react/internal";
 import { useAuiState } from "@assistant-ui/store";
 import { useShallowSelector } from "@assistant-ui/store/internal";
@@ -15,9 +9,7 @@ import { MemoMessage } from "../internal/MemoMessage";
 
 type PrintedRow = { id: string; index: number };
 
-type MessageComponents = ComponentProps<
-  typeof ThreadMessageComponent
->["components"];
+type MessageComponents = ThreadPrimitiveMessageByIndex.Props["components"];
 
 /**
  * Live render region keeps the last `windowSize + windowOverscan` messages;
