@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RunLeases } from "./run-lease";
+import { createThreadSwitchGuard, RunLeases } from "./run-lease";
 
 describe("RunLeases", () => {
   it("keeps a lease current until a later run begins", () => {
@@ -33,5 +33,22 @@ describe("RunLeases", () => {
     expect(before.isCurrent()).toBe(false);
     expect(started.isCurrent()).toBe(false);
     expect(leases.current().isCurrent()).toBe(true);
+  });
+});
+
+describe("createThreadSwitchGuard", () => {
+  it("keeps a newer switch active when an older switch releases", () => {
+    const guard = createThreadSwitchGuard();
+    expect(guard.isSwitching()).toBe(false);
+    const first = guard.begin();
+    const second = guard.begin();
+
+    first.release();
+    expect(first.isCurrent()).toBe(false);
+    expect(second.isCurrent()).toBe(true);
+    expect(guard.isSwitching()).toBe(true);
+
+    second.release();
+    expect(guard.isSwitching()).toBe(false);
   });
 });

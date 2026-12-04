@@ -1,6 +1,6 @@
 import spawn from "cross-spawn";
 import { detectAgentKind } from "./agents";
-import { createBrowserGate } from "./browser";
+import { createBrowserGate, defaultBrowserCommand } from "./browser";
 import type { AskReason, BrowserGateAction } from "./browser";
 import type { CheckoutClient } from "./client";
 import { formatTerminalQuestion, terminalQuestion } from "./needs";
@@ -150,13 +150,7 @@ export const setupPageUrl = (
  */
 const openUrl = (url: string) => {
   const custom = process.env.SETUP_AGENT_BROWSER?.trim();
-  const [command, args] = custom
-    ? [custom, [url]]
-    : process.platform === "darwin"
-      ? ["open", [url]]
-      : process.platform === "win32"
-        ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
-        : ["xdg-open", [url]];
+  const [command, args] = custom ? [custom, [url]] : defaultBrowserCommand(url);
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();

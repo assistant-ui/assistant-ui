@@ -7,7 +7,23 @@ export type CheckoutClient = StatewireClient<
   Checkout.Commands
 >;
 
-const attach = (url: string, websocket: boolean): Promise<CheckoutClient> =>
+export const createCheckoutClient = (
+  url: string,
+  transport: "websocket" | "http",
+  onError: (error: unknown) => void,
+): CheckoutClient =>
+  new StatewireClient({
+    transport:
+      transport === "websocket"
+        ? StatewireWebsocket<Checkout.State, Checkout.Commands>({ url })
+        : StatewireHttp<Checkout.State, Checkout.Commands>({ url }),
+    onError,
+  });
+
+const attach = (
+  url: string,
+  transport: "websocket" | "http",
+): Promise<CheckoutClient> =>
   new Promise((resolve, reject) => {
     let settled = false;
     const finish = (outcome: () => void) => {
@@ -21,12 +37,7 @@ const attach = (url: string, websocket: boolean): Promise<CheckoutClient> =>
         client.dispose();
         reject(error);
       });
-    const client: CheckoutClient = new StatewireClient({
-      transport: websocket
-        ? StatewireWebsocket<Checkout.State, Checkout.Commands>({ url })
-        : StatewireHttp<Checkout.State, Checkout.Commands>({ url }),
-      onError: fail,
-    });
+    const client = createCheckoutClient(url, transport, fail);
     const settle = () => {
       if (settled) return;
       if (client.state === undefined) {
@@ -34,10 +45,10 @@ const attach = (url: string, websocket: boolean): Promise<CheckoutClient> =>
         // A refused upgrade (a wrong link or host) looks like a dropped
         // socket, which statewire retries without end. SSE sees the HTTP
         // status, so a socket that fails before any state hands over to it.
-        if (websocket && connection.status === "retrying") {
+        if (transport === "websocket" && connection.status === "retrying") {
           finish(() => {
             client.dispose();
-            resolve(attach(url, false));
+            resolve(attach(url, "http"));
           });
           return;
         }
@@ -65,4 +76,7 @@ const attach = (url: string, websocket: boolean): Promise<CheckoutClient> =>
  * no global WebSocket and uses SSE.
  */
 export const connectCheckout = (url: string): Promise<CheckoutClient> =>
-  attach(url, typeof globalThis.WebSocket === "function");
+  attach(
+    url,
+    typeof globalThis.WebSocket === "function" ? "websocket" : "http",
+  );

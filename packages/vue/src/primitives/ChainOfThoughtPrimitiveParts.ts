@@ -13,7 +13,7 @@ import { AuiProvider } from "../AuiProvider";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { createLastValidCache, createStaleReporter } from "./lastValidCache";
-import { useStableKeys } from "./stableKeys";
+import { chainOfThoughtKeysByParts, useStableKeys } from "./stableKeys";
 
 type ChainOfThoughtPartsSlots = {
   default?: (props: { part: PartState }) => VNodeChild[];
@@ -96,7 +96,11 @@ export const ChainOfThoughtPrimitiveParts = defineComponent({
   slots: Object as SlotsType<ChainOfThoughtPartsSlots>,
   setup(_, { slots }) {
     const parts = useAuiState((s) => s.chainOfThought.parts);
-    const partKeys = useStableKeys(() => getMessagePartKeys(parts.value));
+    const partKeys = useStableKeys(
+      () =>
+        chainOfThoughtKeysByParts.get(parts.value) ??
+        getMessagePartKeys(parts.value),
+    );
     return () =>
       partKeys.value.map((key, index) =>
         h(

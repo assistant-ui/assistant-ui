@@ -33,6 +33,10 @@ export {
 export { createThreadEscapeController } from "./utils/threadEscape";
 export { bindMessageHover } from "./utils/bindMessageHover";
 export { measureContentInsetHeight } from "./utils/measureContentInsetHeight";
+export {
+  createComposerFileDragSession,
+  openComposerFilePicker,
+} from "./utils/composer-attachment-dom";
 export { acquireScrollLock } from "./utils/acquireScrollLock";
 
 // Message utilities
@@ -102,8 +106,15 @@ export {
   openAbortableIterable,
 } from "./utils/abortable-iterable";
 export { raceWithAbortSignal } from "./utils/abortable-promise";
-export { RunLeases, type RunLease } from "./utils/run-lease";
-export { createHistoryWriteChain } from "./runtime/utils/history-write-chain";
+export {
+  createThreadSwitchGuard,
+  RunLeases,
+  type RunLease,
+} from "./utils/run-lease";
+export {
+  createHistoryWriteChain,
+  createThreadHistoryWriter,
+} from "./runtime/utils/history-write-chain";
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
   resolveFileMediaType,
@@ -133,4 +144,11 @@ export { createCloudThreadListAdapterCreateFallback } from "./react/runtimes/clo
 export * from "./runtime/internal";
 export * from "./runtimes/internal";
 
-export { resolveToolRender } from "./utils/resolveToolRender";
+export { groupMessageParts } from "./utils/groupMessageParts";
+export { getDataRenderer } from "./utils/getDataRenderer";
+export { resolveToolUI, resolveToolRender } from "./utils/resolveToolRender";
+export {
+  bindAuiEvent,
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "./store/provider-bindings";

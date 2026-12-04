@@ -5,6 +5,7 @@ import {
   runCodingAgent,
 } from "./agents";
 import type { CodingAgent } from "./agents";
+import { DEFAULT_SETUP_APP_URL, DEFAULT_SETUP_SERVER } from "./catalog";
 import { connectCheckout } from "./client";
 import type { CheckoutClient } from "./client";
 import { INPUT_PRESETS, isPresetId, presetInput } from "./presets";
@@ -21,7 +22,7 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import path, { dirname, isAbsolute, join, resolve } from "node:path";
 import {
   OPTION_ICONS,
   currentPlan,
@@ -36,6 +37,7 @@ import {
 import type { Checkout } from "./protocol";
 import { answerNeed } from "./needs";
 import { answerFields, followSetup, shellWord, stopWhenClosed } from "./stream";
+import { isPathWithin } from "./project-path";
 import { noBrowserReason } from "./browser";
 import { loadGuide, renderText } from "./guide";
 import type { Guide } from "./guide";
@@ -137,12 +139,10 @@ export const parseSetupUrl = (value: string): string => {
 };
 
 /** The setup server `npx setup-agent <url>` talks to, besides this machine. */
-export const OFFICIAL_SETUP_SERVERS = [
-  "https://checkout.assistant-ui.com",
-] as const;
+export const OFFICIAL_SETUP_SERVERS = [DEFAULT_SETUP_SERVER] as const;
 
 /** The setup page `--setup-app-url` may open, besides this machine. */
-export const OFFICIAL_SETUP_APPS = ["https://setup.assistant-ui.com"] as const;
+export const OFFICIAL_SETUP_APPS = [DEFAULT_SETUP_APP_URL] as const;
 
 /**
  * `parseSetupUrl`, then refused unless it is on this machine or one of
@@ -610,20 +610,10 @@ export const writeEnvSecret = async (
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  const projectRelative = relative(projectRoot, file);
-  if (
-    projectRelative !== ".." &&
-    !projectRelative.startsWith(`..${sep}`) &&
-    !isAbsolute(projectRelative)
-  ) {
+  if (isPathWithin(projectRoot, file, path)) {
     const root = await realpath(projectRoot);
     const parent = await realpath(dirname(file));
-    const parentRelative = relative(root, parent);
-    if (
-      parentRelative === ".." ||
-      parentRelative.startsWith(`..${sep}`) ||
-      isAbsolute(parentRelative)
-    ) {
+    if (!isPathWithin(root, parent, path)) {
       throw new Error(`${file} has a parent directory outside the project`);
     }
   }

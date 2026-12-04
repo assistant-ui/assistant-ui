@@ -31,7 +31,6 @@ import {
 } from "./OpenCodeEventSource";
 import { generateId } from "@assistant-ui/core";
 import {
-  nullProtoRecord,
   resolveFileMediaType,
   resolveImageMediaType,
   RunLeases,
@@ -40,23 +39,9 @@ import {
 import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import { OpenCodeChildSessions } from "./OpenCodeChildSessions";
+import { OpenCodeInteractionRecovery } from "./OpenCodeInteractionRecovery";
 
 type OpenCodeEventSourceProvider = () => Pick<OpenCodeEventSource, "subscribe">;
-
-type InteractionRecoveryEntry = {
-  asked?: OpenCodeServerEvent;
-  settled?: OpenCodeServerEvent;
-};
-
-type InteractionRecoveryEvents = {
-  permissions: Map<string, Map<string, InteractionRecoveryEntry>>;
-  questions: Map<string, Map<string, InteractionRecoveryEntry>>;
-};
-
-const createInteractionRecoveryEvents = (): InteractionRecoveryEvents => ({
-  permissions: new Map(),
-  questions: new Map(),
-});
 
 const getTextContent = (parts: readonly ThreadUserMessagePart[]) =>
   serializeOpenCodeParts(parts).trim();
@@ -207,24 +192,13 @@ const toQuestionRequest = (value: unknown): OpenCodeQuestionRequest | null => {
   };
 };
 
-const toPermissionRequests = (
+const toRequests = <T>(
   items: readonly unknown[],
-): readonly OpenCodePermissionRequest[] | null => {
-  const requests: OpenCodePermissionRequest[] = [];
+  parse: (value: unknown) => T | null,
+): T[] | null => {
+  const requests: T[] = [];
   for (const item of items) {
-    const request = toPermissionRequest(item);
-    if (!request) return null;
-    requests.push(request);
-  }
-  return requests;
-};
-
-const toQuestionRequests = (
-  items: readonly unknown[],
-): readonly OpenCodeQuestionRequest[] | null => {
-  const requests: OpenCodeQuestionRequest[] = [];
-  for (const item of items) {
-    const request = toQuestionRequest(item);
+    const request = parse(item);
     if (!request) return null;
     requests.push(request);
   }
@@ -386,22 +360,13 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private activityRevision = 0;
   private readonly runLeases = new RunLeases();
   private readonly revertLeases = new RunLeases();
-  private readonly permissionRecoveryFence = new Map<
-    string,
-    "asked" | "settled"
-  >();
-  private permissionRecoveryToken: number | null = null;
-  private readonly questionRecoveryFence = new Map<
-    string,
-    "asked" | "settled"
-  >();
-  private questionRecoveryToken: number | null = null;
-  private readonly permissionRepliesInFlight = new Map<string, number>();
-  private readonly questionRepliesInFlight = new Map<string, number>();
+  private readonly recovery = {
+    permission: new OpenCodeInteractionRecovery(),
+    question: new OpenCodeInteractionRecovery(),
+  };
   private backgroundRefreshQueued = false;
   private reconnectSyncToken = 0;
   private readonly childSessions: OpenCodeChildSessions<OpenCodeThreadController>;
-  private interactionRecoveryEvents = createInteractionRecoveryEvents();
   private readonly stagedMessages = new Map<
     string,
     {
@@ -438,9 +403,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
             childSessionId,
           );
           controller.childSessions.adoptAsChild(ancestorSessionIds);
-          controller.permissionRecoveryToken = this.permissionRecoveryToken;
-          controller.questionRecoveryToken = this.questionRecoveryToken;
-          controller.interactionRecoveryEvents = this.interactionRecoveryEvents;
+          controller.recovery.permission.inherit(this.recovery.permission);
+          controller.recovery.question.inherit(this.recovery.question);
           controller.replayInteractionRecoveryEvents();
           return { controller, discard: () => controller.discard() };
         },
@@ -449,89 +413,46 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     );
   }
 
-  private beginReply(repliesInFlight: Map<string, number>, id: string) {
-    repliesInFlight.set(id, (repliesInFlight.get(id) ?? 0) + 1);
-  }
-
-  private endReply(repliesInFlight: Map<string, number>, id: string) {
-    const remaining = (repliesInFlight.get(id) ?? 0) - 1;
-    if (remaining > 0) repliesInFlight.set(id, remaining);
-    else repliesInFlight.delete(id);
-  }
-
-  private fencePermission(id: string, state: "asked" | "settled") {
-    if (this.permissionRecoveryToken !== null) {
-      this.permissionRecoveryFence.set(id, state);
-    }
-  }
-
-  private fenceQuestion(id: string, state: "asked" | "settled") {
-    if (this.questionRecoveryToken !== null) {
-      this.questionRecoveryFence.set(id, state);
-    }
-  }
-
   private cancelInteractionRecovery() {
     this.reconnectSyncToken += 1;
-    this.permissionRecoveryToken = null;
-    this.permissionRecoveryFence.clear();
-    this.questionRecoveryToken = null;
-    this.questionRecoveryFence.clear();
+    this.recovery.permission.reset(null);
+    this.recovery.question.reset(null);
     for (const controller of this.childSessions.controllers()) {
       controller.cancelInteractionRecovery();
-    }
-    if (!this.childSessions.isChildSession) {
-      this.interactionRecoveryEvents.permissions.clear();
-      this.interactionRecoveryEvents.questions.clear();
     }
   }
 
   private retainInteractionRecoveryEvent(event: OpenCodeServerEvent) {
     if (this.childSessions.isChildSession || !event.sessionId) return;
-
-    const events =
-      event.type === "permission.asked" || event.type === "permission.replied"
-        ? this.permissionRecoveryToken !== null
-          ? this.interactionRecoveryEvents.permissions
-          : null
-        : event.type === "question.asked" ||
-            event.type === "question.replied" ||
-            event.type === "question.rejected"
-          ? this.questionRecoveryToken !== null
-            ? this.interactionRecoveryEvents.questions
-            : null
-          : null;
-    if (!events) return;
-
-    const isAsk =
-      event.type === "permission.asked" || event.type === "question.asked";
-    const requestId = isAsk
-      ? (event.type === "permission.asked"
-          ? extractPermissionRequest(event)
-          : extractQuestionRequest(event)
-        )?.id
-      : event.properties.requestID;
-    if (typeof requestId !== "string") return;
-
-    const requests =
-      events.get(event.sessionId) ??
-      new Map<string, InteractionRecoveryEntry>();
-    const entry = requests.get(requestId);
-    requests.set(
-      requestId,
-      isAsk ? { ...entry, asked: event } : { ...entry, settled: event },
-    );
-    events.set(event.sessionId, requests);
+    switch (event.type) {
+      case "permission.asked":
+        this.recovery.permission.retain(
+          event.sessionId,
+          event,
+          extractPermissionRequest,
+        );
+        break;
+      case "permission.replied":
+        this.recovery.permission.retain(event.sessionId, event);
+        break;
+      case "question.asked":
+        this.recovery.question.retain(
+          event.sessionId,
+          event,
+          extractQuestionRequest,
+        );
+        break;
+      case "question.replied":
+      case "question.rejected":
+        this.recovery.question.retain(event.sessionId, event);
+        break;
+    }
   }
 
   private replayInteractionRecoveryEvents() {
     for (const { asked, settled } of [
-      ...(this.interactionRecoveryEvents.permissions
-        .get(this.sessionId)
-        ?.values() ?? []),
-      ...(this.interactionRecoveryEvents.questions
-        .get(this.sessionId)
-        ?.values() ?? []),
+      ...(this.recovery.permission.events.get(this.sessionId)?.values() ?? []),
+      ...(this.recovery.question.events.get(this.sessionId)?.values() ?? []),
     ]) {
       if (asked) this.handleServerEvent(asked);
       if (settled) this.handleServerEvent(settled);
@@ -578,10 +499,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     recoveryToken?: number,
   ) {
     if (recoveryToken !== undefined) {
-      this.permissionRecoveryFence.clear();
-      this.questionRecoveryFence.clear();
-      this.permissionRecoveryToken = recoveryToken;
-      this.questionRecoveryToken = recoveryToken;
+      this.recovery.permission.reset(recoveryToken);
+      this.recovery.question.reset(recoveryToken);
     }
     targets.set(this.sessionId, this);
     for (const controller of this.childSessions.controllers()) {
@@ -590,83 +509,42 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     return targets;
   }
 
-  private finishPermissionRecovery(token: number) {
-    if (this.permissionRecoveryToken !== token) return;
-    this.permissionRecoveryToken = null;
-    this.permissionRecoveryFence.clear();
-    if (!this.childSessions.isChildSession) {
-      this.interactionRecoveryEvents.permissions.clear();
-    }
-  }
-
-  private finishQuestionRecovery(token: number) {
-    if (this.questionRecoveryToken !== token) return;
-    this.questionRecoveryToken = null;
-    this.questionRecoveryFence.clear();
-    if (!this.childSessions.isChildSession) {
-      this.interactionRecoveryEvents.questions.clear();
-    }
-  }
-
   private reconcilePermissions(requests: readonly OpenCodePermissionRequest[]) {
-    const pending = nullProtoRecord<OpenCodePermissionRequest>();
-    for (const request of requests) {
-      if (request.sessionId !== this.sessionId) continue;
-      if (this.permissionRepliesInFlight.has(request.id)) continue;
-      const settled = this.state.interactions.permissions.resolved[request.id];
-      if (
-        this.permissionRecoveryFence.get(request.id) === "settled" &&
-        !settled
-      ) {
-        const reply = this.interactionRecoveryEvents.permissions
-          .get(this.sessionId)
-          ?.get(request.id)?.settled?.properties.reply;
-        if (reply === "once" || reply === "always" || reply === "reject") {
-          this.dispatchSettled(
-            { type: "permission.asked", request },
-            { type: "permission.replied", permissionId: request.id, reply },
-          );
-        }
-        continue;
-      }
-      if (this.permissionRecoveryFence.has(request.id)) continue;
-      if (settled) continue;
-      const existing = this.state.interactions.permissions.pending[request.id];
-      pending[request.id] =
-        existing && hasSamePermissionPayload(existing, request)
-          ? existing
-          : request;
-    }
-    for (const [id, request] of Object.entries(
-      this.state.interactions.permissions.pending,
-    )) {
-      if (
-        this.permissionRepliesInFlight.has(id) ||
-        this.permissionRecoveryFence.get(id) === "asked"
-      ) {
-        pending[id] = request;
-      }
-    }
+    const pending = this.recovery.permission.reconcile(
+      requests,
+      this.sessionId,
+      {
+        sessionOf: (request) => request.sessionId,
+        getPending: () => this.state.interactions.permissions.pending,
+        isSettled: (id) => !!this.state.interactions.permissions.resolved[id],
+        samePayload: hasSamePermissionPayload,
+        settle: (request, event) => {
+          const reply = event.properties.reply;
+          if (reply === "once" || reply === "always" || reply === "reject") {
+            this.dispatchSettled(
+              { type: "permission.asked", request },
+              { type: "permission.replied", permissionId: request.id, reply },
+            );
+          }
+        },
+      },
+    );
     this.dispatch({ type: "permissions.reconciled", pending });
   }
 
   private reconcileQuestions(requests: readonly OpenCodeQuestionRequest[]) {
-    const pending = nullProtoRecord<OpenCodeQuestionRequest>();
-    for (const request of requests) {
-      if (request.sessionID !== this.sessionId) continue;
-      if (this.questionRepliesInFlight.has(request.id)) continue;
-      const settled =
-        this.state.interactions.questions.answered[request.id] ??
-        this.state.interactions.questions.rejected[request.id];
-      if (
-        this.questionRecoveryFence.get(request.id) === "settled" &&
-        !settled
-      ) {
-        const reply = this.interactionRecoveryEvents.questions
-          .get(this.sessionId)
-          ?.get(request.id)?.settled;
-        const answers = reply?.properties.answers;
-        if (reply?.type === "question.rejected") {
+    const pending = this.recovery.question.reconcile(requests, this.sessionId, {
+      sessionOf: (request) => request.sessionID,
+      getPending: () => this.state.interactions.questions.pending,
+      isSettled: (id) =>
+        !!(
+          this.state.interactions.questions.answered[id] ??
+          this.state.interactions.questions.rejected[id]
+        ),
+      samePayload: hasSameQuestionPayload,
+      settle: (request, event) => {
+        const answers = event.properties.answers;
+        if (event.type === "question.rejected") {
           this.dispatchSettled(
             { type: "question.asked", request },
             { type: "question.rejected", questionId: request.id },
@@ -674,33 +552,11 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
         } else if (Array.isArray(answers)) {
           this.dispatchSettled(
             { type: "question.asked", request },
-            {
-              type: "question.replied",
-              questionId: request.id,
-              answers: answers as never,
-            },
+            { type: "question.replied", questionId: request.id, answers },
           );
         }
-        continue;
-      }
-      if (this.questionRecoveryFence.has(request.id)) continue;
-      if (settled) continue;
-      const existing = this.state.interactions.questions.pending[request.id];
-      pending[request.id] =
-        existing && hasSameQuestionPayload(existing, request)
-          ? existing
-          : request;
-    }
-    for (const [id, request] of Object.entries(
-      this.state.interactions.questions.pending,
-    )) {
-      if (
-        this.questionRepliesInFlight.has(id) ||
-        this.questionRecoveryFence.get(id) === "asked"
-      ) {
-        pending[id] = request;
-      }
-    }
+      },
+    });
     this.dispatch({ type: "questions.reconciled", pending });
   }
 
@@ -710,8 +566,6 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     const activityRevision = this.activityRevision;
 
     if (this.childSessions.isChildSession) return;
-    this.interactionRecoveryEvents.permissions.clear();
-    this.interactionRecoveryEvents.questions.clear();
     const interactionRecoveryTargets = this.collectInteractionRecoveryTargets(
       new Map(),
       token,
@@ -735,65 +589,49 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
         }
       });
 
-    void this.client.permission
-      .list(undefined, OPEN_CODE_REQUEST_OPTIONS)
-      .catch(() => null)
-      .then(async (response) => {
-        if (token !== this.reconnectSyncToken) return;
-        const recoveryControllers = new Set(
-          interactionRecoveryTargets.values(),
-        );
-        try {
-          const requests =
-            response && Array.isArray(response.data)
-              ? toPermissionRequests(response.data)
+    const recover = <T>(
+      kind: keyof typeof this.recovery,
+      list: Promise<{ data?: unknown }>,
+      parse: (value: unknown) => T | null,
+      reconcile: (controller: OpenCodeThreadController, requests: T[]) => void,
+    ) =>
+      list
+        .catch(() => null)
+        .then(async (response) => {
+          if (token !== this.reconnectSyncToken) return;
+          const controllers = new Set(interactionRecoveryTargets.values());
+          try {
+            const requests = Array.isArray(response?.data)
+              ? toRequests(response.data, parse)
               : null;
-          await this.visitInteractionRecoveryTree(
-            (controller) => {
-              recoveryControllers.add(controller);
-              if (requests) controller.reconcilePermissions(requests);
-            },
-            () => token === this.reconnectSyncToken,
-          );
-        } finally {
-          for (const controller of this.collectInteractionRecoveryTargets().values()) {
-            recoveryControllers.add(controller);
+            await this.visitInteractionRecoveryTree(
+              (controller) => {
+                controllers.add(controller);
+                if (requests) reconcile(controller, requests);
+              },
+              () => token === this.reconnectSyncToken,
+            );
+          } finally {
+            for (const controller of this.collectInteractionRecoveryTargets().values()) {
+              controllers.add(controller);
+            }
+            for (const controller of controllers)
+              controller.recovery[kind].finish(token);
           }
-          for (const controller of recoveryControllers) {
-            controller.finishPermissionRecovery(token);
-          }
-        }
-      });
+        });
 
-    void this.client.question
-      .list(undefined, OPEN_CODE_REQUEST_OPTIONS)
-      .catch(() => null)
-      .then(async (response) => {
-        if (token !== this.reconnectSyncToken) return;
-        const recoveryControllers = new Set(
-          interactionRecoveryTargets.values(),
-        );
-        try {
-          const requests =
-            response && Array.isArray(response.data)
-              ? toQuestionRequests(response.data)
-              : null;
-          await this.visitInteractionRecoveryTree(
-            (controller) => {
-              recoveryControllers.add(controller);
-              if (requests) controller.reconcileQuestions(requests);
-            },
-            () => token === this.reconnectSyncToken,
-          );
-        } finally {
-          for (const controller of this.collectInteractionRecoveryTargets().values()) {
-            recoveryControllers.add(controller);
-          }
-          for (const controller of recoveryControllers) {
-            controller.finishQuestionRecovery(token);
-          }
-        }
-      });
+    void recover(
+      "permission",
+      this.client.permission.list(undefined, OPEN_CODE_REQUEST_OPTIONS),
+      toPermissionRequest,
+      (controller, requests) => controller.reconcilePermissions(requests),
+    );
+    void recover(
+      "question",
+      this.client.question.list(undefined, OPEN_CODE_REQUEST_OPTIONS),
+      toQuestionRequest,
+      (controller, requests) => controller.reconcileQuestions(requests),
+    );
   }
 
   public dispose() {
@@ -1074,74 +912,68 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     return response.data.id;
   }
 
-  public async replyToPermission(
+  public replyToPermission(
     permissionId: string,
     response: OpenCodePermissionResponse,
   ) {
-    this.beginReply(this.permissionRepliesInFlight, permissionId);
-    try {
-      await this.client.permission.reply(
-        {
-          requestID: permissionId,
+    return this.recovery.permission.reply(
+      permissionId,
+      () =>
+        this.client.permission.reply(
+          {
+            requestID: permissionId,
+            reply: response,
+          },
+          OPEN_CODE_REQUEST_OPTIONS,
+        ),
+      () =>
+        this.dispatch({
+          type: "permission.replied",
+          permissionId,
           reply: response,
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
-      );
-
-      this.fencePermission(permissionId, "settled");
-      this.dispatch({
-        type: "permission.replied",
-        permissionId,
-        reply: response,
-      });
-    } finally {
-      this.endReply(this.permissionRepliesInFlight, permissionId);
-    }
+        }),
+    );
   }
 
-  public async replyToQuestion(
+  public replyToQuestion(
     questionId: string,
     answers: readonly QuestionAnswer[],
   ) {
-    this.beginReply(this.questionRepliesInFlight, questionId);
-    try {
-      await this.client.question.reply(
-        {
-          requestID: questionId,
-          answers: answers.slice(),
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
-      );
-
-      this.fenceQuestion(questionId, "settled");
-      this.dispatch({
-        type: "question.replied",
-        questionId,
-        answers,
-      });
-    } finally {
-      this.endReply(this.questionRepliesInFlight, questionId);
-    }
+    return this.recovery.question.reply(
+      questionId,
+      () =>
+        this.client.question.reply(
+          {
+            requestID: questionId,
+            answers: answers.slice(),
+          },
+          OPEN_CODE_REQUEST_OPTIONS,
+        ),
+      () =>
+        this.dispatch({
+          type: "question.replied",
+          questionId,
+          answers,
+        }),
+    );
   }
 
-  public async rejectQuestion(questionId: string) {
-    this.beginReply(this.questionRepliesInFlight, questionId);
-    try {
-      await this.client.question.reject(
-        {
-          requestID: questionId,
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
-      );
-
-      this.fenceQuestion(questionId, "settled");
-      this.dispatch({
-        type: "question.rejected",
-        questionId,
-      });
-    } finally {
-      this.endReply(this.questionRepliesInFlight, questionId);
-    }
+  public rejectQuestion(questionId: string) {
+    return this.recovery.question.reply(
+      questionId,
+      () =>
+        this.client.question.reject(
+          {
+            requestID: questionId,
+          },
+          OPEN_CODE_REQUEST_OPTIONS,
+        ),
+      () =>
+        this.dispatch({
+          type: "question.rejected",
+          questionId,
+        }),
+    );
   }
 
   private async refreshInBackground() {
@@ -1322,7 +1154,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       case "permission.asked": {
         const request = extractPermissionRequest(event);
         if (request) {
-          this.fencePermission(request.id, "asked");
+          this.recovery.permission.record(request.id, "asked");
           this.dispatch({
             type: "permission.asked",
             request,
@@ -1333,7 +1165,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
       case "permission.replied":
         if (typeof event.properties.requestID === "string") {
-          this.fencePermission(event.properties.requestID, "settled");
+          this.recovery.permission.record(
+            event.properties.requestID,
+            "settled",
+          );
           if (
             event.properties.reply !== "once" &&
             event.properties.reply !== "always" &&
@@ -1352,7 +1187,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       case "question.asked": {
         const request = extractQuestionRequest(event);
         if (request) {
-          this.fenceQuestion(request.id, "asked");
+          this.recovery.question.record(request.id, "asked");
           this.dispatch({
             type: "question.asked",
             request,
@@ -1363,7 +1198,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
       case "question.replied":
         if (typeof event.properties.requestID === "string") {
-          this.fenceQuestion(event.properties.requestID, "settled");
+          this.recovery.question.record(event.properties.requestID, "settled");
           if (!Array.isArray(event.properties.answers)) return;
           this.dispatch({
             type: "question.replied",
@@ -1375,7 +1210,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
       case "question.rejected":
         if (typeof event.properties.requestID === "string") {
-          this.fenceQuestion(event.properties.requestID, "settled");
+          this.recovery.question.record(event.properties.requestID, "settled");
           this.dispatch({
             type: "question.rejected",
             questionId: event.properties.requestID,

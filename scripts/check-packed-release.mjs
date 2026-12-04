@@ -3,9 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
-
-const readPlan = (packDir) =>
-  JSON.parse(fs.readFileSync(path.join(packDir, "publish-plan.json"), "utf8"));
+import { readJson } from "./lib/workspace.mjs";
 
 const listEntries = (tarball) =>
   execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" })
@@ -70,7 +68,7 @@ const checkTarball = (packDir, release, label, problems) => {
 };
 
 export async function checkPackedRelease({ packDir, targets, isPublished }) {
-  const packed = readPlan(packDir);
+  const packed = readJson(path.join(packDir, "publish-plan.json"));
   if (packed.version !== 1 || !Array.isArray(packed.plan)) {
     return { problems: ["The packed publish plan has an unexpected format."] };
   }

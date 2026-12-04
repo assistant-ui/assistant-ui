@@ -1,7 +1,9 @@
+import { AGENT_NAMES } from "./agent-names";
+import { isPathWithin } from "./project-path";
 import spawn from "cross-spawn";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, relative, sep } from "node:path";
+import nodePath, { delimiter, isAbsolute, join } from "node:path";
 
 /**
  * A coding agent a person can hand a setup to. `launch` is set when the
@@ -19,11 +21,9 @@ export type CodingAgent = {
   };
 };
 
-/** The coding agents people use most, in the order the picker lists them. */
-export const CODING_AGENTS: readonly CodingAgent[] = [
+const launchers = [
   {
     kind: "claude",
-    name: "Claude Code",
     launch: {
       commands: ["claude"],
       args: (prompt) => [prompt],
@@ -32,7 +32,6 @@ export const CODING_AGENTS: readonly CodingAgent[] = [
   },
   {
     kind: "codex",
-    name: "Codex",
     launch: {
       commands: ["codex"],
       args: (prompt) => [prompt],
@@ -41,7 +40,6 @@ export const CODING_AGENTS: readonly CodingAgent[] = [
   },
   {
     kind: "cursor",
-    name: "Cursor",
     launch: {
       commands: ["cursor-agent", "agent"],
       args: (prompt) => [prompt],
@@ -50,7 +48,6 @@ export const CODING_AGENTS: readonly CodingAgent[] = [
   },
   {
     kind: "gemini",
-    name: "Gemini CLI",
     launch: {
       commands: ["gemini"],
       args: (prompt) => ["-i", prompt],
@@ -59,52 +56,38 @@ export const CODING_AGENTS: readonly CodingAgent[] = [
   },
   {
     kind: "copilot",
-    name: "Copilot CLI",
     launch: {
       commands: ["copilot"],
       args: (prompt) => ["-i", prompt],
       install: "npm install -g @github/copilot",
     },
   },
-  { kind: "amp", name: "Amp" },
   {
     kind: "opencode",
-    name: "OpenCode",
     launch: {
       commands: ["opencode"],
       args: (prompt) => ["--prompt", prompt],
       install: "npm install -g opencode-ai",
     },
   },
-  { kind: "cline", name: "Cline" },
-  { kind: "aider", name: "Aider" },
-  { kind: "goose", name: "Goose" },
-  { kind: "warp", name: "Warp" },
-  { kind: "windsurf", name: "Windsurf" },
   {
     kind: "kiro",
-    name: "Kiro",
     launch: {
       commands: ["kiro-cli"],
       args: (prompt) => ["chat", prompt],
       install: "curl -fsSL https://cli.kiro.dev/install | bash",
     },
   },
-  { kind: "junie", name: "Junie" },
   {
     kind: "qwen",
-    name: "Qwen Code",
     launch: {
       commands: ["qwen"],
       args: (prompt) => ["-i", prompt],
       install: "npm install -g @qwen-code/qwen-code",
     },
   },
-  { kind: "roo", name: "Roo Code" },
-  { kind: "zed", name: "Zed" },
   {
     kind: "augment",
-    name: "Augment",
     launch: {
       commands: ["auggie"],
       args: (prompt) => [prompt],
@@ -113,15 +96,20 @@ export const CODING_AGENTS: readonly CodingAgent[] = [
   },
   {
     kind: "droid",
-    name: "Factory Droid",
     launch: {
       commands: ["droid"],
       args: (prompt) => [prompt],
       install: "curl -fsSL https://app.factory.ai/cli | sh",
     },
   },
-  { kind: "crush", name: "Crush" },
-];
+] satisfies Omit<CodingAgent, "name">[];
+
+export const CODING_AGENTS: readonly CodingAgent[] = Object.entries(
+  AGENT_NAMES,
+).map(([kind, name]) => {
+  const agent = launchers.find((entry) => entry.kind === kind);
+  return agent ? { kind, name, launch: agent.launch } : { kind, name };
+});
 
 /** The variables each agent exports to the shells it runs commands in. */
 const AGENT_ENV: readonly [kind: string, variable: string][] = [
@@ -192,14 +180,6 @@ export const isDirectInvocation = (
   stdin.isTTY === true &&
   stdout.isTTY === true;
 
-const isWithin = (parent: string, child: string) => {
-  const path = relative(parent, child);
-  return (
-    path === "" ||
-    (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path))
-  );
-};
-
 const real = (path: string) => {
   try {
     return realpathSync(path);
@@ -236,10 +216,12 @@ const isProjectDirectory = (directory: string, cwd: string, home: string) => {
  */
 const isInProject = (path: string, cwd: string, home: string) => {
   const root = real(cwd) ?? cwd;
-  if (isWithin(root, real(home) ?? home)) return false;
+  if (isPathWithin(root, real(home) ?? home, nodePath)) return false;
   const resolved = real(path) ?? path;
   return [path, resolved].some(
-    (candidate) => isWithin(cwd, candidate) || isWithin(root, candidate),
+    (candidate) =>
+      isPathWithin(cwd, candidate, nodePath) ||
+      isPathWithin(root, candidate, nodePath),
   );
 };
 

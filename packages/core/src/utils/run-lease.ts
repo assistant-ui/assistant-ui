@@ -25,3 +25,21 @@ export class RunLeases {
     this._generation++;
   }
 }
+
+export const createThreadSwitchGuard = () => {
+  const leases = new RunLeases();
+  let switching = false;
+  return {
+    isSwitching: () => switching,
+    begin: () => {
+      const lease = leases.begin();
+      switching = true;
+      return {
+        isCurrent: lease.isCurrent,
+        release: () => {
+          if (lease.isCurrent()) switching = false;
+        },
+      };
+    },
+  };
+};

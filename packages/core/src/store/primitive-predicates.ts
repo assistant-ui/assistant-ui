@@ -18,6 +18,9 @@ export const attachmentThumbLabel = (s: AssistantState): string => {
   return s.attachment.type;
 };
 
+export const composerAddAttachmentDisabled = (s: AssistantState): boolean =>
+  s.thread.isDisabled || !s.composer.isEditing;
+
 export const composerSendDisabled = (s: AssistantState): boolean =>
   s.thread.isDisabled ||
   !s.composer.canSend ||

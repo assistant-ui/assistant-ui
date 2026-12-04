@@ -1,34 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { DeviceAuthorization } from "aui-auth/device";
 import { OFFICIAL_SETUP_SERVERS, parseTrustedSetupUrl } from "setup-agent/cli";
-import { StatewireClient } from "statewire";
-import { StatewireHttp } from "statewire/http";
+import { createCheckoutClient } from "setup-agent/internal";
 import { abortable } from "./cloud-abort";
 import { validateCloudUrl } from "./cloud-url";
 
-type SetupState = {
-  version: number;
-  id: string | null;
-  status: string;
-  inputs: {
-    id: string;
-    status: string;
-    preset?: string;
-    help?: { href?: string };
-  }[];
-};
-
-type SetupCommands = {
-  "agent/ask": (input: {
-    kind: "text";
-    preset: string;
-    prompt: string;
-    help: { summary: string; href: string };
-  }) => { inputId: string };
-  "checkout/answer": (answer: { inputId: string; answer: string }) => void;
-};
-
-const validInputs = (inputs: unknown): inputs is SetupState["inputs"] =>
+const validInputs = (inputs: unknown): boolean =>
   Array.isArray(inputs) &&
   inputs.every(
     (input) =>
@@ -79,10 +56,9 @@ export const connectCloudLoginSetup = async (url: string) => {
   // server, as `assistant-ui setup` requires.
   parseTrustedSetupUrl(target, OFFICIAL_SETUP_SERVERS);
   const controller = new AbortController();
-  const client = new StatewireClient<SetupState | undefined, SetupCommands>({
-    transport: StatewireHttp({ url: target }),
-    onError: (error) => controller.abort(error),
-  });
+  const client = createCheckoutClient(target, "http", (error) =>
+    controller.abort(error),
+  );
   let unsubscribe = () => {};
   let inputId: string | undefined;
   let sessionId: string;

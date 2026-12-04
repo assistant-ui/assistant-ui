@@ -1,3 +1,4 @@
+import { hasFinalResult } from "../runtime/utils/tool-call-result";
 import type {
   MessagePartStatus,
   MessagePartStreamStatus,
@@ -73,11 +74,7 @@ export const toMessagePartStatus = (
   if (message.role !== "assistant") return COMPLETE_STATUS;
 
   if (part.type === "tool-call") {
-    if (
-      part.result === undefined ||
-      part.isPreliminary ||
-      hasPendingToolAction(part)
-    ) {
+    if (!hasFinalResult(part) || hasPendingToolAction(part)) {
       return message.status;
     } else {
       return COMPLETE_STATUS;

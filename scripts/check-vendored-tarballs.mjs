@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
+import { posixPath, readJson } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -20,9 +21,7 @@ export function findVendorProblems(root, directory) {
   const vendor = path.join(root, directory);
   let provenance;
   try {
-    provenance = JSON.parse(
-      readFileSync(path.join(vendor, "provenance.json"), "utf8"),
-    );
+    provenance = readJson(path.join(vendor, "provenance.json"));
   } catch (error) {
     return [`${directory}/provenance.json: ${error.message}`];
   }
@@ -80,7 +79,7 @@ export function findVendorProblems(root, directory) {
   const manifestPath = path.join(path.dirname(vendor), "package.json");
   let templateManifest;
   try {
-    templateManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    templateManifest = readJson(manifestPath);
   } catch (error) {
     problems.push(`${path.relative(root, manifestPath)}: ${error.message}`);
     return problems;
@@ -105,7 +104,7 @@ export function findVendorProblems(root, directory) {
           ? spec
           : undefined;
       if (local === undefined) continue;
-      const target = path.posix.normalize(local.replaceAll("\\", "/"));
+      const target = path.posix.normalize(posixPath(local));
       const filename = target.startsWith(`${vendorName}/`)
         ? target.slice(vendorName.length + 1)
         : undefined;

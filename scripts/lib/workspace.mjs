@@ -46,24 +46,40 @@ export function readWorkspaceManifestEntries(root) {
   return { source, globs, manifests };
 }
 
-export function packageDirectories(repoRoot) {
-  const packagesRoot = path.join(repoRoot, "packages");
+export function readRequiredWorkspaceManifests(root) {
+  const { globs, manifests } = readWorkspaceManifestEntries(root);
+  if (globs.length === 0) {
+    throw new Error("pnpm-workspace.yaml declares no `packages:` entries.");
+  }
+  return manifests;
+}
+
+function childDirectories(packagesRoot) {
   return readdirSync(packagesRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(packagesRoot, entry.name));
 }
 
-export function readPackageDirectories(repoRoot) {
-  return packageDirectories(repoRoot)
+export function packageDirectories(repoRoot) {
+  return childDirectories(path.join(repoRoot, "packages"));
+}
+
+export function packageManifestFiles(directory) {
+  return childDirectories(directory)
     .map((packageDir) => ({
       packageDir,
       manifest: path.join(packageDir, "package.json"),
     }))
-    .filter(({ manifest }) => existsSync(manifest))
-    .map(({ packageDir, manifest }) => ({
+    .filter(({ manifest }) => existsSync(manifest));
+}
+
+export function readPackageDirectories(repoRoot) {
+  return packageManifestFiles(path.join(repoRoot, "packages")).map(
+    ({ packageDir, manifest }) => ({
       packageDir,
       pkg: readJson(manifest),
-    }));
+    }),
+  );
 }
 
 export function collectPackages(
