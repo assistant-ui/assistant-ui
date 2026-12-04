@@ -30,6 +30,26 @@ it("extends the feedback window from the last successful write", async () => {
   expect(options.message.setIsCopied).toHaveBeenLastCalledWith(false);
 });
 
+it("ignores an earlier write that resolves during the latest copy's feedback window", async () => {
+  vi.useFakeTimers();
+  const session = createCopyFeedbackSession(() => "a");
+  const options = copyOptions();
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  session.copy({ ...options, copyToClipboard: () => first.promise });
+  session.copy({ ...options, copyToClipboard: () => second.promise });
+
+  second.resolve();
+  await second.promise;
+  expect(options.message.setIsCopied).toHaveBeenLastCalledWith(true);
+  vi.advanceTimersByTime(200);
+  first.resolve();
+  await first.promise;
+  vi.advanceTimersByTime(100);
+
+  expect(options.message.setIsCopied.mock.calls).toEqual([[true], [false]]);
+});
+
 it("leaves the clipboard alone when the edit draft is empty", () => {
   const session = createCopyFeedbackSession(() => "a");
   const options = copyOptions();
@@ -46,10 +66,10 @@ it("ignores a pending write after the message id changes", async () => {
   const pending = Promise.withResolvers<void>();
   session.copy({ ...old, copyToClipboard: () => pending.promise });
   id = "b";
-  session.copy(current);
-  await Promise.resolve();
   pending.resolve();
   await pending.promise;
+  session.copy(current);
+  await Promise.resolve();
   vi.runAllTimers();
 
   expect(old.message.setIsCopied).not.toHaveBeenCalled();

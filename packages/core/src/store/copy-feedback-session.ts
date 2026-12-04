@@ -23,6 +23,7 @@ export const createCopyFeedbackSession = (
   let timer: ReturnType<typeof setTimeout> | undefined;
   let feedbackTarget: MessageMethods["setIsCopied"] | undefined;
   let disposed = false;
+  let latestRequest = 0;
 
   const clearFeedback = () => {
     const target = feedbackTarget;
@@ -36,6 +37,7 @@ export const createCopyFeedbackSession = (
     if (!text) return;
     const messageId = options.messageId ?? getMessageId();
     const setIsCopied = message.setIsCopied;
+    const request = ++latestRequest;
 
     // WebKit requires the clipboard write to start inside the user gesture.
     let write: void | Promise<void>;
@@ -47,7 +49,12 @@ export const createCopyFeedbackSession = (
 
     Promise.resolve(write).then(
       () => {
-        if (disposed || getMessageId() !== messageId) return;
+        if (
+          disposed ||
+          request !== latestRequest ||
+          getMessageId() !== messageId
+        )
+          return;
         clearTimeout(timer);
         batch(() => {
           if (feedbackTarget !== setIsCopied) feedbackTarget?.(false);
