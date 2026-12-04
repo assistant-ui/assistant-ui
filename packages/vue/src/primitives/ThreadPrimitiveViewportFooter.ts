@@ -1,3 +1,4 @@
+import { measureContentInsetHeight } from "@assistant-ui/core/internal";
 import {
   defineComponent,
   h,
@@ -30,11 +31,7 @@ export const ThreadPrimitiveViewportFooter = defineComponent({
       const div = divRef.value;
       if (!div || !viewport) return;
 
-      const measure = () => {
-        const marginTop =
-          Number.parseFloat(getComputedStyle(div).marginTop) || 0;
-        return div.offsetHeight + marginTop;
-      };
+      const measure = () => measureContentInsetHeight(div);
       const contentInset = viewport.registerContentInset(measure);
       const updateHeight = () => contentInset.setHeight(measure());
       updateHeight();

@@ -1,3 +1,4 @@
+export { measureContentInsetHeight } from "./utils/thread-viewport-auto-scroll";
 export { useAssistantClientDestroySignal } from "./utils/destroy-signal-context";
 export {
   useOptionalAssistantClientRef,
