@@ -334,9 +334,19 @@ export const useAssistantForm = <
             const next = holdsStringValue(fieldReference, current, args.value)
               ? String(args.value)
               : args.value;
+            // Mirrors react-hook-form's skipValidation for a change event, so
+            // the write validates when typing into the field would.
+            const { mode, reValidateMode } = control._options;
+            const { isSubmitted, touchedFields } = control._formState;
+            const shouldValidate =
+              mode === "all" ||
+              (!isSubmitted && mode === "onTouched"
+                ? Boolean(get(touchedFields, name))
+                : (isSubmitted ? reValidateMode : mode) === "onChange");
             setValue(
               name as Path<TFieldValues>,
               next as PathValue<TFieldValues, Path<TFieldValues>>,
+              { shouldDirty: true, shouldValidate },
             );
 
             return { success: true };
