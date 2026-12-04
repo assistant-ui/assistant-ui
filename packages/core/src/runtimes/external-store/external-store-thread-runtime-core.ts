@@ -58,6 +58,7 @@ import {
   assertImportable,
   ExportedMessageRepository,
   MessageRepository,
+  selectRepositoryHead,
 } from "../../runtime/utils/message-repository";
 import { generateId } from "../../utils/id";
 import { walkToolCallTree } from "../../runtime/utils/tool-call-tree";
@@ -730,7 +731,7 @@ export class ExternalStoreThreadRuntimeCore
         reconcileHostRepository(this.repository, incoming, reconciledMessages);
         this._pendingDeleteEvictions.clear();
       }
-      this.repository.selectHead(headId);
+      selectRepositoryHead(this.repository, headId);
       messages = this.repository.getMessages();
     } else if (store.messages) {
       // Handle messages array
@@ -962,7 +963,7 @@ export class ExternalStoreThreadRuntimeCore
     if (optimisticId === null) this._optimistic = null;
     const visibleHeadId = optimisticId ?? messages.at(-1)?.id ?? null;
     if (store.messageRepository || preservingImportedMessages) {
-      this.repository.selectHead(visibleHeadId);
+      selectRepositoryHead(this.repository, visibleHeadId);
     } else {
       this.repository.resetHead(visibleHeadId);
     }
@@ -1749,7 +1750,8 @@ export class ExternalStoreThreadRuntimeCore
       }
     });
     const headId = previousHead?.id ?? parentId;
-    if (headId !== this.repository.headId) this.repository.selectHead(headId);
+    if (headId !== this.repository.headId)
+      selectRepositoryHead(this.repository, headId);
   }
 
   private _settleCancelResyncs(): void {

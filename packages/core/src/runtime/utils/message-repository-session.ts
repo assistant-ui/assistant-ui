@@ -2,6 +2,7 @@ import type { ThreadMessage } from "../../types/message";
 import {
   MessageRepository,
   type ExportedMessageRepository,
+  selectRepositoryHead,
   withParentsFirst,
 } from "./message-repository";
 
@@ -77,7 +78,7 @@ export const createMessageRepositorySession = (
   };
 
   const selectHead = (messageId: string): void => {
-    repository.selectHead(messageId);
+    selectRepositoryHead(repository, messageId);
     exportedRepository = undefined;
   };
 

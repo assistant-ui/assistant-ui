@@ -546,10 +546,6 @@ export class MessageRepository {
     this._messages.dirty();
   }
 
-  selectHead(messageId: string | null) {
-    this.setHead(messageId, false);
-  }
-
   resetHead(messageId: string | null) {
     this.setHead(messageId, true);
   }
@@ -673,7 +669,7 @@ export class MessageRepository {
    */
   import({ headId, messages }: ExportedMessageRepository) {
     if (messages.length === 0) {
-      this.selectHead(headId ?? null);
+      this.setHead(headId ?? null, false);
       return;
     }
     const restore = this.snapshot();
@@ -684,7 +680,7 @@ export class MessageRepository {
       }
 
       const importedHeadId = headId ?? ordered.at(-1)?.message.id ?? null;
-      this.selectHead(importedHeadId);
+      this.setHead(importedHeadId, false);
     } catch (error) {
       restore();
       throw error;
@@ -698,6 +694,13 @@ export class MessageRepository {
  */
 export const assertImportable = (data: ExportedMessageRepository) => {
   new MessageRepository().import(data);
+};
+
+export const selectRepositoryHead = (
+  repository: MessageRepository,
+  headId: string | null,
+): void => {
+  repository.import({ headId, messages: [] });
 };
 
 /**
