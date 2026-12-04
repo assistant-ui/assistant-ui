@@ -2,16 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 
 const SRC_DIR = resolve(__dirname, "..");
 
-const FORBIDDEN_MODULES = new Set([
-  "react",
-  "react/jsx-runtime",
-  "@assistant-ui/store",
-  "@assistant-ui/tap",
-]);
+const FORBIDDEN_MODULE =
+  /^(?:react(?:-dom)?(?:-v18)?|react-native(?:-web)?|react-compiler-runtime|@assistant-ui\/(?:tap|store|core\/react))(?:\/|$)/;
 
 const STORE_ALLOWED_REACT_NAMES = new Set([
   "useState",
@@ -30,13 +27,6 @@ const STORE_ALLOWED_REACT_NAMES = new Set([
   "useContext",
   "createContext",
 ]);
-
-const IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\w+)(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+|\w+))*\s+from\s+)?["']([^"']+)["']/g;
-
-const SIDE_EFFECT_IMPORT_RE = /import\s+["']([^"']+)["']/g;
-
-const EXPORT_STAR_RE = /export\s+\*\s+from\s+["']([^"']+)["']/g;
 
 const DYNAMIC_IMPORT_RE = /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g;
 
@@ -61,14 +51,12 @@ function resolveRelative(fromFile: string, spec: string): string | null {
   return null;
 }
 
-function collectImports(content: string): string[] {
+const RUNTIME_IMPORT_RE =
+  /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\*|\w+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+))?)\s+from\s+)?["']([^"']+)["']/g;
+
+const collectRuntimeImports = (content: string): string[] => {
   const specs: string[] = [];
-  for (const re of [
-    IMPORT_RE,
-    SIDE_EFFECT_IMPORT_RE,
-    EXPORT_STAR_RE,
-    DYNAMIC_IMPORT_RE,
-  ]) {
+  for (const re of [RUNTIME_IMPORT_RE, DYNAMIC_IMPORT_RE]) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(content)) !== null) {
@@ -76,7 +64,7 @@ function collectImports(content: string): string[] {
     }
   }
   return specs;
-}
+};
 
 function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
   const visited = new Set<string>();
@@ -88,11 +76,12 @@ function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
     if (visited.has(file)) continue;
     visited.add(file);
 
-    const content = readFileSync(file, "utf-8");
-    const specs = collectImports(content);
+    if (file.endsWith(".tsx")) continue;
+    const content = stripTypeScriptTypes(readFileSync(file, "utf-8"));
+    const specs = collectRuntimeImports(content);
 
     for (const spec of specs) {
-      if (FORBIDDEN_MODULES.has(spec)) {
+      if (FORBIDDEN_MODULE.test(spec)) {
         forbidden.push(`${relative(SRC_DIR, file)} imports "${spec}"`);
         continue;
       }
@@ -143,34 +132,14 @@ function nonTypeImportNames(clause: string): string[] {
 }
 
 describe("framework neutral boundary", () => {
-  it("the default entry graph must not import react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store", () => {
-    const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, "index.ts"));
-    expect(
-      forbidden,
-      `The default entry must stay loadable without react, @assistant-ui/tap, or @assistant-ui/store installed.\n` +
-        `These modules in the src/index.ts graph import a forbidden package:\n` +
-        forbidden.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-    expect(
-      jsxFiles,
-      `The JSX transform injects react/jsx-runtime at build time, so the default entry graph must not contain .tsx files:\n` +
-        jsxFiles.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-  });
-
-  it("the internal entry graph must not import react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store", () => {
-    const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, "internal.ts"));
-    expect(
-      forbidden,
-      "The internal entry must stay loadable without react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store installed.\nViolations:\n" +
-        forbidden.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-    expect(
-      jsxFiles,
-      `The JSX transform injects react/jsx-runtime at build time, so the internal entry graph must not contain .tsx files:\n` +
-        jsxFiles.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-  });
+  it.each(["index.ts", "internal.ts"])(
+    "%s has a framework-neutral runtime import graph",
+    (entry) => {
+      const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, entry));
+      expect(forbidden).toEqual([]);
+      expect(jsxFiles).toEqual([]);
+    },
+  );
 
   it.skipIf(!existsSync(resolve(SRC_DIR, "../dist/internal.js")))(
     "loads the built internal entry without React installed",
@@ -184,7 +153,7 @@ describe("framework neutral boundary", () => {
           import { registerHooks } from "node:module";
           registerHooks({
             resolve(specifier, context, nextResolve) {
-              if (specifier === "react" || specifier.startsWith("react/")) {
+              if (${FORBIDDEN_MODULE}.test(specifier)) {
                 throw new Error(context.parentURL + " imports " + specifier);
               }
               return nextResolve(specifier, context);
@@ -213,21 +182,6 @@ describe("framework neutral boundary", () => {
     // why type imports may keep using the @assistant-ui/store barrel: the
     // augmentations target that specifier, and splitting types across entries
     // would fork the ScopeRegistry seen by src-mapped consumers.
-    const RUNTIME_IMPORT_RE =
-      /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\*|\w+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+))?)\s+from\s+)?["']([^"']+)["']/g;
-
-    const collectRuntimeImports = (content: string): string[] => {
-      const specs: string[] = [];
-      for (const re of [RUNTIME_IMPORT_RE, DYNAMIC_IMPORT_RE]) {
-        re.lastIndex = 0;
-        let match: RegExpExecArray | null;
-        while ((match = re.exec(content)) !== null) {
-          specs.push(match[1]!);
-        }
-      }
-      return specs;
-    };
-
     while (pending.length > 0) {
       const file = pending.pop()!;
       if (visited.has(file)) continue;

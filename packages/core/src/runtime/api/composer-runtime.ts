@@ -1,4 +1,4 @@
-import { shallowEqual } from "@assistant-ui/store/client";
+import { shallowEqual } from "../../utils/shallowEqual";
 import type { Attachment, CreateAttachment } from "../../types/attachment";
 import type { MessageRole } from "../../types/message";
 import type { QuoteInfo } from "../../types/quote";
