@@ -105,6 +105,7 @@ vi.mock("@assistant-ui/store", async (importOriginal) => {
   };
   return {
     ...actual,
+    AuiProvider: ({ children }: React.PropsWithChildren) => children,
     useAui: () => aui,
     useAuiState: <T,>(selector: (s: typeof h.state) => T) => selector(h.state),
     useAuiEvent: (
@@ -120,10 +121,6 @@ vi.mock("@assistant-ui/store", async (importOriginal) => {
     }) => children(() => h.itemState),
   };
 });
-
-vi.mock("@assistant-ui/core/react", () => ({
-  MessageByIndexProvider: ({ children }: { children: unknown }) => children,
-}));
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
