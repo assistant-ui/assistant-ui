@@ -75,4 +75,44 @@ describe("acquireScrollLock", () => {
     expect(root.scrollTo).toHaveBeenCalledTimes(1);
     frame.remove();
   });
+
+  it.each([
+    { overflowX: "visible", owner: "viewport", top: 80 },
+    { overflowX: "hidden", owner: "body", top: 30 },
+  ])(
+    "locks the $owner when body scrolls and root overflow-x is $overflowX",
+    ({ overflowX, owner, top }) => {
+      const frame = document.createElement("iframe");
+      document.body.append(frame);
+      const doc = frame.contentDocument!;
+      const root = doc.documentElement;
+      const body = doc.body;
+      root.style.overflowX = overflowX;
+      root.style.overflowY = "visible";
+      body.style.overflowY = "auto";
+      Object.defineProperty(doc, "scrollingElement", { value: root });
+      root.scrollTop = 80;
+      body.scrollTop = 30;
+      root.scrollTo = vi.fn();
+      body.scrollTo = vi.fn();
+
+      const [eventTarget, otherTarget, scroller] =
+        owner === "viewport"
+          ? ([doc, body, root] as const)
+          : ([body, doc, body] as const);
+      const release = acquireScrollLock(body)!;
+      expect(body.style.scrollbarWidth).toBe("none");
+      otherTarget.dispatchEvent(new Event("scroll"));
+      expect(root.scrollTo).not.toHaveBeenCalled();
+      expect(body.scrollTo).not.toHaveBeenCalled();
+      eventTarget.dispatchEvent(new Event("scroll"));
+      expect(scroller.scrollTo).toHaveBeenCalledExactlyOnceWith({
+        top,
+        behavior: "instant",
+      });
+      release();
+      expect(body.style.scrollbarWidth).toBe("");
+      frame.remove();
+    },
+  );
 });
