@@ -46,7 +46,7 @@
     "@assistant-ui/tap": "workspace:^",
     "@types/react": "*",
     "react": "^18 || ^19",
-    "react-hook-form": "^7"
+    "react-hook-form": "^7.17.1"
   },
   "peerDependenciesMeta": {
     "@types/react": {

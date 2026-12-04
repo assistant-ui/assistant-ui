@@ -101,8 +101,21 @@ jobs:
 
       - name: Install VS Code system libraries
         run: |
+          set -euo pipefail
+          packages=(xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1)
+          missing=0
+          for package in "${packages[@]}"; do
+            if [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]; then
+              echo "$package is not installed"
+              missing=1
+            fi
+          done
+          if [ "$missing" = 0 ]; then
+            echo "All VS Code system libraries are installed; skipping apt"
+            exit 0
+          fi
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo apt-get install -y -qq --no-install-recommends "${packages[@]}"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --filter='{.}...' --filter='with-vscode...' --filter='@assistant-ui/react-devtools...'
