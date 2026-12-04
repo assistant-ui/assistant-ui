@@ -21,6 +21,7 @@ export {
   attachmentThumbLabel,
   branchPickerNextDisabled,
   branchPickerPreviousDisabled,
+  composerAddAttachmentDisabled,
   composerCancelDisabled,
   composerInputDisabled,
   composerResumeDisabled,
