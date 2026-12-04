@@ -42,6 +42,7 @@ test("detects package build and checker inputs", () => {
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "turbo.json",
+    ".github/actions/restore-coverage-turbo-cache/action.yml",
     ".github/workflows/code-quality.yaml",
     ".github/workflows/deploy-examples.yaml",
     "examples/with-expo/package.json",

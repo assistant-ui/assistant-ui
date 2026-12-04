@@ -3,6 +3,7 @@ import { isExecutedAsMain } from "./lib/main.mjs";
 import { isExcludedPackageTest } from "./lib/package-test-inputs.mjs";
 
 export const PACKAGE_BUILD_INPUTS = [
+  ".github/actions",
   ".github/workflows",
   "api-surface",
   "packages",

@@ -112,10 +112,10 @@ To refresh them, use [`ratchet`](https://github.com/sethvargo/ratchet) (or `pina
 
 ```bash
 # pin any remaining tag refs to SHAs (one-time per file)
-ratchet pin .github/workflows/*.yml .github/workflows/*.yaml
+ratchet pin .github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml
 
 # bump every SHA-pinned action to the latest release SHA for its major
-ratchet update .github/workflows/*.yml .github/workflows/*.yaml
+ratchet update .github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml
 ```
 
 Both rewrite the marker alongside the SHA. If `ratchet` isn't available, fall back to manually checking each `uses:` against the action's releases page and updating the SHA and marker together.

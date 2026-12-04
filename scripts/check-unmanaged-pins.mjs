@@ -167,7 +167,10 @@ export function findDriftedMetroConfigPins(projects) {
 }
 
 function readWorkflows(root) {
-  return globSync(".github/workflows/*.{yaml,yml}", { cwd: root })
+  return globSync(
+    [".github/workflows/*.{yaml,yml}", ".github/actions/*/action.{yaml,yml}"],
+    { cwd: root },
+  )
     .map(posixPath)
     .sort()
     .map((file) => ({

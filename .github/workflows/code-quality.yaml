@@ -97,6 +97,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/code-quality.yaml"
+      - ".github/actions/**"
   pull_request:
     branches: [main]
   merge_group:
