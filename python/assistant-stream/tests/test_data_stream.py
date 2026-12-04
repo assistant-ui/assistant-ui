@@ -561,6 +561,29 @@ async def test_run_controller_add_tool_result_marks_a_preliminary_result():
 
 
 @pytest.mark.anyio
+async def test_run_controller_add_tool_result_carries_model_content():
+    parts = [
+        {"type": "text", "text": "Forecast"},
+        {"type": "file", "data": "NzA=", "mediaType": "text/plain"},
+    ]
+
+    async def run_callback(controller: RunController):
+        controller.add_tool_result("t1", "working", is_preliminary=True, model_content=parts)
+        controller.add_tool_result("t1", "done", model_content=[])
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run_callback))]
+    assert [json.loads(line.removeprefix("a:")) for line in lines] == [
+        {"toolCallId": "t1", "result": "working", "isPreliminary": True, "modelContent": parts},
+        {"toolCallId": "t1", "result": "done", "modelContent": []},
+    ]
+
+
+def test_tool_result_rejects_unknown_model_content_type():
+    with pytest.raises(ValueError, match="type 'text' or 'file'"):
+        ToolResultChunk(tool_call_id="t1", result="ok", model_content=[{"type": "image"}])
+
+
+@pytest.mark.anyio
 async def test_run_controller_add_tool_result_default_line_is_unchanged():
     async def run_callback(controller: RunController):
         controller.add_tool_result("t1", "ok")
@@ -583,3 +606,18 @@ async def test_data_stream_response_declares_the_protocol_header() -> None:
     assert response.headers["x-vercel-ai-data-stream"] == "v1"
     assert response.headers["content-type"].startswith("text/plain")
     assert [line async for line in response.body_iterator] == ['0:"hello"\n']
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"type": "text"},
+        {"type": "file", "data": "aGk="},
+        {"type": "file", "mediaType": "text/plain"},
+        {"type": "file", "data": "aGk=", "mediaType": "text/plain", "filename": 1},
+        {"type": "image", "data": "aGk="},
+    ],
+)
+def test_tool_result_rejects_malformed_model_content(part):
+    with pytest.raises(ValueError):
+        ToolResultChunk(tool_call_id="t1", result=None, model_content=[part])

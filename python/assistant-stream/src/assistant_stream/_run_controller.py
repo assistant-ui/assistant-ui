@@ -6,6 +6,7 @@ from assistant_stream.assistant_stream_chunk import (
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
+    ToolModelContentPart,
     ToolResultChunk,
     DataChunk,
     ErrorChunk,
@@ -124,6 +125,7 @@ class RunController:
         is_error: bool = False,
         is_preliminary: bool = False,
         messages: Any | None = None,
+        model_content: list[ToolModelContentPart] | None = None,
     ) -> None:
         """Add a tool result to the stream, optionally marked as an error, as
         preliminary, or carrying a UI-only artifact."""
@@ -134,6 +136,7 @@ class RunController:
             is_error=is_error,
             is_preliminary=is_preliminary,
             messages=messages,
+            model_content=model_content,
         )
         self._flush_and_put_chunk(chunk)
 

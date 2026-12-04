@@ -153,6 +153,8 @@ class _Canonicalizer:
             result["isPreliminary"] = True
         if chunk.messages is not None:
             result["messages"] = chunk.messages
+        if chunk.model_content is not None:
+            result["modelContent"] = chunk.model_content
         if path is None:
             # A result without a matching tool-call part has no part to address;
             # emit it at the message root so it stays on the wire.
