@@ -1,4 +1,8 @@
-import { SSEEventDecoder, type SSEEvent } from "assistant-stream/utils";
+import {
+  assertEventStreamContentType,
+  readSSEEvents,
+} from "assistant-stream/internal";
+import type { SSEEvent } from "assistant-stream/utils";
 import { isRecord, raceWithAbortSignal } from "@assistant-ui/core/internal";
 import type {
   A2AAgentCard,
@@ -1073,23 +1077,8 @@ export class A2AClient {
   private async *parseSSE(
     response: Response,
   ): AsyncGenerator<A2AStreamEvent, string | undefined> {
-    const contentType = response.headers.get("Content-Type");
-    const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
-    if (mediaType !== "text/event-stream") {
-      const received = contentType
-        ? `"${contentType}"`
-        : "no Content-Type header";
-      void response.body?.cancel().catch(() => undefined);
-      throw new Error(
-        `Expected A2A stream response Content-Type "text/event-stream", received ${received}`,
-      );
-    }
-
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("No response body");
-
-    // Let the SSE parser consume the single permitted leading BOM.
-    const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    assertEventStreamContentType(response, "A2A stream response");
+    if (!response.body) throw new Error("No response body");
 
     let firstSkipReason: string | undefined;
     const noteSkip = (data: string, reason: string) => {
@@ -1123,44 +1112,13 @@ export class A2AClient {
       }
     };
 
-    let shouldCancel = true;
-    try {
-      const sseDecoder = new SSEEventDecoder({
-        maxLineLength: this.maxStreamLineLength,
-        maxEventLength: this.maxStreamEventLength,
-      });
-      while (true) {
-        let result: ReadableStreamReadResult<Uint8Array>;
-        try {
-          result = await reader.read();
-        } catch (error) {
-          shouldCancel = false;
-          throw error;
-        }
-
-        const { done, value } = result;
-        if (done) {
-          shouldCancel = false;
-          for (const event of sseDecoder.push(decoder.decode())) {
-            const parsed = readEvent(event);
-            if (parsed) yield parsed;
-          }
-          break;
-        }
-
-        for (const event of sseDecoder.push(
-          decoder.decode(value, { stream: true }),
-        )) {
-          const parsed = readEvent(event);
-          if (parsed) yield parsed;
-        }
-      }
-    } finally {
-      try {
-        if (shouldCancel) await reader.cancel().catch(() => undefined);
-      } finally {
-        reader.releaseLock();
-      }
+    for await (const event of readSSEEvents(response.body, {
+      trailing: "drop",
+      maxLineLength: this.maxStreamLineLength,
+      maxEventLength: this.maxStreamEventLength,
+    })) {
+      const parsed = readEvent(event);
+      if (parsed) yield parsed;
     }
 
     return firstSkipReason;

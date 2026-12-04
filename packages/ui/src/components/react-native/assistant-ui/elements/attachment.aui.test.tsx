@@ -7,7 +7,7 @@ import { iconButtonHitSlop } from "./icon-button";
 const h = vi.hoisted(() => {
   const state: any = {
     composer: { attachments: [], isEditing: true },
-    thread: { isDisabled: false },
+    thread: { isDisabled: false, capabilities: { attachments: true } },
     attachment: undefined,
   };
   state.optional = { thread: state.thread };
@@ -180,6 +180,7 @@ describe("attachments", () => {
     h.state.composer.attachments = [];
     h.state.composer.isEditing = true;
     h.state.thread.isDisabled = false;
+    h.state.thread.capabilities.attachments = true;
     h.addAttachment.mockReset();
     h.removeAttachment.mockReset();
     h.launchImageLibraryAsync.mockReset();
@@ -384,6 +385,20 @@ describe("attachments", () => {
     });
 
     expect(h.addAttachment).not.toHaveBeenCalled();
+  });
+
+  it("opens the picker without an attachment adapter", async () => {
+    h.state.thread.capabilities.attachments = false;
+    h.launchImageLibraryAsync.mockResolvedValue({ canceled: true, assets: [] });
+
+    await render();
+
+    await act(async () => {
+      click(labeled("Add image"));
+      await flush();
+    });
+
+    expect(h.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the picker closed while the composer cannot accept attachments", async () => {

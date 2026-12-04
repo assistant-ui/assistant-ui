@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { matchInTransit, retainInTransit } from "./composer-submission";
+import type { CompleteAttachment } from "../../types/attachment";
+import {
+  matchInTransit,
+  mergeDraftAttachments,
+  mergeDraftText,
+  retainInTransit,
+} from "./composer-submission";
 
 describe("in-transit submission matching", () => {
   it("lets the oldest eligible submission claim one new message", () => {
@@ -86,5 +92,37 @@ describe("in-transit submission matching", () => {
     );
     expect([...match.landed]).toEqual([first]);
     expect([...match.claimed]).toEqual(["answer"]);
+  });
+});
+
+const file = (id: string): CompleteAttachment => ({
+  id,
+  type: "file",
+  name: id,
+  status: { type: "complete" },
+  content: [],
+});
+
+describe("returning a submission to the draft", () => {
+  it("prepends the failed submission to a newer thread draft", () => {
+    const first = file("submitted");
+    const next = file("new");
+    expect(mergeDraftText("submitted text", "new text")).toBe(
+      "submitted text\nnew text",
+    );
+    expect(mergeDraftAttachments([first], [next], true)).toEqual([first, next]);
+  });
+
+  it("updates only attachments still present in the edit draft, in draft order", () => {
+    const current = file("current");
+    const returned = { ...current, name: "restored" };
+    const newer = file("new");
+    expect(
+      mergeDraftAttachments(
+        [returned, file("removed")],
+        [newer, current],
+        false,
+      ),
+    ).toEqual([newer, returned]);
   });
 });

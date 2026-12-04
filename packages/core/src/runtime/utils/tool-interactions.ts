@@ -7,6 +7,7 @@ import type {
   Unstable_ToolInteractionInput,
   Unstable_ToolInteractionLog,
 } from "../../types/message";
+import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 
 export const TOOL_INTERACTION_LIMITS = {
   entries: 32,
@@ -144,4 +145,40 @@ export function readToolInteractionLog(
   return omittedEntries > 0
     ? { entries: readable, omitted: omittedEntries }
     : { entries: readable };
+}
+
+export function mergeToolInteractionLogs(
+  stored: Unstable_ToolInteractionLog,
+  current: Unstable_ToolInteractionLog | undefined,
+): Unstable_ToolInteractionLog;
+export function mergeToolInteractionLogs(
+  stored: Unstable_ToolInteractionLog | undefined,
+  current: Unstable_ToolInteractionLog | undefined,
+): Unstable_ToolInteractionLog | undefined;
+export function mergeToolInteractionLogs(
+  stored: Unstable_ToolInteractionLog | undefined,
+  current: Unstable_ToolInteractionLog | undefined,
+): Unstable_ToolInteractionLog | undefined {
+  const incoming = readToolInteractionLog(current);
+  if (!stored) return incoming;
+  if (!incoming) return stored;
+  const omitted = Math.max(stored.omitted ?? 0, incoming.omitted ?? 0);
+  let merged: Unstable_ToolInteractionLog = {
+    entries: stored.entries,
+    ...(omitted ? { omitted } : undefined),
+  };
+  for (const entry of incoming.entries) {
+    if (
+      merged.entries.some(
+        (existing) =>
+          existing.type === entry.type &&
+          existing.occurredAt === entry.occurredAt &&
+          isJSONValueEqual(existing.payload, entry.payload),
+      )
+    ) {
+      continue;
+    }
+    merged = appendToolInteraction(merged, entry);
+  }
+  return merged;
 }

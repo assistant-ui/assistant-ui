@@ -9,11 +9,7 @@ import type {
 import type { ExportedMessageRepositoryItem } from "../../../runtime/utils/message-repository";
 import type { ThreadMessage } from "../../../types";
 import type { Unstable_ToolInteractionLog } from "../../../types/message";
-import {
-  appendToolInteraction,
-  readToolInteractionLog,
-} from "../../../runtime/utils/tool-interactions";
-import { isJSONValueEqual } from "../../../utils/json/is-json-equal";
+import { mergeToolInteractionLogs } from "../../../runtime/utils/tool-interactions";
 import { getExternalStoreMessages } from "../../../runtime/utils/external-store-message";
 import {
   type AssistantCloud,
@@ -117,8 +113,6 @@ const runStatusOf = (state: CloudRunState | undefined) =>
 // A run another session drives is the newest message of its branch, so it sits on the first page.
 export const RUN_STATE_PAGE_SIZE = 20;
 
-export { isEmptyReply } from "../../../store/message-run-state";
-
 const endPhaseOf = (message: ThreadMessage): CloudMessageRunPhase => {
   const { status } = message;
   if (status?.type !== "incomplete") return "done";
@@ -170,34 +164,6 @@ export type CloudRunWriter = {
 const isSettledMessage = (message: ThreadMessage) =>
   message.role === "assistant" &&
   (message.status.type === "complete" || message.status.type === "incomplete");
-
-const mergeInteractionLogs = (
-  stored: Unstable_ToolInteractionLog | undefined,
-  current: Unstable_ToolInteractionLog | undefined,
-): Unstable_ToolInteractionLog | undefined => {
-  const incoming = readToolInteractionLog(current);
-  if (!stored) return incoming;
-  if (!incoming) return stored;
-  const omitted = Math.max(stored.omitted ?? 0, incoming.omitted ?? 0);
-  let merged: Unstable_ToolInteractionLog = {
-    entries: stored.entries,
-    ...(omitted ? { omitted } : undefined),
-  };
-  for (const entry of incoming.entries) {
-    if (
-      merged.entries.some(
-        (existing) =>
-          existing.type === entry.type &&
-          existing.occurredAt === entry.occurredAt &&
-          isJSONValueEqual(existing.payload, entry.payload),
-      )
-    ) {
-      continue;
-    }
-    merged = appendToolInteraction(merged, entry);
-  }
-  return merged;
-};
 
 type CopiedThread = {
   stored: Set<string>;
@@ -902,7 +868,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
             );
             for (const part of decoded?.message.content ?? []) {
               if (part.type !== "tool-call") continue;
-              const merged = mergeInteractionLogs(
+              const merged = mergeToolInteractionLogs(
                 copied.interactions.get(part.toolCallId),
                 part.unstable_interactions,
               );
@@ -963,7 +929,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
           ...encoded,
           content: encoded.content.map((part) => {
             if (part.type !== "tool-call") return part;
-            const interactions = mergeInteractionLogs(
+            const interactions = mergeToolInteractionLogs(
               copied.interactions.get(part.toolCallId),
               part.unstable_interactions,
             );

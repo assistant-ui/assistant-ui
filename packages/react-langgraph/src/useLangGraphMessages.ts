@@ -4,6 +4,8 @@ import {
   useInsertionEffect,
   useRef,
   useMemo,
+  type Dispatch,
+  type SetStateAction,
 } from "react";
 import { generateId } from "@assistant-ui/core";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
@@ -85,7 +87,8 @@ const isUIUpdate = (
 };
 
 export type LangGraphCommand = {
-  resume: string;
+  /** The value the interrupted node's `interrupt()` call returns, such as a string or a `{ decisions }` object. */
+  resume: unknown;
 };
 
 export type LangGraphSendMessageConfig = {
@@ -304,10 +307,10 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
   eventHandlers,
   uiStateKey = DEFAULT_UI_STATE_KEY,
 }: LangGraphMessagesInternalOptions<TMessage>) => {
-  const interruptRef = useRef<LangGraphInterruptState | undefined>(undefined);
-  const [interrupt, setInterrupt] = useState<
-    LangGraphInterruptState | undefined
+  const [interrupts, setInterrupts] = useState<
+    readonly LangGraphInterruptState[] | undefined
   >();
+  const interruptsRef = useRef(interrupts);
   const [messages, _setMessages] = useState<TMessage[]>([]);
   const [values, setValues] = useState<Record<string, unknown> | undefined>();
   const messagesRef = useRef(messages);
@@ -315,8 +318,8 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     messagesRef.current = messages;
   }, [messages]);
   useInsertionEffect(() => {
-    interruptRef.current = interrupt;
-  }, [interrupt]);
+    interruptsRef.current = interrupts;
+  }, [interrupts]);
 
   const setMessagesImmediate = useCallback(
     (msgs: TMessage[] | ((current: TMessage[]) => TMessage[])) => {
@@ -471,10 +474,13 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 setMessagesImmediate(accumulator.addMessages(extracted));
               }
               // A subgraph update may set an interrupt but never clear one; the parent's top-level update clears it when the subgraph ends.
-              const updateInterrupt = chunk.data.__interrupt__?.[0];
+              const updateInterrupts = chunk.data.__interrupt__;
+              const updateInterrupt = updateInterrupts?.[0];
               if (!eventNamespace || updateInterrupt !== undefined) {
                 onInterrupt?.(updateInterrupt, config.runConfig);
-                setInterrupt(updateInterrupt);
+                setInterrupts(
+                  updateInterrupt === undefined ? undefined : updateInterrupts,
+                );
               }
               break;
             }
@@ -802,14 +808,18 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
   // Same load boundary as the messages: a snapshot taken before the run
   // started cannot speak for an interrupt that run has since raised.
-  const reconcileInterrupt = useCallback(
+  const reconcileInterrupts = useCallback(
     (
-      serverInterrupt: LangGraphInterruptState | undefined,
-      interruptAtLoadStart: LangGraphInterruptState | undefined,
+      serverInterrupts: readonly LangGraphInterruptState[] | undefined,
+      interruptsAtLoadStart: readonly LangGraphInterruptState[] | undefined,
     ) => {
-      if (interruptRef.current !== interruptAtLoadStart) return;
-      if (serverInterrupt === undefined) onInterrupt?.(undefined, undefined);
-      setInterrupt(serverInterrupt);
+      if (interruptsRef.current !== interruptsAtLoadStart) return;
+      if (serverInterrupts?.[0] === undefined) {
+        onInterrupt?.(undefined, undefined);
+        setInterrupts(undefined);
+      } else {
+        setInterrupts(serverInterrupts);
+      }
     },
     [onInterrupt],
   );
@@ -850,20 +860,21 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
   useReplaySafeEffect(() => cancel, []);
 
   return {
-    interrupt,
+    interrupts,
+    interruptsRef,
     values,
     messages,
     messageMetadata,
     uiMessages,
     sendMessage,
     cancel,
-    setInterrupt,
+    setInterrupts,
     setValues,
     setMessages: setMessagesImmediate,
     setUIMessages: setUIMessagesImmediate,
     reconcileMessages,
     reconcileUIMessages,
-    reconcileInterrupt,
+    reconcileInterrupts,
   };
 };
 
@@ -890,28 +901,51 @@ export const useLangGraphMessages = <TMessage extends { id?: string }>({
   };
 }) => {
   const {
-    interrupt,
+    interrupts,
+    interruptsRef,
     values,
     messages,
     messageMetadata,
     uiMessages,
     sendMessage,
     cancel,
-    setInterrupt,
+    setInterrupts,
     setValues,
     setMessages,
     setUIMessages,
     reconcileMessages,
     reconcileUIMessages,
-    reconcileInterrupt,
   } = useLangGraphMessagesInternal({
     stream,
     ...(appendMessage !== undefined && { appendMessage }),
     ...(eventHandlers !== undefined && { eventHandlers }),
     ...(uiStateKey !== undefined && { uiStateKey }),
   });
+  const setInterrupt: Dispatch<
+    SetStateAction<LangGraphInterruptState | undefined>
+  > = useCallback(
+    (next) => {
+      setInterrupts((current) => {
+        const first = current?.[0];
+        const interrupt = typeof next === "function" ? next(first) : next;
+        if (interrupt === first) return current;
+        return interrupt === undefined ? undefined : [interrupt];
+      });
+    },
+    [setInterrupts],
+  );
+  const reconcileInterrupt = useCallback(
+    (
+      serverInterrupt: LangGraphInterruptState | undefined,
+      interruptAtLoadStart: LangGraphInterruptState | undefined,
+    ) => {
+      if (interruptsRef.current?.[0] !== interruptAtLoadStart) return;
+      setInterrupt(serverInterrupt);
+    },
+    [interruptsRef, setInterrupt],
+  );
   return {
-    interrupt,
+    interrupt: interrupts?.[0],
     values,
     messages,
     messageMetadata,

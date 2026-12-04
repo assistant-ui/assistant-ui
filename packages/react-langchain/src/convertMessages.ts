@@ -1,9 +1,14 @@
 "use client";
 
-import { generateId, type MessageTiming } from "@assistant-ui/core";
+import {
+  generateId,
+  type MessageTiming,
+  type ToolCallMessagePart,
+} from "@assistant-ui/core";
 import type { useExternalMessageConverter } from "@assistant-ui/core/react";
 import {
   createExternalMessageMetadataKey,
+  isJSONValueEqual,
   shallowArrayEqual,
 } from "@assistant-ui/core/internal";
 import type { ReadonlyJSONObject } from "assistant-stream/utils";
@@ -39,6 +44,10 @@ export type LangChainMessageConverterMetadata =
     uiMessagesByParent?: Map<string, UIMessage[]>;
     messageTiming?: Record<string, MessageTiming>;
     streamingMessage?: LangChainBaseMessage | undefined;
+    toolApprovals?: ReadonlyMap<
+      string,
+      NonNullable<ToolCallMessagePart["approval"]>
+    >;
   };
 
 export const createLangChainMetadataKey =
@@ -72,6 +81,20 @@ export const createLangChainMetadataKey =
                 message.id
               ]
             : undefined,
+      },
+      {
+        select: (message, metadata) => {
+          const approvals = (metadata as LangChainMessageConverterMetadata)
+            .toolApprovals;
+          if (!approvals?.size || getMessageType(message) !== "ai")
+            return undefined;
+          return message.tool_calls?.flatMap((call) => {
+            const approval = call?.id ? approvals.get(call.id) : undefined;
+            return approval ? [approval] : [];
+          });
+        },
+        isEqual: (previous, current) =>
+          previous === current || isJSONValueEqual(previous, current),
       },
     ]);
 
@@ -193,12 +216,16 @@ export const convertLangChainBaseMessage = (
           })
           .map((tc) => {
             const { args, argsText } = toolCallArgs(tc.args);
+            const approval = tc.id
+              ? metadata.toolApprovals?.get(tc.id)
+              : undefined;
             return {
               type: "tool-call" as const,
               toolCallId: getToolCallUIId(tc),
               toolName: tc.name,
               args,
               argsText,
+              ...(approval && { approval }),
               ...(!tc.id && message !== metadata.streamingMessage
                 ? {
                     result: "The provider sent this tool call without an id.",

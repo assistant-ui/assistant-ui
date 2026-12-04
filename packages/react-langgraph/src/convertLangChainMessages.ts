@@ -11,6 +11,7 @@ import type {
 import type { useExternalMessageConverter } from "@assistant-ui/core/react";
 import {
   createExternalMessageMetadataKey,
+  isJSONValueEqual,
   parseDataUrl,
   shallowArrayEqual,
   stableStringifyToolArgs,
@@ -44,6 +45,10 @@ export type LangGraphMessageConverterMetadata =
     attachmentsByMessageId?: Map<string, readonly CompleteAttachment[]>;
     streamingMessage?: LangChainMessage;
     bufferedReplyIds?: ReadonlySet<string>;
+    toolApprovals?: ReadonlyMap<
+      string,
+      NonNullable<ToolCallMessagePart["approval"]>
+    >;
   };
 
 export const createLangGraphMetadataKey =
@@ -123,6 +128,19 @@ export const createLangGraphMetadataKey =
               previous as readonly boolean[],
               current as readonly boolean[],
             )),
+      },
+      {
+        select: (message, metadata) => {
+          const approvals = (metadata as LangGraphMessageConverterMetadata)
+            .toolApprovals;
+          if (!approvals?.size || message.type !== "ai") return undefined;
+          return message.tool_calls?.flatMap((call) => {
+            const approval = call?.id ? approvals.get(call.id) : undefined;
+            return approval ? [approval] : [];
+          });
+        },
+        isEqual: (previous, current) =>
+          previous === current || isJSONValueEqual(previous, current),
       },
     ]);
 
@@ -468,6 +486,9 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
               toolArgsKeyOrderCache: metadata.toolArgsKeyOrderCache,
               toolCallId,
             });
+            const approval = chunk.id
+              ? metadata.toolApprovals?.get(chunk.id)
+              : undefined;
 
             return {
               type: "tool-call",
@@ -475,6 +496,7 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
               toolName: chunk.name,
               args,
               argsText,
+              ...(approval && { approval }),
               ...(metadata.bufferedReplyIds?.has(toolCallId) && {
                 responseDeliveryStatus: "queued" as const,
               }),

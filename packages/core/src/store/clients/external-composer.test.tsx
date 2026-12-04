@@ -429,6 +429,12 @@ it("forwards attachment success and serializable adapter errors", async () => {
   });
 });
 
+it("reports attachment support without an attachment adapter", () => {
+  const getAui = renderThread();
+
+  expect(getAui().thread.getState().capabilities.attachments).toBe(true);
+});
+
 it("forwards accepted local attachments and rejected file types", async () => {
   const getAui = renderThread();
   const composer = getAui().thread.composer();

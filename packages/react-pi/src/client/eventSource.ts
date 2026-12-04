@@ -17,6 +17,7 @@
  *
  * Browser-safe: imports no `@earendil-works/pi-*`.
  */
+import { assertEventStreamContentType } from "assistant-stream/internal";
 import { SSEEventDecoder, SSEEventDecoderError } from "assistant-stream/utils";
 import { invokeUserCallback, isRecord } from "@assistant-ui/core/internal";
 import { isKnownPiClientEventType } from "../eventTypes";
@@ -88,20 +89,6 @@ export interface PiEventStreamOptions {
 
 const defaultReconnectDelay = () =>
   new Promise<void>((resolve) => setTimeout(resolve, 1000));
-
-const validateEventStreamContentType = (response: Response): void => {
-  const contentType = response.headers.get("Content-Type");
-  const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
-  if (mediaType !== "text/event-stream") {
-    const received = contentType
-      ? `"${contentType}"`
-      : "no Content-Type header";
-    void response.body?.cancel().catch(() => undefined);
-    throw new Error(
-      `Expected Pi event stream Content-Type "text/event-stream", received ${received}`,
-    );
-  }
-};
 
 const isOptionalString = (value: unknown): boolean =>
   value === undefined || typeof value === "string";
@@ -336,7 +323,7 @@ export const createPiEventStreamConnection = (
           void response.body?.cancel().catch(() => undefined);
           throw new Error(`Pi event stream failed: HTTP ${response.status}`);
         }
-        validateEventStreamContentType(response);
+        assertEventStreamContentType(response, "Pi event stream");
         emitConnect();
 
         const reader = response.body.getReader();

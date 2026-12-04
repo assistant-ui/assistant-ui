@@ -185,7 +185,7 @@ export function MyAssistant() {
       }>(externalId);
       return {
         messages: state.values.messages,
-        interrupts: state.tasks[0]?.interrupts,
+        interrupts: state.tasks.flatMap((task) => task.interrupts ?? []),
       };
     },
   });
@@ -239,7 +239,7 @@ export function MyAssistant() {
       }>(externalId);
       return {
         messages: state.values.messages,
-        interrupts: state.tasks[0]?.interrupts,
+        interrupts: state.tasks.flatMap((task) => task.interrupts ?? []),
       };
     },
   });
@@ -257,6 +257,7 @@ export function MyAssistant() {
 
 ```tsx title="components/MyAssistant.tsx"
 import { useMemo } from "react";
+import type { Client } from "@langchain/langgraph-sdk";
 import { AssistantRuntimeProvider } from "@assistant-ui/react-ink";
 import {
   unstable_createLangGraphStream,
@@ -270,7 +271,7 @@ import { createClient } from "../lib/chatApi.js";
 const ASSISTANT_ID = process.env.LANGGRAPH_ASSISTANT_ID!;
 
 export function MyAssistant() {
-  const client = useMemo(() => createClient(), []);
+  const client = useMemo<Client>(() => createClient(), []);
   const stream = useMemo(
     () =>
       unstable_createLangGraphStream({
@@ -293,7 +294,7 @@ export function MyAssistant() {
       }>(externalId);
       return {
         messages: state.values.messages,
-        interrupts: state.tasks[0]?.interrupts,
+        interrupts: state.tasks.flatMap((task) => task.interrupts ?? []),
       };
     },
   });

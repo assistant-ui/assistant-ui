@@ -224,7 +224,7 @@ Renders no element of its own. Its default slot renders once per entry in `s.com
 
 ### ComposerPrimitiveAddAttachment
 
-A `<button type="button">` that opens the browser file picker and adds the chosen files to the composer. The picker's file filter follows `s.composer.attachmentAccept`. It is disabled while the composer is not editing.
+A `<button type="button">` that opens the browser file picker and adds the chosen files to the composer. The picker is filtered to `s.composer.attachmentAccept`, or every file type when the adapter sets none. The button is disabled when the thread is disabled, the composer is not editing, or the runtime reports no attachment support (`s.thread.capabilities.attachments` is `false`).
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
