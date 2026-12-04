@@ -3,6 +3,7 @@ import { useMemo, useEffect, useRef } from "react";
 import { useResource, resource, withKey } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import { useAssistantEmit, useClientLookup } from "@assistant-ui/store/client";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 import type {
   ComposerRuntime,
   ComposerRuntimeState,
@@ -155,17 +156,13 @@ const useComposerClient = ({
     return () => runCleanups(unsubscribers);
   }, [runtime, emit, threadIdRef, messageIdRef]);
 
-  const attachments = useClientLookup(
-    runtimeState.attachments.map((attachment, idx) =>
-      withKey(
-        attachment.id,
-        ComposerAttachmentClientByIndex({
-          runtime,
-          index: idx,
-        }),
-        [runtime, idx],
-      ),
-    ),
+  const attachments = useAttachmentLookup(
+    runtimeState.attachments,
+    (key, _attachment, index) =>
+      withKey(key, ComposerAttachmentClientByIndex({ runtime, index }), [
+        runtime,
+        index,
+      ]),
   );
 
   const queue = runtimeState.queue;
@@ -219,13 +216,7 @@ const useComposerClient = ({
     startDictation: runtime.startDictation,
     stopDictation: runtime.stopDictation,
     setQuote: runtime.setQuote,
-    attachment: (selector) => {
-      if ("id" in selector) {
-        return attachments.get({ key: selector.id });
-      } else {
-        return attachments.get(selector);
-      }
-    },
+    attachment: attachments.get,
     queueItem: (selector) => {
       if ("id" in selector) {
         return queueItems.get({ key: selector.id });

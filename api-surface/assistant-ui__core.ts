@@ -995,7 +995,7 @@ declare abstract class BaseComposerRuntimeCore extends BaseSubscribable implemen
   protected abstract handleSend(message: Omit<AppendMessage, "parentId" | "sourceId">, options?: SendOptions): void | Promise<void>;
   protected abstract handleCancel(): void;
   addAttachment(fileOrAttachment: File | CreateAttachment): Promise<void>;
-  removeAttachment(attachmentId: string): Promise<void>;
+  removeAttachment(attachmentId: string, index?: number): Promise<void>;
   protected get cleanupOwner(): BaseComposerRuntimeCore;
   get dictation(): DictationState | undefined;
   get lastDictationEnd(): DictationEnd | undefined;
@@ -1551,7 +1551,7 @@ type ComposerRuntimeCore = Readonly<{
   attachments: readonly Attachment[];
   attachmentAccept: string;
   addAttachment: (fileOrAttachment: File | CreateAttachment) => Promise<void>;
-  removeAttachment: (attachmentId: string) => Promise<void>;
+  removeAttachment: (attachmentId: string, index?: number) => Promise<void>;
   text: string;
   setText: (value: string, options?: ComposerSetTextOptions) => void;
   role: MessageRole;
@@ -2473,6 +2473,10 @@ type HumanTool<TArgs extends Record<string, unknown> = Record<string, unknown>, 
   toModelOutput?: undefined;
   experimental_onSchemaValidationError?: undefined;
   providerOptions?: ProviderOptions;
+};
+
+type IdentifiedAttachment = {
+  readonly id: string;
 };
 
 type ImageMessagePart = {
@@ -6950,9 +6954,7 @@ declare const generateErrorMessageId: () => string;
 
 declare const generateId: (size?: number) => string;
 
-declare const getAttachmentKeys: (attachments: readonly {
-  readonly id: string;
-}[]) => string[];
+declare const getAttachmentKeys: (attachments: readonly IdentifiedAttachment[]) => string[];
 
 declare const getAutoStatus: (isLast: boolean, isRunning: boolean, hasInterruptedToolCalls: boolean, hasPendingToolCalls: boolean, error?: ReadonlyJSONValue, isCancelled?: boolean, hasBackgroundToolCalls?: boolean) => MessageStatus;
 
