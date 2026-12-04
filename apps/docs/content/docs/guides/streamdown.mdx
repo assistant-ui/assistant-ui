@@ -234,6 +234,8 @@ Show confirmation before opening external links:
 />
 ```
 
+Links to a `#` fragment, such as footnote references, skip the confirmation and `onLinkCheck`. When the message contains the target, a click moves focus and scroll to it. Passing your own `a` in `components` replaces this handling.
+
 ### Incomplete Markdown Handling (Remend)
 
 Configure how incomplete markdown syntax is handled during streaming:
