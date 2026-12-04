@@ -1,0 +1,165 @@
+{
+  "producerChunks": [
+    { "type": "step-start", "message_id": "msg_1" },
+    {
+      "type": "reasoning-delta",
+      "reasoning_delta": "Let me check the weather."
+    },
+    { "type": "text-delta", "text_delta": "Checking" },
+    { "type": "text-delta", "text_delta": " now." },
+    {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_1",
+      "tool_name": "get_weather"
+    },
+    {
+      "type": "tool-call-delta",
+      "tool_call_id": "call_1",
+      "args_text_delta": "{\"city\": "
+    },
+    {
+      "type": "tool-call-delta",
+      "tool_call_id": "call_1",
+      "args_text_delta": "\"NYC\"}"
+    },
+    {
+      "type": "update-state",
+      "operations": [{ "type": "set", "path": ["status"], "value": "running" }]
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_1",
+      "result": { "status": "working" },
+      "is_preliminary": true
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_1",
+      "result": { "temp": 70 },
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [{ "type": "text", "text": "Sunny" }]
+        }
+      ]
+    },
+    { "type": "data", "data": { "progress": 1 } },
+    {
+      "type": "annotations",
+      "annotations": [{ "type": "citation", "id": "a1" }]
+    },
+    {
+      "type": "source",
+      "id": "s1",
+      "url": "https://example.com",
+      "title": "Example"
+    },
+    { "type": "text-delta", "text_delta": "It is sunny." },
+    { "type": "file", "data": "aGVsbG8=", "mime_type": "image/png" },
+    {
+      "type": "step-finish",
+      "finish_reason": "stop",
+      "input_tokens": 12,
+      "output_tokens": 34,
+      "is_continued": false
+    },
+    {
+      "type": "error",
+      "error": "Forecast delayed",
+      "code": "weather_delay",
+      "severity": "warning"
+    }
+  ],
+  "expectedChunks": [
+    { "type": "step-start", "messageId": "msg_1", "path": [] },
+    { "type": "part-start", "part": { "type": "reasoning" }, "path": [] },
+    {
+      "type": "text-delta",
+      "textDelta": "Let me check the weather.",
+      "path": [0]
+    },
+    { "type": "part-finish", "path": [0] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "Checking", "path": [1] },
+    { "type": "text-delta", "textDelta": " now.", "path": [1] },
+    { "type": "part-finish", "path": [1] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_1",
+        "toolName": "get_weather"
+      },
+      "path": []
+    },
+    { "type": "text-delta", "textDelta": "{\"city\": ", "path": [2] },
+    { "type": "text-delta", "textDelta": "\"NYC\"}", "path": [2] },
+    {
+      "type": "update-state",
+      "operations": [{ "type": "set", "path": ["status"], "value": "running" }],
+      "path": []
+    },
+    {
+      "type": "result",
+      "result": { "status": "working" },
+      "isError": false,
+      "isPreliminary": true,
+      "path": [2]
+    },
+    { "type": "tool-call-args-text-finish", "path": [2] },
+    {
+      "type": "result",
+      "result": { "temp": 70 },
+      "isError": false,
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [{ "type": "text", "text": "Sunny" }]
+        }
+      ],
+      "path": [2]
+    },
+    { "type": "part-finish", "path": [2] },
+    { "type": "data", "data": [{ "progress": 1 }], "path": [] },
+    {
+      "type": "annotations",
+      "annotations": [{ "type": "citation", "id": "a1" }],
+      "path": []
+    },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "source",
+        "sourceType": "url",
+        "id": "s1",
+        "url": "https://example.com",
+        "title": "Example"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [3] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "It is sunny.", "path": [4] },
+    { "type": "part-finish", "path": [4] },
+    {
+      "type": "part-start",
+      "part": { "type": "file", "data": "aGVsbG8=", "mimeType": "image/png" },
+      "path": []
+    },
+    { "type": "part-finish", "path": [5] },
+    {
+      "type": "step-finish",
+      "finishReason": "stop",
+      "usage": { "inputTokens": 12, "outputTokens": 34 },
+      "isContinued": false,
+      "path": []
+    },
+    {
+      "type": "error",
+      "error": "Forecast delayed",
+      "code": "weather_delay",
+      "severity": "warning",
+      "path": []
+    }
+  ]
+}
