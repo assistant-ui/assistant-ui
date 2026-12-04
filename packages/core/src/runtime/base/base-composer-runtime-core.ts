@@ -939,13 +939,16 @@ export abstract class BaseComposerRuntimeCore
   }
 
   async removeAttachment(attachmentId: string, index?: number) {
+    const indexed = index === undefined ? undefined : this._attachments[index];
     const attachment =
-      (index === undefined
-        ? this._attachments.find((candidate) => candidate.id === attachmentId)
-        : this._attachments[index]) ??
-      this._submission?.attachments.find(
-        (candidate) => candidate.id === attachmentId,
-      );
+      indexed?.id === attachmentId
+        ? indexed
+        : (this._attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ) ??
+          this._submission?.attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ));
     if (!attachment) throw new Error("Attachment not found");
     const adapter = this.getAttachmentAdapter();
     if (!isAttachmentComplete(attachment) && !adapter)
