@@ -149,6 +149,16 @@ class SourceChunk:
 
 
 @dataclass
+class DocumentSourceChunk:
+    id: str
+    title: str
+    media_type: str
+    filename: Optional[str] = None
+    parent_id: Optional[str] = None
+    type: str = "document-source"
+
+
+@dataclass
 class FileChunk:
     data: str
     mime_type: str
@@ -190,6 +200,7 @@ AssistantStreamChunk = Union[
     ErrorChunk,
     UpdateStateChunk,
     SourceChunk,
+    DocumentSourceChunk,
     FileChunk,
     AnnotationsChunk,
     StepStartChunk,

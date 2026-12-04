@@ -12,6 +12,7 @@ from assistant_stream.assistant_stream_chunk import (
     ToolCallDeltaChunk,
     ToolResultChunk,
 )
+from assistant_stream.serialization._document_source import document_source_fields
 from assistant_stream.serialization.tool_args_settle import ToolCallArgsSettler
 
 logger = logging.getLogger("assistant_stream.serialization.assistant_transport")
@@ -200,9 +201,14 @@ class _Canonicalizer:
             *self._finish_tool_part(tool_call_id),
         ]
 
+    def _complete_part(self, part: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            *self._close_append_part(),
+            {"type": "part-start", "part": part, "path": []},
+            {"type": "part-finish", "path": self._next_path()},
+        ]
+
     def _source(self, chunk: SourceChunk) -> list[dict[str, Any]]:
-        frames = self._close_append_part()
-        path = self._next_path()
         part: dict[str, Any] = {
             "type": "source",
             "sourceType": chunk.source_type,
@@ -213,13 +219,9 @@ class _Canonicalizer:
             part["title"] = chunk.title
         if chunk.parent_id is not None:
             part["parentId"] = chunk.parent_id
-        frames.append({"type": "part-start", "part": part, "path": []})
-        frames.append({"type": "part-finish", "path": path})
-        return frames
+        return self._complete_part(part)
 
     def _file(self, chunk: FileChunk) -> list[dict[str, Any]]:
-        frames = self._close_append_part()
-        path = self._next_path()
         part: dict[str, Any] = {
             "type": "file",
             "data": chunk.data,
@@ -227,9 +229,7 @@ class _Canonicalizer:
         }
         if chunk.parent_id is not None:
             part["parentId"] = chunk.parent_id
-        frames.append({"type": "part-start", "part": part, "path": []})
-        frames.append({"type": "part-finish", "path": path})
-        return frames
+        return self._complete_part(part)
 
     def translate(self, chunk: AssistantStreamChunk) -> list[dict[str, Any]]:
         match chunk.type:
@@ -249,6 +249,8 @@ class _Canonicalizer:
                 )
             case "tool-result":
                 return self._tool_result(chunk)
+            case "document-source":
+                return self._complete_part({"type": "source", **document_source_fields(chunk)})
             case "source":
                 return self._source(chunk)
             case "file":

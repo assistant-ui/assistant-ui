@@ -70,6 +70,10 @@ data: {"type": "result", "result": "ready", "isError": false, "modelContent": [{
 
 data: {"type": "part-finish", "path": [7]}
 
+data: {"type": "part-start", "part": {"type": "source", "sourceType": "document", "id": "d1", "title": "Weather report", "mediaType": "application/pdf", "filename": "forecast.pdf", "parentId": "call_report"}, "path": []}
+
+data: {"type": "part-finish", "path": [8]}
+
 data: {"type": "step-finish", "finishReason": "stop", "usage": {"inputTokens": 12, "outputTokens": 34}, "isContinued": false}
 
 data: {"type": "error", "error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}

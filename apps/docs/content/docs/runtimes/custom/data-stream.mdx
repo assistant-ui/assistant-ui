@@ -155,6 +155,8 @@ The request body includes `messages`, `tools`, `system` (if configured), and `th
 
 A Python backend can stream the same format with the [`assistant-stream`](https://pypi.org/project/assistant-stream/) package: `create_run` hands your callback a `RunController` (`append_text`, `append_reasoning`, `add_tool_call`), and `DataStreamResponse` encodes the run as a Starlette response for FastAPI. That response doesn't send the `x-vercel-ai-data-stream` header, so set `protocol: "data-stream"` on `useDataStreamRuntime`.
 
+Use `controller.add_source(id, url, title=None)` to cite a URL. To cite a document, use `controller.add_document_source(id, title, media_type, filename=None)` with its title and MIME type. Call either method on `controller.with_parent_id(parent_id)` to attach the citation to a parent.
+
 When the provider executes a tool, pass `provider_executed=True` to `controller.add_tool_call` so the frontend skips local execution of that call.
 
 Use `model_content` on `controller.add_tool_result`, or on `tool.set_response` where `tool = await controller.add_tool_call(...)`, when the model needs a different representation of the tool result than the UI. Both preliminary and final results accept a list of text and file parts. A text part has `type: "text"` and `text`. A file part has `type: "file"`, `data`, `mediaType`, and an optional `filename`.

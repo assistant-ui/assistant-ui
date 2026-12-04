@@ -11,6 +11,7 @@ from assistant_stream.assistant_stream_chunk import (
     DataChunk,
     ErrorChunk,
     SourceChunk,
+    DocumentSourceChunk,
     FileChunk,
     AnnotationsChunk,
     StepStartChunk,
@@ -179,6 +180,18 @@ class RunController:
             url=url,
             title=title,
             parent_id=self._parent_id
+        )
+        self._flush_and_put_chunk(chunk)
+
+    def add_document_source(
+        self, id: str, title: str, media_type: str, filename: Optional[str] = None
+    ) -> None:
+        chunk = DocumentSourceChunk(
+            id=id,
+            title=title,
+            media_type=media_type,
+            filename=filename,
+            parent_id=self._parent_id,
         )
         self._flush_and_put_chunk(chunk)
 

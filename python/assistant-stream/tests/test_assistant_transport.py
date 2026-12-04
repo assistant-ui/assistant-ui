@@ -3,6 +3,7 @@ from assistant_stream import create_run, RunController
 from assistant_stream.assistant_stream_chunk import (
     AnnotationsChunk,
     DataChunk,
+    DocumentSourceChunk,
     ErrorChunk,
     FileChunk,
     ReasoningDeltaChunk,
@@ -19,6 +20,53 @@ from assistant_stream.assistant_stream_chunk import (
 )
 from assistant_stream.serialization.assistant_transport import AssistantTransportEncoder
 import json
+
+
+@pytest.mark.anyio
+async def test_assistant_transport_frames_document_sources():
+    async def stream():
+        yield DocumentSourceChunk(id="d1", title="Guide", media_type="text/plain")
+        yield DocumentSourceChunk(
+            id="d2",
+            title="Report",
+            media_type="application/pdf",
+            filename="report.pdf",
+            parent_id="p1",
+        )
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(stream())
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {
+            "type": "part-start",
+            "part": {
+                "type": "source",
+                "sourceType": "document",
+                "id": "d1",
+                "title": "Guide",
+                "mediaType": "text/plain",
+            },
+            "path": [],
+        },
+        {"type": "part-finish", "path": [0]},
+        {
+            "type": "part-start",
+            "part": {
+                "type": "source",
+                "sourceType": "document",
+                "id": "d2",
+                "title": "Report",
+                "mediaType": "application/pdf",
+                "filename": "report.pdf",
+                "parentId": "p1",
+            },
+            "path": [],
+        },
+        {"type": "part-finish", "path": [1]},
+    ]
 
 
 @pytest.mark.anyio

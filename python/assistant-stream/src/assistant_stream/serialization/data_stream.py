@@ -14,6 +14,7 @@ from assistant_stream.serialization.heartbeat import (
     HeartbeatOption,
 )
 from assistant_stream.serialization.stream_encoder import StreamEncoder
+from assistant_stream.serialization._document_source import document_source_fields
 from assistant_stream.serialization.tool_args_settle import ToolCallArgsSettler
 from assistant_stream.state_proxy import StateProxyJSONEncoder
 
@@ -80,6 +81,8 @@ class DataStreamEncoder(StreamEncoder):
                 if chunk.severity is not None:
                     value["severity"] = chunk.severity
             return f"3:{json.dumps(value, cls=StateProxyJSONEncoder)}\n"
+        elif chunk.type == "document-source":
+            return f"h:{json.dumps(document_source_fields(chunk), cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "source":
             source_data = {
                 "sourceType": chunk.source_type,

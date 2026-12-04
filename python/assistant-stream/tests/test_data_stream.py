@@ -485,6 +485,22 @@ async def test_data_stream_encoder_carries_an_explicitly_empty_summary():
 
 
 @pytest.mark.anyio
+async def test_run_controller_encodes_document_sources():
+    async def run(controller: RunController):
+        controller.add_document_source("d1", "Guide", "text/plain")
+        controller.with_parent_id("p1").add_document_source(
+            "d2", "Report", "application/pdf", filename="report.pdf"
+        )
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert lines == [
+        'h:{"sourceType": "document", "id": "d1", "title": "Guide", "mediaType": "text/plain"}\n',
+        'h:{"sourceType": "document", "id": "d2", "title": "Report", "mediaType": "application/pdf", '
+        '"filename": "report.pdf", "parentId": "p1"}\n',
+    ]
+
+
+@pytest.mark.anyio
 async def test_run_controller_add_reasoning_part_emits_the_summary():
     """The public helper is the only supported way to open a summarized
     reasoning part, so it is pinned rather than the chunk it builds."""
