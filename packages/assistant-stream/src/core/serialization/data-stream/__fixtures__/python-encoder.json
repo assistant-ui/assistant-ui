@@ -9,7 +9,11 @@
       "type": "reasoning-delta",
       "reasoning_delta": "Let me check the weather."
     },
-    { "type": "text-delta", "text_delta": "Checking" },
+    {
+      "type": "text-delta",
+      "text_delta": "Checking",
+      "provider_metadata": { "weather": { "requestId": "req_1" } }
+    },
     { "type": "text-delta", "text_delta": " now." },
     {
       "type": "tool-call-begin",
@@ -158,6 +162,12 @@
       "title": "Weather report",
       "media_type": "application/pdf",
       "filename": "forecast.pdf",
+      "parent_id": "call_report"
+    },
+    {
+      "type": "data-part",
+      "name": "forecast",
+      "data": { "temp": 70 },
       "parent_id": "call_report"
     },
     {
@@ -398,6 +408,17 @@
       "path": []
     },
     { "type": "part-finish", "path": [13] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "data",
+        "name": "forecast",
+        "data": { "temp": 70 },
+        "parentId": "call_report"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [14] },
     {
       "type": "step-finish",
       "finishReason": "stop",

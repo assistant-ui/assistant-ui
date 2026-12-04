@@ -25,6 +25,39 @@ import json
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["text", "reasoning"])
+async def test_provider_metadata_on_part_start_delta_and_finish(kind):
+    async def run(controller: RunController):
+        child = controller.with_parent_id("p1")
+        if kind == "text":
+            child.add_text_part(provider_metadata={})
+            child.append_text("first", provider_metadata={"model": {"id": 1}})
+        else:
+            child.add_reasoning_part(provider_metadata={})
+            child.append_reasoning("first", provider_metadata={"model": {"id": 1}})
+        controller.finish_part(provider_metadata={"wrong": {}})
+        child.finish_part(provider_metadata={"model": {"id": 2}})
+        child.append_text("next")
+        controller.add_data_part("result", None)
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": kind, "parentId": "p1", "providerMetadata": {}}, "path": []},
+        {"type": "text-delta", "textDelta": "first", "path": [0], "providerMetadata": {"model": {"id": 1}}},
+        {"type": "part-finish", "path": [0], "providerMetadata": {"model": {"id": 2}}},
+        {"type": "part-start", "part": {"type": "text", "parentId": "p1"}, "path": []},
+        {"type": "text-delta", "textDelta": "next", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "part-start", "part": {"type": "data", "name": "result", "data": None}, "path": []},
+        {"type": "part-finish", "path": [2]},
+    ]
+
+
+@pytest.mark.anyio
 async def test_assistant_transport_frames_document_sources():
     async def stream():
         yield DocumentSourceChunk(id="d1", title="Guide", media_type="text/plain")

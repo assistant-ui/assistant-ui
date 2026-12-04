@@ -75,6 +75,8 @@ class DataStreamEncoder(StreamEncoder):
             return f"a:{json.dumps(res, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "data":
             return f"2:{json.dumps([chunk.data], cls=StateProxyJSONEncoder)}\n"
+        elif chunk.type == "data-part":
+            return f"aui-data:{json.dumps(chunk.wire_fields(), cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "error":
             value: str | dict[str, str] = chunk.error
             if chunk.code is not None or chunk.severity is not None:

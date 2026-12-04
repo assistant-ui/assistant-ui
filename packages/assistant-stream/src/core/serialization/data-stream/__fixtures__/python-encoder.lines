@@ -31,6 +31,7 @@ aui-tool-call-approval:{"toolCallId": "call_report", "approval": {"id": "approva
 a:{"toolCallId": "call_report", "result": "working", "isPreliminary": true, "modelContent": [{"type": "text", "text": "Preparing forecast"}]}
 a:{"toolCallId": "call_report", "result": "ready", "modelContent": [{"type": "text", "text": "Forecast attached"}, {"type": "file", "data": "NzA=", "mediaType": "text/plain", "filename": "forecast.txt"}]}
 h:{"sourceType": "document", "id": "d1", "title": "Weather report", "mediaType": "application/pdf", "filename": "forecast.pdf", "parentId": "call_report"}
+aui-data:{"name": "forecast", "data": {"temp": 70}, "parentId": "call_report"}
 e:{"finishReason": "stop", "usage": {"inputTokens": 12, "outputTokens": 34}, "isContinued": false}
 3:{"error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}
 d:{"finishReason": "stop", "usage": {"inputTokens": 21, "outputTokens": 48}}

@@ -548,6 +548,29 @@ async def test_run_controller_add_reasoning_part_emits_the_summary():
 
 
 @pytest.mark.anyio
+async def test_data_parts_and_text_with_provider_metadata():
+    async def run(controller: RunController):
+        controller.add_text_part(provider_metadata={"model": {"id": 1}})
+        controller.append_text("hello", provider_metadata={})
+        controller.finish_part(provider_metadata={"model": {"id": 2}})
+        controller.add_reasoning_part("Summary", provider_metadata={})
+        controller.append_reasoning("why", provider_metadata={})
+        controller.add_data({"progress": 1})
+        controller.add_data_part("forecast", None)
+        controller.with_parent_id("p1").add_data_part("forecast", {"temp": 70})
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert lines == [
+        '0:"hello"\n',
+        'aui-reasoning-part-start:{"unstable_summary": "Summary"}\n',
+        'g:"why"\n',
+        '2:[{"progress": 1}]\n',
+        'aui-data:{"name": "forecast", "data": null}\n',
+        'aui-data:{"name": "forecast", "data": {"temp": 70}, "parentId": "p1"}\n',
+    ]
+
+
+@pytest.mark.anyio
 async def test_run_controller_add_reasoning_part_carries_the_parent():
     async def run_callback(controller: RunController):
         controller.with_parent_id("p1").add_reasoning_part("Planning")

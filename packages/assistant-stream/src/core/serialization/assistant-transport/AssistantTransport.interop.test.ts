@@ -46,7 +46,7 @@ describe("Python encoder interop", () => {
 
   it("accumulates the decoded fixture into a canonical message", async () => {
     const decoded = await decodeFixture(fixture.length);
-    expect(decoded).toHaveLength(51);
+    expect(decoded).toHaveLength(53);
     const source = new ReadableStream<AssistantStreamChunk>({
       start(controller) {
         for (const chunk of decoded) {
@@ -83,7 +83,7 @@ describe("Python encoder interop", () => {
 
     const message = messages.at(-1)!;
     expect(message.metadata.timing?.tokenCount).toBe(48);
-    expect(message.parts).toHaveLength(10);
+    expect(message.parts).toHaveLength(11);
     expect(message.parts[9]).toMatchObject({
       type: "text",
       text: "Updated forecast",
@@ -95,6 +95,7 @@ describe("Python encoder interop", () => {
     expect(message.parts[1]).toMatchObject({
       type: "text",
       text: "Checking now.",
+      providerMetadata: { weather: { requestId: "req_1" } },
     });
     expect(message.parts[2]).toMatchObject({
       type: "tool-call",
@@ -168,6 +169,12 @@ describe("Python encoder interop", () => {
       parentId: "call_report",
     });
     expect(message.parts[8]).not.toHaveProperty("url");
+    expect(message.parts[10]).toMatchObject({
+      type: "data",
+      name: "forecast",
+      data: { temp: 70 },
+      parentId: "call_report",
+    });
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);
     expect(message.metadata.unstable_annotations).toEqual([

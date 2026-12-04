@@ -5,7 +5,11 @@
       "type": "reasoning-delta",
       "reasoning_delta": "Let me check the weather."
     },
-    { "type": "text-delta", "text_delta": "Checking" },
+    {
+      "type": "text-delta",
+      "text_delta": "Checking",
+      "provider_metadata": { "weather": { "requestId": "req_1" } }
+    },
     { "type": "text-delta", "text_delta": " now." },
     {
       "type": "tool-call-begin",
@@ -129,6 +133,12 @@
     { "type": "step-reset" },
     { "type": "text-delta", "text_delta": "Updated forecast" },
     {
+      "type": "data-part",
+      "name": "forecast",
+      "data": { "temp": 70 },
+      "parent_id": "call_report"
+    },
+    {
       "type": "message-finish",
       "finish_reason": "stop",
       "input_tokens": 21,
@@ -145,7 +155,12 @@
     },
     { "type": "part-finish", "path": [0] },
     { "type": "part-start", "part": { "type": "text" }, "path": [] },
-    { "type": "text-delta", "textDelta": "Checking", "path": [1] },
+    {
+      "type": "text-delta",
+      "textDelta": "Checking",
+      "path": [1],
+      "providerMetadata": { "weather": { "requestId": "req_1" } }
+    },
     { "type": "text-delta", "textDelta": " now.", "path": [1] },
     { "type": "part-finish", "path": [1] },
     {
@@ -307,6 +322,17 @@
     { "type": "part-start", "part": { "type": "text" }, "path": [] },
     { "type": "text-delta", "textDelta": "Updated forecast", "path": [10] },
     { "type": "part-finish", "path": [10] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "data",
+        "name": "forecast",
+        "data": { "temp": 70 },
+        "parentId": "call_report"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [11] },
     {
       "type": "message-finish",
       "finishReason": "stop",
