@@ -33,3 +33,13 @@ export const createToolCallCancellationStub = (toolCall: {
   content: JSON.stringify({ cancelled: true }),
   status: "error" as const,
 });
+
+export const takeCompleteToolResultBatch = <T>(
+  buffer: Map<string, T>,
+  orderedIds: readonly string[],
+): T[] | null => {
+  if (!orderedIds.every((id) => buffer.has(id))) return null;
+  const batch = orderedIds.map((id) => buffer.get(id)!);
+  for (const id of orderedIds) buffer.delete(id);
+  return batch;
+};
