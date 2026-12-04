@@ -47,7 +47,7 @@ export const createThreadHistoryWriter = (
   const track = (
     id: string,
     start: () => Promise<void>,
-    record?: typeof recordAppend,
+    record: typeof recordAppend,
   ) => {
     const owner = generation;
     if (record === "on-start") recorded.add(id);
@@ -56,7 +56,7 @@ export const createThreadHistoryWriter = (
       void promise.catch(() => {
         if (generation === owner) recorded.delete(id);
       });
-    } else if (record === "on-success") {
+    } else {
       void promise.then(
         () => {
           if (generation === owner) recorded.add(id);
@@ -96,7 +96,7 @@ export const createThreadHistoryWriter = (
       if (recorded.has(id)) return;
       if (recordAppend === "on-success") {
         const pending = chain.pending(id);
-        if (pending) return track(id, () => pending);
+        if (pending) return track(id, () => pending, recordAppend);
       }
       return track(id, () => chain.chain(id, append), recordAppend);
     },

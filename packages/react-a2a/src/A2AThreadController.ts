@@ -1020,9 +1020,8 @@ export class A2AThreadController {
   }
 
   private appendHistoryItem(parentId: string | null, message: ThreadMessage) {
-    const history = this.history;
-    if (!history) return;
-    const append = history.append.bind(history);
+    if (!this.history) return;
+    const append = this.history.append.bind(this.history);
     return this.historyWriter.append(message.id, () =>
       append({ parentId, message }),
     );

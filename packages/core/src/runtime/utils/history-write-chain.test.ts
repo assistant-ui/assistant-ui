@@ -157,6 +157,25 @@ describe("createThreadHistoryWriter", () => {
     expect(writer.append("id", append)).toBeUndefined();
   });
 
+  it("records an append reused after a keep-history reset", async () => {
+    const writer = createThreadHistoryWriter("on-success");
+    const gate = deferred();
+    let calls = 0;
+    const append = () => {
+      calls++;
+      return gate.promise;
+    };
+    const first = writer.append("id", append)!;
+    writer.reset("keep-history");
+    const reused = writer.append("id", append)!;
+    expect(reused.promise).toBe(first.promise);
+
+    gate.resolve();
+    await reused.promise;
+    writer.append("id", append);
+    expect(calls).toBe(1);
+  });
+
   it("isolates a new thread from a late success for the same id", async () => {
     const writer = createThreadHistoryWriter("on-success");
     const oldGate = deferred();

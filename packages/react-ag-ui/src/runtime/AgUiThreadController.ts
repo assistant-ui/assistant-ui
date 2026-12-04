@@ -403,12 +403,13 @@ export class AgUiThreadController {
     string | undefined
   >();
   private readonly snapshotHistoryIds = new Set<string>();
+  private readonly historyWriter = createThreadHistoryWriter("on-success");
+  private readonly persistedHistoryIds = this.historyWriter.recorded;
   private readonly historyMessageIds = new Map<string, string>();
   private readonly wireMessageIds = new Map<string, string>();
   // Ids whose append has not succeeded yet. A write queued behind that append
   // runs as an append too, since an update may not move the stored head.
   private unappendedHistoryIds = new Set<string>();
-  private readonly historyWriter = createThreadHistoryWriter("on-success");
   private _historyImportPromise: Promise<void> | undefined;
   private _loadPromise: Promise<void> | undefined;
 
@@ -563,12 +564,12 @@ export class AgUiThreadController {
       this.subagentParentToolCallIds.clear();
       this.interruptNamedToolCallIds.clear();
       this.snapshotHistoryIds.clear();
-      this.historyWriter.recorded.clear();
+      this.persistedHistoryIds.clear();
       this.historyMessageIds.clear();
       this.wireMessageIds.clear();
       this.unappendedHistoryIds.clear();
       for (const { message } of repo.messages) {
-        this.historyWriter.recorded.add(message.id);
+        this.persistedHistoryIds.add(message.id);
         this.historyMessageIds.set(agUiWireMessageId(message), message.id);
         this.wireMessageIds.set(agUiWireMessageId(message), message.id);
       }
@@ -735,7 +736,7 @@ export class AgUiThreadController {
     this.session.deleteMessage(messageId, parentId);
     this.wireMessageIds.delete(wireId);
     this.historyMessageIds.delete(wireId);
-    this.historyWriter.recorded.delete(historyItem.message.id);
+    this.persistedHistoryIds.delete(historyItem.message.id);
     this.snapshotHistoryIds.delete(messageId);
     this.publishUpdate();
     await this.history?.delete?.([historyItem]);
@@ -2827,7 +2828,7 @@ export class AgUiThreadController {
             if (!previousIds.has(message.id))
               importedRunAssistants.add(message.id);
             if (
-              !this.historyWriter.recorded.has(message.id) &&
+              !this.persistedHistoryIds.has(message.id) &&
               this.historyWriter.writes.pending(message.id) === undefined
             )
               this.snapshotHistoryIds.delete(message.id);
@@ -3388,14 +3389,14 @@ export class AgUiThreadController {
       this.session.deleteMessage(localId, item.parentId ?? null);
       this.historyWriter.pendingParents.delete(localId);
       this.snapshotHistoryIds.delete(localId);
-      this.historyWriter.recorded.delete(localId);
+      this.persistedHistoryIds.delete(localId);
       this.historyWriter.writes.move(localId, undefined);
       this.unappendedHistoryIds.delete(localId);
     } else if (
       followsRun &&
       item.message.content.length === 0 &&
       !this.session.hasMessage(wireId) &&
-      !this.historyWriter.recorded.has(localId) &&
+      !this.persistedHistoryIds.has(localId) &&
       this.historyWriter.writes.pending(localId) === undefined
     ) {
       // Other clients may follow a run joined in flight, and only the agent's
@@ -4273,7 +4274,7 @@ export class AgUiThreadController {
     const historyMessageId = this.toHistoryItem(item.parentId, item.message)
       .message.id;
     if (
-      !this.historyWriter.recorded.has(historyMessageId) &&
+      !this.persistedHistoryIds.has(historyMessageId) &&
       this.historyWriter.writes.pending(historyMessageId) === undefined
     )
       return;
@@ -4292,7 +4293,7 @@ export class AgUiThreadController {
     if (!this.isPersistableMessage(message)) return;
     const item = this.toHistoryItem(parentId, message);
     const historyMessageId = item.message.id;
-    const wasPersisted = this.historyWriter.recorded.has(historyMessageId);
+    const wasPersisted = this.persistedHistoryIds.has(historyMessageId);
     const update = history.update;
     const shouldUpdate =
       update !== undefined &&
