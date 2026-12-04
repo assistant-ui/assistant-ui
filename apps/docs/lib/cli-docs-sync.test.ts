@@ -12,7 +12,7 @@ type Entry = { name: string; description: string };
 const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name);
 
 const cliEntries = (category: "template" | "example"): Entry[] => {
-  const source = read("packages/cli/src/commands/create.ts");
+  const source = read("packages/cli/src/commands/create/metadata.ts");
   const pattern = new RegExp(
     `name:\\s*"([^"]+)",[^}]*?description:\\s*"([^"]+)",[^}]*?category:\\s*"${category}"`,
     "g",
