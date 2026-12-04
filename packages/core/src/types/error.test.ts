@@ -1,9 +1,27 @@
 import { describe, it, expect } from "vitest";
 import {
   toAssistantError,
+  toError,
   isAssistantError,
   type AssistantError,
 } from "./error";
+
+describe("toError", () => {
+  it("preserves the original error instance", () => {
+    const error = new TypeError("invalid input");
+    expect(toError(error)).toBe(error);
+  });
+
+  it("uses a thrown value's string representation as its message", () => {
+    expect(toError(Symbol("offline"))).toStrictEqual(
+      new Error("Symbol(offline)"),
+    );
+  });
+
+  it("returns a fallback error when the value cannot be converted to a string", () => {
+    expect(toError(Object.create(null))).toStrictEqual(new Error("[object]"));
+  });
+});
 
 describe("toAssistantError", () => {
   it("converts an Error instance", () => {

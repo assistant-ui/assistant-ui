@@ -2,7 +2,11 @@ import type {
   LoadSessionResponse,
   NewSessionResponse,
 } from "@agentclientprotocol/sdk";
-import { invokeUserCallback, isRecord } from "@assistant-ui/core/internal";
+import {
+  invokeUserCallback,
+  isRecord,
+  toError,
+} from "@assistant-ui/core/internal";
 import { preferredPermissionOption } from "./conversions";
 import {
   ACP_PROTOCOL_VERSION,
@@ -117,9 +121,6 @@ const ACP_CLIENT_VERSION: string =
 
 const defaultWebSocketFactory: AcpWebSocketFactory = (url) =>
   new WebSocket(url) as unknown as AcpWebSocketLike;
-
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 const isPermissionOption = (option: unknown) =>
   isRecord(option) &&

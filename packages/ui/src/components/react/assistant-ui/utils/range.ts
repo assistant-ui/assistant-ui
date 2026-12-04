@@ -1,28 +1,6 @@
-/**
- * Range normalization for the numeric props the elements take.
- *
- * Elements are driven by a caller's state, so a prop can arrive negative, past
- * the end of its collection, or NaN. Left raw, those reach the DOM: a negative
- * percentage is an invalid CSS width that the browser drops, leaving a bar at
- * its natural full width, and a negative slice length counts from the end of
- * the array instead of returning nothing.
- */
+import { clamp } from "./range.shared";
 
-/**
- * Constrains a value to `min…max`. NaN is decided first and maps to `min`.
- * For any other value, an empty collection can invert the bounds and `max`
- * wins there: `clamp(3, 1, 0)` is `0`, which is what lets a floor of one item
- * still yield none.
- */
-export function clamp(value: number, min: number, max: number) {
-  if (Number.isNaN(value)) return min;
-  return Math.min(max, Math.max(min, value));
-}
-
-/** The first `count` items, for a `count` that may be out of range. */
-export function take<T>(items: readonly T[], count: number) {
-  return items.slice(0, Math.floor(clamp(count, 0, items.length)));
-}
+export { clamp, take } from "./range.shared";
 
 /** The position `index` names in `items`, for an `index` out of range. */
 export function indexIn<T>(items: readonly T[], index: number) {

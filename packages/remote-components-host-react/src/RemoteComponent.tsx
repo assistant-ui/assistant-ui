@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
   RemoteComponentError,
+  isRecord,
   type LayoutInfo,
   type OverlayKind,
   type OverlayOpenParams,
@@ -531,11 +532,7 @@ export function RemoteFrame(
         `overlay:${params.id}`,
         params.content.props,
       );
-      if (
-        decoded === null ||
-        typeof decoded !== "object" ||
-        Array.isArray(decoded)
-      )
+      if (!isRecord(decoded))
         throw new RemoteComponentError(
           "overlay",
           "Overlay props must be an object",
@@ -544,7 +541,7 @@ export function RemoteFrame(
         ...list,
         {
           params,
-          props: decoded as Record<string, unknown>,
+          props: decoded,
           anchor: params.anchor ?? null,
         },
       ]);

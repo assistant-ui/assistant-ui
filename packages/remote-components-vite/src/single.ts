@@ -1,13 +1,11 @@
 import path from "node:path";
 import type { InlineConfig, PluginOption, Rollup } from "vite";
-import { readRuntime } from "@assistant-ui/remote-components-serve/node";
 import {
-  entryCode,
-  FIRST_PROPS_CODE,
-  FIRST_PROPS_ID,
-  pageDocument,
-  RUNTIME_SHIM_CODE,
-} from "./index.js";
+  readRuntime,
+  runtimeTag,
+} from "@assistant-ui/remote-components-serve/node";
+import { entryCode, pageDocument } from "./index.js";
+import { entryHooks } from "./entry-modules.js";
 
 export interface SingleFileOptions {
   /** Component file (default export). */
@@ -55,22 +53,10 @@ export async function buildSingleFile(
       {
         name: "remote-components-single-entry",
         enforce: "pre",
-        resolveId: (id) =>
-          id === ENTRY
-            ? "\0" + ENTRY
-            : id === "@assistant-ui/remote-components-runtime"
-              ? "\0rc-runtime-shim"
-              : id === FIRST_PROPS_ID
-                ? FIRST_PROPS_ID
-                : null,
-        load: (id) =>
-          id === "\0" + ENTRY
-            ? entryCode(file)
-            : id === "\0rc-runtime-shim"
-              ? RUNTIME_SHIM_CODE
-              : id === FIRST_PROPS_ID
-                ? FIRST_PROPS_CODE
-                : null,
+        ...entryHooks(
+          (id) => id === ENTRY,
+          () => entryCode(file),
+        ),
       },
     ],
     build: {
@@ -104,7 +90,7 @@ export async function buildSingleFile(
     s.replace(new RegExp(`</${tag}`, "gi"), `<\\/${tag}`);
   return pageDocument({
     title: name,
-    runtime: `<script data-rc-runtime>${esc(runtime, "script")}</script>`,
+    runtime: runtimeTag({ inline: runtime }),
     head: [options.head ?? "", css ? `<style>${esc(css, "style")}</style>` : ""]
       .filter(Boolean)
       .join("\n    "),

@@ -35,6 +35,7 @@ import {
   createExternalMessageMetadataKey,
   shallowArrayEqual,
   stableStringifyToolArgs,
+  toReceivedFileAttachment,
 } from "@assistant-ui/core/internal";
 import { markPartialJsonObjectComplete } from "assistant-stream/internal";
 import {
@@ -786,36 +787,17 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
           )
           .map((part, idx) => {
             const mediaType = part.mediaType ?? "unknown/unknown";
-            const isImage = mediaType.startsWith("image/");
-            return {
-              id: idx.toString(),
-              type: isImage ? "image" : "file",
-              name: part.filename ?? "file",
-              content: [
-                isImage
-                  ? {
-                      type: "image",
-                      image: part.url,
-                      ...(part.providerMetadata != null && {
-                        providerMetadata:
-                          part.providerMetadata as PartProviderMetadata,
-                      }),
-                      filename: part.filename!,
-                    }
-                  : {
-                      type: "file",
-                      filename: part.filename!,
-                      data: part.url,
-                      mimeType: mediaType,
-                      ...(part.providerMetadata != null && {
-                        providerMetadata:
-                          part.providerMetadata as PartProviderMetadata,
-                      }),
-                    },
-              ],
-              contentType: mediaType,
-              status: { type: "complete" as const },
+            const common = {
+              filename: part.filename!,
+              ...(part.providerMetadata != null && {
+                providerMetadata: part.providerMetadata as PartProviderMetadata,
+              }),
             };
+            return toReceivedFileAttachment(
+              idx.toString(),
+              { type: "file", data: part.url, mimeType: mediaType, ...common },
+              { type: "image", image: part.url, ...common },
+            );
           }),
         metadata: toThreadMetadata(message.metadata),
       };
