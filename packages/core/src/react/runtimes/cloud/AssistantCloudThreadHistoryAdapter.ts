@@ -867,7 +867,6 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
               if (merged) copied.interactions.set(part.toolCallId, merged);
             }
           }
-          this.assertCurrentScope(context);
         }
         return copied;
       })();
