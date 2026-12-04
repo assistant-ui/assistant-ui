@@ -2500,7 +2500,7 @@ type MessageCommonProps = {
   readonly createdAt: Date;
 };
 
-type MessageComponents = ComponentProps<typeof ThreadMessageComponent>["components"];
+type MessageComponents = ThreadPrimitiveMessageByIndex.Props["components"];
 
 declare const MessageContent: (_param37: MessageContentProps) => import("react").JSX.Element;
 
@@ -4375,12 +4375,6 @@ type ThreadListState = {
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
-
-declare const ThreadMessageComponent: FC<ThreadMessageComponentProps>;
-
-type ThreadMessageComponentProps = {
-  components: MessagesComponentConfig;
-};
 
 type ThreadMessageLike = {
   readonly role: "assistant" | "system" | "user";
