@@ -4,6 +4,7 @@ export * from "./messages.js";
 export * from "./channel.js";
 export * from "./focus.js";
 export {
+  isRecord,
   isInitializeRequest,
   isInitializeResponse,
   validateFromHost,

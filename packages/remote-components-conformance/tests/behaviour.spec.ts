@@ -1,66 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const ready = async (page: Page, n = 1): Promise<void> => {
-  await expect(
-    page.locator("#remote [data-rc-slot][data-rc-revealed]").first(),
-  ).toBeVisible({ timeout: 15_000 });
-  await expect(
-    page.locator(
-      "#remote > div > [data-rc-slot][data-rc-revealed], #remote [data-rc-slot][data-rc-revealed]",
-    ),
-  ).not.toHaveCount(0);
-  if (n > 1)
-    await expect(
-      page.locator("#remote [data-rc-slot][data-rc-revealed]"),
-    ).toHaveCount(n, { timeout: 15_000 });
-};
-const settleRemote = async (page: Page): Promise<void> => {
-  await expect(
-    page.locator("#remote [data-rc-slot][data-rc-revealed]").first(),
-  ).toBeVisible({ timeout: 15_000 });
-};
-const frame = (page: Page, id = "main") =>
-  page.frameLocator(`#remote .subject-${id} iframe`);
-const events = (page: Page) => page.evaluate(() => window.__events);
-
-/**
- * Element focused across frames: "host:<id>" or "<frame-url-path>:<data-probe>".
- * Follows `activeElement` through iframes (headless Firefox and WebKit report
- * `document.hasFocus()` as false inside frames, so that cannot be used).
- */
-async function focused(page: Page): Promise<string> {
-  const host = await page.evaluate(() => {
-    let a = document.activeElement;
-    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
-    return a?.tagName === "IFRAME" ? null : `host:${a?.id || a?.tagName}`;
-  });
-  if (host !== null) return host;
-  let handle = await page.evaluateHandle(() => {
-    let a = document.activeElement;
-    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
-    return a;
-  });
-  for (let depth = 0; depth < 4; depth++) {
-    const el = handle.asElement();
-    const f = el === null ? null : await el.contentFrame();
-    if (f === null) return "unknown";
-    const inner = await f
-      .evaluateHandle(() => document.activeElement)
-      .catch(() => null);
-    if (inner === null) return "unknown";
-    const desc = await inner.evaluate((a) => {
-      if (a === null || a === document.body) return "body";
-      if (a.tagName === "IFRAME") return null;
-      return (a as HTMLElement).dataset.probe ?? a.tagName;
-    });
-    const path = f.url().startsWith("blob:")
-      ? "scf"
-      : new URL(f.url()).pathname;
-    if (desc !== null) return `${path}:${desc}`;
-    handle = inner;
-  }
-  return "unknown";
-}
+import {
+  frame,
+  events,
+  ready,
+  firstRevealed,
+  expectRevealed,
+  focused,
+  countPortMessages,
+  messageCount,
+} from "./helpers.js";
 
 test.describe("overlays: popover", () => {
   test("flips above the anchor near the viewport bottom, stays in the viewport, and calls back", async ({
@@ -615,9 +563,7 @@ test.describe("props and RPC", () => {
 test.describe("lifecycle", () => {
   test("many instances all become ready", async ({ page }) => {
     await page.goto("/?case=many-instances");
-    await expect(
-      page.locator("#remote [data-rc-slot][data-rc-revealed]"),
-    ).toHaveCount(40, { timeout: 20_000 });
+    await expectRevealed(page, 40, 20_000);
   });
 
   test("lazy: not loaded until near the viewport", async ({ page }) => {
@@ -752,9 +698,7 @@ test.describe("safe-content-frame isolation", () => {
     page,
   }) => {
     await page.goto("/?case=scf-behaviour");
-    await expect(
-      page.locator("#remote [data-rc-slot][data-rc-revealed]"),
-    ).toHaveCount(3, { timeout: 20_000 });
+    await expectRevealed(page, 3, 20_000);
     const sec = JSON.parse(
       (await frame(page, "sec")
         .locator("[data-probe=security]")
@@ -802,9 +746,7 @@ test.describe("safe-content-frame isolation", () => {
     page,
   }) => {
     await page.goto("/?case=scf-instance");
-    await expect(
-      page.locator("#remote [data-rc-slot][data-rc-revealed]"),
-    ).toHaveCount(3, { timeout: 20_000 });
+    await expectRevealed(page, 3, 20_000);
     const origin = async (id: string) =>
       (
         JSON.parse(
@@ -937,42 +879,18 @@ test.describe("reload", () => {
 });
 
 test.describe("resize feedback loops", () => {
-  /** Counts `rc/notifications/size-changed` messages each remote frame sends (patched into every frame). */
-  const countSizes = (page: Page) =>
-    page.addInitScript(() => {
-      const w = window as unknown as { __sizes: number };
-      w.__sizes = 0;
-      const post = MessagePort.prototype.postMessage;
-      MessagePort.prototype.postMessage = function (
-        this: MessagePort,
-        m: unknown,
-        ...rest: unknown[]
-      ) {
-        if (
-          m !== null &&
-          typeof m === "object" &&
-          (m as { method?: unknown }).method === "rc/notifications/size-changed"
-        )
-          w.__sizes++;
-        return (post as (...a: unknown[]) => void).call(this, m, ...rest);
-      };
-    });
   const sizes = async (page: Page): Promise<number> => {
     let n = 0;
     for (const f of page.frames())
       if (f !== page.mainFrame())
-        n += await f
-          .evaluate(
-            () => (window as unknown as { __sizes?: number }).__sizes ?? 0,
-          )
-          .catch(() => 0);
+        n += await f.evaluate(messageCount).catch(() => 0);
     return n;
   };
 
   test("a host whose width depends on height settles instead of flipping", async ({
     page,
   }) => {
-    await countSizes(page);
+    await countPortMessages(page, "rc/notifications/size-changed");
     await page.goto("/?case=feedback-loop");
     await ready(page);
     await page.waitForTimeout(1500);
@@ -988,9 +906,9 @@ test.describe("resize feedback loops", () => {
   test("scrollbar case sends a bounded number of size messages", async ({
     page,
   }) => {
-    await countSizes(page);
+    await countPortMessages(page, "rc/notifications/size-changed");
     await page.goto("/?case=scrollbar-loop");
-    await settleRemote(page);
+    await firstRevealed(page);
     await page.waitForTimeout(1000);
     expect(await sizes(page)).toBeLessThanOrEqual(8);
   });
