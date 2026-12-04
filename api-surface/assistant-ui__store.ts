@@ -318,7 +318,7 @@ declare namespace entry_root_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { measureContentInsetHeight, shallowEqual, useAssistantClientDestroySignal, useForwardingClient, useHostDestroySignal, useIsServerRender, useIsomorphicLayoutEffect, useOptionalAssistantClientRef, useOptionalAssistantEmit, useOptionalAssistantScopeEffect, useReplaySafeEffect, useShallowSelector, useShallowStable };
+  export { shallowEqual, useAssistantClientDestroySignal, useForwardingClient, useHostDestroySignal, useIsServerRender, useIsomorphicLayoutEffect, useOptionalAssistantClientRef, useOptionalAssistantEmit, useOptionalAssistantScopeEffect, useReplaySafeEffect, useShallowSelector, useShallowStable };
 }
 
 declare const isUserScrollUp: (previous: {
@@ -327,8 +327,6 @@ declare const isUserScrollUp: (previous: {
 }, current: ViewportMetrics) => boolean;
 
 declare const isViewportAtBottom: (metrics: ViewportMetrics, contentInset?: number) => boolean;
-
-declare const measureContentInsetHeight: (element: HTMLElement) => number;
 
 declare const normalizeEventSelector: <TEvent extends AssistantEventName>(selector: AssistantEventSelector<TEvent>) => {
   scope: AssistantEventScope<TEvent>;
