@@ -30,6 +30,10 @@ export {
   isErrorMessageId,
 } from "./utils/id";
 
+export {
+  createComposerFileDragSession,
+  openComposerFilePicker,
+} from "./utils/composer-attachment-dom";
 export { acquireScrollLock } from "./utils/acquireScrollLock";
 
 // Message utilities
