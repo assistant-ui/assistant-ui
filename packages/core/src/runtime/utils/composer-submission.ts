@@ -1,3 +1,21 @@
+import type { Attachment } from "../../types/attachment";
+
+export const mergeDraftText = (returned: string, current: string) =>
+  [returned, current].filter(Boolean).join("\n");
+
+export const mergeDraftAttachments = (
+  returned: readonly Attachment[],
+  current: readonly Attachment[],
+  detached: boolean,
+) => {
+  if (detached) return [...returned, ...current];
+
+  const byId = new Map(
+    returned.map((attachment) => [attachment.id, attachment]),
+  );
+  return current.map((attachment) => byId.get(attachment.id) ?? attachment);
+};
+
 export const matchInTransit = <
   T extends { readonly known: ReadonlySet<string> },
 >(

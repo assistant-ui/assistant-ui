@@ -37,8 +37,15 @@ import {
   AttachmentAddOperations,
   drainAttachmentAdd,
 } from "../utils/attachment-add-operations";
-import { AttachmentSendOperations } from "../utils/attachment-send-operations";
-import { matchInTransit, retainInTransit } from "../utils/composer-submission";
+import {
+  AttachmentSendOperations,
+  settleAttachmentBatch,
+} from "../utils/attachment-send-operations";
+import {
+  matchInTransit,
+  mergeDraftText,
+  retainInTransit,
+} from "../utils/composer-submission";
 import { DictationSessionController } from "./dictation-session";
 
 type InTransit = {
@@ -436,43 +443,30 @@ export abstract class BaseComposerRuntimeCore
     const context = this._submissionSend;
     if (!submission || !context) return;
 
-    const sent = submission.attachments.filter(
-      (attachment) => !this._attachmentSends.isRemoved(attachment),
+    const batch = this._attachmentSends.sendBatch(
+      submission.attachments,
+      this._attachmentAddOperations,
+      adapter,
+      context.controller.signal,
     );
-    for (const attachment of sent) this._cancelAttachmentAdd(attachment.id);
-
-    const settled = await Promise.allSettled(
-      sent.map((attachment) =>
-        this._attachmentSends.send(
-          attachment,
-          adapter,
-          context.controller.signal,
-        ),
-      ),
-    );
+    const settled = await batch.settled;
     if (generation !== this._sendGeneration) return;
 
-    const rejection = settled.find((result) => result.status === "rejected");
-    if (rejection) {
-      this._returnSubmissionToDraft(sent, settled, rejection.reason);
+    const result = settleAttachmentBatch(batch.sent, settled, (attachment) =>
+      this._attachmentSends.isRemoved(attachment),
+    );
+    if (result.status === "rejected") {
+      this._returnSubmissionToDraft(batch.sent, settled, result.reason);
       return;
     }
 
-    // An attachment removed mid-upload can't be cancelled, but it can still be
-    // dropped from the outgoing message instead of silently being sent anyway.
-    const finalAttachments = settled.flatMap((result, index) =>
-      this._attachmentSends.isRemoved(sent[index]!) ||
-      result.status === "rejected"
-        ? []
-        : [result.value],
-    );
     const submitted = this._submission ?? submission;
-    if (!submitted.text.trim() && finalAttachments.length === 0) {
+    if (!submitted.text.trim() && result.attachments.length === 0) {
       this._endSubmission();
       this._returnToDraft(submitted);
       return;
     }
-    this._dispatch(generation, submitted, finalAttachments, context, true);
+    this._dispatch(generation, submitted, result.attachments, context, true);
   }
 
   private _dispatch(
@@ -624,34 +618,18 @@ export abstract class BaseComposerRuntimeCore
     this._returnToDraft(submission);
   }
 
-  /**
-   * Takes a send's content back into the draft, ahead of anything written
-   * since. A composer that kept its draft only takes back the state the
-   * attachments came back in, such as the reason one failed, and leaves an
-   * attachment being removed to its removal.
-   */
   private _returnToDraft(submission: ComposerSubmission) {
-    if (this.detachesDraftOnSend) {
-      const returned = submission.attachments.flatMap((attachment) => {
-        const restored = this._attachmentSends.restoreUnsent(attachment);
-        return restored ? [restored] : [];
-      });
-      this._attachments = [...returned, ...this._attachments];
-      const text = [submission.text, this._text].filter(Boolean).join("\n");
+    const detached = this.detachesDraftOnSend;
+    this._attachments = this._attachmentSends.restoreDraftAttachments(
+      submission.attachments,
+      this._attachments,
+      detached,
+    );
+    if (detached) {
+      const text = mergeDraftText(submission.text, this._text);
       this._writeText(text, "return");
       this._rebaseDictation(text);
       this._quote = this._quote ?? submission.quote;
-    } else {
-      const returned = new Map(
-        submission.attachments.flatMap((attachment) => {
-          const restored = this._attachmentSends.restoreUnsent(attachment);
-          return restored ? [[attachment.id, restored] as const] : [];
-        }),
-      );
-      this._attachments = this._attachments.flatMap((attachment) => {
-        const restored = this._attachmentSends.restoreUnsent(attachment);
-        return restored ? [returned.get(attachment.id) ?? restored] : [];
-      });
     }
     this._notifySubscribers();
   }
