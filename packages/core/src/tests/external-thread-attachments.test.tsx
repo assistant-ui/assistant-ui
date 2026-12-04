@@ -142,6 +142,56 @@ const setupPartialSend = (type: "thread" | "edit" = "thread") => {
 };
 
 describe("ExternalThread attachments", () => {
+  it("removes one of two composer attachments with the same id by index", async () => {
+    const aui = renderThread();
+    const composer = () => aui().thread.composer();
+    for (const name of ["first", "second"]) {
+      await act(() =>
+        composer().addAttachment({ id: "shared", name, content: [] }),
+      );
+    }
+
+    expect(composer().attachment({ id: "shared" }).getState().name).toBe(
+      "first",
+    );
+    expect(composer().attachment({ index: 1 }).getState().name).toBe("second");
+    await act(() => composer().attachment({ index: 0 }).remove());
+    expect(
+      composer()
+        .getState()
+        .attachments.map((a) => a.name),
+    ).toEqual(["second"]);
+    expect(composer().attachment({ id: "shared" }).getState().name).toBe(
+      "second",
+    );
+  });
+
+  it("reads both message attachments with the same id by index", () => {
+    const attachments = ["first", "second"].map<CompleteAttachment>((name) => ({
+      id: "shared",
+      type: "file",
+      name,
+      content: [],
+      status: { type: "complete" },
+    }));
+    const aui = renderThreadWithProps({
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          createdAt: new Date(0),
+          content: [],
+          metadata: { custom: {} },
+          attachments,
+        },
+      ],
+    });
+    const message = aui().thread.message({ id: "m1" });
+    expect(message.attachment({ id: "shared" }).getState().name).toBe("first");
+    expect(message.attachment({ index: 0 }).getState().name).toBe("first");
+    expect(message.attachment({ index: 1 }).getState().name).toBe("second");
+  });
+
   it("returns a failed removal when onNew throws and retries it on reset", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { composer, successfulUpload, failedUpload, remove, onNew } =

@@ -13,6 +13,7 @@ import {
   useClientResource,
   Derived,
 } from "@assistant-ui/store/client";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 
 import type {
   AppendMessage,
@@ -217,16 +218,10 @@ const useMessageClient = ({
     ),
   );
 
-  const attachmentClients = useClientLookup(
-    (message.attachments ?? []).map((attachment) =>
-      withKey(
-        attachment.id,
-        AttachmentResource({
-          attachment,
-          onRemove: () => {},
-        }),
-      ),
-    ),
+  const attachmentClients = useAttachmentLookup(
+    message.attachments ?? [],
+    (key, attachment) =>
+      withKey(key, AttachmentResource({ attachment, onRemove: () => {} })),
   );
 
   const handleBeginEdit = () => {
@@ -334,12 +329,7 @@ const useMessageClient = ({
       );
       return partClients.get({ index: partIndex });
     },
-    attachment: (selector) => {
-      if ("id" in selector) {
-        return attachmentClients.get({ key: selector.id });
-      }
-      return attachmentClients.get(selector);
-    },
+    attachment: attachmentClients.get,
     setIsCopied,
     setIsHovering,
   };

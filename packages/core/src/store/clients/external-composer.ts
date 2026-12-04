@@ -29,6 +29,7 @@ import type {
 } from "../../runtime/interfaces/composer-runtime-core";
 import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { QueueItemState } from "../scopes/queue-item";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { ComposerSendOptions } from "../scopes/composer";
 import { fileMatchesAccept, liftNonTextParts } from "../../adapters/attachment";
 import {
@@ -432,30 +433,23 @@ const useComposerClientResource = ({
     ],
   );
 
-  const attachmentClients = useClientLookup(
-    attachments.map((attachment) =>
-      withKey(
-        attachment.id,
-        AttachmentResource({
-          attachment,
-          onRemove: () => handleRemoveAttachment(attachment),
-        }),
-      ),
-    ),
+  const createAttachmentElement = (key: string, attachment: Attachment) =>
+    withKey(
+      key,
+      AttachmentResource({
+        attachment,
+        onRemove: () => handleRemoveAttachment(attachment),
+      }),
+    );
+  const attachmentClients = useAttachmentLookup(
+    attachments,
+    createAttachmentElement,
   );
-
-  const submittedAttachmentClients = useClientLookup(
-    (submission?.attachments ?? [])
-      .filter((attachment) => !attachments.some((a) => a.id === attachment.id))
-      .map((attachment) =>
-        withKey(
-          attachment.id,
-          AttachmentResource({
-            attachment,
-            onRemove: () => handleRemoveAttachment(attachment),
-          }),
-        ),
-      ),
+  const submittedAttachmentClients = useAttachmentLookup(
+    (submission?.attachments ?? []).filter(
+      (attachment) => !attachments.some((a) => a.id === attachment.id),
+    ),
+    createAttachmentElement,
   );
 
   const removePendingAttachments = async (removed: readonly Attachment[]) => {
@@ -901,17 +895,11 @@ const useComposerClientResource = ({
       await removePendingAttachments(pending);
     },
     attachment: (selector) => {
-      if ("id" in selector) {
-        const submitted = submission?.attachments.some(
-          (attachment) => attachment.id === selector.id,
-        );
-        const inDraft = attachments.some(
-          (attachment) => attachment.id === selector.id,
-        );
-        if (submitted && !inDraft)
-          return submittedAttachmentClients.get({ key: selector.id });
-        return attachmentClients.get({ key: selector.id });
-      }
+      if (
+        "id" in selector &&
+        submittedAttachmentClients.state.some((a) => a.id === selector.id)
+      )
+        return submittedAttachmentClients.get(selector);
       return attachmentClients.get(selector);
     },
     reset: async () => {

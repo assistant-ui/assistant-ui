@@ -6,6 +6,7 @@ import {
   useClientLookup,
   useClientResource,
 } from "@assistant-ui/store/client";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { MessageRuntime } from "../../runtime/api/message-runtime";
 import { useSubscribable } from "./useSubscribable";
 import { liveRef } from "./liveRef";
@@ -113,14 +114,13 @@ const useMessageClient = ({
     ),
   );
 
-  const attachments = useClientLookup(
-    (runtimeState.attachments ?? []).map((attachment, idx) =>
-      withKey(
-        attachment.id,
-        MessageAttachmentClientByIndex({ runtime, index: idx }),
-        [runtime, idx],
-      ),
-    ),
+  const attachments = useAttachmentLookup(
+    runtimeState.attachments ?? [],
+    (key, _attachment, index) =>
+      withKey(key, MessageAttachmentClientByIndex({ runtime, index }), [
+        runtime,
+        index,
+      ]),
   );
 
   const state = useMemo<MessageState>(() => {
@@ -178,13 +178,7 @@ const useMessageClient = ({
       }
     },
 
-    attachment: (selector) => {
-      if ("id" in selector) {
-        return attachments.get({ key: selector.id });
-      } else {
-        return attachments.get(selector);
-      }
-    },
+    attachment: attachments.get,
 
     setIsCopied: (value) => {
       if (value) {

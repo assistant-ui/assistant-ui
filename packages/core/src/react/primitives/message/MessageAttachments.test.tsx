@@ -57,8 +57,8 @@ const attachment = (id: string): CompleteAttachment => ({
 });
 
 const StatefulAttachment = ({ attachment }: { attachment: Attachment }) => {
-  const [initialId] = useState(attachment.id);
-  return <span>{initialId}</span>;
+  const [initialName] = useState(attachment.name);
+  return <span>{initialName}</span>;
 };
 
 describe("MessagePrimitiveAttachments", () => {
@@ -73,26 +73,32 @@ describe("MessagePrimitiveAttachments", () => {
     expect(view.container.childElementCount).toBe(0);
   });
 
-  it("does not reuse component state for a different attachment", () => {
-    mocks.role = "user";
-    mocks.attachments = [attachment("first-file"), attachment("second-file")];
+  it.each(["first-file", "second-file"])(
+    "keeps the remaining row when the removed attachment has id %s",
+    (firstId) => {
+      mocks.role = "user";
+      mocks.attachments = [
+        { ...attachment("first-file"), id: firstId },
+        attachment("second-file"),
+      ];
 
-    const view = render(
-      <MessagePrimitiveAttachments>
-        {({ attachment }) => <StatefulAttachment attachment={attachment} />}
-      </MessagePrimitiveAttachments>,
-    );
+      const view = render(
+        <MessagePrimitiveAttachments>
+          {({ attachment }) => <StatefulAttachment attachment={attachment} />}
+        </MessagePrimitiveAttachments>,
+      );
 
-    mocks.attachments = [mocks.attachments[1]!];
-    view.rerender(
-      <MessagePrimitiveAttachments>
-        {({ attachment }) => <StatefulAttachment attachment={attachment} />}
-      </MessagePrimitiveAttachments>,
-    );
+      mocks.attachments = [mocks.attachments[1]!];
+      view.rerender(
+        <MessagePrimitiveAttachments>
+          {({ attachment }) => <StatefulAttachment attachment={attachment} />}
+        </MessagePrimitiveAttachments>,
+      );
 
-    expect(screen.queryByText("second-file")).not.toBeNull();
-    expect(screen.queryByText("first-file")).toBeNull();
-  });
+      expect(screen.queryByText("second-file.txt")).not.toBeNull();
+      expect(screen.queryByText("first-file.txt")).toBeNull();
+    },
+  );
 
   it("keeps component state with attachments when they are reordered", () => {
     mocks.role = "user";
@@ -111,6 +117,6 @@ describe("MessagePrimitiveAttachments", () => {
       </MessagePrimitiveAttachments>,
     );
 
-    expect(view.container.textContent).toBe("second-filefirst-file");
+    expect(view.container.textContent).toBe("second-file.txtfirst-file.txt");
   });
 });

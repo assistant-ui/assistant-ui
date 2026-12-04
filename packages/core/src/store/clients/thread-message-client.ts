@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { resource, withKey } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import { useClientLookup, useClientResource } from "@assistant-ui/store/client";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 import { getMessageRunState } from "../message-run-state";
 import type { MessageState } from "../scopes/message";
 import type { PartState } from "../scopes/part";
@@ -103,12 +104,10 @@ const useThreadMessageClient = ({
     ),
   );
 
-  const attachments = useClientLookup(
-    (submission?.attachments ?? message.attachments ?? []).map((attachment) =>
-      withKey(attachment.id, ThreadMessageAttachmentClient({ attachment }), [
-        attachment,
-      ]),
-    ),
+  const attachments = useAttachmentLookup(
+    submission?.attachments ?? message.attachments ?? [],
+    (key, attachment) =>
+      withKey(key, ThreadMessageAttachmentClient({ attachment }), [attachment]),
   );
 
   const composer = useClientResource(NoOpComposerClient({ type: "edit" }));
@@ -159,13 +158,7 @@ const useThreadMessageClient = ({
         });
       }
     },
-    attachment: (selector) => {
-      if ("id" in selector) {
-        return attachments.get({ key: selector.id });
-      } else {
-        return attachments.get(selector);
-      }
-    },
+    attachment: attachments.get,
     delete: () => {
       throw new Error("Not supported in ThreadMessageProvider");
     },
