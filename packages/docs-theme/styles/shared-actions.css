@@ -248,4 +248,3 @@ body:has([data-fd-theme="assistant-ui"])
   background: var(--color-fd-muted) !important;
   color: var(--color-fd-foreground) !important;
 }
-

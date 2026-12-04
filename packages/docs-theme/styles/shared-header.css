@@ -95,4 +95,3 @@
 .fd-top-header[data-fd-theme="assistant-ui"] :is(a, button):focus-visible {
   outline-offset: 3px;
 }
-
