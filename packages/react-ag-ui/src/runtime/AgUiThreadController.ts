@@ -20,7 +20,6 @@ import type {
   ThreadAssistantMessage,
   ThreadHistoryAdapter,
   ThreadMessage,
-  ToolCallMessagePart,
   Unstable_ToolInteraction,
 } from "@assistant-ui/core";
 import {
@@ -75,8 +74,14 @@ import {
   createReplayContentMerger,
   groupReplayToolContent,
   indexReplayToolOwners,
-  preserveToolResult,
 } from "./adapter/replay-content";
+import {
+  isActivityPart,
+  isResolvedToolCall,
+  mergeAgUiNamespace,
+  mergeSnapshotAssistantContent,
+  preserveToolResults,
+} from "./adapter/snapshot-content";
 import {
   buildToolApprovalResume,
   projectAgUiToolApprovals,
@@ -113,11 +118,6 @@ type RunAgentWithRunOptions = (
   subscriber: AgentSubscriber,
   options: { signal: AbortSignal },
 ) => Promise<RunAgentResult>;
-
-const isResolvedToolCall = (
-  part: ThreadAssistantMessage["content"][number],
-): boolean =>
-  part.type === "tool-call" && "result" in part && part.result !== undefined;
 
 const hasResolvedToolCalls = (message: ThreadMessage): boolean => {
   if (message.role !== "assistant") return false;
@@ -210,9 +210,6 @@ const actionableToolCallIds = (
   );
 };
 
-const isActivityPart = (part: ThreadAssistantMessage["content"][number]) =>
-  part.type === "data" && part.name.startsWith("agui-activity/");
-
 type ResumeStream = (
   options: ChatModelRunOptions,
 ) => AsyncGenerator<ChatModelRunResult, void, unknown>;
@@ -290,56 +287,6 @@ const snapshotRecordToolCallIds = (record: unknown): Set<string> => {
   );
 };
 
-const textOf = (content: ThreadAssistantMessage["content"]) =>
-  content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-
-/**
- * Swaps `content`'s text parts, in order, for `source`'s. A text part `source`
- * has beyond `content`'s text slots goes after the nearest earlier part of
- * `source` that `content` also has: a tool call by id, another part by its
- * type and position among parts of that type. With none, it goes first.
- */
-const replaceTextParts = (
-  content: ThreadAssistantMessage["content"],
-  source: ThreadAssistantMessage["content"],
-): ThreadAssistantMessage["content"] => {
-  const texts = source.filter((part) => part.type === "text");
-  const result: ThreadAssistantMessage["content"][number][] = [];
-  let used = 0;
-  for (const part of content) {
-    if (part.type !== "text") result.push(part);
-    else if (used < texts.length) result.push(texts[used++]!);
-  }
-  const positionIn = (
-    parts: readonly ThreadAssistantMessage["content"][number][],
-    part: ThreadAssistantMessage["content"][number],
-  ) => parts.filter((other) => other.type === part.type).indexOf(part);
-  for (const text of texts.slice(used)) {
-    let anchor = -1;
-    for (
-      let index = source.indexOf(text) - 1;
-      index >= 0 && anchor < 0;
-      index--
-    ) {
-      const before = source[index]!;
-      if (before.type === "tool-call") {
-        anchor = result.findIndex(
-          (part) =>
-            part.type === "tool-call" && part.toolCallId === before.toolCallId,
-        );
-      } else if (before.type === "text") {
-        anchor = result.indexOf(before);
-      } else {
-        const sameType = result.filter((part) => part.type === before.type);
-        const match = sameType[positionIn(source, before)];
-        anchor = match ? result.indexOf(match) : -1;
-      }
-    }
-    result.splice(anchor + 1, 0, text);
-  }
-  return result;
-};
-
 /**
  * Settles nested sub-agent messages with `status`. Without `runSubagentIds`,
  * only running messages settle. With it, only that run's sub-agent messages
@@ -378,27 +325,6 @@ const invokeRuntimeCallback = <TArgs extends readonly unknown[]>(
   ...args: TArgs
 ): void => {
   void invokeUserCallback("react-ag-ui", name, callback, ...args);
-};
-
-// The aggregator sends only the agui keys it owns (interrupts and
-// opaqueReasoning, each as a full replacement), so a shallow spread at the
-// custom level would drop any sibling agui state a snapshot import attached.
-const mergeAgUiNamespace = (
-  current: Record<string, unknown> | undefined,
-  incoming: Record<string, unknown>,
-) => {
-  const merged = { ...current, ...incoming };
-  const currentNs = current?.[AG_UI_METADATA_NAMESPACE];
-  const incomingNs = incoming[AG_UI_METADATA_NAMESPACE];
-  if (
-    typeof currentNs === "object" &&
-    currentNs !== null &&
-    typeof incomingNs === "object" &&
-    incomingNs !== null
-  ) {
-    merged[AG_UI_METADATA_NAMESPACE] = { ...currentNs, ...incomingNs };
-  }
-  return merged;
 };
 
 export class AgUiThreadController {
@@ -1775,10 +1701,7 @@ export class AgUiThreadController {
         existing?.role === "assistant" && message.role === "assistant"
           ? {
               ...message,
-              content: this.preserveToolResults(
-                existing.content,
-                message.content,
-              ),
+              content: preserveToolResults(existing.content, message.content),
             }
           : message;
 
@@ -2227,7 +2150,7 @@ export class AgUiThreadController {
       return previous
         ? {
             ...snapshot,
-            content: this.preserveToolResults(
+            content: preserveToolResults(
               previous.content,
               snapshot.content,
               replay.originalContent,
@@ -2533,12 +2456,17 @@ export class AgUiThreadController {
       }
       const content =
         update.content !== undefined
-          ? this.mergeSnapshotAssistantContent(
+          ? mergeSnapshotAssistantContent(
               snapshot.message.content,
               update.content as ThreadAssistantMessage["content"],
-              update.content.some((part) => part.type === "reasoning"),
-              update.content.some(isActivityPart),
-              snapshot.toolCallIds,
+              {
+                showThinking: this.showThinking,
+                snapshotHasReasoning: update.content.some(
+                  (part) => part.type === "reasoning",
+                ),
+                snapshotHasActivity: update.content.some(isActivityPart),
+                keepMissingToolCalls: snapshot.toolCallIds,
+              },
             )
           : update.content;
       // A call only the snapshot carried stays open until a result arrives.
@@ -2685,12 +2613,18 @@ export class AgUiThreadController {
           latestSnapshot.id === assistantMessageId &&
           reconciledUpdate.content !== undefined
         ) {
-          const content = this.mergeSnapshotAssistantContent(
+          const content = mergeSnapshotAssistantContent(
             latestSnapshot.content,
             reconciledUpdate.content as ThreadAssistantMessage["content"],
-            reconciledUpdate.content.some((part) => part.type === "reasoning"),
-            reconciledUpdate.content.some(isActivityPart),
-            snapshotToolCallIds,
+            {
+              showThinking: this.showThinking,
+              snapshotHasReasoning: reconciledUpdate.content.some(
+                (part) => part.type === "reasoning",
+              ),
+              snapshotHasActivity:
+                reconciledUpdate.content.some(isActivityPart),
+              keepMissingToolCalls: snapshotToolCallIds,
+            },
           );
           applyUpdate({ ...reconciledUpdate, content });
         } else {
@@ -3527,7 +3461,7 @@ export class AgUiThreadController {
                 assistant.content,
                 update.content as ThreadAssistantMessage["content"],
               )
-            : this.preserveToolResults(
+            : preserveToolResults(
                 assistant.content,
                 update.content as ThreadAssistantMessage["content"],
               )
@@ -3646,290 +3580,6 @@ export class AgUiThreadController {
     this.persistAssistantHistory(messageId);
     this.maybeResumeAfterToolResults(messageId, replay?.accountedResultIds);
     return messageId;
-  }
-
-  // The RunAggregator rebuilds the assistant content from stream events only,
-  // so a fresh snapshot omits results injected via addToolResult (frontend tool
-  // execution). Carry those results forward so the aggregator never clobbers
-  // them. Results are only ever added in this flow, so preserving is safe.
-  private preserveToolResults(
-    previous: ThreadAssistantMessage["content"],
-    next: ThreadAssistantMessage["content"],
-    decisionSource?: ThreadAssistantMessage["content"],
-  ): ThreadAssistantMessage["content"] {
-    const preserved = new Map<string, ToolCallMessagePart>();
-    for (const part of iterateToolCallParts(previous)) {
-      if (isResolvedToolCall(part)) {
-        preserved.set(part.toolCallId, part);
-      }
-    }
-    const decisions = new Map(
-      Array.from(iterateToolCallParts(decisionSource ?? []))
-        .filter((part) => part.approval?.approved !== undefined)
-        .map((part) => [part.toolCallId, part]),
-    );
-    if (preserved.size === 0 && decisions.size === 0) {
-      return this.preserveToolInteractions(previous, next);
-    }
-
-    const { content: merged, changed } = mapToolCallPartsDeep(next, (part) => {
-      const prior = preserved.get(part.toolCallId);
-      const result = prior ? preserveToolResult(prior, part) : part;
-      if (result.approval && decisions.has(part.toolCallId)) {
-        const approval = preserveToolApprovalDecision(
-          decisions.get(part.toolCallId),
-          result,
-        );
-        if (approval && approval !== result.approval)
-          return { ...result, approval };
-      }
-      return result;
-    });
-    return this.preserveToolInteractions(previous, changed ? merged : next);
-  }
-
-  private preserveToolInteractions(
-    previous: ThreadAssistantMessage["content"],
-    next: ThreadAssistantMessage["content"],
-  ): ThreadAssistantMessage["content"] {
-    const interactions = new Map<
-      string,
-      NonNullable<ToolCallMessagePart["unstable_interactions"]>
-    >();
-    for (const part of iterateToolCallParts(previous)) {
-      if (part.unstable_interactions !== undefined) {
-        interactions.set(part.toolCallId, part.unstable_interactions);
-      }
-    }
-    if (interactions.size === 0) return next;
-
-    const { content, changed } = mapToolCallPartsDeep(next, (part) => {
-      const interaction = interactions.get(part.toolCallId);
-      if (interaction === undefined || part.unstable_interactions !== undefined)
-        return part;
-      return { ...part, unstable_interactions: interaction };
-    });
-    return changed ? content : next;
-  }
-
-  // A snapshot built from user, assistant, and tool records alone carries no
-  // reasoning, activity, or custom data of its own, so locally streamed parts would be
-  // lost on every refresh; keep the local ones where they streamed when the
-  // snapshot has none of that kind, matching the merge rule of @ag-ui/client.
-  private mergeSnapshotAssistantContent(
-    previous: ThreadAssistantMessage["content"],
-    next: ThreadAssistantMessage["content"],
-    snapshotHasReasoning: boolean,
-    snapshotHasActivity: boolean,
-    keepMissingToolCalls: ReadonlySet<string> = new Set(),
-    keepPriorTranscripts = false,
-  ): ThreadAssistantMessage["content"] {
-    const shouldKeep = (part: ThreadAssistantMessage["content"][number]) =>
-      part.type === "tool-call"
-        ? keepMissingToolCalls.has(part.toolCallId) &&
-          !next.some(
-            (incoming) =>
-              incoming.type === "tool-call" &&
-              incoming.toolCallId === part.toolCallId,
-          )
-        : part.type === "reasoning"
-          ? this.showThinking && !snapshotHasReasoning
-          : part.type === "data" && !isActivityPart(part)
-            ? !next.some(
-                (incoming) =>
-                  incoming.type === "data" && incoming.name === part.name,
-              )
-            : isActivityPart(part) && !snapshotHasActivity;
-    const kept = previous.filter(shouldKeep);
-    const merged = this.reconcileSnapshotNestedContent(
-      previous,
-      this.preserveToolInteractions(previous, next),
-      keepPriorTranscripts,
-    );
-    if (kept.length === 0) return merged;
-
-    const mergedByType = new Map<string, number[]>();
-    const mergedTools = new Map<string, number>();
-    for (const [index, part] of merged.entries()) {
-      if (part.type === "tool-call") {
-        mergedTools.set(part.toolCallId, index);
-      } else {
-        const indexes = mergedByType.get(part.type) ?? [];
-        indexes.push(index);
-        mergedByType.set(part.type, indexes);
-      }
-    }
-
-    const previousOrdinals = new Map<string, number>();
-    const insertions: (typeof kept)[] = Array.from(
-      { length: merged.length + 1 },
-      () => [],
-    );
-    let predecessorIndex = -1;
-    for (const part of previous) {
-      if (shouldKeep(part)) {
-        insertions[predecessorIndex + 1]!.push(part);
-        continue;
-      }
-
-      let matchedIndex: number | undefined;
-      if (part.type === "tool-call") {
-        matchedIndex = mergedTools.get(part.toolCallId);
-      } else {
-        const ordinal = previousOrdinals.get(part.type) ?? 0;
-        matchedIndex = mergedByType.get(part.type)?.[ordinal];
-        previousOrdinals.set(part.type, ordinal + 1);
-      }
-      if (matchedIndex !== undefined) predecessorIndex = matchedIndex;
-    }
-
-    const result: ThreadAssistantMessage["content"][number][] = [];
-    for (const [index, part] of merged.entries()) {
-      result.push(...insertions[index]!, part);
-    }
-    result.push(...insertions[merged.length]!);
-    return result;
-  }
-
-  private reconcileSnapshotNestedContent(
-    previous: ThreadAssistantMessage["content"],
-    next: ThreadAssistantMessage["content"],
-    keepPriorTranscripts: boolean,
-  ): ThreadAssistantMessage["content"] {
-    const nestedIds = new Set<string>();
-    for (const part of previous) {
-      if (part.type !== "tool-call" || !part.messages) continue;
-      for (const nested of part.messages) {
-        if (nested.role !== "assistant") continue;
-        for (const call of iterateToolCallParts(nested.content)) {
-          nestedIds.add(call.toolCallId);
-        }
-      }
-    }
-
-    const flattened = new Map<string, ToolCallMessagePart>();
-    for (const part of next) {
-      if (part.type === "tool-call" && nestedIds.has(part.toolCallId)) {
-        flattened.set(part.toolCallId, part);
-      }
-    }
-    const carried =
-      flattened.size === 0
-        ? previous
-        : mapToolCallPartsDeep(previous, (part) => {
-            const snapshot = flattened.get(part.toolCallId);
-            if (!snapshot) return part;
-            return {
-              ...part,
-              ...(snapshot.result !== undefined
-                ? { result: snapshot.result }
-                : {}),
-              ...(snapshot.isError !== undefined
-                ? { isError: snapshot.isError }
-                : {}),
-              ...(snapshot.artifact !== undefined
-                ? { artifact: snapshot.artifact }
-                : {}),
-            };
-          }).content;
-    const previousCalls = new Map<string, ToolCallMessagePart>();
-    for (const part of carried) {
-      if (part.type !== "tool-call") continue;
-      previousCalls.set(part.toolCallId, part);
-    }
-
-    return next.flatMap<ThreadAssistantMessage["content"][number]>((part) => {
-      if (part.type === "tool-call" && flattened.has(part.toolCallId)) {
-        return [];
-      }
-      if (part.type !== "tool-call") return [part];
-      const prior = previousCalls.get(part.toolCallId);
-      if (prior?.messages === undefined) return [part];
-      if (part.messages === undefined)
-        return [{ ...part, messages: prior.messages }];
-      if (part.messages.length === 0) return [part];
-      return [
-        {
-          ...part,
-          messages: this.mergeNestedTranscripts(
-            prior.messages,
-            part.messages,
-            keepPriorTranscripts,
-          ),
-        },
-      ];
-    });
-  }
-
-  /**
-   * Merges one tool call's nested transcripts message by message. The incoming
-   * copy is the base for tool calls and reasoning; resolved results and calls
-   * only the prior copy has carry over, and the prior text wins when it extends
-   * the incoming text. Importing a snapshot keeps prior messages it lacks, a
-   * prior status that is running or incomplete, and the prior status when the
-   * snapshot waits on calls the merged content has already resolved.
-   */
-  private mergeNestedTranscripts(
-    prior: readonly ThreadMessage[],
-    next: readonly ThreadMessage[],
-    importingSnapshot: boolean,
-  ): readonly ThreadMessage[] {
-    const priorById = new Map(prior.map((message) => [message.id, message]));
-    const merged = next.map((message) => {
-      const previous = priorById.get(message.id);
-      if (previous?.role !== "assistant" || message.role !== "assistant")
-        return message;
-      let content = this.mergeSnapshotAssistantContent(
-        previous.content,
-        this.preserveToolResults(previous.content, message.content),
-        message.content.some((part) => part.type === "reasoning"),
-        message.content.some(isActivityPart),
-        new Set(
-          Array.from(
-            iterateToolCallParts(previous.content),
-            (call) => call.toolCallId,
-          ),
-        ),
-        importingSnapshot,
-      );
-      const priorText = textOf(previous.content);
-      const incomingText = textOf(message.content);
-      if (
-        priorText.length > incomingText.length &&
-        priorText.startsWith(incomingText)
-      ) {
-        content = replaceTextParts(content, previous.content);
-      }
-      const status = !importingSnapshot
-        ? message.status
-        : previous.status.type === "running" ||
-            previous.status.type === "incomplete" ||
-            (message.status.type === "requires-action" &&
-              message.status.reason === "tool-calls" &&
-              !Array.from(iterateToolCallParts(content)).some(
-                (call) => !isResolvedToolCall(call),
-              ))
-          ? previous.status
-          : message.status;
-      return {
-        ...message,
-        status,
-        content,
-        metadata: {
-          ...message.metadata,
-          custom: mergeAgUiNamespace(
-            previous.metadata.custom,
-            message.metadata.custom,
-          ),
-        },
-      };
-    });
-    if (!importingSnapshot) return merged;
-    const mergedById = new Map(merged.map((message) => [message.id, message]));
-    return [
-      ...prior.map((message) => mergedById.get(message.id) ?? message),
-      ...merged.filter((message) => !priorById.has(message.id)),
-    ];
   }
 
   private mergeAssistantMetadata(
@@ -4436,13 +4086,15 @@ export class AgUiThreadController {
                 ...(preservesRunningStatus || preservesSettledStatus
                   ? { status: previous.status }
                   : {}),
-                content: this.mergeSnapshotAssistantContent(
+                content: mergeSnapshotAssistantContent(
                   previous.content,
                   snapshot.content,
-                  snapshotHasReasoning,
-                  snapshotHasActivity,
-                  new Set(),
-                  true,
+                  {
+                    showThinking: this.showThinking,
+                    snapshotHasReasoning,
+                    snapshotHasActivity,
+                    keepPriorTranscripts: true,
+                  },
                 ),
               }
             : snapshot;
@@ -4504,7 +4156,7 @@ export class AgUiThreadController {
                     cursor = content.length;
                   } else {
                     if (part.type === "tool-call") {
-                      content[match] = this.preserveToolResults(
+                      content[match] = preserveToolResults(
                         [content[match]!],
                         [part],
                       )[0]!;
