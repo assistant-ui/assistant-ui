@@ -1,4 +1,4 @@
-import { after } from "next/server";
+import { after } from "@farm.js/core/after";
 import { consentRequiredFor } from "./consent-region";
 
 // Agent reads never run the browser analytics, so the server counts them.

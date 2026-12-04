@@ -1,9 +1,8 @@
 import { vi } from "vitest";
 
-// Vitest runs "use cache" functions as plain calls, and cacheLife() throws outside a cacheComponents build.
-vi.mock("next/cache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/cache")>()),
-  cacheLife: () => {},
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: <T>(fn: T) => fn,
 }));
 
 // jsdom's Blob lacks stream(), which Shiki's inlined Oniguruma loader uses to gunzip its WASM.

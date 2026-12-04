@@ -1,5 +1,5 @@
-import { cacheLife } from "next/cache";
-import { connection } from "next/server";
+import { unstable_cache } from "@farm.js/core/cache";
+export const dynamic = "force-dynamic";
 
 const API = "https://api.modelpedia.dev/v1";
 const PAGE = 500;
@@ -42,39 +42,43 @@ const makesImages = (model: Listed) => {
 };
 
 /* Modelpedia has no filter for what a model makes, so the whole list is read once a day and the image makers kept. */
-async function imageModels(): Promise<ImageModel[]> {
-  "use cache";
-  cacheLife("days");
+const imageModels = unstable_cache(
+  async function imageModels(): Promise<ImageModel[]> {
+    const page = (offset: number) =>
+      read<Page<Listed[]>>(`/models?limit=${PAGE}&offset=${offset}`);
+    const [providers, first] = await Promise.all([
+      // Provider names are only labels; without them the list shows the provider ids.
+      read<{ data: { id: string; name: string }[] }>("/providers").catch(
+        () => ({
+          data: [],
+        }),
+      ),
+      page(0),
+    ]);
+    const rest = await Promise.all(
+      Array.from(
+        { length: Math.max(0, Math.ceil(first.meta.total / PAGE) - 1) },
+        (_, index) => page((index + 1) * PAGE),
+      ),
+    );
+    const names = new Map(
+      providers.data.map((entry) => [entry.id, entry.name]),
+    );
 
-  const page = (offset: number) =>
-    read<Page<Listed[]>>(`/models?limit=${PAGE}&offset=${offset}`);
-  const [providers, first] = await Promise.all([
-    // Provider names are only labels; without them the list shows the provider ids.
-    read<{ data: { id: string; name: string }[] }>("/providers").catch(() => ({
-      data: [],
-    })),
-    page(0),
-  ]);
-  const rest = await Promise.all(
-    Array.from(
-      { length: Math.max(0, Math.ceil(first.meta.total / PAGE) - 1) },
-      (_, index) => page((index + 1) * PAGE),
-    ),
-  );
-  const names = new Map(providers.data.map((entry) => [entry.id, entry.name]));
-
-  return [first, ...rest]
-    .flatMap((entry) => entry.data)
-    .filter(makesImages)
-    .map((model) => ({
-      id: `${model.provider}/${model.id}`,
-      name: model.name,
-      provider: names.get(model.provider) ?? model.provider,
-    }));
-}
+    return [first, ...rest]
+      .flatMap((entry) => entry.data)
+      .filter(makesImages)
+      .map((model) => ({
+        id: `${model.provider}/${model.id}`,
+        name: model.name,
+        provider: names.get(model.provider) ?? model.provider,
+      }));
+  },
+  ["app/(blocks)/blocks/demos/images/api/models/route.ts#imageModels"],
+  { revalidate: 86400 },
+);
 
 export async function GET() {
-  await connection();
   try {
     return Response.json({ models: await imageModels() });
   } catch (error) {

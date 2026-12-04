@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect } from "@farm.js/core/navigation";
 import { getLibraryCategories, getLibrarySection } from "@/lib/registry";
 
 export const instant = false;

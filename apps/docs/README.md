@@ -12,7 +12,7 @@ The `.md` routes, MCP and the docs chat tools get the placeholder text the first
 pnpm docs:dev:full
 ```
 
-That needs a lot more memory, because Turbopack runs about one MDX loader process per CPU core.
+Full mode loads the complete MDX import graph. Use it when checking markdown exports and search across the whole site.
 
 ### Low-RAM machines
 
@@ -24,17 +24,27 @@ Lite mode also:
 
 - uses the built SDK packages (`packages/*/dist`) instead of compiling their sources. The root script builds them first. After editing a package, rebuild it (`pnpm turbo run build --filter=<package>`); its changes do not hot reload.
 - shows a "Load demo" button in place of the home page demo and the playground. Clicking it compiles the demo and reloads the page. Loaded demos are remembered in `.source/lite-demos.json`.
-- turns off Turbopack source maps, so stack traces and browser devtools show compiled code.
-- turns off Turbopack's persistent cache, so each restart compiles the pages you open again.
 
-To cap memory during `pnpm build`, limit the prerender workers and Turbopack's MDX loader processes:
+## Production verification
+
+The site builds with Farm.js. Run the complete build from the repository root:
 
 ```sh
-DOCS_BUILD_CPUS=4 pnpm build
+pnpm turbo build --filter='@assistant-ui/docs-site^...'
+pnpm -C apps/docs generate:type-docs
+NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm -C apps/docs build
 ```
 
-On an 18-core machine, a default build peaks at about 27 GB and takes about 45 s. With `DOCS_BUILD_CPUS=4` it peaks at about 16 GB and takes about 55 s. The PR that added this (assistant-ui/assistant-ui#10486) has the measurements.
+The build generates content before Farm discovers routes, bundles the client and server, and copies the repository source needed by code examples into the server artifact. The content plugin also preserves the full import graph during Farm's production Vite configuration passes, including those marked `serve`.
 
-On Vercel (`VERCEL` is set), the build turns off Turbopack's persistent cache (`turbopackFileSystemCacheForBuild: false`). Vercel restores the previous deployment's cache, and about half of production builds could not reuse it: their compile step took 2.8–5.0 min, against 11–18 s when the cache was reused and 53 s with no cache at all. The config also deletes `.next/cache/turbopack`, so Vercel stops restoring and uploading the folder an earlier build wrote. Local builds keep the cache.
+The verification scripts start the production server, request every sitemap page and concrete route, and collect HTML and initial JavaScript sizes. They check source-file copies, runtime syntax highlighting, the existing bundle and HTML budgets, and `/llms-full.txt`. Any failed page or exceeded budget fails the build. Generated evidence stays under `.farm/diagnostics`.
 
-None of these settings change what a build produces.
+Node output is under `.farm/.output`. With `VERCEL` set, Farm selects its Vercel adapter and writes `.vercel/output`. These outputs need their copied runtime assets; deploying the client directory alone cannot serve the documentation routes.
+
+Run the same complete build with `VERCEL=1` to check the Vercel artifact. The production collector adapts its Fetch entry to a local HTTP server for read-only page checks. Manually registered API handlers retain their `maxDuration`; the matching public URLs also carry these limits in `routeRules`, since Farm prefixes programmatic API paths in its deployment manifest. Check the generated function destinations when changing these routes.
+
+Farm starts tracing through `instrumentation.ts`. Request errors reach the existing PostHog privacy filters through the runtime plugin in `farm.runtime.ts`; Farm does not call Next.js's `onRequestError` export.
+
+## Performance comparisons
+
+The old Next.js build timings do not measure this implementation. Compare equivalent production builds with the same content, feature flags, dependencies, hardware, and correctness checks. Run warmups, interleaved Next/Farm trials, and Next/Next trials to measure noise; report run count, median, p95, failures, and environment. A successful compile alone is not a completed docs build or a performance improvement.

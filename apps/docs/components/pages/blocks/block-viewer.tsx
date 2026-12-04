@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import Image from "next/image";
+import Image from "@farm.js/core/image";
 import { useTheme } from "next-themes";
 import {
   ChevronRight,

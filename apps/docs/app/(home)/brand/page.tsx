@@ -1,9 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import { Download, FileArchive } from "lucide-react";
 import { createOgMetadata } from "@/lib/og";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage, typeSection } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 const title = "Brand";
 const description =

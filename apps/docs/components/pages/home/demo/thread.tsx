@@ -14,8 +14,26 @@ import { cn } from "@/lib/utils";
 import { Composer, EditComposer } from "./composer";
 import { ConversationBudget } from "./conversation-budget";
 import { Greeting } from "./greeting";
-import { AssistantMessage, UserMessage } from "./messages";
+import dynamic from "@/lib/dynamic";
 import { FollowUps, Suggestions } from "./suggestions";
+
+function MessageLoading() {
+  return (
+    <div role="status" className="mx-auto w-full max-w-(--thread-max-width)">
+      <span className="sr-only">Loading message</span>
+      <Skeleton className="h-4 w-3/5 motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+const AssistantMessage = dynamic(
+  () => import("./messages").then((module) => module.AssistantMessage),
+  { loading: MessageLoading },
+);
+const UserMessage = dynamic(
+  () => import("./messages").then((module) => module.UserMessage),
+  { loading: MessageLoading },
+);
 
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&

@@ -29,9 +29,7 @@ describe("GET", () => {
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("ETag")).toMatch(
-      /^"sha256-[a-f0-9]{64}"$/,
-    );
+    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 });
@@ -49,10 +47,12 @@ describe("GET for a path with no page", () => {
           : undefined) as never);
 
     await expect(
-      GET(request, { params: Promise.resolve({ slug: ["runtimes", "ag-ui"] }) }),
+      GET(request, {
+        params: Promise.resolve({ slug: ["runtimes", "ag-ui"] }),
+      }),
     ).rejects.toMatchObject({
       digest: expect.stringMatching(
-        /^NEXT_REDIRECT;replace;\/docs\/runtimes\/ag-ui\/overview\.md;307;/,
+        /^FARM_REDIRECT;307;\/docs\/runtimes\/ag-ui\/overview\.md$/,
       ),
     });
     getPage.mockRestore();
@@ -109,7 +109,7 @@ describe("GET for a name in another case", () => {
       ),
     ).rejects.toMatchObject({
       digest: expect.stringMatching(
-        /^NEXT_REDIRECT;replace;\/docs\/primitives\/thread-list\.md;307;/,
+        /^FARM_REDIRECT;307;\/docs\/primitives\/thread-list\.md$/,
       ),
     });
   });

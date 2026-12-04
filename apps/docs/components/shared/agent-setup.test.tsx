@@ -1,15 +1,27 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentSetup } from "./agent-setup";
+
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock("@vercel/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/analytics")>()),
+  track,
+}));
 
 afterEach(() => {
   cleanup();
 });
 
 describe("agent setup banner", () => {
-  it("copies the setup prompt for the page's product", () => {
+  it("copies the setup prompt for the page's product", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -24,9 +36,15 @@ describe("agent setup banner", () => {
     expect(writeText).toHaveBeenCalledWith(
       "install and set up assistant-ui with `npx assistant-ui@latest setup --products elements/thread-list`",
     );
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith("prompt_copied", {
+        page: "docs",
+        section: "agent_setup",
+      }),
+    );
   });
 
-  it("copies the default setup prompt for assistant-ui itself", () => {
+  it("copies the default setup prompt for assistant-ui itself", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -44,9 +62,15 @@ describe("agent setup banner", () => {
     expect(writeText).toHaveBeenCalledWith(
       "install and set up assistant-ui with `npx assistant-ui@latest setup`",
     );
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith("prompt_copied", {
+        page: "docs",
+        section: "agent_setup",
+      }),
+    );
   });
 
-  it("renders a guide's Setup section with the page URL as the prompt", () => {
+  it("renders a guide's Setup section with the page URL as the prompt", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -62,6 +86,12 @@ describe("agent setup banner", () => {
     );
     expect(writeText).toHaveBeenCalledWith(
       "set up https://www.assistant-ui.com/docs/guides/attachments",
+    );
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith("prompt_copied", {
+        page: "docs",
+        section: "guide_setup",
+      }),
     );
     expect(
       screen.getByRole("button", { name: "More ways to install" }),

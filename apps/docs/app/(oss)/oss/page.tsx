@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
-import { cacheLife } from "next/cache";
-import Link from "next/link";
-import Image from "next/image";
+import type { Metadata } from "@farm.js/core";
+import { unstable_cache } from "@farm.js/core/cache";
+import { Link } from "@farm.js/core/client";
+import Image from "@farm.js/core/image";
 import { ArrowUpRight } from "lucide-react";
 import {
   OSS_PROJECTS,
@@ -16,6 +16,9 @@ import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
 
+export const ppr = true;
+export const revalidate = 3600;
+
 const title = "Open Source Projects";
 const description =
   "Open source projects from the assistant-ui organization, from the core SDK to the small packages we extracted along the way.";
@@ -26,11 +29,13 @@ export const metadata: Metadata = {
   ...createOgMetadata(title, description),
 };
 
-async function getOssStats() {
-  "use cache";
-  cacheLife("hours");
-  return fetchOssStats();
-}
+const getOssStats = unstable_cache(
+  async function getOssStats() {
+    return fetchOssStats();
+  },
+  ["app/(oss)/oss/page.tsx#getOssStats"],
+  { revalidate: 3600 },
+);
 
 export default async function OssPage() {
   const stats = await getOssStats();
@@ -187,7 +192,7 @@ function FlagshipCard({
             alt="assistant-ui conversation showing quarterly sales with a revenue table"
             width={960}
             height={540}
-            priority
+            preload
             sizes="(max-width: 1024px) calc(100vw - 64px), 680px"
             className="rounded-document w-full [color-scheme:light] shadow-sm transition-transform duration-500 group-hover:scale-[1.01] dark:[color-scheme:dark]"
           />

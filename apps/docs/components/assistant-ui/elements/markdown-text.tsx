@@ -21,7 +21,7 @@ import {
   useState,
 } from "react";
 import type { PluggableList } from "unified";
-import dynamic from "next/dynamic";
+import dynamic from "@/lib/dynamic";
 
 import type { HighlighterProps } from "@/components/assistant-ui/elements/shiki-highlighter.aui";
 import { CheckIcon, CopyIcon } from "lucide-react";

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { loadKatexPlugins } from "./markdown-text";
 
 afterEach(() => {
   vi.resetModules();
@@ -12,7 +13,6 @@ it("retries the KaTeX import after a failed load", async () => {
     if (fail) throw new Error("chunk failed");
     return { default: rehypeKatex };
   });
-  const { loadKatexPlugins } = await import("./markdown-text");
 
   await expect(loadKatexPlugins()).rejects.toThrow();
   fail = false;

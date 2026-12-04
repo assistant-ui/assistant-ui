@@ -1,5 +1,4 @@
-import { cacheLife } from "next/cache";
-import type { NextRequest } from "next/server";
+import { unstable_cache } from "@farm.js/core/cache";
 import {
   agentSkillDocument,
   createDiscoveryResponse,
@@ -33,12 +32,14 @@ function missingSkillResponse(name: string, head: boolean) {
   });
 }
 
-async function getDocument(name: string) {
-  "use cache";
-  cacheLife("max");
-  const skill = getSkill(name);
-  return skill ? agentSkillDocument(skill) : null;
-}
+const getDocument = unstable_cache(
+  async function getDocument(name: string) {
+    const skill = getSkill(name);
+    return skill ? agentSkillDocument(skill) : null;
+  },
+  ["app/(home)/.well-known/agent-skills/[skill]/SKILL.md/route.ts#getDocument"],
+  { revalidate: false },
+);
 
 async function respond(context: Context, head: boolean) {
   const { skill: name } = await context.params;
@@ -50,11 +51,11 @@ async function respond(context: Context, head: boolean) {
   });
 }
 
-export function GET(_req: NextRequest, context: Context) {
+export function GET(_req: Request, context: Context) {
   return respond(context, false);
 }
 
-export function HEAD(_req: NextRequest, context: Context) {
+export function HEAD(_req: Request, context: Context) {
   return respond(context, true);
 }
 

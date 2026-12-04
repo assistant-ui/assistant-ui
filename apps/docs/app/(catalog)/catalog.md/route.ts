@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { AGENT_DOCS_DIRECTIVE_MARKDOWN } from "@/lib/agent-docs-directive";
 import {
   CATALOG,
@@ -38,35 +38,39 @@ const formatProduct = (product: (typeof CATALOG)[number]) =>
     ...product.requires.map((item) => `- ${item}`),
   ].join("\n");
 
-async function getMarkdown() {
-  "use cache";
-  cacheLife("max");
-  const markdown = [
-    "# assistant-ui catalog",
-    "",
-    AGENT_DOCS_DIRECTIVE_MARKDOWN,
-    "",
-    "Everything you can add to an assistant-ui project. To install a set of products, fetch the install guide with their slugs, for example:",
-    "",
-    `${BASE_URL}${installGuideUrl(CATALOG.map((product) => product.slug))}`,
-    "",
-    ...CATALOG.map(formatProduct),
-    "",
-    "## Guides and elements",
-    "",
-    "Each of these installs the same way, by slug:",
-    "",
-    ...CATALOG_ITEMS.filter(
-      (item) => !item.hidden && !CATALOG.some((product) => product.slug === item.slug),
-    ).map(
-      (item) =>
-        `- ${item.slug}: ${item.name} (${BASE_URL}${item.docs}.md, agent time ${formatMinutes(item.agentMinutes)})`,
-    ),
-    "",
-  ].join("\n");
+const getMarkdown = unstable_cache(
+  async function getMarkdown() {
+    const markdown = [
+      "# assistant-ui catalog",
+      "",
+      AGENT_DOCS_DIRECTIVE_MARKDOWN,
+      "",
+      "Everything you can add to an assistant-ui project. To install a set of products, fetch the install guide with their slugs, for example:",
+      "",
+      `${BASE_URL}${installGuideUrl(CATALOG.map((product) => product.slug))}`,
+      "",
+      ...CATALOG.map(formatProduct),
+      "",
+      "## Guides and elements",
+      "",
+      "Each of these installs the same way, by slug:",
+      "",
+      ...CATALOG_ITEMS.filter(
+        (item) =>
+          !item.hidden &&
+          !CATALOG.some((product) => product.slug === item.slug),
+      ).map(
+        (item) =>
+          `- ${item.slug}: ${item.name} (${BASE_URL}${item.docs}.md, agent time ${formatMinutes(item.agentMinutes)})`,
+      ),
+      "",
+    ].join("\n");
 
-  return markdown;
-}
+    return markdown;
+  },
+  ["app/(catalog)/catalog.md/route.ts#getMarkdown"],
+  { revalidate: false },
+);
 
 export async function GET() {
   return createMarkdownResponse(await getMarkdown());

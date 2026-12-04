@@ -1,7 +1,7 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { getLLMText } from "@/lib/get-llm-text";
 import { elementsDocs } from "@/lib/source";
-import { notFound } from "next/navigation";
+import { notFound } from "@farm.js/core/navigation";
 import { createMarkdownResponse } from "@/lib/markdown-response";
 import {
   kebabCaseSlug,
@@ -15,35 +15,37 @@ import {
 } from "@/lib/elements-markdown";
 import { getElement } from "@/components/pages/elements/registry";
 
-async function getMarkdown(slug: string[] | undefined) {
-  "use cache";
-  cacheLife("max");
-  if (!slug || slug.length === 0) {
-    const lines = [
-      "# Elements",
-      "",
-      "Chat UI components: usage and wiring guides for the element catalog.",
-      "",
-      ...elementsMarkdownPages().map((page) => {
-        const description = page.data.description
-          ? `: ${page.data.description}`
-          : "";
-        return `- [${page.data.title}](${page.url})${description}`;
-      }),
-    ];
+const getMarkdown = unstable_cache(
+  async function getMarkdown(slug: string[] | undefined) {
+    if (!slug || slug.length === 0) {
+      const lines = [
+        "# Elements",
+        "",
+        "Chat UI components: usage and wiring guides for the element catalog.",
+        "",
+        ...elementsMarkdownPages().map((page) => {
+          const description = page.data.description
+            ? `: ${page.data.description}`
+            : "";
+          return `- [${page.data.title}](${page.url})${description}`;
+        }),
+      ];
 
-    return lines.join("\n");
-  }
+      return lines.join("\n");
+    }
 
-  const page = elementsDocs.getPage(slug);
-  if (page) return getLLMText(page);
-  if (slug.length !== 1) return null;
-  // Gallery pages without an MDX page, and the vocabulary page, are built
-  // from the registry, as their HTML pages are.
-  return slug[0] === "vocabulary"
-    ? vocabularyMarkdown()
-    : elementGalleryMarkdown(slug[0]!);
-}
+    const page = elementsDocs.getPage(slug);
+    if (page) return getLLMText(page);
+    if (slug.length !== 1) return null;
+    // Gallery pages without an MDX page, and the vocabulary page, are built
+    // from the registry, as their HTML pages are.
+    return slug[0] === "vocabulary"
+      ? vocabularyMarkdown()
+      : elementGalleryMarkdown(slug[0]!);
+  },
+  ["app/(home)/llms.mdx/elements/[[...slug]]/route.ts#getMarkdown"],
+  { revalidate: false },
+);
 
 export async function GET(
   _req: Request,

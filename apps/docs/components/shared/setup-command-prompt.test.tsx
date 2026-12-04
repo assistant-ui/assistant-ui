@@ -23,8 +23,8 @@ vi.mock("sonner", async (importOriginal) => ({
   toast: { success: toastSuccess, error: toastError },
 }));
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
   useRouter: () => ({ push: vi.fn() }),
 }));
 

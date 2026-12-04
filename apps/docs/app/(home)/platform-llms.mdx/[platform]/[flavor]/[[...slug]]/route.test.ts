@@ -56,7 +56,7 @@ describe("GET", () => {
       GET(new Request("https://example.com/docs.md"), {
         params: Promise.resolve({ platform, flavor }),
       }),
-    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    ).rejects.toMatchObject({ digest: "FARM_NOT_FOUND" });
     expect(getDocsMarkdown).not.toHaveBeenCalled();
   });
 });
@@ -86,7 +86,7 @@ describe("GET for a folder", () => {
           }),
         }),
       ).rejects.toMatchObject({
-        digest: `NEXT_REDIRECT;replace;/docs/runtimes/ag-ui/overview.md${query};307;`,
+        digest: `FARM_REDIRECT;307;/docs/runtimes/ag-ui/overview.md${query}`,
       });
       getPage.mockRestore();
     },
@@ -139,7 +139,7 @@ describe("GET for a name in another case", () => {
   it("redirects an API name with the platform and view kept", async () => {
     await expect(get(["primitives", "ThreadList"])).rejects.toMatchObject({
       digest: expect.stringMatching(
-        /^NEXT_REDIRECT;replace;\/docs\/primitives\/thread-list\.md\?platform=vue&view=radix-ui;307;/,
+        /^FARM_REDIRECT;307;\/docs\/primitives\/thread-list\.md\?platform=vue&view=radix-ui$/,
       ),
     });
   });

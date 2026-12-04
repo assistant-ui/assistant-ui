@@ -330,6 +330,11 @@ async function renderClientFallback(
   children: ReactNode,
   ctx: LLMRenderContext,
 ): Promise<ReactNode> {
+  const href = props.href;
+  if (typeof href === "string" && href) {
+    return <a href={href}>{children}</a>;
+  }
+
   const data = await renderDescriptionList(getStaticEntries(props), ctx);
 
   if (!isEmptyNode(children) && !isEmptyNode(data)) {

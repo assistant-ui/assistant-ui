@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm build:remote-components && pnpm build:appos-examples && next dev",
+    "dev": "pnpm build:remote-components && pnpm build:appos-examples && farm dev",
     "dev:full": "node ./scripts/with-env.mjs DOCS_FULL=1 pnpm dev",
     "dev:lite": "node ./scripts/with-env.mjs DOCS_LITE=1 pnpm dev",
-    "build": "pnpm generate:source-snapshot && pnpm build:remote-components && pnpm build:appos-examples && next build && pnpm verify:repo-source-traces && pnpm check:bundle-budget && pnpm check:html-budget && pnpm check:agent-markdown",
+    "build": "pnpm generate:source-snapshot && pnpm build:remote-components && pnpm build:appos-examples && pnpm generate:content && farm build && pnpm verify:repo-source-traces && pnpm collect:production && pnpm check:bundle-budget && pnpm check:html-budget && pnpm check:agent-markdown",
     "build:remote-components": "node ./scripts/build-remote-components.mjs",
     "build:appos-examples": "node ./scripts/build-appos-examples.mjs",
     "build:brand-kit": "tsx ./scripts/build-brand-kit.mts",
@@ -20,13 +20,15 @@
     "check:bundle-budget": "tsx ./scripts/check-bundle-budget.mts",
     "check:html-budget": "tsx ./scripts/check-html-budget.mts",
     "check:agent-markdown": "tsx ./scripts/check-agent-markdown.mts",
-    "start": "next start",
-    "check:links": "start-server-and-test \"next start -p ${LINKINATOR_PORT:-3331}\" http://localhost:${LINKINATOR_PORT:-3331} \"linkinator http://localhost:${LINKINATOR_PORT:-3331} --config linkinator.config.mjs\"",
+    "start": "farm start",
+    "check:links": "start-server-and-test \"farm start --port ${LINKINATOR_PORT:-3331}\" http://localhost:${LINKINATOR_PORT:-3331} \"linkinator http://localhost:${LINKINATOR_PORT:-3331} --config linkinator.config.mjs\"",
     "check:lighthouse": "lhci autorun",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
-    "typecheck": "next typegen && tsc --noEmit -p tsconfig.test.json",
-    "capture:cloud-screenshots": "tsx ./scripts/capture-cloud-screenshots.mts"
+    "typecheck": "pnpm generate:content && farm generate && tsc --noEmit -p tsconfig.test.json",
+    "capture:cloud-screenshots": "tsx ./scripts/capture-cloud-screenshots.mts",
+    "generate:content": "tsx ./scripts/generate-content.mts",
+    "collect:production": "tsx ./scripts/collect-production-pages.mts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.127",
@@ -146,7 +148,13 @@
     "unified": "^11.0.5",
     "vaul": "^1.1.2",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.0",
+    "@farm.js/core": "^0.2.0",
+    "@farming-labs/farmjs": "0.2.152",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/public-sans": "^5.3.0",
+    "@vercel/og": "1.0.1",
+    "geist": "^1.9.2"
   },
   "devDependencies": {
     "@assistant-ui/shadcn-registry": "workspace:*",
@@ -178,6 +186,10 @@
     "typescript": "^7.0.2",
     "unist-util-visit": "^5.2.0",
     "vfile": "^6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@farm.js/cli": "^0.2.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "vite": "^8.3.5",
+    "@assistant-ui/vite": "workspace:*"
   }
 }

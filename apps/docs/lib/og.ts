@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
@@ -16,14 +16,14 @@ export function createOgMetadata(
   return {
     openGraph: {
       title,
-      description: description ?? undefined,
+      ...(description != null ? { description } : {}),
       type: "article",
       images: [{ url: imageUrl, ...OG_IMAGE_SIZE, alt: title }],
     },
     twitter: {
       card: "summary_large_image",
       title,
-      description: description ?? undefined,
+      ...(description != null ? { description } : {}),
       images: [imageUrl],
     },
   };
