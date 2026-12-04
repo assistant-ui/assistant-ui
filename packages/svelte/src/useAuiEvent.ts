@@ -4,7 +4,7 @@ import type {
   AssistantEventName,
   AssistantEventSelector,
 } from "@assistant-ui/store/client";
-import { bindAuiEvent } from "@assistant-ui/store/internal";
+import { bindAuiEvent } from "@assistant-ui/core/internal";
 import { getAuiContext } from "./context";
 
 /**

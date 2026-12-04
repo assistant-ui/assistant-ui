@@ -148,7 +148,7 @@ describe("AuiProvider", () => {
         }),
       ),
     ).toThrow(
-      "A parent AuiProvider exists. Pass extends={aui} to inherit it or extends={null} to isolate.",
+      'A parent AuiProvider exists. Pass :extends="aui" to inherit it or :extends="null" to isolate.',
     );
   });
 

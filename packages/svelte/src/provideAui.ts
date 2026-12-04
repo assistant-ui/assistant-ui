@@ -10,7 +10,7 @@ import { auiContextKey, createClientFacade, type AuiContext } from "./context";
 import {
   reportAuiDestroyError,
   resolveAuiParent,
-} from "@assistant-ui/store/internal";
+} from "@assistant-ui/core/internal";
 
 const thunkToSource = (getConfig: () => AuiConfig): AssistantConfigSource => {
   const store = toStore(getConfig);
@@ -54,7 +54,12 @@ export const provideAui = (
   options?: { extends?: AssistantClient | null | undefined },
 ): AssistantClient => {
   const injected = getContext<AuiContext | undefined>(auiContextKey) ?? null;
-  const parent = resolveAuiParent({ injected, extends: options?.extends });
+  const parent = resolveAuiParent({
+    injected,
+    extends: options?.extends,
+    missingExtendsError:
+      "A parent provideAui exists. Pass { extends: aui } to inherit it or { extends: null } to isolate.",
+  });
 
   const handle = createAssistantClient(
     typeof config === "function" ? thunkToSource(config) : config,

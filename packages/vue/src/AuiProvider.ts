@@ -17,7 +17,7 @@ import { auiInjectionKey, createClientFacade } from "./context";
 import {
   reportAuiDestroyError,
   resolveAuiParent,
-} from "@assistant-ui/store/internal";
+} from "@assistant-ui/core/internal";
 
 /**
  * Creates an `AssistantClient` from the given config and provides it to the
@@ -49,7 +49,12 @@ export const AuiProvider = defineComponent({
   slots: Object as SlotsType<{ default?: () => VNodeChild[] }>,
   setup(props, { slots }) {
     const injected = inject(auiInjectionKey, null);
-    const parent = resolveAuiParent({ injected, extends: props.extends });
+    const parent = resolveAuiParent({
+      injected,
+      extends: props.extends,
+      missingExtendsError:
+        'A parent AuiProvider exists. Pass :extends="aui" to inherit it or :extends="null" to isolate.',
+    });
 
     const handle = createAssistantClient(
       {
