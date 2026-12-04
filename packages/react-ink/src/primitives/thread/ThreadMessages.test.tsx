@@ -41,7 +41,12 @@ vi.mock("@assistant-ui/store", async (importOriginal) => {
     ...actual,
     useAuiState: (selector: (s: unknown) => unknown) => {
       const state = {
-        thread: { messages: { length: hoisted.state.messagesLength } },
+        thread: {
+          messages: Array.from(
+            { length: hoisted.state.messagesLength },
+            (_, i) => ({ id: `m${i}` }),
+          ),
+        },
         threads: { mainThreadId: hoisted.state.mainThreadId },
         message: {
           role: "user" as const,
@@ -78,6 +83,12 @@ vi.mock("@assistant-ui/core/react", async (importOriginal) => {
 });
 
 import { ThreadPrimitive } from "../../index";
+
+const rows = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, i) => ({
+    id: `m${from + i}`,
+    index: from + i,
+  }));
 
 beforeEach(() => {
   hoisted.state.messagesLength = 0;
@@ -226,9 +237,7 @@ describe("ThreadPrimitive.Messages", () => {
         {stableRender}
       </ThreadPrimitive.Messages>,
     );
-    expect(hoisted.emittedStaticItems).toEqual(
-      Array.from({ length: 13 }, (_, i) => i),
-    );
+    expect(hoisted.emittedStaticItems).toEqual(rows(0, 13));
 
     hoisted.state.mainThreadId = "thread-b";
     instance.rerender(
@@ -236,9 +245,7 @@ describe("ThreadPrimitive.Messages", () => {
         {stableRender}
       </ThreadPrimitive.Messages>,
     );
-    expect(hoisted.emittedStaticItems.slice(13)).toEqual(
-      Array.from({ length: 13 }, (_, i) => i),
-    );
+    expect(hoisted.emittedStaticItems.slice(13)).toEqual(rows(0, 13));
   });
 
   it("emits only newly graduated Static rows when the same thread grows", () => {
@@ -250,9 +257,7 @@ describe("ThreadPrimitive.Messages", () => {
         {stableRender}
       </ThreadPrimitive.Messages>,
     );
-    expect(hoisted.emittedStaticItems).toEqual(
-      Array.from({ length: 13 }, (_, i) => i),
-    );
+    expect(hoisted.emittedStaticItems).toEqual(rows(0, 13));
 
     hoisted.state.messagesLength = 22;
     instance.rerender(
@@ -260,7 +265,7 @@ describe("ThreadPrimitive.Messages", () => {
         {stableRender}
       </ThreadPrimitive.Messages>,
     );
-    expect(hoisted.emittedStaticItems.slice(13)).toEqual([13, 14]);
+    expect(hoisted.emittedStaticItems.slice(13)).toEqual(rows(13, 15));
   });
 
   it("does not re-render messages when an inline components literal is passed", () => {

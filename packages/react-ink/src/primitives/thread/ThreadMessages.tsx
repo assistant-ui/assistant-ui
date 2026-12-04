@@ -4,11 +4,21 @@ import {
   type ReactNode,
   useCallback,
   useMemo,
+  useState,
 } from "react";
 import { Box, Static } from "ink";
 import type { ThreadMessage } from "@assistant-ui/core";
 import { useAuiState } from "@assistant-ui/store";
+import { useShallowSelector } from "@assistant-ui/store/internal";
 import { MemoMessage } from "../internal/MemoMessage";
+
+type PrintedRows = {
+  threadId: string;
+  ids: ReadonlySet<string>;
+  rows: { id: string; index: number }[];
+};
+
+const NO_IDS: readonly string[] = [];
 
 type MessageComponents =
   | {
@@ -128,40 +138,72 @@ const ThreadMessagesInner: FC<{
   windowSize?: number | undefined;
   windowOverscan?: number | undefined;
 }> = ({ children, windowSize, windowOverscan = 4 }) => {
+  const windowed = windowSize !== undefined;
   const messagesLength = useAuiState((s) => s.thread.messages.length);
-  // Subscribed, not just read: a switch to a thread with an equal message count would otherwise never re-render this component, and the Static key would never apply.
+  // Subscribed, not just read: a switch to a thread with an equal message count would otherwise never re-render this component, and the printed rows would never reset.
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
-
-  const tailStart =
-    windowSize !== undefined
-      ? Math.max(
-          0,
-          messagesLength -
-            Math.max(0, windowSize) -
-            Math.max(0, windowOverscan),
-        )
-      : 0;
-
-  const prefixIndices = useMemo(
-    () => Array.from({ length: tailStart }, (_, i) => i),
-    [tailStart],
+  const messageIds = useAuiState(
+    useShallowSelector((s) =>
+      windowed ? s.thread.messages.map((m) => m.id) : NO_IDS,
+    ),
   );
+
+  // Ink's <Static> prints each item once and can never erase it, so its items
+  // only grow within a thread, even when an edit or branch switch shortens it.
+  const [printed, setPrinted] = useState<PrintedRows>(() => ({
+    threadId: mainThreadId,
+    ids: new Set(),
+    rows: [],
+  }));
+
+  let printedCount = 0;
+  while (
+    printedCount < messageIds.length &&
+    printed.ids.has(messageIds[printedCount]!)
+  ) {
+    printedCount++;
+  }
+
+  const tailStart = windowed
+    ? Math.max(
+        0,
+        messagesLength - Math.max(0, windowSize) - Math.max(0, windowOverscan),
+      )
+    : 0;
+
+  if (printed.threadId !== mainThreadId) {
+    setPrinted({ threadId: mainThreadId, ids: new Set(), rows: [] });
+  } else if (tailStart > printedCount) {
+    const graduating = messageIds.slice(printedCount, tailStart);
+    setPrinted({
+      threadId: mainThreadId,
+      ids: new Set([...printed.ids, ...graduating]),
+      rows: [
+        ...printed.rows,
+        ...graduating.map((id, i) => ({ id, index: printedCount + i })),
+      ],
+    });
+  }
+
+  const liveStart = Math.max(printedCount, tailStart);
 
   const tail = useMemo(() => {
     if (messagesLength === 0) return null;
     const items: ReactNode[] = [];
-    for (let index = tailStart; index < messagesLength; index++) {
+    for (let index = liveStart; index < messagesLength; index++) {
       items.push(<MemoMessage key={index} index={index} render={children} />);
     }
     return items;
-  }, [messagesLength, tailStart, children]);
+  }, [messagesLength, liveStart, children]);
 
-  if (tailStart === 0) return tail;
+  if (printed.rows.length === 0) return tail;
 
   return (
     <>
-      <Static key={mainThreadId} items={prefixIndices}>
-        {(index) => <MemoMessage key={index} index={index} render={children} />}
+      <Static key={printed.threadId} items={printed.rows}>
+        {(row) => (
+          <MemoMessage key={row.id} index={row.index} render={children} />
+        )}
       </Static>
       {tail}
     </>
