@@ -336,8 +336,8 @@ async def test_assistant_transport_encoder_run_controller_preliminary_responses(
     async def run_callback(controller: RunController):
         tool = await controller.add_tool_call("get_weather", "tool_1")
         tool.append_args_text('{"city": "NYC"}')
-        tool.set_response({"status": "working"}, is_preliminary=True)
-        tool.set_response({"temp": 70})
+        tool.set_response({"status": "working"}, is_preliminary=True, model_content=[])
+        tool.set_response({"temp": 70}, model_content=[{"type": "text", "text": "Sunny"}])
 
     collected = [
         json.loads(line[6:-2])
@@ -353,10 +353,11 @@ async def test_assistant_transport_encoder_run_controller_preliminary_responses(
         "result",
         "part-finish",
     ]
-    assert [frame.get("isPreliminary") for frame in collected if frame["type"] == "result"] == [
-        True,
-        None,
-    ]
+    preliminary, final = (frame for frame in collected if frame["type"] == "result")
+    assert preliminary["isPreliminary"] is True
+    assert preliminary["modelContent"] == []
+    assert "isPreliminary" not in final
+    assert final["modelContent"] == [{"type": "text", "text": "Sunny"}]
 
 
 @pytest.mark.anyio

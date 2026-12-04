@@ -47,6 +47,24 @@ class ToolCallArgsTextFinishChunk:
     type: str = "tool-call-args-text-finish"
 
 
+class ToolModelTextPart(TypedDict):
+    type: Literal["text"]
+    text: str
+
+
+class _ToolModelFileFields(TypedDict):
+    type: Literal["file"]
+    data: str
+    mediaType: str
+
+
+class ToolModelFilePart(_ToolModelFileFields, total=False):
+    filename: str
+
+
+ToolModelContentPart = ToolModelTextPart | ToolModelFilePart
+
+
 @dataclass
 class ToolResultChunk:
     tool_call_id: str
@@ -56,6 +74,13 @@ class ToolResultChunk:
     is_preliminary: bool = False
     type: str = "tool-result"
     messages: Any | None = None
+    model_content: list[ToolModelContentPart] | None = None
+
+    def __post_init__(self) -> None:
+        if self.model_content is not None:
+            for part in self.model_content:
+                if not isinstance(part, dict) or part.get("type") not in ("text", "file"):
+                    raise ValueError("model_content parts must have type 'text' or 'file'")
 
 
 @dataclass

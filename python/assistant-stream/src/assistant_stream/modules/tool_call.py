@@ -7,6 +7,7 @@ from assistant_stream.assistant_stream_chunk import (
     ToolCallBeginChunk,
     ToolCallArgsTextFinishChunk,
     ToolCallDeltaChunk,
+    ToolModelContentPart,
     ToolResultChunk,
 )
 
@@ -70,6 +71,7 @@ class ToolCallController:
         is_error: bool = False,
         is_preliminary: bool = False,
         messages: Any | None = None,
+        model_content: list[ToolModelContentPart] | None = None,
     ) -> None:
         """Set a tool response. A preliminary response keeps the call open so
         further responses can follow; a final response closes it, and later
@@ -90,6 +92,7 @@ class ToolCallController:
             is_error=is_error,
             is_preliminary=is_preliminary,
             messages=messages,
+            model_content=model_content,
         )
         enqueue_threadsafe(self.loop, self.queue, chunk)
         if not is_preliminary:

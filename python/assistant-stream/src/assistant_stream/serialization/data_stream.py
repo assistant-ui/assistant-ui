@@ -66,6 +66,8 @@ class DataStreamEncoder(StreamEncoder):
                 res["isPreliminary"] = True
             if chunk.messages is not None:
                 res["messages"] = chunk.messages
+            if chunk.model_content is not None:
+                res["modelContent"] = chunk.model_content
             return f"a:{json.dumps(res, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "data":
             return f"2:{json.dumps([chunk.data], cls=StateProxyJSONEncoder)}\n"

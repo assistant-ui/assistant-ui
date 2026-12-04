@@ -68,6 +68,32 @@
       "result": "12:00 UTC"
     },
     {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_report",
+      "tool_name": "get_report"
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_report",
+      "result": "working",
+      "is_preliminary": true,
+      "model_content": [{ "type": "text", "text": "Preparing forecast" }]
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_report",
+      "result": "ready",
+      "model_content": [
+        { "type": "text", "text": "Forecast attached" },
+        {
+          "type": "file",
+          "data": "NzA=",
+          "mediaType": "text/plain",
+          "filename": "forecast.txt"
+        }
+      ]
+    },
+    {
       "type": "step-finish",
       "finish_reason": "stop",
       "input_tokens": 12,
@@ -172,6 +198,41 @@
     { "type": "text-delta", "textDelta": "{}", "path": [6] },
     { "type": "tool-call-args-text-finish", "path": [6] },
     { "type": "part-finish", "path": [6] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_report",
+        "toolName": "get_report"
+      },
+      "path": []
+    },
+    {
+      "type": "result",
+      "result": "working",
+      "isError": false,
+      "isPreliminary": true,
+      "modelContent": [{ "type": "text", "text": "Preparing forecast" }],
+      "path": [7]
+    },
+    { "type": "text-delta", "textDelta": "{}", "path": [7] },
+    { "type": "tool-call-args-text-finish", "path": [7] },
+    {
+      "type": "result",
+      "result": "ready",
+      "isError": false,
+      "modelContent": [
+        { "type": "text", "text": "Forecast attached" },
+        {
+          "type": "file",
+          "data": "NzA=",
+          "mediaType": "text/plain",
+          "filename": "forecast.txt"
+        }
+      ],
+      "path": [7]
+    },
+    { "type": "part-finish", "path": [7] },
     {
       "type": "step-finish",
       "finishReason": "stop",

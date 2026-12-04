@@ -58,6 +58,18 @@ data: {"type": "tool-call-args-text-finish", "path": [6]}
 
 data: {"type": "part-finish", "path": [6]}
 
+data: {"type": "part-start", "part": {"type": "tool-call", "toolCallId": "call_report", "toolName": "get_report"}, "path": []}
+
+data: {"type": "result", "result": "working", "isError": false, "isPreliminary": true, "modelContent": [{"type": "text", "text": "Preparing forecast"}], "path": [7]}
+
+data: {"type": "text-delta", "textDelta": "{}", "path": [7]}
+
+data: {"type": "tool-call-args-text-finish", "path": [7]}
+
+data: {"type": "result", "result": "ready", "isError": false, "modelContent": [{"type": "text", "text": "Forecast attached"}, {"type": "file", "data": "NzA=", "mediaType": "text/plain", "filename": "forecast.txt"}], "path": [7]}
+
+data: {"type": "part-finish", "path": [7]}
+
 data: {"type": "step-finish", "finishReason": "stop", "usage": {"inputTokens": 12, "outputTokens": 34}, "isContinued": false}
 
 data: {"type": "error", "error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}
