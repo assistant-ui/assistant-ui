@@ -1259,7 +1259,6 @@ declare class MessageRepository {
   hasChildren(messageId: string): boolean;
   getBranches(messageId: string): string[];
   switchToBranch(messageId: string): void;
-  selectHead(messageId: string | null): void;
   resetHead(messageId: string | null): void;
   clear(): void;
   export(): ExportedMessageRepository;
