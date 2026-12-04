@@ -118,7 +118,7 @@ export const groupPartByType = <TKey extends `group-${string}`>(
 
 export type GroupNode = GroupNodeGroup | GroupNodePart;
 
-export interface GroupNodeGroup {
+interface GroupNodeGroup {
   readonly type: "group";
   /** Current-level group key (last segment of the path). */
   readonly key: string;
@@ -134,7 +134,7 @@ export interface GroupNodeGroup {
   readonly children: readonly GroupNode[];
 }
 
-export interface GroupNodePart {
+interface GroupNodePart {
   readonly type: "part";
   /** Index of the part in the message. */
   readonly index: number;

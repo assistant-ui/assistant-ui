@@ -121,7 +121,27 @@ Renders each message part in order without a wrapper element. Its slots choose t
 | `#source`, `#image`, `#file`, `#generative-ui`, `#audio` | The corresponding part types. |
 | `#default` | Any non-text part without a named slot or registered renderer. |
 
-It has no props. Parts use stable keys from their unique ids where available; otherwise the key uses their type and position.
+Supply your own wrapper components. For example, if your wrappers live alongside `Message.vue`, import them in the message row:
+
+```vue
+<script setup lang="ts">
+import { MessagePrimitiveParts } from "@assistant-ui/vue";
+import ToolGroup from "./ToolGroup.vue";
+import ReasoningGroup from "./ReasoningGroup.vue";
+
+const partComponents = { ToolGroup, ReasoningGroup };
+</script>
+
+<template>
+  <MessagePrimitiveParts :components="partComponents" />
+</template>
+```
+
+Use either or both of `ToolGroup` and `ReasoningGroup`. These wrappers receive inclusive, zero-based `startIndex` and `endIndex` props and render their children with `<slot />`. `ChainOfThought` is mutually exclusive with both wrappers. To combine adjacent tool calls and reasoning, import your own `ChainOfThought.vue` and use `const partComponents = { ChainOfThought }`. The [chain-of-thought example](/docs/vue/primitives/chain-of-thought) defines that component and shows how to read its scoped parts.
+
+Vue supports these three wrappers through the `components` prop. React marks the corresponding wrappers as deprecated and recommends [`MessagePrimitive.GroupedParts`](/docs/primitives/message#groupedparts) for new React code.
+
+Parts use stable keys from their unique ids where available. Otherwise the key uses their type and position.
 
 ### MessagePrimitiveAttachments
 
@@ -165,4 +185,4 @@ A registered Vue data component declares one `data` prop of this shape.
 
 ## Compared with React
 
-Vue has no counterpart for React's `MessagePrimitive.If`, `MessagePrimitive.Quote`, the grouped parts components, or the `MessagePartPrimitive` text and image parts. Use `AuiIf` for conditions, [Error](/docs/vue/primitives/error) for failed responses, and slots with `useAuiState` for part content.
+Vue has no counterpart for React's `MessagePrimitive.If`, `MessagePrimitive.Quote`, `MessagePrimitive.GroupedParts`, or the `MessagePartPrimitive` text and image parts. Use `AuiIf` for conditions, [Error](/docs/vue/primitives/error) for failed responses, and slots with `useAuiState` for part content.

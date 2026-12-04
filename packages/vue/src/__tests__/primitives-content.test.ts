@@ -6,7 +6,7 @@ afterEach(() => {
 import { createApp, defineComponent, h, nextTick, type Component } from "vue";
 import { flushTapSync } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
-import { RuntimeAdapter } from "@assistant-ui/core/store";
+import { RuntimeAdapter, type PartState } from "@assistant-ui/core/store";
 import type {
   ExternalStoreAdapter,
   ThreadMessageLike,
@@ -23,6 +23,7 @@ import { ThreadPrimitiveViewport } from "../primitives/ThreadPrimitiveViewport";
 import { ThreadPrimitiveViewportFooter } from "../primitives/ThreadPrimitiveViewportFooter";
 import { MessagePrimitiveRoot } from "../primitives/message";
 import { ThreadPrimitiveScrollToBottom } from "../primitives/ThreadPrimitiveScrollToBottom";
+import { ChainOfThoughtPrimitiveParts } from "../primitives/ChainOfThoughtPrimitiveParts";
 import { MessagePrimitiveParts } from "../primitives/MessagePrimitiveParts";
 import {
   BranchPickerPrimitiveCount,
@@ -95,6 +96,108 @@ const mountChat = (runtime: AssistantRuntimeImpl, view: Component) => {
 };
 
 describe("MessagePrimitiveParts", () => {
+  const groupedContent: ThreadMessageLike["content"] = [
+    { type: "text", text: "before" },
+    { type: "tool-call", toolCallId: "a", toolName: "search", args: {} },
+    { type: "tool-call", toolCallId: "b", toolName: "fetch", args: {} },
+    { type: "reasoning", text: "first" },
+    { type: "reasoning", text: "second" },
+    { type: "text", text: "between" },
+    { type: "reasoning", text: "last" },
+  ];
+
+  const partLabel = (part: PartState) =>
+    part.type === "tool-call"
+      ? part.toolName
+      : part.type === "reasoning"
+        ? part.text
+        : part.type;
+
+  const mountGroupedParts = (render: () => ReturnType<typeof h>) => {
+    const { runtime, append } = createTestRuntime();
+    flushTapSync(() => append({ role: "assistant", content: groupedContent }));
+    return mountChat(runtime, () =>
+      h(ThreadPrimitiveMessages, null, { default: render }),
+    );
+  };
+
+  it("wraps adjacent tool calls and reasoning with their inclusive indices and rendered parts", async () => {
+    const makeGroup = (name: string) =>
+      defineComponent({
+        props: {
+          startIndex: { type: Number, required: true },
+          endIndex: { type: Number, required: true },
+        },
+        setup:
+          (props, { slots }) =>
+          () =>
+            h("section", [
+              `${name} ${props.startIndex}..${props.endIndex}: `,
+              slots.default?.(),
+            ]),
+      });
+    const components = {
+      ToolGroup: makeGroup("tools"),
+      ReasoningGroup: makeGroup("reasoning"),
+    };
+    const Part = defineComponent({
+      setup() {
+        const label = useAuiState((s) => partLabel(s.part));
+        return () => h("span", label.value);
+      },
+    });
+    const { el, unmount } = mountGroupedParts(() =>
+      h(MessagePrimitiveParts, { components }, { default: () => h(Part) }),
+    );
+    try {
+      await nextTick();
+      expect([...el.children].map((node) => node.textContent)).toEqual([
+        "before",
+        "tools 1..2: searchfetch",
+        "reasoning 3..4: firstsecond",
+        "between",
+        "reasoning 6..6: last",
+      ]);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("scopes each chain of thought to its mixed run and resolves local part indices", async () => {
+    const ChainOfThought = defineComponent({
+      setup() {
+        const count = useAuiState((s) => s.chainOfThought.parts.length);
+        return () =>
+          h("section", [
+            `${count.value}: `,
+            h(ChainOfThoughtPrimitiveParts, null, {
+              default: ({ part }: { part: PartState }) =>
+                h("span", partLabel(part)),
+            }),
+          ]);
+      },
+    });
+    const { el, unmount } = mountGroupedParts(() =>
+      h(
+        MessagePrimitiveParts,
+        { components: { ChainOfThought } },
+        { default: () => "outside" },
+      ),
+    );
+    try {
+      await nextTick();
+      expect([...el.children].map((node) => node.textContent)).toEqual([
+        "before",
+        "4: searchfetchfirstsecond",
+        "between",
+        "1: last",
+      ]);
+      expect(el.textContent).not.toContain("outside");
+    } finally {
+      unmount();
+    }
+  });
+
   it("renders text parts by default and routes typed slots in order", async () => {
     const { runtime, append } = createTestRuntime();
     const View = defineComponent({

@@ -245,10 +245,6 @@
       "TextPart",
       "UserMessage"
     ],
-    "packages/core/src/react/utils/groupParts.ts": [
-      "GroupNodeGroup",
-      "GroupNodePart"
-    ],
     "packages/core/src/runtime/api/composer-runtime.ts": [
       "ComposerRuntimeCoreBinding"
     ],
