@@ -1,16 +1,14 @@
 /// <reference types="node" />
 import { describe, expect, it } from "vitest";
+import { parseAst, type Vite } from "vitest/node";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const SRC_DIR = resolve(__dirname, "..");
 
-const FORBIDDEN_MODULES = new Set([
-  "react",
-  "react/jsx-runtime",
-  "@assistant-ui/store",
-  "@assistant-ui/tap",
-]);
+const FORBIDDEN_MODULE =
+  /^(?:react(?:-dom)?(?:-v18)?|react-native(?:-web)?|react-compiler-runtime|@assistant-ui\/(?:tap|store|core\/react))(?:\/|$)/;
 
 const STORE_ALLOWED_REACT_NAMES = new Set([
   "useState",
@@ -30,18 +28,6 @@ const STORE_ALLOWED_REACT_NAMES = new Set([
   "createContext",
 ]);
 
-const IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\w+)(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+|\w+))*\s+from\s+)?["']([^"']+)["']/g;
-
-const SIDE_EFFECT_IMPORT_RE = /import\s+["']([^"']+)["']/g;
-
-const EXPORT_STAR_RE = /export\s+\*\s+from\s+["']([^"']+)["']/g;
-
-const DYNAMIC_IMPORT_RE = /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g;
-
-const FROM_REACT_RE =
-  /(?:import|export)\s+(?:type\s+)?([\s\S]*?)\s+from\s+["']react["']/g;
-
 function resolveRelative(fromFile: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
   const base = resolve(dirname(fromFile), spec);
@@ -60,21 +46,84 @@ function resolveRelative(fromFile: string, spec: string): string | null {
   return null;
 }
 
-function collectImports(content: string): string[] {
-  const specs: string[] = [];
-  for (const re of [
-    IMPORT_RE,
-    SIDE_EFFECT_IMPORT_RE,
-    EXPORT_STAR_RE,
-    DYNAMIC_IMPORT_RE,
-  ]) {
-    re.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(content)) !== null) {
-      specs.push(match[1]!);
+function collectRuntimeImports(
+  file: string,
+  content = readFileSync(file, "utf8"),
+) {
+  const ast = parseAst(
+    content,
+    { lang: file.endsWith(".tsx") ? "tsx" : "ts" },
+    file,
+  );
+  const imports: { spec: string; names: string[] }[] = [];
+  const nameOf = (name: Vite.ESTree.ModuleExportName) =>
+    name.type === "Identifier" ? name.name : name.value;
+
+  function visit(node: Vite.ESTree.Node) {
+    if (node.type === "ImportDeclaration") {
+      if (node.importKind === "type") return;
+      const bindings = node.specifiers.filter(
+        (s) => s.type !== "ImportSpecifier" || s.importKind !== "type",
+      );
+      imports.push({
+        spec: node.source.value,
+        names: bindings.flatMap((s) => {
+          if (s.type === "ImportSpecifier") return [nameOf(s.imported)];
+          return s.type === "ImportDefaultSpecifier" ? ["default"] : [];
+        }),
+      });
+      return;
+    }
+    if (node.type === "ExportNamedDeclaration" && node.source) {
+      if (node.exportKind === "type") return;
+      const bindings = node.specifiers.filter((s) => s.exportKind !== "type");
+      imports.push({
+        spec: node.source.value,
+        names: bindings.map((s) => nameOf(s.local)),
+      });
+      return;
+    }
+    if (node.type === "ExportAllDeclaration" && node.exportKind !== "type") {
+      imports.push({ spec: node.source.value, names: [] });
+    }
+    if (
+      node.type === "TSImportEqualsDeclaration" &&
+      node.importKind !== "type" &&
+      node.moduleReference.type === "TSExternalModuleReference"
+    ) {
+      imports.push({ spec: node.moduleReference.expression.value, names: [] });
+    }
+    if (
+      node.type === "ImportExpression" ||
+      (node.type === "CallExpression" &&
+        node.callee.type === "Identifier" &&
+        node.callee.name === "require")
+    ) {
+      const source =
+        node.type === "ImportExpression" ? node.source : node.arguments[0];
+      if (source?.type === "Literal" && typeof source.value === "string") {
+        imports.push({ spec: source.value, names: [] });
+      } else if (
+        source?.type === "TemplateLiteral" &&
+        source.expressions.length === 0
+      ) {
+        const value = source.quasis[0]?.value.cooked;
+        if (value != null) imports.push({ spec: value, names: [] });
+      }
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) {
+        for (const item of child) {
+          if (item?.type) visit(item);
+        }
+      } else if (child?.type) {
+        visit(child);
+      }
     }
   }
-  return specs;
+
+  visit(ast);
+  return imports;
 }
 
 function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
@@ -87,11 +136,9 @@ function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
     if (visited.has(file)) continue;
     visited.add(file);
 
-    const content = readFileSync(file, "utf-8");
-    const specs = collectImports(content);
-
-    for (const spec of specs) {
-      if (FORBIDDEN_MODULES.has(spec)) {
+    if (file.endsWith(".tsx")) continue;
+    for (const { spec } of collectRuntimeImports(file)) {
+      if (FORBIDDEN_MODULE.test(spec)) {
         forbidden.push(`${relative(SRC_DIR, file)} imports "${spec}"`);
         continue;
       }
@@ -109,67 +156,75 @@ function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
   return { forbidden, jsxFiles };
 }
 
-function nonTypeImportNames(clause: string): string[] {
-  const names: string[] = [];
-  const trimmed = clause.trim();
-  if (trimmed.startsWith("type ")) return names;
-  if (/^\*\s+as\s+\w+$/.test(trimmed)) return names;
-
-  const defaultAndNamed = trimmed.match(/^(\w+)\s*,\s*\{([\s\S]*)\}$/);
-  const namedOnly = trimmed.match(/^\{([\s\S]*)\}$/);
-  const defaultOnly = trimmed.match(/^(\w+)$/);
-
-  let namedBody = "";
-  if (defaultAndNamed) {
-    names.push(defaultAndNamed[1]!);
-    namedBody = defaultAndNamed[2]!;
-  } else if (namedOnly) {
-    namedBody = namedOnly[1]!;
-  } else if (defaultOnly) {
-    names.push(defaultOnly[1]!);
-    return names;
-  } else {
-    return names;
-  }
-
-  for (const part of namedBody.split(",")) {
-    const p = part.trim();
-    if (!p || p.startsWith("type ")) continue;
-    const asMatch = p.match(/^(\w+)(?:\s+as\s+\w+)?$/);
-    if (asMatch) names.push(asMatch[1]!);
-  }
-  return names;
-}
-
 describe("framework neutral boundary", () => {
-  it("the default entry graph must not import react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store", () => {
-    const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, "index.ts"));
-    expect(
-      forbidden,
-      `The default entry must stay loadable without react, @assistant-ui/tap, or @assistant-ui/store installed.\n` +
-        `These modules in the src/index.ts graph import a forbidden package:\n` +
-        forbidden.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-    expect(
-      jsxFiles,
-      `The JSX transform injects react/jsx-runtime at build time, so the default entry graph must not contain .tsx files:\n` +
-        jsxFiles.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
+  it("finds runtime imports after another statement on the same line", () => {
+    const imports = collectRuntimeImports(
+      "fixture.ts",
+      `
+      import type { ReactNode } from "react"; import "react-dom/client";
+      export { type Root, createRoot as mount } from "react-dom/client";
+      type Client = typeof import("@assistant-ui/store/client");
+      const load = () => import("@assistant-ui/store/internal");
+    `,
+    );
+    expect(imports).toEqual([
+      { spec: "react-dom/client", names: [] },
+      { spec: "react-dom/client", names: ["createRoot"] },
+      { spec: "@assistant-ui/store/internal", names: [] },
+    ]);
   });
 
-  it("the internal entry graph must not import react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store", () => {
-    const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, "internal.ts"));
-    expect(
-      forbidden,
-      "The internal entry must stay loadable without react, react/jsx-runtime, @assistant-ui/tap, or @assistant-ui/store installed.\nViolations:\n" +
-        forbidden.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
-    expect(
-      jsxFiles,
-      `The JSX transform injects react/jsx-runtime at build time, so the internal entry graph must not contain .tsx files:\n` +
-        jsxFiles.map((f) => `  - ${f}`).join("\n"),
-    ).toEqual([]);
+  it("retains module dependencies from inline type-only imports and re-exports", () => {
+    const imports = collectRuntimeImports(
+      "fixture.ts",
+      `
+      import { type ReactNode } from "react";
+      export { type Root } from "react-dom/client";
+      import type { AssistantClient } from "@assistant-ui/store/client";
+      export type { AssistantState } from "@assistant-ui/store";
+    `,
+    );
+    expect(imports.filter(({ spec }) => FORBIDDEN_MODULE.test(spec))).toEqual([
+      { spec: "react", names: [] },
+      { spec: "react-dom/client", names: [] },
+    ]);
   });
+
+  it.each(["index.ts", "internal.ts"])(
+    "%s has a framework-neutral runtime import graph",
+    (entry) => {
+      const { forbidden, jsxFiles } = walkFrom(resolve(SRC_DIR, entry));
+      expect(forbidden).toEqual([]);
+      expect(jsxFiles).toEqual([]);
+    },
+  );
+
+  it.skipIf(!existsSync(resolve(SRC_DIR, "../dist/internal.js")))(
+    "loads the built internal entry without React installed",
+    () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+          import { registerHooks } from "node:module";
+          registerHooks({
+            resolve(specifier, context, nextResolve) {
+              if (${FORBIDDEN_MODULE}.test(specifier)) {
+                throw new Error(context.parentURL + " imports " + specifier);
+              }
+              return nextResolve(specifier, context);
+            },
+          });
+          await import("@assistant-ui/core/internal");
+        `,
+        ],
+        { cwd: SRC_DIR, encoding: "utf8" },
+      );
+      expect(result.status, result.stderr).toBe(0);
+    },
+  );
 
   it("the store entry graphs stay hostable inside a tap root", () => {
     const violations: string[] = [];
@@ -185,30 +240,13 @@ describe("framework neutral boundary", () => {
     // why type imports may keep using the @assistant-ui/store barrel: the
     // augmentations target that specifier, and splitting types across entries
     // would fork the ScopeRegistry seen by src-mapped consumers.
-    const RUNTIME_IMPORT_RE =
-      /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\*|\w+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+))?)\s+from\s+)?["']([^"']+)["']/g;
-
-    const collectRuntimeImports = (content: string): string[] => {
-      const specs: string[] = [];
-      for (const re of [RUNTIME_IMPORT_RE, DYNAMIC_IMPORT_RE]) {
-        re.lastIndex = 0;
-        let match: RegExpExecArray | null;
-        while ((match = re.exec(content)) !== null) {
-          specs.push(match[1]!);
-        }
-      }
-      return specs;
-    };
-
     while (pending.length > 0) {
       const file = pending.pop()!;
       if (visited.has(file)) continue;
       visited.add(file);
       if (file.endsWith(".tsx")) jsxFiles.push(relative(SRC_DIR, file));
 
-      const content = readFileSync(file, "utf-8");
-
-      for (const spec of collectRuntimeImports(content)) {
+      for (const { spec, names } of collectRuntimeImports(file)) {
         if (spec === "react/jsx-runtime") {
           violations.push(
             `${relative(SRC_DIR, file)} imports "react/jsx-runtime"`,
@@ -219,25 +257,17 @@ describe("framework neutral boundary", () => {
             `${relative(SRC_DIR, file)} value-imports the "@assistant-ui/store" barrel; use "@assistant-ui/store/client"`,
           );
         }
-        const resolved = resolveRelative(file, spec);
-        if (resolved && !visited.has(resolved)) {
-          pending.push(resolved);
-        }
-      }
-
-      FROM_REACT_RE.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = FROM_REACT_RE.exec(content)) !== null) {
-        if (/^(?:import|export)\s+type\b/.test(match[0]!)) continue;
-        const clause = match[1]!;
-        if (clause.trimStart().startsWith("type ")) continue;
-        for (const name of nonTypeImportNames(clause)) {
-          if (!STORE_ALLOWED_REACT_NAMES.has(name)) {
-            violations.push(
-              `${relative(SRC_DIR, file)} imports "${name}" from "react"`,
-            );
+        if (spec === "react") {
+          for (const name of names) {
+            if (!STORE_ALLOWED_REACT_NAMES.has(name)) {
+              violations.push(
+                `${relative(SRC_DIR, file)} imports "${name}" from "react"`,
+              );
+            }
           }
         }
+        const resolved = resolveRelative(file, spec);
+        if (resolved && !visited.has(resolved)) pending.push(resolved);
       }
     }
 

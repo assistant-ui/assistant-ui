@@ -1,4 +1,4 @@
-import { shallowEqual } from "@assistant-ui/store/client";
+import { shallowEqual } from "../../utils/shallowEqual";
 import type {
   AppendMessage,
   ThreadAssistantMessage,

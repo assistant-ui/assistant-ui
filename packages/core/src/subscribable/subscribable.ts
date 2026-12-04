@@ -1,4 +1,4 @@
-import { shallowEqual } from "@assistant-ui/store/client";
+import { shallowEqual } from "../utils/shallowEqual";
 import type { Unsubscribe } from "../types/unsubscribe";
 import { notifyEventListeners } from "../utils/notify-event-listeners";
 

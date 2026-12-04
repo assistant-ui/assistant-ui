@@ -30,6 +30,9 @@ export {
   isErrorMessageId,
 } from "./utils/id";
 
+export { createThreadEscapeController } from "./utils/threadEscape";
+export { bindMessageHover } from "./utils/bindMessageHover";
+export { measureContentInsetHeight } from "./utils/measureContentInsetHeight";
 export {
   createComposerFileDragSession,
   openComposerFilePicker,

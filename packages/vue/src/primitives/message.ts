@@ -1,8 +1,10 @@
+import { bindMessageHover } from "@assistant-ui/core/internal";
 import {
   defineComponent,
   h,
   mergeProps,
-  onScopeDispose,
+  ref,
+  watch,
   type SlotsType,
   type VNodeChild,
 } from "vue";
@@ -21,32 +23,25 @@ export const MessagePrimitiveRoot = defineComponent({
   setup(_, { attrs, slots }) {
     const aui = useAui();
     const messageId = useAuiState((s) => s.message.id);
-    const onMouseenter = () => {
-      aui.message.setIsHovering(true);
-    };
-    const onMouseleave = () => {
-      aui.message.setIsHovering(false);
-    };
-    let active = true;
-    onScopeDispose(() => {
-      active = false;
-      onMouseleave();
-    });
-    const hoverRef = (el: unknown) => {
-      if (el instanceof HTMLElement && el.matches(":hover")) {
-        queueMicrotask(() => {
-          if (active) onMouseenter();
-        });
-      }
-    };
+    const root = ref<HTMLDivElement | null>(null);
+    const message = useAuiState(() => aui.message);
+    watch(
+      [root, message],
+      ([el, message], _, onCleanup) => {
+        if (el) {
+          onCleanup(
+            bindMessageHover(el, (value) => message.setIsHovering(value)),
+          );
+        }
+      },
+      { flush: "sync" },
+    );
     return () =>
       h(
         "div",
         mergeProps(attrs, {
-          ref: hoverRef,
+          ref: root,
           "data-message-id": messageId.value,
-          onMouseenter,
-          onMouseleave,
         }),
         slots.default?.(),
       );
