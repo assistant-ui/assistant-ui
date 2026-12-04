@@ -114,13 +114,9 @@ type TriggerSuggestionOptions = {
 
 export const triggerSuggestion = (
   aui: AssistantClient,
-  {
-    prompt,
-    custom,
-    send = false,
-    clearComposer = true,
-  }: TriggerSuggestionOptions,
+  options: TriggerSuggestionOptions,
 ): void => {
+  const { prompt, custom, send = false, clearComposer = true } = options;
   if (send) {
     const mode = suggestionSendMode(aui.thread.getState());
     if (mode === "blocked") return;

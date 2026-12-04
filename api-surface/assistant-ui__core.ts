@@ -7149,7 +7149,7 @@ declare const toolApprovalAcceptsText: (approval: {
 
 declare const trackToolArgsKeyOrder: (keyOrderCache: Map<string, Map<string, string[]>> | undefined, cacheKey: string, args: ReadonlyJSONObject) => void;
 
-declare const triggerSuggestion: (aui: AssistantClient, _param19: TriggerSuggestionOptions) => void;
+declare const triggerSuggestion: (aui: AssistantClient, options: TriggerSuggestionOptions) => void;
 
 declare const unstable_Interactables: Resource<ClientOutput<"unstable_interactables">, [
   (Unstable_InteractablesConfig | undefined)?
@@ -7203,7 +7203,7 @@ declare const unstable_useThreadMessageIds: typeof useThreadMessageIds;
 
 declare const updateStatusReducer: (state: RemoteThreadState, threadIdOrRemoteId: string, newStatus: "archived" | "deleted" | "regular") => RemoteThreadState;
 
-declare const useActionBarCopy: (_param20?: UseActionBarCopyOptions) => {
+declare const useActionBarCopy: (_param19?: UseActionBarCopyOptions) => {
   copy: () => void;
   disabled: boolean;
   isCopied: boolean;
@@ -7288,7 +7288,7 @@ declare const useBranchPickerPrevious: () => {
 
 declare const useCloudThreadListAdapter: (adapter: CloudThreadListAdapterOptions) => RemoteThreadListAdapter & Pick<Required<RemoteThreadListAdapter>, "unarchive">;
 
-declare function useCloudThreadListRuntime(_param21: CloudThreadListAdapter): AssistantRuntime;
+declare function useCloudThreadListRuntime(_param20: CloudThreadListAdapter): AssistantRuntime;
 
 declare const useComposerAddAttachment: () => {
   addAttachment: (file: File | CreateAttachment) => Promise<void>;
@@ -7331,7 +7331,7 @@ declare namespace useExternalMessageConverter {
   type GetMetadataKey<T> = (message: T, metadata: ExternalMessageConverterMetadata) => unknown;
 }
 
-declare const useExternalMessageConverter: <T extends WeakKey>(_param22: {
+declare const useExternalMessageConverter: <T extends WeakKey>(_param21: {
   callback: useExternalMessageConverter.Callback<T>;
   messages: T[];
   isRunning: boolean;
@@ -7361,7 +7361,7 @@ declare function useLatestRef<T>(value: T): {
   current: T;
 };
 
-declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param23?: LocalRuntimeOptions) => AssistantRuntime;
+declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param22?: LocalRuntimeOptions) => AssistantRuntime;
 
 declare const useMessageBranching: () => {
   branchNumber: number;
@@ -7383,7 +7383,7 @@ declare const useRuntimeAdapters: () => RuntimeAdapters | null;
 
 declare const useStreamingTiming: <TMessage>(messages: readonly TMessage[], isRunning: boolean, accessors: StreamingTimingAccessors<TMessage>, options?: StreamingTimingOptions) => Record<string, MessageTiming>;
 
-declare const useSuggestionTrigger: (_param24: UseSuggestionTriggerOptions) => {
+declare const useSuggestionTrigger: (_param23: UseSuggestionTriggerOptions) => {
   trigger: () => void;
   disabled: boolean;
 };
