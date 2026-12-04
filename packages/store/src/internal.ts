@@ -16,3 +16,8 @@ export {
   useShallowSelector,
   useShallowStable,
 } from "./utils/useShallowStable";
+export {
+  bindAuiEvent,
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "./utils/provider-bindings";

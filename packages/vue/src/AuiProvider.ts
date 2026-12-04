@@ -14,7 +14,10 @@ import {
   type AuiConfig,
 } from "@assistant-ui/store/client";
 import { auiInjectionKey, createClientFacade } from "./context";
-import { isDevelopment } from "@assistant-ui/core/store/internal";
+import {
+  reportAuiDestroyError,
+  resolveAuiParent,
+} from "@assistant-ui/store/internal";
 
 /**
  * Creates an `AssistantClient` from the given config and provides it to the
@@ -46,23 +49,7 @@ export const AuiProvider = defineComponent({
   slots: Object as SlotsType<{ default?: () => VNodeChild[] }>,
   setup(props, { slots }) {
     const injected = inject(auiInjectionKey, null);
-    const hasExtends = props.extends !== undefined;
-
-    if (isDevelopment) {
-      if (injected && !hasExtends) {
-        throw new Error(
-          'A parent AuiProvider exists. Pass :extends="aui" to inherit it or :extends="null" to isolate.',
-        );
-      }
-    }
-
-    const parent = !hasExtends
-      ? injected?.source
-      : props.extends === null
-        ? undefined
-        : injected && props.extends === injected.aui
-          ? injected.source
-          : props.extends;
+    const parent = resolveAuiParent({ injected, extends: props.extends });
 
     const handle = createAssistantClient(
       {
@@ -81,10 +68,7 @@ export const AuiProvider = defineComponent({
       try {
         handle.destroy();
       } catch (error) {
-        console.error(
-          "[assistant-ui] AuiProvider cleanup threw an error",
-          error,
-        );
+        reportAuiDestroyError("AuiProvider", error);
       }
     });
 

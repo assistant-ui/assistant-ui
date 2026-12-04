@@ -90,7 +90,9 @@ describe("provideAui", () => {
           },
         },
       }),
-    ).toThrow("A parent provideAui exists.");
+    ).toThrow(
+      "A parent AuiProvider exists. Pass extends={aui} to inherit it or extends={null} to isolate.",
+    );
   });
 
   it("extends the parent facade through the live source", () => {
