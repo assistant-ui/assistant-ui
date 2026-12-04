@@ -27,6 +27,7 @@ const extraEntries: Record<string, string[]> = {
     "apps/*/vite.config.ts",
     "apps/*/src/main.tsx",
     "components/*.tsx",
+    "corpus/generate.mjs",
     "host/main.tsx",
     "scf-shim/server.mjs",
     "scripts/*.mjs",
@@ -88,7 +89,6 @@ const config: KnipConfig = {
   ignore: [
     "api-surface/**",
     "scripts/lib/*.d.mts",
-    "packages/remote-components-conformance/corpus/generate.mjs",
     "packages/remote-components-conformance/spikes/**",
   ],
   ignoreBinaries: ["expo", "vercel", "wrangler"],
