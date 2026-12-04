@@ -3,7 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { PassThrough } from "node:stream";
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  expect,
+  it,
+  vi,
+  beforeEach,
+  afterEach,
+  onTestFinished,
+} from "vitest";
 import * as p from "@clack/prompts";
 import type { CANCEL_SYMBOL } from "@clack/prompts";
 import {
@@ -189,6 +197,7 @@ describe("create failure cleanup", () => {
       fs.mkdirSync(target);
       fs.chmodSync(target, 0o000);
       const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+      onTestFinished(() => errorSpy.mockRestore());
 
       try {
         await expectCreateToFail();
