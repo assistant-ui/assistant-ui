@@ -10,8 +10,16 @@ import {
 import type { ModelContext } from "@assistant-ui/core";
 import type { FormEvent, ReactNode } from "react";
 import { Controller } from "react-hook-form";
-import type { Resolver, ResolverResult } from "react-hook-form";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Mode, Resolver, ResolverResult } from "react-hook-form";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 const mocks = vi.hoisted(() => {
   const register = vi.fn();
@@ -677,6 +685,130 @@ describe("useAssistantForm", () => {
       await setField("note", 12);
 
       expect(form.getValues("note")).toBe("12");
+    });
+
+    const renderEmailForm = (
+      options: {
+        mode?: Mode;
+        reValidateMode?: "onBlur";
+        delayError?: number;
+      } = {},
+    ) => {
+      let form!: ReturnType<typeof useAssistantForm<{ email: string }>>;
+      const Form = () => {
+        form = useAssistantForm<{ email: string }>({
+          defaultValues: { email: "" },
+          ...options,
+        });
+        const { errors, isDirty } = form.formState;
+        return (
+          <form noValidate onSubmit={form.handleSubmit(() => {})}>
+            <input
+              data-testid="email-input"
+              {...form.register("email", {
+                required: "Email is required",
+                validate: (value) =>
+                  value.includes("@") || "Enter a valid email",
+              })}
+            />
+            <output data-testid="email-error">
+              {errors.email?.message ?? ""}
+            </output>
+            <output data-testid="dirty">{String(isDirty)}</output>
+          </form>
+        );
+      };
+      const view = render(<Form />);
+      return { ...view, getForm: () => form };
+    };
+
+    it("clears a failed submit's error and marks the field dirty", async () => {
+      const { container, getByTestId, getForm } = renderEmailForm();
+      fireEvent.submit(container.querySelector("form")!);
+      await waitFor(() =>
+        expect(getByTestId("email-error").textContent).toBe(
+          "Email is required",
+        ),
+      );
+
+      await act(() => setField("email", "ada@example.com"));
+
+      await waitFor(() =>
+        expect(getByTestId("email-error").textContent).toBe(""),
+      );
+      expect(getByTestId("dirty").textContent).toBe("true");
+      expect(getForm().getFieldState("email").isTouched).toBe(false);
+    });
+
+    it("keeps a failed submit's error with reValidateMode onBlur", async () => {
+      const { container, getByTestId } = renderEmailForm({
+        reValidateMode: "onBlur",
+      });
+      fireEvent.submit(container.querySelector("form")!);
+      await waitFor(() =>
+        expect(getByTestId("email-error").textContent).toBe(
+          "Email is required",
+        ),
+      );
+
+      await act(() => setField("email", "ada@example.com"));
+
+      expect(getByTestId("email-error").textContent).toBe("Email is required");
+      expect(getByTestId("dirty").textContent).toBe("true");
+    });
+
+    it.each([
+      { mode: "onSubmit", error: "" },
+      { mode: "onBlur", error: "" },
+      { mode: "onTouched", error: "" },
+      { mode: "onChange", error: "Enter a valid email" },
+      { mode: "all", error: "Enter a valid email" },
+    ] as const)(
+      "before any submit, validates a filled field with mode $mode only when typing would",
+      async ({ mode, error }) => {
+        const { getByTestId } = renderEmailForm({ mode });
+
+        await act(() => setField("email", "ada"));
+
+        expect(getByTestId("email-error").textContent).toBe(error);
+        expect(getByTestId("dirty").textContent).toBe("true");
+      },
+    );
+
+    it("holds a filled field's error for the form's delayError", async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { getByTestId } = renderEmailForm({
+        mode: "onChange",
+        delayError: 1000,
+      });
+
+      await act(() => setField("email", "ada"));
+
+      expect(getByTestId("email-error").textContent).toBe("");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(getByTestId("email-error").textContent).toBe(
+        "Enter a valid email",
+      );
+    });
+
+    it("validates a filled field with mode onTouched once the field was blurred", async () => {
+      const { getByTestId } = renderEmailForm({ mode: "onTouched" });
+      fireEvent.blur(getByTestId("email-input"));
+      await waitFor(() =>
+        expect(getByTestId("email-error").textContent).toBe(
+          "Email is required",
+        ),
+      );
+
+      await act(() => setField("email", "ada"));
+
+      expect(getByTestId("email-error").textContent).toBe(
+        "Enter a valid email",
+      );
+      expect(getByTestId("dirty").textContent).toBe("true");
     });
   });
 

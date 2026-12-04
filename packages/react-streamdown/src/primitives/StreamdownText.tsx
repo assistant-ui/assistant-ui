@@ -9,15 +9,19 @@ import rehypeSanitize, {
 } from "rehype-sanitize";
 import {
   Streamdown,
+  StreamdownContext,
+  defaultComponents,
   defaultRehypePlugins,
   type StreamdownProps,
 } from "streamdown";
 import {
+  type ComponentProps,
   type ComponentRef,
   type FC,
   type MouseEvent as ReactMouseEvent,
   forwardRef,
   memo,
+  useContext,
   useDeferredValue,
   useMemo,
 } from "react";
@@ -108,9 +112,9 @@ const streamdownSanitizeSchema: SanitizeSchema = {
  * a link and its target are often in different trees and cannot be matched
  * while rendering. A click on `#id` moves focus and scroll to
  * `user-content-id` when the message has that id. It leaves the URL alone, so
- * a host's hash router is not affected. Only plain anchors get here: with
- * `linkSafety` on (the default), Streamdown renders links as buttons. The
- * prefixed id wins over an exact match, because the exact
+ * a host's hash router is not affected. Only anchors get here, which is why
+ * InPageLink keeps `#` links out of `linkSafety`. The prefixed id wins over an
+ * exact match, because the exact
  * match is usually a different model id that sanitize prefixed (footnotes are
  * the common case). Otherwise the browser handles the link as written, which
  * reaches ids a custom plugin added unprefixed.
@@ -150,6 +154,31 @@ function followPrefixedFragment(event: ReactMouseEvent<HTMLDivElement>) {
   }
   target.scrollIntoView?.();
 }
+
+const DefaultLink = defaultComponents.a;
+
+/**
+ * With `linkSafety` on, Streamdown's link renders a button whose click opens
+ * the external-link dialog and then a new tab, and it drops the anchor's `id`
+ * and `aria-*` attributes. A `#` link stays inside the message, so it renders
+ * as Streamdown's link with `linkSafety` off: an anchor that
+ * followPrefixedFragment handles.
+ */
+const InPageLink: FC<ComponentProps<typeof DefaultLink>> = (props) => {
+  const context = useContext(StreamdownContext);
+  const withoutLinkSafety = useMemo(
+    () => ({ ...context, linkSafety: undefined }),
+    [context],
+  );
+  if (!context.linkSafety?.enabled || !props.href?.startsWith("#")) {
+    return <DefaultLink {...props} />;
+  }
+  return (
+    <StreamdownContext.Provider value={withoutLinkSafety}>
+      <DefaultLink {...props} />
+    </StreamdownContext.Provider>
+  );
+};
 
 function buildSecuritySanitizeSchema(
   allowedTags: AllowedTags | undefined,
@@ -308,7 +337,11 @@ export const StreamdownTextPrimitive = forwardRef<
     // adapted map is stabilized here; a fresh identity would defeat the
     // memoized body.
     const adapted = useAdaptedComponents({ components, componentsByLanguage });
-    const mergedComponents = useStableProps(adapted.components);
+    const mergedComponents = useStableProps(
+      adapted.components.a
+        ? adapted.components
+        : { ...adapted.components, a: InPageLink },
+    );
 
     const containerClass = useMemo(() => {
       const classes = [containerClassName, containerProps?.className]

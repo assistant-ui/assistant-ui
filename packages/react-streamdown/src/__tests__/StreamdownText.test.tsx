@@ -1,5 +1,19 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  afterEach,
+  beforeEach,
+  onTestFinished,
+} from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { TextMessagePartProvider } from "@assistant-ui/react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { defaultRehypePlugins } from "streamdown";
@@ -468,6 +482,73 @@ describe("StreamdownTextPrimitive", () => {
         );
         expect(targeted()).toBe(ref);
         expect(ref?.getAttribute("tabindex")).toBe(null);
+      });
+
+      describe("with the default link safety", () => {
+        const openSpy = () => {
+          const open = vi.spyOn(window, "open").mockReturnValue(null);
+          onTestFinished(() => open.mockRestore());
+          return open;
+        };
+
+        it("moves footnote links to their footnote without the external-link dialog", () => {
+          const open = openSpy();
+          const { container } = render(
+            <TextMessagePartProvider
+              text={"Claim[^1]\n\n[^1]: Source"}
+              isRunning={false}
+            >
+              <StreamdownTextPrimitive />
+            </TextMessagePartProvider>,
+          );
+
+          const ref = within(container.querySelector("sup")!).getByText("1");
+          fireEvent.click(ref);
+          expect(targeted()).toBe(screen.getByText("Source").closest("li"));
+          fireEvent.click(screen.getByLabelText("Back to reference 1"));
+          expect(targeted()).toBe(ref);
+          expect(screen.queryByText("Open external link?")).toBeNull();
+          expect(open).not.toHaveBeenCalled();
+        });
+
+        it("keeps the external-link dialog for other links", () => {
+          const open = openSpy();
+          render(
+            <TextMessagePartProvider
+              text={"[site](https://example.com)"}
+              isRunning={false}
+            >
+              <StreamdownTextPrimitive />
+            </TextMessagePartProvider>,
+          );
+
+          fireEvent.click(screen.getByText("site"));
+          expect(screen.getByText("Open external link?")).toBeTruthy();
+          expect(open).not.toHaveBeenCalled();
+        });
+
+        it("renders fragment links with the caller's own link component", () => {
+          render(
+            <TextMessagePartProvider
+              text={"Claim[^1]\n\n[^1]: Source"}
+              isRunning={false}
+            >
+              <StreamdownTextPrimitive
+                components={{
+                  a: ({ node: _, ...props }) => (
+                    <a data-testid="custom-link" {...props} />
+                  ),
+                }}
+              />
+            </TextMessagePartProvider>,
+          );
+
+          expect(
+            screen
+              .getAllByTestId("custom-link")
+              .map((link) => link.getAttribute("href")),
+          ).toEqual(["#user-content-fn-1", "#user-content-fnref-1"]);
+        });
       });
 
       it("leaves links to ids from user plugins to the browser", () => {
