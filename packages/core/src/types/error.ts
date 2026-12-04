@@ -84,8 +84,13 @@ export const isMessageNotSentError = (
 ): error is MessageNotSentError =>
   typeof error === "object" && error !== null && MESSAGE_NOT_SENT in error;
 
-export const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
+export const toError = (error: unknown): Error => {
+  try {
+    return error instanceof Error ? error : new Error(String(error));
+  } catch {
+    return new Error(`[${typeof error}]`);
+  }
+};
 
 export const toAssistantError = (error: unknown): AssistantError => {
   if (isAssistantError(error)) return error;

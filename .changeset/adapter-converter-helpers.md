@@ -3,7 +3,6 @@
 "@assistant-ui/eve": patch
 "@assistant-ui/flue": patch
 "@assistant-ui/ai-sdk": patch
-"@assistant-ui/acp": patch
 "@assistant-ui/react-data-stream": patch
 ---
 
