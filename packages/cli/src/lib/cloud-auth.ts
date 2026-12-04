@@ -17,6 +17,7 @@ import {
   isAccessDenied,
   type DeviceCredentials,
 } from "aui-auth/device";
+import { defaultBrowserCommand } from "setup-agent/internal";
 import { abortable } from "./cloud-abort";
 import { validateCloudUrl } from "./cloud-url";
 
@@ -134,14 +135,7 @@ export const saveCloudCredentials = async (
 };
 
 export const openBrowser = (url: string): void => {
-  const command =
-    process.platform === "darwin"
-      ? "open"
-      : process.platform === "win32"
-        ? "rundll32"
-        : "xdg-open";
-  const args =
-    process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
+  const [command, args] = defaultBrowserCommand(url);
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();

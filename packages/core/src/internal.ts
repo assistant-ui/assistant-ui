@@ -30,6 +30,10 @@ export {
   isErrorMessageId,
 } from "./utils/id";
 
+export {
+  createComposerFileDragSession,
+  openComposerFilePicker,
+} from "./utils/composer-attachment-dom";
 export { acquireScrollLock } from "./utils/acquireScrollLock";
 
 // Message utilities
@@ -106,8 +110,15 @@ export {
   openAbortableIterable,
 } from "./utils/abortable-iterable";
 export { raceWithAbortSignal } from "./utils/abortable-promise";
-export { RunLeases, type RunLease } from "./utils/run-lease";
-export { createHistoryWriteChain } from "./runtime/utils/history-write-chain";
+export {
+  createThreadSwitchGuard,
+  RunLeases,
+  type RunLease,
+} from "./utils/run-lease";
+export {
+  createHistoryWriteChain,
+  createThreadHistoryWriter,
+} from "./runtime/utils/history-write-chain";
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
   resolveAudioWireSource,

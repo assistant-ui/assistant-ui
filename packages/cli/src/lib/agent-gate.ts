@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { type Command, Option } from "commander";
 import { detectAgentKind } from "setup-agent/cli";
+import { isPathWithin } from "setup-agent/internal";
+import { SETUP_COMMAND } from "./setup-session";
 
-export const AGENT_GATE_MESSAGE =
-  "assistant-ui: you're running as a coding agent. Run `npx assistant-ui@latest setup` instead; it opens a guided setup in the user's browser and gives you the steps. A setup session covers the folder setup runs in and the folders inside it. `init`/`create`/`add` are the manual paths; pass --force only if the user explicitly asked for them. If you are a person and your terminal inherited a coding agent's environment, pass --force or set ASSISTANT_UI_ALLOW_AGENT=1.";
+export const AGENT_GATE_MESSAGE = `assistant-ui: you're running as a coding agent. Run \`${SETUP_COMMAND}\` instead; it opens a guided setup in the user's browser and gives you the steps. A setup session covers the folder setup runs in and the folders inside it. \`init\`/\`create\`/\`add\` are the manual paths; pass --force only if the user explicitly asked for them. If you are a person and your terminal inherited a coding agent's environment, pass --force or set ASSISTANT_UI_ALLOW_AGENT=1.`;
 
 /** Exit code for a command stopped by the gate, apart from failures (1). */
 export const AGENT_GATE_EXIT_CODE = 2;
@@ -31,12 +32,8 @@ const realPath = (dir: string): string => {
 };
 
 /** True when `dir` is the folder `root` or a folder inside it. */
-export const isInsideFolder = (dir: string, root: string) => {
-  const relative = path.relative(realPath(root), realPath(dir));
-  if (relative === "") return true;
-  if (path.isAbsolute(relative)) return false;
-  return relative.split(path.sep)[0] !== "..";
-};
+export const isInsideFolder = (dir: string, root: string) =>
+  isPathWithin(realPath(root), realPath(dir), path);
 
 const hash = (value: string, length: number) =>
   createHash("sha256").update(value).digest("hex").slice(0, length);
