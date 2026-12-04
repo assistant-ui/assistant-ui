@@ -12,7 +12,7 @@ import {
   aiResponse,
 } from "@assistant-ui/appos/server";
 import { checkPublicAssistantRateLimit } from "@/lib/rate-limit";
-import { requirePublicAssistantSession } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import { resolveChatModel } from "@/lib/ai/provider";
 import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
 
@@ -99,11 +99,11 @@ const publicModel = (
 });
 
 export async function POST(request: Request) {
-  const session = requirePublicAssistantSession(request);
+  const session = await checkChatPreflight(
+    request,
+    checkPublicAssistantRateLimit,
+  );
   if (session instanceof Response) return refusal(session);
-
-  const limited = await checkPublicAssistantRateLimit(request, session.id);
-  if (limited) return refusal(limited);
 
   if (!process.env.OPENAI_API_KEY) {
     return aiErrorResponse(
