@@ -12,3 +12,4 @@ export {
   assertEventStreamContentType,
   readSSEEvents,
 } from "./core/utils/stream/readSSEEvents";
+export { withConnectionDeadline } from "./core/utils/withConnectionDeadline";

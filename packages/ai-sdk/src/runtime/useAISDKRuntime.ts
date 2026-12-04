@@ -22,10 +22,8 @@ import {
   useRuntimeAdapters,
   type JoinStrategy,
 } from "@assistant-ui/core/react";
-import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import type {
   SuggestionAdapter,
-  ThreadSuggestion,
   ToolExecutionStatus,
 } from "@assistant-ui/core";
 import type {
@@ -49,7 +47,6 @@ import {
 } from "@assistant-ui/core";
 import {
   appendToolInteraction,
-  consumeSuggestionResult,
   MessageRepository,
 } from "@assistant-ui/core/internal";
 import type { ReadonlyJSONObject } from "assistant-stream/utils";
@@ -69,10 +66,18 @@ import {
   type AISDKStorageFormat,
   aiSDKV6FormatAdapter,
 } from "../adapters/aiSDKFormatAdapter";
+import { useExternalHistory } from "./useExternalHistory";
+import { toExportedMessageRepository } from "./formattedHistory";
 import {
-  useExternalHistory,
-  toExportedMessageRepository,
-} from "./useExternalHistory";
+  NO_CANCELLED_MESSAGE_IDS,
+  NO_SUPERSEDED_APPROVAL_PROJECTION,
+  getChatRuntimeState,
+  toApprovalResponses,
+  subscribeToChatRuntimeState,
+  notifyChatRuntimeState,
+  getSupersededApprovalProjection,
+} from "./aiSDKOwnerState";
+import { useGeneratedSuggestions } from "./useGeneratedSuggestions";
 import { useStreamingTiming } from "./useStreamingTiming";
 import { useMessageQueue } from "./useMessageQueue";
 import { aiSDKExtras } from "../aiSDKExtras";
@@ -202,283 +207,6 @@ export type AISDKRuntimeAdapter<UI_MESSAGE extends UIMessage = UIMessage> =
      */
     unstable_onBranchChange?: ExternalStoreAdapter["unstable_onBranchChange"];
   };
-
-const EMPTY_SUGGESTIONS: readonly ThreadSuggestion[] = [];
-
-const useGeneratedSuggestions = (
-  suggestionAdapter: SuggestionAdapter | undefined,
-  messages: readonly ThreadMessage[],
-  isRunning: boolean,
-): readonly ThreadSuggestion[] => {
-  const [suggestions, setSuggestions] =
-    useState<readonly ThreadSuggestion[]>(EMPTY_SUGGESTIONS);
-  const controllerRef = useRef<AbortController | null>(null);
-  const wasRunningRef = useRef(false);
-  const messagesRef = useRef(messages);
-  useInsertionEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-  const adapterKey = suggestionAdapter?.key;
-  const adapterRef = useRef(suggestionAdapter);
-  const lastAdapterKeyRef = useRef(adapterKey);
-  const adapterReplacedRef = useRef(false);
-  useInsertionEffect(() => {
-    const previousAdapter = adapterRef.current;
-    adapterRef.current = suggestionAdapter;
-    const adapterReplaced =
-      previousAdapter !== undefined &&
-      suggestionAdapter !== undefined &&
-      lastAdapterKeyRef.current !== adapterKey;
-    adapterReplacedRef.current ||= adapterReplaced;
-    if (suggestionAdapter === undefined || adapterReplaced) {
-      controllerRef.current?.abort();
-    }
-    lastAdapterKeyRef.current = adapterKey;
-  }, [adapterKey, suggestionAdapter]);
-  const hasAdapter = suggestionAdapter !== undefined;
-  const adapterPresentRef = useRef(hasAdapter);
-
-  useEffect(() => {
-    const clearSuggestions = () => {
-      controllerRef.current?.abort();
-      controllerRef.current = null;
-      setSuggestions((prev) => (prev.length === 0 ? prev : EMPTY_SUGGESTIONS));
-    };
-
-    const adapter = adapterRef.current;
-    const adapterRestored = hasAdapter && !adapterPresentRef.current;
-    adapterPresentRef.current = hasAdapter;
-    const adapterReplaced = adapterReplacedRef.current;
-    adapterReplacedRef.current = false;
-    if (!adapter) {
-      clearSuggestions();
-      wasRunningRef.current = isRunning;
-      return;
-    }
-
-    if (adapterReplaced) clearSuggestions();
-
-    if (isRunning) {
-      if (!wasRunningRef.current) {
-        clearSuggestions();
-      }
-      wasRunningRef.current = true;
-      return;
-    }
-
-    if (!wasRunningRef.current && !adapterReplaced && !adapterRestored) return;
-    wasRunningRef.current = false;
-
-    const currentMessages = messagesRef.current;
-    const last = currentMessages.at(-1);
-    if (last?.role !== "assistant") return;
-    if (last.status?.type === "requires-action") return;
-
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    const { signal } = controller;
-
-    void (async () => {
-      try {
-        const promiseOrGenerator = adapter.generate({
-          messages: currentMessages,
-          signal,
-        });
-
-        await consumeSuggestionResult(promiseOrGenerator, {
-          signal,
-          onUpdate: (nextSuggestions) => {
-            if (controllerRef.current !== controller) return;
-            setSuggestions(nextSuggestions);
-          },
-        });
-      } catch {}
-    })();
-  }, [adapterKey, hasAdapter, isRunning]);
-
-  useReplaySafeEffect(() => {
-    return () => {
-      controllerRef.current?.abort();
-    };
-  }, []);
-
-  return suggestions;
-};
-
-const NO_CANCELLED_MESSAGE_IDS: ReadonlySet<string> = new Set();
-
-const NO_SUPERSEDED_APPROVAL_PROJECTION = Object.freeze({
-  approvalIds: Object.freeze(new Set<string>()),
-  statusMessageIds: Object.freeze(new Set<string>()),
-});
-
-const NO_TOOL_APPROVAL_RESPONSES: ReadonlyMap<
-  string,
-  RespondToToolApprovalOptions
-> = new Map();
-
-/**
- * A host answer is deliberately kept out of the `useChat` messages, so nothing
- * in the chat records it. Held in runtime state it would die with the runtime,
- * and a runtime mounted again over the same chat would show the request open
- * and take a second answer. Keyed on the chat instead, the answer lives as
- * long as the chat it belongs to, and is collected with it.
- */
-type OwnedApproval = {
-  response: RespondToToolApprovalOptions;
-};
-
-type ChatRuntimeState = {
-  approvals: Map<string, OwnedApproval>;
-  cancelledMessageIds: ReadonlySet<string>;
-  cancelledToolCallIds: Set<string>;
-};
-
-const chatRuntimeStates = new WeakMap<object, ChatRuntimeState>();
-
-const getChatRuntimeState = (owner: object | undefined) => {
-  if (owner === undefined) return undefined;
-  let state = chatRuntimeStates.get(owner);
-  if (state === undefined) {
-    state = {
-      approvals: new Map(),
-      cancelledMessageIds: NO_CANCELLED_MESSAGE_IDS,
-      cancelledToolCallIds: new Set(),
-    };
-    chatRuntimeStates.set(owner, state);
-  }
-  return state;
-};
-
-const toApprovalResponses = (
-  owned: ReadonlyMap<string, OwnedApproval> | undefined,
-): ReadonlyMap<string, RespondToToolApprovalOptions> =>
-  owned && owned.size > 0
-    ? new Map([...owned].map(([id, entry]) => [id, entry.response]))
-    : NO_TOOL_APPROVAL_RESPONSES;
-
-/**
- * The answers live on the owner, but each mounted runtime renders them from
- * its own state, so a write has to be announced: the runtime that performed it
- * may already be unmounted (a rollback resolving after a remount), and another
- * runtime may be mounted over the same owner.
- */
-const chatRuntimeListeners = new WeakMap<object, Set<() => void>>();
-
-const subscribeToChatRuntimeState = (owner: object, listener: () => void) => {
-  const listeners = chatRuntimeListeners.get(owner) ?? new Set();
-  chatRuntimeListeners.set(owner, listeners);
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-const notifyChatRuntimeState = (owner: object) => {
-  for (const listener of [...(chatRuntimeListeners.get(owner) ?? [])]) {
-    listener();
-  }
-};
-
-const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
-  messages: readonly UI_MESSAGE[],
-  hostApprovalIds: ReadonlySet<string>,
-  joinStrategy: JoinStrategy | undefined,
-  isRunning: boolean,
-) => {
-  const approvalIds = new Set<string>();
-  const statusMessageIds = new Set<string>();
-  const lastIndex = messages.length - 1;
-  let lastAssistant: UI_MESSAGE | undefined;
-  let hasSupersededApproval = false;
-  let previousWasVoice = false;
-
-  const flush = () => {
-    const hasOpenToolPart =
-      lastAssistant === messages[lastIndex] &&
-      lastAssistant?.parts?.some((part) => {
-        if (
-          typeof part?.type !== "string" ||
-          !isToolUIPart(part) ||
-          part.state === "output-available" ||
-          part.state === "output-error" ||
-          part.state === "output-denied"
-        )
-          return false;
-
-        const approval = (
-          part as {
-            approval?: {
-              resolution?: unknown;
-              descriptor?: unknown;
-            };
-          }
-        ).approval;
-        const resolution =
-          approval?.resolution ??
-          (approval?.descriptor as { resolution?: unknown } | undefined)
-            ?.resolution;
-        return resolution !== "cancelled" && resolution !== "expired";
-      });
-    if (
-      lastAssistant &&
-      hasSupersededApproval &&
-      !hasOpenToolPart &&
-      !(isRunning && lastAssistant === messages[lastIndex])
-    ) {
-      statusMessageIds.add(lastAssistant.id);
-    }
-    lastAssistant = undefined;
-    hasSupersededApproval = false;
-    previousWasVoice = false;
-  };
-
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index]!;
-    if (message.role !== "assistant") {
-      flush();
-    } else {
-      const isVoice =
-        (message.metadata as { modality?: unknown } | undefined)?.modality ===
-        "voice";
-      if (isVoice || previousWasVoice || joinStrategy === "none") flush();
-      lastAssistant = message;
-      previousWasVoice = isVoice;
-    }
-
-    for (const part of message.parts ?? []) {
-      if (
-        typeof part?.type !== "string" ||
-        !isToolUIPart(part) ||
-        part.state !== "approval-requested"
-      )
-        continue;
-
-      const approval = part.approval;
-      if (!approval) continue;
-
-      const approvalId = approval.id;
-      if (hostApprovalIds.has(approvalId)) continue;
-
-      const resolution =
-        (approval as { resolution?: unknown }).resolution ??
-        (approval.descriptor as { resolution?: unknown } | null | undefined)
-          ?.resolution;
-      if (resolution === "cancelled" || resolution === "expired") continue;
-
-      if (index !== lastIndex) {
-        approvalIds.add(approvalId);
-        if (message.role === "assistant") hasSupersededApproval = true;
-      }
-    }
-  }
-  flush();
-
-  if (approvalIds.size === 0 && statusMessageIds.size === 0)
-    return NO_SUPERSEDED_APPROVAL_PROJECTION;
-
-  return { approvalIds, statusMessageIds };
-};
 
 const findRawToolMessageIndex = <UI_MESSAGE extends UIMessage>(
   messages: readonly UI_MESSAGE[],
