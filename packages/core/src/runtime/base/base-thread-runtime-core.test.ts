@@ -553,6 +553,27 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(subscriber).not.toHaveBeenCalled();
   });
 
+  it("keeps the nested start when the outer adapter call returns", () => {
+    const { utterance: outer } = createUtterance();
+    const { utterance: nested } = createUtterance();
+    const thread = createThread({
+      speak: (text) => {
+        if (text === "Again") return nested;
+        thread.speak("second");
+        return outer;
+      },
+    });
+
+    thread.speak("first");
+
+    expect(thread.speech?.messageId).toBe("second");
+    expect(outer.cancel).toHaveBeenCalledOnce();
+    expect(nested.cancel).not.toHaveBeenCalled();
+    thread.stopSpeaking();
+    expect(nested.cancel).toHaveBeenCalledOnce();
+    expect(thread.speech).toBeUndefined();
+  });
+
   it("preserves reentrant speech when the outer creation throws", () => {
     const first = createUtterance();
     const replacement = createUtterance();

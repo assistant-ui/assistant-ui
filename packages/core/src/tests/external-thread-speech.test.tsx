@@ -254,6 +254,37 @@ describe("ExternalThread speech", () => {
     });
   });
 
+  it("keeps the nested start when the outer adapter call returns", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({
+      speechAdapter: {
+        speak: (text) => {
+          const utterance = adapter.speak(text);
+          if (text === "hello there")
+            aui().thread.message({ id: "u1" }).speak();
+          return utterance;
+        },
+      },
+    });
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
+    expect(utterances[1]!.cancel).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(aui().thread.getState().speech?.messageId).toBe("u1");
+    });
+    await act(async () => {
+      aui().thread.stopSpeaking();
+    });
+    expect(utterances[1]!.cancel).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(aui().thread.getState().speech).toBeUndefined();
+    });
+  });
+
   it("keeps a replacement started from inside the adapter's cancel", async () => {
     const { adapter, utterances } = createFakeAdapter();
     const aui = renderThreadWithProps({ speechAdapter: adapter });

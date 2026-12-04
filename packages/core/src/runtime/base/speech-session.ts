@@ -70,6 +70,11 @@ export class SpeechSessionController {
       throw error;
     }
 
+    if (this.session) {
+      utterance.cancel();
+      return;
+    }
+
     let unsubscribe: Unsubscribe | undefined;
     const clear = () => {
       this.session = undefined;
