@@ -13,7 +13,7 @@ type SpeechSessionHost = {
 
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
-  private starting = false;
+  private replacing = false;
 
   private readonly host: SpeechSessionHost;
 
@@ -40,23 +40,24 @@ export class SpeechSessionController {
   }
 
   public speak(adapter: SpeechSynthesisAdapter, message: ThreadMessage) {
-    if (this.starting) return;
-
+    // A speak from inside the replaced utterance's cancel is superseded by
+    // this one, which would otherwise leave it playing untracked.
+    if (this.replacing) return;
     const previous = this.session;
     let utterance: SpeechSynthesisAdapter.Utterance;
     try {
-      this.starting = true;
-      try {
-        if (previous) {
+      if (previous) {
+        this.replacing = true;
+        try {
           previous.cancel();
           this.host.onReplacementCleared?.();
+        } finally {
+          this.replacing = false;
         }
-        utterance = adapter.speak(getThreadMessageText(message));
-      } finally {
-        this.starting = false;
       }
+      utterance = adapter.speak(getThreadMessageText(message));
     } catch (error) {
-      if (previous) {
+      if (previous && !this.session) {
         try {
           this.notify();
         } catch (notificationError) {

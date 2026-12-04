@@ -553,48 +553,29 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(subscriber).not.toHaveBeenCalled();
   });
 
-  it("ignores a nested speak during utterance creation", () => {
-    const queue: string[] = [];
-    const { utterance } = createUtterance();
-    utterance.cancel = vi.fn(() => queue.splice(0));
-    const speak = vi.fn((text: string) => {
-      queue.push(text);
-      if (text === "Hello") thread.speak("second");
-      return utterance;
-    });
-    const thread = createThread({ speak });
-
-    thread.speak("first");
-
-    expect(speak).toHaveBeenCalledExactlyOnceWith("Hello");
-    expect(thread.speech?.messageId).toBe("first");
-    expect(queue).toEqual(["Hello"]);
-    expect(utterance.cancel).not.toHaveBeenCalled();
-    thread.stopSpeaking();
-    expect(utterance.cancel).toHaveBeenCalledOnce();
-    expect(queue).toEqual([]);
-    expect(thread.speech).toBeUndefined();
-  });
-
-  it("ignores a nested speak when replacement creation throws", () => {
+  it("preserves reentrant speech when the outer creation throws", () => {
     const first = createUtterance();
+    const replacement = createUtterance();
     const error = new Error("outer creation failed");
     const speak = vi.fn().mockReturnValue(first.utterance);
     const thread = createThread({ speak });
     thread.speak("first");
-    speak.mockImplementationOnce(() => {
-      thread.speak("second");
-      throw error;
-    });
+    speak
+      .mockImplementationOnce(() => {
+        thread.speak("second");
+        throw error;
+      })
+      .mockReturnValueOnce(replacement.utterance);
     const subscriber = vi.fn();
     thread.subscribe(subscriber);
 
     expect(() => thread.speak("second")).toThrow(error);
 
-    expect(speak).toHaveBeenCalledTimes(2);
-    expect(first.utterance.cancel).toHaveBeenCalledOnce();
-    expect(thread.speech).toBeUndefined();
+    expect(thread.speech?.messageId).toBe("second");
+    expect(replacement.utterance.cancel).not.toHaveBeenCalled();
     expect(subscriber).toHaveBeenCalledOnce();
+    thread.stopSpeaking();
+    expect(replacement.unsubscribe).toHaveBeenCalledOnce();
   });
 
   it("preserves the setup error when rollback cancellation throws", () => {

@@ -254,46 +254,6 @@ describe("ExternalThread speech", () => {
     });
   });
 
-  it("ignores a nested speak during utterance creation", async () => {
-    const queue: string[] = [];
-    const { adapter, utterances } = createFakeAdapter();
-    const aui = renderThreadWithProps({
-      speechAdapter: {
-        speak: (text) => {
-          queue.push(text);
-          const utterance = adapter.speak(text);
-          const cancel = utterance.cancel;
-          utterance.cancel = () => {
-            queue.length = 0;
-            cancel();
-          };
-          if (text === "hello there")
-            aui().thread.message({ id: "u1" }).speak();
-          return utterance;
-        },
-      },
-    });
-
-    await act(async () => {
-      aui().thread.message({ id: "a1" }).speak();
-    });
-
-    expect(utterances).toHaveLength(1);
-    expect(utterances[0]!.cancel).not.toHaveBeenCalled();
-    expect(queue).toEqual(["hello there"]);
-    await waitFor(() => {
-      expect(aui().thread.getState().speech?.messageId).toBe("a1");
-    });
-    await act(async () => {
-      aui().thread.stopSpeaking();
-    });
-    expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
-    expect(queue).toEqual([]);
-    await waitFor(() => {
-      expect(aui().thread.getState().speech).toBeUndefined();
-    });
-  });
-
   it("keeps a replacement started from inside the adapter's cancel", async () => {
     const { adapter, utterances } = createFakeAdapter();
     const aui = renderThreadWithProps({ speechAdapter: adapter });
