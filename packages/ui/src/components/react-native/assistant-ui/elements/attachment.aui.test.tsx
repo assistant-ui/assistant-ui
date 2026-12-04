@@ -389,10 +389,16 @@ describe("attachments", () => {
 
   it("opens the picker without an attachment adapter", async () => {
     h.state.thread.capabilities.attachments = false;
+    h.launchImageLibraryAsync.mockResolvedValue({ canceled: true, assets: [] });
 
     await render();
 
-    expect(labeled("Add image").getAttribute("aria-disabled")).not.toBe("true");
+    await act(async () => {
+      click(labeled("Add image"));
+      await flush();
+    });
+
+    expect(h.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the picker closed while the composer cannot accept attachments", async () => {
