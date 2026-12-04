@@ -363,7 +363,7 @@ describe("structural primitives", () => {
     },
   );
 
-  it("adds the current message id and tracks message hover state", async () => {
+  it("tracks mouse entry during mount and mouse leave on the same message", async () => {
     const { runtime, append } = createTestRuntime();
     const HoverState = defineComponent({
       setup() {
@@ -378,7 +378,11 @@ describe("structural primitives", () => {
           default: () =>
             h(
               MessagePrimitiveRoot,
-              { class: "message" },
+              {
+                class: "message",
+                onVnodeMounted: ({ el }) =>
+                  el!.dispatchEvent(new Event("mouseenter")),
+              },
               {
                 default: () => h(HoverState),
               },
@@ -402,7 +406,6 @@ describe("structural primitives", () => {
     });
 
     const message = el.querySelector<HTMLElement>(".message")!;
-    message.dispatchEvent(new Event("mouseenter"));
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelector(".hover")?.getAttribute("data-hovering")).toBe(

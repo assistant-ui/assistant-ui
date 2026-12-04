@@ -34,7 +34,7 @@ export const MessagePrimitiveRoot = defineComponent({
           );
         }
       },
-      { flush: "post" },
+      { flush: "sync" },
     );
     return () =>
       h(

@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -170,6 +171,33 @@ describe("framework neutral boundary", () => {
         jsxFiles.map((f) => `  - ${f}`).join("\n"),
     ).toEqual([]);
   });
+
+  it.skipIf(!existsSync(resolve(SRC_DIR, "../dist/internal.js")))(
+    "loads the built internal entry without React installed",
+    () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+          import { registerHooks } from "node:module";
+          registerHooks({
+            resolve(specifier, context, nextResolve) {
+              if (specifier === "react" || specifier.startsWith("react/")) {
+                throw new Error(context.parentURL + " imports " + specifier);
+              }
+              return nextResolve(specifier, context);
+            },
+          });
+          await import("@assistant-ui/core/internal");
+        `,
+        ],
+        { cwd: SRC_DIR, encoding: "utf8" },
+      );
+      expect(result.status, result.stderr).toBe(0);
+    },
+  );
 
   it("the store entry graphs stay hostable inside a tap root", () => {
     const violations: string[] = [];

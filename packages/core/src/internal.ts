@@ -32,7 +32,7 @@ export {
 
 export { createThreadEscapeController } from "./utils/threadEscape";
 export { bindMessageHover } from "./utils/bindMessageHover";
-export { measureContentInsetHeight } from "@assistant-ui/store/internal";
+export { measureContentInsetHeight } from "./utils/measureContentInsetHeight";
 export { acquireScrollLock } from "./utils/acquireScrollLock";
 
 // Message utilities
