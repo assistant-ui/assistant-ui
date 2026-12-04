@@ -1577,6 +1577,12 @@ export const registry: RegistryItem[] = [
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/mcp-config.aui.tsx",
       },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/mcp-config.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/mcp-config.shared.tsx",
+      },
     ],
     registryDependencies: [
       "https://r.assistant-ui.com/badge.json",
@@ -2077,6 +2083,12 @@ export const registry: RegistryItem[] = [
         path: "components/assistant-ui/elements/model-selector.tsx",
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/model-selector.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/model-selector.shared.tsx",
       },
     ],
     dependencies: ["lucide-react", "class-variance-authority"],
