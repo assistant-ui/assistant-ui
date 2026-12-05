@@ -1017,6 +1017,16 @@ export class LocalThreadRuntimeCore
       this._rollbackAppend(newMessage);
       return;
     }
+    // reset()/import() replace the repository without aborting the captured
+    // generation, so an append that waited out initialization can otherwise
+    // write stale history and start a run against a missing parent.
+    try {
+      const entry = this.repository.getMessage(newMessage.id);
+      if (entry.message !== newMessage || entry.parentId !== message.parentId)
+        return;
+    } catch {
+      return;
+    }
     const settledWrite = this._cancelPause(message.parentId);
     const history = this._options.adapters.history;
     const messageWrite = history
