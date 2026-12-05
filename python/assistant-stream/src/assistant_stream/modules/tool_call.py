@@ -4,6 +4,8 @@ from assistant_stream.identifiers import generate_prefixed_id
 from assistant_stream.queue_stream import enqueue_threadsafe, queue_stream
 from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
+    ToolCallApproval,
+    ToolCallApprovalChunk,
     ToolCallBeginChunk,
     ToolCallArgsTextFinishChunk,
     ToolCallDeltaChunk,
@@ -46,6 +48,12 @@ class ToolCallController:
             tool_call_id=self.tool_call_id,
             args_text_delta=args_text_delta,
         )
+        enqueue_threadsafe(self.loop, self.queue, chunk)
+
+    def set_approval(self, approval: ToolCallApproval) -> None:
+        chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
+        if self._closed:
+            return
         enqueue_threadsafe(self.loop, self.queue, chunk)
 
     def set_result(self, result: Any) -> None:

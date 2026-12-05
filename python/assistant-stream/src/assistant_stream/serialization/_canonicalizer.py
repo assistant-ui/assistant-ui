@@ -243,6 +243,15 @@ class _Canonicalizer:
                 return self._begin_tool_call(chunk)
             case "tool-call-delta":
                 return self._tool_call_delta(chunk)
+            case "tool-call-approval":
+                path = self._tool_paths.get(chunk.tool_call_id)
+                if path is None:
+                    self._warn_once(
+                        "unknown-tool-call-id",
+                        f"tool-call-approval for {chunk.tool_call_id}",
+                    )
+                    return []
+                return [{"type": chunk.type, "path": path, "approval": chunk.approval}]
             case "tool-call-args-text-finish":
                 return self._finish_tool_call(
                     chunk.tool_call_id, chunk.args_text_delta

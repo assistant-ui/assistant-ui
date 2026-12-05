@@ -47,6 +47,37 @@ class ToolCallArgsTextFinishChunk:
     type: str = "tool-call-args-text-finish"
 
 
+class _ToolCallApprovalId(TypedDict):
+    id: str
+
+
+class ToolCallApproval(_ToolCallApprovalId, total=False):
+    approved: bool
+    reason: str
+    prompt: str
+    isAutomatic: bool
+    signature: str
+    requestReason: str
+    descriptor: Any
+    inputSchemaInput: Any
+
+
+@dataclass
+class ToolCallApprovalChunk:
+    tool_call_id: str
+    approval: ToolCallApproval
+    type: str = "tool-call-approval"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.approval, dict):
+            raise ValueError("Approval must be a dict")
+        self.approval = self.approval.copy()
+        if not isinstance(self.approval.get("id"), str):
+            raise ValueError("Approval id must be a string")
+        if "approved" in self.approval and not isinstance(self.approval["approved"], bool):
+            raise ValueError("The approved field must be a boolean when provided")
+
+
 class ToolModelTextPart(TypedDict):
     type: Literal["text"]
     text: str
@@ -195,6 +226,7 @@ AssistantStreamChunk = Union[
     ToolCallBeginChunk,
     ToolCallDeltaChunk,
     ToolCallArgsTextFinishChunk,
+    ToolCallApprovalChunk,
     ToolResultChunk,
     DataChunk,
     ErrorChunk,

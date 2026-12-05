@@ -46,6 +46,7 @@ describe("Python encoder interop", () => {
 
   it("accumulates the decoded fixture into a canonical message", async () => {
     const decoded = await decodeFixture(fixture.length);
+    expect(decoded).toHaveLength(42);
     const source = new ReadableStream<AssistantStreamChunk>({
       start(controller) {
         for (const chunk of decoded) {
@@ -133,6 +134,10 @@ describe("Python encoder interop", () => {
         modelContent: [{ type: "text", text: "Preparing forecast" }],
       }),
     );
+    expect(message.parts[7]).toHaveProperty("approval", {
+      id: "approval_report",
+      approved: true,
+    });
     expect(message.parts[7]).toMatchObject({
       type: "tool-call",
       toolCallId: "call_report",
