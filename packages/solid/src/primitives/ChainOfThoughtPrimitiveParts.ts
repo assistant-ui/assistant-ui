@@ -4,8 +4,8 @@ import {
   For,
   onCleanup,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { getMessagePartKeys } from "@assistant-ui/core/internal";
 import type { PartMethods, PartState } from "@assistant-ui/core/store";
 import {
@@ -86,7 +86,7 @@ export const ChainOfThoughtPrimitiveParts = (props: {
     const part = useAuiState((s) => s.part);
     return props.children?.(part);
   };
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return partKeys();
     },

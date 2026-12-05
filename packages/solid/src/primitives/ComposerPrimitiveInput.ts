@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { flushTapSync } from "@assistant-ui/tap";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import {
@@ -18,11 +18,7 @@ export const ComposerPrimitiveInput = (
     submitOnEnter?: boolean;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, [
-    "submitOnEnter",
-    "onInput",
-    "onKeyDown",
-  ]);
+  const rest = omit(props, "submitOnEnter", "onInput", "onKeyDown");
   const aui = useAui();
   const text = useAuiState((s) =>
     s.composer.isEditing ? s.composer.text : "",
@@ -32,7 +28,7 @@ export const ComposerPrimitiveInput = (
 
   return createComponent(
     Dynamic,
-    mergeProps({ name: "input" }, rest, {
+    merge({ name: "input" }, rest, {
       component: "textarea",
       get value() {
         return text();
@@ -47,7 +43,7 @@ export const ComposerPrimitiveInput = (
         },
       ) => {
         callEventHandler<HTMLTextAreaElement, typeof event>(
-          local.onInput,
+          props.onInput,
           event,
         );
         const target = event.currentTarget;
@@ -65,8 +61,8 @@ export const ComposerPrimitiveInput = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onKeyDown, event);
-        if (event.defaultPrevented || local.submitOnEnter === false) return;
+        callEventHandler(props.onKeyDown, event);
+        if (event.defaultPrevented || props.submitOnEnter === false) return;
         if (event.key !== "Enter" || event.shiftKey || isCompositionKey(event))
           return;
         if (sendDisabled() || inputDisabled() || rest.disabled) return;

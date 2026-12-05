@@ -1,4 +1,5 @@
-import { createComponent, For, type JSX } from "solid-js";
+import { createComponent, For } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { getAttachmentKeys } from "@assistant-ui/core/internal";
 import { useAuiState } from "../useAuiState";
 import { AttachmentByIndexProvider } from "./AttachmentByIndexProvider";
@@ -18,7 +19,7 @@ export const MessagePrimitiveAttachments = (props: {
         : [],
     ),
   );
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return keys();
     },

@@ -1,5 +1,5 @@
-import { onCleanup, onMount } from "solid-js";
-import { isServer } from "solid-js/web";
+import { onCleanup, onSettled } from "solid-js";
+import { isServer } from "@solidjs/web";
 import { isDevelopment } from "@assistant-ui/core/store/internal";
 import {
   normalizeEventSelector,
@@ -57,7 +57,7 @@ export const useAuiEvent = <TEvent extends AssistantEventName>(
   };
 
   let unsubscribe: Unsubscribe | undefined;
-  onMount(() => {
+  onSettled(() => {
     bind();
     unsubscribe = source.subscribe(bind);
   });

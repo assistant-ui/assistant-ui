@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, mergeProps, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, merge } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import {
   ExternalThread,
@@ -78,11 +78,11 @@ const createRuntime = ({
     ...attachments,
     setDisabled: (value: boolean) => {
       isDisabled = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
     setSupported: (value: boolean) => {
       withAttachments = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -234,7 +234,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
       ...mount(test.runtime, () =>
         createComponent(
           ComposerPrimitiveAddAttachment,
-          mergeProps({ children: "+" }, props),
+          merge({ children: "+" }, props),
         ),
       ),
     };
@@ -270,7 +270,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
     expect(picker().multiple).toBe(false);
     picker().dispatchEvent(new Event("cancel"));
     expect(picker()).toBeNull();
-    setMultiple(true);
+    flush(() => setMultiple(true));
     el.querySelector("button")!.click();
     expect(picker().multiple).toBe(true);
   });
@@ -340,8 +340,8 @@ describe("ComposerPrimitiveAddAttachment", () => {
     button.disabled = false;
     button.click();
     expect(picker()).toBeNull();
-    setDisabled(false);
-    setLabel("Upload");
+    flush(() => setDisabled(false));
+    flush(() => setLabel("Upload"));
     expect(button.textContent).toBe("Upload");
     expect(button.getAttribute("aria-label")).toBe("Upload");
     button.click();
@@ -367,7 +367,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
       el.querySelector("button")!.click();
       expect(handler).toHaveBeenCalledOnce();
       expect(picker()).toBeNull();
-      setVeto(false);
+      flush(() => setVeto(false));
       el.querySelector("button")!.click();
       expect(picker()).not.toBeNull();
     },
@@ -388,9 +388,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
     button.disabled = false;
     button.click();
     expect(picker()).toBeNull();
-    flushTapSync(() =>
-      runtime.thread.getMessageById("m1").composer.beginEdit(),
-    );
+    flushSync(() => runtime.thread.getMessageById("m1").composer.beginEdit());
     expect(button.disabled).toBe(false);
     button.click();
     expect(picker()).not.toBeNull();
@@ -425,7 +423,7 @@ describe("ComposerPrimitiveAddAttachment", () => {
     button.click();
     const oldInput = picker();
     const originId = client().threads.getState().mainThreadId;
-    flushTapSync(() => client().threads.switchToNewThread());
+    flushSync(() => client().threads.switchToNewThread());
     await vi.waitFor(() =>
       expect(client().threads.getState().mainThreadId).not.toBe(originId),
     );
@@ -444,11 +442,11 @@ describe("ComposerPrimitiveAddAttachment", () => {
     button.click();
     const roundTripInput = picker();
     const secondId = client().threads.getState().mainThreadId;
-    flushTapSync(() => client().threads.switchToThread(originId));
+    flushSync(() => client().threads.switchToThread(originId));
     await vi.waitFor(() =>
       expect(client().threads.getState().mainThreadId).toBe(originId),
     );
-    flushTapSync(() => client().threads.switchToThread(secondId));
+    flushSync(() => client().threads.switchToThread(secondId));
     await vi.waitFor(() =>
       expect(client().threads.getState().mainThreadId).toBe(secondId),
     );
@@ -466,7 +464,7 @@ describe("ComposerPrimitiveAttachmentDropzone", () => {
     const view = mount(test.runtime, () =>
       createComponent(
         ComposerPrimitiveAttachmentDropzone,
-        mergeProps({ class: "dz", children: "drop here" }, props),
+        merge({ class: "dz", children: "drop here" }, props),
       ),
     );
     return {
@@ -555,11 +553,11 @@ describe("ComposerPrimitiveAttachmentDropzone", () => {
       const disable = source === "caller" ? setDisabled : disableThread;
       dz.dispatchEvent(drag("dragenter"));
       expect(dz.dataset.dragging).toBe("true");
-      disable(true);
+      flush(() => disable(true));
       expect(dz.hasAttribute("data-dragging")).toBe(false);
-      disable(false);
+      flush(() => disable(false));
       expect(dz.hasAttribute("data-dragging")).toBe(false);
-      disable(true);
+      flush(() => disable(true));
       dz.dispatchEvent(drag("drop", [file("ignored.txt")]));
       expect(added).toEqual([]);
     },
@@ -629,10 +627,12 @@ describe("ComposerPrimitiveAttachmentDropzone", () => {
         expect(event.defaultPrevented).toBe(false);
         event.preventDefault();
       });
-      const { dz, added } = mountDropzone(
-        {},
-        { [`oncapture:${type}`]: handler },
-      );
+      const capture: Pick<
+        Parameters<typeof ComposerPrimitiveAttachmentDropzone>[0],
+        `oncapture:${typeof type}`
+      > = {};
+      capture[`oncapture:${type}`] = handler;
+      const { dz, added } = mountDropzone({}, capture);
       dz.dispatchEvent(drag(type, [file("veto.txt")]));
       expect(handler).toHaveBeenCalledOnce();
       expect(dz.hasAttribute("data-dragging")).toBe(false);
@@ -714,7 +714,7 @@ describe("ComposerPrimitiveAttachmentDropzone", () => {
       dz.querySelector("span")!.dispatchEvent(drag("dragover"));
       expect(order).toEqual(["capture", "child", "zone"]);
       expect(bubble).toHaveBeenCalledOnce();
-      setLabel("Updated");
+      flush(() => setLabel("Updated"));
       expect(dz.getAttribute("aria-label")).toBe("Updated");
       expect(dz.textContent).toBe("Updated");
     },

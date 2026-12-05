@@ -1,14 +1,14 @@
 import {
   createComponent,
-  createComputed,
+  createEffect,
+  flush,
   createSignal,
   For,
-  mergeProps,
+  merge,
   onCleanup,
-  splitProps,
-  type JSX,
+  omit,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { getAttachmentKeys } from "@assistant-ui/core/internal";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
@@ -24,7 +24,7 @@ export const ComposerPrimitiveAttachments = (props: {
   children?: JSX.Element;
 }): JSX.Element => {
   const keys = useAuiState((s) => getAttachmentKeys(s.composer.attachments));
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return keys();
     },
@@ -50,7 +50,7 @@ export const ComposerPrimitiveAttachments = (props: {
 export const ComposerPrimitiveAddAttachment = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { multiple?: boolean },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["multiple", "onClick"]);
+  const rest = omit(props, "multiple", "onClick");
   const aui = useAui();
   const threadId = useAuiState((s) => s.optional.threads?.mainThreadId);
   const disabled = useAuiState(
@@ -61,8 +61,7 @@ export const ComposerPrimitiveAddAttachment = (
   );
   let generation = 0;
   const pickers = new Set<HTMLInputElement>();
-  createComputed(() => {
-    threadId();
+  createEffect(threadId, () => {
     generation++;
   });
   onCleanup(() => {
@@ -71,7 +70,7 @@ export const ComposerPrimitiveAddAttachment = (
   });
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -83,7 +82,7 @@ export const ComposerPrimitiveAddAttachment = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         const pickerGeneration = generation;
         const input = document.createElement("input");
@@ -93,7 +92,7 @@ export const ComposerPrimitiveAddAttachment = (
           pickers.delete(input);
         };
         input.type = "file";
-        input.multiple = local.multiple ?? true;
+        input.multiple = props.multiple ?? true;
         input.hidden = true;
         const accept = aui.composer.getState().attachmentAccept;
         if (accept !== "*") input.accept = accept;
@@ -128,22 +127,26 @@ export const ComposerPrimitiveAttachmentDropzone = (
     ]?: JSX.EventHandler<HTMLDivElement, DragEvent>;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, [
+  const rest = omit(
+    props,
     "disabled",
     "oncapture:dragenter",
     "oncapture:dragover",
     "oncapture:dragleave",
     "oncapture:drop",
     "data-dragging",
-  ]);
+  );
   const aui = useAui();
   const [dragging, setDragging] = createSignal(false);
   const supported = useAuiState(
     (s) => !s.thread.isDisabled && s.thread.capabilities.attachments,
   );
-  createComputed(() => {
-    if (local.disabled || !supported()) setDragging(false);
-  });
+  createEffect(
+    () => props.disabled || !supported(),
+    (disabled) => {
+      if (disabled) setDragging(false);
+    },
+  );
   type Drag = DragEvent & { currentTarget: HTMLDivElement; target: Element };
   const isFileDrag = (event: Drag) =>
     event.dataTransfer?.types.includes("Files") === true;
@@ -152,7 +155,7 @@ export const ComposerPrimitiveAttachmentDropzone = (
     event: Drag,
   ) => {
     callEventHandler(handler, event);
-    if (event.defaultPrevented || local.disabled || !isFileDrag(event)) return;
+    if (event.defaultPrevented || props.disabled || !isFileDrag(event)) return;
     event.preventDefault();
     if (!supported()) {
       event.dataTransfer!.dropEffect = "none";
@@ -160,39 +163,56 @@ export const ComposerPrimitiveAttachmentDropzone = (
     }
     setDragging(true);
   };
+  const handlers = {
+    dragenter: (event: Drag) => hover(props["oncapture:dragenter"], event),
+    dragover: (event: Drag) => hover(props["oncapture:dragover"], event),
+    dragleave: (event: Drag) => {
+      callEventHandler(props["oncapture:dragleave"], event);
+      if (props.disabled || !isFileDrag(event)) return;
+      if (
+        event.relatedTarget &&
+        event.currentTarget.contains(event.relatedTarget as Node)
+      )
+        return;
+      setDragging(false);
+    },
+    drop: (event: Drag) => {
+      callEventHandler(props["oncapture:drop"], event);
+      if (props.disabled || !isFileDrag(event)) return;
+      setDragging(false);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (!supported()) return;
+      for (const file of Array.from(event.dataTransfer?.files ?? []))
+        aui.composer.addAttachment(file).catch(() => {});
+    },
+  };
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "div",
       get "data-dragging"() {
-        return !local.disabled && supported() && dragging()
+        return !props.disabled && supported() && dragging()
           ? "true"
-          : local["data-dragging"];
+          : props["data-dragging"];
       },
-      "oncapture:dragenter": (event: Drag) =>
-        hover(local["oncapture:dragenter"], event),
-      "oncapture:dragover": (event: Drag) =>
-        hover(local["oncapture:dragover"], event),
-      "oncapture:dragleave": (event: Drag) => {
-        callEventHandler(local["oncapture:dragleave"], event);
-        if (local.disabled || !isFileDrag(event)) return;
-        if (
-          event.relatedTarget &&
-          event.currentTarget.contains(event.relatedTarget as Node)
-        )
-          return;
-        setDragging(false);
-      },
-      "oncapture:drop": (event: Drag) => {
-        callEventHandler(local["oncapture:drop"], event);
-        if (local.disabled || !isFileDrag(event)) return;
-        setDragging(false);
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        if (!supported()) return;
-        for (const file of Array.from(event.dataTransfer?.files ?? []))
-          aui.composer.addAttachment(file).catch(() => {});
-      },
+      ref: [
+        props.ref,
+        (element: HTMLDivElement) => {
+          for (const type of [
+            "dragenter",
+            "dragover",
+            "dragleave",
+            "drop",
+          ] as const) {
+            element.addEventListener(
+              type,
+              (event) => flush(() => handlers[type](event as Drag)),
+              true,
+            );
+          }
+        },
+      ],
     }),
   );
 };
