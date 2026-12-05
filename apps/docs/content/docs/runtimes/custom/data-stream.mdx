@@ -163,6 +163,10 @@ Call `controller.add_message_finish("stop", input_tokens=12, output_tokens=34)` 
 
 With `AssistantTransportResponse`, call `controller.add_step_reset()` to discard parts opened since the last `controller.add_step_start(message_id)`. Tool calls from the discarded step stop emitting, so the retried step can reuse their IDs. Use it only with `AssistantTransportResponse`. The data stream protocol has no reset frame, so under `DataStreamResponse` the discarded step's parts stay on the client while its tool calls never receive a result; the encoder logs a warning and drops the reset.
 
+Call `controller.add_data_part("forecast", {"temp": 70})` to append a named data part to the message content. Both protocols preserve its name, JSON value, and any parent set with `with_parent_id`. Use `controller.add_data(value)` for message-level data.
+
+With `AssistantTransportResponse`, pass `provider_metadata={"weather": {"requestId": "req_1"}}` to `add_text_part` or `add_reasoning_part` when opening a part, to `append_text` or `append_reasoning` while streaming it, or to `finish_part` when closing it. The part retains the most recently supplied object as `providerMetadata`. The data stream protocol has no carrier for this field.
+
 Use `model_content` on `controller.add_tool_result`, or on `tool.set_response` where `tool = await controller.add_tool_call(...)`, when the model needs a different representation of the tool result than the UI. Both preliminary and final results accept a list of text and file parts. A text part has `type: "text"` and `text`. A file part has `type: "file"`, `data`, `mediaType`, and an optional `filename`.
 
 ```python title="main.py"

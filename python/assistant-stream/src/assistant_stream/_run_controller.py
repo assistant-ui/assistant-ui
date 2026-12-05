@@ -3,6 +3,9 @@ from typing import Any, AsyncGenerator, List, Literal, Optional, Sequence, Union
 
 from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
+    PartProviderMetadata,
+    PartFinishChunk,
+    TextPartStartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
@@ -11,6 +14,7 @@ from assistant_stream.assistant_stream_chunk import (
     ToolModelContentPart,
     ToolResultChunk,
     DataChunk,
+    DataPartChunk,
     ErrorChunk,
     SourceChunk,
     DocumentSourceChunk,
@@ -79,25 +83,47 @@ class RunController:
         controller._cancelled_signal = self._cancelled_signal
         return controller
 
-    def append_text(self, text_delta: str) -> None:
-        """Append a text delta to the stream."""
-        chunk = TextDeltaChunk(text_delta=text_delta, parent_id=self._parent_id)
+    def add_text_part(self, *, provider_metadata: PartProviderMetadata | None = None) -> None:
+        """Open a text part; the deltas that follow extend it until it is finished."""
+        chunk = TextPartStartChunk(parent_id=self._parent_id, provider_metadata=provider_metadata)
         self._flush_and_put_chunk(chunk)
 
-    def add_reasoning_part(self, unstable_summary: str) -> None:
-        """Open a reasoning part carrying an app-authored summary.
-
-        Reasoning parts are otherwise implied by their deltas, so a summary is
-        the only thing this opens a part for.
-        """
-        chunk = ReasoningPartStartChunk(
-            unstable_summary=unstable_summary, parent_id=self._parent_id
+    def append_text(
+        self, text_delta: str, *, provider_metadata: PartProviderMetadata | None = None
+    ) -> None:
+        """Append a text delta to the stream."""
+        chunk = TextDeltaChunk(
+            text_delta=text_delta, parent_id=self._parent_id, provider_metadata=provider_metadata
         )
         self._flush_and_put_chunk(chunk)
 
-    def append_reasoning(self, reasoning_delta: str) -> None:
+    def add_reasoning_part(
+        self,
+        unstable_summary: str | None = None,
+        *,
+        provider_metadata: PartProviderMetadata | None = None,
+    ) -> None:
+        chunk = ReasoningPartStartChunk(
+            unstable_summary=unstable_summary,
+            parent_id=self._parent_id,
+            provider_metadata=provider_metadata,
+        )
+        self._flush_and_put_chunk(chunk)
+
+    def append_reasoning(
+        self, reasoning_delta: str, *, provider_metadata: PartProviderMetadata | None = None
+    ) -> None:
         """Append a reasoning delta to the stream."""
-        chunk = ReasoningDeltaChunk(reasoning_delta=reasoning_delta, parent_id=self._parent_id)
+        chunk = ReasoningDeltaChunk(
+            reasoning_delta=reasoning_delta,
+            parent_id=self._parent_id,
+            provider_metadata=provider_metadata,
+        )
+        self._flush_and_put_chunk(chunk)
+
+    def finish_part(self, *, provider_metadata: PartProviderMetadata | None = None) -> None:
+        """Finish the current text or reasoning part for this parent."""
+        chunk = PartFinishChunk(parent_id=self._parent_id, provider_metadata=provider_metadata)
         self._flush_and_put_chunk(chunk)
 
     def append_state_text(
@@ -183,6 +209,10 @@ class RunController:
         """Emit an event to the main stream."""
         chunk = DataChunk(data=data)
         self._flush_and_put_chunk(chunk)
+
+    def add_data_part(self, name: str, data: Any) -> None:
+        """Append a named data part to the message content."""
+        self._flush_and_put_chunk(DataPartChunk(name=name, data=data, parent_id=self._parent_id))
 
     def add_error(
         self,

@@ -8,7 +8,7 @@ data: {"type": "part-finish", "path": [0]}
 
 data: {"type": "part-start", "part": {"type": "text"}, "path": []}
 
-data: {"type": "text-delta", "textDelta": "Checking", "path": [1]}
+data: {"type": "text-delta", "textDelta": "Checking", "path": [1], "providerMetadata": {"weather": {"requestId": "req_1"}}}
 
 data: {"type": "text-delta", "textDelta": " now.", "path": [1]}
 
@@ -97,6 +97,10 @@ data: {"type": "part-start", "part": {"type": "text"}, "path": []}
 data: {"type": "text-delta", "textDelta": "Updated forecast", "path": [10]}
 
 data: {"type": "part-finish", "path": [10]}
+
+data: {"type": "part-start", "part": {"type": "data", "name": "forecast", "data": {"temp": 70}, "parentId": "call_report"}, "path": []}
+
+data: {"type": "part-finish", "path": [11]}
 
 data: {"type": "message-finish", "finishReason": "stop", "usage": {"inputTokens": 21, "outputTokens": 48}}
 

@@ -2,12 +2,37 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, TypedDict, Union, get_args
 
 
-# Define the data classes for different chunk types
+PartProviderMetadata = dict[str, dict[str, Any]]
+
+
+def _validate_provider_metadata(value: Any) -> None:
+    if value is None:
+        return
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and isinstance(entry, dict) for key, entry in value.items()
+    ):
+        raise ValueError("provider_metadata must map provider names to dicts")
+
+
+@dataclass
+class TextPartStartChunk:
+    parent_id: str | None = None
+    provider_metadata: PartProviderMetadata | None = None
+    type: str = "text-part-start"
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
+
+
 @dataclass
 class TextDeltaChunk:
     text_delta: str
     type: str = "text-delta"
     parent_id: Optional[str] = None
+    provider_metadata: PartProviderMetadata | None = None
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -15,6 +40,10 @@ class ReasoningPartStartChunk:
     unstable_summary: Optional[str] = None
     parent_id: Optional[str] = None
     type: str = "reasoning-part-start"
+    provider_metadata: PartProviderMetadata | None = None
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -22,6 +51,20 @@ class ReasoningDeltaChunk:
     reasoning_delta: str
     type: str = "reasoning-delta"
     parent_id: Optional[str] = None
+    provider_metadata: PartProviderMetadata | None = None
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
+
+
+@dataclass
+class PartFinishChunk:
+    parent_id: str | None = None
+    provider_metadata: PartProviderMetadata | None = None
+    type: str = "part-finish"
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -140,6 +183,24 @@ class DataChunk:
 
 
 @dataclass
+class DataPartChunk:
+    name: str
+    data: Any
+    parent_id: str | None = None
+    type: str = "data-part"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str):
+            raise ValueError("Data part name must be a string")
+
+    def wire_fields(self) -> dict[str, Any]:
+        fields = {"name": self.name, "data": self.data}
+        if self.parent_id is not None:
+            fields["parentId"] = self.parent_id
+        return fields
+
+
+@dataclass
 class ErrorChunk:
     error: str
     type: str = "error"
@@ -240,15 +301,18 @@ class MessageFinishChunk:
 
 # Define the union type for AssistantStreamChunk
 AssistantStreamChunk = Union[
+    TextPartStartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
+    PartFinishChunk,
     ToolCallBeginChunk,
     ToolCallDeltaChunk,
     ToolCallArgsTextFinishChunk,
     ToolCallApprovalChunk,
     ToolResultChunk,
     DataChunk,
+    DataPartChunk,
     ErrorChunk,
     UpdateStateChunk,
     SourceChunk,

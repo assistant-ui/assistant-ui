@@ -1,3 +1,4 @@
+import logging
 import asyncio
 import pytest
 from assistant_stream import create_run, RunController
@@ -22,6 +23,39 @@ from assistant_stream.assistant_stream_chunk import (
 )
 from assistant_stream.serialization.assistant_transport import AssistantTransportEncoder
 import json
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["text", "reasoning"])
+async def test_provider_metadata_on_part_start_delta_and_finish(kind):
+    async def run(controller: RunController):
+        child = controller.with_parent_id("p1")
+        if kind == "text":
+            child.add_text_part(provider_metadata={})
+            child.append_text("first", provider_metadata={"model": {"id": 1}})
+        else:
+            child.add_reasoning_part(provider_metadata={})
+            child.append_reasoning("first", provider_metadata={"model": {"id": 1}})
+        controller.finish_part(provider_metadata={"wrong": {}})
+        child.finish_part(provider_metadata={"model": {"id": 2}})
+        child.append_text("next")
+        controller.add_data_part("result", None)
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": kind, "parentId": "p1", "providerMetadata": {}}, "path": []},
+        {"type": "text-delta", "textDelta": "first", "path": [0], "providerMetadata": {"model": {"id": 1}}},
+        {"type": "part-finish", "path": [0], "providerMetadata": {"model": {"id": 2}}},
+        {"type": "part-start", "part": {"type": "text", "parentId": "p1"}, "path": []},
+        {"type": "text-delta", "textDelta": "next", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "part-start", "part": {"type": "data", "name": "result", "data": None}, "path": []},
+        {"type": "part-finish", "path": [2]},
+    ]
 
 
 @pytest.mark.anyio
@@ -1043,6 +1077,33 @@ async def test_message_finish_is_sent_before_a_callback_error():
         async for chunk in create_run(run):
             chunks.append(chunk.type)
     assert chunks[-1] == "message-finish"
+
+
+@pytest.mark.anyio
+async def test_each_bare_reasoning_part_opens_its_own_part(caplog):
+    async def run(controller: RunController):
+        controller.add_reasoning_part()
+        controller.append_reasoning("a")
+        controller.add_reasoning_part()
+        controller.append_reasoning("b")
+        controller.finish_part()
+        controller.finish_part(provider_metadata={"model": {"id": 1}})
+
+    with caplog.at_level(logging.WARNING):
+        frames = [
+            json.loads(line[6:-2])
+            async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+            if line != "data: [DONE]\n\n"
+        ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "a", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "b", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+    ]
+    assert "part-finish for parent None" in caplog.text
 
 
 @pytest.mark.anyio

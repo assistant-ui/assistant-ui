@@ -5,7 +5,7 @@ from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
     FileChunk,
     ReasoningDeltaChunk,
-    ReasoningPartStartChunk,
+    PartProviderMetadata,
     SourceChunk,
     TextDeltaChunk,
     ToolCallBeginChunk,
@@ -57,30 +57,30 @@ class _Canonicalizer:
         self._part_counter += 1
         return path
 
-    def _close_append_part(self) -> list[dict[str, Any]]:
+    def _close_append_part(
+        self, provider_metadata: PartProviderMetadata | None = None
+    ) -> list[dict[str, Any]]:
         if self._append_part is None:
             return []
-        path = self._append_part[1]
+        frame: dict[str, Any] = {"type": "part-finish", "path": self._append_part[1]}
+        if provider_metadata is not None:
+            frame["providerMetadata"] = provider_metadata
         self._append_part = None
-        return [{"type": "part-finish", "path": path}]
+        return [frame]
 
-    def _start_reasoning_part(
-        self, chunk: ReasoningPartStartChunk
+    def _start_append_part(
+        self,
+        part: dict[str, Any],
+        parent_id: str | None,
+        provider_metadata: PartProviderMetadata | None = None,
     ) -> list[dict[str, Any]]:
-        # Registered as the append target so the deltas that follow extend this
-        # part instead of opening a second one.
-        if chunk.unstable_summary is None:
-            return []
         frames = self._close_append_part()
-        path = self._next_path()
-        part: dict[str, Any] = {
-            "type": "reasoning",
-            "unstable_summary": chunk.unstable_summary,
-        }
-        if chunk.parent_id is not None:
-            part["parentId"] = chunk.parent_id
+        if parent_id is not None:
+            part["parentId"] = parent_id
+        if provider_metadata is not None:
+            part["providerMetadata"] = provider_metadata
         frames.append({"type": "part-start", "part": part, "path": []})
-        self._append_part = ("reasoning", path, chunk.parent_id)
+        self._append_part = (part["type"], self._next_path(), parent_id)
         return frames
 
     def _append_delta(
@@ -92,17 +92,13 @@ class _Canonicalizer:
             or self._append_part[0] != kind
             or self._append_part[2] != parent_id
         ):
-            frames = self._close_append_part()
-            path = self._next_path()
-            part: dict[str, Any] = {"type": kind}
-            if parent_id is not None:
-                part["parentId"] = parent_id
-            frames.append({"type": "part-start", "part": part, "path": []})
-            self._append_part = (kind, path, parent_id)
+            frames = self._start_append_part({"type": kind}, parent_id)
         else:
             frames = []
-            path = self._append_part[1]
-        frames.append({"type": "text-delta", "textDelta": text, "path": path})
+        frame = {"type": "text-delta", "textDelta": text, "path": self._append_part[1]}
+        if chunk.provider_metadata is not None:
+            frame["providerMetadata"] = chunk.provider_metadata
+        frames.append(frame)
         return frames
 
     def _begin_tool_call(self, chunk: ToolCallBeginChunk) -> list[dict[str, Any]]:
@@ -240,10 +236,22 @@ class _Canonicalizer:
 
     def translate(self, chunk: AssistantStreamChunk) -> list[dict[str, Any]]:
         match chunk.type:
+            case "text-part-start":
+                return self._start_append_part(
+                    {"type": "text"}, chunk.parent_id, chunk.provider_metadata
+                )
             case "text-delta":
                 return self._append_delta(chunk, chunk.text_delta, "text")
             case "reasoning-part-start":
-                return self._start_reasoning_part(chunk)
+                part = {"type": "reasoning"}
+                if chunk.unstable_summary is not None:
+                    part["unstable_summary"] = chunk.unstable_summary
+                return self._start_append_part(part, chunk.parent_id, chunk.provider_metadata)
+            case "part-finish":
+                if self._append_part is None or self._append_part[2] != chunk.parent_id:
+                    self._warn_once("no-open-part", f"part-finish for parent {chunk.parent_id}")
+                    return []
+                return self._close_append_part(chunk.provider_metadata)
             case "reasoning-delta":
                 return self._append_delta(chunk, chunk.reasoning_delta, "reasoning")
             case "tool-call-begin":
@@ -271,6 +279,8 @@ class _Canonicalizer:
                 return self._source(chunk)
             case "file":
                 return self._file(chunk)
+            case "data-part":
+                return self._complete_part({"type": "data", **chunk.wire_fields()})
             case "data":
                 # The TS union requires `data` to be an array; wrap single values
                 # so a dict payload satisfies the accumulator's array spread.
