@@ -55,6 +55,9 @@ it("loads both message renderers and preserves assistant Markdown", async () => 
       disconnect() {}
     },
   );
+  // Transform the lazily loaded renderers first, so findByText's one-second
+  // wait covers the dynamic import rather than vitest compiling the module.
+  await import("./messages");
   render(<Conversation />);
   const userMessage = await screen.findByText("Explain the migration.");
   const emphasis = await screen.findByText("production", {
