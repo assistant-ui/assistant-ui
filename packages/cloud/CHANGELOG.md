@@ -1,5 +1,21 @@
 # assistant-cloud
 
+## 0.2.14
+
+### Patch Changes
+
+- [#11092](https://github.com/assistant-ui/assistant-ui/pull/11092) [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0) - Add `threads.messages.listPages` to page through a thread's messages, and use it for both message persistence and Assistant Cloud branch copies. `assistant-ui agent` installs the agent skills that document it. ([@okisdev](https://github.com/okisdev))
+
+- [#10822](https://github.com/assistant-ui/assistant-ui/pull/10822) [`2795c89`](https://github.com/assistant-ui/assistant-ui/commit/2795c8952ea97a5fbb374e34f34ef8edaea4b313) - `CloudMessagePersistence` keeps run leases on the thread. A message appended as running opens the thread's lease with `threads.runs.open`, then stores itself as the lease holder, instead of creating the row with `open_run`. The new `beginRun` opens the lease without storing a row, and the reply's first write stores it, so a run that dies before writing leaves no message. The newest run wins: a run whose lease a newer one ended stops writing. Needs Assistant Cloud v0.2.12 or newer; against an older server, opening the run rejects with an error that names the version. ([@Yonom](https://github.com/Yonom))
+
+- [#11111](https://github.com/assistant-ui/assistant-ui/pull/11111) [`cf1a5a5`](https://github.com/assistant-ui/assistant-ui/commit/cf1a5a5626baaa5d2468ccbe2f57ba2a94c49088) - Move run lease acquisition, serialized writes, heartbeats and cleanup out of `CloudMessagePersistence` into an internal lease manager. ([@okisdev](https://github.com/okisdev))
+
+- [#10820](https://github.com/assistant-ui/assistant-ui/pull/10820) [`08bcc02`](https://github.com/assistant-ui/assistant-ui/commit/08bcc02665047c7ecd2a793e1296211cd563299a) - Adds `threads.runs.open`, which opens a thread's run lease, optionally under the message it answers (Assistant Cloud v0.2.12 or newer). Message lists carry the thread's running lease as `run` (`null` when it has none), and `CloudMessagePersistence.threadRunOf` returns it as the latest load read it. Nothing calls `threads.runs.open` yet. ([@Yonom](https://github.com/Yonom))
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: format sources with oxfmt 0.81 ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`a991d26`](https://github.com/assistant-ui/assistant-ui/commit/a991d26da9eb76d5e0aa3447dc91ea478fc46937), [`d100669`](https://github.com/assistant-ui/assistant-ui/commit/d1006697e3dcea18a4757fa08923f99558a426ce), [`ad3398f`](https://github.com/assistant-ui/assistant-ui/commit/ad3398f172d3e4ac7ca683c6d5b78c112c0729af), [`b2c76f7`](https://github.com/assistant-ui/assistant-ui/commit/b2c76f70eb60751adc528564da219ddfa05c20ba), [`8dae77b`](https://github.com/assistant-ui/assistant-ui/commit/8dae77b53ae97acebf9110b6c492a9b131ab7faa), [`4dffb96`](https://github.com/assistant-ui/assistant-ui/commit/4dffb962dbd5c4f79cfb8f6c110d5d8da41a281c)]:
+  - assistant-stream@0.3.60
+
 ## 0.2.13
 
 ### Patch Changes
