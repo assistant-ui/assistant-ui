@@ -1,5 +1,12 @@
 # @assistant-ui/react-generative-ui
 
+## 0.1.13
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @assistant-ui/generative-ui@0.0.14
+
 ## 0.1.12
 
 ### Patch Changes
