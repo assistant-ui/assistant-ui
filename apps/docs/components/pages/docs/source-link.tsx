@@ -1,4 +1,3 @@
-import { Link } from "@farm.js/core/client";
 import { ExternalLink } from "lucide-react";
 
 type SourceLinkProps = {
@@ -7,7 +6,7 @@ type SourceLinkProps = {
 
 export function SourceLink({ href }: SourceLinkProps) {
   return (
-    <Link
+    <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
@@ -15,6 +14,6 @@ export function SourceLink({ href }: SourceLinkProps) {
     >
       <ExternalLink className="size-4" />
       View full source on GitHub
-    </Link>
+    </a>
   );
 }

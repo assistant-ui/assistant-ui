@@ -3,7 +3,8 @@ import path from "node:path";
 import { unstable_cache } from "@farm.js/core/cache";
 import { highlightElementSource } from "@/lib/element-source";
 
-// Routes that read these files list them in `outputFileTracingIncludes`.
+// Read at request time; scripts/repo-source-output.mts ships the folder with the
+// built server.
 const EXAMPLES_DIR = path.join(
   /* turbopackIgnore: true */ process.cwd(),
   "components",
