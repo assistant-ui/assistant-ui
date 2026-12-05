@@ -189,7 +189,7 @@ describe("the TypeScript block checker", () => {
     ).toEqual([[], ["TS2322"], [], ["TS2344"], ["TS2304"], []]);
   }, 120_000);
 
-  it("borrows types only for documented signatures on generated pages", async () => {
+  it("borrows types only for documented signatures on API reference pages", async () => {
     const marker =
       "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}";
     const rootType =
@@ -206,6 +206,10 @@ describe("the TypeScript block checker", () => {
     const sources: Record<string, string> = {
       [page]: [marker, ...blocks.map(fenced)].join("\n"),
       "apps/docs/content/docs/vue/__checker-fixture__.mdx": fenced(rootType),
+      "apps/docs/content/docs/vue/api-reference/__checker-fixture__.mdx":
+        fenced(
+          "function useAuiState<T>(selector: (state: AssistantState) => T): ComputedRef<T>;",
+        ),
       "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx":
         [
           marker,
@@ -229,6 +233,7 @@ describe("the TypeScript block checker", () => {
       ["TS2304"],
       ["TS2304"],
       ["TS2304"],
+      [],
       [],
     ]);
   }, 120_000);
