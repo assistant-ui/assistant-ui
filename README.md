@@ -158,6 +158,6 @@ Instead of a single monolithic chat component, you compose primitives and bring 
 
 ## License
 
-MIT, with optional Assistant Cloud for managed thread persistence and analytics.
+MIT, with an optional Assistant Cloud for managed thread persistence and analytics.
 
 Backed by Y Combinator.
