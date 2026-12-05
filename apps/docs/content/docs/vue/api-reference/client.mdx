@@ -12,7 +12,10 @@ description: AuiConfig, Derived, createAssistantClient, and the constructors tha
 ```ts
 function AuiConfig(config: AuiConfig.Input): AuiConfig;
 
-namespace AuiConfig {
+declare const auiConfigBrand: unique symbol;
+type AuiConfig = AuiConfig.Input & { readonly [auiConfigBrand]: true };
+
+declare namespace AuiConfig {
   type Input = {
     [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;
   };
