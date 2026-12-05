@@ -1856,6 +1856,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
       { id: "kept", content: [{ type: "text", text: "imported" }] },
       optimistic,
     ]);
+    expect(thread.messages[1]).toBe(optimistic);
 
     resolveInitialization();
     await expect(appendPromise).resolves.toBeUndefined();
