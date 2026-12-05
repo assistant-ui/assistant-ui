@@ -49,7 +49,7 @@ export function SpecSheet({
         {take(rows, visibleCount).map((row) => (
           <div
             key={row.label}
-            className="border-foreground/[0.06] fade-in animate-in fill-mode-both flex items-baseline gap-3 border-t py-1.5 duration-300 first:border-t-0 first:pt-0"
+            className="border-foreground/[0.06] fade-in animate-in fill-mode-both flex items-baseline gap-3 border-t py-1.5 duration-300 first:border-t-0 first:pt-0 motion-reduce:animate-none"
           >
             <span className={cn(mono, "text-muted-foreground w-24 shrink-0")}>
               {row.label}

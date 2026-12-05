@@ -312,7 +312,7 @@ const ThreadListSkeleton: FC = () => {
         >
           <Skeleton
             data-slot="aui_thread-list-skeleton"
-            className="h-3.5 w-full"
+            className="h-3.5 w-full motion-reduce:animate-none"
           />
         </div>
       ))}
@@ -354,7 +354,7 @@ export const ThreadListItem: FC = () => {
             <Loader2Icon
               aria-hidden
               data-slot="aui_thread-list-item-running"
-              className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin"
+              className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
             />
           )}
           <span

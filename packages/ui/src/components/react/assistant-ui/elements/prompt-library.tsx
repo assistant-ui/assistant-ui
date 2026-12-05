@@ -175,7 +175,7 @@ export function PromptLibrary({
         <div
           className={cn(
             field,
-            "fade-in animate-in flex flex-col gap-2 rounded-xl p-2.5 duration-200",
+            "fade-in animate-in flex flex-col gap-2 rounded-xl p-2.5 duration-200 motion-reduce:animate-none",
           )}
         >
           <p className="text-foreground/65 text-xs leading-relaxed break-words">

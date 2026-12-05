@@ -88,7 +88,8 @@ export const VoiceStatusDot: FC = () => {
       className={cn(
         "aui-voice-status-dot size-2.5 shrink-0 rounded-full transition-all duration-300",
         state === "idle" && "bg-muted-foreground",
-        state === "connecting" && "animate-pulse bg-amber-500",
+        state === "connecting" &&
+          "animate-pulse bg-amber-500 motion-reduce:animate-none",
         state === "listening" && "bg-green-500",
         state === "speaking" && "bg-green-500",
         state === "muted" && "bg-destructive",
