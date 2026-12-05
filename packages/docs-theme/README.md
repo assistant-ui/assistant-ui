@@ -238,7 +238,7 @@ import {
 export function Documentation({ header, navigation, toc, footer, children }: {
   header: React.ReactNode;
   navigation: React.ReactNode;
-  toc: React.ReactNode;
+  toc?: React.ReactNode;
   footer: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -261,6 +261,11 @@ export function Documentation({ header, navigation, toc, footer, children }: {
   );
 }
 ```
+
+Pass `toc` only when the page has headings to list. `DocsPageShell` reserves the
+table-of-contents column whenever `toc` is set, so the article does not shift
+when the TOC loads; an empty `DocsTableOfContents` would leave that column
+blank.
 
 `DocsSiteHeader` owns the mobile navigation/sidebar toggles and responsive header
 regions. Provide branding, search, theme controls, and application links through

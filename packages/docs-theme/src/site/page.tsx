@@ -7,6 +7,11 @@ export function DocsPageShell({
   children,
   mainProps,
 }: {
+  /**
+   * The page's table of contents. Pass it only when it renders something, for
+   * `DocsTableOfContents` when `items` is not empty: any `toc` reserves the
+   * column from the first paint, so an empty one leaves that column blank.
+   */
   toc?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
