@@ -952,8 +952,9 @@ async def test_step_reset_drops_everything_from_the_discarded_tool_call(
         stale.append_args_text('{"city": "old"}')
         stale.set_response("stale")
         if forwarded_before_reset:
-            for _ in range(5):
+            while not stale.queue.empty():
                 await asyncio.sleep(0)
+            await asyncio.sleep(0)
         controller.add_step_reset()
         fresh = await controller.add_tool_call("weather", retry_id)
         fresh.set_response("fresh")
@@ -967,7 +968,9 @@ async def test_step_reset_drops_everything_from_the_discarded_tool_call(
         if line != "data: [DONE]\n\n"
     ]
     reset = frames.index({"type": "step-reset"})
-    after = frames[reset + 1 :]
+    before, after = frames[:reset], frames[reset + 1 :]
+    stale_results = [f["result"] for f in before if f["type"] == "result"]
+    assert stale_results == (["stale"] if forwarded_before_reset else [])
     assert [f["part"]["toolCallId"] for f in after if f["type"] == "part-start"] == [retry_id]
     assert [f["result"] for f in after if f["type"] == "result"] == ["fresh"]
     assert not [f for f in after if "old" in json.dumps(f) or "late" in json.dumps(f)]

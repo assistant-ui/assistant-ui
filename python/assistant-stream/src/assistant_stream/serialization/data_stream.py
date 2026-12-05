@@ -166,6 +166,9 @@ class DataStreamEncoder(StreamEncoder):
                     yield finish
             if chunk.type == "tool-call-begin":
                 tool_call_args.begin(chunk.tool_call_id)
+            elif chunk.type == "step-reset":
+                warn("step-reset", "the data stream protocol has no reset frame; use AssistantTransportResponse")
+                continue
             elif chunk.type == "tool-call-approval":
                 if not tool_call_args.has_begun(chunk.tool_call_id):
                     warn("unknown-tool-call-id", f"tool-call-approval for {chunk.tool_call_id}")

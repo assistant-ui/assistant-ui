@@ -103,14 +103,16 @@ def test_message_finish_rejects_invalid_reason():
 
 
 @pytest.mark.anyio
-async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset():
+async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset(caplog):
     async def run(controller: RunController):
         controller.add_step_reset()
         tool = await controller.add_tool_call("search", "t1")
         tool.append_args_text("{}")
         controller.add_message_finish("tool-calls")
 
-    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    with caplog.at_level(logging.WARNING):
+        lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert "no reset frame" in caplog.text
     assert lines == [
         'b:{"toolCallId": "t1", "toolName": "search"}\n',
         'c:{"toolCallId": "t1", "argsTextDelta": "{}"}\n',
