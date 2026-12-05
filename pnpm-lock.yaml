@@ -506,6 +506,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@farm.js/cli':
+        specifier: ^0.2.3
+        version: 0.2.3(2b3d82a9cf43eaddda597052379df35e)
       '@farm.js/core':
         specifier: ^0.2.3
         version: 0.2.3(2b3d82a9cf43eaddda597052379df35e)
@@ -819,9 +822,6 @@ importers:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../../packages/x-buildutils
-      '@farm.js/cli':
-        specifier: ^0.2.3
-        version: 0.2.3(2b3d82a9cf43eaddda597052379df35e)
       '@fumadocs/tailwind':
         specifier: ^0.1.5
         version: 0.1.5(tailwindcss@4.3.5)
