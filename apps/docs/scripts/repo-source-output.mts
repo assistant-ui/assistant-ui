@@ -13,6 +13,7 @@ import path from "node:path";
 // Read through process.cwd() at request time, which the bundler cannot follow.
 const RUNTIME_FILES = [
   "generated/.repo-source",
+  "generated/registry",
   "assets",
   "content/design.md",
   "components/diagrammatic/examples",
@@ -22,7 +23,10 @@ const RUNTIME_FILES = [
 // generate:source-snapshot deletes and rewrites this tree on every run, so the
 // function can share its files; the other entries are sources an editor may
 // rewrite in place, which a hard link would carry into the build output.
-const LINKED_RUNTIME_FILES = new Set(["generated/.repo-source"]);
+const LINKED_RUNTIME_FILES = new Set([
+  "generated/.repo-source",
+  "generated/registry",
+]);
 const LINK_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "ENOTSUP", "EMLINK"]);
 
 function linkTree(source: string, destination: string) {
@@ -87,7 +91,9 @@ export const shipRepoSource = {
       const source = path.join(root, file);
       if (!existsSync(source))
         throw new Error(
-          `${file} is missing. Run \`pnpm generate:source-snapshot\` before \`farm build\`.`,
+          file === "generated/registry"
+            ? `${file} is missing. Build @assistant-ui/shadcn-registry, then run \`pnpm generate:source-snapshot\` before \`farm build\`.`
+            : `${file} is missing. Run \`pnpm generate:source-snapshot\` before \`farm build\`.`,
         );
       const destination = path.join(functionRoot, file);
       if (LINKED_RUNTIME_FILES.has(file)) {

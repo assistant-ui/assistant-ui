@@ -10,6 +10,10 @@ const DOCS_ROOT = process.cwd();
 const REPO_ROOT = path.resolve(DOCS_ROOT, "../..");
 const OUTPUT_DIR = path.join(DOCS_ROOT, "generated");
 const OUTPUT_PATH = path.join(OUTPUT_DIR, ".repo-source");
+// Built registry items, which component source blocks read at request time.
+// They are build output, so the snapshot of tracked files leaves them out.
+const REGISTRY_DIST = path.join(DOCS_ROOT, "../registry/dist");
+const REGISTRY_OUTPUT_PATH = path.join(OUTPUT_DIR, "registry");
 const READ_CONCURRENCY = 32;
 const WRITE_CONCURRENCY = 32;
 const SOURCE_SNAPSHOT_EXCLUDE = [
@@ -60,6 +64,15 @@ async function main() {
 
   await fs.rm(OUTPUT_PATH, { recursive: true, force: true });
   await writeSnapshot(snapshot);
+
+  // The registry builds before the docs (turbo's ^build). Without it there is
+  // nothing to copy, and the server output step names what is missing.
+  await fs.rm(REGISTRY_OUTPUT_PATH, { recursive: true, force: true });
+  await fs
+    .cp(REGISTRY_DIST, REGISTRY_OUTPUT_PATH, { recursive: true })
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
 }
 
 async function writeSnapshot(snapshot: Record<string, string>) {

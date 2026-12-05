@@ -42,6 +42,22 @@ export type ResolvedComponents = {
 
 export type RegistryFlavor = "radix" | "base";
 
+const isProduction = process.env.NODE_ENV === "production";
+
+// The built server runs from Farm's output, which carries the repository's
+// tracked files and the built registry items under generated/
+// (scripts/generate-source-snapshot.mts and scripts/repo-source-output.mts).
+const repoRoot = () =>
+  path.join(
+    process.cwd(),
+    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
+  );
+const registryItems = () =>
+  path.join(
+    process.cwd(),
+    ...(isProduction ? ["generated", "registry"] : ["..", "registry", "dist"]),
+  );
+
 const RADIX_IMPORT = /(?:from|import)\s*\(?\s*["'](?:radix-ui["']|@radix-ui\/)/;
 
 async function readFile(filePath: string): Promise<string | null> {
@@ -58,8 +74,7 @@ const readLocalRegistry = unstable_cache(
     flavor: RegistryFlavor,
   ): Promise<RegistryItem | null> {
     const localPath = path.join(
-      process.cwd(),
-      "../registry/dist",
+      registryItems(),
       flavor === "base" ? "base" : ".",
       `${name}.json`,
     );
@@ -83,12 +98,12 @@ const readLocalShadcnComponent = unstable_cache(
     flavor: RegistryFlavor,
   ): Promise<{ content: string; sourcePath: string } | null> {
     const radixSourcePath = `packages/ui/src/components/react/ui/radix/${name}.tsx`;
-    const uiPath = path.join(process.cwd(), "../..", radixSourcePath);
+    const uiPath = path.join(repoRoot(), radixSourcePath);
 
     if (flavor === "base") {
       const baseSourcePath = `packages/ui/src/components/react/ui/base/${name}.tsx`;
       const vendoredContent = await readFile(
-        path.join(process.cwd(), "../..", baseSourcePath),
+        path.join(repoRoot(), baseSourcePath),
       );
       if (vendoredContent !== null) {
         return { content: vendoredContent, sourcePath: baseSourcePath };
