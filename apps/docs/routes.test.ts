@@ -47,7 +47,7 @@ describe("route handler registration", () => {
   });
 
   it.each(routeModules)(
-    "serves every method app/%s exports through routes.ts",
+    "serves every method app/%s exports at its folder's URL",
     async (file) => {
       const module = (await import(path.join(app, file))) as Record<
         string,
@@ -57,15 +57,20 @@ describe("route handler registration", () => {
         HTTP_METHODS.has(name),
       );
       expect(handlers.length).toBeGreaterThan(0);
-      const methods = routes.routes.flatMap((entry) =>
-        entry.kind === "api" ? [entry.methods as Record<string, unknown>] : [],
+      // The URL the folder names, as on main: route groups add no segment.
+      const url = `/${file
+        .split("/")
+        .slice(0, -1)
+        .filter((segment) => !/^\(.*\)$/.test(segment))
+        .join("/")}`;
+      const served = routes.routes.flatMap((entry) =>
+        entry.kind === "api" && entry.path === url
+          ? [entry.methods as Record<string, unknown>]
+          : [],
       );
-      const route = methods.find((served) =>
-        handlers.some(([name, handler]) => served[name] === handler),
-      );
-      expect(route, "an api() route in routes.ts").toBeDefined();
+      expect(served, `api("${url}", …) in routes.ts`).toHaveLength(1);
       for (const [name, handler] of handlers)
-        expect(route?.[name], name).toBe(handler);
+        expect(served[0]?.[name], name).toBe(handler);
     },
   );
 });
