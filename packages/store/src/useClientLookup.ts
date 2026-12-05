@@ -36,9 +36,8 @@ export class StaleLookupError extends Error {
 }
 
 /** Narrowing helper: `true` only for the recoverable lookup races above. */
-export const isStaleLookupError = (
-  error: unknown,
-): error is StaleLookupError => error instanceof StaleLookupError;
+export const isStaleLookupError = (error: unknown): error is StaleLookupError =>
+  error instanceof StaleLookupError;
 
 export function useClientLookup<TMethods extends ClientMethods>(
   elements: readonly ResourceElement<TMethods>[],

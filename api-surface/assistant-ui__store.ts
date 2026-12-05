@@ -174,6 +174,8 @@ type InferClientState<TMethods> = TMethods extends {
   getState: () => infer S;
 } ? S : undefined;
 
+type LookupErrorCode = "LOOKUP_INDEX_OUT_OF_BOUNDS" | "LOOKUP_KEY_NOT_FOUND";
+
 type ParentOf<K extends ClientNames> = ClientMeta<K> extends {
   source: infer S;
 } ? S extends ClientNames ? S : never : never;
@@ -214,6 +216,11 @@ type ScopedAuiClient = {
 type ScopesConfig = {
   [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;
 };
+
+declare class StaleLookupError extends Error {
+  readonly code: LookupErrorCode;
+  constructor(message: string, code: LookupErrorCode);
+}
 
 type ThreadViewportAutoScroll = {
   attach(element: HTMLElement): () => void;
@@ -314,12 +321,14 @@ declare namespace getClientId {
 declare const getProxiedAssistantState: (client: AssistantClient) => AssistantState;
 
 declare namespace entry_root_exports {
-  export { AssistantClient, AssistantClientAccessor, AssistantEventCallback, AssistantEventName, AssistantEventPayload, AssistantEventScope, AssistantEventSelector, AssistantState, AuiConfig, AuiIf, AuiProvider, ClientElement, ClientEvents, ClientMeta, ClientMethods, ClientNames, ClientOutput, ClientSchema, Derived, DerivedElement, RenderChildrenWithAccessor, ScopeRegistry, ScopesConfig, Unsubscribe, attachTransformScopes, forwardTransformScopes, getClientId, normalizeEventSelector, useAssistantClientRef, useAssistantEmit, useAui, useAuiEvent, useAuiState, useClientList, useClientLookup, useClientResource };
+  export { AssistantClient, AssistantClientAccessor, AssistantEventCallback, AssistantEventName, AssistantEventPayload, AssistantEventScope, AssistantEventSelector, AssistantState, AuiConfig, AuiIf, AuiProvider, ClientElement, ClientEvents, ClientMeta, ClientMethods, ClientNames, ClientOutput, ClientSchema, Derived, DerivedElement, LookupErrorCode, RenderChildrenWithAccessor, ScopeRegistry, ScopesConfig, StaleLookupError, Unsubscribe, attachTransformScopes, forwardTransformScopes, getClientId, isStaleLookupError, normalizeEventSelector, useAssistantClientRef, useAssistantEmit, useAui, useAuiEvent, useAuiState, useClientList, useClientLookup, useClientResource };
 }
 
 declare namespace entry_internal_exports {
   export { shallowEqual, useAssistantClientDestroySignal, useForwardingClient, useHostDestroySignal, useIsServerRender, useIsomorphicLayoutEffect, useOptionalAssistantClientRef, useOptionalAssistantEmit, useOptionalAssistantScopeEffect, useReplaySafeEffect, useShallowSelector, useShallowStable };
 }
+
+declare const isStaleLookupError: (error: unknown) => error is StaleLookupError;
 
 declare const isUserScrollUp: (previous: {
   scrollTop: number;
