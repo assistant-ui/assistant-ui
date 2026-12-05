@@ -246,7 +246,11 @@ class _Canonicalizer:
             case "tool-call-approval":
                 path = self._tool_paths.get(chunk.tool_call_id)
                 if path is None:
-                    raise ValueError(f"Approval for unknown tool call: {chunk.tool_call_id}")
+                    self._warn_once(
+                        "unknown-tool-call-id",
+                        f"tool-call-approval for {chunk.tool_call_id}",
+                    )
+                    return []
                 return [{"type": chunk.type, "path": path, "approval": chunk.approval}]
             case "tool-call-args-text-finish":
                 return self._finish_tool_call(

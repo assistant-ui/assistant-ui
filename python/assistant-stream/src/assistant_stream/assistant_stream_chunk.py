@@ -69,6 +69,8 @@ class ToolCallApprovalChunk:
     type: str = "tool-call-approval"
 
     def __post_init__(self) -> None:
+        if not isinstance(self.approval, dict):
+            raise ValueError("Approval must be a dict")
         self.approval = self.approval.copy()
         if not isinstance(self.approval.get("id"), str):
             raise ValueError("Approval id must be a string")

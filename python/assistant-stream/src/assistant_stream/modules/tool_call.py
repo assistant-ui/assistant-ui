@@ -51,9 +51,9 @@ class ToolCallController:
         enqueue_threadsafe(self.loop, self.queue, chunk)
 
     def set_approval(self, approval: ToolCallApproval) -> None:
+        chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
         if self._closed:
             return
-        chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
         enqueue_threadsafe(self.loop, self.queue, chunk)
 
     def set_result(self, result: Any) -> None:

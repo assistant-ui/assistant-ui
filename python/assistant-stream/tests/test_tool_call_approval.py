@@ -1,4 +1,5 @@
 import json
+import logging
 
 import pytest
 
@@ -62,16 +63,40 @@ async def test_tool_approval_request_and_decision(encoder_type):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("encoder_type", [AssistantTransportEncoder, DataStreamEncoder])
-async def test_approval_requires_a_tool_call_begin(encoder_type):
+async def test_approval_for_an_unknown_tool_call_is_dropped(encoder_type, caplog):
     async def run(controller: RunController):
         controller.add_tool_result("missing", "external result")
         controller.set_tool_call_approval("missing", {"id": "review"})
+        controller.append_text("done")
 
-    with pytest.raises(ValueError, match="Approval for unknown tool call: missing"):
-        [line async for line in encoder_type().encode_stream(create_run(run))]
+    with caplog.at_level(logging.WARNING):
+        lines = [line async for line in encoder_type().encode_stream(create_run(run))]
+
+    output = "".join(lines)
+    assert "approval" not in output
+    assert "done" in output
+    assert "tool-call-approval for missing" in caplog.text
 
 
-@pytest.mark.parametrize("approval", [{}, {"id": "review", "approved": None}])
+@pytest.mark.parametrize(
+    "approval", [{}, {"id": "review", "approved": None}, None, ["review"]]
+)
 def test_rejects_invalid_approval(approval):
     with pytest.raises(ValueError):
         ToolCallApprovalChunk(tool_call_id="call", approval=approval)
+
+
+@pytest.mark.anyio
+async def test_closed_tool_call_still_rejects_invalid_approval():
+    errors = []
+
+    async def run(controller: RunController):
+        tool = await controller.add_tool_call("share", "call")
+        tool.close()
+        try:
+            controller.set_tool_call_approval("call", {"id": "review", "approved": None})
+        except ValueError as error:
+            errors.append(error)
+
+    [chunk async for chunk in create_run(run)]
+    assert len(errors) == 1
