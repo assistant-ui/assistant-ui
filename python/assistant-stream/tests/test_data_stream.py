@@ -9,6 +9,7 @@ from assistant_stream.assistant_stream_chunk import (
     DataChunk,
     ErrorChunk,
     FileChunk,
+    MessageFinishChunk,
     StepFinishChunk,
     StepStartChunk,
     TextDeltaChunk,
@@ -94,6 +95,30 @@ def test_data_stream_encoder_file_frame() -> None:
     encoded = encoder.encode_chunk(FileChunk(data="aGVsbG8=", mime_type="image/png"))
 
     assert encoded == 'k:{"data": "aGVsbG8=", "mimeType": "image/png"}\n'
+
+
+def test_message_finish_rejects_invalid_reason():
+    with pytest.raises(ValueError, match="finish_reason"):
+        MessageFinishChunk(finish_reason="cancelled")
+
+
+@pytest.mark.anyio
+async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset(caplog):
+    async def run(controller: RunController):
+        controller.add_step_reset()
+        tool = await controller.add_tool_call("search", "t1")
+        tool.append_args_text("{}")
+        controller.add_message_finish("tool-calls")
+
+    with caplog.at_level(logging.WARNING):
+        lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert "no reset frame" in caplog.text
+    assert lines == [
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{}"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
+        'd:{"finishReason": "tool-calls", "usage": {"inputTokens": 0, "outputTokens": 0}}\n',
+    ]
 
 
 def test_data_stream_encoder_file_frame_carries_parent_id() -> None:
@@ -378,13 +403,17 @@ async def test_data_stream_encoder_defaults_empty_tool_args() -> None:
         ),
         (ErrorChunk(error="failed"), '3:"failed"\n'),
         (
+            MessageFinishChunk("tool-calls", 1, 2),
+            'd:{"finishReason": "tool-calls", "usage": {"inputTokens": 1, "outputTokens": 2}}\n',
+        ),
+        (
             ErrorChunk(error="failed", severity="critical"),
             '3:{"error": "failed", "severity": "critical"}\n',
         ),
     ],
 )
 async def test_data_stream_encoder_finishes_args_before_boundaries(
-    boundary: StepFinishChunk | ErrorChunk,
+    boundary: StepFinishChunk | MessageFinishChunk | ErrorChunk,
     encoded_boundary: str,
 ) -> None:
     async def stream():

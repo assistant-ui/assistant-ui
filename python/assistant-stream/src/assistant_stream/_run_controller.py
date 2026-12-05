@@ -18,6 +18,9 @@ from assistant_stream.assistant_stream_chunk import (
     AnnotationsChunk,
     StepStartChunk,
     StepFinishChunk,
+    StepResetChunk,
+    FinishReason,
+    MessageFinishChunk,
 )
 from assistant_stream.modules.tool_call import (
     create_tool_call,
@@ -49,6 +52,7 @@ class RunController:
         self._stream_tasks = []
         self._stream_tasks_to_drain = []
         self._tool_calls: dict[str, ToolCallController] = {}
+        self._step_tool_calls: list[ToolCallController] = []
         self._state_manager = StateManager(self._put_chunk_nowait, state_data)
         self._parent_id = parent_id
         self._cancelled_event = asyncio.Event()
@@ -68,6 +72,7 @@ class RunController:
         controller._stream_tasks = self._stream_tasks
         controller._stream_tasks_to_drain = self._stream_tasks_to_drain
         controller._tool_calls = self._tool_calls
+        controller._step_tool_calls = self._step_tool_calls
         controller._state_manager = self._state_manager
         controller._parent_id = parent_id
         controller._cancelled_event = self._cancelled_event
@@ -115,8 +120,13 @@ class RunController:
         stream, controller = await create_tool_call(
             tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
         )
+        # The begin goes straight to the run queue so the call opens in the step it
+        # was added to, ahead of any step chunk sent before its reader task runs.
+        self._flush_and_put_chunk(controller.queue.get_nowait())
+        controller.queue.task_done()
         self._dispose_callbacks.append(controller.close)
         self._tool_calls[tool_call_id] = controller
+        self._step_tool_calls.append(controller)
 
         task = self._add_stream_task(stream)
         self._stream_tasks_to_drain.append(task)
@@ -224,6 +234,7 @@ class RunController:
     def add_step_start(self, message_id: str) -> None:
         """Start a model generation step."""
         chunk = StepStartChunk(message_id=message_id)
+        self._step_tool_calls.clear()
         self._flush_and_put_chunk(chunk)
 
     def add_step_finish(
@@ -241,6 +252,23 @@ class RunController:
             is_continued=is_continued,
         )
         self._flush_and_put_chunk(chunk)
+
+    def add_step_reset(self) -> None:
+        """Discard the parts opened since the last step start, including its tool calls.
+
+        Controllers returned by ``add_tool_call`` in the discarded step stop emitting.
+        """
+        for tool in self._step_tool_calls:
+            tool.discard()
+            if self._tool_calls.get(tool.tool_call_id) is tool:
+                del self._tool_calls[tool.tool_call_id]
+        self._step_tool_calls.clear()
+        self._flush_and_put_chunk(StepResetChunk())
+
+    def add_message_finish(
+        self, finish_reason: FinishReason, input_tokens: int = 0, output_tokens: int = 0
+    ) -> None:
+        self._flush_and_put_chunk(MessageFinishChunk(finish_reason, input_tokens, output_tokens))
 
     def _put_chunk_nowait(self, chunk):
         """Helper method to put a chunk in the queue without waiting.

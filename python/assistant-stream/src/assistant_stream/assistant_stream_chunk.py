@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Optional, TypedDict, Union
+from typing import Any, Dict, List, Literal, Optional, TypedDict, Union, get_args
 
 
 # Define the data classes for different chunk types
@@ -218,6 +218,26 @@ class StepFinishChunk:
     type: str = "step-finish"
 
 
+@dataclass
+class StepResetChunk:
+    type: str = "step-reset"
+
+
+FinishReason = Literal["stop", "length", "content-filter", "tool-calls", "error", "other", "unknown"]
+
+
+@dataclass
+class MessageFinishChunk:
+    finish_reason: FinishReason
+    input_tokens: int = 0
+    output_tokens: int = 0
+    type: str = "message-finish"
+
+    def __post_init__(self) -> None:
+        if self.finish_reason not in get_args(FinishReason):
+            raise ValueError(f"Invalid finish_reason: {self.finish_reason!r}")
+
+
 # Define the union type for AssistantStreamChunk
 AssistantStreamChunk = Union[
     TextDeltaChunk,
@@ -237,4 +257,6 @@ AssistantStreamChunk = Union[
     AnnotationsChunk,
     StepStartChunk,
     StepFinishChunk,
+    StepResetChunk,
+    MessageFinishChunk,
 ]

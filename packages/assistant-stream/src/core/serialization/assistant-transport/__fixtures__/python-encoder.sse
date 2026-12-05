@@ -82,5 +82,23 @@ data: {"type": "step-finish", "finishReason": "stop", "usage": {"inputTokens": 1
 
 data: {"type": "error", "error": "Forecast delayed", "code": "weather_delay", "severity": "warning"}
 
+data: {"type": "step-start", "messageId": "retry"}
+
+data: {"type": "part-start", "part": {"type": "text"}, "path": []}
+
+data: {"type": "text-delta", "textDelta": "Old forecast", "path": [9]}
+
+data: {"type": "part-finish", "path": [9]}
+
+data: {"type": "step-reset"}
+
+data: {"type": "part-start", "part": {"type": "text"}, "path": []}
+
+data: {"type": "text-delta", "textDelta": "Updated forecast", "path": [10]}
+
+data: {"type": "part-finish", "path": [10]}
+
+data: {"type": "message-finish", "finishReason": "stop", "usage": {"inputTokens": 21, "outputTokens": 48}}
+
 data: [DONE]
 

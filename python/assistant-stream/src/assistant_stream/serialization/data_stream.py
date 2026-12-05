@@ -103,16 +103,18 @@ class DataStreamEncoder(StreamEncoder):
             return f"8:{json.dumps(chunk.annotations, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "step-start":
             return f"f:{json.dumps({'messageId': chunk.message_id}, cls=StateProxyJSONEncoder)}\n"
-        elif chunk.type == "step-finish":
+        elif chunk.type in ("step-finish", "message-finish"):
             payload = {
                 "finishReason": chunk.finish_reason,
                 "usage": {
                     "inputTokens": chunk.input_tokens,
                     "outputTokens": chunk.output_tokens,
                 },
-                "isContinued": chunk.is_continued,
             }
-            return f"e:{json.dumps(payload, cls=StateProxyJSONEncoder)}\n"
+            if chunk.type == "step-finish":
+                payload["isContinued"] = chunk.is_continued
+                return f"e:{json.dumps(payload, cls=StateProxyJSONEncoder)}\n"
+            return f"d:{json.dumps(payload, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "file":
             file_data = {"data": chunk.data, "mimeType": chunk.mime_type}
             if chunk.parent_id is not None:
@@ -157,13 +159,16 @@ class DataStreamEncoder(StreamEncoder):
         )
 
         async for chunk in stream:
-            if chunk.type == "step-finish" or (
+            if chunk.type in ("step-finish", "message-finish") or (
                 chunk.type == "error" and chunk.severity not in ("warning", "info")
             ):
                 for finish in tool_call_args.finish_open():
                     yield finish
             if chunk.type == "tool-call-begin":
                 tool_call_args.begin(chunk.tool_call_id)
+            elif chunk.type == "step-reset":
+                warn("step-reset", "the data stream protocol has no reset frame; use AssistantTransportResponse")
+                continue
             elif chunk.type == "tool-call-approval":
                 if not tool_call_args.has_begun(chunk.tool_call_id):
                     warn("unknown-tool-call-id", f"tool-call-approval for {chunk.tool_call_id}")
