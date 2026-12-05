@@ -437,6 +437,16 @@ describe("upsertEnvLine", () => {
   it("keeps an = inside the value on the key's own line", () => {
     expect(upsertEnvLine("", "KEY", "abc==")).toBe("KEY=abc==\n");
   });
+
+  it("sets every assignment of a duplicated key, so the one a loader reads is new", () => {
+    expect(
+      upsertEnvLine(
+        "OPENAI_API_KEY=first\nA=1\nexport OPENAI_API_KEY=last\n",
+        "OPENAI_API_KEY",
+        "sk-new",
+      ),
+    ).toBe("OPENAI_API_KEY=sk-new\nA=1\nOPENAI_API_KEY=sk-new\n");
+  });
 });
 
 describe("parseSetupUrl", () => {
@@ -448,6 +458,7 @@ describe("parseSetupUrl", () => {
     ["http://localhost:18892/checkout/s", "http://localhost:18892/checkout/s"],
     ["http://127.0.0.1:8787/checkout/s", "http://127.0.0.1:8787/checkout/s"],
     ["http://[::1]:8787/checkout/s", "http://[::1]:8787/checkout/s"],
+    ["https://[::1]:8787/checkout/s", "https://[::1]:8787/checkout/s"],
     ["http://app.localhost/checkout/s", "http://app.localhost/checkout/s"],
   ])("accepts %j", (value, href) => {
     expect(parseSetupUrl(value)).toBe(href);
@@ -844,12 +855,27 @@ describe("writeEnvSecret", () => {
   });
 
   it("leaves the file intact when the secret is refused", async () => {
-    const file = join(await tempDir(), ".env.local");
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
     await writeFile(file, "A=1\nB=2\n");
     await expect(
       writeEnvSecret(file, "OPENAI_API_KEY", async () => "sk-test\nEVIL=1"),
     ).rejects.toThrow();
     expect(await readFile(file, "utf8")).toBe("A=1\nB=2\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
+  });
+
+  it("leaves the file intact when taking the secret fails", async () => {
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
+    await writeFile(file, "A=1\n");
+    await expect(
+      writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+        throw new Error("redeem failed");
+      }),
+    ).rejects.toThrow("redeem failed");
+    expect(await readFile(file, "utf8")).toBe("A=1\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
   });
 
   it("keeps lines another writer added while the secret was being taken", async () => {
@@ -861,6 +887,34 @@ describe("writeEnvSecret", () => {
     expect(await readFile(file, "utf8")).toBe(
       "OTHER_KEY=1\nOPENAI_API_KEY=sk-test\n",
     );
+  });
+
+  // Windows refuses to rename over a file another handle holds open, so there
+  // the inner call fails and keeps its temporary file instead.
+  it.skipIf(process.platform === "win32")(
+    "keeps a key another setup wrote while this secret was being taken",
+    async () => {
+      const dir = await tempDir();
+      const file = join(dir, ".env.local");
+      await writeFile(file, "A=1\n");
+      await writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+        await writeEnvSecret(file, "ANTHROPIC_API_KEY", async () => "sk-other");
+        return "sk-test";
+      });
+      expect(await readFile(file, "utf8")).toBe(
+        "A=1\nANTHROPIC_API_KEY=sk-other\nOPENAI_API_KEY=sk-test\n",
+      );
+      expect(await readdir(dir)).toEqual([".env.local"]);
+    },
+  );
+
+  it("leaves only the env file behind after writing it", async () => {
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
+    await writeFile(file, "A=1\n");
+    await writeEnvSecret(file, "OPENAI_API_KEY", async () => "sk-test");
+    expect(await readFile(file, "utf8")).toBe("A=1\nOPENAI_API_KEY=sk-test\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
   });
 });
 
