@@ -1,8 +1,16 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  rename,
+  unlink,
+} from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
-import path, { dirname, isAbsolute, join } from "node:path";
+import path, { basename, dirname, isAbsolute, join } from "node:path";
 import { isPathWithin } from "../project-path";
 
 const assertEnvKey = (key: string) => {
@@ -11,7 +19,11 @@ const assertEnvKey = (key: string) => {
   }
 };
 
-/** Sets `key=value` in dotenv text, replacing an existing line for the key. */
+/**
+ * Sets `key=value` in dotenv text. Every existing line for the key is
+ * replaced, because loaders read the last assignment and a stale duplicate
+ * would otherwise win.
+ */
 export const upsertEnvLine = (content: string, key: string, value: string) => {
   assertEnvKey(key);
   // A line break or other control character would end the line and let the
@@ -26,20 +38,27 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const index = lines.findIndex(
-    (entry) =>
-      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key,
-  );
-  if (index === -1) lines.push(line);
-  else lines[index] = line;
-  return `${lines.join("\n")}\n`;
+  let found = false;
+  const next = lines.map((entry) => {
+    if (
+      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] !== key
+    ) {
+      return entry;
+    }
+    found = true;
+    return line;
+  });
+  if (!found) next.push(line);
+  return `${next.join("\n")}\n`;
 };
 
 /**
  * Write the secret `take` returns to `file` under `key`, leaving the file
- * owner-only. The file is opened before `take` runs, because taking the
- * secret consumes it and an unwritable destination must fail while it is
- * still deposited; it is read after, so lines written meanwhile survive.
+ * owner-only. The new content goes to a temporary file beside it that is then
+ * renamed over it, so a failed write leaves the file as it was. Both are
+ * opened before `take` runs, because taking the secret consumes it and an
+ * unwritable destination must fail while it is still deposited; the file is
+ * read after, so lines written meanwhile survive.
  */
 export const writeEnvSecret = async (
   file: string,
@@ -78,16 +97,39 @@ export const writeEnvSecret = async (
       );
     throw error;
   });
+  const temp = join(
+    dirname(file),
+    `.${basename(file)}.${randomBytes(8).toString("hex")}.tmp`,
+  );
+  let tempCreated = false;
+  let renamed = false;
   try {
-    await handle.chmod(0o600);
-    const value = await take();
-    const current = await handle.readFile("utf8");
-    // Built before truncating, so a refused value leaves the file intact.
-    const next = upsertEnvLine(current, key, value);
-    await handle.truncate(0);
-    await handle.writeFile(next);
+    try {
+      await handle.chmod(0o600);
+      const tempHandle = await open(
+        temp,
+        constants.O_WRONLY |
+          constants.O_CREAT |
+          constants.O_EXCL |
+          constants.O_NOFOLLOW,
+        0o600,
+      );
+      tempCreated = true;
+      try {
+        const value = await take();
+        const current = await handle.readFile("utf8");
+        // Built before writing, so a refused value leaves the file intact.
+        await tempHandle.writeFile(upsertEnvLine(current, key, value));
+      } finally {
+        await tempHandle.close();
+      }
+    } finally {
+      await handle.close();
+    }
+    await rename(temp, file);
+    renamed = true;
   } finally {
-    await handle.close();
+    if (tempCreated && !renamed) await unlink(temp).catch(() => {});
   }
 };
 

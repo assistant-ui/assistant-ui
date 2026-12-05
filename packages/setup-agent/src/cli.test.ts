@@ -43,6 +43,37 @@ vi.mock("./client", async (importOriginal) => ({
   connectCheckout: connectCheckoutMock,
 }));
 
+// Lets a test make every write through an opened file handle fail, the way a
+// full disk does, while reads and everything else go to the real file system.
+const { fileWrites } = vi.hoisted(() => ({ fileWrites: { fail: false } }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const open: typeof actual.open = async (...args) => {
+    const handle = await actual.open(...args);
+    return new Proxy(handle, {
+      get(target, property) {
+        if (
+          fileWrites.fail &&
+          (property === "write" || property === "writeFile")
+        ) {
+          return async () => {
+            throw Object.assign(
+              new Error("ENOSPC: no space left on device, write"),
+              {
+                code: "ENOSPC",
+              },
+            );
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  };
+  return { ...actual, open };
+});
+
 describe("waiting on the user", () => {
   // Under the two minutes Claude Code's shell gives a command by default.
   const DEFAULT_WAIT_SECONDS = 100;
@@ -437,6 +468,16 @@ describe("upsertEnvLine", () => {
   it("keeps an = inside the value on the key's own line", () => {
     expect(upsertEnvLine("", "KEY", "abc==")).toBe("KEY=abc==\n");
   });
+
+  it("sets every assignment of a duplicated key, so the one a loader reads is new", () => {
+    expect(
+      upsertEnvLine(
+        "OPENAI_API_KEY=first\nA=1\nexport OPENAI_API_KEY=last\n",
+        "OPENAI_API_KEY",
+        "sk-new",
+      ),
+    ).toBe("OPENAI_API_KEY=sk-new\nA=1\nOPENAI_API_KEY=sk-new\n");
+  });
 });
 
 describe("parseSetupUrl", () => {
@@ -448,6 +489,7 @@ describe("parseSetupUrl", () => {
     ["http://localhost:18892/checkout/s", "http://localhost:18892/checkout/s"],
     ["http://127.0.0.1:8787/checkout/s", "http://127.0.0.1:8787/checkout/s"],
     ["http://[::1]:8787/checkout/s", "http://[::1]:8787/checkout/s"],
+    ["https://[::1]:8787/checkout/s", "https://[::1]:8787/checkout/s"],
     ["http://app.localhost/checkout/s", "http://app.localhost/checkout/s"],
   ])("accepts %j", (value, href) => {
     expect(parseSetupUrl(value)).toBe(href);
@@ -861,6 +903,33 @@ describe("writeEnvSecret", () => {
     expect(await readFile(file, "utf8")).toBe(
       "OTHER_KEY=1\nOPENAI_API_KEY=sk-test\n",
     );
+  });
+
+  it("keeps the existing file when the new content cannot be written", async () => {
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
+    await writeFile(file, "A=1\nOPENAI_API_KEY=old\nB=2\n");
+    onTestFinished(() => {
+      fileWrites.fail = false;
+    });
+    await expect(
+      writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+        fileWrites.fail = true;
+        return "sk-test";
+      }),
+    ).rejects.toThrow("ENOSPC");
+    fileWrites.fail = false;
+    expect(await readFile(file, "utf8")).toBe("A=1\nOPENAI_API_KEY=old\nB=2\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
+  });
+
+  it("leaves only the env file behind after writing it", async () => {
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
+    await writeFile(file, "A=1\n");
+    await writeEnvSecret(file, "OPENAI_API_KEY", async () => "sk-test");
+    expect(await readFile(file, "utf8")).toBe("A=1\nOPENAI_API_KEY=sk-test\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
   });
 });
 
