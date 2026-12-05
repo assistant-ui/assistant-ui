@@ -1,5 +1,100 @@
 # @assistant-ui/core
 
+## 0.3.39
+
+### Patch Changes
+
+- [#11103](https://github.com/assistant-ui/assistant-ui/pull/11103) [`5b8b174`](https://github.com/assistant-ui/assistant-ui/commit/5b8b174b22f7bac00b3b498d8e3ea3a6a5457a58) - Eve, Flue, AI SDK, ACP and data stream share received attachment, audio source, tool call input and error conversion helpers from core. ([@okisdev](https://github.com/okisdev))
+
+- [#11099](https://github.com/assistant-ui/assistant-ui/pull/11099) [`e009726`](https://github.com/assistant-ui/assistant-ui/commit/e00972600a98cb0c24eb9388f0710c3cd964d95c) - A2A and AG-UI keep history write bookkeeping and thread switch ownership through shared core helpers. ([@okisdev](https://github.com/okisdev))
+
+- [#11104](https://github.com/assistant-ui/assistant-ui/pull/11104) [`2fb6dc5`](https://github.com/assistant-ui/assistant-ui/commit/2fb6dc5e3bd6136a88743e2003b6617abd10c844) - ADK, LangGraph and LangChain share tool result batching and staged run collection from core. ([@okisdev](https://github.com/okisdev))
+
+- [#11069](https://github.com/assistant-ui/assistant-ui/pull/11069) [`2895c3a`](https://github.com/assistant-ui/assistant-ui/commit/2895c3a5895cc0c869b5184f8ea75e1bd9ecb915) - disable the web `AddAttachment` file picker when the runtime reports no attachment support. `ExternalThread` reports attachment support with or without an adapter because its composer accepts raw files. React Native and Ink `AddAttachment` stay enabled without an adapter, since they hand the composer a finished attachment. ([@Kinfe123](https://github.com/Kinfe123))
+
+- [#10997](https://github.com/assistant-ui/assistant-ui/pull/10997) [`8451ce8`](https://github.com/assistant-ui/assistant-ui/commit/8451ce89d3586acd0ef3b0a24d95eb5c2897bcac) - Select already mounted controlled threads before paint so route changes do not briefly render the previous thread. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11115](https://github.com/assistant-ui/assistant-ui/pull/11115) [`2ee1787`](https://github.com/assistant-ui/assistant-ui/commit/2ee1787105b6b162ba9afd9158e58f96819544ac) - React and Vue share the composer file picker and attachment drop handling from core. The picker now always removes its hidden input on change or cancel and checks for a thread switch before adding each file. ([@okisdev](https://github.com/okisdev))
+
+- [#11097](https://github.com/assistant-ui/assistant-ui/pull/11097) [`9b650fa`](https://github.com/assistant-ui/assistant-ui/commit/9b650fa085e95e87a6187ef7eac62bb516c9dda9) - Attachments that share an id no longer crash store runtimes or make React attachment rows show the wrong attachment; lists key them through `getAttachmentKeys`. ([@okisdev](https://github.com/okisdev))
+
+- [#11114](https://github.com/assistant-ui/assistant-ui/pull/11114) [`aa8a5f5`](https://github.com/assistant-ui/assistant-ui/commit/aa8a5f51b70a66503bda2d15b9e94d3bc5863d1a) - Action bar float status, React Native and Ink `MessageIf` / `ThreadIf`, and thread list arrow navigation come from shared core helpers. ([@okisdev](https://github.com/okisdev))
+
+- [#11110](https://github.com/assistant-ui/assistant-ui/pull/11110) [`a8f76b0`](https://github.com/assistant-ui/assistant-ui/commit/a8f76b063a6b09d05c1ba54f53779964d4df84dc) - Split the Assistant Cloud history adapter into formatted history, branch copy, scope and run status modules. ([@okisdev](https://github.com/okisdev))
+
+- [#11092](https://github.com/assistant-ui/assistant-ui/pull/11092) [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0) - Add `threads.messages.listPages` to page through a thread's messages, and use it for both message persistence and Assistant Cloud branch copies. `assistant-ui agent` installs the agent skills that document it. ([@okisdev](https://github.com/okisdev))
+
+- [#11073](https://github.com/assistant-ui/assistant-ui/pull/11073) [`42af5a1`](https://github.com/assistant-ui/assistant-ui/commit/42af5a1dc22e4730a33db3e25837757ff0fcdea8) - Refresh reaches the runtime that renders the message when two runtimes show the same cloud thread, including after the other runtime unmounts. ([@okisdev](https://github.com/okisdev))
+
+- [#10822](https://github.com/assistant-ui/assistant-ui/pull/10822) [`2795c89`](https://github.com/assistant-ui/assistant-ui/commit/2795c8952ea97a5fbb374e34f34ef8edaea4b313) - The Assistant Cloud run tracker opens the thread's run lease when a run starts and stores nothing yet. Its checkpoints (every 20 seconds) store the reply once it has content and update it after, and the runtime's settled write ends the lease, so a run that dies before writing leaves no message. Needs Assistant Cloud v0.2.12 or newer. ([@Yonom](https://github.com/Yonom))
+
+- [#11084](https://github.com/assistant-ui/assistant-ui/pull/11084) [`bf3b54f`](https://github.com/assistant-ui/assistant-ui/commit/bf3b54f5626c28521017f289499da871c3f75eda) - Break the runtime import cycle between the cloud history adapter and its run lease tracker. ([@okisdev](https://github.com/okisdev))
+
+- [#11082](https://github.com/assistant-ui/assistant-ui/pull/11082) [`47920c3`](https://github.com/assistant-ui/assistant-ui/commit/47920c33a32b867518c5e397dc1e5fb2f7b60ac1) - Class and store composers settle send-time attachment uploads and restore a failed submission's draft through one shared implementation. ([@okisdev](https://github.com/okisdev))
+
+- [#11126](https://github.com/assistant-ui/assistant-ui/pull/11126) [`eea760d`](https://github.com/assistant-ui/assistant-ui/commit/eea760d02118545f3239f8b364893a16bcd96da5) - The thread and external edit composers decode their edit draft through one helper, and every composer event path builds its payload through shared helpers. ([@okisdev](https://github.com/okisdev))
+
+- [#10906](https://github.com/assistant-ui/assistant-ui/pull/10906) [`f2e6c73`](https://github.com/assistant-ui/assistant-ui/commit/f2e6c73fe9cffd922d156e1e1f0e2b22d58f62e5) - The error a thread method throws before the thread's runtime has mounted now points at the call that came too early: it is created at each throw, so its stack includes the frame of your code that made the call. Its message says when the placeholder thread is in place (while the thread list loads, and while an opened thread mounts) and what to do instead: call the method from an event handler, or wait until `useAuiState((s) => s.thread.isLoading)` is false. The readonly thread's error is also created where it is thrown. ([@Yonom](https://github.com/Yonom))
+
+- [#11019](https://github.com/assistant-ui/assistant-ui/pull/11019) [`cdcc62e`](https://github.com/assistant-ui/assistant-ui/commit/cdcc62ea5b3695d414678e20e2f4790d6c7b3676) - document how converted part indices and stored part IDs work in `ThreadMessageLike.content`. ([@okisdev](https://github.com/okisdev))
+
+- [#10881](https://github.com/assistant-ui/assistant-ui/pull/10881) [`289119e`](https://github.com/assistant-ui/assistant-ui/commit/289119ed2019a0f83f698be867280c9ffd69d3ff) - fix: `useExternalStoreRuntime` hands the host's new messages to the thread before the browser paints, so the thread no longer shows the previous messages for a frame (or an empty-state greeting after a load). `initialize`, `runStart` and `runEnd` still reach listeners mounted by the same update. ([@Yonom](https://github.com/Yonom))
+
+- [#11112](https://github.com/assistant-ui/assistant-ui/pull/11112) [`bc45388`](https://github.com/assistant-ui/assistant-ui/commit/bc4538871890e2e4dc231a652c543da9e813f0af) - The external store runtime reconciles host messages in its own module, sharing one internal head selection helper with the message repository session. ([@okisdev](https://github.com/okisdev))
+
+- [#10960](https://github.com/assistant-ui/assistant-ui/pull/10960) [`be7ad7a`](https://github.com/assistant-ui/assistant-ui/commit/be7ad7a218cf59fe590daf216f670d7ba79cc999) - Pressing Stop on a message sent or edited after a failed reload no longer brings back the answer the reload replaced. The thread returns to the view from before that message, and `setMessages` no longer writes the discarded answer back to the host. ([@okisdev](https://github.com/okisdev))
+
+- [#10989](https://github.com/assistant-ui/assistant-ui/pull/10989) [`a28e635`](https://github.com/assistant-ui/assistant-ui/commit/a28e635ab26423447ad9b67bd44b83934931353d) - In the external store thread runtime, evict a trailing user message when the host republishes it under a new id mid-run, so Stop does not write the stale client copy back beside the composer draft. ([@Gujiassh](https://github.com/Gujiassh))
+
+- [#10879](https://github.com/assistant-ui/assistant-ui/pull/10879) [`b691d36`](https://github.com/assistant-ui/assistant-ui/commit/b691d368a01c7874ff869a3e5e6d58557f3e88b6) - In `ExternalThread`, keep an in-transit send on screen when `loadEarlier()` prepends earlier same-role history. ([@pratik340](https://github.com/pratik340))
+
+- [#10847](https://github.com/assistant-ui/assistant-ui/pull/10847) [`db46e0b`](https://github.com/assistant-ui/assistant-ui/commit/db46e0b306e19e6af0567fdbcb2364368c0acc75) - `MessagePrimitive.GroupedParts` keeps a group mounted when a part without an identity, such as reasoning, lands ahead of the tool calls it already holds. The group keeps its earlier key while one of those tool calls stays in it, so state inside it, like an open tool group, survives. ([@samdickson22](https://github.com/samdickson22))
+
+- [#10962](https://github.com/assistant-ui/assistant-ui/pull/10962) [`d530387`](https://github.com/assistant-ui/assistant-ui/commit/d530387b3f6d9b33183ca8de8254188093617500) - fix: keep an in-transit send on screen when `loadEarlier()` prepends earlier history while only an assistant message is visible. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#10924](https://github.com/assistant-ui/assistant-ui/pull/10924) [`bff8ee4`](https://github.com/assistant-ui/assistant-ui/commit/bff8ee492648dae73cc34f04256c5a56624a2fa1) - Document in the JSDoc what `unstable_Interactables` registers and persists, how `unstable_interactableTool` entries are identified and compiled, and the `persistence` option of `Unstable_InteractablesConfig`. ([@Yonom](https://github.com/Yonom))
+
+- [#10810](https://github.com/assistant-ui/assistant-ui/pull/10810) [`51e1678`](https://github.com/assistant-ui/assistant-ui/commit/51e1678f7d534b0d4b4934c457b194e4eb89a4cd) - `addToolResult` on the local runtime now stores the result on the open tool call when a settled call earlier in the same assistant message has the same `toolCallId`, as providers that number calls per step produce. Before, it overwrote every call with that id, so the earlier call showed and sent the new result, and the history adapter persisted it. ([@micheal0034](https://github.com/micheal0034))
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: format sources with oxfmt 0.81 ([@okisdev](https://github.com/okisdev))
+
+- [#11024](https://github.com/assistant-ui/assistant-ui/pull/11024) [`a8810b4`](https://github.com/assistant-ui/assistant-ui/commit/a8810b47d02a0ffb17c7fc2e6924c52fd3d373eb) - Preserve stored external messages in part-scoped original-message lookups. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11109](https://github.com/assistant-ui/assistant-ui/pull/11109) [`bbf23b7`](https://github.com/assistant-ui/assistant-ui/commit/bbf23b7b76b90f461b3425bc8acc709f14f0b67e) - Archive and delete in the remote thread list client run through one shared mutation sequence. ([@okisdev](https://github.com/okisdev))
+
+- [#11095](https://github.com/assistant-ui/assistant-ui/pull/11095) [`ec87d84`](https://github.com/assistant-ui/assistant-ui/commit/ec87d84bdb290c25904f0d1ad086cdd14e95908a) - React, Vue and Svelte share an action bar copy session in core, so an overlapping copy that finishes after a newer copy has succeeded no longer extends feedback in any of the three bindings. Vue now also catches a clipboard writer that throws synchronously, as React and Svelte already did. ([@okisdev](https://github.com/okisdev))
+
+- [#11087](https://github.com/assistant-ui/assistant-ui/pull/11087) [`34763e5`](https://github.com/assistant-ui/assistant-ui/commit/34763e5a1482c2837511e2b6444b812f6fec3106) - React and Vue reasoning scroll locks run on one shared DOM implementation in core. When React and Vue lock the same scroller, it stays locked until both release it. ([@okisdev](https://github.com/okisdev))
+
+- [#11091](https://github.com/assistant-ui/assistant-ui/pull/11091) [`e53af3f`](https://github.com/assistant-ui/assistant-ui/commit/e53af3fe1bd57697556bd2344b2e57b46f9aa26a) - React Native and React Ink thread messages pick each message's renderer through core's shared selector. ([@okisdev](https://github.com/okisdev))
+
+- [#11079](https://github.com/assistant-ui/assistant-ui/pull/11079) [`2439aa3`](https://github.com/assistant-ui/assistant-ui/commit/2439aa334daf5f194fa186d034a9c7726c6e54f0) - Attachment thumbnail labels and suggestion triggers in React, React Native, React Ink and Vue come from one shared implementation in core. ([@okisdev](https://github.com/okisdev))
+
+- [#11085](https://github.com/assistant-ui/assistant-ui/pull/11085) [`54f6132`](https://github.com/assistant-ui/assistant-ui/commit/54f6132b91bc723a5b18f5ad61f0fcc8ed7acdff) - AI SDK history and Assistant Cloud history merge persisted tool interaction logs through one shared function in core. ([@okisdev](https://github.com/okisdev))
+
+- [#11076](https://github.com/assistant-ui/assistant-ui/pull/11076) [`6943a46`](https://github.com/assistant-ui/assistant-ui/commit/6943a467474cfcbae1e3f8ba6efc438b5c1e79f4) - Cancel the utterance when a speech adapter's `subscribe` throws on store runtimes, as class runtimes already did, so playback never continues without a stop handle. ([@okisdev](https://github.com/okisdev))
+
+- [#11113](https://github.com/assistant-ui/assistant-ui/pull/11113) [`0270612`](https://github.com/assistant-ui/assistant-ui/commit/0270612b0cf64dae32ba22d88c4c36c9cd436433) - Vue and Svelte resolve their parent client and rebind event listeners through shared core helpers. ([@okisdev](https://github.com/okisdev))
+
+- [#10852](https://github.com/assistant-ui/assistant-ui/pull/10852) [`efff6a5`](https://github.com/assistant-ui/assistant-ui/commit/efff6a5152fedabd0c1cb7d641a78d8635146c20) - feat: suggestions take an optional `custom`, sent as `metadata.custom` on the message the suggestion sends ([@samdickson22](https://github.com/samdickson22))
+
+- [#11116](https://github.com/assistant-ui/assistant-ui/pull/11116) [`f386a90`](https://github.com/assistant-ui/assistant-ui/commit/f386a901795bd4d29327b5cd53e0a33f717b331f) - Escape in a nested React thread stops speech only in the innermost thread. React and Vue share Escape handling and message hover tracking. React, Vue and Svelte share viewport footer measurement. ([@okisdev](https://github.com/okisdev))
+
+- [#11060](https://github.com/assistant-ui/assistant-ui/pull/11060) [`a6b8b31`](https://github.com/assistant-ui/assistant-ui/commit/a6b8b31bdecb366466203f8e91ddb0453db23556) - `useShikiHighlighter` clears its highlighter when it disposes the Shiki instance, so a subtree that reappears from a hidden `<Activity>` never renders with a disposed highlighter. Hosted remote thread lists reload on an adapter change without setting state in the effect body; the reload itself is unchanged. ([@okisdev](https://github.com/okisdev))
+
+- [#10821](https://github.com/assistant-ui/assistant-ui/pull/10821) [`56e1708`](https://github.com/assistant-ui/assistant-ui/commit/56e1708644964deef205a04d1e97f0a14239907e) - Adds `useThreadReplyState()` for a thread whose last message is the user's and that this tab is not running. It reads `"in-progress"` while another tab's fresh Assistant Cloud run lease answers that message, and `"interrupted"` once none does. The Assistant Cloud run tracker reads the thread's run from message lists, re-reads a thread another tab is answering until its reply shows or its run goes quiet, and keeps the state per runtime, so two providers on the same thread do not share it. ([@Yonom](https://github.com/Yonom))
+
+- [#10823](https://github.com/assistant-ui/assistant-ui/pull/10823) [`e266c7d`](https://github.com/assistant-ui/assistant-ui/commit/e266c7d7297f654f1bc90980150bf571254e4638) - Adds `ThreadPrimitive.Resume`, which answers a thread whose last message is the user's once `useThreadReplyState()` reads `"interrupted"`: it runs from that message, so the answer is its first reply and no branch is left. `ActionBarPrimitive.Resume` and `useActionBarResume` are deprecated; they stay enabled only for an empty stale reply that an earlier client stored. The default `Thread` shows "Generating in another tab" or an interrupted bar with Resume at its end, and a stale reply with content shows Regenerate instead of Resume. ([@Yonom](https://github.com/Yonom))
+
+- [#11106](https://github.com/assistant-ui/assistant-ui/pull/11106) [`f24804a`](https://github.com/assistant-ui/assistant-ui/commit/f24804af49ed2bd91bf9f2204a8cb1bcc6f16a39) - The tool invocation tracker and the local runtime decide whether a tool result is final through one shared predicate. ([@okisdev](https://github.com/okisdev))
+
+- [#10924](https://github.com/assistant-ui/assistant-ui/pull/10924) [`bff8ee4`](https://github.com/assistant-ui/assistant-ui/commit/bff8ee492648dae73cc34f04256c5a56624a2fa1) - Document what `Tools` registers and where, the toolkit helpers (`defineToolkit`, `externalTool`, `stubTool`, `providerTool`, `defineMcpToolkit`), and `useAuiToolOverrides`, and correct the `mcpApp` option description in the JSDoc. Move the `setRunConfig` example into an `@example` tag. ([@Yonom](https://github.com/Yonom))
+
+- [#11100](https://github.com/assistant-ui/assistant-ui/pull/11100) [`43dccaa`](https://github.com/assistant-ui/assistant-ui/commit/43dccaab8b0dc41623afd090d96f43df8e7133b0) - Vue `MessagePrimitiveParts` groups consecutive tool calls and reasoning like React, through `components.ToolGroup`, `components.ReasoningGroup` and `components.ChainOfThought`, using the same grouping from core. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`a991d26`](https://github.com/assistant-ui/assistant-ui/commit/a991d26da9eb76d5e0aa3447dc91ea478fc46937), [`d100669`](https://github.com/assistant-ui/assistant-ui/commit/d1006697e3dcea18a4757fa08923f99558a426ce), [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0), [`2795c89`](https://github.com/assistant-ui/assistant-ui/commit/2795c8952ea97a5fbb374e34f34ef8edaea4b313), [`cf1a5a5`](https://github.com/assistant-ui/assistant-ui/commit/cf1a5a5626baaa5d2468ccbe2f57ba2a94c49088), [`08bcc02`](https://github.com/assistant-ui/assistant-ui/commit/08bcc02665047c7ecd2a793e1296211cd563299a), [`ad3398f`](https://github.com/assistant-ui/assistant-ui/commit/ad3398f172d3e4ac7ca683c6d5b78c112c0729af), [`b2c76f7`](https://github.com/assistant-ui/assistant-ui/commit/b2c76f70eb60751adc528564da219ddfa05c20ba), [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96), [`8dae77b`](https://github.com/assistant-ui/assistant-ui/commit/8dae77b53ae97acebf9110b6c492a9b131ab7faa), [`4dffb96`](https://github.com/assistant-ui/assistant-ui/commit/4dffb962dbd5c4f79cfb8f6c110d5d8da41a281c)]:
+  - assistant-stream@0.3.60
+  - assistant-cloud@0.2.14
+
 ## 0.3.38
 
 ### Patch Changes
