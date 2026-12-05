@@ -889,6 +889,25 @@ describe("writeEnvSecret", () => {
     );
   });
 
+  // Windows refuses to rename over a file another handle holds open, so there
+  // the inner call fails and keeps its temporary file instead.
+  it.skipIf(process.platform === "win32")(
+    "keeps a key another setup wrote while this secret was being taken",
+    async () => {
+      const dir = await tempDir();
+      const file = join(dir, ".env.local");
+      await writeFile(file, "A=1\n");
+      await writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+        await writeEnvSecret(file, "ANTHROPIC_API_KEY", async () => "sk-other");
+        return "sk-test";
+      });
+      expect(await readFile(file, "utf8")).toBe(
+        "A=1\nANTHROPIC_API_KEY=sk-other\nOPENAI_API_KEY=sk-test\n",
+      );
+      expect(await readdir(dir)).toEqual([".env.local"]);
+    },
+  );
+
   it("leaves only the env file behind after writing it", async () => {
     const dir = await tempDir();
     const file = join(dir, ".env.local");

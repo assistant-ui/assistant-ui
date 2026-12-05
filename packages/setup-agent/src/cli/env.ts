@@ -2,11 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants, rmSync } from "node:fs";
 import {
   chmod,
+  type FileHandle,
   lstat,
   mkdir,
   open,
   realpath,
   rename,
+  stat,
   unlink,
 } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -50,6 +52,30 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   });
   if (!found) next.push(line);
   return `${next.join("\n")}\n`;
+};
+
+/**
+ * The env file's text as the path names it now. Another writer may have
+ * renamed a new file over it while the secret was taken, which `opened` no
+ * longer sees; `opened` is still read when the path is not a regular file.
+ */
+const readCurrentEnv = async (file: string, opened: FileHandle) => {
+  try {
+    if ((await lstat(file)).isFile()) {
+      const reopened = await open(
+        file,
+        constants.O_RDONLY | constants.O_NOFOLLOW,
+      );
+      try {
+        return await reopened.readFile("utf8");
+      } finally {
+        await reopened.close();
+      }
+    }
+  } catch {
+    // Fall back to the file opened before the secret was taken.
+  }
+  return opened.readFile("utf8");
 };
 
 /**
@@ -110,6 +136,7 @@ export const writeEnvSecret = async (
     }
   };
   let removeTempOnFailure = false;
+  let writing = false;
   let written = false;
   try {
     try {
@@ -126,13 +153,15 @@ export const writeEnvSecret = async (
       process.once("exit", removeTemp);
       try {
         const value = await take();
-        const current = await handle.readFile("utf8");
+        const current = await readCurrentEnv(file, handle);
         // Built before writing, so a refused value leaves the file intact.
-        await tempHandle.writeFile(upsertEnvLine(current, key, value));
-        // The secret is taken, so from here the temporary file holds its
-        // only copy and a failure keeps it.
-        written = true;
+        const next = upsertEnvLine(current, key, value);
+        // The secret is taken, so from the first byte written the temporary
+        // file may hold its only copy and a failure keeps it.
+        writing = true;
         removeTempOnFailure = false;
+        await tempHandle.writeFile(next);
+        written = true;
         await tempHandle.sync();
       } finally {
         await tempHandle.close();
@@ -142,9 +171,16 @@ export const writeEnvSecret = async (
     }
     await rename(temp, file);
   } catch (error) {
-    if (!written) throw error;
+    if (!writing) throw error;
+    if (!written && (await stat(temp).catch(() => undefined))?.size === 0) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+    const code = (error as NodeJS.ErrnoException).code ?? String(error);
     throw new Error(
-      `could not finish writing ${file} (${(error as NodeJS.ErrnoException).code ?? String(error)}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`,
+      written
+        ? `could not finish writing ${file} (${code}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`
+        : `could not finish writing ${file} (${code}); ${temp} holds part of its new content and may hold ${key}; copy that line into ${file} instead of running setup again, since the key cannot be taken twice`,
       { cause: error },
     );
   } finally {
