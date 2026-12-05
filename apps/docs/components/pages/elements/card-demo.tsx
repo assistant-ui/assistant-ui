@@ -1,12 +1,21 @@
 "use client";
 
 import dynamic from "@/lib/dynamic";
+import { FallbackBoundary } from "@/lib/fallback-boundary";
 
 const LazyElementDemo = dynamic(() =>
   import("./element-demos").then((m) => m.ElementDemo),
 );
 
-/** An element demo inside a `DemoCard`: the demo map loads when the card mounts it, not with the page. */
+/**
+ * An element demo inside a `DemoCard`: the demo map loads when the card mounts
+ * it, not with the page. A demo that fails to load leaves its card empty
+ * instead of taking down the catalog.
+ */
 export function CardDemo({ demo }: { demo: string }) {
-  return <LazyElementDemo demo={demo} />;
+  return (
+    <FallbackBoundary fallback={null}>
+      <LazyElementDemo demo={demo} />
+    </FallbackBoundary>
+  );
 }
