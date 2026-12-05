@@ -120,6 +120,9 @@ class RunController:
         stream, controller = await create_tool_call(
             tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
         )
+        # The begin goes straight to the run queue so the call opens in the step it
+        # was added to, ahead of any step chunk sent before its reader task runs.
+        self._flush_and_put_chunk(controller.queue.get_nowait())
         self._dispose_callbacks.append(controller.close)
         self._tool_calls[tool_call_id] = controller
         self._step_tool_calls.append(controller)

@@ -952,6 +952,7 @@ async def test_step_reset_drops_everything_from_the_discarded_tool_call(
         stale.append_args_text('{"city": "old"}')
         stale.set_response("stale")
         if forwarded_before_reset:
+            await asyncio.sleep(0)
             while not stale.queue.empty():
                 await asyncio.sleep(0)
             await asyncio.sleep(0)
@@ -977,6 +978,33 @@ async def test_step_reset_drops_everything_from_the_discarded_tool_call(
     assert not [f for f in frames if f["type"] == "tool-call-approval"]
     retry_path = next(f for f in after if f["type"] == "result")["path"]
     assert {"type": "part-finish", "path": retry_path} in after
+
+
+@pytest.mark.anyio
+async def test_reset_keeps_a_tool_call_finished_in_the_previous_step():
+    async def run(controller: RunController):
+        controller.add_step_start("s1")
+        tool = await controller.add_tool_call("search", "c1")
+        tool.append_args_text('{"q": "x"}')
+        tool.set_response("found")
+        controller.add_step_finish("tool-calls")
+        controller.add_step_start("s2")
+        await asyncio.sleep(0)
+        controller.append_text("draft")
+        controller.add_step_reset()
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    begin = next(
+        i for i, f in enumerate(frames)
+        if f["type"] == "part-start" and f["part"].get("toolCallId") == "c1"
+    )
+    assert begin < frames.index({"type": "step-start", "messageId": "s2"})
+    result = next(f for f in frames if f["type"] == "result")
+    assert result == {"type": "result", "result": "found", "isError": False, "path": [0]}
 
 
 @pytest.mark.anyio
