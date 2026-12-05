@@ -54,6 +54,8 @@ type ToolCallEntry = {
   skipExecute?: boolean;
   discarded?: boolean;
   executeStarted?: boolean;
+  /** The execution ended and its result chunk has not been handled yet. */
+  awaitingResult?: boolean;
 } & (
   | {
       /** Restored phase — observed during a history-load snapshot. */
@@ -239,6 +241,12 @@ export class ToolInvocationTracker {
           err,
         );
         this._pipelineDead = true;
+        // A dead pipeline delivers no more result chunks.
+        for (const [toolCallId, entry] of this._entries) {
+          if (!entry.awaitingResult) continue;
+          entry.awaitingResult = false;
+          this._deleteStatus(toolCallId);
+        }
       });
   }
 
@@ -589,7 +597,14 @@ export class ToolInvocationTracker {
       return;
 
     const entry = this._entries.get(toolCallId);
-    if (entry?.executionId === executionId) this._deleteStatus(toolCallId);
+    if (entry?.executionId === executionId) {
+      // The stream enqueues the result chunk after this callback returns. The
+      // status stays until that chunk is handled: a host that holds work while
+      // a call executes must hold it until the result is in. A dead pipeline
+      // delivers none.
+      if (this._pipelineDead) this._deleteStatus(toolCallId);
+      else entry.awaitingResult = true;
+    }
 
     const pending: SettledResolver[] = [];
     this._settledResolvers.forEach(({ executionIds, resolve }) => {
@@ -621,22 +636,29 @@ export class ToolInvocationTracker {
 
     if (!entry || entry.executionId !== executionId) return;
 
-    // The host already set the result (via the live snapshot's
-    // `setResponse` path). Suppress the executor's redundant emit.
-    if (entry?.hasResult) return;
-    if (entry.skipExecute) return;
+    try {
+      // The host already set the result (via the live snapshot's
+      // `setResponse` path). Suppress the executor's redundant emit.
+      if (entry?.hasResult) return;
+      if (entry.skipExecute) return;
 
-    this._invokeOnResult({
-      type: "add-tool-result",
-      toolCallId,
-      toolName: chunk.meta.toolName,
-      result: chunk.result,
-      isError: chunk.isError,
-      ...(chunk.artifact !== undefined && { artifact: chunk.artifact }),
-      ...(chunk.modelContent !== undefined && {
-        modelContent: chunk.modelContent,
-      }),
-    });
+      this._invokeOnResult({
+        type: "add-tool-result",
+        toolCallId,
+        toolName: chunk.meta.toolName,
+        result: chunk.result,
+        isError: chunk.isError,
+        ...(chunk.artifact !== undefined && { artifact: chunk.artifact }),
+        ...(chunk.modelContent !== undefined && {
+          modelContent: chunk.modelContent,
+        }),
+      });
+    } finally {
+      if (entry.awaitingResult) {
+        entry.awaitingResult = false;
+        this._deleteStatus(toolCallId);
+      }
+    }
   }
 
   // ──────────────── internal: callback invocation (AF1/AF2) ────────────────
