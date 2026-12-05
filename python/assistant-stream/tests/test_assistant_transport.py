@@ -1,3 +1,4 @@
+import logging
 import asyncio
 import pytest
 from assistant_stream import create_run, RunController
@@ -1076,6 +1077,33 @@ async def test_message_finish_is_sent_before_a_callback_error():
         async for chunk in create_run(run):
             chunks.append(chunk.type)
     assert chunks[-1] == "message-finish"
+
+
+@pytest.mark.anyio
+async def test_each_bare_reasoning_part_opens_its_own_part(caplog):
+    async def run(controller: RunController):
+        controller.add_reasoning_part()
+        controller.append_reasoning("a")
+        controller.add_reasoning_part()
+        controller.append_reasoning("b")
+        controller.finish_part()
+        controller.finish_part(provider_metadata={"model": {"id": 1}})
+
+    with caplog.at_level(logging.WARNING):
+        frames = [
+            json.loads(line[6:-2])
+            async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+            if line != "data: [DONE]\n\n"
+        ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "a", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "b", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+    ]
+    assert "part-finish for parent None" in caplog.text
 
 
 @pytest.mark.anyio

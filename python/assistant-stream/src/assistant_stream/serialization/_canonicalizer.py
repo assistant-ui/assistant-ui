@@ -246,11 +246,10 @@ class _Canonicalizer:
                 part = {"type": "reasoning"}
                 if chunk.unstable_summary is not None:
                     part["unstable_summary"] = chunk.unstable_summary
-                elif chunk.provider_metadata is None:
-                    return []
                 return self._start_append_part(part, chunk.parent_id, chunk.provider_metadata)
             case "part-finish":
                 if self._append_part is None or self._append_part[2] != chunk.parent_id:
+                    self._warn_once("no-open-part", f"part-finish for parent {chunk.parent_id}")
                     return []
                 return self._close_append_part(chunk.provider_metadata)
             case "reasoning-delta":
