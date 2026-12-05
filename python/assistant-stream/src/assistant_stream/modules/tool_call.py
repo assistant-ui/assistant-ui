@@ -33,6 +33,7 @@ class ToolCallController:
         self.queue = queue
         self.loop = asyncio.get_running_loop()
         self._closed = False
+        self._discarded = False
 
         begin_chunk = ToolCallBeginChunk(
             tool_call_id=self.tool_call_id,
@@ -44,6 +45,8 @@ class ToolCallController:
 
     def append_args_text(self, args_text_delta: str) -> None:
         """Append an args text delta to the stream."""
+        if self._closed:
+            return
         chunk = ToolCallDeltaChunk(
             tool_call_id=self.tool_call_id,
             args_text_delta=args_text_delta,
@@ -107,7 +110,8 @@ class ToolCallController:
             self.close()
 
     def discard(self) -> None:
-        """End the stream without finishing the tool call; later calls do nothing."""
+        """Drop every chunk not yet forwarded and end the stream; later calls do nothing."""
+        self._discarded = True
         if self._closed:
             return
         self._closed = True
@@ -138,4 +142,9 @@ async def create_tool_call(
         queue, tool_name, tool_call_id, parent_id, provider_executed=provider_executed
     )
 
-    return queue_stream(controller.queue), controller
+    async def stream() -> AsyncGenerator[AssistantStreamChunk, None]:
+        async for chunk in queue_stream(controller.queue):
+            if not controller._discarded:
+                yield chunk
+
+    return stream(), controller

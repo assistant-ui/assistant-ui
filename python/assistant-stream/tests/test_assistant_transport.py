@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from assistant_stream import create_run, RunController
 from assistant_stream.assistant_stream_chunk import (
@@ -940,14 +941,24 @@ async def test_step_reset_releases_tool_calls_from_the_discarded_step():
 
 
 @pytest.mark.anyio
-async def test_step_reset_silences_tool_call_controllers_from_the_discarded_step():
+@pytest.mark.parametrize("retry_id", ["c1", "c2"])
+@pytest.mark.parametrize("forwarded_before_reset", [False, True])
+async def test_step_reset_drops_everything_from_the_discarded_tool_call(
+    retry_id, forwarded_before_reset
+):
     async def run(controller: RunController):
         controller.add_step_start("attempt")
         stale = await controller.add_tool_call("weather", "c1")
-        controller.add_step_reset()
-        fresh = await controller.add_tool_call("weather", "c1")
-        fresh.set_response("fresh")
+        stale.append_args_text('{"city": "old"}')
         stale.set_response("stale")
+        if forwarded_before_reset:
+            for _ in range(5):
+                await asyncio.sleep(0)
+        controller.add_step_reset()
+        fresh = await controller.add_tool_call("weather", retry_id)
+        fresh.set_response("fresh")
+        stale.set_response("late")
+        stale.append_args_text("late")
         stale.set_approval({"id": "review"})
 
     frames = [
@@ -955,8 +966,14 @@ async def test_step_reset_silences_tool_call_controllers_from_the_discarded_step
         async for line in AssistantTransportEncoder().encode_stream(create_run(run))
         if line != "data: [DONE]\n\n"
     ]
-    assert [f["result"] for f in frames if f["type"] == "result"] == ["fresh"]
+    reset = frames.index({"type": "step-reset"})
+    after = frames[reset + 1 :]
+    assert [f["part"]["toolCallId"] for f in after if f["type"] == "part-start"] == [retry_id]
+    assert [f["result"] for f in after if f["type"] == "result"] == ["fresh"]
+    assert not [f for f in after if "old" in json.dumps(f) or "late" in json.dumps(f)]
     assert not [f for f in frames if f["type"] == "tool-call-approval"]
+    retry_path = next(f for f in after if f["type"] == "result")["path"]
+    assert {"type": "part-finish", "path": retry_path} in after
 
 
 @pytest.mark.anyio
