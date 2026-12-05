@@ -141,12 +141,7 @@ async def create_run(
                 yield chunk
         ended_normally = True
     finally:
-        if ended_normally:
-            # The `None` sentinel is queued at the end of `background_task`, so
-            # normal stream completion implies `task` is already done here.
-            # `result()` preserves normal-path error propagation.
-            task.result()
-        else:
+        if not ended_normally:
             controller._mark_cancelled()
             with CancelScope(shield=True):
                 try:
@@ -174,5 +169,11 @@ async def create_run(
                     exc_info=error,
                 )
 
-    if finish is not None:
-        yield finish
+    try:
+        if finish is not None:
+            yield finish
+    finally:
+        # The `None` sentinel is queued at the end of `background_task`, so
+        # normal stream completion implies `task` is already done here.
+        # `result()` preserves normal-path error propagation.
+        task.result()

@@ -39,6 +39,10 @@ class ToolCallArgsSettler(Generic[Frame]):
         if self._open.pop(tool_call_id, None) is not None:
             self._settled.add(tool_call_id)
 
+    def forget(self, tool_call_id: str) -> None:
+        self._open.pop(tool_call_id, None)
+        self._settled.discard(tool_call_id)
+
     def has_begun(self, tool_call_id: str) -> bool:
         return tool_call_id in self._open or tool_call_id in self._settled
 

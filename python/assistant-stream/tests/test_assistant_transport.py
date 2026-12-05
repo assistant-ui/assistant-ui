@@ -10,6 +10,7 @@ from assistant_stream.assistant_stream_chunk import (
     ReasoningPartStartChunk,
     SourceChunk,
     StepFinishChunk,
+    StepResetChunk,
     StepStartChunk,
     TextDeltaChunk,
     ToolCallArgsTextFinishChunk,
@@ -899,6 +900,81 @@ async def test_run_controller_resets_open_text_and_finishes_the_message():
         {"type": "part-finish", "path": [1]},
         {"type": "message-finish", "finishReason": "length", "usage": {"inputTokens": 13, "outputTokens": 8}},
     ]
+
+
+async def _frames(chunks):
+    async def stream():
+        for chunk in chunks:
+            yield chunk
+
+    return [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(stream())
+        if line != "data: [DONE]\n\n"
+    ]
+
+
+@pytest.mark.anyio
+async def test_step_reset_releases_tool_calls_from_the_discarded_step():
+    frames = await _frames(
+        [
+            StepStartChunk("one"),
+            ToolCallBeginChunk("kept", "weather"),
+            StepStartChunk("two"),
+            ToolCallBeginChunk("retry", "weather"),
+            StepResetChunk(),
+            ToolResultChunk("retry", "stale"),
+            ToolCallBeginChunk("retry", "weather"),
+            ToolResultChunk("retry", "fresh"),
+            ToolResultChunk("kept", "sunny"),
+        ]
+    )
+    retry_begin = {"type": "tool-call", "toolCallId": "retry", "toolName": "weather"}
+    assert [f for f in frames if f.get("part") == retry_begin] == [
+        {"type": "part-start", "part": retry_begin, "path": []},
+        {"type": "part-start", "part": retry_begin, "path": []},
+    ]
+    results = [(f["result"], f["path"]) for f in frames if f["type"] == "result"]
+    assert results == [("fresh", [2]), ("sunny", [0])]
+    assert {"type": "part-finish", "path": [1]} not in frames
+
+
+@pytest.mark.anyio
+async def test_step_start_closes_text_so_a_reset_keeps_the_earlier_step():
+    frames = await _frames(
+        [
+            StepStartChunk("one"),
+            TextDeltaChunk("kept"),
+            StepStartChunk("two"),
+            TextDeltaChunk("draft"),
+            StepResetChunk(),
+        ]
+    )
+    assert frames == [
+        {"type": "step-start", "messageId": "one"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "kept", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "step-start", "messageId": "two"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "draft", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "step-reset"},
+    ]
+
+
+@pytest.mark.anyio
+async def test_message_finish_is_sent_before_a_callback_error():
+    async def run(controller: RunController):
+        controller.append_text("partial")
+        controller.add_message_finish("error")
+        raise RuntimeError("boom")
+
+    chunks = []
+    with pytest.raises(RuntimeError, match="boom"):
+        async for chunk in create_run(run):
+            chunks.append(chunk.type)
+    assert chunks[-1] == "message-finish"
 
 
 @pytest.mark.anyio

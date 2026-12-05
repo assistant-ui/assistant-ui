@@ -34,6 +34,8 @@ class _Canonicalizer:
         self._append_part: tuple[str, list[int], str | None] | None = None
         self._tool_paths: dict[str, list[int]] = {}
         self._open_tool_parts: set[str] = set()
+        self._step_tool_call_ids: list[str] = []
+        self._discarded_tool_call_ids: set[str] = set()
         self._tool_args = ToolCallArgsSettler(
             self._finish_tool_call_args,
             self._warn,
@@ -114,6 +116,8 @@ class _Canonicalizer:
         path = self._next_path()
         self._tool_paths[chunk.tool_call_id] = path
         self._open_tool_parts.add(chunk.tool_call_id)
+        self._step_tool_call_ids.append(chunk.tool_call_id)
+        self._discarded_tool_call_ids.discard(chunk.tool_call_id)
         self._tool_args.begin(chunk.tool_call_id)
         part: dict[str, Any] = {
             "type": "tool-call",
@@ -156,6 +160,9 @@ class _Canonicalizer:
             result["messages"] = chunk.messages
         if chunk.model_content is not None:
             result["modelContent"] = chunk.model_content
+        if path is None and chunk.tool_call_id in self._discarded_tool_call_ids:
+            self._warn_once("discarded-tool-call-id", f"tool-result for {chunk.tool_call_id}")
+            return []
         if path is None:
             # A result without a matching tool-call part has no part to address;
             # emit it at the message root so it stays on the wire.
@@ -271,9 +278,13 @@ class _Canonicalizer:
             case "annotations":
                 return [{"type": "annotations", "annotations": chunk.annotations}]
             case "step-start":
-                return [{"type": "step-start", "messageId": chunk.message_id}]
+                self._step_tool_call_ids = []
+                return [
+                    *self._close_append_part(),
+                    {"type": "step-start", "messageId": chunk.message_id},
+                ]
             case "step-reset":
-                return [*self._close_append_part(), {"type": chunk.type}]
+                return [*self._close_append_part(), *self._reset_step()]
             case "step-finish" | "message-finish":
                 frame = {
                     "type": chunk.type,
@@ -300,11 +311,21 @@ class _Canonicalizer:
                 self._warn_once("unknown-chunk-type", chunk.type)
                 return []
 
+    def _reset_step(self) -> list[dict[str, Any]]:
+        for tool_call_id in self._step_tool_call_ids:
+            del self._tool_paths[tool_call_id]
+            self._open_tool_parts.discard(tool_call_id)
+            self._tool_args.forget(tool_call_id)
+        self._discarded_tool_call_ids.update(self._step_tool_call_ids)
+        self._step_tool_call_ids = []
+        return [{"type": "step-reset"}]
+
     def close(self) -> list[dict[str, Any]]:
         frames = self._close_append_part()
         for tool_call_id in tuple(self._tool_paths):
             frames.extend(self._finish_tool_call(tool_call_id))
         self._tool_paths.clear()
         self._open_tool_parts.clear()
+        self._step_tool_call_ids = []
         self._tool_args.clear()
         return frames
