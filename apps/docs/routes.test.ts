@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/test/mock-content";
 import routes from "./routes";
 import config from "./farm.config";
 
