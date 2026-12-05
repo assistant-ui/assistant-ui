@@ -1,5 +1,6 @@
 import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { attachmentThumbLabel } from "@assistant-ui/core/store/internal";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
@@ -28,13 +29,7 @@ export const AttachmentPrimitiveThumb = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
   const [local, rest] = splitProps(props, ["children"]);
-  const label = useAuiState((s) => {
-    const name = s.attachment.name;
-    const dot = name.lastIndexOf(".");
-    return dot > 0 && dot < name.length - 1
-      ? `.${name.slice(dot + 1)}`
-      : s.attachment.type;
-  });
+  const label = useAuiState(attachmentThumbLabel);
   return createComponent(
     Dynamic,
     mergeProps(rest, {

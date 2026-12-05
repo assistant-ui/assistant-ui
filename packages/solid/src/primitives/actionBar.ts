@@ -11,6 +11,8 @@ import {
   actionBarCopyDisabled,
   actionBarEditDisabled,
   actionBarReloadDisabled,
+  createCopyFeedbackSession,
+  defaultCopyToClipboard,
 } from "@assistant-ui/core/store/internal";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
@@ -80,13 +82,6 @@ export const ActionBarPrimitiveReload = (
   );
 };
 
-const defaultCopyToClipboard = (text: string) => {
-  if (typeof navigator === "undefined" || !navigator.clipboard) {
-    return Promise.reject(new Error("Clipboard API is not available."));
-  }
-  return navigator.clipboard.writeText(text);
-};
-
 /**
  * A button that copies the current message (or, while editing, the edit
  * composer text). `data-copied` is present for `copiedDuration` milliseconds
@@ -104,17 +99,11 @@ export const ActionBarPrimitiveCopy = (
   const isCopied = useAuiState((s) => s.message.isCopied);
   const isEditing = useAuiState((s) => s.composer.isEditing);
   const composerText = useAuiState((s) => s.composer.text);
-
-  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-  let copiedFeedbackTarget: ((value: boolean) => void) | undefined;
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    if (copiedTimer !== undefined) clearTimeout(copiedTimer);
-    copiedTimer = undefined;
-    flushTapSync(() => copiedFeedbackTarget?.(false));
-    copiedFeedbackTarget = undefined;
-  });
+  const session = createCopyFeedbackSession(
+    () => aui.message.getState().id,
+    flushTapSync,
+  );
+  onCleanup(session.dispose);
 
   return createComponent(
     Dynamic,
@@ -135,30 +124,14 @@ export const ActionBarPrimitiveCopy = (
       ) => {
         callEventHandler(local.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
-        const value = isEditing() ? composerText() : aui.message.getCopyText();
-        if (!value) return;
-        const copiedMessageId = aui.message.getState().id;
-        const setIsCopied = aui.message.setIsCopied;
-        const stillCopiedMessage = () =>
-          !disposed && aui.message.getState().id === copiedMessageId;
-        Promise.resolve(defaultCopyToClipboard(value)).then(
-          () => {
-            if (!stillCopiedMessage()) return;
-            if (copiedTimer !== undefined) clearTimeout(copiedTimer);
-            flushTapSync(() => {
-              copiedFeedbackTarget?.(false);
-              copiedFeedbackTarget = setIsCopied;
-              setIsCopied(true);
-            });
-            if (disposed) return;
-            copiedTimer = setTimeout(() => {
-              copiedTimer = undefined;
-              flushTapSync(() => setIsCopied(false));
-              copiedFeedbackTarget = undefined;
-            }, local.copiedDuration ?? 3000);
+        session.copy({
+          message: aui.message,
+          composer: { isEditing: isEditing(), text: composerText() },
+          get copiedDuration() {
+            return local.copiedDuration;
           },
-          () => {},
-        );
+          copyToClipboard: defaultCopyToClipboard,
+        });
       },
     }),
   );
