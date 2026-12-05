@@ -58,7 +58,3 @@ export function GET(_req: Request, context: Context) {
 export function HEAD(_req: Request, context: Context) {
   return respond(context, true);
 }
-
-export function generateStaticParams() {
-  return listSkills().map((skill) => ({ skill: skill.name }));
-}

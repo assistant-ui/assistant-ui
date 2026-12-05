@@ -3,7 +3,6 @@ import { missingMarkdownResponse } from "@/lib/docs-markdown";
 import { getLLMText } from "@/lib/get-llm-text";
 import { docsSiteSources } from "@/lib/source";
 import {
-  DOCS_SITES,
   docsSiteBaseUrl,
   getDocsSite,
   type DocsSite,
@@ -59,13 +58,4 @@ export async function GET(
     );
   }
   return createMarkdownResponse(markdown);
-}
-
-export function generateStaticParams() {
-  return DOCS_SITES.flatMap((site) => [
-    { site: site.id, slug: [] },
-    ...docsSiteSources[site.id]
-      .getPages()
-      .map((page) => ({ site: site.id, slug: page.slugs })),
-  ]);
 }

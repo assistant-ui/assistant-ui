@@ -1,5 +1,4 @@
 import { unstable_cache } from "@farm.js/core/cache";
-export const dynamic = "force-dynamic";
 
 const API = "https://api.modelpedia.dev/v1";
 const PAGE = 500;

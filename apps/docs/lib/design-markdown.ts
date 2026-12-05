@@ -48,9 +48,3 @@ export async function getDesignMarkdownResponse(
   }
   return createMarkdownResponse(markdown);
 }
-
-export function getDesignMarkdownStaticParams() {
-  return design.getPages().map((page) => ({
-    slug: page.slugs,
-  }));
-}

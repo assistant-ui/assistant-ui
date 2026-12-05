@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import "@/test/mock-content";
 import { buildAgentSkillsIndex, sha256 } from "@/lib/agent-discovery";
 import { API_CATALOG_LINK_HEADER } from "@/lib/agent-discovery-routes";
-import { GET, HEAD, generateStaticParams } from "./route";
+import { GET, HEAD } from "./route";
 
 const request = new Request("https://www.assistant-ui.com/");
 const context = (skill: string) => ({ params: Promise.resolve({ skill }) });
@@ -71,14 +71,6 @@ describe("repo skill route", () => {
     expect(await head.text()).toBe("");
     expect(Object.fromEntries(head.headers)).toEqual(
       Object.fromEntries(get.headers),
-    );
-  });
-
-  it("prerenders every indexed repo skill", () => {
-    expect(generateStaticParams().map((params) => params.skill)).toEqual(
-      buildAgentSkillsIndex()
-        .skills.slice(2)
-        .map((skill) => skill.name),
     );
   });
 });

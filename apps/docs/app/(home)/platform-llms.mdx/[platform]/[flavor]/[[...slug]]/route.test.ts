@@ -11,7 +11,7 @@ vi.mock("@/lib/docs-markdown", async (importOriginal) => ({
   getDocsMarkdown,
 }));
 
-import { GET, generateStaticParams } from "./route";
+import { GET } from "./route";
 
 const variants = PLATFORMS.flatMap((platform) =>
   (["base", "radix"] as const).map((flavor) => [platform, flavor] as const),
@@ -154,12 +154,10 @@ describe("GET for a name in another case", () => {
   });
 });
 
-describe("generateStaticParams", () => {
-  it("prerenders one valid variant so the rest are cached after their first request", async () => {
-    const params = generateStaticParams();
-    expect(params).toEqual([{ platform: "react", flavor: "base", slug: [] }]);
+describe("the docs root", () => {
+  it("answers for the React base variant", async () => {
     const response = await GET(new Request("https://example.com/docs.md"), {
-      params: Promise.resolve(params[0]!),
+      params: Promise.resolve({ platform: "react", flavor: "base", slug: [] }),
     });
     expect(response.status).toBe(200);
   });

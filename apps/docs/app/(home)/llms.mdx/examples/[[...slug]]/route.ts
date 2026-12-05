@@ -28,9 +28,3 @@ export async function GET(
   }
   return createMarkdownResponse(markdown);
 }
-
-export function generateStaticParams() {
-  return examples.getPages().map((page) => ({
-    slug: page.slugs,
-  }));
-}

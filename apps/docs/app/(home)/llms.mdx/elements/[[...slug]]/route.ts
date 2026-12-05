@@ -83,9 +83,3 @@ function hasElementsMarkdown(slug: string[]) {
     slug.length === 1 && (slug[0] === "vocabulary" || !!getElement(slug[0]!))
   );
 }
-
-export function generateStaticParams() {
-  return elementsDocs.getPages().map((page) => ({
-    slug: page.slugs,
-  }));
-}
