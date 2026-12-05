@@ -26,6 +26,8 @@ export const projectNamePromptOptions = {
     if (value === undefined || value === "") return undefined;
     const name = value.trim();
     if (!name) return "Project name cannot be empty";
+    if (name !== value)
+      return "Project name cannot start or end with whitespace";
     if (name === "." || name === "..") return "Project name cannot be . or ..";
     if (name.includes("/") || name.includes("\\"))
       return "Project name cannot contain path separators";
@@ -86,9 +88,7 @@ export function validateProjectDirectory(params: {
       );
       process.exit(1);
     } else if (code !== "ENOENT") {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.error(`Cannot access ${displayProjectDir}: ${message}`);
-      process.exit(1);
+      exitCannotAccess(displayProjectDir, err);
     }
   }
   if (existingProjectDir?.isSymbolicLink()) {
@@ -101,11 +101,25 @@ export function validateProjectDirectory(params: {
     logger.error(`${displayProjectDir} already exists and is not a directory`);
     process.exit(1);
   }
-  if (existingProjectDir && fs.readdirSync(absoluteProjectDir).length > 0) {
-    logger.error(
-      `Directory ${displayProjectDir} already exists and is not empty`,
-    );
-    process.exit(1);
+  if (existingProjectDir) {
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(absoluteProjectDir);
+    } catch (err: unknown) {
+      exitCannotAccess(displayProjectDir, err);
+    }
+    if (entries.length > 0) {
+      logger.error(
+        `Directory ${displayProjectDir} already exists and is not empty`,
+      );
+      process.exit(1);
+    }
   }
   return existingProjectDir;
+}
+
+function exitCannotAccess(displayProjectDir: string, err: unknown): never {
+  const message = err instanceof Error ? err.message : String(err);
+  logger.error(`Cannot access ${displayProjectDir}: ${message}`);
+  process.exit(1);
 }
