@@ -71,17 +71,25 @@ async function main() {
   await fs
     .cp(REGISTRY_DIST, REGISTRY_OUTPUT_PATH, {
       recursive: true,
-      // Only the items readLocalRegistry reads, <name>.json and
-      // base/<name>.json; the registry's source files stay behind, so the
-      // docs typecheck never sees them.
       filter: (source) =>
-        /^(?:base(?:\/[^/]+\.json)?|[^/]+\.json)?$/.test(
+        isRegistryItem(
           path.relative(REGISTRY_DIST, source).split(path.sep).join("/"),
         ),
     })
     .catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
     });
+}
+
+// Only what readLocalRegistry reads: <name>.json and base/<name>.json. The
+// registry.json indexes repeat every item, and the source files beside the
+// items would fall under the docs typecheck.
+function isRegistryItem(relative: string) {
+  if (relative === "" || relative === "base") return true;
+  return (
+    /^(?:base\/)?[^/]+\.json$/.test(relative) &&
+    !/(?:^|\/)registry\.json$/.test(relative)
+  );
 }
 
 async function writeSnapshot(snapshot: Record<string, string>) {
