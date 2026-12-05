@@ -109,6 +109,21 @@ export const MARKDOWN_ROUTE_REWRITES: readonly RewriteRule[] = [
     source: "/elements/:path+.mdx",
     destination: "/llms.mdx/elements/:path*",
   },
+  // No page under these prefixes has a markdown copy. Without this, a dynamic
+  // page that renders for any slug (the changelog does while releases fail to
+  // load) answers an unknown `.md` path with its own markdown and a 200.
+  ...[
+    "/blocks",
+    "/careers",
+    "/changelog",
+    "/components",
+    "/demos",
+    "/library",
+    "/view",
+  ].map((prefix) => ({
+    source: `${prefix}/:path(.*\\.mdx?)`,
+    destination: `/missing.md?path=${prefix}/:path`,
+  })),
   {
     source: "/",
     has: [{ type: "header", key: "accept", value: "(?:.*text/markdown.*)" }],

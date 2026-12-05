@@ -181,6 +181,45 @@ describe("canonical URLs and agent discovery", () => {
     );
   });
 
+  it.each([
+    ["/blocks/unknown.md", "*/*"],
+    ["/blocks/unknown.mdx", "text/markdown"],
+    ["/careers/unknown.md", "*/*"],
+    ["/careers/unknown.md", "text/markdown"],
+    ["/changelog/unknown.md", "*/*"],
+    ["/changelog/unknown/2.mdx", "text/markdown"],
+    ["/components/unknown.md", "*/*"],
+    ["/demos/unknown.mdx", "text/markdown"],
+    ["/library/section/unknown.md", "*/*"],
+    ["/view/unknown.mdx", "text/markdown"],
+  ])(
+    "rewrites %s with Accept %s to the markdown 404 before a dynamic page answers it",
+    async (pathname, accept) => {
+      const ctx = context();
+      await middleware(
+        new Request(`https://www.assistant-ui.com${pathname}`, {
+          headers: { accept },
+        }),
+        ctx,
+      );
+      expect(ctx.rewrite).toHaveBeenCalledWith(`/missing.md?path=${pathname}`);
+    },
+  );
+
+  it.each(["/library/section/item", "/changelog", "/changelog.md"])(
+    "leaves %s to its page",
+    async (pathname) => {
+      const ctx = context();
+      await middleware(
+        new Request(`https://www.assistant-ui.com${pathname}`),
+        ctx,
+      );
+      expect(ctx.rewrite).not.toHaveBeenCalledWith(
+        expect.stringContaining("/missing.md"),
+      );
+    },
+  );
+
   it("counts agent reads without forwarding visitor identity", async () => {
     await run(
       new Request("https://www.assistant-ui.com/docs/installation.md", {
