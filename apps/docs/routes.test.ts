@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import "@/test/mock-content";
@@ -21,6 +21,16 @@ describe("programmatic API deployment controls", () => {
   });
 });
 
+const HTTP_METHODS = new Set([
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+]);
+
 describe("route handler registration", () => {
   // Farm discovers route handlers only under app/api; every other route.ts
   // answers only once routes.ts registers it.
@@ -31,25 +41,31 @@ describe("route handler registration", () => {
       (file) => /(?:^|\/)route\.tsx?$/.test(file) && !file.startsWith("api/"),
     )
     .sort();
-  const registry = readFileSync(
-    path.join(import.meta.dirname, "routes.ts"),
-    "utf8",
-  );
 
   it("finds the route handlers outside app/api", () => {
     expect(routeModules.length).toBeGreaterThan(0);
   });
 
-  it.each(routeModules)("registers app/%s in routes.ts", (file) => {
-    expect(registry).toContain(`from "./app/${file.replace(/\.tsx?$/, "")}"`);
-  });
-
   it.each(routeModules)(
-    "app/%s exports only methods routes.ts passes on",
-    (file) => {
-      expect(readFileSync(path.join(app, file), "utf8")).not.toMatch(
-        /export\s+(?:async\s+function|function|const)\s+(?:PUT|PATCH|DELETE|OPTIONS)\b/,
+    "serves every method app/%s exports through routes.ts",
+    async (file) => {
+      const module = (await import(path.join(app, file))) as Record<
+        string,
+        unknown
+      >;
+      const handlers = Object.entries(module).filter(([name]) =>
+        HTTP_METHODS.has(name),
       );
+      expect(handlers.length).toBeGreaterThan(0);
+      const methods = routes.routes.flatMap((entry) =>
+        entry.kind === "api" ? [entry.methods as Record<string, unknown>] : [],
+      );
+      const route = methods.find((served) =>
+        handlers.some(([name, handler]) => served[name] === handler),
+      );
+      expect(route, "an api() route in routes.ts").toBeDefined();
+      for (const [name, handler] of handlers)
+        expect(route?.[name], name).toBe(handler);
     },
   );
 });

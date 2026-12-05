@@ -190,7 +190,7 @@ describe("canonical URLs and agent discovery", () => {
     "https://preview.assistant-ui.com/docs",
     "http://localhost:3000/docs",
   ])("leaves %s on its host", async (url) => {
-    expect((await run(new Request(url)))?.status).not.toBe(308);
+    expect(await run(new Request(url))).toBeUndefined();
   });
 
   it("rewrites negotiated markdown with the selected platform and flavor", async () => {
@@ -213,7 +213,7 @@ describe("canonical URLs and agent discovery", () => {
     ["/blocks/unknown.md", "*/*"],
     ["/blocks/unknown.mdx", "text/markdown"],
     ["/careers/unknown.md", "*/*"],
-    ["/careers/unknown.md", "text/markdown"],
+    ["/careers/unknown.mdx", "text/markdown"],
     ["/changelog/unknown.md", "*/*"],
     ["/changelog/unknown/2.mdx", "text/markdown"],
     ["/components/unknown.md", "*/*"],
