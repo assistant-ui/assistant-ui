@@ -21,30 +21,12 @@ export type HtmlBudgetResult = PageWeight & {
   over: boolean;
 };
 
-// Where `next build` leaves each prerendered page, relative to .next/server:
-// `app/docs/architecture.html` for `/docs/architecture` by default, or, when a
-// deployment adapter is set (as on Vercel),
-// `route-cache/APP_PAGE/<source route hash>/$/docs/architecture.html`. The home
-// page is `index.html` in both. Anything else is not a page.
-export function routeFromServerPath(relativePath: string): string | null {
-  const file = relativePath.replace(/\\/g, "/");
-  if (!file.endsWith(".html")) return null;
-  const rest = file.startsWith("app/")
-    ? file.slice("app/".length)
-    : /^route-cache\/APP_PAGE\/[^/]+\/\$\/(.+)$/.exec(file)?.[1];
-  if (rest === undefined) return null;
-  const withoutExt = rest.replace(/\.html$/, "");
-  if (withoutExt === "index") return "/";
-  return `/${withoutExt}`;
-}
-
 export function checkHtmlBudget(
   pages: readonly PageWeight[],
   budget: number = HTML_BUDGET_BYTES,
   exceptions: Record<string, { bytes: number }> = HTML_BUDGET_EXCEPTIONS,
 ): HtmlBudgetResult[] {
-  // A route can sit in both layouts (`next start` caches pages it serves in
-  // route-cache); count it once, at its largest.
+  // A route listed twice counts once, at its largest.
   const largest = new Map<string, number>();
   for (const { route, bytes } of pages) {
     largest.set(route, Math.max(bytes, largest.get(route) ?? 0));

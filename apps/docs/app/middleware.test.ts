@@ -159,10 +159,38 @@ describe("canonical URLs and agent discovery", () => {
     );
   });
 
+  it.each([
+    ["https://assistant-ui.com/", "https://www.assistant-ui.com/"],
+    [
+      "https://assistant-ui.com/changelog?pkg=react&page=2",
+      "https://www.assistant-ui.com/changelog?pkg=react&page=2",
+    ],
+    [
+      "https://assistant-ui.com:443/pricing",
+      "https://www.assistant-ui.com/pricing",
+    ],
+    ["https://assistant-ui.com/appsx", "https://www.assistant-ui.com/appsx"],
+  ])("redirects %s to %s", async (url, location) => {
+    const response = await run(new Request(url));
+    expect(response?.status).toBe(308);
+    expect(response?.headers.get("location")).toBe(location);
+  });
+
   it("serves app identity documents on the apex", async () => {
     expect(
       await run(new Request("https://assistant-ui.com/apps/demo/did.json")),
     ).toBeUndefined();
+    expect(
+      await run(new Request("https://assistant-ui.com/apps")),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    "https://www.assistant-ui.com/docs",
+    "https://preview.assistant-ui.com/docs",
+    "http://localhost:3000/docs",
+  ])("leaves %s on its host", async (url) => {
+    expect((await run(new Request(url)))?.status).not.toBe(308);
   });
 
   it("rewrites negotiated markdown with the selected platform and flavor", async () => {

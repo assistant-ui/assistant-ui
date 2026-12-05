@@ -10,7 +10,7 @@ vi.mock("@/lib/docs-markdown", async (importOriginal) => ({
   getDocsMarkdown,
 }));
 
-import { GET, generateStaticParams } from "./route";
+import { GET } from "./route";
 
 describe("GET", () => {
   it("returns cache validators with default React markdown", async () => {
@@ -133,11 +133,5 @@ describe("GET for a name in another case", () => {
     expect(await response.text()).toContain(
       "[ThreadList](/docs/primitives/thread-list.md)",
     );
-  });
-});
-
-describe("generateStaticParams", () => {
-  it("prerenders one page so the rest are cached after their first request", () => {
-    expect(generateStaticParams()).toEqual([{ slug: [] }]);
   });
 });
