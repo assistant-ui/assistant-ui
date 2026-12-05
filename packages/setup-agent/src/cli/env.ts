@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, rmSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -58,7 +58,7 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
  * renamed over it, so a failed write leaves the file as it was. Both are
  * opened before `take` runs, because taking the secret consumes it and an
  * unwritable destination must fail while it is still deposited; the file is
- * read after, so lines written meanwhile survive.
+ * read after, so lines written while the secret is taken survive.
  */
 export const writeEnvSecret = async (
   file: string,
@@ -99,10 +99,17 @@ export const writeEnvSecret = async (
   });
   const temp = join(
     dirname(file),
-    `.${basename(file)}.${randomBytes(8).toString("hex")}.tmp`,
+    `${basename(file)}.${randomBytes(8).toString("hex")}.tmp`,
   );
-  let tempCreated = false;
-  let renamed = false;
+  // `take` ends the process when the key is refused, which skips `finally`.
+  const removeTemp = () => {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Exiting already; a failed cleanup must not replace the exit's error.
+    }
+  };
+  let removeTempOnFailure = false;
   try {
     try {
       await handle.chmod(0o600);
@@ -114,22 +121,34 @@ export const writeEnvSecret = async (
           constants.O_NOFOLLOW,
         0o600,
       );
-      tempCreated = true;
+      removeTempOnFailure = true;
+      process.once("exit", removeTemp);
       try {
         const value = await take();
         const current = await handle.readFile("utf8");
         // Built before writing, so a refused value leaves the file intact.
         await tempHandle.writeFile(upsertEnvLine(current, key, value));
+        await tempHandle.sync();
       } finally {
         await tempHandle.close();
       }
     } finally {
       await handle.close();
     }
-    await rename(temp, file);
-    renamed = true;
+    try {
+      await rename(temp, file);
+    } catch (error) {
+      // The secret is taken, so the temporary file holds its only copy.
+      removeTempOnFailure = false;
+      throw new Error(
+        `could not replace ${file} (${(error as NodeJS.ErrnoException).code ?? String(error)}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`,
+        { cause: error },
+      );
+    }
+    removeTempOnFailure = false;
   } finally {
-    if (tempCreated && !renamed) await unlink(temp).catch(() => {});
+    process.off("exit", removeTemp);
+    if (removeTempOnFailure) await unlink(temp).catch(() => {});
   }
 };
 

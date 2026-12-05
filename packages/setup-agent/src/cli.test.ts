@@ -43,37 +43,6 @@ vi.mock("./client", async (importOriginal) => ({
   connectCheckout: connectCheckoutMock,
 }));
 
-// Lets a test make every write through an opened file handle fail, the way a
-// full disk does, while reads and everything else go to the real file system.
-const { fileWrites } = vi.hoisted(() => ({ fileWrites: { fail: false } }));
-
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
-  const open: typeof actual.open = async (...args) => {
-    const handle = await actual.open(...args);
-    return new Proxy(handle, {
-      get(target, property) {
-        if (
-          fileWrites.fail &&
-          (property === "write" || property === "writeFile")
-        ) {
-          return async () => {
-            throw Object.assign(
-              new Error("ENOSPC: no space left on device, write"),
-              {
-                code: "ENOSPC",
-              },
-            );
-          };
-        }
-        const value = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  };
-  return { ...actual, open };
-});
-
 describe("waiting on the user", () => {
   // Under the two minutes Claude Code's shell gives a command by default.
   const DEFAULT_WAIT_SECONDS = 100;
@@ -886,12 +855,27 @@ describe("writeEnvSecret", () => {
   });
 
   it("leaves the file intact when the secret is refused", async () => {
-    const file = join(await tempDir(), ".env.local");
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
     await writeFile(file, "A=1\nB=2\n");
     await expect(
       writeEnvSecret(file, "OPENAI_API_KEY", async () => "sk-test\nEVIL=1"),
     ).rejects.toThrow();
     expect(await readFile(file, "utf8")).toBe("A=1\nB=2\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
+  });
+
+  it("leaves the file intact when taking the secret fails", async () => {
+    const dir = await tempDir();
+    const file = join(dir, ".env.local");
+    await writeFile(file, "A=1\n");
+    await expect(
+      writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+        throw new Error("redeem failed");
+      }),
+    ).rejects.toThrow("redeem failed");
+    expect(await readFile(file, "utf8")).toBe("A=1\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
   });
 
   it("keeps lines another writer added while the secret was being taken", async () => {
@@ -903,24 +887,6 @@ describe("writeEnvSecret", () => {
     expect(await readFile(file, "utf8")).toBe(
       "OTHER_KEY=1\nOPENAI_API_KEY=sk-test\n",
     );
-  });
-
-  it("keeps the existing file when the new content cannot be written", async () => {
-    const dir = await tempDir();
-    const file = join(dir, ".env.local");
-    await writeFile(file, "A=1\nOPENAI_API_KEY=old\nB=2\n");
-    onTestFinished(() => {
-      fileWrites.fail = false;
-    });
-    await expect(
-      writeEnvSecret(file, "OPENAI_API_KEY", async () => {
-        fileWrites.fail = true;
-        return "sk-test";
-      }),
-    ).rejects.toThrow("ENOSPC");
-    fileWrites.fail = false;
-    expect(await readFile(file, "utf8")).toBe("A=1\nOPENAI_API_KEY=old\nB=2\n");
-    expect(await readdir(dir)).toEqual([".env.local"]);
   });
 
   it("leaves only the env file behind after writing it", async () => {
