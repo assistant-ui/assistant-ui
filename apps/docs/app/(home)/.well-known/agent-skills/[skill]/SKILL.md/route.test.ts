@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/test/mock-content";
 import { buildAgentSkillsIndex, sha256 } from "@/lib/agent-discovery";
 import { API_CATALOG_LINK_HEADER } from "@/lib/agent-discovery-routes";
 import { GET, HEAD, generateStaticParams } from "./route";
