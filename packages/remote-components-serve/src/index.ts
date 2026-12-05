@@ -88,6 +88,15 @@ export function frameAncestorsDirective(origins: readonly string[]): string {
   return `frame-ancestors ${origins.join(" ") || "'none'"}`;
 }
 
+export function cspHeader(
+  network: string,
+  ancestors?: readonly string[],
+): string {
+  return ancestors
+    ? `${network}; ${frameAncestorsDirective(ancestors)}`
+    : network;
+}
+
 /** Index after the leading whitespace and comments (a BOM counts as whitespace). */
 function prologueEnd(html: string): number {
   let i = 0;
@@ -184,17 +193,11 @@ export function normalizeHtml(
     head += `<meta http-equiv="Content-Security-Policy" content="${attr(csp)}">`;
   if (!hasRuntime(input)) head += runtimeTag(options.runtime);
   if (head !== "") html = injectHead(html, head);
-  const policy = [
-    csp,
-    ...(options.frameAncestors
-      ? [frameAncestorsDirective(options.frameAncestors)]
-      : []),
-  ].join("; ");
   return {
     html,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": policy,
+      "content-security-policy": cspHeader(csp, options.frameAncestors),
       // Lets a host tighten the policy with <iframe csp="…"> (CSP Embedded Enforcement).
       "allow-csp-from": "*",
       "x-content-type-options": "nosniff",

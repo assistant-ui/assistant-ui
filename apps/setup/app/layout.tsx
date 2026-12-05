@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Public_Sans } from "next/font/google";
+import { DEFAULT_SETUP_APP_URL } from "setup-agent/internal";
 import { Providers } from "./providers";
 
 const publicSans = Public_Sans({
@@ -15,7 +16,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://setup.assistant-ui.com"),
+  metadataBase: new URL(DEFAULT_SETUP_APP_URL),
   title: { template: "%s · assistant-ui", default: "Setup · assistant-ui" },
   description: "Follow your coding agent as it sets up assistant-ui.",
   robots: { index: false, follow: false },

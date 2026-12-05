@@ -1257,6 +1257,8 @@ type Usage = {
 
 declare function asAsyncIterableStream<T>(source: ReadableStream<T>): AsyncIterableStream<T>;
 
+declare function assertEventStreamContentType(response: Response, label: string): void;
+
 declare function createAssistantStream(callback: (controller: AssistantStreamController) => PromiseLike<void> | void, options?: AssistantStreamOptions): AssistantStream;
 
 declare function createAssistantStreamController(options?: AssistantStreamOptions): readonly [
@@ -1311,7 +1313,7 @@ declare namespace entry_root_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { ModelContentEnvelope, markPartialJsonObjectComplete, toAISDKContent, toAISDKDefaultOutput, unwrapModelContentEnvelope, wrapModelContentEnvelope };
+  export { ModelContentEnvelope, assertEventStreamContentType, markPartialJsonObjectComplete, readSSEEvents, toAISDKContent, toAISDKDefaultOutput, unwrapModelContentEnvelope, withConnectionDeadline, wrapModelContentEnvelope };
 }
 
 declare namespace entry_resumable_ioredis_exports {
@@ -1323,6 +1325,8 @@ declare const markPartialJsonObjectComplete: <T extends ReadonlyJSONObject>(obj:
 declare const parsePartialJsonObject: (json: string) => (ReadonlyJSONObject & {
   [PARTIAL_JSON_OBJECT_META_SYMBOL]: PartialJsonObjectMeta;
 }) | undefined;
+
+declare function readSSEEvents(body: ReadableStream<Uint8Array>, options?: SSEEventDecoderOptions): AsyncGenerator<SSEEvent>;
 
 declare namespace entry_resumable_redis_exports {
   export { NodeRedisLike, createRedisResumableStreamStore };
@@ -1368,6 +1372,8 @@ declare function unwrapModelContentEnvelope<TResult>(output: TResult | ModelCont
 declare namespace entry_utils_exports {
   export { AssistantMetaTransformStream, AssistantTransformStream, AsyncIterableStream, IncrementalJsonObjectParser, ReadonlyJSONArray, ReadonlyJSONObject, ReadonlyJSONValue, SSEEvent, SSEEventDecoder, SSEEventDecoderError, SSEEventDecoderOptions, asAsyncIterableStream, getPartialJsonObjectFieldState, getPartialJsonObjectMeta, parsePartialJsonObject };
 }
+
+declare const withConnectionDeadline: <T>(promise: Promise<T>, startedAt: number, timeoutMs: number | undefined, makeError: (timeoutMs: number) => Error) => Promise<T>;
 
 declare function wrapModelContentEnvelope<TResult>(result: TResult, modelContent: readonly ToolModelContentPart[]): ModelContentEnvelope<TResult>;
 

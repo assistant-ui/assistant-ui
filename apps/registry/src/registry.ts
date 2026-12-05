@@ -140,6 +140,12 @@ const elementsRegistryItems: RegistryItem[] = [
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/utils/range.ts",
       },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/utils/range.shared.ts",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/utils/range.shared.ts",
+      },
     ],
   },
   {
@@ -184,6 +190,12 @@ const elementsRegistryItems: RegistryItem[] = [
         path: "components/assistant-ui/utils/task.ts",
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/utils/task.ts",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/utils/task.shared.ts",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/utils/task.shared.ts",
       },
       {
         type: "registry:component",
@@ -1281,6 +1293,12 @@ export const registry: RegistryItem[] = [
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/context-display.tsx",
       },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/context-display.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/context-display.shared.tsx",
+      },
     ],
     registryDependencies: [
       "tooltip",
@@ -1524,6 +1542,12 @@ export const registry: RegistryItem[] = [
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/message-timing.aui.tsx",
       },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/message-timing.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/message-timing.shared.tsx",
+      },
     ],
     dependencies: ["@assistant-ui/react"],
     registryDependencies: ["tooltip"],
@@ -1576,6 +1600,12 @@ export const registry: RegistryItem[] = [
         path: "components/assistant-ui/elements/mcp-config.aui.tsx",
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/mcp-config.aui.tsx",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/mcp-config.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/mcp-config.shared.tsx",
       },
     ],
     registryDependencies: [
@@ -1652,6 +1682,12 @@ export const registry: RegistryItem[] = [
         path: "components/assistant-ui/elements/attachment.aui.tsx",
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/attachment.aui.tsx",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/attachment.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/attachment.shared.tsx",
       },
     ],
     registryDependencies: [
@@ -2077,6 +2113,12 @@ export const registry: RegistryItem[] = [
         path: "components/assistant-ui/elements/model-selector.tsx",
         sourcePath:
           "../../packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/model-selector.shared.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/model-selector.shared.tsx",
       },
     ],
     dependencies: ["lucide-react", "class-variance-authority"],
@@ -2587,7 +2629,7 @@ export const nativeRegistry: RegistryItem[] = [
         type: "registry:component",
         path: "components/assistant-ui/utils/range.ts",
         sourcePath:
-          "../../packages/ui/src/components/react-native/assistant-ui/utils/range.ts",
+          "../../packages/ui/src/components/react/assistant-ui/utils/range.shared.ts",
       },
     ],
   },
@@ -2603,6 +2645,12 @@ export const nativeRegistry: RegistryItem[] = [
         path: "components/assistant-ui/utils/task.ts",
         sourcePath:
           "../../packages/ui/src/components/react-native/assistant-ui/utils/task.ts",
+      },
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/utils/task.shared.ts",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/utils/task.shared.ts",
       },
       {
         type: "registry:component",

@@ -1,7 +1,7 @@
 import { flushTapSync } from "@assistant-ui/tap";
 import {
-  suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
 } from "@assistant-ui/core/store/internal";
 import { getAuiContext } from "../context";
 import { useAuiState } from "../useAuiState";
@@ -37,25 +37,7 @@ export const suggestionTrigger = (options: {
         if (suggestion === undefined) return;
         const { prompt, custom } = suggestion;
         flushTapSync(() => {
-          if (send) {
-            const mode = suggestionSendMode(aui.thread.getState());
-            if (mode === "blocked") return;
-            aui.thread.append({
-              content: [{ type: "text", text: prompt }],
-              runConfig: aui.composer.getState().runConfig,
-              ...(custom !== undefined && { metadata: { custom } }),
-            });
-            if (clearComposer && mode === "now") {
-              aui.composer.setText("");
-            }
-          } else if (clearComposer) {
-            aui.composer.setText(prompt);
-          } else {
-            const currentText = aui.composer.getState().text;
-            aui.composer.setText(
-              [currentText, prompt].filter((part) => part.trim()).join(" "),
-            );
-          }
+          triggerSuggestion(aui, { prompt, custom, send, clearComposer });
         });
       },
     },

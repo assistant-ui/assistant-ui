@@ -1,3 +1,7 @@
+export {
+  createCopyFeedbackSession,
+  defaultCopyToClipboard,
+} from "./copy-feedback-session";
 export { AttachmentRuntimeClient } from "./runtime-clients/attachment-runtime-client";
 export { MessagePartClient } from "./runtime-clients/message-part-runtime-client";
 export { ComposerClient } from "./runtime-clients/composer-runtime-client";
@@ -9,13 +13,17 @@ export { baseRuntimeAdapterTransformScopes } from "./clients/runtime-adapter";
 export {
   actionBarCopyDisabled,
   actionBarEditDisabled,
+  actionBarFloatStatus,
+  HideAndFloatStatus,
   actionBarRefreshRunDisabled,
   actionBarReloadDisabled,
   actionBarResumeDisabled,
   threadResumeDisabled,
   actionBarSpeakDisabled,
+  attachmentThumbLabel,
   branchPickerNextDisabled,
   branchPickerPreviousDisabled,
+  composerAddAttachmentDisabled,
   composerCancelDisabled,
   composerInputDisabled,
   composerResumeDisabled,
@@ -23,6 +31,7 @@ export {
   messageErrorText,
   suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
   threadListItemUnarchiveDisabled,
   threadListLoadMoreDisabled,
 } from "./primitive-predicates";

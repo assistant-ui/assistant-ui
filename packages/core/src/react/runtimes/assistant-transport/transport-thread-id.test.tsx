@@ -183,6 +183,9 @@ const makeCloud = (
       get: vi.fn(),
       messages: {
         list: vi.fn(async () => ({ messages: [] })),
+        listPages: vi.fn(async function* () {
+          yield { messages: [], readAt: Date.now() };
+        }),
         create: vi.fn(
           async (_threadId: string, body: { external_id?: string }) => ({
             message_id: `cloud-${body.external_id ?? "message"}`,

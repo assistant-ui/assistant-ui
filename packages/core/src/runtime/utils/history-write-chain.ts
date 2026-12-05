@@ -35,3 +35,72 @@ export const createHistoryWriteChain = () => {
     },
   };
 };
+
+export const createThreadHistoryWriter = (
+  recordAppend: "on-start" | "on-success",
+) => {
+  let chain = createHistoryWriteChain();
+  let generation = 0;
+  const recorded = new Set<string>();
+  const pendingParents = new Map<string, string | null>();
+
+  const track = (
+    id: string,
+    start: () => Promise<void>,
+    record: typeof recordAppend,
+  ) => {
+    const owner = generation;
+    if (record === "on-start") recorded.add(id);
+    const promise = start();
+    if (record === "on-start") {
+      void promise.catch(() => {
+        if (generation === owner) recorded.delete(id);
+      });
+    } else {
+      void promise.then(
+        () => {
+          if (generation === owner) recorded.add(id);
+        },
+        () => {},
+      );
+    }
+    return {
+      promise,
+      restorePendingParent: (messageId: string, parentId: string | null) => {
+        const pending = chain.pending(id);
+        if (
+          generation === owner &&
+          (pending === undefined || pending === promise)
+        ) {
+          pendingParents.set(messageId, parentId);
+        }
+      },
+    };
+  };
+
+  return {
+    recorded,
+    pendingParents,
+    get writes() {
+      return chain;
+    },
+    reset: (mode: "keep-history" | "clear-history") => {
+      generation++;
+      if (mode === "clear-history") {
+        chain = createHistoryWriteChain();
+        recorded.clear();
+        pendingParents.clear();
+      }
+    },
+    append: (id: string, append: () => Promise<void>) => {
+      if (recorded.has(id)) return;
+      if (recordAppend === "on-success") {
+        const pending = chain.pending(id);
+        if (pending) return track(id, () => pending, recordAppend);
+      }
+      return track(id, () => chain.chain(id, append), recordAppend);
+    },
+    update: (id: string, update: () => Promise<void>) =>
+      track(id, () => chain.chain(id, update), "on-success"),
+  };
+};

@@ -1,7 +1,7 @@
 import { updateConfigSchema } from "@/lib/playground-config-schema";
 import { prepareChatMessages, streamDocsChat } from "@/lib/ai/chat-route";
 import { checkPublicAssistantRateLimit } from "@/lib/rate-limit";
-import { requirePublicAssistantSession } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import {
   validateFrontendToolsInput,
   validateGeneralChatInput,
@@ -208,14 +208,11 @@ export async function POST(req: Request) {
   }
 
   try {
-    const session = requirePublicAssistantSession(req);
-    if (session instanceof Response) return session;
-
-    const rateLimitResponse = await checkPublicAssistantRateLimit(
+    const session = await checkChatPreflight(
       req,
-      session.id,
+      checkPublicAssistantRateLimit,
     );
-    if (rateLimitResponse) return rateLimitResponse;
+    if (session instanceof Response) return session;
 
     const body = await req.json();
     const { messages, tools, builderConfig } = body;

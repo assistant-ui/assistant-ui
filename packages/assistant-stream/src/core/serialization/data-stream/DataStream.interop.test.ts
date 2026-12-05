@@ -4,162 +4,11 @@ import { DataStreamDecoder } from "./DataStream";
 import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import type { AssistantMessage } from "../../utils/types";
+import interop from "./__fixtures__/python-encoder.json";
 
-// Fixture produced by the Python encoder; regenerate with
-// `uv run python tests/generate_data_stream_interop_fixture.py` in python/assistant-stream.
 const fixture = readFileSync(
   new URL("./__fixtures__/python-encoder.lines", import.meta.url),
 );
-
-const EXPECTED_CHUNKS: AssistantStreamChunk[] = [
-  { type: "step-start", messageId: "msg_1", path: [] },
-  {
-    type: "part-start",
-    part: {
-      type: "reasoning",
-      unstable_summary: "Let me check the weather.",
-    },
-    path: [],
-  },
-  { type: "text-delta", textDelta: "Let me check the weather.", path: [0] },
-  { type: "part-finish", path: [0] },
-  { type: "part-start", part: { type: "text" }, path: [] },
-  { type: "text-delta", textDelta: "Checking", path: [1] },
-  { type: "text-delta", textDelta: " now.", path: [1] },
-  { type: "part-finish", path: [1] },
-  {
-    type: "part-start",
-    part: { type: "tool-call", toolCallId: "call_1", toolName: "get_weather" },
-    path: [],
-  },
-  { type: "text-delta", textDelta: '{"city": ', path: [2] },
-  { type: "text-delta", textDelta: '"NYC"}', path: [2] },
-  {
-    type: "update-state",
-    operations: [{ type: "set", path: ["status"], value: "running" }],
-    path: [],
-  },
-  {
-    type: "result",
-    result: { status: "working" },
-    isError: false,
-    isPreliminary: true,
-    path: [2],
-  },
-  { type: "tool-call-args-text-finish", path: [2] },
-  {
-    type: "result",
-    result: { temp: 70 },
-    isError: false,
-    messages: [
-      { role: "assistant", content: [{ type: "text", text: "Sunny" }] },
-    ],
-    path: [2],
-  },
-  { type: "part-finish", path: [2] },
-  { type: "data", data: [{ progress: 1 }], path: [] },
-  {
-    type: "annotations",
-    annotations: [{ type: "citation", id: "a1" }],
-    path: [],
-  },
-  {
-    type: "part-start",
-    part: {
-      type: "source",
-      sourceType: "url",
-      id: "s1",
-      url: "https://example.com",
-      title: "Example",
-    },
-    path: [],
-  },
-  { type: "part-finish", path: [3] },
-  { type: "part-start", part: { type: "text" }, path: [] },
-  { type: "text-delta", textDelta: "It is sunny.", path: [4] },
-  { type: "part-finish", path: [4] },
-  {
-    type: "part-start",
-    part: { type: "file", data: "aGVsbG8=", mimeType: "image/png" },
-    path: [],
-  },
-  { type: "part-finish", path: [5] },
-  {
-    type: "part-start",
-    part: {
-      type: "reasoning",
-      unstable_summary: "Nested",
-      parentId: "parent_1",
-    },
-    path: [],
-  },
-  { type: "text-delta", textDelta: "nested think", path: [6] },
-  { type: "part-finish", path: [6] },
-  {
-    type: "part-start",
-    part: { type: "text", parentId: "parent_1" },
-    path: [],
-  },
-  { type: "text-delta", textDelta: "child text", path: [7] },
-  { type: "part-finish", path: [7] },
-  {
-    type: "part-start",
-    part: {
-      type: "tool-call",
-      toolCallId: "call_2",
-      toolName: "nested_tool",
-      parentId: "parent_1",
-    },
-    path: [],
-  },
-  { type: "text-delta", textDelta: "{}", path: [8] },
-  { type: "tool-call-args-text-finish", path: [8] },
-  {
-    type: "result",
-    result: { ok: true },
-    isError: false,
-    path: [8],
-  },
-  { type: "part-finish", path: [8] },
-  {
-    type: "part-start",
-    part: {
-      type: "source",
-      sourceType: "url",
-      id: "s2",
-      url: "https://nested.example",
-      title: "Nested",
-      parentId: "parent_1",
-    },
-    path: [],
-  },
-  { type: "part-finish", path: [9] },
-  {
-    type: "part-start",
-    part: {
-      type: "file",
-      data: "eQ==",
-      mimeType: "text/plain",
-      parentId: "parent_1",
-    },
-    path: [],
-  },
-  { type: "part-finish", path: [10] },
-  {
-    type: "step-finish",
-    finishReason: "stop",
-    usage: { inputTokens: 12, outputTokens: 34 },
-    isContinued: false,
-    path: [],
-  },
-  {
-    type: "error",
-    error: "Forecast delayed",
-    code: "weather_delay",
-    severity: "warning",
-    path: [],
-  },
-];
 
 const decodeFixture = async (chunkSize: number) => {
   const bytes = new Uint8Array(fixture);
@@ -186,15 +35,16 @@ const decodeFixture = async (chunkSize: number) => {
 
 describe("Python encoder interop", () => {
   it("decodes the captured Python encoder output into canonical chunks", async () => {
-    expect(await decodeFixture(fixture.length)).toEqual(EXPECTED_CHUNKS);
+    expect(await decodeFixture(fixture.length)).toEqual(interop.expectedChunks);
   });
 
   it("decodes the fixture identically under network fragmentation", async () => {
-    expect(await decodeFixture(5)).toEqual(EXPECTED_CHUNKS);
+    expect(await decodeFixture(5)).toEqual(interop.expectedChunks);
   });
 
   it("accumulates the decoded fixture into a canonical message", async () => {
     const decoded = await decodeFixture(fixture.length);
+    expect(decoded).toHaveLength(60);
     const source = new ReadableStream<AssistantStreamChunk>({
       start(controller) {
         for (const chunk of decoded) {
@@ -230,7 +80,8 @@ describe("Python encoder interop", () => {
     });
 
     const message = messages.at(-1)!;
-    expect(message.parts).toHaveLength(11);
+    expect(message.metadata.timing?.tokenCount).toBe(48);
+    expect(message.parts).toHaveLength(15);
     expect(message.parts[0]).toMatchObject({
       type: "reasoning",
       text: "Let me check the weather.",
@@ -239,6 +90,7 @@ describe("Python encoder interop", () => {
       type: "text",
       text: "Checking now.",
     });
+    expect(message.parts[1]).not.toHaveProperty("providerMetadata");
     expect(message.parts[2]).toMatchObject({
       type: "tool-call",
       toolCallId: "call_1",
@@ -297,6 +149,54 @@ describe("Python encoder interop", () => {
       type: "file",
       data: "eQ==",
       parentId: "parent_1",
+    });
+    expect(message.parts[11]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_time",
+      providerExecuted: true,
+      result: "12:00 UTC",
+    });
+    expect(messages.map((snapshot) => snapshot.parts[12])).toContainEqual(
+      expect.objectContaining({
+        toolCallId: "call_report",
+        isPreliminary: true,
+        modelContent: [{ type: "text", text: "Preparing forecast" }],
+      }),
+    );
+    expect(message.parts[12]).toHaveProperty("approval", {
+      id: "approval_report",
+      approved: true,
+    });
+    expect(message.parts[12]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_report",
+      state: "result",
+      result: "ready",
+      modelContent: [
+        { type: "text", text: "Forecast attached" },
+        {
+          type: "file",
+          data: "NzA=",
+          mediaType: "text/plain",
+          filename: "forecast.txt",
+        },
+      ],
+    });
+    expect(message.parts[13]).toMatchObject({
+      type: "source",
+      sourceType: "document",
+      id: "d1",
+      title: "Weather report",
+      mediaType: "application/pdf",
+      filename: "forecast.pdf",
+      parentId: "call_report",
+    });
+    expect(message.parts[13]).not.toHaveProperty("url");
+    expect(message.parts[14]).toMatchObject({
+      type: "data",
+      name: "forecast",
+      data: { temp: 70 },
+      parentId: "call_report",
     });
     expect(message.metadata.unstable_state).toEqual({ status: "running" });
     expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);

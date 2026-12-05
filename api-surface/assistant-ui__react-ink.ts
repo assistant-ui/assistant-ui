@@ -391,6 +391,9 @@ declare class AssistantCloudThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
   list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudThreadMessageListResponse>;
+  listPages(threadId: string, format?: string): AsyncGenerator<AssistantCloudThreadMessageListResponse & {
+    readAt: number;
+  }, void, any>;
   create(threadId: string, body: AssistantCloudThreadMessageCreateBody): Promise<AssistantCloudMessageCreateResponse>;
   update(threadId: string, messageId: string, body: AssistantCloudThreadMessageUpdateBody): Promise<void>;
   delete(threadId: string, messageIds: string[]): Promise<void>;
@@ -909,7 +912,7 @@ declare abstract class BaseComposerRuntimeCore extends BaseSubscribable implemen
   protected abstract handleSend(message: Omit<AppendMessage, "parentId" | "sourceId">, options?: SendOptions): void | Promise<void>;
   protected abstract handleCancel(): void;
   addAttachment(fileOrAttachment: File | CreateAttachment): Promise<void>;
-  removeAttachment(attachmentId: string): Promise<void>;
+  removeAttachment(attachmentId: string, index?: number): Promise<void>;
   protected get cleanupOwner(): BaseComposerRuntimeCore;
   get dictation(): DictationState | undefined;
   get lastDictationEnd(): DictationEnd | undefined;
@@ -1393,7 +1396,7 @@ type ComposerRuntimeCore = Readonly<{
   attachments: readonly Attachment[];
   attachmentAccept: string;
   addAttachment: (fileOrAttachment: File | CreateAttachment) => Promise<void>;
-  removeAttachment: (attachmentId: string) => Promise<void>;
+  removeAttachment: (attachmentId: string, index?: number) => Promise<void>;
   text: string;
   setText: (value: string, options?: ComposerSetTextOptions) => void;
   role: MessageRole;
@@ -2500,25 +2503,7 @@ type MessageCommonProps = {
   readonly createdAt: Date;
 };
 
-type MessageComponents = {
-  Message: ComponentType;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage?: ComponentType | undefined;
-  AssistantMessage?: ComponentType | undefined;
-  SystemMessage?: ComponentType | undefined;
-} | {
-  Message?: ComponentType | undefined;
-  EditComposer?: ComponentType | undefined;
-  UserEditComposer?: ComponentType | undefined;
-  AssistantEditComposer?: ComponentType | undefined;
-  SystemEditComposer?: ComponentType | undefined;
-  UserMessage: ComponentType;
-  AssistantMessage: ComponentType;
-  SystemMessage?: ComponentType | undefined;
-};
+type MessageComponents = ThreadPrimitiveMessageByIndex.Props["components"];
 
 declare const MessageContent: (_param37: MessageContentProps) => import("react").JSX.Element;
 

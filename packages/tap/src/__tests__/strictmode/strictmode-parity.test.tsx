@@ -14,24 +14,16 @@
  * then the tests assert the tap worlds produce the identical log. React is the
  * source of truth; there are no hand-maintained expected sequences to drift.
  */
-/* oxlint-disable react/exhaustive-deps -- intentional missing-dep patterns are part of the scenarios */
 
 import { describe, it, expect, afterEach } from "vitest";
-import {
-  StrictMode,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  version,
-} from "react";
+import { StrictMode, useEffect, useMemo, useRef, version } from "react";
 import { render, act, cleanup } from "@testing-library/react";
 import { resource } from "../../core/resource";
 import { createTapRoot } from "../../core/createTapRoot";
 import { flushTapSync, scheduleTask } from "../../core/scheduler";
 import { useResource } from "../../index";
 import { cleanupAllResources } from "../test-utils";
+import * as shared from "../parity/scenarios";
 
 const onReact18 = version.startsWith("18.");
 
@@ -134,31 +126,11 @@ const runTapRoot = async (scenario: Scenario): Promise<string[]> => {
 const scenarios: Scenario[] = [
   {
     name: "mount: double render, useState initializer ghost-invoked, first result kept",
-    use: (log) => {
-      const [a] = useState(() => {
-        log("init-a");
-        return 1;
-      });
-      const [b] = useState(() => {
-        log("init-b");
-        return 2;
-      });
-      log(`render a=${a} b=${b}`);
-    },
+    use: shared.useStateInitializers,
   },
   {
     name: "useMemo: ghost-invoked when computing, cached across passes and re-renders",
-    use: (log) => {
-      const [n, setN] = useState(0);
-      useMemo(() => {
-        log(`memo n=${n}`);
-        return n;
-      }, [n]);
-      log(`render n=${n}`);
-      useEffect(() => {
-        if (n === 0) setN(1);
-      }, [n]);
-    },
+    use: shared.useMemoOnUpdate,
   },
   {
     name: "memo identity is stable across the strict double render",
@@ -170,192 +142,63 @@ const scenarios: Scenario[] = [
   },
   {
     name: "useReducer: initializer ghost-invoked, first result kept",
-    use: (log) => {
-      let initCount = 0;
-      const [state] = useReducer(
-        (s: number, a: number) => s + a,
-        0,
-        (arg: number) => {
-          initCount++;
-          log(`init-${initCount}`);
-          return arg + initCount * 10;
-        },
-      );
-      log(`render state=${state}`);
-    },
+    use: shared.useReducerInitializer,
   },
   {
     name: "useReducer: dispatch reducer ghost-invoked",
-    use: (log) => {
-      const countRef = useRef(0);
-      const [state, dispatch] = useReducer((s: number, _a: number) => {
-        countRef.current++;
-        const value = countRef.current * 100;
-        log(`reducer-${countRef.current} state=${s} -> ${value}`);
-        return value;
-      }, 0);
-      log(`render state=${state}`);
-      return { dispatch };
-    },
+    use: shared.useReducerDispatch,
     drive: ({ api, act }) => {
       act(() => api().dispatch(1));
     },
   },
   {
     name: "effects cycle mount → unmount → mount",
-    use: (log) => {
-      const [n] = useState(0);
-      useEffect(() => {
-        log("e1-mount");
-        return () => log("e1-unmount");
-      });
-      useEffect(() => {
-        log("e2-mount");
-        return () => log("e2-unmount");
-      }, []);
-      useEffect(() => {
-        log(`e3-mount n=${n}`);
-        return () => log(`e3-unmount n=${n}`);
-      }, [n]);
-    },
+    use: shared.useEffectLifecycles,
   },
   {
     name: "setState in effect",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        log(`effect ${count}`);
-        if (count === 0) setCount(1);
-        return () => log(`cleanup ${count}`);
-      }, [count]);
-    },
+    use: shared.useStateUpdateInEffect,
   },
   {
     name: "event-handler setState: single double render, updater ghost-invoked",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      log(`render ${count}`);
-      return {
-        increment: () =>
-          setCount((prev) => {
-            log(`updater prev=${prev}`);
-            return prev + 1;
-          }),
-      };
-    },
+    use: shared.useEventUpdater,
     drive: ({ api, act }) => {
       act(() => api().increment());
     },
   },
   {
     name: "event-handler setState: multiple setStates batch into one render",
-    use: (log) => {
-      const [a, setA] = useState(0);
-      const [b, setB] = useState(0);
-      log(`render a=${a} b=${b}`);
-      return {
-        both: () => {
-          setA(1);
-          setB(2);
-        },
-      };
-    },
+    use: shared.useBatchedUpdates,
     drive: ({ api, act }) => {
       act(() => api().both());
     },
   },
   {
     name: "async setState from a promise scheduled in an effect",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        if (count === 0) {
-          void Promise.resolve().then(() => {
-            log("promise");
-            setCount(1);
-          });
-        }
-      }, [count]);
-    },
+    use: shared.usePromiseUpdate,
     drive: ({ settle }) => settle(),
   },
   {
     name: "async setState from a setTimeout scheduled in an effect",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        if (count === 0) {
-          // The cleanup matters: without it the strict double effect-mount
-          // schedules two timers, and whether their dispatches batch into one
-          // render is a race between the timer phase and the schedulers.
-          const timer = setTimeout(() => {
-            log("timeout");
-            setCount(1);
-          }, 5);
-          return () => clearTimeout(timer);
-        }
-        return undefined;
-      }, [count]);
-    },
+    use: shared.useTimeoutUpdate,
     drive: ({ settle }) => settle(),
   },
   {
     name: "setState from the first strict effect mount survives its cleanup",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      const runs = useRef(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        runs.current++;
-        const n = runs.current;
-        log(`mount#${n} count=${count}`);
-        if (n === 1) setCount(1);
-        return () => log(`cleanup#${n}`);
-      }, []);
-    },
+    use: shared.useFirstMountUpdate,
   },
   {
     name: "setState from both strict effect mounts: last value wins",
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      const runs = useRef(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        runs.current++;
-        const n = runs.current;
-        log(`mount#${n} count=${count}`);
-        setCount(n === 1 ? 1 : 2);
-        return () => log(`cleanup#${n}`);
-      }, []);
-    },
+    use: shared.useBothMountUpdates,
   },
   {
     name: "updater setState from both strict effect mounts chains",
     react18ReplaysUpdaters: true,
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      const runs = useRef(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        runs.current++;
-        const n = runs.current;
-        setCount((prev) => {
-          log(`updater#${n} prev=${prev}`);
-          return prev + n;
-        });
-      }, []);
-    },
+    use: shared.useChainedMountUpdaters,
   },
   {
     name: "useReducer: dispatching the same state",
-    use: (log) => {
-      const [state, dispatch] = useReducer((s: number) => s, 42);
-      log(`render ${state}`);
-      return { dispatch };
-    },
+    use: shared.useSameStateReducer,
     drive: ({ api, act }) => {
       act(() => api().dispatch(0));
     },
@@ -364,20 +207,7 @@ const scenarios: Scenario[] = [
     name: "updater returning a different value per invocation",
     react18ReplaysUpdaters: true,
     bridgeDefersEagerInvocation: true,
-    use: (log) => {
-      const [count, setCount] = useState(0);
-      const calls = useRef(0);
-      log(`render ${count}`);
-      useEffect(() => {
-        log("effect mount");
-        setCount((prev) => {
-          calls.current++;
-          log(`updater call #${calls.current} with prev=${prev}`);
-          return calls.current === 1 ? 100 : 200;
-        });
-        return () => log("effect cleanup");
-      }, []);
-    },
+    use: shared.useImpureUpdater,
   },
   {
     name: "unmount runs cleanups",
@@ -433,20 +263,19 @@ describe("render-phase update: setState during render", () => {
     cleanup();
   });
 
-  const use = (log: Log) => {
-    const [count, setCount] = useState(0);
-    log(`render ${count}`);
-    if (count === 0) setCount(1);
+  const scenario = {
+    name: "render-phase update",
+    use: shared.useRenderPhaseUpdate,
   };
 
   // React 18's StrictMode replay starts over from the initial state, so it repeats the render-phase update pass.
   it.skipIf(onReact18)("React re-renders with the new state", async () => {
-    const events = await runInReact({ name: "", use }, (log) => use(log));
+    const events = await runReact(scenario);
     expect(events).toEqual(["render 0", "render 1", "render 1"]);
   });
 
   it("tap matches", async () => {
-    const events = await runTapRoot({ name: "", use });
+    const events = await runTapRoot(scenario);
     expect(events).toEqual(["render 0", "render 1", "render 1"]);
   });
 });

@@ -36,8 +36,15 @@ class ToolCallArgsSettler(Generic[Frame]):
         return True
 
     def settle_without_emitting(self, tool_call_id: str) -> None:
+        if self._open.pop(tool_call_id, None) is not None:
+            self._settled.add(tool_call_id)
+
+    def forget(self, tool_call_id: str) -> None:
         self._open.pop(tool_call_id, None)
-        self._settled.add(tool_call_id)
+        self._settled.discard(tool_call_id)
+
+    def has_begun(self, tool_call_id: str) -> bool:
+        return tool_call_id in self._open or tool_call_id in self._settled
 
     def finish(
         self, tool_call_id: str, args_text_delta: str = ""

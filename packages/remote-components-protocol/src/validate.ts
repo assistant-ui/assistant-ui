@@ -38,21 +38,18 @@ const arr =
   (c: Check, max = Infinity): Check =>
   (v) =>
     Array.isArray(v) && v.length <= max && v.every(c);
+export function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
 const obj = (shape: Record<string, Check>): Check => {
   const entries = Object.entries(shape);
-  return (v) =>
-    v !== null &&
-    typeof v === "object" &&
-    !Array.isArray(v) &&
-    entries.every(([k, c]) => c((v as Record<string, unknown>)[k]));
+  return (v) => isRecord(v) && entries.every(([k, c]) => c(v[k]));
 };
 const record =
   (c: Check): Check =>
   (v) =>
-    v !== null &&
-    typeof v === "object" &&
-    !Array.isArray(v) &&
-    Object.values(v).every(c);
+    isRecord(v) && Object.values(v).every(c);
 
 // Function/signal paths never name prototype machinery (decode would otherwise write onto a prototype).
 const pathKey: Check = (v) =>

@@ -2,6 +2,7 @@
 
 import { act, useEffect } from "react";
 import { STREAM_CONTROLLER } from "@langchain/react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import {
   AssistantRuntimeProvider,
@@ -11,33 +12,12 @@ import {
 import { useStreamRuntime } from "./useStreamRuntime";
 import { useLangChainStream } from "./hooks";
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { rendererState, fiberRoots, scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render, waitFor } = await import("@testing-library/react");
 
 afterEach(() => {
   cleanup();
-  renderer!.setRefreshHandler(() => undefined);
+  rendererState.current!.setRefreshHandler(() => undefined);
   fiberRoots.clear();
 });
 afterAll(() => vi.unstubAllGlobals());
@@ -98,18 +78,7 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
   const controller = stream![STREAM_CONTROLLER];
   const threadId = runtime.threads.getState().mainThreadId;
 
-  const family: Family = { current: After };
-  renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of fiberRoots) {
-      renderer!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 
   expect(rendered).toBe("after");

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { committedRangeChangedFiles } from "./lib/changed-files.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { optionValues } from "./lib/script-options.mjs";
 
@@ -314,23 +315,16 @@ function main() {
   const head = heads[0] ?? "HEAD";
   git(["rev-parse", "--verify", `${base}^{commit}`]);
   git(["rev-parse", "--verify", `${head}^{commit}`]);
-  const mergeBase = git(["merge-base", base, head]).trim();
-  const files = git([
-    "diff",
-    "--name-only",
-    "--no-renames",
-    "-z",
-    `${base}...${head}`,
-    "--",
-    "api-surface",
-    "packages",
-  ])
-    .split("\0")
-    .filter(Boolean)
-    .sort();
+  const { forkPoint: mergeBase, files } = committedRangeChangedFiles(
+    repoRoot,
+    base,
+    head,
+    ["--", "api-surface", "packages"],
+    git,
+  );
   const apiSurface = [];
   const exports = [];
-  for (const file of files) {
+  for (const file of files.sort()) {
     if (/^api-surface\/[^/]+\.ts$/.test(file)) {
       apiSurface.push({
         file,

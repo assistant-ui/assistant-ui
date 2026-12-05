@@ -12,8 +12,8 @@ import { flushTapSync } from "@assistant-ui/tap";
 import type { SuggestionMethods } from "@assistant-ui/core/store";
 import { getSuggestionKeys } from "@assistant-ui/core/internal";
 import {
-  suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
 } from "@assistant-ui/core/store/internal";
 import { AuiProvider } from "../AuiProvider";
 import { isAttrDisabled } from "./attrDisabled";
@@ -127,27 +127,12 @@ export const SuggestionPrimitiveTrigger = defineComponent({
       if (event.defaultPrevented || disabled.value || isAttrDisabled(attrs))
         return;
       flushTapSync(() => {
-        if (props.send) {
-          const mode = suggestionSendMode(aui.thread.getState());
-          if (mode === "blocked") return;
-          aui.thread.append({
-            content: [{ type: "text", text: prompt.value }],
-            runConfig: aui.composer.getState().runConfig,
-            ...(custom.value !== undefined && {
-              metadata: { custom: custom.value },
-            }),
-          });
-          if (props.clearComposer && mode === "now") {
-            aui.composer.setText("");
-          }
-        } else if (props.clearComposer) {
-          aui.composer.setText(prompt.value);
-        } else {
-          const currentText = aui.composer.getState().text;
-          aui.composer.setText(
-            [currentText, prompt.value].filter((part) => part.trim()).join(" "),
-          );
-        }
+        triggerSuggestion(aui, {
+          prompt: prompt.value,
+          custom: custom.value,
+          send: props.send,
+          clearComposer: props.clearComposer,
+        });
       });
     };
 

@@ -331,6 +331,9 @@ declare class AssistantCloudThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
   list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudThreadMessageListResponse>;
+  listPages(threadId: string, format?: string): AsyncGenerator<AssistantCloudThreadMessageListResponse & {
+    readAt: number;
+  }, void, any>;
   create(threadId: string, body: AssistantCloudThreadMessageCreateBody): Promise<AssistantCloudMessageCreateResponse>;
   update(threadId: string, messageId: string, body: AssistantCloudThreadMessageUpdateBody): Promise<void>;
   delete(threadId: string, messageIds: string[]): Promise<void>;
@@ -1116,6 +1119,25 @@ type GenericThreadHistoryAdapter<TMessage> = {
   }): void;
 };
 
+type HitlResponse = {
+  readonly decisions: readonly ({
+    readonly type: "approve";
+  } | {
+    readonly type: "reject";
+    readonly message?: string;
+  })[];
+};
+
+type HitlToolApprovalDecision = {
+  readonly approved: boolean;
+  readonly reason?: string;
+};
+
+type HitlToolApprovalGate = {
+  readonly toolCallId: string;
+  readonly description: string | undefined;
+};
+
 type HumanTool<TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = ToolBase<TArgs, TResult> & {
   type: "human";
   description?: string | undefined;
@@ -1225,6 +1247,7 @@ type LangChainMessageConverterMetadata = useExternalMessageConverter.Metadata & 
   uiMessagesByParent?: Map<string, UIMessage[]>;
   messageTiming?: Record<string, MessageTiming>;
   streamingMessage?: LangChainBaseMessage | undefined;
+  toolApprovals?: ReadonlyMap<string, NonNullable<ToolCallMessagePart["approval"]>>;
 };
 
 type LangChainRuntimeExtraOptions = ExternalStoreSharedOptions & {
@@ -2222,6 +2245,8 @@ type ThreadUserMessagePart = TextMessagePart | ImageMessagePart | FileMessagePar
 
 type Tool<TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = FrontendTool<TArgs, TResult> | BackendTool<TArgs, TResult> | HumanTool<TArgs, TResult> | ProviderTool<TArgs, TResult> | McpTool | ToolWithoutType<TArgs, TResult>;
 
+type ToolApproval = NonNullable<ToolCallMessagePart["approval"]>;
+
 type ToolApprovalAnswer = {
   readonly optionIds?: readonly string[];
   readonly text?: string;
@@ -2526,7 +2551,7 @@ declare const convertLangChainBaseMessage: (message: LangChainBaseMessage, metad
 declare const convertLangChainContentBlock: (part: LangChainContentBlock | LangChainMediaBlock) => ConvertedContentPart | null | undefined;
 
 declare namespace entry_converter_exports {
-  export { LangChainContentBlock, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, getCustomMetadata, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, normalizeToolCallArgs, uiMessageToDataPart, withAudioTranscript };
+  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
 }
 
 declare const createLangChainStreamingTimingAccessors: <TMessage extends {
@@ -2536,7 +2561,14 @@ declare const createLangChainStreamingTimingAccessors: <TMessage extends {
   additional_kwargs?: unknown;
 }>(getType: (message: TMessage) => string) => StreamingTimingAccessors<TMessage>;
 
+declare const decideHitlToolApproval: (gates: readonly HitlToolApprovalGate[], decisions: ReadonlyMap<string, HitlToolApprovalDecision>, _param3: RespondToToolApprovalOptions) => {
+  decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
+  response: HitlResponse | undefined;
+};
+
 declare const getCustomMetadata: (additionalKwargs: Record<string, unknown> | undefined) => Record<string, unknown>;
+
+declare const getHitlToolApprovalGates: (interruptValue: unknown, toolCalls: readonly unknown[] | undefined) => readonly HitlToolApprovalGate[];
 
 declare const getMessageContent: (msg: AppendMessage) => string | ({
   type: "text";
@@ -2643,6 +2675,8 @@ declare namespace entry_root_exports {
 
 declare const normalizeToolCallArgs: (args: unknown) => ReadonlyJSONObject;
 
+declare const projectHitlToolApprovals: (gates: readonly HitlToolApprovalGate[], decisions: ReadonlyMap<string, HitlToolApprovalDecision>) => ReadonlyMap<string, ToolApproval>;
+
 declare const uiMessageToDataPart: <TUIMessage extends {
   name: string;
   props: Record<string, unknown>;
@@ -2655,7 +2689,7 @@ declare namespace useExternalMessageConverter {
   type GetMetadataKey<T> = (message: T, metadata: ExternalMessageConverterMetadata) => unknown;
 }
 
-declare const useExternalMessageConverter: <T extends WeakKey>(_param3: {
+declare const useExternalMessageConverter: <T extends WeakKey>(_param4: {
   callback: useExternalMessageConverter.Callback<T>;
   messages: T[];
   isRunning: boolean;

@@ -2,7 +2,10 @@ import { Command } from "commander";
 import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../lib/utils/logger";
-import { logPackageJsonParseError } from "../lib/utils/package-json";
+import {
+  isAssistantUiLibrary,
+  logPackageJsonParseError,
+} from "../lib/utils/package-json";
 import { getInstallCommand } from "../lib/utils/package-manager";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
 
@@ -39,11 +42,7 @@ export const update = new Command()
     for (const section of sections) {
       if (!pkg[section]) continue;
       for (const dep in pkg[section]) {
-        if (
-          dep.startsWith("@assistant-ui/") ||
-          dep === "assistant-stream" ||
-          dep === "assistant-cloud"
-        ) {
+        if (isAssistantUiLibrary(dep)) {
           targets.push(dep);
         }
       }

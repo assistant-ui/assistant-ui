@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMessageParts } from "../react/primitives/message/MessageParts";
+import { groupMessageParts } from "../utils/groupMessageParts";
 
 describe("groupMessageParts idKey", () => {
   it("uses only the first identity key, including its type and delimiters", () => {

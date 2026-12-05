@@ -2,7 +2,7 @@
 
 import {
   forwardRef,
-  useCallback,
+  useMemo,
   useEffect,
   useState,
   type ReactElement,
@@ -13,6 +13,7 @@ import { composeEventHandlers } from "radix-ui/internal";
 import { Slot } from "radix-ui";
 import type React from "react";
 import { useAui, useAuiState } from "@assistant-ui/store";
+import { createComposerFileDragSession } from "@assistant-ui/core/internal";
 import { renderSlot } from "../../utils/Primitive";
 
 export namespace ComposerPrimitiveAttachmentDropzone {
@@ -40,67 +41,15 @@ export const ComposerPrimitiveAttachmentDropzone = forwardRef<
     setIsDragging(false);
   }, [isDisabled]);
 
-  // An unprevented file drop navigates the tab to the file, so file drags are
-  // claimed via preventDefault even when the runtime does not support attachments.
-  const handleDragEnterCapture = useCallback(
-    (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes("Files")) return;
-      e.preventDefault();
-      if (isDisabled || !aui.thread.getState().capabilities.attachments) {
-        e.dataTransfer.dropEffect = "none";
-        return;
-      }
-      setIsDragging(true);
-    },
-    [isDisabled, aui],
-  );
-
-  const handleDragOverCapture = useCallback(
-    (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes("Files")) return;
-      e.preventDefault();
-      if (isDisabled || !aui.thread.getState().capabilities.attachments) {
-        e.dataTransfer.dropEffect = "none";
-        return;
-      }
-      if (!isDragging) setIsDragging(true);
-    },
-    [isDisabled, isDragging, aui],
-  );
-
-  const handleDragLeaveCapture = useCallback(
-    (e: React.DragEvent) => {
-      if (isDisabled) return;
-      e.preventDefault();
-      const next = e.relatedTarget as Node | null;
-      if (next && e.currentTarget.contains(next)) {
-        return;
-      }
-      setIsDragging(false);
-    },
-    [isDisabled],
-  );
-
-  const handleDrop = useCallback(
-    async (e: React.DragEvent) => {
-      setIsDragging(false);
-      if (!e.dataTransfer.types.includes("Files")) return;
-      e.preventDefault();
-      if (isDisabled) return;
-      const files = Array.from(e.dataTransfer.files);
-      if (!aui.thread.getState().capabilities.attachments || files.length === 0)
-        return;
-      await Promise.all(
-        files.map(async (file) => {
-          try {
-            await aui.composer.addAttachment(file);
-          } catch {
-            // The composer runtime emits composer.attachmentAddError before rejecting;
-            // the readonly and empty-thread stubs only throw.
-          }
-        }),
-      );
-    },
+  const session = useMemo(
+    () =>
+      createComposerFileDragSession({
+        canAttach: () =>
+          !isDisabled && aui.thread.getState().capabilities.attachments,
+        addAttachment: (file) => aui.composer.addAttachment(file),
+        setDragging: setIsDragging,
+        endOnNonFileDrag: true,
+      }),
     [isDisabled, aui],
   );
 
@@ -109,17 +58,21 @@ export const ComposerPrimitiveAttachmentDropzone = forwardRef<
     ...rest,
     onDragEnterCapture: composeEventHandlers(
       rest.onDragEnterCapture,
-      handleDragEnterCapture,
+      session.over,
     ),
     onDragOverCapture: composeEventHandlers(
       rest.onDragOverCapture,
-      handleDragOverCapture,
+      session.over,
     ),
     onDragLeaveCapture: composeEventHandlers(
       rest.onDragLeaveCapture,
-      handleDragLeaveCapture,
+      (event) => {
+        if (isDisabled) return;
+        event.preventDefault();
+        session.leave(event);
+      },
     ),
-    onDropCapture: composeEventHandlers(rest.onDropCapture, handleDrop),
+    onDropCapture: composeEventHandlers(rest.onDropCapture, session.drop),
     ref,
   };
 

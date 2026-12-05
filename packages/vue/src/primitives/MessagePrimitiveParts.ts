@@ -1,22 +1,31 @@
 import {
+  computed,
   defineComponent,
   h,
   type Component,
+  type PropType,
   type SlotsType,
   type VNodeChild,
 } from "vue";
-import { isMcpAppUri } from "@assistant-ui/core";
-import { getMessagePartKeys } from "@assistant-ui/core/internal";
 import {
+  getMessagePartKeys,
+  getDataRenderer,
+  groupMessageParts,
+  resolveToolUI,
+} from "@assistant-ui/core/internal";
+import {
+  ChainOfThoughtClient,
+  type ChainOfThoughtPart,
   resolveToolCallText,
   type PartMethods,
 } from "@assistant-ui/core/store";
 import { isDevelopment } from "@assistant-ui/core/store/internal";
-import type { AssistantState } from "@assistant-ui/store/client";
+import { AuiConfig, type AssistantState } from "@assistant-ui/store/client";
+import { AuiProvider } from "../AuiProvider";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { PartByIndexProvider } from "./PartByIndexProvider";
-import { useStableKeys } from "./stableKeys";
+import { chainOfThoughtKeysByParts, useStableKeys } from "./stableKeys";
 
 const warnedTypes = new Set<string>();
 
@@ -50,6 +59,16 @@ export type DataUIProps<T = unknown> = {
   };
 };
 
+type GroupComponent = Component<{ startIndex: number; endIndex: number }>;
+
+type GroupComponents =
+  | {
+      ToolGroup?: GroupComponent;
+      ReasoningGroup?: GroupComponent;
+      ChainOfThought?: never;
+    }
+  | { ChainOfThought: Component; ToolGroup?: never; ReasoningGroup?: never };
+
 /**
  * Renders the current message's content parts in order, each scoped through
  * {@link PartByIndexProvider}. A `tool-call` part first resolves a renderer
@@ -63,49 +82,35 @@ export type DataUIProps<T = unknown> = {
  */
 export const MessagePrimitiveParts = defineComponent({
   name: "MessagePrimitiveParts",
+  props: { components: Object as PropType<GroupComponents> },
   slots: Object as SlotsType<Record<string, (() => VNodeChild[]) | undefined>>,
-  setup(_, { slots }) {
+  setup(props, { slots }) {
+    const parent = useAui();
     const parts = useAuiState((s) => s.message.parts);
     const partKeys = useStableKeys(() => getMessagePartKeys(parts.value));
     const PartView = defineComponent({
       name: "MessagePartView",
       setup() {
         const aui = useAui();
-        const type = useAuiState((s) => s.part.type);
-        const text = useAuiState((s) =>
-          s.part.type === "text" ? s.part.text : "",
-        );
-        const toolUI = useAuiState((s) => {
-          if (s.part.type !== "tool-call") return null;
-          return s.optional.tools?.toolUIs[s.part.toolName]?.[0] ?? null;
-        });
-        const mcpAppRender = useAuiState((s) =>
-          s.part.type === "tool-call" &&
-          isMcpAppUri(s.part.mcp?.app?.resourceUri)
-            ? (s.optional.tools?.mcpApp?.render ?? null)
+        const state = useAuiState((s) => s.part);
+        const toolUI = useAuiState((s) =>
+          s.part.type === "tool-call"
+            ? resolveToolUI(s.optional.tools, s.part)
             : null,
         );
-        const toolPart = useAuiState((s) =>
-          s.part.type === "tool-call" ? s.part : null,
-        );
-        const dataRenderer = useAuiState((s) => {
-          if (s.part.type !== "data") return null;
-          const named =
-            s.optional.dataRenderers?.renderers[s.part.name]?.[0] ?? null;
-          return named ?? s.optional.dataRenderers?.fallbacks[0] ?? null;
-        });
-        const dataPart = useAuiState((s) =>
-          s.part.type === "data" ? s.part : null,
+        const toolRenderer = computed(() => toolUI.value?.render);
+        const toolRenderText = computed(() => toolUI.value?.renderText);
+        const dataRenderer = useAuiState((s) =>
+          s.part.type === "data"
+            ? getDataRenderer(s.optional.dataRenderers, s.part.name)
+            : null,
         );
         return () => {
-          if (type.value === "tool-call") {
-            const registration = toolUI.value;
-            const part = toolPart.value;
-            if (registration?.renderText && part) {
-              const resolved = resolveToolCallText(
-                registration.renderText,
-                part,
-              );
+          const part = state.value;
+          if (part.type === "tool-call") {
+            const renderText = toolRenderText.value;
+            if (renderText) {
+              const resolved = resolveToolCallText(renderText, part);
               if (
                 typeof resolved === "string" ||
                 typeof resolved === "number"
@@ -114,8 +119,8 @@ export const MessagePrimitiveParts = defineComponent({
               }
               return null;
             }
-            const Render = registration?.render ?? mcpAppRender.value;
-            if (Render && part) {
+            const Render = toolRenderer.value;
+            if (Render) {
               return h(Render as unknown as Component, {
                 tool: {
                   part,
@@ -130,36 +135,95 @@ export const MessagePrimitiveParts = defineComponent({
               });
             }
           }
-          if (type.value === "data") {
+          if (part.type === "data") {
             const Render = dataRenderer.value;
-            const part = dataPart.value;
-            if (Render && part) {
+            if (Render) {
               return h(Render as unknown as Component, {
                 data: { part } satisfies DataUIProps,
               });
             }
           }
-          if (type.value === "text") {
+          if (part.type === "text") {
             const slot = slots.text;
             return slot
               ? slot()
-              : h("p", { style: { whiteSpace: "pre-line" } }, text.value);
+              : h("p", { style: { whiteSpace: "pre-line" } }, part.text);
           }
-          const slot = slots[type.value] ?? slots.default;
+          const slot = slots[part.type] ?? slots.default;
           if (slot) return slot();
-          if (isDevelopment && !warnedTypes.has(type.value)) {
-            warnedTypes.add(type.value);
+          if (isDevelopment && !warnedTypes.has(part.type)) {
+            warnedTypes.add(part.type);
             console.warn(
-              `MessagePrimitiveParts: no slot for part type "${type.value}"; the part renders nothing. Add a #${type.value} or #default slot.`,
+              `MessagePrimitiveParts: no slot for part type "${part.type}"; the part renders nothing. Add a #${part.type} or #default slot.`,
             );
           }
           return null;
         };
       },
     });
-    return () =>
-      partKeys.value.map((key, index) =>
-        h(PartByIndexProvider, { index, key }, { default: () => h(PartView) }),
+    const renderPart = (index: number) =>
+      h(
+        PartByIndexProvider,
+        { index, key: partKeys.value[index]! },
+        { default: () => h(PartView) },
       );
+    const partTypes = useStableKeys(() => parts.value.map((part) => part.type));
+
+    return () => {
+      const components = props.components;
+      if (!components)
+        return partKeys.value.map((_, index) => renderPart(index));
+
+      const ranges = groupMessageParts(
+        partTypes.value,
+        !!components.ChainOfThought,
+        partKeys.value,
+      );
+      return ranges.flatMap((range) => {
+        if (range.type === "single") return renderPart(range.index);
+        const { startIndex, endIndex } = range;
+        const key = JSON.stringify([range.type, range.idKey ?? startIndex]);
+        if (range.type === "chainOfThoughtGroup") {
+          const ChainOfThought = components.ChainOfThought!;
+          const group = parts.value.slice(
+            startIndex,
+            endIndex + 1,
+          ) as ChainOfThoughtPart[];
+          chainOfThoughtKeysByParts.set(
+            group,
+            partKeys.value.slice(startIndex, endIndex + 1),
+          );
+          const config = AuiConfig({
+            chainOfThought: ChainOfThoughtClient({
+              parts: group,
+              getMessagePart: ({ index }) => {
+                if (index < 0 || index >= group.length) {
+                  throw new Error(
+                    `ChainOfThought part index ${index} is out of bounds (0..${group.length - 1})`,
+                  );
+                }
+                return parent.message.part({ index: startIndex + index });
+              },
+            }),
+          });
+          return h(
+            AuiProvider,
+            { key, config, extends: parent },
+            { default: () => h(ChainOfThought) },
+          );
+        }
+        const Group =
+          range.type === "toolGroup"
+            ? components.ToolGroup
+            : components.ReasoningGroup;
+        const children = () =>
+          Array.from({ length: endIndex - startIndex + 1 }, (_, i) =>
+            renderPart(startIndex + i),
+          );
+        return Group
+          ? h(Group, { key, startIndex, endIndex }, { default: children })
+          : children();
+      });
+    };
   },
 });

@@ -106,6 +106,7 @@ test("areasOf matches area paths and contract docs", () => {
 test("path classes follow the policy patterns", () => {
   assert.ok(isDecisionPath(policy, ".github/review-policy.json"));
   assert.ok(isDecisionPath(policy, "scripts/lib/review-tier-signals.mjs"));
+  assert.ok(isDecisionPath(policy, "scripts/review-tier/evaluate.mjs"));
   assert.ok(isDecisionPath(policy, ".pnpmfile.cjs"));
   assert.ok(isDecisionPath(policy, ".pnpmfile.mjs"));
   assert.ok(!isDecisionPath(policy, ".github/workflows/code-quality.yaml"));

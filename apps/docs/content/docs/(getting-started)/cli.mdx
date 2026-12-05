@@ -106,6 +106,8 @@ npx assistant-ui@latest create [project-directory]
 
 This command scaffolds a project from assistant-ui starter templates or examples.
 
+If the template download times out on a slow connection, set the `ASSISTANT_UI_DOWNLOAD_TIMEOUT_MS` environment variable before rerunning the command. The download defaults to 120 seconds in CLI versions that support this setting. For example, set it to `180000` to allow three minutes.
+
 **Available Templates**
 
 | Template | Description | Command |
@@ -362,6 +364,8 @@ This command:
 - Updates them to the latest versions using your package manager
 - Preserves other dependencies
 
+Use `--cwd` to select the project directory when running from another directory, such as targeting one app from a monorepo root.
+
 **Examples**
 
 ```bash
@@ -370,6 +374,9 @@ npx assistant-ui update
 
 # Dry run to see what would be updated
 npx assistant-ui update --dry
+
+# Preview the update for an app in a monorepo
+npx assistant-ui update --dry --cwd ./apps/web
 ```
 
 **Options**

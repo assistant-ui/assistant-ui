@@ -8,6 +8,7 @@ import {
   runtimeTag,
   streamPrefix,
 } from "@assistant-ui/remote-components-serve";
+import { netPage } from "./host/fixtures.js";
 
 /**
  * Pages for the conformance remote server (127.0.0.1:5181), through the
@@ -135,9 +136,14 @@ export function servePages(vite: Vite): Plugin {
       );
     if (m !== null && DIRS.has(m[2]!)) {
       const file = path.join(HERE, m[2]!, m[3]!);
-      if (!existsSync(file))
+      const src =
+        m[2] === "fixtures" && m[3] === "net.html"
+          ? netPage
+          : existsSync(file)
+            ? readFileSync(file, "utf8")
+            : undefined;
+      if (src === undefined)
         return send(404, { "content-type": "text/plain" }, "not found");
-      const src = readFileSync(file, "utf8");
       switch (m[1]) {
         case "raw":
           return html(src);

@@ -545,10 +545,7 @@ export class PiThreadSupervisor {
     try {
       await session.bindExtensions({
         uiContext: uiBridge.ui,
-        onError: (error) => {
-          record.lastError = error.error;
-          this.emit(record, { type: "error", error: error.error });
-        },
+        onError: () => {},
       });
     } catch (error) {
       uiBridge.dismissAll();

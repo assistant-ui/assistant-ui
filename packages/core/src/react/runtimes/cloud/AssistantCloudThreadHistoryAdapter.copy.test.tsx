@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { renderHook, waitFor } from "@testing-library/react";
-import { type AssistantCloud, CloudAPIError } from "assistant-cloud";
+import { AssistantCloud, CloudAPIError } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadAssistantMessage } from "../../../types/message";
 import { useAssistantCloudThreadHistoryAdapter } from "./AssistantCloudThreadHistoryAdapter";
@@ -56,9 +56,13 @@ const makeCloud = (
     type: "positive",
   });
   const report = vi.fn().mockResolvedValue(undefined);
+  const { messages } = new AssistantCloud({
+    baseUrl: "https://cloud.test",
+    anonymous: true,
+  }).threads;
   const cloud = {
     telemetry: { enabled: true, ...telemetry },
-    threads: { messages: { list, create, feedback } },
+    threads: { messages: Object.assign(messages, { list, create, feedback }) },
     runs: { report },
     events: { track: vi.fn() },
   } as unknown as AssistantCloud;

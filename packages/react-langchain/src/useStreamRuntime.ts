@@ -18,6 +18,7 @@ import {
 } from "@assistant-ui/core";
 import type { ThreadMessage } from "@assistant-ui/core";
 import {
+  collectStagedRunMessages,
   createCloudThreadListAdapterCreateFallback,
   createToolCallCancellationStub,
   getThreadMessageText,
@@ -29,6 +30,7 @@ import {
   useExternalMessageConverter,
   useRemoteThreadListRuntime,
 } from "@assistant-ui/core/react";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { STREAM_CONTROLLER, useChannel, useStream } from "@langchain/react";
 import type {
@@ -65,6 +67,40 @@ import { useLangChainStreamingTiming } from "./streamingTiming";
 import { LANGCHAIN_SDK } from "./sdkIdentity";
 import { LangChainThreadController } from "./LangChainThreadController";
 import type { LangChainThreadAction } from "./langChainThreadState";
+import {
+  decideHitlToolApproval,
+  getHitlToolApprovalGates,
+  projectHitlToolApprovals,
+  type HitlToolApprovalDecision,
+} from "./hitlToolApprovals";
+
+const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
+
+type HeldToolApprovals = {
+  readonly interruptKey: unknown;
+  readonly decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
+};
+
+// A second pending interrupt would be stranded by the run that resumes the
+// first, so approvals are offered only while one interrupt is pending.
+const getToolApprovalBatch = (stream: {
+  readonly interrupts: readonly { id?: string; value?: unknown }[];
+  readonly messages: readonly unknown[];
+}) => {
+  const interrupt =
+    stream.interrupts.length === 1 ? stream.interrupts[0] : undefined;
+  return {
+    interrupt,
+    interruptKey: interrupt?.id ?? interrupt,
+    gates: getHitlToolApprovalGates(
+      interrupt?.value,
+      interrupt &&
+        (stream.messages as readonly LangChainBaseMessage[]).findLast(
+          (message) => getMessageType(message) === "ai",
+        )?.tool_calls,
+    ),
+  };
+};
 
 export const runConfigToSubmitOptions = (
   runConfig: AppendMessage["runConfig"],
@@ -215,14 +251,40 @@ const useStreamThreadRuntime = (
     uiMessagesByParent,
   );
 
+  const toolApprovalBatch = useMemo(
+    () => getToolApprovalBatch(stream),
+    [stream],
+  );
+  const [heldToolApprovals, setHeldToolApprovals] =
+    useState<HeldToolApprovals | null>(null);
+  const heldToolApprovalsRef = useRef(heldToolApprovals);
+  const toolApprovals = useMemo(
+    () =>
+      projectHitlToolApprovals(
+        toolApprovalBatch.gates,
+        heldToolApprovals !== null &&
+          heldToolApprovals.interruptKey === toolApprovalBatch.interruptKey
+          ? heldToolApprovals.decisions
+          : NO_DECISIONS,
+      ),
+    [toolApprovalBatch, heldToolApprovals],
+  );
+
   const [getConverterMetadataKey] = useState(createLangChainMetadataKey);
   const converterMetadata = useMemo<LangChainMessageConverterMetadata>(
     () => ({
       uiMessagesByParent: uiMessagesByParent,
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
+      toolApprovals,
     }),
-    [uiMessagesByParent, messageTiming, stream.isLoading, visibleMessages],
+    [
+      uiMessagesByParent,
+      messageTiming,
+      stream.isLoading,
+      visibleMessages,
+      toolApprovals,
+    ],
   );
 
   const threadMessages = useExternalMessageConverter({
@@ -238,10 +300,7 @@ const useStreamThreadRuntime = (
     [threadMessages, subagentTranscripts, memo],
   );
 
-  const streamRef = useRef(stream);
-  useInsertionEffect(() => {
-    streamRef.current = stream;
-  }, [stream]);
+  const streamRef = useLatestRef(stream);
 
   const activeRunConfigRef = useRef<
     NormalizedRunConfigOptions["config"] | undefined
@@ -318,10 +377,7 @@ const useStreamThreadRuntime = (
     [threadController],
   );
 
-  const threadMessagesRef = useRef(messagesWithTranscripts);
-  useInsertionEffect(() => {
-    threadMessagesRef.current = messagesWithTranscripts;
-  }, [messagesWithTranscripts]);
+  const threadMessagesRef = useLatestRef(messagesWithTranscripts);
 
   useEffect(() => {
     const state = threadController.getState();
@@ -338,23 +394,15 @@ const useStreamThreadRuntime = (
   }, [stream.messages, threadController, dispatchStaging]);
 
   const getStagedRun = (parentId: string | null) => {
-    const stagedEntries = threadController.getState().stagedEntries;
-    const parent = parentId ? stagedEntries.get(parentId) : undefined;
-    if (!parent || parent.transcriptStatus === "sent") return null;
-
-    const staged: LangChainBaseMessage[] = [];
-    for (const message of visibleMessagesRef.current) {
-      const entry = message.id ? stagedEntries.get(message.id) : undefined;
-      if (entry && entry.transcriptStatus !== "sent") {
-        staged.push(entry.message);
-      }
-      if (message.id === parentId) break;
-    }
-
-    return {
-      messages: staged,
-      runConfig: parent.runConfig,
-    };
+    const { stagedEntries } = threadController.getState();
+    return collectStagedRunMessages(
+      visibleMessagesRef.current,
+      parentId,
+      (id) => {
+        const entry = stagedEntries.get(id);
+        return entry?.transcriptStatus === "sent" ? undefined : entry;
+      },
+    );
   };
 
   const appendVoiceTranscript = (message: ThreadMessage) => {
@@ -613,6 +661,37 @@ const useStreamThreadRuntime = (
         },
         runConfig === undefined ? undefined : { config: runConfig },
       );
+    },
+    onRespondToToolApproval: async (options) => {
+      const current = streamRef.current;
+      const { interrupt, interruptKey, gates } = getToolApprovalBatch(current);
+      const held = heldToolApprovalsRef.current;
+      const { decisions, response } = decideHitlToolApproval(
+        gates,
+        held !== null && held.interruptKey === interruptKey
+          ? held.decisions
+          : NO_DECISIONS,
+        options,
+      );
+      const next = { interruptKey, decisions };
+      heldToolApprovalsRef.current = next;
+      setHeldToolApprovals(next);
+      if (!response) return;
+      try {
+        await current.respond(
+          response,
+          withActiveRunConfig(
+            interrupt?.id === undefined
+              ? undefined
+              : { interruptId: interrupt.id },
+          ),
+        );
+      } finally {
+        if (heldToolApprovalsRef.current === next) {
+          heldToolApprovalsRef.current = null;
+          setHeldToolApprovals(null);
+        }
+      }
     },
     onReload: async (parentId, config) => {
       const forkGeneration = supersedeFork();

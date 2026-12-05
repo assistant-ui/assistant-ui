@@ -8,6 +8,7 @@ import type {
 import {
   invokeUserCallback,
   raceWithAbortSignal,
+  toError,
 } from "@assistant-ui/core/internal";
 import type { LocalRuntimeOptions } from "@assistant-ui/core/react";
 import {
@@ -151,11 +152,7 @@ export class DataStreamRuntimeAdapter implements ChatModelAdapter {
         !abortSignal.aborted &&
         !(error instanceof Error && error.name === "AbortError")
       ) {
-        invokeRuntimeCallback(
-          "onError",
-          this.options.onError,
-          error instanceof Error ? error : new Error(String(error)),
-        );
+        invokeRuntimeCallback("onError", this.options.onError, toError(error));
       }
       throw error;
     }
@@ -237,11 +234,7 @@ export class DataStreamRuntimeAdapter implements ChatModelAdapter {
         !abortSignal.aborted &&
         !(error instanceof Error && error.name === "AbortError")
       ) {
-        invokeRuntimeCallback(
-          "onError",
-          this.options.onError,
-          error instanceof Error ? error : new Error(String(error)),
-        );
+        invokeRuntimeCallback("onError", this.options.onError, toError(error));
       }
       throw error;
     } finally {

@@ -1,3 +1,4 @@
+import { measureContentInsetHeight } from "@assistant-ui/core/internal";
 import type { threadViewport } from "./threadViewport";
 
 /**
@@ -12,11 +13,8 @@ export const threadViewportFooter = (options: {
   return {
     attach: (el: HTMLElement) => {
       const contentInset = viewport.registerContentInset();
-      const updateHeight = () => {
-        const marginTop =
-          Number.parseFloat(getComputedStyle(el).marginTop) || 0;
-        contentInset.setHeight(el.offsetHeight + marginTop);
-      };
+      const updateHeight = () =>
+        contentInset.setHeight(measureContentInsetHeight(el));
       updateHeight();
 
       const resizeObserver =

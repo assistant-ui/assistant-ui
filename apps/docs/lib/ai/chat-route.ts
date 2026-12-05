@@ -68,6 +68,7 @@ export function streamDocsChat(
   req: Request,
   modelConfig: ReturnType<typeof resolveChatModel>,
   telemetry: {
+    distinctId?: string;
     spanName: string;
     source: string;
     properties?: Record<string, string>;
@@ -81,7 +82,10 @@ export function streamDocsChat(
     ...(modelConfig.providerOptions
       ? { providerOptions: modelConfig.providerOptions }
       : {}),
-    ...posthogTelemetry({ distinctId: getDistinctId(req), ...telemetry }),
+    ...posthogTelemetry({
+      ...telemetry,
+      distinctId: telemetry.distinctId ?? getDistinctId(req),
+    }),
     onError: options.onError ?? (({ error }) => console.error(error)),
   });
   return { result, messageMetadata };

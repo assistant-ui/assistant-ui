@@ -9,15 +9,10 @@ import type {
   MessageFormatAdapter,
   MessageFormatItem,
   MessageFormatRepository,
-  ExportedMessageRepository,
   RespondToToolApprovalOptions,
   Unstable_ToolInteractionLog,
 } from "@assistant-ui/core";
 import { getExternalStoreMessages } from "@assistant-ui/core";
-import {
-  MessageRepository,
-  withParentsFirst,
-} from "@assistant-ui/core/internal";
 import { useAui } from "@assistant-ui/store";
 import {
   useRef,
@@ -33,39 +28,15 @@ import {
   collectToolApprovalResponses,
   collectToolArtifacts,
   collectToolInteractions,
-  restoreToolData,
   type StoredToolApprovalResponse,
 } from "./toolHistoryCodec";
 
-export const toExportedMessageRepository = <TMessage>(
-  toThreadMessages: (messages: TMessage[]) => ThreadMessage[],
-  messages: MessageFormatRepository<TMessage>,
-): ExportedMessageRepository => {
-  const converted = messages.messages.flatMap((m) => {
-    const message = toThreadMessages([m.message])[0];
-    if (!message) {
-      console.warn("Skipping a stored message that could not be loaded.");
-      return [];
-    }
-    return [{ ...m, message }];
-  });
-  const survivingIds = new Set<string>();
-  const survivors = withParentsFirst(converted, () => false).filter(
-    ({ parentId, message }) => {
-      if (parentId && !survivingIds.has(parentId)) return false;
-      survivingIds.add(message.id);
-      return true;
-    },
-  );
-
-  return {
-    headId:
-      messages.headId && survivingIds.has(messages.headId)
-        ? messages.headId
-        : null,
-    messages: survivors,
-  };
-};
+import {
+  applyImportedHistory,
+  decodeFormattedHistory,
+  encodeContent,
+} from "./formattedHistory";
+export { toExportedMessageRepository } from "./formattedHistory";
 
 const hasUnansweredApproval = (message: ThreadMessage) =>
   message.content.some(
@@ -135,11 +106,6 @@ const runStatusesOf = <TMessage>(
         : [],
     ),
   );
-
-const encodeContent = <TMessage>(
-  storageFormatAdapter: MessageFormatAdapter<TMessage, any>,
-  item: MessageFormatItem<TMessage>,
-) => JSON.stringify(storageFormatAdapter.encode(item));
 
 export const useExternalHistory = <TMessage>(
   runtimeRef: RefObject<AssistantRuntime>,
@@ -226,46 +192,33 @@ export const useExternalHistory = <TMessage>(
         Unstable_ToolInteractionLog
       >();
       toolApprovalResponses?.clear();
-      const restoredRepo = {
-        ...repo,
-        messages: repo.messages.map((item) => ({
-          ...item,
-          message: restoreToolData(
-            item.message,
-            restoredArtifacts,
-            restoredInteractions,
-            toolApprovalResponses,
-          ),
-        })),
-      };
-      onToolArtifactsRestored?.(restoredArtifacts);
-      onToolInteractionsRestored?.(restoredInteractions);
-      onToolApprovalResponsesRestored?.();
-      persistedInnerMessages.current.clear();
-      historyIds.current = new Set();
-      for (const [index, m] of repo.messages.entries()) {
-        persistedInnerMessages.current.set(
-          storageFormatAdapter.getId(m.message),
-          {
-            source: restoredRepo.messages[index]!.message,
-            content: encodeContent(storageFormatAdapter, m),
-          },
-        );
-      }
-      const converted = toExportedMessageRepository(
+      const converted = decodeFormattedHistory(
+        repo,
+        storageFormatAdapter,
         toThreadMessages,
-        restoredRepo,
+        persistedInnerMessages.current,
+        {
+          artifacts: restoredArtifacts,
+          interactions: restoredInteractions,
+          approvalResponses: toolApprovalResponses,
+          onRestored: () => {
+            onToolArtifactsRestored?.(restoredArtifacts);
+            onToolInteractionsRestored?.(restoredInteractions);
+            onToolApprovalResponsesRestored?.();
+            persistedInnerMessages.current.clear();
+            historyIds.current = new Set();
+          },
+        },
       );
       for (const m of converted.messages) historyIds.current.add(m.message.id);
       onRunStatusesLoadedRef.current?.(
         runStatusesOf(repo, storageFormatAdapter),
       );
-      runtimeRef.current.thread.import(converted);
-      const tempRepo = new MessageRepository();
-      tempRepo.import(converted);
-      onSetMessagesRef.current(
-        tempRepo.getMessages().flatMap(getExternalStoreMessages<TMessage>),
+      const messages = applyImportedHistory<TMessage>(
+        runtimeRef.current.thread,
+        converted,
       );
+      onSetMessagesRef.current(messages);
     });
   }, [
     formatAdapter,
@@ -298,37 +251,26 @@ export const useExternalHistory = <TMessage>(
         if (liveMessages.length === 0) {
           toolApprovalResponses?.clear();
         }
-        const restoredMessages =
-          repo?.messages.map((item) => ({
-            ...item,
-            message: restoreToolData(
-              item.message,
-              restoredArtifacts,
-              restoredInteractions,
-              toolApprovalResponses,
-            ),
-          })) ?? [];
-        onToolArtifactsRestored?.(restoredArtifacts);
-        onToolInteractionsRestored?.(restoredInteractions);
-        onToolApprovalResponsesRestored?.();
-        onRunStatusesLoadedRef.current?.(
-          runStatusesOf(repo, storageFormatAdapter),
+        const converted = decodeFormattedHistory(
+          repo ?? { messages: [] },
+          storageFormatAdapter,
+          toThreadMessages,
+          persistedInnerMessages.current,
+          {
+            artifacts: restoredArtifacts,
+            interactions: restoredInteractions,
+            approvalResponses: toolApprovalResponses,
+            onRestored: () => {
+              onToolArtifactsRestored?.(restoredArtifacts);
+              onToolInteractionsRestored?.(restoredInteractions);
+              onToolApprovalResponsesRestored?.();
+              onRunStatusesLoadedRef.current?.(
+                runStatusesOf(repo, storageFormatAdapter),
+              );
+            },
+          },
         );
-        if (repo && restoredMessages.length > 0) {
-          const restoredRepo = { ...repo, messages: restoredMessages };
-          for (const [index, m] of repo.messages.entries()) {
-            persistedInnerMessages.current.set(
-              storageFormatAdapter.getId(m.message),
-              {
-                source: restoredMessages[index]!.message,
-                content: encodeContent(storageFormatAdapter, m),
-              },
-            );
-          }
-          const converted = toExportedMessageRepository(
-            toThreadMessages,
-            restoredRepo,
-          );
+        if (repo?.messages.length > 0) {
           const liveById = new Map(
             liveMessages.map((message) => [message.id, message]),
           );
@@ -354,15 +296,11 @@ export const useExternalHistory = <TMessage>(
                     })),
                   ],
                 };
-          runtimeRef.current.thread.import(merged);
-
-          const tempRepo = new MessageRepository();
-          tempRepo.import(merged);
-          const messages = tempRepo.getMessages();
-
-          onSetMessagesRef.current(
-            messages.flatMap(getExternalStoreMessages<TMessage>),
+          const messages = applyImportedHistory<TMessage>(
+            runtimeRef.current.thread,
+            merged,
           );
+          onSetMessagesRef.current(messages);
 
           historyIds.current = new Set();
           for (const m of loadedMessages) {

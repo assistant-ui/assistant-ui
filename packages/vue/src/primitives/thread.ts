@@ -1,4 +1,4 @@
-import { isCompositionKey } from "@assistant-ui/core/internal";
+import { createThreadEscapeController } from "@assistant-ui/core/internal";
 import {
   defineComponent,
   h,
@@ -10,8 +10,6 @@ import {
   type VNodeChild,
 } from "vue";
 import { useAui } from "../useAui";
-
-const escapeEventThreadRoots = new WeakMap<Event, Element>();
 
 /**
  * A wrapper element for the thread. While mounted, an unhandled Escape inside
@@ -25,54 +23,20 @@ export const ThreadPrimitiveRoot = defineComponent({
   setup(_, { attrs, slots }) {
     const aui = useAui();
     const root = ref<HTMLDivElement | null>(null);
-    const handleRootKeydown = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        root.value &&
-        !escapeEventThreadRoots.has(event)
-      ) {
-        escapeEventThreadRoots.set(event, root.value);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isCompositionKey(event)) return;
-      if (event.defaultPrevented) return;
-      if (aui.thread.source === null) return;
-      const eventThreadRoot =
-        escapeEventThreadRoots.get(event) ??
-        event
-          .composedPath()
-          .find(
-            (target) =>
-              target instanceof Element &&
-              target.hasAttribute("data-aui-thread-root"),
-          );
-      if (eventThreadRoot && eventThreadRoot !== root.value) return;
-      if (aui.thread.getState().speech == null) return;
-      event.preventDefault();
-      try {
-        aui.thread.stopSpeaking();
-      } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          error.message !== "No message is being spoken"
-        ) {
-          throw error;
-        }
-      }
-    };
+    const { handleRootKeyDown, handleDocumentKeyDown } =
+      createThreadEscapeController(aui, () => root.value);
     onMounted(() => {
-      document.addEventListener("keydown", handleKeyDown);
+      document.addEventListener("keydown", handleDocumentKeyDown);
     });
     onScopeDispose(() => {
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleDocumentKeyDown);
     });
     return () =>
       h(
         "div",
         mergeProps(attrs, {
           "data-aui-thread-root": "",
-          onKeydown: handleRootKeydown,
+          onKeydown: handleRootKeyDown,
           ref: root,
         }),
         slots.default?.(),

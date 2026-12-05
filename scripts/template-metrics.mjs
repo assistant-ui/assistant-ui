@@ -29,7 +29,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
-import { join, extname, dirname, resolve } from "node:path";
+import { basename, join, extname, dirname, resolve } from "node:path";
+import { packageManifestFiles, readJson } from "./lib/workspace.mjs";
 
 const IMPORT_EXT = new Set([
   ".ts",
@@ -46,13 +47,8 @@ const CODE_EXT = new Set([...IMPORT_EXT, ".css"]);
 const RESOLVE_EXT = [".tsx", ".ts", ".jsx", ".js"];
 
 function listTemplates(root) {
-  return readdirSync(join(root, "templates"), { withFileTypes: true })
-    .filter(
-      (d) =>
-        d.isDirectory() &&
-        existsSync(join(root, "templates", d.name, "package.json")),
-    )
-    .map((d) => d.name)
+  return packageManifestFiles(join(root, "templates"))
+    .map(({ packageDir }) => basename(packageDir))
     .sort();
 }
 
@@ -338,11 +334,8 @@ function check(root, baseRef) {
 }
 
 function report(baseJson, headJson, outMd, commentFile) {
-  const head = JSON.parse(readFileSync(headJson, "utf8"));
-  const base =
-    baseJson && existsSync(baseJson)
-      ? JSON.parse(readFileSync(baseJson, "utf8"))
-      : [];
+  const head = readJson(headJson);
+  const base = baseJson && existsSync(baseJson) ? readJson(baseJson) : [];
   const baseByName = new Map(base.map((t) => [t.name, t]));
   const headByName = new Map(head.map((t) => [t.name, t]));
   const hasBaseline = base.length > 0;

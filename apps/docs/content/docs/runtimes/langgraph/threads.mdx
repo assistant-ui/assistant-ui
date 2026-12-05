@@ -10,6 +10,8 @@ description: Basic thread support, AssistantCloud, and custom thread list adapte
 `useLangGraphRuntime` includes built-in thread management:
 
 ```ts
+import type { ThreadTask } from "@langchain/langgraph-sdk";
+
 const runtime = useLangGraphRuntime({
   stream: async (messages, { initialize, ...config }) => {
     // initialize() creates or loads a thread and returns its IDs
@@ -27,7 +29,7 @@ const runtime = useLangGraphRuntime({
     const state = await getThreadState(externalId);
     return {
       messages: state.values.messages,
-      interrupts: state.tasks[0]?.interrupts,
+      interrupts: state.tasks.flatMap((task: ThreadTask) => task.interrupts ?? []),
     };
   },
 });

@@ -1,3 +1,4 @@
+import type { ChainOfThoughtPart } from "@assistant-ui/core/store";
 import { computed } from "vue";
 
 export const useStableKeys = (getKeys: () => string[]) =>
@@ -8,3 +9,8 @@ export const useStableKeys = (getKeys: () => string[]) =>
       ? previous
       : keys;
   });
+
+export const chainOfThoughtKeysByParts = new WeakMap<
+  readonly ChainOfThoughtPart[],
+  string[]
+>();

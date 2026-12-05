@@ -20,6 +20,9 @@ import {
   isParsableUrl,
   resolveFilePartSource,
   resolveImageMediaType,
+  stringifyToolCallInput,
+  toReceivedFileAttachment,
+  toToolCallArgs,
 } from "@assistant-ui/core/internal";
 import type {
   DeliveredAttachment,
@@ -28,23 +31,6 @@ import type {
   FlueConversationPart,
 } from "@flue/react";
 import type { ConvertFlueMessagesOptions, FlueSendMessage } from "./types";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const toJsonObject = (value: unknown): ToolCallMessagePart["args"] => {
-  if (isRecord(value)) return value as ToolCallMessagePart["args"];
-  if (value === undefined) return {};
-  return { value } as ToolCallMessagePart["args"];
-};
-
-const stringifyArgs = (value: unknown): string => {
-  try {
-    return JSON.stringify(value ?? {});
-  } catch {
-    return "";
-  }
-};
 
 const toProviderMetadata = (
   value: Record<string, unknown>,
@@ -57,8 +43,8 @@ const convertToolPart = (
     type: "tool-call",
     toolCallId: part.toolCallId,
     toolName: part.toolName,
-    args: toJsonObject(part.input),
-    argsText: stringifyArgs(part.input),
+    args: toToolCallArgs(part.input),
+    argsText: stringifyToolCallInput(part.input),
     ...(part.durationMs !== undefined && {
       providerMetadata: toProviderMetadata({ durationMs: part.durationMs }),
     }),
@@ -143,24 +129,17 @@ const toUserAttachments = (
     if (part.type !== "file") return [];
     const file = convertFilePart(part);
     if (file === null) return [];
-    const isImage = file.mimeType.startsWith("image/");
     return [
-      {
-        id: part.id ?? String(index),
-        type: isImage ? "image" : "file",
-        name: part.filename ?? "file",
-        content: [
-          isImage
-            ? {
-                type: "image",
-                image: file.data,
-                ...(part.filename && { filename: part.filename }),
-              }
-            : file,
-        ],
-        contentType: file.mimeType,
-        status: { type: "complete" },
-      },
+      toReceivedFileAttachment(
+        part.id ?? String(index),
+        file,
+        {
+          type: "image",
+          image: file.data,
+          ...(part.filename && { filename: part.filename }),
+        },
+        part.filename,
+      ),
     ];
   });
 

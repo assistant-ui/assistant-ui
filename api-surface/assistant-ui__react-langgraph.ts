@@ -4,7 +4,7 @@ import { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { JSONSchema7 } from "json-schema";
 
-import { ComponentType } from "react";
+import { ComponentType, Dispatch, SetStateAction } from "react";
 
 type AddToolResultOptions = {
   messageId: string;
@@ -331,6 +331,9 @@ declare class AssistantCloudThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
   list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudThreadMessageListResponse>;
+  listPages(threadId: string, format?: string): AsyncGenerator<AssistantCloudThreadMessageListResponse & {
+    readAt: number;
+  }, void, any>;
   create(threadId: string, body: AssistantCloudThreadMessageCreateBody): Promise<AssistantCloudMessageCreateResponse>;
   update(threadId: string, messageId: string, body: AssistantCloudThreadMessageUpdateBody): Promise<void>;
   delete(threadId: string, messageIds: string[]): Promise<void>;
@@ -1230,7 +1233,7 @@ type LangChainToolCallChunk = {
 };
 
 type LangGraphCommand = {
-  resume: string;
+  resume: unknown;
 };
 
 type LangGraphInterruptState = {
@@ -2778,8 +2781,8 @@ declare const useLangGraphMessages: <TMessage extends {
   uiMessages: UIMessage[];
   sendMessage: (newMessages: TMessage[], config: LangGraphSendMessageConfig, onComplete?: ((finalMessages: TMessage[]) => void) | undefined) => Promise<void>;
   cancel: () => void;
-  setInterrupt: import("react").Dispatch<import("react").SetStateAction<LangGraphInterruptState | undefined>>;
-  setValues: import("react").Dispatch<import("react").SetStateAction<Record<string, unknown> | undefined>>;
+  setInterrupt: Dispatch<SetStateAction<LangGraphInterruptState | undefined>>;
+  setValues: Dispatch<SetStateAction<Record<string, unknown> | undefined>>;
   setMessages: (msgs: TMessage[]) => void;
   setUIMessages: (next: UIMessage[]) => void;
   reconcileMessages: (serverMessages: TMessage[], messagesAtLoadStart: TMessage[], _param7?: {

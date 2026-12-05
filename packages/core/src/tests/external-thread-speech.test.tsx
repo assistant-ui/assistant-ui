@@ -385,6 +385,32 @@ describe("ExternalThread speech", () => {
     });
   });
 
+  it("cancels the utterance when subscribe throws", async () => {
+    const cancel = vi.fn();
+    const error = new Error("subscribe failed");
+    const aui = renderThreadWithProps({
+      speechAdapter: {
+        speak: () => ({
+          status: { type: "starting" },
+          cancel,
+          subscribe: () => {
+            throw error;
+          },
+        }),
+      },
+    });
+
+    await act(async () => {
+      expect(() => aui().thread.message({ id: "a1" }).speak()).toThrow(error);
+    });
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(aui().thread.getState().speech).toBeUndefined();
+    expect(() => aui().thread.stopSpeaking()).toThrow(
+      "No message is being spoken",
+    );
+  });
+
   it("handles utterances that end synchronously on subscribe", async () => {
     const cancel = vi.fn();
     const adapter: SpeechSynthesisAdapter = {

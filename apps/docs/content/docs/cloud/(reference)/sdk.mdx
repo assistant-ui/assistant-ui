@@ -106,6 +106,7 @@ Unless a row says otherwise, a data response can throw `CloudAPIError` for an HT
 | `cloud.threads.claim` | `(body: { refresh_token: string }) => Promise<{ moved: number }>` | `POST /threads/claim` | Both. |
 | `cloud.threads.delete` | `(threadId: string) => Promise<void>` | `DELETE /threads/{threadId}` | `CloudAPIError`. |
 | `cloud.threads.messages.list` | `(threadId: string, query?: { format?: string; limit?: number; after?: string }) => Promise<{ messages: CloudMessage[]; has_more?: boolean; next_cursor?: string \| null; run?: CloudThreadRun \| null }>` | `GET /threads/{threadId}/messages` | Both. |
+| `cloud.threads.messages.listPages` | `(threadId: string, format?: string) => AsyncGenerator<{ messages: CloudMessage[]; has_more?: boolean; next_cursor?: string \| null; run?: CloudThreadRun \| null; readAt: number }, void>` | `GET /threads/{threadId}/messages` | Both, during iteration. |
 | `cloud.threads.messages.create` | `(threadId: string, body: { parent_id: string \| null; format: "aui/v0" \| string; content: ReadonlyJSONObject; external_id?: string; parent_external_id?: string; open_run?: true; lease_id?: string }) => Promise<{ message_id: string; run?: CloudRunLease }>` | `POST /threads/{threadId}/messages` | Both. |
 | `cloud.threads.messages.update` | `(threadId: string, messageId: string, body: { content: ReadonlyJSONObject; lease_id?: string }) => Promise<void>` | `PUT /threads/{threadId}/messages/{messageId}` | `CloudAPIError`. |
 | `cloud.threads.messages.delete` | `(threadId: string, messageIds: string[]) => Promise<void>` | `DELETE /threads/{threadId}/messages` | `CloudAPIError`. The server takes 1 to 200 ids and answers 404 when none of them matched. |
@@ -115,6 +116,8 @@ Unless a row says otherwise, a data response can throw `CloudAPIError` for an HT
 | `cloud.threads.runs.end` | `(threadId: string, leaseId: string, body?: { reason?: "done" \| "cancelled" \| "error" }) => Promise<void>` | `POST /threads/{threadId}/runs/{leaseId}/end` | `CloudAPIError`. `404` for an unknown lease. |
 
 `CloudThread` has `id`, `project_id`, `workspace_id`, `created_at`, `updated_at`, `title`, `last_message_at`, `is_archived`, `external_id`, and `metadata`. The client converts a null thread title to `""` and reads workspace and project IDs from the response. `CloudMessage` has `id`, `parent_id`, `height`, `created_at`, `updated_at`, `format`, `content`, and `external_id`, plus `run` on the message the thread's running lease is bound to (servers before v0.2.12 also report a message's latest ended lease). A message list response also has `has_more` and `next_cursor` when the server sends them, and `run`, the thread's running lease or `null`; page on while `has_more` is true, passing `next_cursor` as `after`.
+
+Use `for await...of` with `listPages` to read the whole thread in server order. Each page contains messages that did not appear on earlier pages. Its `readAt` is the time the client received the page, in milliseconds since the Unix epoch.
 
 ```ts title="Threads and messages"
 const { thread_id } = await cloud.threads.create({

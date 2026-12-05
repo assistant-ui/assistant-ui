@@ -432,7 +432,7 @@ export class PiThreadController implements PiThreadControllerLike {
   private connectionRetainers = 0;
   private readonly optimisticUserMessages: OptimisticUserMessage[] = [];
   private unsubscribeFromEvents: (() => void) | null = null;
-  private eventSubscriptionGeneration = 0;
+  private readonly eventSubscriptionLeases = new RunLeases();
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private loadPromise: Promise<void> | null = null;
   private sendDispatchTail: Promise<void> = Promise.resolve();
@@ -539,11 +539,11 @@ export class PiThreadController implements PiThreadControllerLike {
   private ensureEventSubscription(options?: { includeSnapshot?: boolean }) {
     this.clearDisconnectTimer();
     if (this.unsubscribeFromEvents) return;
-    const generation = ++this.eventSubscriptionGeneration;
+    const lease = this.eventSubscriptionLeases.begin();
     this.unsubscribeFromEvents = this.client.subscribe(
       this.threadId,
       (event: PiClientEvent) => {
-        if (generation !== this.eventSubscriptionGeneration) return;
+        if (!lease.isCurrent()) return;
         if (event.threadId !== this.threadId) return;
         if (event.type === "error" && event.terminal) {
           this.disconnectFromEvents();
@@ -558,7 +558,7 @@ export class PiThreadController implements PiThreadControllerLike {
     const unsubscribe = this.unsubscribeFromEvents;
     if (!unsubscribe) return;
     this.unsubscribeFromEvents = null;
-    this.eventSubscriptionGeneration += 1;
+    this.eventSubscriptionLeases.invalidate();
     unsubscribe();
   }
 

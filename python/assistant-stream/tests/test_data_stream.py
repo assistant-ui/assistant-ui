@@ -9,8 +9,10 @@ from assistant_stream.assistant_stream_chunk import (
     DataChunk,
     ErrorChunk,
     FileChunk,
+    MessageFinishChunk,
     StepFinishChunk,
     StepStartChunk,
+    DataPartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
@@ -96,6 +98,30 @@ def test_data_stream_encoder_file_frame() -> None:
     assert encoded == 'k:{"data": "aGVsbG8=", "mimeType": "image/png"}\n'
 
 
+def test_message_finish_rejects_invalid_reason():
+    with pytest.raises(ValueError, match="finish_reason"):
+        MessageFinishChunk(finish_reason="cancelled")
+
+
+@pytest.mark.anyio
+async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset(caplog):
+    async def run(controller: RunController):
+        controller.add_step_reset()
+        tool = await controller.add_tool_call("search", "t1")
+        tool.append_args_text("{}")
+        controller.add_message_finish("tool-calls")
+
+    with caplog.at_level(logging.WARNING):
+        lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert "no reset frame" in caplog.text
+    assert lines == [
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{}"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
+        'd:{"finishReason": "tool-calls", "usage": {"inputTokens": 0, "outputTokens": 0}}\n',
+    ]
+
+
 def test_data_stream_encoder_file_frame_carries_parent_id() -> None:
     encoder = DataStreamEncoder()
 
@@ -156,6 +182,14 @@ async def test_data_stream_encoder_keeps_tool_args_open_across_noncritical_error
         {"toolCallId": "t1", "argsTextDelta": "", "isFinal": True},
     ]
     assert json.loads(frames[2][2:]) == {"error": "slow", "severity": severity}
+
+
+def test_data_stream_encoder_marks_provider_executed_tool_calls() -> None:
+    encoded = DataStreamEncoder().encode_chunk(
+        ToolCallBeginChunk(tool_call_id="t1", tool_name="search", provider_executed=True)
+    )
+
+    assert encoded == 'b:{"toolCallId": "t1", "toolName": "search", "providerExecuted": true}\n'
 
 
 def test_data_stream_encoder_tool_result_carries_nested_messages() -> None:
@@ -370,13 +404,17 @@ async def test_data_stream_encoder_defaults_empty_tool_args() -> None:
         ),
         (ErrorChunk(error="failed"), '3:"failed"\n'),
         (
+            MessageFinishChunk("tool-calls", 1, 2),
+            'd:{"finishReason": "tool-calls", "usage": {"inputTokens": 1, "outputTokens": 2}}\n',
+        ),
+        (
             ErrorChunk(error="failed", severity="critical"),
             '3:{"error": "failed", "severity": "critical"}\n',
         ),
     ],
 )
 async def test_data_stream_encoder_finishes_args_before_boundaries(
-    boundary: StepFinishChunk | ErrorChunk,
+    boundary: StepFinishChunk | MessageFinishChunk | ErrorChunk,
     encoded_boundary: str,
 ) -> None:
     async def stream():
@@ -477,6 +515,22 @@ async def test_data_stream_encoder_carries_an_explicitly_empty_summary():
 
 
 @pytest.mark.anyio
+async def test_run_controller_encodes_document_sources():
+    async def run(controller: RunController):
+        controller.add_document_source("d1", "Guide", "text/plain")
+        controller.with_parent_id("p1").add_document_source(
+            "d2", "Report", "application/pdf", filename="report.pdf"
+        )
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert lines == [
+        'h:{"sourceType": "document", "id": "d1", "title": "Guide", "mediaType": "text/plain"}\n',
+        'h:{"sourceType": "document", "id": "d2", "title": "Report", "mediaType": "application/pdf", '
+        '"filename": "report.pdf", "parentId": "p1"}\n',
+    ]
+
+
+@pytest.mark.anyio
 async def test_run_controller_add_reasoning_part_emits_the_summary():
     """The public helper is the only supported way to open a summarized
     reasoning part, so it is pinned rather than the chunk it builds."""
@@ -491,6 +545,29 @@ async def test_run_controller_add_reasoning_part_emits_the_summary():
     assert lines == [
         'aui-reasoning-part-start:{"unstable_summary": "Planning"}\n',
         'g:"thinking"\n',
+    ]
+
+
+@pytest.mark.anyio
+async def test_data_parts_and_text_with_provider_metadata():
+    async def run(controller: RunController):
+        controller.add_text_part(provider_metadata={"model": {"id": 1}})
+        controller.append_text("hello", provider_metadata={})
+        controller.finish_part(provider_metadata={"model": {"id": 2}})
+        controller.add_reasoning_part("Summary", provider_metadata={})
+        controller.append_reasoning("why", provider_metadata={})
+        controller.add_data({"progress": 1})
+        controller.add_data_part("forecast", None)
+        controller.with_parent_id("p1").add_data_part("forecast", {"temp": 70})
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
+    assert lines == [
+        '0:"hello"\n',
+        'aui-reasoning-part-start:{"unstable_summary": "Summary"}\n',
+        'g:"why"\n',
+        '2:[{"progress": 1}]\n',
+        'aui-data:{"name": "forecast", "data": null}\n',
+        'aui-data:{"name": "forecast", "data": {"temp": 70}, "parentId": "p1"}\n',
     ]
 
 
@@ -553,6 +630,29 @@ async def test_run_controller_add_tool_result_marks_a_preliminary_result():
 
 
 @pytest.mark.anyio
+async def test_run_controller_add_tool_result_carries_model_content():
+    parts = [
+        {"type": "text", "text": "Forecast"},
+        {"type": "file", "data": "NzA=", "mediaType": "text/plain"},
+    ]
+
+    async def run_callback(controller: RunController):
+        controller.add_tool_result("t1", "working", is_preliminary=True, model_content=parts)
+        controller.add_tool_result("t1", "done", model_content=[])
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run_callback))]
+    assert [json.loads(line.removeprefix("a:")) for line in lines] == [
+        {"toolCallId": "t1", "result": "working", "isPreliminary": True, "modelContent": parts},
+        {"toolCallId": "t1", "result": "done", "modelContent": []},
+    ]
+
+
+def test_tool_result_rejects_unknown_model_content_type():
+    with pytest.raises(ValueError, match="type 'text' or 'file'"):
+        ToolResultChunk(tool_call_id="t1", result="ok", model_content=[{"type": "image"}])
+
+
+@pytest.mark.anyio
 async def test_run_controller_add_tool_result_default_line_is_unchanged():
     async def run_callback(controller: RunController):
         controller.add_tool_result("t1", "ok")
@@ -575,3 +675,32 @@ async def test_data_stream_response_declares_the_protocol_header() -> None:
     assert response.headers["x-vercel-ai-data-stream"] == "v1"
     assert response.headers["content-type"].startswith("text/plain")
     assert [line async for line in response.body_iterator] == ['0:"hello"\n']
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"type": "text"},
+        {"type": "file", "data": "aGk="},
+        {"type": "file", "mediaType": "text/plain"},
+        {"type": "file", "data": "aGk=", "mediaType": "text/plain", "filename": 1},
+        {"type": "image", "data": "aGk="},
+    ],
+)
+def test_tool_result_rejects_malformed_model_content(part):
+    with pytest.raises(ValueError):
+        ToolResultChunk(tool_call_id="t1", result=None, model_content=[part])
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: TextDeltaChunk("hi", provider_metadata={"model": "id"}),
+        lambda: TextDeltaChunk("hi", provider_metadata=[{"model": {}}]),
+        lambda: TextDeltaChunk("hi", provider_metadata={1: {}}),
+        lambda: DataPartChunk(name=None, data={}),
+    ],
+)
+def test_rejects_invalid_provider_metadata_and_data_part_name(build):
+    with pytest.raises(ValueError):
+        build()

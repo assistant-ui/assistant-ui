@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { Activity, act, type FC, type ReactNode, version } from "react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { ChatModelAdapter } from "../../runtime/utils/chat-model-adapter";
 import type { AssistantRuntime } from "../../runtime/api/assistant-runtime";
@@ -15,28 +16,7 @@ const onReact18 = version.startsWith("18.");
 const Visibility: FC<{ mode: "visible" | "hidden"; children: ReactNode }> =
   onReact18 ? ({ children }) => <>{children}</> : Activity;
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render, waitFor } = await import("@testing-library/react");
 
 afterEach(cleanup);
@@ -87,18 +67,7 @@ it.for(["unmount", "Activity hide"])(
     });
     await waitFor(() => expect(run).toHaveBeenCalledOnce());
     const initialSignal = signal!;
-    const family: Family = { current: After };
-    renderer!.setRefreshHandler((type) =>
-      type === Before || type === After ? family : undefined,
-    );
-    await act(async () => {
-      for (const fiberRoot of fiberRoots) {
-        renderer!.scheduleRefresh(fiberRoot, {
-          staleFamilies: new Set(),
-          updatedFamilies: new Set([family]),
-        });
-      }
-    });
+    await scheduleRefresh(Before, After, act);
     expect(initialSignal.aborted).toBe(false);
     expect(runtime.thread.getState().isRunning).toBe(true);
 

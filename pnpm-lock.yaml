@@ -265,11 +265,11 @@ importers:
         specifier: ^1.7.0
         version: 1.7.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.7)(supports-color@11.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@11.0.0))(supports-color@11.0.0)(ws@8.23.1)(zod@4.6.7)
       '@farming-labs/docs':
-        specifier: 0.2.155
-        version: 0.2.155(react@19.3.1)(supports-color@11.0.0)
+        specifier: 0.2.158
+        version: 0.2.158(react@19.3.1)(supports-color@11.0.0)
       '@farming-labs/theme':
-        specifier: 0.2.155
-        version: 0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@7.29.16(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
+        specifier: 0.2.158
+        version: 0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@7.29.16(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
       '@flue/react':
         specifier: ^2.3.1
         version: 2.3.1(@flue/sdk@2.3.1)(react@19.3.1)
@@ -508,19 +508,19 @@ importers:
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@farm.js/core':
         specifier: ^0.2.0
-        version: 0.2.0(3b67af99ee64c8b22d4fba29239a9b70)
+        version: 0.2.2(2b3d82a9cf43eaddda597052379df35e)
       '@farming-labs/docs':
-        specifier: 0.2.155
-        version: 0.2.155(react@19.3.1)(supports-color@11.0.0)
+        specifier: 0.2.158
+        version: 0.2.158(react@19.3.1)(supports-color@11.0.0)
       '@farming-labs/farmjs':
         specifier: 0.2.152
-        version: 0.2.152(cf77170adc31c5a3d11412770be206ba)
+        version: 0.2.152(c88944c716ffcc81c6677e310e0262ca)
       '@farming-labs/next':
-        specifier: 0.2.155
-        version: 0.2.155(9404fa30e1ab83fdff0b8b7f8e11df58)
+        specifier: 0.2.158
+        version: 0.2.158(7ca87c960fcdd9148544cd5f024ce015)
       '@farming-labs/theme':
-        specifier: 0.2.155
-        version: 0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
+        specifier: 0.2.158
+        version: 0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
@@ -824,7 +824,7 @@ importers:
         version: link:../../packages/x-buildutils
       '@farm.js/cli':
         specifier: ^0.2.0
-        version: 0.2.0(3b67af99ee64c8b22d4fba29239a9b70)
+        version: 0.2.2(2b3d82a9cf43eaddda597052379df35e)
       '@fumadocs/tailwind':
         specifier: ^0.1.5
         version: 0.1.5(tailwindcss@4.3.5)
@@ -5289,11 +5289,11 @@ importers:
         specifier: workspace:*
         version: link:../x-buildutils
       '@farming-labs/docs':
-        specifier: 0.2.155
-        version: 0.2.155(react@19.3.1)(supports-color@11.0.0)
+        specifier: 0.2.158
+        version: 0.2.158(react@19.3.1)(supports-color@11.0.0)
       '@farming-labs/theme':
-        specifier: 0.2.155
-        version: 0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
+        specifier: 0.2.158
+        version: 0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -6837,6 +6837,9 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.16.0
+        version: 1.16.0(zod@4.6.7)
       '@assistant-ui/remote-components-vite':
         specifier: workspace:*
         version: link:../remote-components-vite
@@ -9374,8 +9377,8 @@ packages:
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
 
-  '@better-auth/utils@0.5.1':
-    resolution: {integrity: sha512-WETqw5vQ52uQ/xwWR4E8rTgT6fDEr/wnS+otDNkBCa/69281FCF32OKDdQUcahMCnjsvqXBNiEvAQHFB0EVRRg==}
+  '@better-auth/utils@0.5.2':
+    resolution: {integrity: sha512-EGmQ2H+kKxmGoCZdRJTwQXQfTxN7N8x+ILYxRv42EscBNtHIyvSTRzeB/8GNfq26O3AK0ypqGhLc2cVQAyw7og==}
 
   '@better-fetch/fetch@1.3.3':
     resolution: {integrity: sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==}
@@ -10274,13 +10277,13 @@ packages:
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
     hasBin: true
 
-  '@farm.js/cli@0.2.0':
-    resolution: {integrity: sha512-bwFSngA1PNz7qr3GGjj83p1bxWWXXl13U8YDxJYXYUzoK8N1eO2TOEGNLSktn4ifWTMdcblFJHbBaPYVwh1rbg==}
+  '@farm.js/cli@0.2.2':
+    resolution: {integrity: sha512-86vjmlJMPXUw2VTSgufKZ6clpa7cz2/VL2qpiIFMsR085r38gYgObAcn25TrQMbFRJShSvJmtXy6X04zB7G1zw==}
     engines: {node: '>=22.13.0'}
     hasBin: true
 
-  '@farm.js/core@0.2.0':
-    resolution: {integrity: sha512-Vdisw5Qjf24hqkXz2tthQ1WoBVaap++JKC76ie88S0Kb+oqd717lrQP8hTD8hFtZXMrMm0RSTWLxE93XhjGaVg==}
+  '@farm.js/core@0.2.2':
+    resolution: {integrity: sha512-xEnFG76McsuLfsiMFr29W8oB+rBVe/EnlEvXYyhPoqB775CbRtb/7SvioNlb2pzdBD/ohMmxSZ2L0iBJ8c3+zg==}
     engines: {node: '>=22.13.0'}
     peerDependencies:
       '@farming-labs/docs': ^0.2.118
@@ -10328,8 +10331,8 @@ packages:
     resolution: {integrity: sha512-3Vgq5FEDzdXfmW8cuDvUzif17AEbdSCqlfv6BPbM25miaglwqKeKPJ0xsK17NsDbEC6addtrRDaNu8yIbNf9eA==}
     engines: {node: '>=20.0.0'}
 
-  '@farming-labs/docs@0.2.155':
-    resolution: {integrity: sha512-7kb9DXy6Ot2tB5mGkf4kwXaThS54rtXfeyTUN2fpUS7EcPhmAinjvNq1xozK2RTLAhOQCtWRKSw7MG4h965mjw==}
+  '@farming-labs/docs@0.2.158':
+    resolution: {integrity: sha512-U+drgS8QuzTgV5e5A5Qxyebc5DcLmC8e6KD4nT3LGtdfpksEjCexnnSkILDMPFT2axXWBk3/eQQC34vXVW+1GQ==}
     engines: {node: '>=20'}
     hasBin: true
     peerDependencies:
@@ -10350,8 +10353,8 @@ packages:
       react: ^18.2.0 || ^19.0.0
       react-dom: ^18.2.0 || ^19.0.0
 
-  '@farming-labs/next@0.2.155':
-    resolution: {integrity: sha512-dDSg6jOM9SCpTc5Ce3J+oPOvIDVChOPVZc/28KcjEHTenK2YwSZ9QvTK0LtbQzfNm11Ug8I6p+cOjLpmBfDOxA==}
+  '@farming-labs/next@0.2.158':
+    resolution: {integrity: sha512-IQEx1+J3KbY0edh7xG2XtM26kvgGiCSnqbQfMmsLozrlhTbNyI6Hx4oiDi/+BSID9YhtdvR6iS4ys9ddjBhuuw==}
     peerDependencies:
       '@farming-labs/docs': '>=0.2.121 || ^0.2.133-perf.0'
       '@farming-labs/theme': '>=0.0.1 || ^0.2.133-perf.0'
@@ -10488,10 +10491,10 @@ packages:
   '@farming-labs/orm@0.0.66':
     resolution: {integrity: sha512-YC68T6BDN/uDdMmInRD2mi8U70XqG28Uj9O5lLWHETQSsSqNrdY2NngZd2kycdzxDk+UuGfoIno3EgWKCFT6mA==}
 
-  '@farming-labs/theme@0.2.155':
-    resolution: {integrity: sha512-/P5EoSCLTjG7Ycg7I7XPFezbX2si+mzmuL2wOfzyg/VyfgNXdnk0KTV9+uqiR+XLjuqnLLUG60UArz4O+zjnIA==}
+  '@farming-labs/theme@0.2.158':
+    resolution: {integrity: sha512-fBf7XIt1XuaLHWH0og/lEv+WAr5RCvoEH9G3x8YNN+J4+FMr9K2wZOnPYQJxU6JaMliLW2QfO3iFg/BAytABQw==}
     peerDependencies:
-      '@farming-labs/docs': ^0.2.155
+      '@farming-labs/docs': ^0.2.158
       next: '>=16.0.0'
       react: '>=19.2.0'
       react-dom: '>=19.2.0'
@@ -27206,7 +27209,7 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@better-auth/utils@0.5.1':
+  '@better-auth/utils@0.5.2':
     dependencies:
       '@noble/hashes': 2.4.0
 
@@ -28657,9 +28660,9 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.2
 
-  '@farm.js/cli@0.2.0(3b67af99ee64c8b22d4fba29239a9b70)':
+  '@farm.js/cli@0.2.2(2b3d82a9cf43eaddda597052379df35e)':
     dependencies:
-      '@farm.js/core': 0.2.0(3b67af99ee64c8b22d4fba29239a9b70)
+      '@farm.js/core': 0.2.2(2b3d82a9cf43eaddda597052379df35e)
       '@farm.js/tunnel': 0.1.3
       commander: 11.1.0
       croner: 9.1.0
@@ -28729,7 +28732,7 @@ snapshots:
       - utf-8-validate
       - yaml
 
-  '@farm.js/core@0.2.0(3b67af99ee64c8b22d4fba29239a9b70)':
+  '@farm.js/core@0.2.2(2b3d82a9cf43eaddda597052379df35e)':
     dependencies:
       '@farm.js/islx': 0.0.30(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@tanstack/react-start@1.170.0(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(rollup@4.69.2)(supports-color@11.0.0)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(supports-color@11.0.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.3.4(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@farming-labs/orm': 0.0.66
@@ -28760,7 +28763,7 @@ snapshots:
       vite: 8.3.4(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
       zod: 4.6.7
     optionalDependencies:
-      '@farming-labs/docs': 0.2.155(react@19.3.1)(supports-color@11.0.0)
+      '@farming-labs/docs': 0.2.158(react@19.3.1)(supports-color@11.0.0)
       '@tailwindcss/vite': 4.3.5(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@vercel/og': 1.0.1(@types/node@26.6.11)
       react: 19.3.1
@@ -28840,7 +28843,7 @@ snapshots:
 
   '@farm.js/tunnel@0.1.3': {}
 
-  '@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0)':
+  '@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0)':
     dependencies:
       '@clack/prompts': 1.9.0
       '@modelcontextprotocol/server': 2.3.0
@@ -28863,11 +28866,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@farming-labs/farmjs@0.2.152(cf77170adc31c5a3d11412770be206ba)':
+  '@farming-labs/farmjs@0.2.152(c88944c716ffcc81c6677e310e0262ca)':
     dependencies:
-      '@farm.js/core': 0.2.0(3b67af99ee64c8b22d4fba29239a9b70)
-      '@farming-labs/docs': 0.2.155(react@19.3.1)(supports-color@11.0.0)
-      '@farming-labs/theme': 0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
+      '@farm.js/core': 0.2.2(2b3d82a9cf43eaddda597052379df35e)
+      '@farming-labs/docs': 0.2.158(react@19.3.1)(supports-color@11.0.0)
+      '@farming-labs/theme': 0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
       '@mdx-js/mdx': 3.1.1(supports-color@11.0.0)
       '@mdx-js/rollup': 3.1.1(rollup@4.69.2)(supports-color@11.0.0)
       '@scalar/core': 0.4.6
@@ -28900,11 +28903,11 @@ snapshots:
       - supports-color
       - waku
 
-  '@farming-labs/next@0.2.155(9404fa30e1ab83fdff0b8b7f8e11df58)':
+  '@farming-labs/next@0.2.158(7ca87c960fcdd9148544cd5f024ce015)':
     dependencies:
       '@babel/parser': 7.29.7
-      '@farming-labs/docs': 0.2.155(react@19.3.1)(supports-color@11.0.0)
-      '@farming-labs/theme': 0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
+      '@farming-labs/docs': 0.2.158(react@19.3.1)(supports-color@11.0.0)
+      '@farming-labs/theme': 0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)
       '@mdx-js/loader': 3.1.1(supports-color@11.0.0)
       '@mdx-js/react': 3.1.1(@types/react@19.3.3)(react@19.3.1)
       '@next/mdx': 16.5.0(@mdx-js/loader@3.1.1(supports-color@11.0.0))(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))
@@ -29121,9 +29124,9 @@ snapshots:
 
   '@farming-labs/orm@0.0.66': {}
 
-  '@farming-labs/theme@0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@7.29.16(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)':
+  '@farming-labs/theme@0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@7.29.16(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)':
     dependencies:
-      '@farming-labs/docs': 0.2.155(react@19.3.1)(supports-color@11.0.0)
+      '@farming-labs/docs': 0.2.158(react@19.3.1)(supports-color@11.0.0)
       fumadocs-core: 16.17.8(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@7.29.16(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)
       fumadocs-ui: 16.17.8(c7f2433b0a914cdf702f37dff20a5239)
       gray-matter: 4.0.3
@@ -29158,9 +29161,9 @@ snapshots:
       - takumi-js
       - waku
 
-  '@farming-labs/theme@0.2.155(@farming-labs/docs@0.2.155(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)':
+  '@farming-labs/theme@0.2.158(@farming-labs/docs@0.2.158(react@19.3.1)(supports-color@11.0.0))(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(tailwindcss@4.3.5)':
     dependencies:
-      '@farming-labs/docs': 0.2.155(react@19.3.1)(supports-color@11.0.0)
+      '@farming-labs/docs': 0.2.158(react@19.3.1)(supports-color@11.0.0)
       fumadocs-core: 16.17.8(@mdx-js/mdx@3.1.1(supports-color@11.0.0))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.85.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)
       fumadocs-ui: 16.17.8(12800e5e34267f760c7fe5203fe10bab)
       gray-matter: 4.0.3
@@ -37215,7 +37218,7 @@ snapshots:
 
   better-call@1.4.6(zod@4.6.7):
     dependencies:
-      '@better-auth/utils': 0.5.1
+      '@better-auth/utils': 0.5.2
       '@better-fetch/fetch': 1.3.3
       rou3: 0.9.2
       set-cookie-parser: 3.2.3

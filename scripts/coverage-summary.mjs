@@ -1,31 +1,25 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { optionValues } from "./lib/script-options.mjs";
+import { packageManifestFiles, readJson } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const WORKSPACE_ROOTS = ["packages", "apps", "examples", "templates"];
 const METRICS = ["lines", "statements", "functions", "branches"];
 
-const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
-
 export function collectCoverageSummaries(root = repoRoot) {
   return WORKSPACE_ROOTS.flatMap((workspaceRoot) => {
     const dir = path.join(root, workspaceRoot);
     if (!existsSync(dir)) return [];
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => path.join(dir, entry.name))
-      .filter(
-        (workspaceDir) =>
-          existsSync(path.join(workspaceDir, "package.json")) &&
-          existsSync(path.join(workspaceDir, "coverage/coverage-summary.json")),
+    return packageManifestFiles(dir)
+      .filter(({ packageDir }) =>
+        existsSync(path.join(packageDir, "coverage/coverage-summary.json")),
       )
-      .map((workspaceDir) => ({
-        name: readJson(path.join(workspaceDir, "package.json")).name,
-        total: readJson(
-          path.join(workspaceDir, "coverage/coverage-summary.json"),
-        ).total,
+      .map(({ packageDir, manifest }) => ({
+        name: readJson(manifest).name,
+        total: readJson(path.join(packageDir, "coverage/coverage-summary.json"))
+          .total,
       }));
   }).sort((a, b) => a.name.localeCompare(b.name));
 }

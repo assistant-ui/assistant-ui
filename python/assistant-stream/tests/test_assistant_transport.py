@@ -1,14 +1,18 @@
+import logging
+import asyncio
 import pytest
 from assistant_stream import create_run, RunController
 from assistant_stream.assistant_stream_chunk import (
     AnnotationsChunk,
     DataChunk,
+    DocumentSourceChunk,
     ErrorChunk,
     FileChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
     SourceChunk,
     StepFinishChunk,
+    StepResetChunk,
     StepStartChunk,
     TextDeltaChunk,
     ToolCallArgsTextFinishChunk,
@@ -19,6 +23,86 @@ from assistant_stream.assistant_stream_chunk import (
 )
 from assistant_stream.serialization.assistant_transport import AssistantTransportEncoder
 import json
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["text", "reasoning"])
+async def test_provider_metadata_on_part_start_delta_and_finish(kind):
+    async def run(controller: RunController):
+        child = controller.with_parent_id("p1")
+        if kind == "text":
+            child.add_text_part(provider_metadata={})
+            child.append_text("first", provider_metadata={"model": {"id": 1}})
+        else:
+            child.add_reasoning_part(provider_metadata={})
+            child.append_reasoning("first", provider_metadata={"model": {"id": 1}})
+        controller.finish_part(provider_metadata={"wrong": {}})
+        child.finish_part(provider_metadata={"model": {"id": 2}})
+        child.append_text("next")
+        controller.add_data_part("result", None)
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": kind, "parentId": "p1", "providerMetadata": {}}, "path": []},
+        {"type": "text-delta", "textDelta": "first", "path": [0], "providerMetadata": {"model": {"id": 1}}},
+        {"type": "part-finish", "path": [0], "providerMetadata": {"model": {"id": 2}}},
+        {"type": "part-start", "part": {"type": "text", "parentId": "p1"}, "path": []},
+        {"type": "text-delta", "textDelta": "next", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "part-start", "part": {"type": "data", "name": "result", "data": None}, "path": []},
+        {"type": "part-finish", "path": [2]},
+    ]
+
+
+@pytest.mark.anyio
+async def test_assistant_transport_frames_document_sources():
+    async def stream():
+        yield DocumentSourceChunk(id="d1", title="Guide", media_type="text/plain")
+        yield DocumentSourceChunk(
+            id="d2",
+            title="Report",
+            media_type="application/pdf",
+            filename="report.pdf",
+            parent_id="p1",
+        )
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(stream())
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {
+            "type": "part-start",
+            "part": {
+                "type": "source",
+                "sourceType": "document",
+                "id": "d1",
+                "title": "Guide",
+                "mediaType": "text/plain",
+            },
+            "path": [],
+        },
+        {"type": "part-finish", "path": [0]},
+        {
+            "type": "part-start",
+            "part": {
+                "type": "source",
+                "sourceType": "document",
+                "id": "d2",
+                "title": "Report",
+                "mediaType": "application/pdf",
+                "filename": "report.pdf",
+                "parentId": "p1",
+            },
+            "path": [],
+        },
+        {"type": "part-finish", "path": [1]},
+    ]
 
 
 @pytest.mark.anyio
@@ -156,14 +240,17 @@ async def test_assistant_transport_encoder_media_type():
 
 
 @pytest.mark.anyio
-async def test_assistant_transport_encoder_tool_calls():
+@pytest.mark.parametrize("provider_executed", [False, True])
+async def test_assistant_transport_encoder_tool_calls(provider_executed):
     """Tool calls open a tool-call part, stream args as text-deltas, and close
     with result + tool-call-args-text-finish + part-finish."""
     encoder = AssistantTransportEncoder()
     collected_chunks = []
 
     async def run_callback(controller: RunController):
-        tool_controller = await controller.add_tool_call("get_weather", "tool_1")
+        tool_controller = await controller.add_tool_call(
+            "get_weather", "tool_1", provider_executed=provider_executed
+        )
         tool_controller.append_args_text('{"location": "NYC"}')
         tool_controller.set_response({"temp": 70})
 
@@ -182,6 +269,7 @@ async def test_assistant_transport_encoder_tool_calls():
                 "type": "tool-call",
                 "toolCallId": "tool_1",
                 "toolName": "get_weather",
+                **({"providerExecuted": True} if provider_executed else {}),
             },
             "path": [],
         },
@@ -332,8 +420,8 @@ async def test_assistant_transport_encoder_run_controller_preliminary_responses(
     async def run_callback(controller: RunController):
         tool = await controller.add_tool_call("get_weather", "tool_1")
         tool.append_args_text('{"city": "NYC"}')
-        tool.set_response({"status": "working"}, is_preliminary=True)
-        tool.set_response({"temp": 70})
+        tool.set_response({"status": "working"}, is_preliminary=True, model_content=[])
+        tool.set_response({"temp": 70}, model_content=[{"type": "text", "text": "Sunny"}])
 
     collected = [
         json.loads(line[6:-2])
@@ -349,10 +437,11 @@ async def test_assistant_transport_encoder_run_controller_preliminary_responses(
         "result",
         "part-finish",
     ]
-    assert [frame.get("isPreliminary") for frame in collected if frame["type"] == "result"] == [
-        True,
-        None,
-    ]
+    preliminary, final = (frame for frame in collected if frame["type"] == "result")
+    assert preliminary["isPreliminary"] is True
+    assert preliminary["modelContent"] == []
+    assert "isPreliminary" not in final
+    assert final["modelContent"] == [{"type": "text", "text": "Sunny"}]
 
 
 @pytest.mark.anyio
@@ -819,6 +908,202 @@ async def test_assistant_transport_encoder_step_finish_message_level():
             "isContinued": False,
         }
     ]
+
+
+@pytest.mark.anyio
+async def test_run_controller_resets_open_text_and_finishes_the_message():
+    async def run(controller: RunController):
+        controller.add_step_start("attempt")
+        controller.append_text("draft")
+        controller.add_step_reset()
+        controller.append_text("answer")
+        controller.add_message_finish("length", input_tokens=13, output_tokens=8)
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames == [
+        {"type": "step-start", "messageId": "attempt"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "draft", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "step-reset"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "answer", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "message-finish", "finishReason": "length", "usage": {"inputTokens": 13, "outputTokens": 8}},
+    ]
+
+
+async def _frames(chunks):
+    async def stream():
+        for chunk in chunks:
+            yield chunk
+
+    return [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(stream())
+        if line != "data: [DONE]\n\n"
+    ]
+
+
+@pytest.mark.anyio
+async def test_step_reset_releases_tool_calls_from_the_discarded_step():
+    frames = await _frames(
+        [
+            StepStartChunk("one"),
+            ToolCallBeginChunk("kept", "weather"),
+            StepStartChunk("two"),
+            ToolCallBeginChunk("retry", "weather"),
+            StepResetChunk(),
+            ToolResultChunk("retry", "stale"),
+            ToolCallBeginChunk("retry", "weather"),
+            ToolResultChunk("retry", "fresh"),
+            ToolResultChunk("kept", "sunny"),
+        ]
+    )
+    retry_begin = {"type": "tool-call", "toolCallId": "retry", "toolName": "weather"}
+    assert [f for f in frames if f.get("part") == retry_begin] == [
+        {"type": "part-start", "part": retry_begin, "path": []},
+        {"type": "part-start", "part": retry_begin, "path": []},
+    ]
+    results = [(f["result"], f["path"]) for f in frames if f["type"] == "result"]
+    assert results == [("fresh", [2]), ("sunny", [0])]
+    assert {"type": "part-finish", "path": [1]} not in frames
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("retry_id", ["c1", "c2"])
+@pytest.mark.parametrize("forwarded_before_reset", [False, True])
+async def test_step_reset_drops_everything_from_the_discarded_tool_call(
+    retry_id, forwarded_before_reset
+):
+    async def run(controller: RunController):
+        controller.add_step_start("attempt")
+        stale = await controller.add_tool_call("weather", "c1")
+        stale.append_args_text('{"city": "old"}')
+        stale.set_response("stale")
+        if forwarded_before_reset:
+            await asyncio.sleep(0)
+            while not stale.queue.empty():
+                await asyncio.sleep(0)
+            await asyncio.sleep(0)
+        controller.add_step_reset()
+        fresh = await controller.add_tool_call("weather", retry_id)
+        fresh.set_response("fresh")
+        stale.set_response("late")
+        stale.append_args_text("late")
+        stale.set_approval({"id": "review"})
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    reset = frames.index({"type": "step-reset"})
+    before, after = frames[:reset], frames[reset + 1 :]
+    stale_results = [f["result"] for f in before if f["type"] == "result"]
+    assert stale_results == (["stale"] if forwarded_before_reset else [])
+    assert [f["part"]["toolCallId"] for f in after if f["type"] == "part-start"] == [retry_id]
+    assert [f["result"] for f in after if f["type"] == "result"] == ["fresh"]
+    assert not [f for f in after if "old" in json.dumps(f) or "late" in json.dumps(f)]
+    assert not [f for f in frames if f["type"] == "tool-call-approval"]
+    retry_path = next(f for f in after if f["type"] == "result")["path"]
+    assert {"type": "part-finish", "path": retry_path} in after
+
+
+@pytest.mark.anyio
+async def test_reset_keeps_a_tool_call_finished_in_the_previous_step():
+    async def run(controller: RunController):
+        controller.add_step_start("s1")
+        tool = await controller.add_tool_call("search", "c1")
+        tool.append_args_text('{"q": "x"}')
+        tool.set_response("found")
+        controller.add_step_finish("tool-calls")
+        controller.add_step_start("s2")
+        await asyncio.sleep(0)
+        controller.append_text("draft")
+        controller.add_step_reset()
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    begin = next(
+        i for i, f in enumerate(frames)
+        if f["type"] == "part-start" and f["part"].get("toolCallId") == "c1"
+    )
+    assert begin < frames.index({"type": "step-start", "messageId": "s2"})
+    result = next(f for f in frames if f["type"] == "result")
+    assert result == {"type": "result", "result": "found", "isError": False, "path": [0]}
+
+
+@pytest.mark.anyio
+async def test_step_start_closes_text_so_a_reset_keeps_the_earlier_step():
+    frames = await _frames(
+        [
+            StepStartChunk("one"),
+            TextDeltaChunk("kept"),
+            StepStartChunk("two"),
+            TextDeltaChunk("draft"),
+            StepResetChunk(),
+        ]
+    )
+    assert frames == [
+        {"type": "step-start", "messageId": "one"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "kept", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "step-start", "messageId": "two"},
+        {"type": "part-start", "part": {"type": "text"}, "path": []},
+        {"type": "text-delta", "textDelta": "draft", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+        {"type": "step-reset"},
+    ]
+
+
+@pytest.mark.anyio
+async def test_message_finish_is_sent_before_a_callback_error():
+    async def run(controller: RunController):
+        controller.append_text("partial")
+        controller.add_message_finish("error")
+        raise RuntimeError("boom")
+
+    chunks = []
+    with pytest.raises(RuntimeError, match="boom"):
+        async for chunk in create_run(run):
+            chunks.append(chunk.type)
+    assert chunks[-1] == "message-finish"
+
+
+@pytest.mark.anyio
+async def test_each_bare_reasoning_part_opens_its_own_part(caplog):
+    async def run(controller: RunController):
+        controller.add_reasoning_part()
+        controller.append_reasoning("a")
+        controller.add_reasoning_part()
+        controller.append_reasoning("b")
+        controller.finish_part()
+        controller.finish_part(provider_metadata={"model": {"id": 1}})
+
+    with caplog.at_level(logging.WARNING):
+        frames = [
+            json.loads(line[6:-2])
+            async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+            if line != "data: [DONE]\n\n"
+        ]
+    assert frames == [
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "a", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+        {"type": "part-start", "part": {"type": "reasoning"}, "path": []},
+        {"type": "text-delta", "textDelta": "b", "path": [1]},
+        {"type": "part-finish", "path": [1]},
+    ]
+    assert "part-finish for parent None" in caplog.text
 
 
 @pytest.mark.anyio

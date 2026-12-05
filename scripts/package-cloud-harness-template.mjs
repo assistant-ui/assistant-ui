@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readJson } from "./lib/workspace.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.resolve(
@@ -52,9 +53,7 @@ try {
   mkdirSync(vendor, { recursive: true });
   for (const directory of packages) {
     const location = path.join(source, directory);
-    const original = JSON.parse(
-      readFileSync(path.join(location, "package.json"), "utf8"),
-    );
+    const original = readJson(path.join(location, "package.json"));
     const destination = path.join(stage, original.name.replaceAll("/", "-"));
     mkdirSync(destination);
     cpSync(path.join(location, "dist"), path.join(destination, "dist"), {
@@ -83,9 +82,7 @@ try {
         normalizations.push(`${name} becomes a required peer ${specifier}`);
       }
     if (published.dependencies?.["harness-sdk"] === "workspace:*") {
-      const harness = JSON.parse(
-        readFileSync(path.join(source, packages[0], "package.json"), "utf8"),
-      );
+      const harness = readJson(path.join(source, packages[0], "package.json"));
       delete published.dependencies["harness-sdk"];
       published.peerDependencies["harness-sdk"] = `^${harness.version}`;
       normalizations.push(
@@ -137,7 +134,7 @@ try {
     )
       rmSync(path.join(vendor, filename));
   const manifestFile = path.join(root, "templates/cloud-harness/package.json");
-  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  const manifest = readJson(manifestFile);
   for (const artifact of artifacts)
     manifest.dependencies[artifact.name] = `file:vendor/${artifact.filename}`;
   writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);

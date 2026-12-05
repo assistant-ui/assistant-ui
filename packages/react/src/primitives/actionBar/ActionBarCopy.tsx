@@ -4,6 +4,7 @@ import { forwardRef } from "react";
 import type { ActionButtonProps } from "../../utils/createActionButton";
 import { composeEventHandlers } from "radix-ui/internal";
 import { Primitive } from "../../utils/Primitive";
+import { defaultCopyToClipboard } from "@assistant-ui/core/store/internal";
 import { useActionBarCopy } from "@assistant-ui/core/react";
 import { useAuiState } from "@assistant-ui/store";
 
@@ -32,18 +33,13 @@ import { useAuiState } from "@assistant-ui/store";
  * ```
  */
 const useActionBarPrimitiveCopy = ({
-  copiedDuration = 3000,
+  copiedDuration,
 }: {
   copiedDuration?: number | undefined;
 } = {}) => {
   const { copy, disabled } = useActionBarCopy({
     copiedDuration,
-    copyToClipboard: (text) => {
-      if (typeof navigator === "undefined" || !navigator.clipboard) {
-        return Promise.reject(new Error("Clipboard API is unavailable"));
-      }
-      return navigator.clipboard.writeText(text);
-    },
+    copyToClipboard: defaultCopyToClipboard,
   });
   if (disabled) return null;
   return copy;

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { hasOption } from "./lib/script-options.mjs";
+import { readJson } from "./lib/workspace.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -79,7 +80,7 @@ function main() {
     writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
     return;
   }
-  const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+  const baseline = readJson(baselinePath);
   const { added, removed } = compareToBaseline(current, baseline);
   for (const key of added) console.error(`new: ${key}`);
   for (const key of removed) console.error(`resolved: ${key}`);

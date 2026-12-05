@@ -12,7 +12,12 @@ import { isAttrDisabled } from "./attrDisabled";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { AttachmentByIndexProvider } from "./AttachmentByIndexProvider";
-import { getAttachmentKeys } from "@assistant-ui/core/internal";
+import { composerAddAttachmentDisabled } from "@assistant-ui/core/store/internal";
+import {
+  createComposerFileDragSession,
+  openComposerFilePicker,
+  getAttachmentKeys,
+} from "@assistant-ui/core/internal";
 import { useStableKeys } from "./stableKeys";
 
 /**
@@ -41,8 +46,9 @@ export const ComposerPrimitiveAttachments = defineComponent({
 
 /**
  * A button that opens a file picker and adds the selected files to the
- * composer. Disabled while the thread is disabled or the composer is not
- * editable. The picker's accept filter follows the composer's `attachmentAccept`.
+ * composer. Disabled while the thread is disabled, the composer is not
+ * editable, or the runtime reports no attachment support. The picker's accept
+ * filter follows the composer's `attachmentAccept`.
  */
 export const ComposerPrimitiveAddAttachment = defineComponent({
   name: "ComposerPrimitiveAddAttachment",
@@ -61,37 +67,19 @@ export const ComposerPrimitiveAddAttachment = defineComponent({
     watch(threadId, () => scopeGeneration++, { flush: "sync" });
     onScopeDispose(() => scopeGeneration++);
     const disabled = useAuiState(
-      (s) => s.thread.isDisabled || !s.composer.isEditing,
+      (s) =>
+        composerAddAttachmentDisabled(s) || !s.thread.capabilities.attachments,
     );
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || disabled.value || isAttrDisabled(attrs))
         return;
 
-      const pickerScopeGeneration = scopeGeneration;
-      const input = document.createElement("input");
-      input.type = "file";
-      input.multiple = props.multiple;
-      input.hidden = true;
-
-      const attachmentAccept = aui.composer.getState().attachmentAccept;
-      if (attachmentAccept !== "*") {
-        input.accept = attachmentAccept;
-      }
-
-      document.body.appendChild(input);
-
-      input.onchange = (e) => {
-        const fileList = (e.target as HTMLInputElement).files;
-        if (fileList && scopeGeneration === pickerScopeGeneration) {
-          for (const file of Array.from(fileList)) {
-            aui.composer.addAttachment(file).catch(() => {});
-          }
-        }
-        input.remove();
-      };
-      input.oncancel = () => input.remove();
-
-      input.click();
+      openComposerFilePicker({
+        accept: aui.composer.getState().attachmentAccept,
+        multiple: props.multiple,
+        getScopeGeneration: () => scopeGeneration,
+        addAttachment: (file) => aui.composer.addAttachment(file),
+      });
     };
     return () =>
       h(
@@ -134,54 +122,14 @@ export const ComposerPrimitiveAttachmentDropzone = defineComponent({
       },
     );
 
-    const isFileDrag = (event: DragEvent) =>
-      event.dataTransfer?.types.includes("Files") === true;
-
-    const onDragenterCapture = (event: DragEvent) => {
-      if (props.disabled || !isFileDrag(event)) return;
-      event.preventDefault();
-      if (
-        threadDisabled.value ||
-        !aui.thread.getState().capabilities.attachments
-      ) {
-        event.dataTransfer!.dropEffect = "none";
-        return;
-      }
-      isDragging.value = true;
-    };
-    const onDragoverCapture = (event: DragEvent) => {
-      if (props.disabled || !isFileDrag(event)) return;
-      event.preventDefault();
-      if (
-        threadDisabled.value ||
-        !aui.thread.getState().capabilities.attachments
-      ) {
-        event.dataTransfer!.dropEffect = "none";
-        return;
-      }
-      if (!isDragging.value) isDragging.value = true;
-    };
-    const onDragleaveCapture = (event: DragEvent) => {
-      if (props.disabled || !isFileDrag(event)) return;
-      const related = event.relatedTarget as Node | null;
-      if (related && (event.currentTarget as Node).contains(related)) return;
-      isDragging.value = false;
-    };
-    const onDropCapture = (event: DragEvent) => {
-      if (props.disabled || !isFileDrag(event)) return;
-      isDragging.value = false;
-      event.preventDefault();
-      const files = Array.from(event.dataTransfer?.files ?? []);
-      if (
-        threadDisabled.value ||
-        !aui.thread.getState().capabilities.attachments ||
-        files.length === 0
-      )
-        return;
-      for (const file of files) {
-        aui.composer.addAttachment(file).catch(() => {});
-      }
-    };
+    const session = createComposerFileDragSession({
+      canAttach: () =>
+        !threadDisabled.value && aui.thread.getState().capabilities.attachments,
+      setDragging: (dragging) => {
+        isDragging.value = dragging;
+      },
+      addAttachment: (file) => aui.composer.addAttachment(file),
+    });
 
     return () =>
       h(
@@ -190,10 +138,12 @@ export const ComposerPrimitiveAttachmentDropzone = defineComponent({
           ...(!props.disabled &&
             !threadDisabled.value &&
             isDragging.value && { "data-dragging": "true" }),
-          onDragenterCapture,
-          onDragoverCapture,
-          onDragleaveCapture,
-          onDropCapture,
+          ...(!props.disabled && {
+            onDragenterCapture: session.over,
+            onDragoverCapture: session.over,
+            onDragleaveCapture: session.leave,
+            onDropCapture: session.drop,
+          }),
         }),
         slots.default?.(),
       );

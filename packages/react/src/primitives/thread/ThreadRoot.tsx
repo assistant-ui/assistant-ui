@@ -1,20 +1,18 @@
 "use client";
 
 import { Primitive } from "../../utils/Primitive";
-import { isCompositionKey } from "@assistant-ui/core/internal";
+import { createThreadEscapeController } from "@assistant-ui/core/internal";
 import {
   type ComponentRef,
   forwardRef,
   type ComponentPropsWithoutRef,
-  type KeyboardEventHandler,
   useEffect,
+  useMemo,
   useRef,
 } from "react";
 import { useAui } from "@assistant-ui/store";
 import { useComposedRefs } from "radix-ui/internal";
 import { ThreadRootElementContext } from "./ThreadRootElementContext";
-
-const escapeEventThreadRoots = new WeakMap<KeyboardEvent, Element>();
 
 export namespace ThreadPrimitiveRoot {
   export type Element = ComponentRef<typeof Primitive.div>;
@@ -53,52 +51,15 @@ export const ThreadPrimitiveRoot = forwardRef<
   const aui = useAui();
   const rootRef = useRef<ThreadPrimitiveRoot.Element>(null);
   const composedRef = useComposedRefs(ref, rootRef);
-  const handleRootKeyDown: KeyboardEventHandler<ThreadPrimitiveRoot.Element> = (
-    event,
-  ) => {
-    if (event.key === "Escape" && rootRef.current) {
-      escapeEventThreadRoots.set(event.nativeEvent, rootRef.current);
-    }
-    props.onKeyDown?.(event);
-  };
+  const { handleRootKeyDown, handleDocumentKeyDown } = useMemo(
+    () => createThreadEscapeController(aui, () => rootRef.current),
+    [aui],
+  );
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // An Escape that ends an IME composition belongs to the input method.
-      if (isCompositionKey(event)) return;
-      if (event.defaultPrevented || aui.thread.source === null) return;
-      const eventThreadRoot =
-        escapeEventThreadRoots.get(event) ??
-        event
-          .composedPath()
-          .find(
-            (target) =>
-              target instanceof Element &&
-              target.hasAttribute("data-aui-thread-root"),
-          );
-      if (eventThreadRoot && eventThreadRoot !== rootRef.current) return;
-      if (aui.thread.getState().speech == null) return;
-      event.preventDefault();
-      try {
-        aui.thread.stopSpeaking();
-      } catch (error) {
-        // getState() is the last rendered snapshot, so speech can finish before this call.
-        if (
-          !(error instanceof Error) ||
-          error.message !== "No message is being spoken"
-        ) {
-          throw error;
-        }
-      }
-    };
-
-    // Bubble phase lets capture-phase Escape handlers consume the event first.
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [aui]);
+    document.addEventListener("keydown", handleDocumentKeyDown);
+    return () => document.removeEventListener("keydown", handleDocumentKeyDown);
+  }, [handleDocumentKeyDown]);
 
   return (
     <ThreadRootElementContext.Provider value={rootRef}>
@@ -106,7 +67,10 @@ export const ThreadPrimitiveRoot = forwardRef<
         {...props}
         data-aui-thread-root=""
         ref={composedRef}
-        onKeyDown={handleRootKeyDown}
+        onKeyDown={(event) => {
+          handleRootKeyDown(event.nativeEvent);
+          props.onKeyDown?.(event);
+        }}
       />
     </ThreadRootElementContext.Provider>
   );

@@ -1,12 +1,12 @@
 "use client";
 
+import { measureContentInsetHeight } from "@assistant-ui/core/internal";
 import { useComposedRefs } from "radix-ui/internal";
 import { Primitive } from "../../utils/Primitive";
 import {
   type ComponentRef,
   forwardRef,
   type ComponentPropsWithoutRef,
-  useCallback,
 } from "react";
 import { useSizeHandle } from "../../utils/hooks/useSizeHandle";
 import { useThreadViewport } from "../../context/react/ThreadViewportContext";
@@ -45,12 +45,7 @@ export const ThreadPrimitiveViewportFooter = forwardRef<
   ThreadPrimitiveViewportFooter.Props
 >((props, forwardedRef) => {
   const register = useThreadViewport((s) => s.registerContentInset);
-  const getHeight = useCallback((el: HTMLElement) => {
-    const marginTop = parseFloat(getComputedStyle(el).marginTop) || 0;
-    return el.offsetHeight + marginTop;
-  }, []);
-
-  const resizeRef = useSizeHandle(register, getHeight);
+  const resizeRef = useSizeHandle(register, measureContentInsetHeight);
 
   const ref = useComposedRefs(forwardedRef, resizeRef);
 

@@ -1,5 +1,10 @@
 import { logger } from "./logger";
 
+export const isAssistantUiLibrary = (name: string): boolean =>
+  name.startsWith("@assistant-ui/") ||
+  name === "assistant-stream" ||
+  name === "assistant-cloud";
+
 export function logPackageJsonParseError(
   packageJsonPath: string,
   commandName: string,

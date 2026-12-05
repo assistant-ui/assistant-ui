@@ -19,7 +19,7 @@ import {
   isAttachmentComplete,
   isCreateAttachment,
 } from "../../types/attachment";
-import type { QuoteInfo } from "../../types/quote";
+import { getComposerEditDraft } from "../../runtime/utils/composer-edit-draft";
 import type { ExternalThreadQueueAdapter } from "../../runtime/queue/external-thread-queue-adapter";
 import type {
   AttachmentAddErrorReason,
@@ -29,27 +29,37 @@ import type {
 } from "../../runtime/interfaces/composer-runtime-core";
 import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { QueueItemState } from "../scopes/queue-item";
+import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { ComposerSendOptions } from "../scopes/composer";
-import { fileMatchesAccept, liftNonTextParts } from "../../adapters/attachment";
+import { fileMatchesAccept } from "../../adapters/attachment";
 import {
   AttachmentAddOperations,
   drainAttachmentAdd,
 } from "../../runtime/utils/attachment-add-operations";
-import { AttachmentSendOperations } from "../../runtime/utils/attachment-send-operations";
 import {
+  AttachmentSendOperations,
+  settleAttachmentBatch,
+} from "../../runtime/utils/attachment-send-operations";
+import {
+  getDraftAttachments,
   matchInTransit,
+  mergeDraftText,
   retainInTransit,
 } from "../../runtime/utils/composer-submission";
+import {
+  attachmentAddErrorPayload,
+  attachmentAddPayload,
+  composerEventContext,
+  composerSendPayload,
+  composerTextChangePayload,
+} from "../../runtime/utils/composer-event-payload";
 import { generateId } from "../../utils/id";
 import type { ExternalThreadMessage } from "./external-thread";
 import { QueueItemClient } from "./queue-item-client";
 
 const EMPTY_QUEUE_ITEMS: readonly QueueItemState[] = [];
 
-type ComposerEventContext = {
-  readonly threadId: string;
-  readonly messageId?: string;
-};
+type ComposerEventContext = ReturnType<typeof composerEventContext>;
 
 export const getEventThreadId = (
   client: AssistantClient | null | undefined,
@@ -216,12 +226,11 @@ const useComposerClientResource = ({
   const cleanupEpoch = useRef(0);
   const messageId = message?.id;
   const getEventContext = useCallback(
-    (): ComposerEventContext => ({
-      threadId: getEventThreadId(clientRef?.current),
-      ...(type === "edit" && messageId !== undefined
-        ? { messageId }
-        : undefined),
-    }),
+    () =>
+      composerEventContext(
+        getEventThreadId(clientRef?.current),
+        type === "edit" ? messageId : undefined,
+      ),
     [clientRef, messageId, type],
   );
   const writeText = useCallback(
@@ -232,7 +241,10 @@ const useComposerClientResource = ({
     ) => {
       if (next === textRef.current) return;
       setTextState(next);
-      emit("composer.textChange", { ...eventContext, text: next, origin });
+      emit("composer.textChange", {
+        ...eventContext,
+        ...composerTextChangePayload(next, origin),
+      });
     },
     [emit, setTextState, textRef],
   );
@@ -247,7 +259,7 @@ const useComposerClientResource = ({
   ) => {
     emit("composer.attachmentAdd", {
       ...eventContext,
-      ...(contentType ? { contentType } : undefined),
+      ...attachmentAddPayload(contentType),
     });
   };
   const emitAttachmentAddError = (
@@ -259,10 +271,7 @@ const useComposerClientResource = ({
   ) => {
     emit("composer.attachmentAddError", {
       ...eventContext,
-      ...(attachmentId !== undefined ? { attachmentId } : undefined),
-      reason,
-      message,
-      ...(contentType ? { contentType } : undefined),
+      ...attachmentAddErrorPayload(reason, message, attachmentId, contentType),
     });
   };
 
@@ -294,25 +303,15 @@ const useComposerClientResource = ({
 
   const updateFromMessage = () => {
     if (!message) return;
-    const messageText = message.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n\n");
-    setText(messageText);
-    setRole(message.role);
-    setQuote(message.metadata.custom.quote as QuoteInfo | undefined);
-    const restored = message.attachments ?? [];
+    const restored = getDraftAttachments(message.attachments ?? []);
+    const draft = getComposerEditDraft(message, restored);
+    setText(draft.text);
+    setRole(draft.role);
+    setQuote(draft.quote);
     for (const attachment of restored)
       attachmentSends.abandonRemoval(attachment);
-    if (message.role === "user") {
-      setAttachments([...restored, ...liftNonTextParts(message.content)]);
-      nonTextPassthrough.current = [];
-    } else {
-      setAttachments(restored);
-      nonTextPassthrough.current = message.content.filter(
-        (part) => part.type !== "text",
-      );
-    }
+    setAttachments(draft.attachments);
+    nonTextPassthrough.current = draft.nonTextPassthrough;
   };
 
   const captureLocalCleanupOwner = useCallback((): CleanupOwner => {
@@ -356,7 +355,8 @@ const useComposerClientResource = ({
   const handleRemoveAttachment = useCallback(
     async (attachment: Attachment) => {
       if (!attachmentSends.beginRemoval(attachment)) return;
-      attachmentAddOperations.cancel(attachment.id);
+      if (!isAttachmentComplete(attachment))
+        attachmentAddOperations.cancel(attachment.id);
       setAttachments((prev) =>
         prev.some((candidate) => candidate === attachment) ? [...prev] : prev,
       );
@@ -428,30 +428,24 @@ const useComposerClientResource = ({
     ],
   );
 
-  const attachmentClients = useClientLookup(
-    attachments.map((attachment) =>
-      withKey(
-        attachment.id,
-        AttachmentResource({
-          attachment,
-          onRemove: () => handleRemoveAttachment(attachment),
-        }),
-      ),
-    ),
+  const createAttachmentElement = (key: string, attachment: Attachment) =>
+    withKey(
+      key,
+      AttachmentResource({
+        attachment,
+        onRemove: () => handleRemoveAttachment(attachment),
+      }),
+      [attachment, handleRemoveAttachment],
+    );
+  const attachmentClients = useAttachmentLookup(
+    attachments,
+    createAttachmentElement,
   );
-
-  const submittedAttachmentClients = useClientLookup(
-    (submission?.attachments ?? [])
-      .filter((attachment) => !attachments.some((a) => a.id === attachment.id))
-      .map((attachment) =>
-        withKey(
-          attachment.id,
-          AttachmentResource({
-            attachment,
-            onRemove: () => handleRemoveAttachment(attachment),
-          }),
-        ),
-      ),
+  const submittedAttachmentClients = useAttachmentLookup(
+    (submission?.attachments ?? []).filter(
+      (attachment) => !attachments.some((a) => a.id === attachment.id),
+    ),
+    createAttachmentElement,
   );
 
   const removePendingAttachments = async (removed: readonly Attachment[]) => {
@@ -562,36 +556,20 @@ const useComposerClientResource = ({
     setSubmission(undefined);
   };
 
-  // Takes a send's content back into the draft, ahead of anything written
-  // since. An edit composer kept its draft, so it only takes back the state
-  // the attachments came back in, such as the reason one failed, and leaves
-  // an attachment being removed to its removal.
   const returnToDraft = (
     content: ComposerSubmission,
     eventContext: ComposerEventContext = getEventContext(),
   ) => {
-    if (type !== "thread") {
-      const returned = new Map(
-        content.attachments.flatMap((attachment) => {
-          const restored = attachmentSends.restoreUnsent(attachment);
-          return restored ? [[attachment.id, restored] as const] : [];
-        }),
-      );
-      setAttachments((prev) =>
-        prev.flatMap((attachment) => {
-          const restored = attachmentSends.restoreUnsent(attachment);
-          return restored ? [returned.get(attachment.id) ?? restored] : [];
-        }),
-      );
-      return;
-    }
-    const returned = content.attachments.flatMap((attachment) => {
-      const restored = attachmentSends.restoreUnsent(attachment);
-      return restored ? [restored] : [];
-    });
-    setAttachments((prev) => [...returned, ...prev]);
+    setAttachments((current) =>
+      attachmentSends.restoreDraftAttachments(
+        content.attachments,
+        current,
+        type === "thread",
+      ),
+    );
+    if (type !== "thread") return;
     writeText(
-      [content.text, textRef.current].filter(Boolean).join("\n"),
+      mergeDraftText(content.text, textRef.current),
       "return",
       eventContext,
     );
@@ -727,8 +705,7 @@ const useComposerClientResource = ({
     }
     emit("composer.send", {
       ...context.eventContext,
-      chars: current.text.length,
-      attachments: attachments.length,
+      ...composerSendPayload(current.text.length, attachments.length),
     });
     if (isSubmission)
       for (const attachment of current.attachments)
@@ -766,39 +743,30 @@ const useComposerClientResource = ({
 
     const current = submissionRef.current;
     if (!current) return;
-    const sent = current.attachments.filter(
-      (attachment) => !attachmentSends.isRemoved(attachment),
+    const batch = attachmentSends.sendBatch(
+      current.attachments,
+      attachmentAddOperations,
+      attachmentAdapter,
+      signal,
     );
-    for (const attachment of sent)
-      attachmentAddOperations.cancel(attachment.id);
-
-    const settled = await Promise.allSettled(
-      sent.map((attachment) =>
-        attachmentSends.send(attachment, attachmentAdapter, signal),
-      ),
-    );
+    const settled = await batch.settled;
     if (generation !== sendGeneration.current || signal.aborted) return;
 
-    const rejection = settled.find((result) => result.status === "rejected");
-    if (rejection) {
-      returnSubmissionToDraft(sent, settled, rejection.reason);
+    const result = settleAttachmentBatch(batch.sent, settled, (attachment) =>
+      attachmentSends.isRemoved(attachment),
+    );
+    if (result.status === "rejected") {
+      returnSubmissionToDraft(batch.sent, settled, result.reason);
       return;
     }
 
-    // An attachment removed mid-upload can't be cancelled, but it can still be
-    // dropped from the outgoing message instead of silently being sent anyway.
-    const finalAttachments = settled.flatMap((result, index) =>
-      attachmentSends.isRemoved(sent[index]!) || result.status === "rejected"
-        ? []
-        : [result.value],
-    );
     const submitted = submissionRef.current ?? current;
-    if (!submitted.text.trim() && finalAttachments.length === 0) {
+    if (!submitted.text.trim() && result.attachments.length === 0) {
       endSubmission();
       returnToDraft(submitted, context.eventContext);
       return;
     }
-    dispatchMessage(submitted, finalAttachments, context, true);
+    dispatchMessage(submitted, result.attachments, context, true);
   };
 
   return {
@@ -922,17 +890,11 @@ const useComposerClientResource = ({
       await removePendingAttachments(pending);
     },
     attachment: (selector) => {
-      if ("id" in selector) {
-        const submitted = submission?.attachments.some(
-          (attachment) => attachment.id === selector.id,
-        );
-        const inDraft = attachments.some(
-          (attachment) => attachment.id === selector.id,
-        );
-        if (submitted && !inDraft)
-          return submittedAttachmentClients.get({ key: selector.id });
-        return attachmentClients.get({ key: selector.id });
-      }
+      if (
+        "id" in selector &&
+        submittedAttachmentClients.state.some((a) => a.id === selector.id)
+      )
+        return submittedAttachmentClients.get(selector);
       return attachmentClients.get(selector);
     },
     reset: async () => {

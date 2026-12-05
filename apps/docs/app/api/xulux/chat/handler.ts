@@ -1,16 +1,15 @@
 import { getDistinctId } from "@/lib/posthog-server";
 import { createPrismTracer, prismAISDK } from "@/lib/prism-server";
 import { type FrontendTools } from "@assistant-ui/ai-sdk";
-import { prepareDocChatMessages } from "@/lib/ai/chat-route";
+import { prepareDocChatMessages, streamDocsChat } from "@/lib/ai/chat-route";
 import { checkPublicAssistantRateLimit, getClientIp } from "@/lib/rate-limit";
-import { requirePublicAssistantSession } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import {
   validateDocChatInput,
   validateFrontendToolsInput,
 } from "@/lib/validate-input";
-import { posthogTelemetry } from "@/lib/ai/telemetry";
 import { isAiPlaygroundEnabled } from "@/lib/feature-flags";
-import { stepCountIs, streamText } from "ai";
+import { stepCountIs } from "ai";
 import type { UIMessage } from "ai";
 import type { ToolSet } from "ai";
 import { beginTurn, finishTurn } from "@/lib/xulux/usage-budget";
@@ -160,14 +159,11 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
     }
 
     try {
-      const publicSession = requirePublicAssistantSession(req);
-      if (publicSession instanceof Response) return publicSession;
-
-      const rateLimitResponse = await checkPublicAssistantRateLimit(
+      const publicSession = await checkChatPreflight(
         req,
-        publicSession.id,
+        checkPublicAssistantRateLimit,
       );
-      if (rateLimitResponse) return rateLimitResponse;
+      if (publicSession instanceof Response) return publicSession;
 
       const body = await req.json().catch(() => null);
       if (!isRecord(body)) {
@@ -304,7 +300,6 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
       const evalRunId = req.headers.get("x-agent-eval-run-id");
       const localTraceUrl = req.headers.get("x-agent-eval-trace-url");
       const modelConfig = resolveChatModel({ modelName: XULUX_MODEL_ID });
-      const baseModel = modelConfig.model;
       const prismTracer = createPrismTracer({ evalRunId, localTraceUrl });
       const traceName = agent.traceName ?? "xulux_chat";
       const traceMetadata = agent.getTraceMetadata?.({
@@ -329,7 +324,7 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
           : undefined;
 
       const prism = prismTracer
-        ? prismAISDK(prismTracer, baseModel, {
+        ? prismAISDK(prismTracer, modelConfig.model, {
             name: traceName,
             endUserId: distinctId,
             metadata: {
@@ -342,77 +337,76 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
           })
         : null;
 
-      const result = streamText({
-        abortSignal: req.signal,
-        model: prism?.model ?? baseModel,
-        ...(modelConfig.providerOptions
-          ? { providerOptions: modelConfig.providerOptions }
-          : undefined),
-        system: [agent.systemPrompt, pageContext].filter(Boolean).join("\n\n"),
-        messages: prunedMessages,
-        maxOutputTokens:
-          agent.maxOutputTokens ?? (modelConfig.reasoning ? 16384 : 8192),
-        stopWhen: stepCountIs(agent.maxSteps),
-        tools: xuluxTools,
-        ...posthogTelemetry({
+      const { result, messageMetadata } = streamDocsChat(
+        req,
+        { ...modelConfig, model: prism?.model ?? modelConfig.model },
+        {
           distinctId,
           spanName: traceName,
           source: traceName,
           properties: traceMetadata ?? {},
-        }),
-        ...(agent.activeToolsAfterFirstStep
-          ? {
-              prepareStep: ({ stepNumber }: { stepNumber: number }) =>
-                stepNumber > 0
-                  ? { activeTools: agent.activeToolsAfterFirstStep }
-                  : {},
-            }
-          : {}),
-        onFinish: async ({ usage }) => {
-          await finishTurn(
-            budgetSessionId,
-            publicSession.id,
-            usage,
-            budgetDate,
-            clientIp,
-            reservedMicroUsd,
-          );
-          await prism?.end();
         },
-        onError: async ({ error }) => {
-          // No usage is reported for a failed turn, so the reservation made
-          // by beginTurn stays as its charge.
-          console.error(error);
-          await prism?.end({ status: "error" });
+        {
+          system: [agent.systemPrompt, pageContext]
+            .filter(Boolean)
+            .join("\n\n"),
+          messages: prunedMessages,
+          maxOutputTokens:
+            agent.maxOutputTokens ?? (modelConfig.reasoning ? 16384 : 8192),
+          stopWhen: stepCountIs(agent.maxSteps),
+          tools: xuluxTools,
+          ...(agent.activeToolsAfterFirstStep
+            ? {
+                prepareStep: ({ stepNumber }: { stepNumber: number }) =>
+                  stepNumber > 0
+                    ? { activeTools: agent.activeToolsAfterFirstStep }
+                    : {},
+              }
+            : {}),
+          onFinish: async ({ usage }) => {
+            await finishTurn(
+              budgetSessionId,
+              publicSession.id,
+              usage,
+              budgetDate,
+              clientIp,
+              reservedMicroUsd,
+            );
+            await prism?.end();
+          },
+          onError: async ({ error }) => {
+            // No usage is reported for a failed turn, so the reservation made
+            // by beginTurn stays as its charge.
+            console.error(error);
+            await prism?.end({ status: "error" });
+          },
+          onAbort: async ({ steps }) => {
+            const usage = steps.reduce(
+              (total, step) => ({
+                inputTokens: total.inputTokens + (step.usage.inputTokens ?? 0),
+                outputTokens:
+                  total.outputTokens + (step.usage.outputTokens ?? 0),
+              }),
+              { inputTokens: 0, outputTokens: 0 },
+            );
+            await finishTurn(
+              budgetSessionId,
+              publicSession.id,
+              usage,
+              budgetDate,
+              clientIp,
+              reservedMicroUsd,
+            );
+            await prism?.end();
+          },
         },
-        onAbort: async ({ steps }) => {
-          const usage = steps.reduce(
-            (total, step) => ({
-              inputTokens: total.inputTokens + (step.usage.inputTokens ?? 0),
-              outputTokens: total.outputTokens + (step.usage.outputTokens ?? 0),
-            }),
-            { inputTokens: 0, outputTokens: 0 },
-          );
-          await finishTurn(
-            budgetSessionId,
-            publicSession.id,
-            usage,
-            budgetDate,
-            clientIp,
-            reservedMicroUsd,
-          );
-          await prism?.end();
-        },
-      });
+      );
 
       return result.toUIMessageStreamResponse({
         sendReasoning: modelConfig.reasoning,
         onError: toPublicStreamError,
         originalMessages: uiMessages,
         messageMetadata: ({ part }) => {
-          if (part.type === "finish-step") {
-            return { modelId: part.response.modelId };
-          }
           if (part.type === "finish") {
             return {
               usage: part.totalUsage,
@@ -440,7 +434,7 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
               },
             };
           }
-          return undefined;
+          return messageMetadata({ part });
         },
       });
     } catch (e) {

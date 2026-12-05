@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   actionBarCopyDisabled,
+  attachmentThumbLabel,
   actionBarEditDisabled,
+  actionBarFloatStatus,
   actionBarReloadDisabled,
   actionBarSpeakDisabled,
   branchPickerNextDisabled,
@@ -12,6 +14,7 @@ import {
   composerSendDisabled,
   suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
 } from "./primitive-predicates";
 
 const state = (partial: Record<string, unknown>) => partial as never;
@@ -112,6 +115,72 @@ describe("primitive predicates", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  describe("actionBarFloatStatus", () => {
+    it.each([
+      [true, true, undefined, "hidden"],
+      [true, false, "in-progress", "hidden"],
+      [true, false, "stale", "floating"],
+      [false, true, "in-progress", "floating"],
+    ] as const)(
+      "with a locked bar, hideWhenRunning=%s, isRunning=%s and runState=%s give %s",
+      (hideWhenRunning, isRunning, runState, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ thread: { isRunning }, message: { runState } }),
+            {
+              hideWhenRunning,
+              autohide: "always",
+              autohideFloat: "always",
+              forceVisible: true,
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
+
+    it.each([
+      ["always", true, "hidden"],
+      ["not-last", false, "hidden"],
+      ["not-last", true, "normal"],
+      ["never", false, "normal"],
+      [undefined, false, "normal"],
+    ] as const)(
+      "without interaction, autohide=%s and isLast=%s give %s",
+      (autohide, isLast, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ message: { isLast, isHovering: false } }),
+            {
+              autohide,
+              autohideFloat: "always",
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
+
+    it.each([
+      [true, false, "always", 2, "floating"],
+      [false, true, "single-branch", 1, "floating"],
+      [false, true, "single-branch", 2, "normal"],
+      [true, false, "never", 1, "normal"],
+    ] as const)(
+      "with autohide enabled, hover=%s, lock=%s, float=%s and branchCount=%i give %s",
+      (isHovering, forceVisible, autohideFloat, branchCount, expected) => {
+        expect(
+          actionBarFloatStatus(
+            state({ message: { isHovering, branchCount } }),
+            {
+              autohide: "always",
+              autohideFloat,
+              forceVisible,
+            },
+          ),
+        ).toBe(expected);
+      },
+    );
   });
 
   it("actionBarEditDisabled blocks edits on a disabled thread", () => {
@@ -290,6 +359,135 @@ describe("primitive predicates", () => {
     expect(
       branchPickerNextDisabled(state({ thread: noSwitching, message })),
     ).toBe(true);
+  });
+
+  describe("attachmentThumbLabel", () => {
+    it.each([
+      ["photo.png", "file", ".png"],
+      ["archive.tar.gz", "file", ".gz"],
+      ["noext", "document", "document"],
+      [".gitignore", "file", "file"],
+      ["report.", "image", "image"],
+      ["", "image", "image"],
+    ])("labels %s as %s", (name, type, expected) => {
+      expect(attachmentThumbLabel(state({ attachment: { name, type } }))).toBe(
+        expected,
+      );
+    });
+  });
+
+  describe("triggerSuggestion", () => {
+    const setup = ({
+      isRunning = false,
+      queue = false,
+      isSendDisabled = false,
+      text = "",
+    } = {}) => {
+      const append = vi.fn();
+      const setText = vi.fn();
+      const thread = {
+        isSendDisabled,
+        isRunning,
+        capabilities: { queue },
+        voice: undefined,
+      };
+      const composer = {
+        text,
+        runConfig: { custom: { model: "gpt-test" } },
+      };
+      const aui = {
+        thread: { getState: () => thread, append },
+        composer: { getState: () => composer, setText },
+      } as unknown as Parameters<typeof triggerSuggestion>[0];
+      return { append, setText, aui };
+    };
+
+    it("appends the prompt and clears the composer when sending now", () => {
+      const { append, setText, aui } = setup();
+
+      triggerSuggestion(aui, {
+        prompt: "Hello",
+        custom: { labId: "lab-3" },
+        send: true,
+      });
+
+      expect(append).toHaveBeenCalledWith({
+        content: [{ type: "text", text: "Hello" }],
+        runConfig: { custom: { model: "gpt-test" } },
+        metadata: { custom: { labId: "lab-3" } },
+      });
+      expect(setText).toHaveBeenCalledWith("");
+    });
+
+    it("keeps the draft when sending now with clearComposer false", () => {
+      const { append, setText, aui } = setup({ text: "my draft" });
+
+      triggerSuggestion(aui, {
+        prompt: "Hello",
+        send: true,
+        clearComposer: false,
+      });
+
+      expect(append).toHaveBeenCalledWith({
+        content: [{ type: "text", text: "Hello" }],
+        runConfig: { custom: { model: "gpt-test" } },
+      });
+      expect(setText).not.toHaveBeenCalled();
+    });
+
+    it("queues a send without clearing the draft", () => {
+      const { append, setText, aui } = setup({
+        isRunning: true,
+        queue: true,
+        text: "my draft",
+      });
+
+      triggerSuggestion(aui, { prompt: "Hello", send: true });
+
+      expect(append).toHaveBeenCalledWith({
+        content: [{ type: "text", text: "Hello" }],
+        runConfig: { custom: { model: "gpt-test" } },
+      });
+      expect(setText).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when sending is blocked", () => {
+      const { append, setText, aui } = setup({
+        isRunning: true,
+        isSendDisabled: true,
+        text: "my draft",
+      });
+
+      triggerSuggestion(aui, { prompt: "Hello", send: true });
+
+      expect(append).not.toHaveBeenCalled();
+      expect(setText).not.toHaveBeenCalled();
+    });
+
+    it("replaces the composer text when send is false", () => {
+      const { append, setText, aui } = setup({
+        isRunning: true,
+        isSendDisabled: true,
+        text: "my draft",
+      });
+
+      triggerSuggestion(aui, { prompt: "Hello" });
+
+      expect(append).not.toHaveBeenCalled();
+      expect(setText).toHaveBeenCalledWith("Hello");
+    });
+
+    it.each([
+      ["my draft", "Hello", "my draft Hello"],
+      ["my draft", "", "my draft"],
+      ["", "Hello", "Hello"],
+    ])("joins %s and %s with one separator", (text, prompt, expected) => {
+      const { setText, aui } = setup({ text });
+
+      triggerSuggestion(aui, { prompt, clearComposer: false });
+
+      expect(setText).toHaveBeenCalledWith(expected);
+    });
   });
 
   it("suggestionTriggerDisabled honors queue support and the runtime send policy", () => {

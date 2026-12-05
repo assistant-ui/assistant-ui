@@ -3,7 +3,7 @@ import {
   checkDocsChatRateLimit,
   checkPublicAssistantRateLimit,
 } from "@/lib/rate-limit";
-import { requirePublicAssistantSession } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import { validateDocChatInput } from "@/lib/validate-input";
 import { listDocs, readDoc } from "@/lib/ai/docs-tools";
 import {
@@ -213,13 +213,12 @@ export const POST = withDocsSession(docChat);
 
 async function docChat(req: Request): Promise<Response> {
   try {
-    const session = requirePublicAssistantSession(req);
+    const session = await checkChatPreflight(
+      req,
+      checkPublicAssistantRateLimit,
+      checkDocsChatRateLimit,
+    );
     if (session instanceof Response) return session;
-
-    const rateLimitResponse =
-      (await checkPublicAssistantRateLimit(req, session.id)) ??
-      (await checkDocsChatRateLimit(req, session.id));
-    if (rateLimitResponse) return rateLimitResponse;
 
     // The server owns the prompt and the tools: a client's `system` text,
     // `tools` and `callSettings` are never passed to the model.

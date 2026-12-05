@@ -1,8 +1,3 @@
-/**
- * HTML documents the conformance host renders with the `html` prop. Same
- * content as fixtures/*.html (served by URL), as strings so the case list
- * also loads in Node (Playwright imports cases.tsx).
- */
 export const netPage =
   '<!doctype html>\n<html><head><meta charset="utf-8"><title>net</title></head>\n<body>\n<button data-probe="loopback" onclick="go(\'loopback\', \'http://127.0.0.1:5181/__raw/pages/ua-defaults.html\')">loopback</button>\n<pre data-probe="out">{}</pre>\n<script>\n  const out = {};\n  function go(k, u) {\n    fetch(u).then((r) => { out[k] = "ok:" + r.status; show(); }, (e) => { out[k] = "error:" + e.name; show(); });\n  }\n  function show() { document.querySelector("[data-probe=out]").textContent = JSON.stringify(out); }\n</script>\n</body></html>\n';
 

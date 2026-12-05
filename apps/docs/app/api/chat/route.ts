@@ -15,10 +15,8 @@ import {
   recordChatTokens,
   reserveChatTokens,
 } from "@/lib/rate-limit";
-import {
-  PUBLIC_ASSISTANT_CROSS_ORIGINS,
-  requirePublicAssistantSession,
-} from "@/lib/anonymous-session";
+import { PUBLIC_ASSISTANT_CROSS_ORIGINS } from "@/lib/anonymous-session";
+import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import { claimConversation, resolveDemoIdentity } from "@/lib/demo-usage";
 import { PUBLIC_ASSISTANT_CONVERSATION_LIMIT_MESSAGE } from "@/lib/public-assistant-errors";
 import {
@@ -109,17 +107,16 @@ export const POST = withDocsSession(chat);
 
 async function chat(req: Request) {
   try {
-    const session = requirePublicAssistantSession(req);
-    if (session instanceof Response) return withCors(req, session);
-
-    const rateLimitResponse =
-      (await checkPublicAssistantRateLimit(req, session.id)) ??
-      (await checkChatRateLimit(req, session.id));
-    if (rateLimitResponse) {
-      if (rateLimitResponse.status === 429) {
+    const session = await checkChatPreflight(
+      req,
+      checkPublicAssistantRateLimit,
+      checkChatRateLimit,
+    );
+    if (session instanceof Response) {
+      if (session.status === 429) {
         await captureChatRefusal("rate_limited", classifyChatSurface(req));
       }
-      return withCors(req, rateLimitResponse);
+      return withCors(req, session);
     }
 
     // A client's `system` text and tools stay (the demos define them in the

@@ -1,0 +1,443 @@
+{
+  "producerChunks": [
+    { "type": "step-start", "message_id": "msg_1" },
+    {
+      "type": "reasoning-part-start",
+      "unstable_summary": "Let me check the weather."
+    },
+    {
+      "type": "reasoning-delta",
+      "reasoning_delta": "Let me check the weather."
+    },
+    {
+      "type": "text-delta",
+      "text_delta": "Checking",
+      "provider_metadata": { "weather": { "requestId": "req_1" } }
+    },
+    { "type": "text-delta", "text_delta": " now." },
+    {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_1",
+      "tool_name": "get_weather"
+    },
+    {
+      "type": "tool-call-delta",
+      "tool_call_id": "call_1",
+      "args_text_delta": "{\"city\": "
+    },
+    {
+      "type": "tool-call-delta",
+      "tool_call_id": "call_1",
+      "args_text_delta": "\"NYC\"}"
+    },
+    {
+      "type": "update-state",
+      "operations": [{ "type": "set", "path": ["status"], "value": "running" }]
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_1",
+      "result": { "status": "working" },
+      "is_preliminary": true
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_1",
+      "result": { "temp": 70 },
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [{ "type": "text", "text": "Sunny" }]
+        }
+      ]
+    },
+    { "type": "data", "data": { "progress": 1 } },
+    {
+      "type": "annotations",
+      "annotations": [{ "type": "citation", "id": "a1" }]
+    },
+    {
+      "type": "source",
+      "id": "s1",
+      "url": "https://example.com",
+      "title": "Example"
+    },
+    { "type": "text-delta", "text_delta": "It is sunny." },
+    { "type": "file", "data": "aGVsbG8=", "mime_type": "image/png" },
+    {
+      "type": "reasoning-part-start",
+      "unstable_summary": "Nested",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "reasoning-delta",
+      "reasoning_delta": "nested think",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "text-delta",
+      "text_delta": "child text",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_2",
+      "tool_name": "nested_tool",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "tool-call-delta",
+      "tool_call_id": "call_2",
+      "args_text_delta": "{}"
+    },
+    { "type": "tool-call-args-text-finish", "tool_call_id": "call_2" },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_2",
+      "result": { "ok": true }
+    },
+    {
+      "type": "source",
+      "id": "s2",
+      "url": "https://nested.example",
+      "title": "Nested",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "file",
+      "data": "eQ==",
+      "mime_type": "text/plain",
+      "parent_id": "parent_1"
+    },
+    {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_time",
+      "tool_name": "get_time",
+      "provider_executed": true
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_time",
+      "result": "12:00 UTC"
+    },
+    {
+      "type": "tool-call-begin",
+      "tool_call_id": "call_report",
+      "tool_name": "get_report"
+    },
+    {
+      "type": "tool-call-approval",
+      "tool_call_id": "call_report",
+      "approval": { "id": "approval_report", "prompt": "Share the report?" }
+    },
+    {
+      "type": "tool-call-approval",
+      "tool_call_id": "call_report",
+      "approval": { "id": "approval_report", "approved": true }
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_report",
+      "result": "working",
+      "is_preliminary": true,
+      "model_content": [{ "type": "text", "text": "Preparing forecast" }]
+    },
+    {
+      "type": "tool-result",
+      "tool_call_id": "call_report",
+      "result": "ready",
+      "model_content": [
+        { "type": "text", "text": "Forecast attached" },
+        {
+          "type": "file",
+          "data": "NzA=",
+          "mediaType": "text/plain",
+          "filename": "forecast.txt"
+        }
+      ]
+    },
+    {
+      "type": "document-source",
+      "id": "d1",
+      "title": "Weather report",
+      "media_type": "application/pdf",
+      "filename": "forecast.pdf",
+      "parent_id": "call_report"
+    },
+    {
+      "type": "data-part",
+      "name": "forecast",
+      "data": { "temp": 70 },
+      "parent_id": "call_report"
+    },
+    {
+      "type": "step-finish",
+      "finish_reason": "stop",
+      "input_tokens": 12,
+      "output_tokens": 34,
+      "is_continued": false
+    },
+    {
+      "type": "error",
+      "error": "Forecast delayed",
+      "code": "weather_delay",
+      "severity": "warning"
+    },
+    {
+      "type": "message-finish",
+      "finish_reason": "stop",
+      "input_tokens": 21,
+      "output_tokens": 48
+    }
+  ],
+  "expectedChunks": [
+    { "type": "step-start", "messageId": "msg_1", "path": [] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "reasoning",
+        "unstable_summary": "Let me check the weather."
+      },
+      "path": []
+    },
+    {
+      "type": "text-delta",
+      "textDelta": "Let me check the weather.",
+      "path": [0]
+    },
+    { "type": "part-finish", "path": [0] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "Checking", "path": [1] },
+    { "type": "text-delta", "textDelta": " now.", "path": [1] },
+    { "type": "part-finish", "path": [1] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_1",
+        "toolName": "get_weather"
+      },
+      "path": []
+    },
+    { "type": "text-delta", "textDelta": "{\"city\": ", "path": [2] },
+    { "type": "text-delta", "textDelta": "\"NYC\"}", "path": [2] },
+    {
+      "type": "update-state",
+      "operations": [{ "type": "set", "path": ["status"], "value": "running" }],
+      "path": []
+    },
+    {
+      "type": "result",
+      "result": { "status": "working" },
+      "isError": false,
+      "isPreliminary": true,
+      "path": [2]
+    },
+    { "type": "tool-call-args-text-finish", "path": [2] },
+    {
+      "type": "result",
+      "result": { "temp": 70 },
+      "isError": false,
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [{ "type": "text", "text": "Sunny" }]
+        }
+      ],
+      "path": [2]
+    },
+    { "type": "part-finish", "path": [2] },
+    { "type": "data", "data": [{ "progress": 1 }], "path": [] },
+    {
+      "type": "annotations",
+      "annotations": [{ "type": "citation", "id": "a1" }],
+      "path": []
+    },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "source",
+        "sourceType": "url",
+        "id": "s1",
+        "url": "https://example.com",
+        "title": "Example"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [3] },
+    { "type": "part-start", "part": { "type": "text" }, "path": [] },
+    { "type": "text-delta", "textDelta": "It is sunny.", "path": [4] },
+    { "type": "part-finish", "path": [4] },
+    {
+      "type": "part-start",
+      "part": { "type": "file", "data": "aGVsbG8=", "mimeType": "image/png" },
+      "path": []
+    },
+    { "type": "part-finish", "path": [5] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "reasoning",
+        "unstable_summary": "Nested",
+        "parentId": "parent_1"
+      },
+      "path": []
+    },
+    { "type": "text-delta", "textDelta": "nested think", "path": [6] },
+    { "type": "part-finish", "path": [6] },
+    {
+      "type": "part-start",
+      "part": { "type": "text", "parentId": "parent_1" },
+      "path": []
+    },
+    { "type": "text-delta", "textDelta": "child text", "path": [7] },
+    { "type": "part-finish", "path": [7] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_2",
+        "toolName": "nested_tool",
+        "parentId": "parent_1"
+      },
+      "path": []
+    },
+    { "type": "text-delta", "textDelta": "{}", "path": [8] },
+    { "type": "tool-call-args-text-finish", "path": [8] },
+    {
+      "type": "result",
+      "result": { "ok": true },
+      "isError": false,
+      "path": [8]
+    },
+    { "type": "part-finish", "path": [8] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "source",
+        "sourceType": "url",
+        "id": "s2",
+        "url": "https://nested.example",
+        "title": "Nested",
+        "parentId": "parent_1"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [9] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "file",
+        "data": "eQ==",
+        "mimeType": "text/plain",
+        "parentId": "parent_1"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [10] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_time",
+        "toolName": "get_time",
+        "providerExecuted": true
+      },
+      "path": []
+    },
+    { "type": "result", "result": "12:00 UTC", "isError": false, "path": [11] },
+    { "type": "text-delta", "textDelta": "{}", "path": [11] },
+    { "type": "tool-call-args-text-finish", "path": [11] },
+    { "type": "part-finish", "path": [11] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "tool-call",
+        "toolCallId": "call_report",
+        "toolName": "get_report"
+      },
+      "path": []
+    },
+    {
+      "type": "tool-call-approval",
+      "path": [12],
+      "approval": { "id": "approval_report", "prompt": "Share the report?" }
+    },
+    {
+      "type": "tool-call-approval",
+      "path": [12],
+      "approval": { "id": "approval_report", "approved": true }
+    },
+    {
+      "type": "result",
+      "result": "working",
+      "isError": false,
+      "isPreliminary": true,
+      "modelContent": [{ "type": "text", "text": "Preparing forecast" }],
+      "path": [12]
+    },
+    { "type": "text-delta", "textDelta": "{}", "path": [12] },
+    { "type": "tool-call-args-text-finish", "path": [12] },
+    {
+      "type": "result",
+      "result": "ready",
+      "isError": false,
+      "modelContent": [
+        { "type": "text", "text": "Forecast attached" },
+        {
+          "type": "file",
+          "data": "NzA=",
+          "mediaType": "text/plain",
+          "filename": "forecast.txt"
+        }
+      ],
+      "path": [12]
+    },
+    { "type": "part-finish", "path": [12] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "source",
+        "sourceType": "document",
+        "id": "d1",
+        "title": "Weather report",
+        "mediaType": "application/pdf",
+        "filename": "forecast.pdf",
+        "parentId": "call_report"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [13] },
+    {
+      "type": "part-start",
+      "part": {
+        "type": "data",
+        "name": "forecast",
+        "data": { "temp": 70 },
+        "parentId": "call_report"
+      },
+      "path": []
+    },
+    { "type": "part-finish", "path": [14] },
+    {
+      "type": "step-finish",
+      "finishReason": "stop",
+      "usage": { "inputTokens": 12, "outputTokens": 34 },
+      "isContinued": false,
+      "path": []
+    },
+    {
+      "type": "error",
+      "error": "Forecast delayed",
+      "code": "weather_delay",
+      "severity": "warning",
+      "path": []
+    },
+    {
+      "type": "message-finish",
+      "finishReason": "stop",
+      "usage": { "inputTokens": 21, "outputTokens": 48 },
+      "path": []
+    }
+  ]
+}

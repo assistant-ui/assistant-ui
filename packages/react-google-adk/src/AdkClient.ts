@@ -1,4 +1,7 @@
-import { SSEEventDecoder } from "assistant-stream/utils";
+import {
+  assertEventStreamContentType,
+  readSSEEvents,
+} from "assistant-stream/internal";
 import { isRecord, raceWithAbortSignal } from "@assistant-ui/core/internal";
 import { getAdkInvocationId, normalizeAdkEvent } from "./AdkEventAccumulator";
 import { contentToParts } from "./contentToParts";
@@ -178,7 +181,7 @@ export function createAdkStream(
       );
     }
 
-    validateEventStreamContentType(response);
+    assertEventStreamContentType(response, "ADK stream response");
     yield* parseSSEResponse(response, options);
   };
 }
@@ -233,20 +236,6 @@ function readInvocationInput(session: unknown, invocationId: string) {
   const messageId =
     typeof storedId === "string" && storedId ? storedId : input.id;
   return { parts: input.content.parts, messageId };
-}
-
-function validateEventStreamContentType(response: Response): void {
-  const contentType = response.headers.get("Content-Type");
-  const mediaType = contentType?.split(";", 1)[0]?.trim().toLowerCase();
-  if (mediaType !== "text/event-stream") {
-    const received = contentType
-      ? `"${contentType}"`
-      : "no Content-Type header";
-    void response.body?.cancel().catch(() => undefined);
-    throw new Error(
-      `Expected ADK stream response Content-Type "text/event-stream", received ${received}`,
-    );
-  }
 }
 
 function parseAdkEvent(data: string): AdkEvent {
@@ -381,49 +370,11 @@ async function* parseSSEResponse(
   if (!response.body) {
     throw new Error("Expected ADK stream response body, received no body");
   }
-  const reader = response.body.getReader();
-  // Let the SSE parser consume the single permitted leading BOM.
-  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-
-  let shouldCancel = true;
-  try {
-    const sseDecoder = new SSEEventDecoder({
-      trailing: "dispatch",
-      maxLineLength: options.maxStreamLineLength,
-      maxEventLength: options.maxStreamEventLength,
-    });
-    while (true) {
-      let result: ReadableStreamReadResult<Uint8Array>;
-      try {
-        result = await reader.read();
-      } catch (error) {
-        shouldCancel = false;
-        throw error;
-      }
-
-      const { done, value } = result;
-      if (done) {
-        shouldCancel = false;
-        for (const event of sseDecoder.push(decoder.decode())) {
-          yield parseAdkEvent(event.data);
-        }
-        break;
-      }
-
-      for (const event of sseDecoder.push(
-        decoder.decode(value, { stream: true }),
-      )) {
-        yield parseAdkEvent(event.data);
-      }
-    }
-
-    const trailing = sseDecoder.flush();
-    if (trailing !== null) yield parseAdkEvent(trailing.data);
-  } finally {
-    try {
-      if (shouldCancel) await reader.cancel().catch(() => undefined);
-    } finally {
-      reader.releaseLock();
-    }
+  for await (const event of readSSEEvents(response.body, {
+    trailing: "dispatch",
+    maxLineLength: options.maxStreamLineLength,
+    maxEventLength: options.maxStreamEventLength,
+  })) {
+    yield parseAdkEvent(event.data);
   }
 }
