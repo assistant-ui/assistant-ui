@@ -243,6 +243,9 @@ jobs:
           anthropic_api_key: ${{ steps.model-key.outputs.key }}
           github_token: ${{ github.token }}
           allowed_non_write_users: '*'
+          # Since v1.0.288 the action skips fork runs unless this is set. Safe
+          # here: the token is read-only and no contributor code is checked out.
+          allow_fork_prs: "true"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ needs.claude-fork-review-validate.outputs.number }}

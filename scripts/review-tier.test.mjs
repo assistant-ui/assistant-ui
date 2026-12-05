@@ -2248,6 +2248,18 @@ test("the workflow that checks out PR code has no privileged trigger", () => {
   assert.doesNotMatch(workflow, /^\s*(workflow_run|pull_request_target):/m);
 });
 
+// Since claude-code-action v1.0.288 the action skips fork runs without this
+// input, and the fork review then fails with no execution file.
+test("the fork review step opts in to fork PRs", () => {
+  const workflow = workflowFile("claude-code-review-fork.yml");
+  const start = workflow.indexOf("- name: Review external PR\n");
+  assert.notEqual(start, -1);
+  const end = workflow.indexOf("\n      - name: ", start + 1);
+  const step = workflow.slice(start, end === -1 ? undefined : end);
+  assert.match(step, /uses: anthropics\/claude-code-action@/);
+  assert.match(step, /^ {10}allow_fork_prs: "true"$/m);
+});
+
 test("both Claude review workflows share the review instructions", () => {
   const instructions = (file) =>
     workflowFile(file)
