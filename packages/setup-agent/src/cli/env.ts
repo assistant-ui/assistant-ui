@@ -11,7 +11,7 @@ const assertEnvKey = (key: string) => {
   }
 };
 
-/** Sets `key=value` in dotenv text, replacing an existing line for the key. */
+/** Sets `key=value` in dotenv text, replacing any existing line for the key. */
 export const upsertEnvLine = (content: string, key: string, value: string) => {
   assertEnvKey(key);
   // A line break or other control character would end the line and let the
@@ -26,13 +26,22 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const index = lines.findIndex(
-    (entry) =>
-      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key,
-  );
-  if (index === -1) lines.push(line);
-  else lines[index] = line;
-  return `${lines.join("\n")}\n`;
+  const isKeyLine = (entry: string) =>
+    /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key;
+  const nextLines: string[] = [];
+  let replaced = false;
+  for (const entry of lines) {
+    if (!isKeyLine(entry)) {
+      nextLines.push(entry);
+      continue;
+    }
+    if (!replaced) {
+      nextLines.push(line);
+      replaced = true;
+    }
+  }
+  if (!replaced) nextLines.push(line);
+  return `${nextLines.join("\n")}\n`;
 };
 
 /**

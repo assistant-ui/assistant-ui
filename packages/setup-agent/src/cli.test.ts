@@ -437,6 +437,19 @@ describe("upsertEnvLine", () => {
   it("keeps an = inside the value on the key's own line", () => {
     expect(upsertEnvLine("", "KEY", "abc==")).toBe("KEY=abc==\n");
   });
+
+  it("replaces the first assignment and removes duplicate lines for the key", () => {
+    expect(
+      upsertEnvLine("KEY=first\nOTHER=1\nKEY=second\n", "KEY", "new"),
+    ).toBe("KEY=new\nOTHER=1\n");
+    expect(
+      upsertEnvLine(
+        "A=1\nexport KEY \t=first\n# KEY=comment\nKEY_LONG=keep\nKEY = second\nexport KEY=third",
+        "KEY",
+        "new",
+      ),
+    ).toBe("A=1\nKEY=new\n# KEY=comment\nKEY_LONG=keep\n");
+  });
 });
 
 describe("parseSetupUrl", () => {
