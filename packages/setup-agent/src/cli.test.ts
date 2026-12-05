@@ -444,11 +444,31 @@ describe("upsertEnvLine", () => {
     ).toBe("KEY=new\nOTHER=1\n");
     expect(
       upsertEnvLine(
-        "A=1\nexport KEY \t=first\n# KEY=comment\nKEY_LONG=keep\nKEY = second\nexport KEY=third",
+        "A=1\n  export KEY \t=first\n# KEY=comment\nKEY_LONG=keep\n  KEY = second\nexport KEY=third",
         "KEY",
         "new",
       ),
     ).toBe("A=1\nKEY=new\n# KEY=comment\nKEY_LONG=keep\n");
+  });
+
+  it("preserves matching lines inside unrelated multiline quoted values", () => {
+    expect(
+      upsertEnvLine(
+        'KEY=old\nOTHER="first\nKEY=literal\nlast"\nKEY=stale\n',
+        "KEY",
+        "new",
+      ),
+    ).toBe('KEY=new\nOTHER="first\nKEY=literal\nlast"\n');
+    expect(
+      upsertEnvLine('OTHER="first\nKEY=literal\nlast"\n', "KEY", "new"),
+    ).toBe('OTHER="first\nKEY=literal\nlast"\nKEY=new\n');
+    expect(
+      upsertEnvLine(
+        'KEY="first\nsecond"\nOTHER=1\nKEY="third\nfourth"\n',
+        "KEY",
+        "new",
+      ),
+    ).toBe("KEY=new\nOTHER=1\n");
   });
 });
 

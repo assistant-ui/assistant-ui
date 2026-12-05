@@ -11,7 +11,29 @@ const assertEnvKey = (key: string) => {
   }
 };
 
-/** Sets `key=value` in dotenv text, replacing any existing line for the key. */
+const findAssignmentEnd = (
+  lines: string[],
+  startIndex: number,
+  rawValue: string,
+) => {
+  const trimmed = rawValue.trimStart();
+  const quote = trimmed[0];
+  if (quote !== '"' && quote !== "'" && quote !== "`") return startIndex;
+  for (let i = startIndex; i < lines.length; i++) {
+    const text = i === startIndex ? trimmed : (lines[i] ?? "");
+    const start = i === startIndex ? 1 : 0;
+    for (let pos = start; pos < text.length; pos++) {
+      if (quote === '"' && text[pos] === "\\") {
+        pos++;
+        continue;
+      }
+      if (text[pos] === quote) return i;
+    }
+  }
+  return startIndex;
+};
+
+/** Sets `key=value` in dotenv text, replacing existing lines for the key. */
 export const upsertEnvLine = (content: string, key: string, value: string) => {
   assertEnvKey(key);
   // A line break or other control character would end the line and let the
@@ -26,24 +48,29 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const isKeyLine = (entry: string) =>
-    /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key;
   const nextLines: string[] = [];
   let replaced = false;
-  for (const entry of lines) {
-    if (!isKeyLine(entry)) {
+  for (let i = 0; i < lines.length; i++) {
+    const entry = lines[i] ?? "";
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(
+      entry,
+    );
+    if (!match) {
       nextLines.push(entry);
       continue;
     }
-    if (!replaced) {
+    const endIndex = findAssignmentEnd(lines, i, match[2] ?? "");
+    if (match[1] !== key) {
+      nextLines.push(...lines.slice(i, endIndex + 1));
+    } else if (!replaced) {
       nextLines.push(line);
       replaced = true;
     }
+    i = endIndex;
   }
   if (!replaced) nextLines.push(line);
   return `${nextLines.join("\n")}\n`;
 };
-
 /**
  * Write the secret `take` returns to `file` under `key`, leaving the file
  * owner-only. The file is opened before `take` runs, because taking the
