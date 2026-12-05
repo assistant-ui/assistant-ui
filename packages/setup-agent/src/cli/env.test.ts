@@ -8,7 +8,7 @@ import { writeEnvSecret } from "./env";
 // does, or the rename over the env file, the way a file another program holds
 // open on Windows does; everything else goes to the real file system.
 const { faults } = vi.hoisted(() => ({
-  faults: { write: false, rename: false },
+  faults: { write: false, sync: false, rename: false },
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -27,6 +27,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
             throw fail("ENOSPC", "write");
           };
         }
+        if (faults.sync && property === "sync") {
+          return async () => {
+            throw fail("EIO", "fsync");
+          };
+        }
         const value = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       },
@@ -43,6 +48,7 @@ const envFile = async (content: string) => {
   const dir = await mkdtemp(join(tmpdir(), "setup-agent-env-"));
   onTestFinished(async () => {
     faults.write = false;
+    faults.sync = false;
     faults.rename = false;
     await rm(dir, { recursive: true, force: true });
   });
@@ -65,23 +71,33 @@ describe("writeEnvSecret failures", () => {
     expect(await readdir(dir)).toEqual([".env.local"]);
   });
 
-  it("keeps the taken secret and names where it is when the file cannot be replaced", async () => {
-    const { dir, file } = await envFile("A=1\n");
-    faults.rename = true;
-    const written = writeEnvSecret(
-      file,
-      "OPENAI_API_KEY",
-      async () => "sk-test",
-    );
-    await expect(written).rejects.toThrow("EBUSY");
-    faults.rename = false;
-    expect(await readFile(file, "utf8")).toBe("A=1\n");
-    const temps = (await readdir(dir)).filter((name) => name !== ".env.local");
-    expect(temps).toHaveLength(1);
-    const temp = join(dir, temps[0]!);
-    await expect(written).rejects.toThrow(temp);
-    expect(await readFile(temp, "utf8")).toBe("A=1\nOPENAI_API_KEY=sk-test\n");
-  });
+  it.each([
+    ["flushed", "sync", "EIO"],
+    ["renamed over the env file", "rename", "EBUSY"],
+  ] as const)(
+    "keeps the taken secret and names where it is when it cannot be %s",
+    async (_, fault, code) => {
+      const { dir, file } = await envFile("A=1\n");
+      faults[fault] = true;
+      const written = writeEnvSecret(
+        file,
+        "OPENAI_API_KEY",
+        async () => "sk-test",
+      );
+      await expect(written).rejects.toThrow(code);
+      faults[fault] = false;
+      expect(await readFile(file, "utf8")).toBe("A=1\n");
+      const temps = (await readdir(dir)).filter(
+        (name) => name !== ".env.local",
+      );
+      expect(temps).toHaveLength(1);
+      const temp = join(dir, temps[0]!);
+      await expect(written).rejects.toThrow(temp);
+      expect(await readFile(temp, "utf8")).toBe(
+        "A=1\nOPENAI_API_KEY=sk-test\n",
+      );
+    },
+  );
 
   it("removes the temporary file when the process exits while the secret is taken", async () => {
     const { dir, file } = await envFile("A=1\n");

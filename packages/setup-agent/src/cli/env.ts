@@ -110,6 +110,7 @@ export const writeEnvSecret = async (
     }
   };
   let removeTempOnFailure = false;
+  let written = false;
   try {
     try {
       await handle.chmod(0o600);
@@ -128,6 +129,10 @@ export const writeEnvSecret = async (
         const current = await handle.readFile("utf8");
         // Built before writing, so a refused value leaves the file intact.
         await tempHandle.writeFile(upsertEnvLine(current, key, value));
+        // The secret is taken, so from here the temporary file holds its
+        // only copy and a failure keeps it.
+        written = true;
+        removeTempOnFailure = false;
         await tempHandle.sync();
       } finally {
         await tempHandle.close();
@@ -135,17 +140,13 @@ export const writeEnvSecret = async (
     } finally {
       await handle.close();
     }
-    try {
-      await rename(temp, file);
-    } catch (error) {
-      // The secret is taken, so the temporary file holds its only copy.
-      removeTempOnFailure = false;
-      throw new Error(
-        `could not replace ${file} (${(error as NodeJS.ErrnoException).code ?? String(error)}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`,
-        { cause: error },
-      );
-    }
-    removeTempOnFailure = false;
+    await rename(temp, file);
+  } catch (error) {
+    if (!written) throw error;
+    throw new Error(
+      `could not finish writing ${file} (${(error as NodeJS.ErrnoException).code ?? String(error)}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`,
+      { cause: error },
+    );
   } finally {
     process.off("exit", removeTemp);
     if (removeTempOnFailure) await unlink(temp).catch(() => {});
