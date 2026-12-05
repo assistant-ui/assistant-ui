@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { connectCheckout } from "./client";
 import { initialCheckoutState, type Checkout } from "./protocol";
 import { testGuide } from "./tests/guide-fixture";
+import { parseArgs } from "./cli/args";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   chmod,
@@ -214,6 +215,26 @@ describe("askSeed", () => {
     },
   ];
 
+  it.each([
+    "choices",
+    "preset",
+    "product",
+    "only",
+    "default",
+    "step",
+    "icons",
+    "placeholder",
+  ])("rejects --%s without a value", (flag) => {
+    const { positional, flags } = parseArgs([
+      "Pick",
+      `--${flag}`,
+      "--optional",
+    ]);
+    expect(withExit(() => askSeed(positional, flags))).toContain(
+      `--${flag} requires a value`,
+    );
+  });
+
   it("asks an entry-point question preserving contextual choices and exact default", () => {
     expect(
       parse([
@@ -422,6 +443,16 @@ describe("upsertEnvLine", () => {
     expect(upsertEnvLine("A=1\n", "B", "2")).toBe("A=1\nB=2\n");
   });
 
+  it("updates every duplicate assignment so a later value cannot shadow it", () => {
+    expect(
+      upsertEnvLine(
+        "OPENAI_API_KEY=first\nA=1\nexport OPENAI_API_KEY=last\n",
+        "OPENAI_API_KEY",
+        "sk-new",
+      ),
+    ).toBe("OPENAI_API_KEY=sk-new\nA=1\nOPENAI_API_KEY=sk-new\n");
+  });
+
   it.each([
     "sk-1\nNODE_OPTIONS=--require ./evil.js",
     "sk-1\rNODE_OPTIONS=x",
@@ -448,6 +479,7 @@ describe("parseSetupUrl", () => {
     ["http://localhost:18892/checkout/s", "http://localhost:18892/checkout/s"],
     ["http://127.0.0.1:8787/checkout/s", "http://127.0.0.1:8787/checkout/s"],
     ["http://[::1]:8787/checkout/s", "http://[::1]:8787/checkout/s"],
+    ["https://[::1]:8787/checkout/s", "https://[::1]:8787/checkout/s"],
     ["http://app.localhost/checkout/s", "http://app.localhost/checkout/s"],
   ])("accepts %j", (value, href) => {
     expect(parseSetupUrl(value)).toBe(href);

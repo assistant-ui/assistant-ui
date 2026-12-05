@@ -1,8 +1,18 @@
-import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { constants, rmSync } from "node:fs";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  rename,
+  stat,
+  unlink,
+  type FileHandle,
+} from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
-import path, { dirname, isAbsolute, join } from "node:path";
+import path, { basename, dirname, isAbsolute, join } from "node:path";
 import { isPathWithin } from "../project-path";
 
 const assertEnvKey = (key: string) => {
@@ -26,20 +36,41 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const index = lines.findIndex(
-    (entry) =>
-      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key,
-  );
-  if (index === -1) lines.push(line);
-  else lines[index] = line;
-  return `${lines.join("\n")}\n`;
+  let found = false;
+  const next = lines.map((entry) => {
+    if (
+      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] !== key
+    ) {
+      return entry;
+    }
+    found = true;
+    return line;
+  });
+  if (!found) next.push(line);
+  return `${next.join("\n")}\n`;
+};
+
+const readCurrentEnv = async (file: string, opened: FileHandle) => {
+  const current = await open(
+    file,
+    constants.O_RDONLY | constants.O_NOFOLLOW,
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (current === undefined) return opened.readFile("utf8");
+  try {
+    return await current.readFile("utf8");
+  } finally {
+    await current.close();
+  }
 };
 
 /**
  * Write the secret `take` returns to `file` under `key`, leaving the file
- * owner-only. The file is opened before `take` runs, because taking the
- * secret consumes it and an unwritable destination must fail while it is
- * still deposited; it is read after, so lines written meanwhile survive.
+ * owner-only. The destination and its sibling temporary file are opened
+ * before `take` runs, because taking the secret consumes it and an unwritable
+ * destination must fail while it is still deposited.
  */
 export const writeEnvSecret = async (
   file: string,
@@ -64,6 +95,10 @@ export const writeEnvSecret = async (
       throw new Error(`${file} has a parent directory outside the project`);
     }
   }
+  const temp = join(
+    dirname(file),
+    `${basename(file)}.${randomBytes(8).toString("hex")}.tmp`,
+  );
   const handle = await open(
     file,
     constants.O_RDWR |
@@ -78,16 +113,67 @@ export const writeEnvSecret = async (
       );
     throw error;
   });
+  let tempHandle: FileHandle | undefined;
+  let writeStarted = false;
+  let writeCompleted = false;
+  let keepTemp = false;
+  const removeTempOnExit = () => {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      return;
+    }
+  };
   try {
     await handle.chmod(0o600);
+    tempHandle = await open(
+      temp,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_EXCL |
+        constants.O_NOFOLLOW,
+      0o600,
+    );
+    process.once("exit", removeTempOnExit);
     const value = await take();
-    const current = await handle.readFile("utf8");
-    // Built before truncating, so a refused value leaves the file intact.
+    const current = await readCurrentEnv(file, handle);
     const next = upsertEnvLine(current, key, value);
-    await handle.truncate(0);
-    await handle.writeFile(next);
-  } finally {
+    writeStarted = true;
+    process.off("exit", removeTempOnExit);
+    await tempHandle.writeFile(next);
+    writeCompleted = true;
+    await tempHandle.sync();
+    await tempHandle.close();
+    tempHandle = undefined;
     await handle.close();
+    await rename(temp, file);
+  } catch (error) {
+    if (writeStarted) {
+      const code = (error as NodeJS.ErrnoException).code ?? String(error);
+      if (
+        !writeCompleted &&
+        (await stat(temp).catch(() => undefined))?.size === 0
+      ) {
+        await unlink(temp).catch(() => {});
+        throw new Error(
+          `could not write ${file} (${code}); the original file is unchanged, but the secret was taken before any new content was saved`,
+          { cause: error },
+        );
+      }
+      keepTemp = true;
+      throw new Error(
+        writeCompleted
+          ? `could not replace ${file} (${code}); the complete new content is in ${temp}`
+          : `could not finish writing ${file} (${code}); ${temp} may contain partial new content`,
+        { cause: error },
+      );
+    }
+    throw error;
+  } finally {
+    process.off("exit", removeTempOnExit);
+    if (tempHandle !== undefined) await tempHandle.close().catch(() => {});
+    await handle.close().catch(() => {});
+    if (!keepTemp) await unlink(temp).catch(() => {});
   }
 };
 
