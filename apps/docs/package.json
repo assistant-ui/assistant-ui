@@ -149,7 +149,7 @@
     "vaul": "^1.1.2",
     "zod": "^4.6.7",
     "zustand": "^5.1.0",
-    "@farm.js/core": "^0.2.0",
+    "@farm.js/core": "^0.2.3",
     "@farming-labs/farmjs": "0.2.152",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/public-sans": "^5.3.0",
@@ -187,7 +187,7 @@
     "unist-util-visit": "^5.2.0",
     "vfile": "^6.0.3",
     "vitest": "^5.1.2",
-    "@farm.js/cli": "^0.2.0",
+    "@farm.js/cli": "^0.2.3",
     "@tailwindcss/vite": "^4.3.3",
     "vite": "^8.3.5",
     "@assistant-ui/vite": "workspace:*"

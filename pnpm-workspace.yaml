@@ -61,8 +61,6 @@ update:
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - '@farm.js/cli@0.2.0'
-  - '@farm.js/core@0.2.0'
   - '@expo/cli@58.1.23'
   - '@expo/metro-config@58.0.25'
   - '@expo/metro-file-map@58.0.8'
