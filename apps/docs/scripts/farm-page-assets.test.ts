@@ -39,6 +39,14 @@ describe("Farm production assets", () => {
       ),
     ).toEqual(["boot.js", "island.js", "runtime.js", "shared.js"]);
   });
+  it("reads script and preload tags written in upper case", () => {
+    expect(
+      firstLoadAssets(
+        '<LINK REL="modulepreload" HREF="/island.js"><SCRIPT TYPE="module" SRC="/boot.js"></SCRIPT>',
+        { boot: { file: "boot.js" }, island: { file: "island.js" } },
+      ),
+    ).toEqual(["boot.js", "island.js"]);
+  });
   it("follows the static imports of a client module the manifest does not list", () => {
     const manifest = {
       boot: { file: "boot.js", imports: ["shared"] },

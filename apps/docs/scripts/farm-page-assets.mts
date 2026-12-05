@@ -50,27 +50,29 @@ export function firstLoadAssets(
         visit(path.posix.join(path.posix.dirname(file), specifier));
     }
   };
-  for (const [tag] of html.matchAll(/<(?:script|link|img)\b[^>]*>/g)) {
+  for (const [tag, name] of html.matchAll(/<(script|link|img)\b[^>]*>/gi)) {
+    const element = name!.toLowerCase();
     const attrs = Object.fromEntries(
       [...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [
-        key!,
+        key!.toLowerCase(),
         value!,
       ]),
     );
     if (
-      tag.startsWith("<img") &&
-      [attrs.src, attrs.srcset, attrs.srcSet].some((value) =>
+      element === "img" &&
+      [attrs.src, attrs.srcset].some((value) =>
         /(?:^|\s)\/_next\/image\?/.test(value ?? ""),
       )
     )
       throw new Error(
         "The page still requires the Next.js image optimizer. Use @farm.js/core/image.",
       );
-    const source = tag.startsWith("<script")
-      ? attrs.src
-      : attrs.rel === "modulepreload"
-        ? attrs.href
-        : undefined;
+    const source =
+      element === "script"
+        ? attrs.src
+        : attrs.rel === "modulepreload"
+          ? attrs.href
+          : undefined;
     for (const url of [source, attrs["data-farm-runtime"]]) {
       if (
         url?.startsWith("/") &&
