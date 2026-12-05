@@ -106,6 +106,13 @@ class ToolCallController:
         if not is_preliminary:
             self.close()
 
+    def discard(self) -> None:
+        """End the stream without finishing the tool call; later calls do nothing."""
+        if self._closed:
+            return
+        self._closed = True
+        enqueue_threadsafe(self.loop, self.queue, None)
+
     def close(self) -> None:
         """Close the stream."""
         if self._closed:

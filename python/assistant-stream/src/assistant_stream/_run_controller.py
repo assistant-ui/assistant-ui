@@ -52,6 +52,7 @@ class RunController:
         self._stream_tasks = []
         self._stream_tasks_to_drain = []
         self._tool_calls: dict[str, ToolCallController] = {}
+        self._step_tool_calls: list[ToolCallController] = []
         self._state_manager = StateManager(self._put_chunk_nowait, state_data)
         self._parent_id = parent_id
         self._cancelled_event = asyncio.Event()
@@ -71,6 +72,7 @@ class RunController:
         controller._stream_tasks = self._stream_tasks
         controller._stream_tasks_to_drain = self._stream_tasks_to_drain
         controller._tool_calls = self._tool_calls
+        controller._step_tool_calls = self._step_tool_calls
         controller._state_manager = self._state_manager
         controller._parent_id = parent_id
         controller._cancelled_event = self._cancelled_event
@@ -120,6 +122,7 @@ class RunController:
         )
         self._dispose_callbacks.append(controller.close)
         self._tool_calls[tool_call_id] = controller
+        self._step_tool_calls.append(controller)
 
         task = self._add_stream_task(stream)
         self._stream_tasks_to_drain.append(task)
@@ -227,6 +230,7 @@ class RunController:
     def add_step_start(self, message_id: str) -> None:
         """Start a model generation step."""
         chunk = StepStartChunk(message_id=message_id)
+        self._step_tool_calls.clear()
         self._flush_and_put_chunk(chunk)
 
     def add_step_finish(
@@ -246,6 +250,15 @@ class RunController:
         self._flush_and_put_chunk(chunk)
 
     def add_step_reset(self) -> None:
+        """Discard the parts opened since the last step start, including its tool calls.
+
+        Controllers returned by ``add_tool_call`` in the discarded step stop emitting.
+        """
+        for tool in self._step_tool_calls:
+            tool.discard()
+            if self._tool_calls.get(tool.tool_call_id) is tool:
+                del self._tool_calls[tool.tool_call_id]
+        self._step_tool_calls.clear()
         self._flush_and_put_chunk(StepResetChunk())
 
     def add_message_finish(

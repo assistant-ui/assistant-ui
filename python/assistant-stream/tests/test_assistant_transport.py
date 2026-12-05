@@ -940,6 +940,26 @@ async def test_step_reset_releases_tool_calls_from_the_discarded_step():
 
 
 @pytest.mark.anyio
+async def test_step_reset_silences_tool_call_controllers_from_the_discarded_step():
+    async def run(controller: RunController):
+        controller.add_step_start("attempt")
+        stale = await controller.add_tool_call("weather", "c1")
+        controller.add_step_reset()
+        fresh = await controller.add_tool_call("weather", "c1")
+        fresh.set_response("fresh")
+        stale.set_response("stale")
+        stale.set_approval({"id": "review"})
+
+    frames = [
+        json.loads(line[6:-2])
+        async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+        if line != "data: [DONE]\n\n"
+    ]
+    assert [f["result"] for f in frames if f["type"] == "result"] == ["fresh"]
+    assert not [f for f in frames if f["type"] == "tool-call-approval"]
+
+
+@pytest.mark.anyio
 async def test_step_start_closes_text_so_a_reset_keeps_the_earlier_step():
     frames = await _frames(
         [
