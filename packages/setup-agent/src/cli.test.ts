@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { connectCheckout } from "./client";
 import { initialCheckoutState, type Checkout } from "./protocol";
+import { parseArgs } from "./cli/args";
 import { testGuide } from "./tests/guide-fixture";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -199,6 +200,26 @@ describe("askSeed", () => {
       stderr.mockRestore();
     }
   };
+
+  it.each([
+    "choices",
+    "preset",
+    "product",
+    "only",
+    "default",
+    "step",
+    "icons",
+    "placeholder",
+  ])("rejects --%s without a value", (flag) => {
+    const { positional, flags } = parseArgs([
+      "Pick",
+      "--" + flag,
+      "--optional",
+    ]);
+    expect(withExit(() => askSeed(positional, flags))).toContain(
+      "--" + flag + " requires a value",
+    );
+  });
 
   const entryPoints = [
     {
