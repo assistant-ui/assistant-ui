@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-google-adk",
-  "version": "0.0.43",
+  "version": "0.0.44",
   "description": "Google ADK adapter for assistant-ui",
   "keywords": [
     "google-adk",
@@ -43,9 +43,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.38",
+    "@assistant-ui/core": "^0.3.39",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.59"
+    "assistant-stream": "^0.3.60"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",
