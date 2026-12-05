@@ -84,6 +84,7 @@ class RunController:
         return controller
 
     def add_text_part(self, *, provider_metadata: PartProviderMetadata | None = None) -> None:
+        """Open a text part; the deltas that follow extend it until it is finished."""
         chunk = TextPartStartChunk(parent_id=self._parent_id, provider_metadata=provider_metadata)
         self._flush_and_put_chunk(chunk)
 
@@ -210,6 +211,7 @@ class RunController:
         self._flush_and_put_chunk(chunk)
 
     def add_data_part(self, name: str, data: Any) -> None:
+        """Append a named data part to the message content."""
         self._flush_and_put_chunk(DataPartChunk(name=name, data=data, parent_id=self._parent_id))
 
     def add_error(

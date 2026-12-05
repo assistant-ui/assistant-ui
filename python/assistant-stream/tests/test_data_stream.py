@@ -12,6 +12,7 @@ from assistant_stream.assistant_stream_chunk import (
     MessageFinishChunk,
     StepFinishChunk,
     StepStartChunk,
+    DataPartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
@@ -689,3 +690,17 @@ async def test_data_stream_response_declares_the_protocol_header() -> None:
 def test_tool_result_rejects_malformed_model_content(part):
     with pytest.raises(ValueError):
         ToolResultChunk(tool_call_id="t1", result=None, model_content=[part])
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: TextDeltaChunk("hi", provider_metadata={"model": "id"}),
+        lambda: TextDeltaChunk("hi", provider_metadata=[{"model": {}}]),
+        lambda: TextDeltaChunk("hi", provider_metadata={1: {}}),
+        lambda: DataPartChunk(name=None, data={}),
+    ],
+)
+def test_rejects_invalid_provider_metadata_and_data_part_name(build):
+    with pytest.raises(ValueError):
+        build()

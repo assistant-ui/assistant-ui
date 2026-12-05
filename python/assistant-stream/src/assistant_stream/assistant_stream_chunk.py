@@ -5,11 +5,23 @@ from typing import Any, Dict, List, Literal, Optional, TypedDict, Union, get_arg
 PartProviderMetadata = dict[str, dict[str, Any]]
 
 
+def _validate_provider_metadata(value: Any) -> None:
+    if value is None:
+        return
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and isinstance(entry, dict) for key, entry in value.items()
+    ):
+        raise ValueError("provider_metadata must map provider names to dicts")
+
+
 @dataclass
 class TextPartStartChunk:
     parent_id: str | None = None
     provider_metadata: PartProviderMetadata | None = None
     type: str = "text-part-start"
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -19,6 +31,9 @@ class TextDeltaChunk:
     parent_id: Optional[str] = None
     provider_metadata: PartProviderMetadata | None = None
 
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
+
 
 @dataclass
 class ReasoningPartStartChunk:
@@ -26,6 +41,9 @@ class ReasoningPartStartChunk:
     parent_id: Optional[str] = None
     type: str = "reasoning-part-start"
     provider_metadata: PartProviderMetadata | None = None
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -35,12 +53,18 @@ class ReasoningDeltaChunk:
     parent_id: Optional[str] = None
     provider_metadata: PartProviderMetadata | None = None
 
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
+
 
 @dataclass
 class PartFinishChunk:
     parent_id: str | None = None
     provider_metadata: PartProviderMetadata | None = None
     type: str = "part-finish"
+
+    def __post_init__(self) -> None:
+        _validate_provider_metadata(self.provider_metadata)
 
 
 @dataclass
@@ -164,6 +188,10 @@ class DataPartChunk:
     data: Any
     parent_id: str | None = None
     type: str = "data-part"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str):
+            raise ValueError("Data part name must be a string")
 
     def wire_fields(self) -> dict[str, Any]:
         fields = {"name": self.name, "data": self.data}
