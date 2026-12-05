@@ -8,7 +8,13 @@ import { writeEnvSecret } from "./env";
 // does, or the rename over the env file, the way a file another program holds
 // open on Windows does; everything else goes to the real file system.
 const { faults } = vi.hoisted(() => ({
-  faults: { write: false, partialWrite: false, sync: false, rename: false },
+  faults: {
+    write: false,
+    partialWrite: false,
+    reopen: false,
+    sync: false,
+    rename: false,
+  },
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -16,6 +22,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const fail = (code: string, syscall: string) =>
     Object.assign(new Error(`${code}: ${syscall} failed`), { code, syscall });
   const open: typeof actual.open = async (...args) => {
+    // A read-only open is the env file read again after the take; failing
+    // it the way running out of file descriptors does.
+    if (
+      faults.reopen &&
+      typeof args[1] === "number" &&
+      (args[1] & 3) === actual.constants.O_RDONLY
+    ) {
+      throw fail("EMFILE", "open");
+    }
     const handle = await actual.open(...args);
     return new Proxy(handle, {
       get(target, property) {
@@ -57,6 +72,7 @@ const envFile = async (content: string) => {
   onTestFinished(async () => {
     faults.write = false;
     faults.partialWrite = false;
+    faults.reopen = false;
     faults.sync = false;
     faults.rename = false;
     await rm(dir, { recursive: true, force: true });
@@ -67,14 +83,14 @@ const envFile = async (content: string) => {
 };
 
 describe("writeEnvSecret failures", () => {
-  it("keeps the existing file when the new content cannot be written", async () => {
+  it("keeps the existing file and says the key is lost when nothing can be written", async () => {
     const { dir, file } = await envFile("A=1\nOPENAI_API_KEY=old\nB=2\n");
-    await expect(
-      writeEnvSecret(file, "OPENAI_API_KEY", async () => {
-        faults.write = true;
-        return "sk-test";
-      }),
-    ).rejects.toThrow("ENOSPC");
+    const written = writeEnvSecret(file, "OPENAI_API_KEY", async () => {
+      faults.write = true;
+      return "sk-test";
+    });
+    await expect(written).rejects.toThrow("ENOSPC");
+    await expect(written).rejects.toThrow("has to be deposited again");
     faults.write = false;
     expect(await readFile(file, "utf8")).toBe("A=1\nOPENAI_API_KEY=old\nB=2\n");
     expect(await readdir(dir)).toEqual([".env.local"]);
@@ -108,25 +124,33 @@ describe("writeEnvSecret failures", () => {
     },
   );
 
-  it("keeps a partly written temporary file that holds the taken secret", async () => {
-    const { dir, file } = await envFile("A=1\n");
-    faults.partialWrite = true;
-    const written = writeEnvSecret(
-      file,
-      "OPENAI_API_KEY",
-      async () => "sk-test",
-    );
-    await expect(written).rejects.toThrow("EFBIG");
-    faults.partialWrite = false;
-    expect(await readFile(file, "utf8")).toBe("A=1\n");
-    const temps = (await readdir(dir)).filter((name) => name !== ".env.local");
-    expect(temps).toHaveLength(1);
-    const temp = join(dir, temps[0]!);
-    await expect(written).rejects.toThrow(
-      `${temp} holds part of its new content`,
-    );
-    expect(await readFile(temp, "utf8")).toBe("A=1\nOPENAI_API_KEY=sk-test");
-  });
+  it.each([
+    ["the new content is written only in part", "partialWrite", "EFBIG"],
+    ["the env file cannot be read again", "reopen", "EMFILE"],
+  ] as const)(
+    "keeps the taken secret's line and names where it is when %s",
+    async (_, fault, code) => {
+      const { dir, file } = await envFile("A=1\n");
+      faults[fault] = true;
+      const written = writeEnvSecret(
+        file,
+        "OPENAI_API_KEY",
+        async () => "sk-test",
+      );
+      await expect(written).rejects.toThrow(code);
+      faults[fault] = false;
+      expect(await readFile(file, "utf8")).toBe("A=1\n");
+      const temps = (await readdir(dir)).filter(
+        (name) => name !== ".env.local",
+      );
+      expect(temps).toHaveLength(1);
+      const temp = join(dir, temps[0]!);
+      await expect(written).rejects.toThrow(
+        `${temp} holds the OPENAI_API_KEY line`,
+      );
+      expect(await readFile(temp, "utf8")).toBe("OPENAI_API_KEY=sk-test\n");
+    },
+  );
 
   it("removes the temporary file when the process exits while the secret is taken", async () => {
     const { dir, file } = await envFile("A=1\n");

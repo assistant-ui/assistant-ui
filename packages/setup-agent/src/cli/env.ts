@@ -8,7 +8,6 @@ import {
   open,
   realpath,
   rename,
-  stat,
   unlink,
 } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -57,25 +56,21 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
 /**
  * The env file's text as the path names it now. Another writer may have
  * renamed a new file over it while the secret was taken, which `opened` no
- * longer sees; `opened` is still read when the path is not a regular file.
+ * longer sees. `opened` is read only when the path is gone or is not a
+ * regular file; any other failure throws, so a stale read never replaces it.
  */
 const readCurrentEnv = async (file: string, opened: FileHandle) => {
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!info?.isFile()) return opened.readFile("utf8");
+  const reopened = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    if ((await lstat(file)).isFile()) {
-      const reopened = await open(
-        file,
-        constants.O_RDONLY | constants.O_NOFOLLOW,
-      );
-      try {
-        return await reopened.readFile("utf8");
-      } finally {
-        await reopened.close();
-      }
-    }
-  } catch {
-    // Fall back to the file opened before the secret was taken.
+    return await reopened.readFile("utf8");
+  } finally {
+    await reopened.close();
   }
-  return opened.readFile("utf8");
 };
 
 /**
@@ -136,7 +131,10 @@ export const writeEnvSecret = async (
     }
   };
   let removeTempOnFailure = false;
-  let writing = false;
+  // The key's own line once the secret is taken and accepted; from then on a
+  // failure must not lose it, because it cannot be taken twice.
+  let keyLine: string | undefined;
+  let keyLineSaved = false;
   let written = false;
   try {
     try {
@@ -153,16 +151,27 @@ export const writeEnvSecret = async (
       process.once("exit", removeTemp);
       try {
         const value = await take();
+        // Refuses a value that would add lines before anything is written.
+        keyLine = upsertEnvLine("", key, value);
         const current = await readCurrentEnv(file, handle);
-        // Built before writing, so a refused value leaves the file intact.
-        const next = upsertEnvLine(current, key, value);
-        // The secret is taken, so from the first byte written the temporary
-        // file may hold its only copy and a failure keeps it.
-        writing = true;
-        removeTempOnFailure = false;
-        await tempHandle.writeFile(next);
+        await tempHandle.writeFile(upsertEnvLine(current, key, value));
         written = true;
+        removeTempOnFailure = false;
         await tempHandle.sync();
+      } catch (error) {
+        if (keyLine !== undefined && !written) {
+          // Leave the key alone in the temporary file, so it can be copied
+          // over by hand.
+          keyLineSaved = await tempHandle
+            .truncate(0)
+            .then(() => tempHandle.write(keyLine!, 0))
+            .then(
+              () => true,
+              () => false,
+            );
+          if (keyLineSaved) removeTempOnFailure = false;
+        }
+        throw error;
       } finally {
         await tempHandle.close();
       }
@@ -171,16 +180,16 @@ export const writeEnvSecret = async (
     }
     await rename(temp, file);
   } catch (error) {
-    if (!writing) throw error;
-    if (!written && (await stat(temp).catch(() => undefined))?.size === 0) {
-      await unlink(temp).catch(() => {});
-      throw error;
-    }
+    if (keyLine === undefined) throw error;
     const code = (error as NodeJS.ErrnoException).code ?? String(error);
+    const instead =
+      "instead of running setup again, since the key cannot be taken twice";
     throw new Error(
       written
-        ? `could not finish writing ${file} (${code}); its new content, with ${key}, is in ${temp}; move it over ${file} instead of running setup again, since the key cannot be taken twice`
-        : `could not finish writing ${file} (${code}); ${temp} holds part of its new content and may hold ${key}; copy that line into ${file} instead of running setup again, since the key cannot be taken twice`,
+        ? `could not finish writing ${file} (${code}); its new content, with ${key}, is in ${temp}; move it over ${file} ${instead}`
+        : keyLineSaved
+          ? `could not write ${file} (${code}); ${temp} holds the ${key} line; copy it into ${file} ${instead}`
+          : `could not write ${file} (${code}); ${key} was taken but could not be saved, so it has to be deposited again`,
       { cause: error },
     );
   } finally {
