@@ -69,7 +69,16 @@ async function main() {
   // nothing to copy, and the server output step names what is missing.
   await fs.rm(REGISTRY_OUTPUT_PATH, { recursive: true, force: true });
   await fs
-    .cp(REGISTRY_DIST, REGISTRY_OUTPUT_PATH, { recursive: true })
+    .cp(REGISTRY_DIST, REGISTRY_OUTPUT_PATH, {
+      recursive: true,
+      // Only the items readLocalRegistry reads, <name>.json and
+      // base/<name>.json; the registry's source files stay behind, so the
+      // docs typecheck never sees them.
+      filter: (source) =>
+        /^(?:base(?:\/[^/]+\.json)?|[^/]+\.json)?$/.test(
+          path.relative(REGISTRY_DIST, source).split(path.sep).join("/"),
+        ),
+    })
     .catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
     });
