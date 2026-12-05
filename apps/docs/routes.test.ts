@@ -57,7 +57,7 @@ describe("route handler registration", () => {
         HTTP_METHODS.has(name),
       );
       expect(handlers.length).toBeGreaterThan(0);
-      // The URL the folder names, as on main: route groups add no segment.
+      // The URL the folder names; route groups add no segment.
       const url = `/${file
         .split("/")
         .slice(0, -1)
