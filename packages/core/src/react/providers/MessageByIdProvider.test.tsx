@@ -3,9 +3,10 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushTapSync } from "@assistant-ui/tap";
-import { AuiProvider, AuiConfig, useAuiState } from "@assistant-ui/store";
-import { AssistantRuntimeImpl, ExternalStoreRuntimeCore } from "../../internal";
-import { RuntimeAdapter } from "../../store";
+import { useAuiState } from "@assistant-ui/store";
+import { AssistantRuntimeImpl } from "../../runtime/api/assistant-runtime";
+import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external-store-runtime-core";
+import { AssistantRuntimeProvider } from "../AssistantRuntimeProvider";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 
 type TestMessage = {
@@ -44,11 +45,11 @@ const MessageId = () => {
 
 const mount = (runtime: AssistantRuntimeImpl, id: string) => {
   const tree = (nextId: string) => (
-    <AuiProvider config={AuiConfig({ threads: RuntimeAdapter(runtime) })}>
+    <AssistantRuntimeProvider runtime={runtime}>
       <MessageByIdProvider id={nextId}>
         <MessageId />
       </MessageByIdProvider>
-    </AuiProvider>
+    </AssistantRuntimeProvider>
   );
   const result = render(tree(id));
   return {
