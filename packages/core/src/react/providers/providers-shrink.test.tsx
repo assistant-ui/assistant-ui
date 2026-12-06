@@ -213,9 +213,11 @@ describe("ComposerAttachmentByIndexProvider", () => {
 
     expect(getByTestId("name").textContent).toBe("y.png");
 
-    const firstId = composer.getState().attachments[0]!.id;
+    // `removeAttachment` is core-internal; the public composer API only offers
+    // `clearAttachments`, which shrinks the list to zero just the same.
+    expect(composer.getState().attachments).toHaveLength(2);
     await act(async () => {
-      await composer.removeAttachment(firstId);
+      await composer.clearAttachments();
     });
 
     // index 1 is out of bounds now; the cache still serves the last valid one
