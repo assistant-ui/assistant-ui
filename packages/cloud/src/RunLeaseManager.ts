@@ -9,6 +9,8 @@ type OpenRun = {
   leaseId: string;
   intervalMs: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** Set when the run's final write failed: the lease stays open for a retry but no longer beats, so readers see it go stale. */
+  quiet: boolean;
 };
 
 /**
@@ -80,12 +82,14 @@ export class RunLeaseManager {
   ): Promise<boolean> {
     const pending = this.runBegins.get(messageId);
     if (pending) return pending;
-    if (
-      this.runs.has(messageId) ||
-      this.isPersisted(messageId) ||
-      !fitsExternalId(messageId)
-    )
+    if (this.runs.has(messageId) || this.isPersisted(messageId))
       return isOpen(this.runs.get(messageId));
+    if (!fitsExternalId(messageId)) {
+      console.warn(
+        `[assistant-cloud] Message id ${messageId.slice(0, 40)}… is longer than 255 characters, so its run gets no lease and no checkpoints.`,
+      );
+      return false;
+    }
     return this.openThreadRun(threadId, messageId, parentId, false);
   }
 
@@ -159,7 +163,7 @@ export class RunLeaseManager {
       const open = this.runs.get(messageId);
       if (!isOpen(open)) throw new Error("The run lease was lost.");
       const parent_id = parentId ? await this.resolveParentId(parentId) : null;
-      const created = await this.leaseWrite(messageId, () =>
+      const created = await this.leaseWrite(messageId, open, phase, () =>
         this.getCloud().threads.messages.create(threadId, {
           parent_id,
           external_id: messageId,
@@ -178,15 +182,25 @@ export class RunLeaseManager {
   /** A write as the lease holder; undefined once the server refused the lease, which is then lost for good. */
   private async leaseWrite<T>(
     messageId: string,
+    open: OpenRun,
+    phase: CloudMessageRunPhase,
     write: () => Promise<T>,
   ): Promise<T | undefined> {
     try {
       return await write();
     } catch (error) {
+      // A reset since the write started leaves the id to whichever run holds it now.
+      const held = this.runs.get(messageId) === open;
       const code = lostLeaseCode(error);
-      if (!code) throw error;
-      this.loseRun(messageId, code);
-      return undefined;
+      if (code) {
+        if (held) this.loseRun(messageId, code);
+        return undefined;
+      }
+      if (held && phase !== "running") {
+        open.quiet = true;
+        clearTimeout(open.timer);
+      }
+      throw error;
     }
   }
 
@@ -196,11 +210,14 @@ export class RunLeaseManager {
     open: OpenRun,
     phase: CloudMessageRunPhase,
   ): Promise<void> {
+    // A reset since the write started leaves the id to whichever run holds it now.
+    const held = this.runs.get(messageId) === open;
     if (phase === "running") {
-      this.scheduleHeartbeat(messageId);
+      open.quiet = false;
+      if (held) this.scheduleHeartbeat(messageId);
       return;
     }
-    this.closeRun(messageId, "ended");
+    if (held) this.closeRun(messageId, "ended");
     await this.getCloud()
       .threads.runs.end(open.threadId, open.leaseId, { reason: phase })
       .catch((error: unknown) => {
@@ -226,12 +243,26 @@ export class RunLeaseManager {
         await cloud.threads.messages.update(threadId, remoteId, { content });
         return;
       }
-      const written = await this.leaseWrite(messageId, () =>
+      const written = await this.leaseWrite(messageId, open, phase, () =>
         cloud.threads.messages
           .update(open.threadId, remoteId, { content, lease_id: open.leaseId })
           .then(() => true),
       );
       if (written) await this.afterLeaseWrite(messageId, open, phase);
+    });
+  }
+
+  /** Ends the lease of a reply that is being deleted, also one that is still opening or has stored nothing. */
+  async endDeleted(messageId: string): Promise<void> {
+    await this.runBegins.get(messageId)?.catch(() => undefined);
+    if (!isOpen(this.runs.get(messageId))) return;
+    await this.serializeRun(messageId, async () => {
+      const open = this.runs.get(messageId);
+      // A lease that cannot be ended stops beating all the same, and the server ends it once it has gone quiet.
+      if (isOpen(open))
+        await this.afterLeaseWrite(messageId, open, "cancelled").catch(
+          () => undefined,
+        );
     });
   }
 
@@ -256,13 +287,14 @@ export class RunLeaseManager {
       leaseId: lease.lease_id,
       intervalMs: lease.heartbeat_interval_ms,
       timer: undefined,
+      quiet: false,
     });
     this.scheduleHeartbeat(messageId);
   }
 
   private scheduleHeartbeat(messageId: string) {
     const open = this.runs.get(messageId);
-    if (!isOpen(open)) return;
+    if (!isOpen(open) || open.quiet) return;
     if (open.timer !== undefined) clearTimeout(open.timer);
     open.timer = setTimeout(() => {
       open.timer = undefined;

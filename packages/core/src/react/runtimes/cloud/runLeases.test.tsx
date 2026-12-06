@@ -24,6 +24,11 @@ import { useActionBarRefreshRun } from "../../primitive-hooks/useActionBarRefres
 import { useActionBarResume } from "../../primitive-hooks/useActionBarResume";
 import { useAuiState } from "@assistant-ui/store";
 import { useThreadReplyState } from "../../primitive-hooks/useThreadReplyState";
+import {
+  refreshThreadRun,
+  threadReplyScopeOf,
+} from "../../../store/thread-reply-state";
+import { RUN_STATE_PAGE_SIZE } from "./AssistantCloudThreadHistoryAdapter";
 import { useThreadResume } from "../../primitive-hooks/useThreadResume";
 
 type RunResult = { content: { type: "text"; text: string }[] };
@@ -652,6 +657,65 @@ describe("cloud run leases", () => {
     first.list.mockClear();
     await act(async () => first.hooks.refreshRun!.refresh());
     expect(first.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("imports only the newest of two overlapping refreshes, in whichever order they land", async () => {
+    const rows = (text: string) => [
+      replyRow([{ type: "text", text }], {
+        status: "running",
+        last_heartbeat_ms_ago: 0,
+      }),
+      userRow,
+    ];
+    const { cloud, messages } = makeCloud(rows("one"));
+    const { getRuntime, getAui } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    const text = () => getAui().thread.getState().messages[1]?.content;
+    await waitFor(() =>
+      expect(text()).toEqual([{ type: "text", text: "one" }]),
+    );
+
+    const reads: ReturnType<typeof deferred<{ messages: CloudMessage[] }>>[] =
+      [];
+    messages.list.mockImplementation(async (_threadId, query) => {
+      if (query?.limit === RUN_STATE_PAGE_SIZE)
+        return { messages: rows("one") };
+      const read = deferred<{ messages: CloudMessage[] }>();
+      reads.push(read);
+      return read.promise;
+    });
+    const refresh = () =>
+      refreshThreadRun(
+        threadReplyScopeOf(getAui()),
+        getAui().threadListItem.getState().id,
+      );
+
+    let olderSettled = false;
+    const older = refresh().then(() => {
+      olderSettled = true;
+    });
+    const newer = refresh();
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => {
+      reads[0]!.resolve({ messages: rows("two") });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(text()).toEqual([{ type: "text", text: "one" }]);
+    expect(olderSettled).toBe(false);
+    await act(async () => {
+      reads[1]!.resolve({ messages: rows("three") });
+      await Promise.all([older, newer]);
+    });
+    expect(text()).toEqual([{ type: "text", text: "three" }]);
+
+    const pending = [refresh(), refresh()];
+    await waitFor(() => expect(reads).toHaveLength(4));
+    await act(async () => {
+      reads[3]!.resolve({ messages: rows("five") });
+      reads[2]!.resolve({ messages: rows("four") });
+      await Promise.all(pending);
+    });
+    expect(text()).toEqual([{ type: "text", text: "five" }]);
   });
 
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {

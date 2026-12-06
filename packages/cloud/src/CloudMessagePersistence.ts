@@ -436,6 +436,7 @@ export class CloudMessagePersistence {
         deletes.push(deleting);
     let deleted = false;
     try {
+      await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       await this.deleteMessages(threadId, messageIds);
       deleted = true;
     } finally {

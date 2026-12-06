@@ -249,6 +249,139 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(persistence.isPersisted("a1")).toBe(false);
     expect(persistence.hasOpenRun("a1")).toBe(false);
   });
+  it("stops beating once the final write of a reply fails, and a retry still stores it as the holder", async () => {
+    const { cloud, messages, runs } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.beginRun("t1", "a1", null);
+
+    messages.create.mockRejectedValueOnce(apiError(503));
+    await expect(
+      persistence.append("t1", "a1", null, "aui/v0", partial, "running"),
+    ).rejects.toThrow("http 503");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+
+    messages.create.mockRejectedValueOnce(apiError(503));
+    await expect(
+      persistence.append("t1", "a1", null, "aui/v0", done, "done"),
+    ).rejects.toThrow("http 503");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+    expect(runs.end).not.toHaveBeenCalled();
+
+    await persistence.append("t1", "a1", null, "aui/v0", done, "done");
+    expect(messages.create).toHaveBeenLastCalledWith(
+      "t1",
+      expect.objectContaining({ content: done, lease_id: "lease_1" }),
+    );
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", { reason: "done" });
+  });
+
+  it("stops beating once the final update of a stored reply fails", async () => {
+    const { cloud, messages, runs } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.append("t1", "a1", null, "aui/v0", partial, "running");
+
+    messages.update.mockRejectedValueOnce(apiError(503));
+    await expect(
+      persistence.update("t1", "a1", "aui/v0", done, "done"),
+    ).rejects.toThrow("http 503");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+    expect(persistence.hasOpenRun("a1")).toBe(true);
+  });
+
+  it("ends the lease of a reply deleted before its first write", async () => {
+    const { cloud, messages, runs } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.beginRun("t1", "a1", null);
+
+    await persistence.delete("t1", ["a1"]);
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    expect(persistence.hasOpenRun("a1")).toBe(false);
+    expect(messages.delete).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it("ends the lease of a reply deleted while its lease opens", async () => {
+    const { cloud, runs } = createCloud();
+    let resolveOpen!: (value: typeof lease) => void;
+    runs.open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    );
+    const persistence = new CloudMessagePersistence(cloud);
+
+    const begin = persistence.beginRun("t1", "a1", null);
+    const deleting = persistence.delete("t1", ["a1"]);
+    resolveOpen(lease);
+    await Promise.all([begin, deleting]);
+
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it("ends the lease of a stored running reply that is deleted", async () => {
+    const { cloud, messages, runs } = createCloud();
+    messages.delete.mockResolvedValue(undefined);
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.append("t1", "a1", null, "aui/v0", partial, "running");
+
+    await persistence.delete("t1", ["a1"]);
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    expect(messages.delete).toHaveBeenCalledWith("t1", ["msg_a"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it("leaves a newer run of the same id alone when a store from before a reset lands late", async () => {
+    const { cloud, messages, runs } = createCloud();
+    let resolveCreate!: (value: { message_id: string }) => void;
+    messages.create.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+    runs.open
+      .mockResolvedValueOnce(lease)
+      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
+    const persistence = new CloudMessagePersistence(cloud);
+
+    await persistence.beginRun("t1", "a1", null);
+    const late = persistence.append("t1", "a1", null, "aui/v0", done, "done");
+    await vi.advanceTimersByTimeAsync(0);
+    persistence.reset();
+    await persistence.beginRun("t1", "a1", null);
+    resolveCreate({ message_id: "msg_a" });
+    await late;
+
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", { reason: "done" });
+    expect(persistence.hasOpenRun("a1")).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runs.heartbeat).toHaveBeenCalledWith("t1", "lease_2");
+  });
+
+  it("warns that a reply whose id is too long for a lease gets none", async () => {
+    const { cloud, runs } = createCloud();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const persistence = new CloudMessagePersistence(cloud);
+
+    expect(await persistence.beginRun("t1", "a".repeat(256), null)).toBe(false);
+    expect(runs.open).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("longer than 255 characters"),
+    );
+  });
+
   it("passes an unknown thread's 404 through instead of asking for a newer server", async () => {
     const { cloud, runs } = createCloud();
     runs.open.mockRejectedValueOnce(apiError(404, "Thread not found"));
