@@ -405,11 +405,14 @@ export class CloudMessagePersistence {
    * runtimes that swap a placeholder's id once the backend names the message.
    */
   async rename(from: string, to: string): Promise<void> {
+    const mapping = this.idMapping;
     const begin = this.leases.pendingBegin(from);
     if (begin) await begin.catch(() => undefined);
     const entry = this.idMapping.get(from);
     if (entry === undefined) {
       await this.deleted(from);
+      // A reset meanwhile leaves both ids to whichever runs hold them now.
+      if (this.idMapping !== mapping) return;
       // A run that has not stored its reply yet moves only its lease.
       if (!this.leases.hasRun(to) && !this.idMapping.has(to))
         this.leases.rename(from, to);
@@ -418,6 +421,7 @@ export class CloudMessagePersistence {
     if (this.idMapping.has(to)) return;
     await Promise.resolve(entry).catch(() => undefined);
     await this.deleted(from);
+    if (this.idMapping !== mapping) return;
     const remoteId = this.idMapping.get(from);
     if (typeof remoteId !== "string" || this.idMapping.has(to)) return;
     this.idMapping.delete(from);
