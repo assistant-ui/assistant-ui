@@ -579,7 +579,9 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
   });
 
   it("notifies once when outer and reentrant creation both fail", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     const first = createUtterance();
     const outerError = new Error("outer creation failed");
     const innerError = new Error("inner creation failed");
@@ -602,6 +604,10 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(thread.speech).toBeUndefined();
     expect(subscriber).toHaveBeenCalledOnce();
     expect(speak).toHaveBeenCalledTimes(3);
+    expect(consoleError).toHaveBeenCalledWith(
+      "[assistant-ui] Deferred speech request threw",
+      innerError,
+    );
   });
 
   it("cancels the outer utterance before starting reentrant speech", () => {
