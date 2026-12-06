@@ -351,6 +351,56 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(persistence.hasOpenRun("a1")).toBe(true);
   });
 
+  it("ends the lease of a stored reply renamed while its delete is under way", async () => {
+    const { cloud, messages, runs } = createCloud();
+    let resolveDelete!: () => void;
+    messages.delete.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.append("t1", "a1", null, "aui/v0", partial, "running");
+
+    const deleting = persistence.delete("t1", ["a1"]);
+    const renaming = persistence.rename("a1", "b1");
+    await vi.advanceTimersByTimeAsync(0);
+    resolveDelete();
+    await Promise.all([deleting, renaming]);
+
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    expect(persistence.hasOpenRun("b1")).toBe(false);
+    expect(persistence.isPersisted("b1")).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it("ends the lease of an unstored reply renamed while its delete is under way", async () => {
+    const { cloud, runs } = createCloud();
+    let resolveOpen!: (value: typeof lease) => void;
+    runs.open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOpen = resolve;
+      }),
+    );
+    const persistence = new CloudMessagePersistence(cloud);
+
+    const begin = persistence.beginRun("t1", "a1", null);
+    const renaming = persistence.rename("a1", "b1");
+    const deleting = persistence.delete("t1", ["a1"]);
+    resolveOpen(lease);
+    await Promise.all([begin, renaming, deleting]);
+
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    expect(persistence.hasOpenRun("b1")).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).not.toHaveBeenCalled();
+  });
+
   it("ends the lease of a stored running reply that is deleted", async () => {
     const { cloud, messages, runs } = createCloud();
     messages.delete.mockResolvedValue(undefined);
