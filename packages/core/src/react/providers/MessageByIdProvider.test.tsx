@@ -3,13 +3,11 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushTapSync } from "@assistant-ui/tap";
+import { AuiProvider, AuiConfig, useAuiState } from "@assistant-ui/store";
 import {
-  AuiProvider,
-  AuiConfig,
-  useAuiState,
-  type AssistantClient,
-} from "@assistant-ui/store";
-import { AssistantRuntimeImpl, ExternalStoreRuntimeCore } from "../../internal";
+  AssistantRuntimeImpl,
+  ExternalStoreRuntimeCore,
+} from "../../internal";
 import { RuntimeAdapter } from "../../store";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 
@@ -48,16 +46,10 @@ const MessageId = () => {
 };
 
 const mount = (runtime: AssistantRuntimeImpl, id: string) => {
-  let client!: AssistantClient;
-  const Probe = () => {
-    client = useAuiState((s) => s) as unknown as AssistantClient;
-    return null;
-  };
   const tree = (nextId: string) => (
     <AuiProvider config={AuiConfig({ threads: RuntimeAdapter(runtime) })}>
       <MessageByIdProvider id={nextId}>
         <MessageId />
-        <Probe />
       </MessageByIdProvider>
     </AuiProvider>
   );
