@@ -34,8 +34,8 @@ const countComposerAttachments = (aui: AssistantClient) =>
  * Removing an attachment shrinks the array while the removed row's scope is
  * still mounted for one more notification, so it briefly resolves past the end.
  * `createLastValidCache` serves the last valid attachment across that window;
- * if the index is still out of bounds once the render flush settles, the cache
- * is dropped and reported, and the next resolution throws.
+ * if the index is still out of bounds on the next microtask after that update,
+ * the cache is dropped and reported, and the next resolution throws.
  */
 export const MessageAttachmentByIndexProvider: FC<
   PropsWithChildren<{
@@ -94,7 +94,7 @@ export const MessageAttachmentByIndexProvider: FC<
 
 /**
  * Scopes the subtree to the pending attachment at `index` of the composer.
- * Same shrink window as the message variant above.
+ * Same shrink window as `MessageAttachmentByIndexProvider` above.
  */
 export const ComposerAttachmentByIndexProvider: FC<
   PropsWithChildren<{

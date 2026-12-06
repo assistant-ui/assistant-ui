@@ -20,8 +20,8 @@ import type { PartMethods } from "../../store/scopes/part";
  * `parts` is rebuilt on every streaming chunk, so a part that is being replaced
  * by its final form briefly resolves an index the new array does not have.
  * `createLastValidCache` serves the last valid part across that window; if the
- * index is still out of bounds once the render flush settles, the cache is
- * dropped and reported, and the next resolution throws.
+ * index is still out of bounds on the next microtask after that update, the
+ * cache is dropped and reported, and the next resolution throws.
  */
 export const PartByIndexProvider: FC<
   PropsWithChildren<{

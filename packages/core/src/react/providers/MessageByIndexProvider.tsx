@@ -20,9 +20,9 @@ import type { ComposerMethods } from "../../store/scopes/composer";
  * A shrink (a streaming placeholder collapsing into its persisted row, a branch
  * switch) leaves this scope pointing one slot past the collection until the
  * owning list re-renders. `createLastValidCache` serves the last valid message
- * for exactly that window; if the index is still out of bounds once the render
- * flush settles, the cache is dropped and reported, and the next resolution
- * throws like a never-valid index does immediately.
+ * for exactly that window; if the index is still out of bounds on the next
+ * microtask after that update, the cache is dropped and reported, and the next
+ * resolution throws like a never-valid index does immediately.
  */
 export const MessageByIndexProvider: FC<
   PropsWithChildren<{

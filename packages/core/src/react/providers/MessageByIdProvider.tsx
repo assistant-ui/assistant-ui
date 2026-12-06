@@ -23,9 +23,9 @@ import { hasMessageId } from "../../utils/hasMessageId";
  * queued render can unmount it, so a placeholder row swapping for its persisted
  * counterpart briefly resolves an id that `thread.messages` no longer holds.
  * `createLastValidCache` serves the last valid message for exactly that window.
- * If the id is still missing once the render flush settles, the cache is dropped
- * and `reportStale` runs once; the next resolution then throws, exactly like a
- * never-valid id does immediately.
+ * If the id is still missing on the next microtask after that update, the cache
+ * is dropped and `reportStale` runs once; the next resolution then throws,
+ * exactly like a never-valid id does immediately.
  */
 export const MessageByIdProvider: FC<
   PropsWithChildren<{
