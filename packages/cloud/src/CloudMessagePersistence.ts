@@ -57,8 +57,11 @@ type FailedAppend = {
  * reply is stored: the reply's first write stores the row and binds the
  * lease to it, so a run that never writes leaves no message. A message
  * appended as running opens the lease itself. Heartbeats renew a lease on
- * the server's interval until a write with an end reason ends it. Heartbeats
- * keep running while the page is in the background. The server ends a lease
+ * the server's interval until a write with an end reason ends it; when that
+ * write fails and the lease is still held, they stop, and the lease stays
+ * open for a retry. Heartbeats
+ * keep running while the page is in the background. Deleting a reply ends
+ * its lease. The server ends a lease
  * only after six hours without a beat, or when a newer run opens the
  * thread's lease; readers show a run as stale once it has gone `staleAfter`
  * without a beat, and a late run keeps writing its own message until then. A
@@ -74,6 +77,8 @@ export class CloudMessagePersistence {
   private pendingWrites = new Map<string, Promise<void>>();
   /** The deletes each write waiting on an in-flight create saw start; each resolves to whether it deleted the message. */
   private waiters = new Map<string, Set<Promise<boolean>[]>>();
+  /** The deletes under way for each message; a rename waits for them, so a delete ends the lease it finds under the id it was given. */
+  private deleting = new Map<string, Set<Promise<boolean>>>();
   private getCloud: () => AssistantCloud;
   private staleAfter: number;
 
@@ -400,10 +405,15 @@ export class CloudMessagePersistence {
    * runtimes that swap a placeholder's id once the backend names the message.
    */
   async rename(from: string, to: string): Promise<void> {
+    const mapping = this.idMapping;
     const begin = this.leases.pendingBegin(from);
     if (begin) await begin.catch(() => undefined);
     const entry = this.idMapping.get(from);
     if (entry === undefined) {
+      for (let deletes; (deletes = this.deleting.get(from));)
+        await Promise.all(deletes);
+      // A reset meanwhile leaves both ids to whichever runs hold them now.
+      if (this.idMapping !== mapping) return;
       // A run that has not stored its reply yet moves only its lease.
       if (!this.leases.hasRun(to) && !this.idMapping.has(to))
         this.leases.rename(from, to);
@@ -411,6 +421,9 @@ export class CloudMessagePersistence {
     }
     if (this.idMapping.has(to)) return;
     await Promise.resolve(entry).catch(() => undefined);
+    for (let deletes; (deletes = this.deleting.get(from));)
+      await Promise.all(deletes);
+    if (this.idMapping !== mapping) return;
     const remoteId = this.idMapping.get(from);
     if (typeof remoteId !== "string" || this.idMapping.has(to)) return;
     this.idMapping.delete(from);
@@ -425,20 +438,33 @@ export class CloudMessagePersistence {
 
   /**
    * Delete mapped messages from the cloud and clear their local ID mappings.
+   * A deleted reply's run lease ends, also when the reply is not stored yet.
    */
   async delete(threadId: string, messageIds: string[]): Promise<void> {
     let settle!: (deleted: boolean) => void;
     const deleting = new Promise<boolean>((resolve) => {
       settle = resolve;
     });
-    for (const localId of messageIds)
+    for (const localId of messageIds) {
+      const deletes = this.deleting.get(localId) ?? new Set();
+      deletes.add(deleting);
+      this.deleting.set(localId, deletes);
       for (const deletes of this.waiters.get(localId) ?? [])
         deletes.push(deleting);
+    }
     let deleted = false;
     try {
+      const mapping = this.idMapping;
       await this.deleteMessages(threadId, messageIds);
+      if (this.idMapping === mapping)
+        await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       deleted = true;
     } finally {
+      for (const localId of messageIds) {
+        const deletes = this.deleting.get(localId);
+        if (deletes?.delete(deleting) && deletes.size === 0)
+          this.deleting.delete(localId);
+      }
       settle(deleted);
     }
   }
@@ -572,6 +598,7 @@ export class CloudMessagePersistence {
     this.threadRuns = new Map();
     this.pendingWrites = new Map();
     this.waiters = new Map();
+    this.deleting = new Map();
     this.leases.reset();
   }
 }

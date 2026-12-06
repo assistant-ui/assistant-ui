@@ -24,6 +24,11 @@ import { useActionBarRefreshRun } from "../../primitive-hooks/useActionBarRefres
 import { useActionBarResume } from "../../primitive-hooks/useActionBarResume";
 import { useAuiState } from "@assistant-ui/store";
 import { useThreadReplyState } from "../../primitive-hooks/useThreadReplyState";
+import {
+  refreshThreadRun,
+  threadReplyScopeOf,
+} from "../../../store/thread-reply-state";
+import { RUN_STATE_PAGE_SIZE } from "./AssistantCloudThreadHistoryAdapter";
 import { useThreadResume } from "../../primitive-hooks/useThreadResume";
 
 type RunResult = { content: { type: "text"; text: string }[] };
@@ -394,6 +399,27 @@ describe("cloud run leases", () => {
     expect(threadRuns.end).not.toHaveBeenCalled();
   });
 
+  it("ends the lease when the running reply is deleted before its first write", async () => {
+    const { cloud, messages, threadRuns } = makeCloud();
+    const { runs, getAui, getRuntime } = await renderRuntime(cloud);
+    await act(async () => {
+      getAui().thread.append("hello");
+    });
+    await waitFor(() => expect(runs).toHaveLength(1));
+    await waitFor(() => expect(threadRuns.open).toHaveBeenCalled());
+
+    const reply = getAui().thread.getState().messages[1]!;
+    await act(async () => getRuntime().thread.deleteMessage(reply.id));
+    await waitFor(() =>
+      expect(threadRuns.end).toHaveBeenCalledWith("remote-1", "lease_1", {
+        reason: "cancelled",
+      }),
+    );
+    expect(createCalls(messages).map((body) => body.content.role)).toEqual([
+      "user",
+    ]);
+  });
+
   it("stores nothing for a run whose lease a newer run superseded", async () => {
     const { cloud, messages, threadRuns } = makeCloud();
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -652,6 +678,58 @@ describe("cloud run leases", () => {
     first.list.mockClear();
     await act(async () => first.hooks.refreshRun!.refresh());
     expect(first.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the thread one refresh at a time, so the later refresh is the one shown", async () => {
+    const rows = (text: string) => [
+      replyRow([{ type: "text", text }], {
+        status: "running",
+        last_heartbeat_ms_ago: 0,
+      }),
+      userRow,
+    ];
+    const { cloud, messages } = makeCloud(rows("one"));
+    const { getRuntime, getAui } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    const text = () => getAui().thread.getState().messages[1]?.content;
+    await waitFor(() =>
+      expect(text()).toEqual([{ type: "text", text: "one" }]),
+    );
+
+    const reads: ReturnType<typeof deferred<{ messages: CloudMessage[] }>>[] =
+      [];
+    messages.list.mockImplementation(async (_threadId, query) => {
+      if (query?.limit === RUN_STATE_PAGE_SIZE)
+        return { messages: rows("one") };
+      const read = deferred<{ messages: CloudMessage[] }>();
+      reads.push(read);
+      return read.promise;
+    });
+    const refresh = () =>
+      refreshThreadRun(
+        threadReplyScopeOf(getAui()),
+        getAui().threadListItem.getState().id,
+      );
+
+    const first = refresh();
+    const second = refresh();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(reads).toHaveLength(1);
+
+    await act(async () => {
+      reads[0]!.resolve({ messages: rows("two") });
+      await first;
+    });
+    expect(text()).toEqual([{ type: "text", text: "two" }]);
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => {
+      reads[1]!.resolve({ messages: rows("three") });
+      await second;
+    });
+    expect(text()).toEqual([{ type: "text", text: "three" }]);
   });
 
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {
