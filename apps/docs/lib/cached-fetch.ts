@@ -1,14 +1,16 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { unstable_cache } from "@farm.js/core/cache";
 import { withTimeout } from "./with-timeout";
 
-// Farm keys a cached function by its raw argument values, so credentials are
-// left out of the key; the request itself still sends them.
-const SECRET_HEADERS = new Set([
-  "authorization",
-  "cookie",
-  "proxy-authorization",
-]);
+// Farm keys a cached function by its raw argument values, so the headers go
+// into the key only as a digest: no header value, credential or not, is
+// written there, and a different header set still gets its own entry.
+function headersDigest(headers: Record<string, string>) {
+  return createHash("sha256")
+    .update(JSON.stringify(Object.entries(headers).sort()))
+    .digest("hex");
+}
 
 export async function cachedFetch(
   url: string,
@@ -21,14 +23,9 @@ export async function cachedFetch(
       fetch(url, { headers: requestHeaders, cache: "no-store" }),
     );
   }
-  const keyHeaders = Object.fromEntries(
-    Object.entries(requestHeaders).filter(
-      ([name]) => !SECRET_HEADERS.has(name),
-    ),
-  );
   try {
     const read = unstable_cache(
-      async (url: string, _keyHeaders: Record<string, string>) => {
+      async (url: string, _headersDigest: string) => {
         const response = await withTimeout(
           fetch(url, { headers: requestHeaders }),
         );
@@ -42,7 +39,7 @@ export async function cachedFetch(
       ["docs-upstream", revalidate],
       { revalidate },
     );
-    const response = await read(url, keyHeaders);
+    const response = await read(url, headersDigest(requestHeaders));
     return new Response(response.body, response);
   } catch (error) {
     if (error instanceof Response) return error;
