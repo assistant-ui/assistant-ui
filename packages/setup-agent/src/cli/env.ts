@@ -74,6 +74,26 @@ const readCurrentEnv = async (file: string, opened: FileHandle) => {
 };
 
 /**
+ * Writes all of `text` from the start of the file. A write can store fewer
+ * bytes than asked, so it continues until every byte is stored, and throws if
+ * a write stores none.
+ */
+const writeAllAt = async (handle: FileHandle, text: string) => {
+  const data = Buffer.from(text);
+  let offset = 0;
+  while (offset < data.length) {
+    const { bytesWritten } = await handle.write(
+      data,
+      offset,
+      data.length - offset,
+      offset,
+    );
+    if (bytesWritten === 0) throw new Error("no bytes were written");
+    offset += bytesWritten;
+  }
+};
+
+/**
  * Write the secret `take` returns to `file` under `key`, leaving the file
  * owner-only. The new content goes to a temporary file beside it that is then
  * renamed over it, so a failed write leaves the file as it was. Both are
@@ -164,7 +184,7 @@ export const writeEnvSecret = async (
           // over by hand.
           keyLineSaved = await tempHandle
             .truncate(0)
-            .then(() => tempHandle.write(keyLine!, 0))
+            .then(() => writeAllAt(tempHandle, keyLine!))
             .then(
               () => true,
               () => false,

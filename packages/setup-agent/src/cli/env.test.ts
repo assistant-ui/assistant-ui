@@ -14,6 +14,8 @@ const { faults } = vi.hoisted(() => ({
     reopen: false,
     sync: false,
     rename: false,
+    // The most bytes one positioned write stores, when set.
+    shortWrite: undefined as number | undefined,
   },
 }));
 
@@ -50,6 +52,32 @@ vi.mock("node:fs/promises", async (importOriginal) => {
             throw fail("EFBIG", "write");
           };
         }
+        if (faults.shortWrite !== undefined && property === "write") {
+          // Stores fewer bytes than asked and reports how many, the way a
+          // write interrupted by a signal or a nearly full disk does.
+          return async (
+            data: Buffer | string,
+            offset?: number,
+            length?: number,
+            position?: number,
+          ) => {
+            // `write(string, position)` stores the whole string at
+            // `position`, the way `write(buffer, 0, its length, position)`
+            // does.
+            if (typeof data === "string") {
+              position = offset;
+              data = Buffer.from(data);
+              offset = 0;
+              length = data.length;
+            }
+            return target.write(
+              data,
+              offset,
+              Math.min(length ?? data.length, faults.shortWrite!),
+              position,
+            );
+          };
+        }
         if (faults.sync && property === "sync") {
           return async () => {
             throw fail("EIO", "fsync");
@@ -75,6 +103,7 @@ const envFile = async (content: string) => {
     faults.reopen = false;
     faults.sync = false;
     faults.rename = false;
+    faults.shortWrite = undefined;
     await rm(dir, { recursive: true, force: true });
   });
   const file = join(dir, ".env.local");
@@ -151,6 +180,39 @@ describe("writeEnvSecret failures", () => {
       expect(await readFile(temp, "utf8")).toBe("OPENAI_API_KEY=sk-test\n");
     },
   );
+
+  it("stores the whole key line when a write stores only part of it", async () => {
+    const { dir, file } = await envFile("A=1\n");
+    faults.partialWrite = true;
+    faults.shortWrite = 3;
+    const written = writeEnvSecret(
+      file,
+      "OPENAI_API_KEY",
+      async () => "sk-test",
+    );
+    await expect(written).rejects.toThrow("holds the OPENAI_API_KEY line");
+    faults.shortWrite = undefined;
+    const temps = (await readdir(dir)).filter((name) => name !== ".env.local");
+    expect(temps).toHaveLength(1);
+    expect(await readFile(join(dir, temps[0]!), "utf8")).toBe(
+      "OPENAI_API_KEY=sk-test\n",
+    );
+  });
+
+  it("says the key is lost when its line cannot be stored at all", async () => {
+    const { dir, file } = await envFile("A=1\n");
+    faults.partialWrite = true;
+    faults.shortWrite = 0;
+    const written = writeEnvSecret(
+      file,
+      "OPENAI_API_KEY",
+      async () => "sk-test",
+    );
+    await expect(written).rejects.toThrow("has to be deposited again");
+    faults.partialWrite = false;
+    expect(await readFile(file, "utf8")).toBe("A=1\n");
+    expect(await readdir(dir)).toEqual([".env.local"]);
+  });
 
   it("removes the temporary file when the process exits while the secret is taken", async () => {
     const { dir, file } = await envFile("A=1\n");
