@@ -77,8 +77,8 @@ export class CloudMessagePersistence {
   private pendingWrites = new Map<string, Promise<void>>();
   /** The deletes each write waiting on an in-flight create saw start; each resolves to whether it deleted the message. */
   private waiters = new Map<string, Set<Promise<boolean>[]>>();
-  /** The delete under way for each message; a rename waits for it, so the delete ends the lease it finds under the id it was given. */
-  private deleting = new Map<string, Promise<boolean>>();
+  /** The deletes under way for each message; a rename waits for them, so a delete ends the lease it finds under the id it was given. */
+  private deleting = new Map<string, Set<Promise<boolean>>>();
   private getCloud: () => AssistantCloud;
   private staleAfter: number;
 
@@ -410,7 +410,8 @@ export class CloudMessagePersistence {
     if (begin) await begin.catch(() => undefined);
     const entry = this.idMapping.get(from);
     if (entry === undefined) {
-      await this.deleted(from);
+      for (let deletes; (deletes = this.deleting.get(from));)
+        await Promise.all(deletes);
       // A reset meanwhile leaves both ids to whichever runs hold them now.
       if (this.idMapping !== mapping) return;
       // A run that has not stored its reply yet moves only its lease.
@@ -420,18 +421,14 @@ export class CloudMessagePersistence {
     }
     if (this.idMapping.has(to)) return;
     await Promise.resolve(entry).catch(() => undefined);
-    await this.deleted(from);
+    for (let deletes; (deletes = this.deleting.get(from));)
+      await Promise.all(deletes);
     if (this.idMapping !== mapping) return;
     const remoteId = this.idMapping.get(from);
     if (typeof remoteId !== "string" || this.idMapping.has(to)) return;
     this.idMapping.delete(from);
     this.idMapping.set(to, remoteId);
     this.leases.rename(from, to);
-  }
-
-  private async deleted(messageId: string): Promise<void> {
-    for (let deleting; (deleting = this.deleting.get(messageId));)
-      await deleting;
   }
 
   /** Whether a run lease this persistence opened for the message is still held. */
@@ -449,7 +446,9 @@ export class CloudMessagePersistence {
       settle = resolve;
     });
     for (const localId of messageIds) {
-      this.deleting.set(localId, deleting);
+      const deletes = this.deleting.get(localId) ?? new Set();
+      deletes.add(deleting);
+      this.deleting.set(localId, deletes);
       for (const deletes of this.waiters.get(localId) ?? [])
         deletes.push(deleting);
     }
@@ -461,9 +460,11 @@ export class CloudMessagePersistence {
         await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       deleted = true;
     } finally {
-      for (const localId of messageIds)
-        if (this.deleting.get(localId) === deleting)
+      for (const localId of messageIds) {
+        const deletes = this.deleting.get(localId);
+        if (deletes?.delete(deleting) && deletes.size === 0)
           this.deleting.delete(localId);
+      }
       settle(deleted);
     }
   }

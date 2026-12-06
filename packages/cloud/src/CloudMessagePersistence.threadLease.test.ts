@@ -377,6 +377,32 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(runs.heartbeat).not.toHaveBeenCalled();
   });
 
+  it("keeps a rename waiting for an older delete when a newer delete of the reply fails", async () => {
+    const { cloud, messages, runs } = createCloud();
+    let resolveDelete!: () => void;
+    messages.delete
+      .mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveDelete = resolve;
+        }),
+      )
+      .mockRejectedValueOnce(apiError(503));
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.append("t1", "a1", null, "aui/v0", partial, "running");
+
+    const older = persistence.delete("t1", ["a1"]);
+    await expect(persistence.delete("t1", ["a1"])).rejects.toThrow("http 503");
+    const renaming = persistence.rename("a1", "b1");
+    await vi.advanceTimersByTimeAsync(0);
+    resolveDelete();
+    await Promise.all([older, renaming]);
+
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
+    expect(persistence.hasOpenRun("b1")).toBe(false);
+  });
+
   it("ends the lease of an unstored reply renamed while its delete is under way", async () => {
     const { cloud, runs } = createCloud();
     let resolveOpen!: (value: typeof lease) => void;
