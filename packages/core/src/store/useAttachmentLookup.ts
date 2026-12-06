@@ -1,6 +1,6 @@
 import type { ClientElement } from "@assistant-ui/store";
 import { useShallowStable } from "@assistant-ui/store/internal";
-import { useClientLookup } from "@assistant-ui/store/client";
+import { StaleLookupError, useClientLookup } from "@assistant-ui/store/client";
 import type { Attachment } from "../types/attachment";
 import { getAttachmentKeys } from "../utils/getAttachmentKeys";
 
@@ -26,8 +26,9 @@ export const useAttachmentLookup = (
         (attachment) => attachment.id === selector.id,
       );
       if (index === -1) {
-        throw new Error(
+        throw new StaleLookupError(
           `useClientLookup: key "${selector.id}" not found (ignore if recovered)`,
+          "LOOKUP_KEY_NOT_FOUND",
         );
       }
       return lookup.get({ index });

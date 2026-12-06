@@ -32,7 +32,9 @@ import {
 const makeElement = (key: string) =>
   withKey(
     key,
-    resource(() => ({ getState: () => ({ key }) })),
+    // resource() is a factory: calling it yields the ResourceElement that
+    // useClientLookup consumes. Passing the factory itself fails typecheck.
+    resource(() => ({ getState: () => ({ key }) }))(),
     [],
   );
 

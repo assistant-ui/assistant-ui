@@ -26,7 +26,12 @@ export {
 } from "./utils/tap-assistant-context";
 export { useClientResource } from "./useClientResource";
 export { unstable_useClientSource } from "./useClientResource";
-export { useClientLookup } from "./useClientLookup";
+export {
+  useClientLookup,
+  StaleLookupError,
+  isStaleLookupError,
+  type LookupErrorCode,
+} from "./useClientLookup";
 export {
   attachTransformScopes,
   type ScopesConfig,
