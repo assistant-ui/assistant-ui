@@ -214,10 +214,13 @@ describe("ComposerAttachmentByIndexProvider", () => {
     expect(getByTestId("name").textContent).toBe("y.png");
 
     // `removeAttachment` is core-internal; the public composer API only offers
-    // `clearAttachments`, which shrinks the list to zero just the same.
+    // `clearAttachments`, which shrinks the list to zero just the same. It is
+    // async, but the shrink itself (`setAttachments([])`) happens before the
+    // first await, so the sync `act` below lands inside the stale window;
+    // awaiting the whole call would let the expiry microtask run first.
     expect(composer.getState().attachments).toHaveLength(2);
-    await act(async () => {
-      await composer.clearAttachments();
+    act(() => {
+      void composer.clearAttachments().catch(() => {});
     });
 
     // index 1 is out of bounds now; the cache still serves the last valid one
