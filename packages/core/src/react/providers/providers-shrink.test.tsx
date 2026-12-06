@@ -59,9 +59,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const staleReports = (spy: ReturnType<typeof vi.spyOn>, name: string) => () =>
-  spy.mock.calls.filter((call) => String(call[0]).startsWith(`${name}:`));
-
 const MessageIndexId = () => {
   const id = useAuiState((s) => s.message.id);
   return <output data-testid="id">{id}</output>;
@@ -79,7 +76,10 @@ describe("MessageByIndexProvider", () => {
       { id: "b", role: "user" as const, content: "second" },
     ]);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const reports = staleReports(error, "MessageByIndexProvider");
+    const reports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("MessageByIndexProvider:"),
+      );
 
     const { getByTestId } = render(
       <AssistantRuntimeProvider runtime={runtime}>
@@ -134,7 +134,10 @@ describe("MessageAttachmentByIndexProvider", () => {
       },
     ]);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const reports = staleReports(error, "MessageAttachmentByIndexProvider");
+    const reports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("MessageAttachmentByIndexProvider:"),
+      );
 
     const { getByTestId } = render(
       <AssistantRuntimeProvider runtime={runtime}>
