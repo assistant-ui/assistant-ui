@@ -399,6 +399,27 @@ describe("cloud run leases", () => {
     expect(threadRuns.end).not.toHaveBeenCalled();
   });
 
+  it("ends the lease when the running reply is deleted before its first write", async () => {
+    const { cloud, messages, threadRuns } = makeCloud();
+    const { runs, getAui, getRuntime } = await renderRuntime(cloud);
+    await act(async () => {
+      getAui().thread.append("hello");
+    });
+    await waitFor(() => expect(runs).toHaveLength(1));
+    await waitFor(() => expect(threadRuns.open).toHaveBeenCalled());
+
+    const reply = getAui().thread.getState().messages[1]!;
+    await act(async () => getRuntime().thread.deleteMessage(reply.id));
+    await waitFor(() =>
+      expect(threadRuns.end).toHaveBeenCalledWith("remote-1", "lease_1", {
+        reason: "cancelled",
+      }),
+    );
+    expect(createCalls(messages).map((body) => body.content.role)).toEqual([
+      "user",
+    ]);
+  });
+
   it("stores nothing for a run whose lease a newer run superseded", async () => {
     const { cloud, messages, threadRuns } = makeCloud();
     vi.spyOn(console, "warn").mockImplementation(() => {});

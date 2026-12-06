@@ -57,8 +57,10 @@ type FailedAppend = {
  * reply is stored: the reply's first write stores the row and binds the
  * lease to it, so a run that never writes leaves no message. A message
  * appended as running opens the lease itself. Heartbeats renew a lease on
- * the server's interval until a write with an end reason ends it. Heartbeats
- * keep running while the page is in the background. The server ends a lease
+ * the server's interval until a write with an end reason ends it; when that
+ * write fails they stop, and the lease stays open for a retry. Heartbeats
+ * keep running while the page is in the background. Deleting a reply ends
+ * its lease. The server ends a lease
  * only after six hours without a beat, or when a newer run opens the
  * thread's lease; readers show a run as stale once it has gone `staleAfter`
  * without a beat, and a late run keeps writing its own message until then. A
@@ -425,6 +427,7 @@ export class CloudMessagePersistence {
 
   /**
    * Delete mapped messages from the cloud and clear their local ID mappings.
+   * A deleted reply's run lease ends, also when the reply is not stored yet.
    */
   async delete(threadId: string, messageIds: string[]): Promise<void> {
     let settle!: (deleted: boolean) => void;
@@ -436,8 +439,8 @@ export class CloudMessagePersistence {
         deletes.push(deleting);
     let deleted = false;
     try {
-      await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       await this.deleteMessages(threadId, messageIds);
+      await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       deleted = true;
     } finally {
       settle(deleted);

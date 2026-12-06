@@ -210,7 +210,6 @@ export class RunLeaseManager {
     open: OpenRun,
     phase: CloudMessageRunPhase,
   ): Promise<void> {
-    // A reset since the write started leaves the id to whichever run holds it now.
     const held = this.runs.get(messageId) === open;
     if (phase === "running") {
       open.quiet = false;
