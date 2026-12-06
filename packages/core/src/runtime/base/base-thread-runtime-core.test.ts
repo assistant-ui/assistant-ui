@@ -578,6 +578,75 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(replacement.unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it("notifies once when outer and reentrant creation both fail", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const first = createUtterance();
+    const outerError = new Error("outer creation failed");
+    const innerError = new Error("inner creation failed");
+    const speak = vi.fn().mockReturnValueOnce(first.utterance);
+    const thread = createThread({ speak });
+    thread.speak("first");
+    speak
+      .mockImplementationOnce(() => {
+        thread.speak("second");
+        throw outerError;
+      })
+      .mockImplementationOnce(() => {
+        throw innerError;
+      });
+    const subscriber = vi.fn();
+    thread.subscribe(subscriber);
+
+    expect(() => thread.speak("second")).toThrow(outerError);
+
+    expect(thread.speech).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledOnce();
+    expect(speak).toHaveBeenCalledTimes(3);
+  });
+
+  it("cancels the outer utterance before starting reentrant speech", () => {
+    const outer = createUtterance();
+    const inner = createUtterance();
+    const events: string[] = [];
+    outer.utterance.cancel = vi.fn(() => events.push("cancel outer"));
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    speak
+      .mockImplementationOnce(() => {
+        events.push("speak outer");
+        thread.speak("second");
+        return outer.utterance;
+      })
+      .mockImplementationOnce(() => {
+        events.push("speak inner");
+        return inner.utterance;
+      });
+
+    thread.speak("first");
+
+    expect(events).toEqual(["speak outer", "cancel outer", "speak inner"]);
+    expect(thread.speech?.messageId).toBe("second");
+    thread.stopSpeaking();
+    expect(inner.utterance.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("lets a reentrant stop supersede pending speech", () => {
+    const outer = createUtterance();
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    speak.mockImplementationOnce(() => {
+      thread.speak("second");
+      thread.stopSpeaking();
+      return outer.utterance;
+    });
+
+    thread.speak("first");
+
+    expect(speak).toHaveBeenCalledOnce();
+    expect(outer.utterance.cancel).toHaveBeenCalledOnce();
+    expect(thread.speech).toBeUndefined();
+  });
+
   it("preserves the setup error when rollback cancellation throws", () => {
     const consoleError = vi
       .spyOn(console, "error")

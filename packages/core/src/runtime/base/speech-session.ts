@@ -11,9 +11,22 @@ type SpeechSessionHost = {
   onReplacementCleared?: () => void;
 };
 
+type PendingSpeechRequest =
+  | {
+      type: "speak";
+      adapter: SpeechSynthesisAdapter;
+      message: ThreadMessage;
+    }
+  | { type: "stop" };
+
+type RollbackNotification = { notified: boolean };
+
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
   private replacing = false;
+  private starting = false;
+  private startingMessageId: string | undefined;
+  private pending: PendingSpeechRequest | undefined;
 
   private readonly host: SpeechSessionHost;
 
@@ -28,6 +41,17 @@ export class SpeechSessionController {
   }
 
   public stop(messageId?: string) {
+    if (this.starting) {
+      const startingMessageId =
+        this.pending?.type === "speak"
+          ? this.pending.message.id
+          : this.startingMessageId;
+      if (messageId !== undefined && startingMessageId !== messageId)
+        return false;
+      this.pending = { type: "stop" };
+      return true;
+    }
+
     const session = this.session;
     if (
       !session ||
@@ -39,13 +63,40 @@ export class SpeechSessionController {
     return true;
   }
 
+  private flushPending(rollback: RollbackNotification) {
+    const pending = this.pending;
+    this.pending = undefined;
+    if (pending?.type === "speak") {
+      this.start(pending.adapter, pending.message, rollback);
+    } else if (pending?.type === "stop") {
+      this.stop();
+    }
+  }
+
   public speak(adapter: SpeechSynthesisAdapter, message: ThreadMessage) {
+    this.start(adapter, message, { notified: false });
+  }
+
+  private start(
+    adapter: SpeechSynthesisAdapter,
+    message: ThreadMessage,
+    rollback: RollbackNotification,
+  ) {
     // A speak from inside the replaced utterance's cancel is superseded by
     // this one, which would otherwise leave it playing untracked.
     if (this.replacing) return;
+    if (this.starting) {
+      this.pending = { type: "speak", adapter, message };
+      return;
+    }
+
     const previous = this.session;
-    let utterance: SpeechSynthesisAdapter.Utterance;
+    let createdSession = false;
+    let terminalNotified = false;
+    this.starting = true;
+    this.startingMessageId = message.id;
     try {
+      let utterance: SpeechSynthesisAdapter.Utterance;
       if (previous) {
         this.replacing = true;
         try {
@@ -56,8 +107,78 @@ export class SpeechSessionController {
         }
       }
       utterance = adapter.speak(getThreadMessageText(message));
+
+      let unsubscribe: Unsubscribe | undefined;
+      const clear = () => {
+        this.session = undefined;
+        this.host.state.speech = undefined;
+        const cleanup = unsubscribe;
+        unsubscribe = undefined;
+        cleanup?.();
+      };
+      const cancel = () => {
+        if (this.session !== session) return;
+        try {
+          clear();
+        } finally {
+          utterance.cancel();
+        }
+      };
+      const session = { messageId: message.id, cancel };
+      const update = () => {
+        if (this.session !== session) return;
+        if (utterance.status.type === "ended") {
+          terminalNotified = true;
+          notifySubscribers([clear, this.notify]);
+        } else {
+          this.host.state.speech = {
+            messageId: message.id,
+            status: utterance.status,
+          };
+          this.notify();
+        }
+      };
+
+      this.session = session;
+      createdSession = true;
+      try {
+        unsubscribe = utterance.subscribe(update);
+        if (this.session !== session) {
+          unsubscribe();
+        } else {
+          update();
+        }
+      } catch (error) {
+        if (this.session === session) {
+          try {
+            cancel();
+          } catch (cleanupError) {
+            console.error(
+              "[assistant-ui] Speech rollback cleanup threw",
+              cleanupError,
+            );
+          }
+        }
+        throw error;
+      }
     } catch (error) {
-      if (previous && !this.session) {
+      this.starting = false;
+      this.startingMessageId = undefined;
+      try {
+        this.flushPending(rollback);
+      } catch (deferredError) {
+        console.error(
+          "[assistant-ui] Deferred speech request threw",
+          deferredError,
+        );
+      }
+      if (
+        (previous || createdSession) &&
+        !this.session &&
+        !terminalNotified &&
+        !rollback.notified
+      ) {
+        rollback.notified = true;
         try {
           this.notify();
         } catch (notificationError) {
@@ -70,56 +191,8 @@ export class SpeechSessionController {
       throw error;
     }
 
-    let unsubscribe: Unsubscribe | undefined;
-    const clear = () => {
-      this.session = undefined;
-      this.host.state.speech = undefined;
-      const cleanup = unsubscribe;
-      unsubscribe = undefined;
-      cleanup?.();
-    };
-    const cancel = () => {
-      if (this.session !== session) return;
-      try {
-        clear();
-      } finally {
-        utterance.cancel();
-      }
-    };
-    const session = { messageId: message.id, cancel };
-    const update = () => {
-      if (this.session !== session) return;
-      if (utterance.status.type === "ended") {
-        notifySubscribers([clear, this.notify]);
-      } else {
-        this.host.state.speech = {
-          messageId: message.id,
-          status: utterance.status,
-        };
-        this.notify();
-      }
-    };
-
-    this.session = session;
-    try {
-      unsubscribe = utterance.subscribe(update);
-      if (this.session !== session) {
-        unsubscribe();
-        return;
-      }
-      update();
-    } catch (error) {
-      if (this.session === session) {
-        try {
-          notifySubscribers([cancel, this.notify]);
-        } catch (cleanupError) {
-          console.error(
-            "[assistant-ui] Speech rollback cleanup threw",
-            cleanupError,
-          );
-        }
-      }
-      throw error;
-    }
+    this.starting = false;
+    this.startingMessageId = undefined;
+    this.flushPending(rollback);
   }
 }
