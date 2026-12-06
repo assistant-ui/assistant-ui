@@ -680,7 +680,7 @@ describe("cloud run leases", () => {
     expect(first.list).toHaveBeenCalledTimes(1);
   });
 
-  it("imports only the newest of two overlapping refreshes, in whichever order they land", async () => {
+  it("reads the thread one refresh at a time, so the later refresh is the one shown", async () => {
     const rows = (text: string) => [
       replyRow([{ type: "text", text }], {
         status: "running",
@@ -711,32 +711,25 @@ describe("cloud run leases", () => {
         getAui().threadListItem.getState().id,
       );
 
-    let olderSettled = false;
-    const older = refresh().then(() => {
-      olderSettled = true;
-    });
-    const newer = refresh();
-    await waitFor(() => expect(reads).toHaveLength(2));
+    const first = refresh();
+    const second = refresh();
+    await waitFor(() => expect(reads).toHaveLength(1));
     await act(async () => {
-      reads[0]!.resolve({ messages: rows("two") });
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(text()).toEqual([{ type: "text", text: "one" }]);
-    expect(olderSettled).toBe(false);
+    expect(reads).toHaveLength(1);
+
+    await act(async () => {
+      reads[0]!.resolve({ messages: rows("two") });
+      await first;
+    });
+    expect(text()).toEqual([{ type: "text", text: "two" }]);
+    await waitFor(() => expect(reads).toHaveLength(2));
     await act(async () => {
       reads[1]!.resolve({ messages: rows("three") });
-      await Promise.all([older, newer]);
+      await second;
     });
     expect(text()).toEqual([{ type: "text", text: "three" }]);
-
-    const pending = [refresh(), refresh()];
-    await waitFor(() => expect(reads).toHaveLength(4));
-    await act(async () => {
-      reads[3]!.resolve({ messages: rows("five") });
-      reads[2]!.resolve({ messages: rows("four") });
-      await Promise.all(pending);
-    });
-    expect(text()).toEqual([{ type: "text", text: "five" }]);
   });
 
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {

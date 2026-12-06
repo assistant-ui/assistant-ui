@@ -328,6 +328,29 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(runs.heartbeat).not.toHaveBeenCalled();
   });
 
+  it("leaves a newer run of the same id alone when a delete from before a reset ends late", async () => {
+    const { cloud, runs } = createCloud();
+    let resolveOpen!: (value: typeof lease) => void;
+    runs.open
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOpen = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
+    const persistence = new CloudMessagePersistence(cloud);
+
+    void persistence.beginRun("t1", "a1", null);
+    const deleting = persistence.delete("t1", ["a1"]);
+    persistence.reset();
+    await persistence.beginRun("t1", "a1", null);
+    resolveOpen(lease);
+    await deleting;
+
+    expect(runs.end).not.toHaveBeenCalled();
+    expect(persistence.hasOpenRun("a1")).toBe(true);
+  });
+
   it("ends the lease of a stored running reply that is deleted", async () => {
     const { cloud, messages, runs } = createCloud();
     messages.delete.mockResolvedValue(undefined);
@@ -378,7 +401,7 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(await persistence.beginRun("t1", "a".repeat(256), null)).toBe(false);
     expect(runs.open).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("longer than 255 characters"),
+      expect.stringContaining("cannot be an external id"),
     );
   });
 

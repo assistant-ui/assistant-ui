@@ -86,7 +86,7 @@ export class RunLeaseManager {
       return isOpen(this.runs.get(messageId));
     if (!fitsExternalId(messageId)) {
       console.warn(
-        `[assistant-cloud] Message id ${messageId.slice(0, 40)}… is longer than 255 characters, so its run gets no lease and no checkpoints.`,
+        `[assistant-cloud] Message id "${messageId.slice(0, 40)}" cannot be an external id (1 to 255 characters), so its run gets no lease and no checkpoints.`,
       );
       return false;
     }
@@ -253,12 +253,14 @@ export class RunLeaseManager {
 
   /** Ends the lease of a reply that is being deleted, also one that is still opening or has stored nothing. */
   async endDeleted(messageId: string): Promise<void> {
+    const runs = this.runs;
     await this.runBegins.get(messageId)?.catch(() => undefined);
-    if (!isOpen(this.runs.get(messageId))) return;
+    // A reset meanwhile leaves the id to whichever run holds it now.
+    if (this.runs !== runs || !isOpen(runs.get(messageId))) return;
     await this.serializeRun(messageId, async () => {
-      const open = this.runs.get(messageId);
+      const open = runs.get(messageId);
       // A lease that cannot be ended stops beating all the same, and the server ends it once it has gone quiet.
-      if (isOpen(open))
+      if (this.runs === runs && isOpen(open))
         await this.afterLeaseWrite(messageId, open, "cancelled").catch(
           () => undefined,
         );

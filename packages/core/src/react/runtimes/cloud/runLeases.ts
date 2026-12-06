@@ -104,28 +104,27 @@ export const useCloudRunLeases = (
     let polledUpdatedAt: number | undefined;
     let disposed = false;
 
-    // The newest read of the thread. A read it overtook imports nothing and resolves with it.
-    let reads = 0;
-    let newestRead = Promise.resolve();
-    const refresh = (): Promise<void> => {
+    const read = async () => {
       const thread = getOwnThread(aui);
-      if (!thread || thread.getState().isRunning) return Promise.resolve();
-      const turn = ++reads;
-      newestRead = (async () => {
-        // A formatted thread's messages live in its runtime, which re-reads them itself.
-        if (await adapter.reloadFormatted()) {
-          polledUpdatedAt = undefined;
-          return;
-        }
-        const repository = await adapter.load();
-        if (disposed) return;
-        if (turn !== reads) return newestRead;
-        const current = getOwnThread(aui);
-        if (!current || current.getState().isRunning) return;
+      if (disposed || !thread || thread.getState().isRunning) return;
+      // A formatted thread's messages live in its runtime, which re-reads them itself.
+      if (await adapter.reloadFormatted()) {
         polledUpdatedAt = undefined;
-        current.import(repository);
-      })();
-      return newestRead;
+        return;
+      }
+      const repository = await adapter.load();
+      if (disposed) return;
+      const current = getOwnThread(aui);
+      if (!current || current.getState().isRunning) return;
+      polledUpdatedAt = undefined;
+      current.import(repository);
+    };
+
+    // One read at a time, so an older read never lands after a newer one.
+    let reading = Promise.resolve();
+    const refresh = () => {
+      reading = reading.catch(() => undefined).then(read);
+      return reading;
     };
 
     const watchRemoteRun = (message: ThreadMessage) => {

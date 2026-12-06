@@ -58,7 +58,8 @@ type FailedAppend = {
  * lease to it, so a run that never writes leaves no message. A message
  * appended as running opens the lease itself. Heartbeats renew a lease on
  * the server's interval until a write with an end reason ends it; when that
- * write fails they stop, and the lease stays open for a retry. Heartbeats
+ * write fails and the lease is still held they stop, and the lease stays
+ * open for a retry. Heartbeats
  * keep running while the page is in the background. Deleting a reply ends
  * its lease. The server ends a lease
  * only after six hours without a beat, or when a newer run opens the
@@ -439,8 +440,10 @@ export class CloudMessagePersistence {
         deletes.push(deleting);
     let deleted = false;
     try {
+      const mapping = this.idMapping;
       await this.deleteMessages(threadId, messageIds);
-      await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
+      if (this.idMapping === mapping)
+        await Promise.all(messageIds.map((id) => this.leases.endDeleted(id)));
       deleted = true;
     } finally {
       settle(deleted);
