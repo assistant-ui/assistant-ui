@@ -9,7 +9,10 @@ import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external
 import { AssistantRuntimeProvider } from "../AssistantRuntimeProvider";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 import { MessageByIndexProvider } from "./MessageByIndexProvider";
-import { MessageAttachmentByIndexProvider } from "./AttachmentByIndexProvider";
+import {
+  ComposerAttachmentByIndexProvider,
+  MessageAttachmentByIndexProvider,
+} from "./AttachmentByIndexProvider";
 
 type TestAttachment = {
   id: string;
@@ -164,6 +167,58 @@ describe("MessageAttachmentByIndexProvider", () => {
       );
     });
 
+    expect(getByTestId("name").textContent).toBe("y.png");
+    expect(reports()).toHaveLength(0);
+
+    await act(async () => {});
+    expect(reports()).toHaveLength(1);
+  });
+});
+
+describe("ComposerAttachmentByIndexProvider", () => {
+  it("serves the last valid attachment across a shrink, then reports once", async () => {
+    const { runtime } = createRuntime(() => [
+      { id: "a", role: "user" as const, content: "hi" },
+    ]);
+    const composer = runtime.thread.composer;
+
+    // A `CreateAttachment` goes straight to `complete`: no upload adapter is
+    // involved, so the test does not need one.
+    await act(async () => {
+      await composer.addAttachment({
+        name: "x.png",
+        type: "image",
+        content: [],
+      });
+      await composer.addAttachment({
+        name: "y.png",
+        type: "image",
+        content: [],
+      });
+    });
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("ComposerAttachmentByIndexProvider:"),
+      );
+
+    const { getByTestId } = render(
+      <AssistantRuntimeProvider runtime={runtime}>
+        <ComposerAttachmentByIndexProvider index={1}>
+          <AttachmentName />
+        </ComposerAttachmentByIndexProvider>
+      </AssistantRuntimeProvider>,
+    );
+
+    expect(getByTestId("name").textContent).toBe("y.png");
+
+    const firstId = composer.getState().attachments[0]!.id;
+    await act(async () => {
+      await composer.removeAttachment(firstId);
+    });
+
+    // index 1 is out of bounds now; the cache still serves the last valid one
     expect(getByTestId("name").textContent).toBe("y.png");
     expect(reports()).toHaveLength(0);
 
