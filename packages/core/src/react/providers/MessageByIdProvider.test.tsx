@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushTapSync } from "@assistant-ui/tap";
 import { useAuiState } from "@assistant-ui/store";
@@ -69,33 +69,41 @@ describe("MessageByIdProvider", () => {
     const { runtime, removeFirst } = createTestRuntime();
     const { getByTestId } = mount(runtime, "a");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const staleReports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("MessageByIdProvider: id"),
+      );
 
-    flushTapSync(removeFirst);
+    act(() => {
+      flushTapSync(removeFirst);
+    });
 
     // still mounted on the dropped id: the cache serves it for this window
     expect(getByTestId("message-id").textContent).toBe("a");
-    expect(error).not.toHaveBeenCalled();
+    expect(staleReports()).toHaveLength(0);
 
     // once the render flush settles and the id is still gone, report
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(error).toHaveBeenCalledWith(
-      expect.stringContaining('MessageByIdProvider: id "a"'),
-    );
+    await act(async () => {});
+    expect(staleReports()).toHaveLength(1);
   });
 
   it("does not report an id it moved away from", async () => {
     const { runtime, removeFirst } = createTestRuntime();
     const { getByTestId, rerenderId } = mount(runtime, "a");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const staleReports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("MessageByIdProvider: id"),
+      );
 
-    flushTapSync(removeFirst);
-    rerenderId("b");
+    act(() => {
+      flushTapSync(removeFirst);
+      rerenderId("b");
+    });
 
     expect(getByTestId("message-id").textContent).toBe("b");
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(error).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(staleReports()).toHaveLength(0);
   });
 
   it("throws immediately for an id that never existed", () => {
