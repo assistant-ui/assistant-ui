@@ -2,6 +2,7 @@ import {
   type FC,
   type PropsWithChildren,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
 } from "react";
@@ -29,10 +30,14 @@ export const PartByIndexProvider: FC<
 > = ({ index, children }) => {
   const aui = useAui();
 
+  // Publish in the insertion phase: an abandoned render must not change the
+  // identity a pending expiry callback later checks.
   const auiRef = useRef(aui);
-  auiRef.current = aui;
   const indexRef = useRef(index);
-  indexRef.current = index;
+  useInsertionEffect(() => {
+    auiRef.current = aui;
+    indexRef.current = index;
+  });
   const disposedRef = useRef(false);
   useEffect(() => {
     disposedRef.current = false;

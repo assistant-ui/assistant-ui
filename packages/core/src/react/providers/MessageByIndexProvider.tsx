@@ -2,6 +2,7 @@ import {
   type FC,
   type PropsWithChildren,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
 } from "react";
@@ -30,10 +31,14 @@ export const MessageByIndexProvider: FC<
 > = ({ index, children }) => {
   const aui = useAui();
 
+  // Publish in the insertion phase: an abandoned render must not change the
+  // identity a pending expiry callback later checks.
   const auiRef = useRef(aui);
-  auiRef.current = aui;
   const indexRef = useRef(index);
-  indexRef.current = index;
+  useInsertionEffect(() => {
+    auiRef.current = aui;
+    indexRef.current = index;
+  });
   const disposedRef = useRef(false);
   useEffect(() => {
     disposedRef.current = false;
@@ -42,9 +47,11 @@ export const MessageByIndexProvider: FC<
     };
   }, []);
 
-  const messageCache = useMemo(
-    () =>
-      createLastValidCache<MessageMethods>(
+  // Both caches live as long as the index does: a composer cache keyed on `[]`
+  // would outlive an index change and serve the previous message's composer.
+  const { messageCache, composerCache } = useMemo(
+    () => ({
+      messageCache: createLastValidCache<MessageMethods>(
         createStaleReporter({
           name: "MessageByIndexProvider",
           index,
@@ -54,12 +61,12 @@ export const MessageByIndexProvider: FC<
         }),
         queueMicrotask,
       ),
+      composerCache: createLastValidCache<ComposerMethods>(
+        null,
+        queueMicrotask,
+      ),
+    }),
     [index],
-  );
-
-  const composerCache = useMemo(
-    () => createLastValidCache<ComposerMethods>(null, queueMicrotask),
-    [],
   );
 
   const config = AuiConfig({

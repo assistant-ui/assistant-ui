@@ -36,7 +36,12 @@ const createTestRuntime = () => {
   };
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // The cases below spy on console.error; leaving a spy installed would silence
+  // the reporter for every later case in this file.
+  vi.restoreAllMocks();
+});
 
 const MessageId = () => {
   const id = useAuiState((s) => s.message.id);

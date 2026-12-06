@@ -2,6 +2,7 @@ import {
   type FC,
   type PropsWithChildren,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
 } from "react";
@@ -33,11 +34,15 @@ export const MessageByIdProvider: FC<
 > = ({ id, children }) => {
   const aui = useAui();
 
-  // Read through refs so the caches below only rebuild when `id` changes.
+  // Publish in the insertion phase: an abandoned render must not change the
+  // identity a pending expiry callback later checks. The caches below still
+  // only rebuild when `id` changes.
   const auiRef = useRef(aui);
-  auiRef.current = aui;
   const idRef = useRef(id);
-  idRef.current = id;
+  useInsertionEffect(() => {
+    auiRef.current = aui;
+    idRef.current = id;
+  });
   const disposedRef = useRef(false);
   useEffect(() => {
     disposedRef.current = false;
@@ -46,9 +51,14 @@ export const MessageByIdProvider: FC<
     };
   }, []);
 
-  const messageCache = useMemo(
-    () =>
-      createLastValidCache<MessageMethods>(
+  // Both caches live as long as the id does. A composer cache keyed on `[]`
+  // would outlive an `id` change and serve the previous message's composer
+  // instead of falling through to the throwing lookup. The composer shares the
+  // message's validity predicate, so the sibling reporter already reports;
+  // passing null here avoids a duplicate message.
+  const { messageCache, composerCache } = useMemo(
+    () => ({
+      messageCache: createLastValidCache<MessageMethods>(
         createStaleReporter({
           name: "MessageByIdProvider",
           index: id,
@@ -58,14 +68,12 @@ export const MessageByIdProvider: FC<
         }),
         queueMicrotask,
       ),
+      composerCache: createLastValidCache<ComposerMethods>(
+        null,
+        queueMicrotask,
+      ),
+    }),
     [id],
-  );
-
-  // The composer cache shares the message's validity predicate, so the sibling
-  // above already reports; passing null here avoids a duplicate message.
-  const composerCache = useMemo(
-    () => createLastValidCache<ComposerMethods>(null, queueMicrotask),
-    [],
   );
 
   const config = AuiConfig({
