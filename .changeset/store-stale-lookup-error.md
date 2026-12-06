@@ -1,5 +1,6 @@
 ---
 "@assistant-ui/store": patch
+"@assistant-ui/core": patch
 ---
 
 Add `StaleLookupError` (with a stable `code` of `LOOKUP_INDEX_OUT_OF_BOUNDS` or `LOOKUP_KEY_NOT_FOUND`) and the `isStaleLookupError()` predicate, so callers can recognise the recoverable lookup races instead of pattern-matching the message text.
