@@ -53,7 +53,8 @@ export const MessageByIdProvider: FC<
           name: "MessageByIdProvider",
           index: id,
           isCurrent: () => !disposedRef.current && idRef.current === id,
-          isValid: () => hasMessageId(auiRef.current.thread.getState().messages, id),
+          isValid: () =>
+            hasMessageId(auiRef.current.thread.getState().messages, id),
         }),
         queueMicrotask,
       ),

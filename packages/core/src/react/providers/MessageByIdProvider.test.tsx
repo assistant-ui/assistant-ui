@@ -9,10 +9,7 @@ import {
   useAuiState,
   type AssistantClient,
 } from "@assistant-ui/store";
-import {
-  AssistantRuntimeImpl,
-  ExternalStoreRuntimeCore,
-} from "../../internal";
+import { AssistantRuntimeImpl, ExternalStoreRuntimeCore } from "../../internal";
 import { RuntimeAdapter } from "../../store";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 
