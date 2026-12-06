@@ -86,7 +86,7 @@ export class RunLeaseManager {
       return isOpen(this.runs.get(messageId));
     if (!fitsExternalId(messageId)) {
       console.warn(
-        `[assistant-cloud] Message id "${messageId.slice(0, 40)}" cannot be an external id (1 to 255 characters), so its run gets no lease and no checkpoints.`,
+        `[assistant-cloud] Message id "${messageId.slice(0, 40)}${messageId.length > 40 ? "…" : ""}" cannot be an external id (1 to 255 characters), so its run gets no lease and no checkpoints.`,
       );
       return false;
     }
