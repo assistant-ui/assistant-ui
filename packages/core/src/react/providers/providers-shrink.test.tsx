@@ -227,4 +227,21 @@ describe("ComposerAttachmentByIndexProvider", () => {
     await act(async () => {});
     expect(reports()).toHaveLength(1);
   });
+
+  it("throws for a composer index that was never in bounds", () => {
+    const { runtime } = createRuntime(() => [
+      { id: "a", role: "user" as const, content: "first" },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() =>
+      render(
+        <AssistantRuntimeProvider runtime={runtime}>
+          <ComposerAttachmentByIndexProvider index={0}>
+            <AttachmentName />
+          </ComposerAttachmentByIndexProvider>
+        </AssistantRuntimeProvider>,
+      ),
+    ).toThrow();
+  });
 });

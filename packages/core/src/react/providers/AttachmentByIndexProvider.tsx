@@ -94,7 +94,7 @@ export const MessageAttachmentByIndexProvider: FC<
 
 /**
  * Scopes the subtree to the pending attachment at `index` of the composer.
- * Same shrink window as `MessageAttachmentByIndexProvider` above.
+ * Same shrink window as `MessageAttachmentByIndexProvider` below.
  */
 export const ComposerAttachmentByIndexProvider: FC<
   PropsWithChildren<{
