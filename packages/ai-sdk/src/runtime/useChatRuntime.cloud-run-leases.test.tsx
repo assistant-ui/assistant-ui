@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { AssistantRuntimeProvider } from "@assistant-ui/core/react";
+import {
+  AssistantRuntimeProvider,
+  MessageByIndexProvider,
+  useActionBarRefreshRun,
+} from "@assistant-ui/core/react";
+import { useAuiState } from "@assistant-ui/store";
 import { createSettleOutsideAct } from "@assistant-ui/x-react18/testing";
 import type { AssistantCloud, CloudMessage } from "assistant-cloud";
 import type { ChatTransport, UIMessage } from "ai";
@@ -118,13 +123,38 @@ const textOf = (message: { content: readonly unknown[] }) =>
     })
     .join("");
 
+const refreshRef: { current: (() => void) | undefined } = {
+  current: undefined,
+};
+const CaptureRefresh = () => {
+  refreshRef.current = useActionBarRefreshRun().refresh;
+  return null;
+};
+const ReplyRefresh = () => {
+  const hasReply = useAuiState((s) => s.thread.messages.length >= 2);
+  return hasReply ? (
+    <MessageByIndexProvider index={1}>
+      <CaptureRefresh />
+    </MessageByIndexProvider>
+  ) : null;
+};
+
 const openThread = async (
   cloud: AssistantCloud,
   transport: ChatTransport<UIMessage> = createControlledTransport().transport,
 ) => {
   const harness = createStreamHarness();
   render(
-    <CloudApp cloud={cloud} transport={transport} probe={<harness.Probe />} />,
+    <CloudApp
+      cloud={cloud}
+      transport={transport}
+      probe={
+        <>
+          <harness.Probe />
+          <ReplyRefresh />
+        </>
+      }
+    />,
   );
   await waitFor(() =>
     expect(harness.client().threadListItem.source).toBeTruthy(),
@@ -264,6 +294,38 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
     expect(messages.create).not.toHaveBeenCalled();
     expect(messages.update).not.toHaveBeenCalled();
   }, 15_000);
+
+  it("re-reads the thread one refresh at a time, so the later refresh is the one shown", async () => {
+    const rows = (text: string) => [
+      replyRow(text, { status: "running", last_heartbeat_ms_ago: 0 }),
+      userRow,
+    ];
+    const { cloud, messages } = makeCloud(() => rows("one"));
+    const { reply } = await openThread(cloud);
+    expect(textOf(reply())).toBe("one");
+    await waitFor(() => expect(refreshRef.current).toBeDefined());
+
+    const reads: ((page: { messages: CloudMessage[] }) => void)[] = [];
+    messages.list.mockImplementation(async (_threadId, query) => {
+      if (query?.limit === 20) return { messages: rows("one") };
+      return new Promise<{ messages: CloudMessage[] }>((resolve) => {
+        reads.push(resolve);
+      });
+    });
+
+    await act(async () => {
+      refreshRef.current!();
+      refreshRef.current!();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(reads).toHaveLength(1);
+
+    await act(async () => reads[0]!({ messages: rows("two") }));
+    await waitFor(() => expect(textOf(reply())).toBe("two"));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => reads[1]!({ messages: rows("three") }));
+    await waitFor(() => expect(textOf(reply())).toBe("three"));
+  });
 
   it("shows a reply quiet for longer than staleAfter as an ordinary error; Regenerate starts a sibling under a new thread lease", async () => {
     const rows = [

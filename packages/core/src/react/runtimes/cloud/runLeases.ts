@@ -104,9 +104,9 @@ export const useCloudRunLeases = (
     let polledUpdatedAt: number | undefined;
     let disposed = false;
 
-    const refresh = async () => {
+    const read = async () => {
       const thread = getOwnThread(aui);
-      if (!thread || thread.getState().isRunning) return;
+      if (disposed || !thread || thread.getState().isRunning) return;
       // A formatted thread's messages live in its runtime, which re-reads them itself.
       if (await adapter.reloadFormatted()) {
         polledUpdatedAt = undefined;
@@ -118,6 +118,13 @@ export const useCloudRunLeases = (
       if (!current || current.getState().isRunning) return;
       polledUpdatedAt = undefined;
       current.import(repository);
+    };
+
+    // One read at a time, so an older read never lands after a newer one.
+    let reading = Promise.resolve();
+    const refresh = () => {
+      reading = reading.catch(() => undefined).then(read);
+      return reading;
     };
 
     const watchRemoteRun = (message: ThreadMessage) => {
