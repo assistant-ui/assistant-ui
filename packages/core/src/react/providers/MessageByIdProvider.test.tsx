@@ -4,10 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushTapSync } from "@assistant-ui/tap";
 import { AuiProvider, AuiConfig, useAuiState } from "@assistant-ui/store";
-import {
-  AssistantRuntimeImpl,
-  ExternalStoreRuntimeCore,
-} from "../../internal";
+import { AssistantRuntimeImpl, ExternalStoreRuntimeCore } from "../../internal";
 import { RuntimeAdapter } from "../../store";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 
