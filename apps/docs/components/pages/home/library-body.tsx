@@ -9,7 +9,7 @@ import { TESTIMONIALS } from "@/components/pages/home/testimonials/data";
 import { TrustedBy } from "@/components/pages/home/trusted-by";
 import { typeDeck, typePackage, typeSection } from "@/components/shared/type";
 import { HOME_LIBRARY } from "@/lib/home-setup";
-import Image from "next/image";
+import Image from "@farm.js/core/image";
 
 const HOME_QUOTE_USERNAMES = [
   "@LangChainAI",

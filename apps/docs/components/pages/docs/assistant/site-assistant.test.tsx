@@ -37,8 +37,8 @@ const state = vi.hoisted(() => {
   };
 });
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
   usePathname: () => state.pathname,
 }));
 

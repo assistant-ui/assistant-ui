@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getFarmDataCache } from "@farm.js/core/cache";
+vi.unmock("@farm.js/core/cache");
 
 import {
   NPM_REVALIDATE,
@@ -10,11 +12,10 @@ import {
 const fetchMock = vi.fn();
 
 const respond = (body: unknown, ok = true, status = 200) =>
-  fetchMock.mockResolvedValue({
-    ok,
-    status,
-    json: () => Promise.resolve(body),
-  });
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify(body), { status: ok ? 200 : status }),
+  );
 
 const range = (revalidate?: number) =>
   getDownloadsRange(
@@ -27,11 +28,15 @@ const range = (revalidate?: number) =>
 describe("npm", () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    getFarmDataCache().clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    getFarmDataCache().clear();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -42,28 +47,40 @@ describe("npm", () => {
     await expect(range()).resolves.toEqual([
       { day: "2026-08-01", downloads: 7 },
     ]);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://api.npmjs.org/downloads/range/2026-08-01:2026-08-31/@assistant-ui/react",
-      { next: { revalidate: NPM_REVALIDATE.WARM } },
-    );
+    await range();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + NPM_REVALIDATE.WARM * 1000 + 1);
+    await range();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("carries a long revalidation for settled history", async () => {
+  it("keeps settled history for the longer revalidation period", async () => {
     respond({ downloads: [] });
-
     await range(NPM_REVALIDATE.COLD);
-
-    expect(fetchMock.mock.calls[0]![1]).toEqual({
-      next: { revalidate: NPM_REVALIDATE.COLD },
-    });
+    vi.setSystemTime(Date.now() + NPM_REVALIDATE.WARM * 1000 + 1);
+    await range(NPM_REVALIDATE.COLD);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + NPM_REVALIDATE.COLD * 1000);
+    await range(NPM_REVALIDATE.COLD);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("bypasses the cache at revalidate zero", async () => {
     respond({ downloads: [] });
-
     await range(0);
+    await range(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ cache: "no-store" });
+  });
 
-    expect(fetchMock.mock.calls[0]![1]).toEqual({ cache: "no-store" });
+  it("does not cache a refused read", async () => {
+    respond(null, false, 429);
+    await expect(range()).resolves.toBeNull();
+    respond({ downloads: [{ day: "2026-08-01", downloads: 7 }] });
+    await expect(range()).resolves.toEqual([
+      { day: "2026-08-01", downloads: 7 },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("reads a refused request as no data, and says so", async () => {

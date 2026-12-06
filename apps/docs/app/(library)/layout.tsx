@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import { Link } from "@farm.js/core/client";
 import { LibraryHeader } from "@/components/pages/library/library-header";
 import { LegalLinks } from "@/components/shared/legal-links";
 import { getSetupSteps, LIBRARY_SECTIONS } from "@/lib/registry";

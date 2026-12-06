@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
 import { ArrowLeftIcon } from "lucide-react";
 import {
   defaultGenerativeUILibrary,
@@ -22,6 +22,8 @@ import { SectionHeader } from "@/components/pages/elements/section-index";
 import { ParametersTable } from "@/components/pages/docs/parameters-table";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage } from "@/components/shared/type";
+
+export const ppr = true;
 
 const title = "Component vocabulary";
 const description =

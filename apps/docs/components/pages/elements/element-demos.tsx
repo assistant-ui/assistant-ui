@@ -1,14 +1,14 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import dynamic from "@/lib/dynamic";
 import type { ComponentType } from "react";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 
 /**
  * Every element demo, keyed by slug, and each variant by `slug/variant-key`.
- * Each entry is its own `next/dynamic` import, so a page bundles only the demos
- * it renders and still server-renders them. A server-side map would not split:
- * Turbopack puts every client module a page can reach into that page's chunks.
+ * Each entry is its own `dynamic` import (lib/dynamic), so a page bundles only
+ * the demos it renders and still server-renders them. A server-side map would
+ * not split: every client module a page can reach lands in that page's chunks.
  * `element-demos.test.tsx` fails on a missing or stray key.
  */
 const HANDWRITTEN_DEMOS: Record<string, ComponentType> = {

@@ -7,13 +7,19 @@ export function DocsPageShell({
   children,
   mainProps,
 }: {
+  /**
+   * The page's table of contents. Pass it only when it renders something, for
+   * `DocsTableOfContents` when `items` is not empty: any `toc` reserves the
+   * column from the first paint, so an empty one leaves that column blank.
+   */
   toc?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
   mainProps?: Omit<ComponentProps<"main">, "children">;
 }) {
   return (
-    <div className="docs-layout">
+    // The TOC follows <main>, so a column keyed only on `:has(.docs-toc)` appears mid-parse and shifts the article.
+    <div className="docs-layout" data-toc={toc ? "" : undefined}>
       <main
         {...mainProps}
         className={cn(

@@ -1,9 +1,10 @@
 import { readdirSync, promises as fs } from "node:fs";
 import path from "node:path";
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { highlightElementSource } from "@/lib/element-source";
 
-// Routes that read these files list them in `outputFileTracingIncludes`.
+// Read at request time; scripts/repo-source-output.mts ships the folder with the
+// built server.
 const EXAMPLES_DIR = path.join(
   /* turbopackIgnore: true */ process.cwd(),
   "components",
@@ -26,16 +27,18 @@ export function listExampleNames(): string[] {
     .sort();
 }
 
-export async function readExample(file: string): Promise<string> {
-  "use cache";
-  cacheLife("max");
-  if (!isExampleName(file)) throw new Error(`Bad example name: ${file}`);
-  const source = await fs.readFile(
-    path.join(EXAMPLES_DIR, `${file}.tsx`),
-    "utf8",
-  );
-  return source.trimEnd();
-}
+export const readExample = unstable_cache(
+  async function readExample(file: string): Promise<string> {
+    if (!isExampleName(file)) throw new Error(`Bad example name: ${file}`);
+    const source = await fs.readFile(
+      path.join(EXAMPLES_DIR, `${file}.tsx`),
+      "utf8",
+    );
+    return source.trimEnd();
+  },
+  ["components/diagrammatic/example-source.ts#readExample"],
+  { revalidate: false },
+);
 
 export type ExampleSource = { code: string; html: string };
 

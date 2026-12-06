@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "@farm.js/core/navigation";
 
 export const instant = false;
 

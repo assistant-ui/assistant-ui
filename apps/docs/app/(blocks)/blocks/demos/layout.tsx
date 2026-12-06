@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import type { ReactNode } from "react";
 import { BlockThemeListener } from "@/components/pages/blocks/block-theme-listener";
 import { SampleScope } from "@/components/pages/docs/samples/sample-scope";

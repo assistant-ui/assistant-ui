@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import dynamic from "@/lib/dynamic";
 import type { ComponentType } from "react";
 
 const ChatScene = dynamic(() => import("./chat").then((m) => m.ChatScene));

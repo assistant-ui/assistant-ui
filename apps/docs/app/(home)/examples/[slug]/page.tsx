@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import { LiveDot } from "@/components/shared/live-dot";
-import Image from "next/image";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Image from "@farm.js/core/image";
+import { Link } from "@farm.js/core/client";
+import { notFound } from "@farm.js/core/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import {
   ExamplePreview,
@@ -22,6 +22,8 @@ import { getDemo } from "@/lib/demos";
 import { examples } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 
+export const ppr = true;
+
 const EXAMPLE_TO_DEMO_SLUG: Record<string, string> = { "ai-sdk": "base" };
 
 export function generateStaticParams() {
@@ -40,7 +42,9 @@ export async function generateMetadata(props: {
 
   return {
     title: page.data.title,
-    description: page.data.description,
+    ...(page.data.description != null
+      ? { description: page.data.description }
+      : {}),
     ...createOgMetadata(page.data.title, page.data.description),
   };
 }

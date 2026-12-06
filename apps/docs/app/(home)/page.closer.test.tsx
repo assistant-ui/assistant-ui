@@ -2,9 +2,9 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-vi.mock("next/cache", async (importOriginal) => ({
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
   ...(await importOriginal()),
-  cacheLife: vi.fn(),
+  unstable_cache: <T,>(fn: T) => fn,
 }));
 vi.mock("@/lib/github", () => ({ getRepo: async () => null }));
 vi.mock("@/lib/npm", () => ({ getWeeklyDownloads: async () => null }));

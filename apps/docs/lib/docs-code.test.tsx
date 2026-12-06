@@ -1,20 +1,24 @@
+import path from "node:path";
 import { evaluate } from "@mdx-js/mdx";
 import type { MDXComponents } from "mdx/types";
 import type { ComponentProps, ReactNode } from "react";
 import * as runtime from "react/jsx-runtime";
 import { prerender } from "react-dom/static";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import rehypeCode from "@farming-labs/next/mdx-plugins/rehype-code";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rehypeCode } from "fumadocs-core/mdx-plugins/rehype-code";
 import rehypeDocsCode from "./rehype-docs-code.mjs";
 import { docsCodeOptions, withDocsCodeBlock } from "./docs-code";
 
 // The on-disk highlight cache lives in memory here.
 const disk = vi.hoisted(() => new Map<string, string>());
 
-vi.mock("next/cache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/cache")>()),
-  cacheLife: () => {},
+// Farm's unstable_cache keeps results across cases, so each render reaches the
+// disk cache here.
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: <T,>(fn: T) => fn,
 }));
+
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:fs/promises")>()),
   readFile: async (file: string) => {
@@ -81,6 +85,7 @@ async function renderMdx(
 
 describe("render-time code highlighting", () => {
   beforeEach(() => disk.clear());
+  afterEach(() => vi.unstubAllEnvs());
 
   it("compiles fences to DocsCodeBlock without any highlighted spans", async () => {
     const { compile } = await import("@mdx-js/mdx");
@@ -106,6 +111,32 @@ describe("render-time code highlighting", () => {
     expect(first).toContain("setup");
     expect(second).not.toContain("setup");
     expect(second).toBe(first.replaceAll("setup", "from-cache"));
+  });
+
+  it("copies a seeded highlight into the cache instead of highlighting", async () => {
+    const first = await renderMdx(
+      [rehypeDocsCode],
+      withDocsCodeBlock(baseComponents()),
+    );
+    const cacheDir = path.join(process.cwd(), ".farm/cache/docs-code");
+    const seedDir = path.join(path.sep, "seed");
+    const cached = [...disk];
+    disk.clear();
+    for (const [file, value] of cached)
+      disk.set(
+        path.join(seedDir, path.relative(cacheDir, file)),
+        value.replaceAll("setup", "from-seed"),
+      );
+    vi.stubEnv("DOCS_CODE_SEED_DIR", seedDir);
+
+    const second = await renderMdx(
+      [rehypeDocsCode],
+      withDocsCodeBlock(baseComponents()),
+    );
+
+    expect(second).toBe(first.replaceAll("setup", "from-seed"));
+    for (const [file, value] of cached)
+      expect(disk.get(file)).toBe(value.replaceAll("setup", "from-seed"));
   });
 
   it("paints tokens with the palette classes, not inline colors", async () => {

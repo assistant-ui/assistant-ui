@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
+import { notFound } from "@farm.js/core/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { createOgMetadata } from "@/lib/og";
 import { DesignRail } from "@/components/pages/design/design-rail";
@@ -13,6 +13,8 @@ import { typePage } from "@/components/shared/type";
 import { design } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 function getPage(slug: string) {
   return design.getPage(["components", slug]);
@@ -34,7 +36,9 @@ export async function generateMetadata({
 
   return {
     title: page.data.title,
-    description: page.data.description,
+    ...(page.data.description != null
+      ? { description: page.data.description }
+      : {}),
     ...createOgMetadata(page.data.title, page.data.description),
   };
 }

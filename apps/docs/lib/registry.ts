@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { registry as publishedItems } from "../../registry/src/registry";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
@@ -258,95 +258,123 @@ const MAX_STARTER_FILE_BYTES = 200_000;
 
 const execFileAsync = promisify(execFile);
 
-// Not in `outputFileTracingIncludes`: a glob over these folders also matches
-// each one's node_modules, whose links the tracer follows into every installed
-// package. The pages are prerendered from the checkout instead.
+const isProduction = process.env.NODE_ENV === "production";
+
+// The built server runs from Farm's output, which carries the repository as
+// the snapshot of its tracked files (scripts/repo-source-output.mts).
 const repoRoot = () =>
-  path.join(/* turbopackIgnore: true */ process.cwd(), "..", "..");
-
-/** The templates and example apps, read from the repository's tracked files. */
-async function getStarters(): Promise<Starter[]> {
-  "use cache";
-  cacheLife("max");
-
-  // The CLI's own list says which folders `assistant-ui create` offers, and
-  // under what name; the docs app does not depend on the CLI package, so only
-  // the text of that list is read.
-  const cli = await fs.readFile(
-    path.join(
-      repoRoot(),
-      "packages",
-      "cli",
-      "src",
-      "commands",
-      "create",
-      "metadata.ts",
-    ),
-    "utf8",
+  path.join(
+    process.cwd(),
+    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
   );
-  const offered = new Map(
-    [
-      ...cli.matchAll(
-        /name: "([^"]+)",\s*label: "([^"]+)",(?:\s*description:\s*"([^"]*)",)?\s*category: "(template|example)",\s*path: "([^"]+)"/g,
+
+/** The tracked files under templates/ and examples/, from the repository root. */
+async function listStarterFiles(): Promise<string[]> {
+  if (isProduction) {
+    const entries = await Promise.all(
+      ["templates", "examples"].map((folder) =>
+        fs.readdir(path.join(repoRoot(), folder), {
+          recursive: true,
+          withFileTypes: true,
+        }),
       ),
-    ].map(([, name, label, description, , directory]) => [
-      directory!,
-      { name: name!, label: label!, description: description ?? "" },
-    ]),
-  );
-  if (offered.size === 0)
-    throw new Error("Found no projects in the CLI's PROJECT_METADATA");
-
+    );
+    return entries
+      .flat()
+      .filter((entry) => entry.isFile())
+      .map((entry) =>
+        path
+          .relative(repoRoot(), path.join(entry.parentPath, entry.name))
+          .replaceAll(path.sep, "/"),
+      );
+  }
   const { stdout } = await execFileAsync(
     "git",
     ["ls-files", "-z", "--", "templates", "examples"],
     { cwd: repoRoot(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
-  const starterFiles = new Map<string, string[]>();
-  for (const file of stdout.split("\0")) {
-    const [root, folder, ...rest] = file.split("/");
-    const relative = rest.join("/");
-    if (
-      !root ||
-      !folder ||
-      !STARTER_FILE.test(relative) ||
-      /(^|\/)package-lock\.json$/.test(relative)
-    )
-      continue;
-    const { size } = await fs.stat(path.join(repoRoot(), file));
-    if (size > MAX_STARTER_FILE_BYTES) continue;
-    const directory = `${root}/${folder}`;
-    starterFiles.set(directory, [
-      ...(starterFiles.get(directory) ?? []),
-      relative,
-    ]);
-  }
-
-  return [...starterFiles]
-    .filter(([, files]) => files.includes("package.json"))
-    .map(([directory, files]): Starter => {
-      const [root, folder] = directory.split("/") as [string, string];
-      const kind = root === "templates" ? "template" : "example";
-      const cliEntry = offered.get(directory);
-      return {
-        name: folder,
-        kind,
-        title: cliEntry?.label ?? folder,
-        description: cliEntry?.description ?? "",
-        directory,
-        command: cliEntry
-          ? `npx assistant-ui@latest create ${kind === "template" ? "-t" : "-e"} ${cliEntry.name}`
-          : null,
-        files: files.sort(),
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.kind === "template") - Number(a.kind === "template") ||
-        Number(b.command !== null) - Number(a.command !== null) ||
-        a.name.localeCompare(b.name),
-    );
+  return stdout.split("\0");
 }
+
+/** The templates and example apps, read from the repository's tracked files. */
+const getStarters = unstable_cache(
+  async function getStarters(): Promise<Starter[]> {
+    // The CLI's own list says which folders `assistant-ui create` offers, and
+    // under what name; the docs app does not depend on the CLI package, so only
+    // the text of that list is read.
+    const cli = await fs.readFile(
+      path.join(
+        repoRoot(),
+        "packages",
+        "cli",
+        "src",
+        "commands",
+        "create",
+        "metadata.ts",
+      ),
+      "utf8",
+    );
+    const offered = new Map(
+      [
+        ...cli.matchAll(
+          /name: "([^"]+)",\s*label: "([^"]+)",(?:\s*description:\s*"([^"]*)",)?\s*category: "(template|example)",\s*path: "([^"]+)"/g,
+        ),
+      ].map(([, name, label, description, , directory]) => [
+        directory!,
+        { name: name!, label: label!, description: description ?? "" },
+      ]),
+    );
+    if (offered.size === 0)
+      throw new Error("Found no projects in the CLI's PROJECT_METADATA");
+
+    const starterFiles = new Map<string, string[]>();
+    for (const file of await listStarterFiles()) {
+      const [root, folder, ...rest] = file.split("/");
+      const relative = rest.join("/");
+      if (
+        !root ||
+        !folder ||
+        !STARTER_FILE.test(relative) ||
+        /(^|\/)package-lock\.json$/.test(relative)
+      )
+        continue;
+      const { size } = await fs.stat(path.join(repoRoot(), file));
+      if (size > MAX_STARTER_FILE_BYTES) continue;
+      const directory = `${root}/${folder}`;
+      starterFiles.set(directory, [
+        ...(starterFiles.get(directory) ?? []),
+        relative,
+      ]);
+    }
+
+    return [...starterFiles]
+      .filter(([, files]) => files.includes("package.json"))
+      .map(([directory, files]): Starter => {
+        const [root, folder] = directory.split("/") as [string, string];
+        const kind = root === "templates" ? "template" : "example";
+        const cliEntry = offered.get(directory);
+        return {
+          name: folder,
+          kind,
+          title: cliEntry?.label ?? folder,
+          description: cliEntry?.description ?? "",
+          directory,
+          command: cliEntry
+            ? `npx assistant-ui@latest create ${kind === "template" ? "-t" : "-e"} ${cliEntry.name}`
+            : null,
+          files: files.sort(),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.kind === "template") - Number(a.kind === "template") ||
+          Number(b.command !== null) - Number(a.command !== null) ||
+          a.name.localeCompare(b.name),
+      );
+  },
+  ["lib/registry.ts#getStarters"],
+  { revalidate: false },
+);
 
 function starterItem(starter: Starter): LibraryItem {
   return {
@@ -487,46 +515,50 @@ export type SetupProvider = {
 };
 
 /** The manual setup steps, read from the installation guide. */
-export async function getSetupSteps(): Promise<{
-  providers: SetupProvider[];
-  page: string;
-}> {
-  "use cache";
-  cacheLife("max");
-
-  const guide = await readRepoFile(
-    "content",
-    "docs",
-    "(getting-started)",
-    "manual-installation.mdx",
-  );
-  const providerNames = JSON.parse(
-    /<Tabs groupId="provider" items=\{(\[[^\]]+\])\}>/.exec(guide)?.[1] ?? "[]",
-  ) as string[];
-  const providerPackages = [
-    ...guide.matchAll(/<InstallCommand npm=\{(\[[^\]]+\])\} \/>/g),
-  ].map((match) => JSON.parse(match[1]!) as string[]);
-  const fenced = (title: string | null, tab: string) =>
-    new RegExp(
-      "```\\w+" +
-        (title ? ` title="${title}"` : "") +
-        ` tab="${tab}"\\n([\\s\\S]*?)\\n\`\`\``,
-    ).exec(guide)?.[1];
-  const providers = providerNames.map((name, index) => {
-    const packages = providerPackages[index];
-    const route = fenced("/app/api/chat/route.ts", name);
-    const env = fenced("/.env.local", name) ?? fenced(null, name);
-    if (!packages || !route || env === undefined)
-      throw new Error(`The installation guide has no full setup for ${name}`);
-    return { name, install: `npm install ${packages.join(" ")}`, route, env };
-  });
-  const page = fenced("/app/page.tsx", "Thread");
-  if (providers.length === 0 || !page)
-    throw new Error(
-      "Could not read the setup steps from the installation guide",
+export const getSetupSteps = unstable_cache(
+  async function getSetupSteps(): Promise<{
+    providers: SetupProvider[];
+    page: string;
+  }> {
+    const guide = await readRepoFile(
+      "apps",
+      "docs",
+      "content",
+      "docs",
+      "(getting-started)",
+      "manual-installation.mdx",
     );
-  return { providers, page };
-}
+    const providerNames = JSON.parse(
+      /<Tabs groupId="provider" items=\{(\[[^\]]+\])\}>/.exec(guide)?.[1] ??
+        "[]",
+    ) as string[];
+    const providerPackages = [
+      ...guide.matchAll(/<InstallCommand npm=\{(\[[^\]]+\])\} \/>/g),
+    ].map((match) => JSON.parse(match[1]!) as string[]);
+    const fenced = (title: string | null, tab: string) =>
+      new RegExp(
+        "```\\w+" +
+          (title ? ` title="${title}"` : "") +
+          ` tab="${tab}"\\n([\\s\\S]*?)\\n\`\`\``,
+      ).exec(guide)?.[1];
+    const providers = providerNames.map((name, index) => {
+      const packages = providerPackages[index];
+      const route = fenced("/app/api/chat/route.ts", name);
+      const env = fenced("/.env.local", name) ?? fenced(null, name);
+      if (!packages || !route || env === undefined)
+        throw new Error(`The installation guide has no full setup for ${name}`);
+      return { name, install: `npm install ${packages.join(" ")}`, route, env };
+    });
+    const page = fenced("/app/page.tsx", "Thread");
+    if (providers.length === 0 || !page)
+      throw new Error(
+        "Could not read the setup steps from the installation guide",
+      );
+    return { providers, page };
+  },
+  ["lib/registry.ts#getSetupSteps"],
+  { revalidate: false },
+);
 
 /** The files a Library item's Code tab lists. */
 export async function getLibraryItemFiles(
@@ -554,125 +586,123 @@ export async function getLibraryItemFiles(
   };
 }
 
+/** A file of the repository, from its root. */
 async function readRepoFile(...segments: string[]) {
-  // Routes that read these files list them in `outputFileTracingIncludes`.
-  const content = await fs.readFile(
-    path.join(/* turbopackIgnore: true */ process.cwd(), ...segments),
-    "utf8",
-  );
+  const content = await fs.readFile(path.join(repoRoot(), ...segments), "utf8");
   return content.trimEnd();
 }
 
 /** A package's README, read from its folder. */
-async function getPackageFiles(
-  slug: string,
-): Promise<RegistryItemWithFiles | null> {
-  "use cache";
-  cacheLife("max");
-
-  const entry = packages.find((item) => item.slug === slug);
-  if (!entry) return null;
-  return {
-    name: slug,
-    title: entry.project.title,
-    files: [
-      {
-        target: "README.md",
-        content: await readRepoFile(
-          "..",
-          "..",
-          entry.project.path,
-          "README.md",
-        ),
-      },
-    ],
-  };
-}
+const getPackageFiles = unstable_cache(
+  async function getPackageFiles(
+    slug: string,
+  ): Promise<RegistryItemWithFiles | null> {
+    const entry = packages.find((item) => item.slug === slug);
+    if (!entry) return null;
+    return {
+      name: slug,
+      title: entry.project.title,
+      files: [
+        {
+          target: "README.md",
+          content: await readRepoFile(entry.project.path, "README.md"),
+        },
+      ],
+    };
+  },
+  ["lib/registry.ts#getPackageFiles"],
+  { revalidate: false },
+);
 
 /** A primitive's docs sample, which is how it is used. */
-async function getPrimitiveFiles(
-  item: LibraryItem,
-): Promise<RegistryItemWithFiles> {
-  "use cache";
-  cacheLife("max");
-
-  const sample = `${item.name.replace(/^primitive-/, "")}-primitive.tsx`;
-  return {
-    name: item.name,
-    title: item.title,
-    files:
-      item.examples.length > 0
-        ? [
-            {
-              target: sample,
-              content: await readRepoFile(
-                "components",
-                "pages",
-                "docs",
-                "samples",
-                sample,
-              ),
-            },
-          ]
-        : [],
-  };
-}
+const getPrimitiveFiles = unstable_cache(
+  async function getPrimitiveFiles(
+    item: LibraryItem,
+  ): Promise<RegistryItemWithFiles> {
+    const sample = `${item.name.replace(/^primitive-/, "")}-primitive.tsx`;
+    return {
+      name: item.name,
+      title: item.title,
+      files:
+        item.examples.length > 0
+          ? [
+              {
+                target: sample,
+                content: await readRepoFile(
+                  "apps",
+                  "docs",
+                  "components",
+                  "pages",
+                  "docs",
+                  "samples",
+                  sample,
+                ),
+              },
+            ]
+          : [],
+    };
+  },
+  ["lib/registry.ts#getPrimitiveFiles"],
+  { revalidate: false },
+);
 
 /** A template or example folder, read from the repository. */
-async function getStarterFiles(
-  name: string,
-): Promise<RegistryItemWithFiles | null> {
-  "use cache";
-  cacheLife("max");
+const getStarterFiles = unstable_cache(
+  async function getStarterFiles(
+    name: string,
+  ): Promise<RegistryItemWithFiles | null> {
+    const starter = (await getStarters()).find((entry) => entry.name === name);
+    if (!starter) return null;
 
-  const starter = (await getStarters()).find((entry) => entry.name === name);
-  if (!starter) return null;
+    const ordered = [...starter.files].sort(
+      (a, b) => Number(b === "README.md") - Number(a === "README.md"),
+    );
+    const files = await Promise.all(
+      ordered.map(async (file) => ({
+        target: file,
+        content: (
+          await fs.readFile(
+            path.join(repoRoot(), starter.directory, file),
+            "utf8",
+          )
+        ).trimEnd(),
+      })),
+    );
 
-  const ordered = [...starter.files].sort(
-    (a, b) => Number(b === "README.md") - Number(a === "README.md"),
-  );
-  const files = await Promise.all(
-    ordered.map(async (file) => ({
-      target: file,
-      content: (
-        await fs.readFile(
-          path.join(repoRoot(), starter.directory, file),
-          "utf8",
-        )
-      ).trimEnd(),
-    })),
-  );
-
-  return { name: starter.name, title: starter.title, files };
-}
+    return { name: starter.name, title: starter.title, files };
+  },
+  ["lib/registry.ts#getStarterFiles"],
+  { revalidate: false },
+);
 
 /** An item of the registry app, with the source of each file it installs. */
-export async function getRegistryItem(
-  name: string,
-): Promise<RegistryItemWithFiles | null> {
-  "use cache";
-  cacheLife("max");
+export const getRegistryItem = unstable_cache(
+  async function getRegistryItem(
+    name: string,
+  ): Promise<RegistryItemWithFiles | null> {
+    const item = publishedItems.find((entry) => entry.name === name);
+    if (!item) return null;
 
-  const item = publishedItems.find((entry) => entry.name === name);
-  if (!item) return null;
+    const files = await Promise.all(
+      (item.files ?? []).map(async (file) => ({
+        target: file.target ?? file.path,
+        content: await readRepoFile(
+          "apps",
+          "registry",
+          file.sourcePath ?? file.path,
+        ),
+      })),
+    );
 
-  const files = await Promise.all(
-    (item.files ?? []).map(async (file) => ({
-      target: file.target ?? file.path,
-      content: await readRepoFile(
-        "..",
-        "registry",
-        file.sourcePath ?? file.path,
-      ),
-    })),
-  );
-
-  return {
-    name: item.name,
-    ...(item.title ? { title: item.title } : {}),
-    files,
-  };
-}
+    return {
+      name: item.name,
+      ...(item.title ? { title: item.title } : {}),
+      files,
+    };
+  },
+  ["lib/registry.ts#getRegistryItem"],
+  { revalidate: false },
+);
 
 function foldersFirst(nodes: FileTree[]): FileTree[] {
   return nodes
