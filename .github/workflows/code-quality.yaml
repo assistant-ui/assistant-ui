@@ -335,7 +335,7 @@ jobs:
             turbo.json \
             packages/x-buildutils; then
             plan=$(node scripts/update-api-surface.mjs --base "$BASE" --print-filters)
-            mapfile -t filters < <(jq -r 'if length == 0 then "--filter=./packages/*..." else .[] | "--filter=\(.)..." end' <<< "$plan")
+            mapfile -t filters < <(jq -r 'if length == 0 then "--filter=./packages/*...", "--filter=./oss/*..." else .[] | "--filter=\(.)..." end' <<< "$plan")
             pnpm install --frozen-lockfile \
               --filter="{.}..." \
               --filter="@assistant-ui/api-surface" \
