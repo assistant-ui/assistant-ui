@@ -362,6 +362,9 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
   "elements-trace/failed": guardLazy(
     dynamic(() => import("./demos/trace").then((m) => m.TraceFailedDemo)),
   ),
+  "elements-trace/error": guardLazy(
+    dynamic(() => import("./demos/trace").then((m) => m.TraceErrorDemo)),
+  ),
   "atif-ui-waterfall": guardLazy(
     dynamic(() => import("./demos/atif-ui").then((m) => m.WaterfallDemo)),
   ),

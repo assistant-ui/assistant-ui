@@ -14,6 +14,7 @@ import {
   BotIcon,
   BrainIcon,
   ChevronRightIcon,
+  CircleXIcon,
   FilePenLineIcon,
   FileTextIcon,
   FileXIcon,
@@ -38,6 +39,7 @@ import {
   atifTrajectoryName,
   formatCostUsd,
   type Action,
+  type AtifActionLabel,
   type AtifLineage,
   type AtifTrajectoriesDocument,
   type OutputContentPart,
@@ -46,6 +48,7 @@ import {
   type TrajectoryWithSteps,
   type TruncationInfo,
 } from "../atif-ui/atif";
+import { TerminalBlock } from "./terminal-block";
 import { formatDuration } from "../utils/duration";
 import { formatTokenCount } from "../utils/tokens";
 
@@ -125,19 +128,27 @@ type LineStatus = "running" | "error" | "pending" | undefined;
 function Line({
   icon: Icon,
   title,
+  tail,
   description,
   status,
   label,
+  defaultOpen = false,
+  className,
   children,
 }: {
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
   title: ReactNode;
+  /** Words after the title that stay whole when the title is cut short. */
+  tail?: ReactNode;
   description?: ReactNode;
   status?: LineStatus;
   label?: string;
+  defaultOpen?: boolean;
+  /** Sizes the line's text, for a line inside smaller text. */
+  className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
 
   return (
@@ -154,15 +165,24 @@ function Line({
           "hover:text-foreground focus-visible:text-foreground transition-colors duration-100 focus-visible:underline focus-visible:underline-offset-4",
           "data-[status=error]:text-red-600 dark:data-[status=error]:text-red-400",
           "data-[status=pending]:opacity-60",
+          className,
         )}
       >
-        <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+        {Icon ? (
+          <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+        ) : null}
         <ShimmerLabel
           active={status === "running"}
           className="min-w-0 truncate"
         >
           {title}
         </ShimmerLabel>
+        {tail !== undefined ? (
+          <>
+            {" "}
+            <span className="-ms-1 shrink-0">{tail}</span>
+          </>
+        ) : null}
         {description !== undefined ? (
           <>
             {" "}
@@ -370,7 +390,7 @@ function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
         <LongText text={step.compaction.summary} tone="muted" />
       ) : null}
       {parts}
-      {step.error?.message ? <ErrorText>{step.error.message}</ErrorText> : null}
+      {step.error?.message ? <Failure text={step.error.message} /> : null}
       {step.citations && step.citations.length > 0 ? (
         <ul className="text-muted-foreground flex flex-col gap-1 text-sm">
           {step.citations.map((citation, index) => (
@@ -484,21 +504,22 @@ function ActionView({
       atifActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
 
-  const command = shell ? formatCommand(shell.command) : undefined;
   const output = textOf(action.output);
   const exit = shell?.exit_code;
   const done = action.end_time !== undefined || output !== "";
+  const denied = action.approval?.decision === "rejected";
+  const status: ToolStatus = denied
+    ? "denied"
+    : failed
+      ? "error"
+      : done
+        ? "done"
+        : "running";
   const args = Object.entries(action.arguments ?? {}).filter(
     ([key]) => key !== "description",
   );
-  const facts = [
-    failed
-      ? exit !== undefined && exit !== 0
-        ? `exit ${exit}`
-        : "failed"
-      : undefined,
-    duration === undefined ? undefined : formatDuration(duration),
-  ].filter((fact) => fact !== undefined);
+  const errorText = action.error?.message ?? (failed ? output : undefined);
+  const stack = errorText ? parseStackTrace(errorText) : undefined;
 
   return (
     <div
@@ -508,72 +529,73 @@ function ActionView({
     >
       <Line
         icon={actionIcon(action)}
-        title={
-          label.description !== undefined ? (
-            label.description
-          ) : (
-            <>
-              {label.name}
-              {label.subject !== undefined && command === undefined ? (
-                <>
-                  {" "}
-                  <span className="text-muted-foreground/80">
-                    {label.subject.split("\n", 1)[0]}
-                  </span>
-                </>
-              ) : null}
-              {label.change !== undefined ? (
-                <>
-                  {" "}
-                  <span className="text-emerald-700 tabular-nums dark:text-emerald-400">
-                    {label.change}
-                  </span>
-                </>
-              ) : null}
-            </>
-          )
+        {...actionSentence(action, label, status)}
+        description={
+          duration === undefined ? undefined : formatDuration(duration)
         }
-        description={facts.length > 0 ? facts.join(" · ") : undefined}
-        status={failed ? "error" : done ? undefined : "running"}
+        status={
+          status === "error"
+            ? "error"
+            : status === "running"
+              ? "running"
+              : status === "denied"
+                ? "pending"
+                : undefined
+        }
+        defaultOpen={status === "error"}
       >
-        {command !== undefined ? (
-          <pre className="text-foreground/90 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
-            {command}
-          </pre>
-        ) : diff !== undefined ? (
-          <LongText text={diff} />
+        {shell ? (
+          <TerminalBlock
+            command={formatCommand(shell.command)}
+            lines={output === "" ? [] : output.split("\n")}
+            visibleCount={Number.POSITIVE_INFINITY}
+            done={done}
+            exitCode={exit}
+            maxCollapsedLines={COLLAPSED_LINES}
+            className="max-w-full"
+          />
         ) : (
-          args.map(([key, value]) => (
-            <div key={key} className="flex min-w-0 flex-col gap-0.5">
-              <span className={cn(mono, "text-muted-foreground")}>{key}</span>
-              <LongText
-                text={
-                  typeof value === "string"
-                    ? value
-                    : JSON.stringify(value, null, 2)
-                }
-              />
-            </div>
-          ))
+          <>
+            {diff !== undefined ? (
+              <LongText text={diff} />
+            ) : (
+              args.map(([key, value]) => (
+                <div key={key} className="flex min-w-0 flex-col gap-0.5">
+                  <span className={cn(mono, "text-muted-foreground")}>
+                    {key}
+                  </span>
+                  <LongText
+                    text={
+                      typeof value === "string"
+                        ? value
+                        : JSON.stringify(value, null, 2)
+                    }
+                  />
+                </div>
+              ))
+            )}
+            {output && !(failed && stack && stack.frames.length > 0) ? (
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className={cn(mono, "text-muted-foreground")}>
+                  Output
+                </span>
+                <LongText text={output} tone="muted" />
+              </div>
+            ) : null}
+          </>
         )}
-        {output ? (
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className={cn(mono, "text-muted-foreground")}>
-              {exit !== undefined ? `Output, exit ${exit}` : "Output"}
-            </span>
-            <LongText text={output} tone="muted" />
-            {(action.output ?? []).map((part, index) => (
-              <Truncation key={index} fields={part.truncated_fields} />
-            ))}
-          </div>
-        ) : null}
+        {(action.output ?? []).map((part, index) => (
+          <Truncation key={index} fields={part.truncated_fields} />
+        ))}
         {(action.output ?? [])
           .filter((part) => part.text === undefined)
           .map((part, index) => (
             <Part key={index} part={part} tone="plain" />
           ))}
         {action.error?.message ? (
-          <ErrorText>{action.error.message}</ErrorText>
+          <Failure text={action.error.message} />
+        ) : failed && !shell && stack && stack.frames.length > 0 ? (
+          <Failure text={output} />
         ) : null}
         {action.approval ? (
           <p className="text-muted-foreground text-sm">
@@ -591,6 +613,193 @@ function ActionView({
         </div>
       ) : null}
     </div>
+  );
+}
+
+type ToolStatus = "running" | "done" | "error" | "denied";
+
+/** `get_weather` → "get weather". */
+const toolWords = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** A command on one line, without the `cd somewhere &&` an agent puts first. */
+const shortCommand = (command: string) =>
+  command
+    .replace(/\s*\n\s*/g, " ")
+    .replace(/^cd\s+\S+\s*&&\s*/, "")
+    .trim();
+
+/**
+ * What a call did, as a sentence: "Running pnpm test", "Ran pnpm test",
+ * "pnpm lint exited with code 1", "Failed to run…", "Denied…". A call the
+ * agent described, or a file tool whose name is already its verb, keeps
+ * those words.
+ */
+function actionSentence(
+  action: Action,
+  label: AtifActionLabel,
+  status: ToolStatus,
+): { title: ReactNode; tail?: ReactNode } {
+  const shell = action.canonical?.shell_command;
+  const named =
+    label.description !== undefined || action.canonical !== undefined;
+  const what = shell ? (
+    <span className="font-mono text-[13px]">{shortCommand(shell.command)}</span>
+  ) : label.description !== undefined ? (
+    label.description
+  ) : (
+    <>
+      {named ? label.name : toolWords(label.name)}
+      {label.subject !== undefined ? (
+        <>
+          {" "}
+          <span className="text-muted-foreground/80">
+            {label.subject.split("\n", 1)[0]}
+          </span>
+        </>
+      ) : null}
+      {label.change !== undefined ? (
+        <>
+          {" "}
+          <span className="text-emerald-700 tabular-nums dark:text-emerald-400">
+            {label.change}
+          </span>
+        </>
+      ) : null}
+    </>
+  );
+  const exit = shell?.exit_code;
+
+  const verb = shell || !named;
+  if (status === "denied") return { title: <>Denied {what}</> };
+  if (status === "error")
+    return shell && exit !== undefined && exit !== 0
+      ? { title: what, tail: `exited with code ${exit}` }
+      : { title: <>Failed to run {what}</> };
+  if (status === "running") return { title: verb ? <>Running {what}</> : what };
+  return { title: verb ? <>Ran {what}</> : what };
+}
+
+type StackFrame = {
+  raw: string;
+  name?: string | undefined;
+  place?: string | undefined;
+  /** From node_modules or Node itself. */
+  framework: boolean;
+};
+
+/** An error's type, message and the frames it went through. */
+function parseStackTrace(text: string) {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const first = lines.findIndex((line) => line.startsWith("at "));
+  const head = (first === -1 ? lines : lines.slice(0, first)).join("\n");
+  const named = /^([A-Za-z_$][\w.$]*):\s*([\s\S]*)$/.exec(head);
+  const frames = (first === -1 ? [] : lines.slice(first))
+    .filter((line) => line.startsWith("at "))
+    .map((line): StackFrame => {
+      const raw = line.replace(/^at\s+/, "");
+      const match = /^(?:(.+?)\s+\()?(.+?:\d+(?::\d+)?)\)?$/.exec(raw);
+      const place = match?.[2]?.replace(/^file:\/\//, "");
+      return {
+        raw,
+        name: match ? match[1] : raw,
+        place,
+        framework: /(^|\/)node_modules\/|^node:|^internal\//.test(place ?? raw),
+      };
+    });
+  return { type: named?.[1], message: named ? named[2]! : head, frames };
+}
+
+/**
+ * Why something failed. With a stack, one red line ("Failed: TypeError: …")
+ * that opens to the whole message and its frames, the app's own in full ink
+ * and runs of framework frames folded into one line; without, the message.
+ */
+function Failure({ text }: { text: string }) {
+  const { type, message, frames } = parseStackTrace(stripAnsi(text));
+  if (frames.length === 0) return <ErrorText>{text}</ErrorText>;
+
+  const rows: (StackFrame | StackFrame[])[] = [];
+  for (const frame of frames) {
+    const last = rows.at(-1);
+    if (!frame.framework) rows.push(frame);
+    else if (Array.isArray(last)) last.push(frame);
+    else rows.push([frame]);
+  }
+
+  return (
+    <div data-slot="trace-stack" className="flex min-w-0 flex-col">
+      <Line
+        icon={CircleXIcon}
+        status="error"
+        title={
+          <>
+            Failed: {type ? `${type}: ` : null}
+            {message.split("\n", 1)[0]}
+          </>
+        }
+      >
+        <div
+          dir="ltr"
+          className="border-border/60 flex min-w-0 flex-col gap-2 rounded-lg border p-2.5 font-mono text-xs leading-relaxed"
+        >
+          <p className="text-start break-words whitespace-pre-wrap text-red-600 dark:text-red-400">
+            {type ? `${type}: ` : null}
+            {message}
+          </p>
+          <ol className="flex min-w-0 flex-col">
+            {rows.map((row, index) =>
+              Array.isArray(row) ? (
+                <li key={index}>
+                  <Line
+                    className="font-mono text-xs"
+                    title={`${row.length} framework ${row.length === 1 ? "frame" : "frames"}`}
+                  >
+                    <ol className="flex flex-col font-mono text-xs">
+                      {row.map((frame, each) => (
+                        <FrameRow key={each} frame={frame} />
+                      ))}
+                    </ol>
+                  </Line>
+                </li>
+              ) : (
+                <FrameRow key={index} frame={row} />
+              ),
+            )}
+          </ol>
+        </div>
+      </Line>
+    </div>
+  );
+}
+
+function FrameRow({ frame }: { frame: StackFrame }) {
+  const own = !frame.framework;
+  return (
+    <li
+      data-framework={frame.framework || undefined}
+      className="text-muted-foreground flex min-w-0 flex-wrap gap-x-2 text-start"
+    >
+      {frame.name ? (
+        <span className={cn("break-all", own && "text-foreground")}>
+          {frame.name}
+        </span>
+      ) : null}
+      {frame.place ? (
+        <span
+          className={cn("break-all", own && !frame.name && "text-foreground")}
+        >
+          {frame.place}
+        </span>
+      ) : null}
+    </li>
   );
 }
 

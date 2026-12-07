@@ -80,15 +80,19 @@ export function WiredThread({
 }) {
   const [draft, setDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // The answer grows as it streams, so the thread follows its end the way a chat does.
+  const followingRef = useRef(true);
+  // The answer grows as it streams, so the thread follows its end the way a
+  // chat does, and lets go while the reader has scrolled up.
   useEffect(() => {
     const scroller = scrollerRef.current;
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (scroller && followingRef.current)
+      scroller.scrollTop = scroller.scrollHeight;
   });
   const send = (text = draft) => {
     const next = text.trim();
     if (!next) return;
     setDraft("");
+    followingRef.current = true;
     onSend(next);
   };
 
@@ -96,6 +100,12 @@ export function WiredThread({
     <div className="flex h-full w-full flex-col items-center">
       <div
         ref={scrollerRef}
+        onScroll={(event) => {
+          const scroller = event.currentTarget;
+          followingRef.current =
+            scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <
+            8;
+        }}
         className="min-h-0 w-full flex-1 [scrollbar-width:none] overflow-y-auto [&::-webkit-scrollbar]:hidden"
       >
         <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center py-4">

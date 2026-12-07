@@ -655,7 +655,7 @@ const elementsRegistryItems: RegistryItem[] = [
       "An agent run turn by turn: what it said, what it thought, and each tool call with its command and output, subagents and retries nested under where they started.",
     file: "trace.tsx",
     dependencies: ["lucide-react"],
-    usesElements: ["tokens", "duration"],
+    usesElements: ["tokens", "duration", "terminal-block"],
     usesUi: ["https://r.assistant-ui.com/atif-ui-core.json"],
   }),
   createElementRegistryItem({

@@ -122,7 +122,7 @@ const open = (name: RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 describe("Trace", () => {
-  it("renders the turns in order, each call as one line that opens to its command and output, a failed one marked failed", () => {
+  it("renders the turns in order, each call as one line, a failed one red and open to its output", () => {
     render(<Trace document={session} />);
     const text = document.body.textContent ?? "";
 
@@ -132,15 +132,15 @@ describe("Trace", () => {
     expect(text.indexOf("Running the tests.")).toBeLessThan(
       text.indexOf("The cookie expired."),
     );
-    const bash = screen.getByRole("button", { name: /^Bash\s*exit 1/ });
+    const bash = screen.getByRole("button", {
+      name: /^pnpm test exited with code 1/,
+    });
     expect(bash.dataset["status"]).toBe("error");
-    expect(screen.queryByText("pnpm test")).toBeNull();
-    fireEvent.click(bash);
-    expect(screen.getByText("pnpm test")).toBeTruthy();
+    expect(bash.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText(/line 2/)).toBeTruthy();
   });
 
-  it("names a call by the agent's own words for it, else by its tool and subject, with a write's lines", () => {
+  it("names a command by what happened to it, a file tool by its tool and subject with a write's lines, and any other tool in words", () => {
     render(
       <Trace
         document={doc([
@@ -156,6 +156,18 @@ describe("Trace", () => {
                   name: "Bash",
                   arguments: { command: "pnpm i", description: "Install" },
                   canonical: { shell_command: { command: "pnpm i" } },
+                },
+                {
+                  action_id: "weather",
+                  name: "get_weather",
+                  arguments: { city: "Paris" },
+                  output: [{ type: "text", text: "18°C" }],
+                },
+                {
+                  action_id: "deploy",
+                  name: "Bash",
+                  approval: { decision: "rejected", authority: "user" },
+                  canonical: { shell_command: { command: "vercel deploy" } },
                 },
                 {
                   action_id: "edit",
@@ -175,8 +187,15 @@ describe("Trace", () => {
       />,
     );
 
-    open("Install");
-    expect(screen.getByText("pnpm i")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Running pnpm i" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ran get weather Paris" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Denied vercel deploy" }).dataset[
+        "status"
+      ],
+    ).toBe("pending");
     expect(
       screen.getByRole("button", { name: "Edit src/app.tsx +12 −3" }),
     ).toBeTruthy();
@@ -220,13 +239,49 @@ describe("Trace", () => {
         formatCommand={(command) => `folded: ${command}`}
       />,
     );
-    open(/^Bash/);
-
     expect(screen.getByText("folded: pnpm test")).toBeTruthy();
-    expect(screen.getByText(/Output, exit 1/)).toBeTruthy();
     expect(screen.queryByText(/line 30/)).toBeNull();
     open(/Show all 30 lines/);
     expect(screen.getByText(/line 30/)).toBeTruthy();
+  });
+
+  it("shows a failure's stack as one line that opens to its frames, framework frames folded", () => {
+    render(
+      <Trace
+        document={doc([
+          "root",
+          {},
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              actions: [
+                {
+                  action_id: "seed",
+                  name: "seed",
+                  errored: true,
+                  error: {
+                    message: [
+                      "TypeError: Cannot read properties of undefined (reading 'id')",
+                      "    at seedUsers (prisma/seed.ts:27:22)",
+                      "    at main (prisma/seed.ts:40:3)",
+                      "    at Module._compile (node:internal/modules/cjs/loader:1554:14)",
+                      "    at Object.run (node_modules/tsx/dist/run.js:9:5)",
+                    ].join("\n"),
+                  },
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
+
+    open(/^Failed: TypeError: Cannot read properties/);
+    expect(screen.getByText("seedUsers")).toBeTruthy();
+    expect(screen.queryByText("Module._compile")).toBeNull();
+    open("2 framework frames");
+    expect(screen.getByText("Module._compile")).toBeTruthy();
   });
 
   it("draws what was said with renderText", () => {
