@@ -163,18 +163,7 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
     );
   }
 
-  public getThreadRuntimeCore(threadId: string): ThreadRuntimeCore {
-    const item = this.getItemById(threadId);
-    if (!item)
-      throw new Error(
-        `Thread "${threadId}" not found while getting its runtime.`,
-      );
-    return this.hookManager.getThreadRuntimeCore(item.id) ?? EMPTY_THREAD_CORE;
-  }
-
-  public findThreadRuntimeCore(
-    threadId: string,
-  ): ThreadRuntimeCore | undefined {
+  public getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined {
     const item = this.getItemById(threadId);
     return item && this.hookManager.getThreadRuntimeCore(item.id);
   }

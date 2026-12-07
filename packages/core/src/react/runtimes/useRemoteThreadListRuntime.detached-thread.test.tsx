@@ -65,12 +65,9 @@ it.each([true, false])(
         </AssistantRuntimeProvider>
       );
     };
-    // A handle that never resolved a runtime: the empty thread on the client path, a throw on the legacy one.
-    const expectNoRuntime = (id: string) => {
-      if (legacy)
-        expect(() => runtime.threads.getById(id).getState()).toThrow();
-      else expect(runtime.threads.getById(id).getState().messages).toEqual([]);
-    };
+    // A fresh handle on a listed thread without a runtime resolves to the empty thread.
+    const expectNoRuntime = (id: string) =>
+      expect(runtime.threads.getById(id).getState().messages).toEqual([]);
 
     render(<App />);
     await actSettled(() => runtime.threads.getLoadThreadsPromise());

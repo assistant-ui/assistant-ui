@@ -23,6 +23,7 @@ import {
   type ThreadRuntimeCoreBinding,
   ThreadRuntimeImpl,
 } from "./thread-runtime";
+import { EMPTY_THREAD_CORE } from "../../runtimes/remote-thread-list/empty-thread-core";
 
 const RESOLVED_PROMISE = Promise.resolve();
 const NOOP_UNSUBSCRIBE = () => {};
@@ -288,13 +289,13 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
           ref: `threads[threadId=${JSON.stringify(threadId)}]`,
           threadSelector: { type: "threadId", threadId },
         },
-        // Once resolved, a handle keeps the runtime it had while its thread has none, as when it is detached or leaves the list.
+        // A thread without a runtime resolves to the empty thread, and once resolved, a handle keeps the runtime it had instead, as when its thread is detached or leaves the list.
+        // An unknown thread throws before this runs, from the item binding below.
         getState: () => {
-          const runtime = this._core.findThreadRuntimeCore(threadId);
+          const runtime = this._core.getThreadRuntimeCore(threadId);
           if (runtime === undefined && resolved) return SKIP_UPDATE;
-          const state = runtime ?? this._core.getThreadRuntimeCore(threadId);
           resolved = true;
-          return state;
+          return runtime ?? EMPTY_THREAD_CORE;
         },
         subscribe: (callback) => this._core.subscribe(callback),
       }),

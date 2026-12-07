@@ -25,7 +25,6 @@ const createMockCore = (
   },
   getMainThreadRuntimeCore: () => EMPTY_THREAD_CORE,
   getThreadRuntimeCore: () => EMPTY_THREAD_CORE,
-  findThreadRuntimeCore: () => EMPTY_THREAD_CORE,
   getItemById: (id) => {
     if (id === MAIN_THREAD_ID) {
       return {
