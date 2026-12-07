@@ -714,6 +714,29 @@ def test_data_stream_encoder_encodes_step_reset_chunk_as_marker() -> None:
 
 
 @pytest.mark.anyio
+async def test_step_reset_drops_pending_args_and_keeps_the_retry() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "bad"')
+        yield StepResetChunk()
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok"}')
+        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    assert frames[1:] == [
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"bad\\""}\n',
+        '2:[{"type": "aui-step-reset"}]\n',
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"ok\\"}"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
+    ]
+
+
+@pytest.mark.anyio
 async def test_step_reset_keeps_tool_calls_from_earlier_steps() -> None:
     async def stream():
         yield StepStartChunk(message_id="s1")

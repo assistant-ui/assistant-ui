@@ -247,7 +247,12 @@ describe("step-reset on the data stream", () => {
       { type: "tool-call-args-text-finish", path: [0] },
     ]);
 
-    expect(lines.slice(-2)).toEqual([
+    expect(lines).toEqual([
+      'f:{"path":[],"messageId":"s1"}',
+      'b:{"toolCallId":"kept","toolName":"weather"}',
+      'f:{"path":[],"messageId":"s2"}',
+      'b:{"toolCallId":"retry","toolName":"weather"}',
+      '2:[{"type":"aui-step-reset"}]',
       'c:{"toolCallId":"kept","argsTextDelta":"{}"}',
       'c:{"toolCallId":"kept","argsTextDelta":"","isFinal":true}',
     ]);
