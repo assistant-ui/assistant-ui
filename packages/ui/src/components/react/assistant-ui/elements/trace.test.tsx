@@ -280,7 +280,7 @@ describe("Trace", () => {
     open(/^Failed: TypeError: Cannot read properties/);
     expect(screen.getByText("seedUsers")).toBeTruthy();
     expect(screen.queryByText("Module._compile")).toBeNull();
-    open("2 framework frames");
+    open(/^2 framework frames/);
     expect(screen.getByText("Module._compile")).toBeTruthy();
   });
 
