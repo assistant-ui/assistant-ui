@@ -3,15 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build",
-        "generate:type-docs",
-        "//#docs-source-inputs",
-        "with-article-assistant#build:appos",
-        "with-artifacts#build:appos",
-        "with-interactables#build:appos",
-        "with-react-hook-form#build:appos"
-      ],
+      "dependsOn": ["^build", "generate:type-docs", "//#docs-source-inputs"],
       "inputs": [
         "$TURBO_EXTENDS$",
         ".env*",
@@ -59,14 +51,7 @@
       "passThroughEnv": ["CHROME_PATH"]
     },
     "dev": {
-      "dependsOn": [
-        "^build",
-        "generate:type-docs",
-        "with-article-assistant#build:appos",
-        "with-artifacts#build:appos",
-        "with-interactables#build:appos",
-        "with-react-hook-form#build:appos"
-      ],
+      "dependsOn": ["^build", "generate:type-docs"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["DOCS_FULL", "DOCS_LITE"]

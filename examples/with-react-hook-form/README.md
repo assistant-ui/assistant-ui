@@ -39,7 +39,7 @@ npm run dev
 
 ## How the docs run it
 
-The [Form-Filling AI Copilot page](https://www.assistant-ui.com/examples/form-demo) runs this same app as an appOS app. `pnpm build:appos` builds it with the Next.js adapter from `@assistant-ui/appos/next` and packs it into `.next-appos/example.wbn`. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
+The [Form-Filling AI Copilot page](https://www.assistant-ui.com/examples/form-demo) runs this same app as an appOS app. The docs build runs `next build` here with appOS's Next.js adapter set through `NEXT_ADAPTER_PATH`, and packs the result; nothing in this folder is there for that. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
 
 ## Related Documentation
 

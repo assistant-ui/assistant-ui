@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,110 +11,93 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
+// The docs build makes the appOS bundles of the examples it embeds
+// (apps/docs/scripts/build-appos-examples.mjs) and keeps them in its own
+// outputs. Each such example is a workspace devDependency of the docs, so a
+// cached docs build must miss when one of them changes, and the example's own
+// build must run first. This runs Turbo's planner on a two-package fixture
+// with the repo's real turbo.json files.
 const repo = resolve(import.meta.dirname, "..");
+const docs = "apps/docs";
 const app = "examples/with-article-assistant";
 const name = "with-article-assistant";
-const taskName = "build:appos";
-const bundle = ".next-appos/example.wbn";
-const intermediate = ".next-appos/appos/index.html";
+const docsName = "@assistant-ui/docs-site";
 
-test("the appOS cache restores only the bundle and tracks its build inputs", (t) => {
+test("the docs build's cache follows the appOS examples it embeds", (t) => {
   const fixture = mkdtempSync(join(tmpdir(), "aui-appos-cache-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const write = (file, contents) => {
     const target = join(fixture, file);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, contents);
+    writeFileSync(
+      target,
+      typeof contents === "string" || Buffer.isBuffer(contents)
+        ? contents
+        : JSON.stringify(contents),
+    );
   };
   const { packageManager } = JSON.parse(
     readFileSync(join(repo, "package.json"), "utf8"),
   );
-  write("package.json", JSON.stringify({ private: true, packageManager }));
+  write("package.json", { private: true, packageManager });
   write(
     "pnpm-workspace.yaml",
-    `packages:\n  - ${app}\nverifyDepsBeforeRun: false\n`,
+    `packages:\n  - ${docs}\n  - ${app}\nverifyDepsBeforeRun: false\n`,
   );
   write(
     "pnpm-lock.yaml",
-    `lockfileVersion: '9.0'\nimporters:\n  .: {}\n  ${app}: {}\n`,
+    `lockfileVersion: '9.0'\nimporters:\n  .: {}\n  ${docs}:\n    devDependencies:\n      ${name}:\n        specifier: workspace:*\n        version: link:../../${app}\n  ${app}: {}\n`,
   );
-  for (const file of ["turbo.json", ".gitignore", `${app}/.gitignore`]) {
+  for (const file of ["turbo.json", `${docs}/turbo.json`, ".gitignore"]) {
     write(file, readFileSync(join(repo, file)));
   }
-  const inputs = new Map([
-    ["next.config.ts", readFileSync(join(repo, app, "next.config.ts"), "utf8")],
-    [
-      "scripts/pack-appos.mjs",
-      readFileSync(join(repo, app, "scripts/pack-appos.mjs"), "utf8"),
-    ],
-    [".env.local", "NEXT_PUBLIC_APPOS_FIXTURE=before\n"],
-  ]);
-  for (const [file, contents] of inputs) write(`${app}/${file}`, contents);
-  write("README.md", "# Before\n");
-  write(
-    `${app}/package.json`,
-    JSON.stringify({
-      name,
-      private: true,
-      scripts: { [taskName]: "node build.mjs" },
-    }),
-  );
-  write(
-    `${app}/build.mjs`,
-    `import {mkdirSync, writeFileSync} from 'node:fs';
-import {dirname} from 'node:path';
-for (const file of ${JSON.stringify([bundle, intermediate])}) {
-  mkdirSync(dirname(file), {recursive: true});
-  writeFileSync(file, 'built: ' + file);
-}`,
-  );
-  const turbo = (...args) =>
-    execFileSync(
-      join(repo, "node_modules/.bin/turbo"),
-      ["run", taskName, `--filter=${name}`, "--cache=local:rw", ...args],
-      {
-        cwd: fixture,
-        encoding: "utf8",
-        env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
-        stdio: "pipe",
-        timeout: 30_000,
-      },
-    );
+  write(`${docs}/package.json`, {
+    name: docsName,
+    private: true,
+    scripts: { build: "node -e 0" },
+    devDependencies: { [name]: "workspace:*" },
+  });
+  write(`${app}/package.json`, {
+    name,
+    private: true,
+    scripts: { build: "node -e 0" },
+  });
+  write(`${app}/app/page.tsx`, "export default function Page() {}\n");
+
   const plan = () => {
-    const task = JSON.parse(turbo("--dry=json")).tasks.find(
-      (entry) => entry.taskId === `${name}#${taskName}`,
+    const { tasks } = JSON.parse(
+      execFileSync(
+        join(repo, "node_modules/.bin/turbo"),
+        ["run", "build", `--filter=${docsName}`, "--dry=json"],
+        {
+          cwd: fixture,
+          encoding: "utf8",
+          env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
+          stdio: "pipe",
+          timeout: 30_000,
+        },
+      ),
     );
+    const task = tasks.find((entry) => entry.taskId === `${docsName}#build`);
     assert.ok(task);
     return task;
   };
 
   const baseline = plan();
-  assert.deepEqual(baseline.outputs, [bundle]);
-  assert.equal(baseline.cache.status, "MISS");
-  turbo();
-  assert.ok(existsSync(join(fixture, app, intermediate)));
-  rmSync(join(fixture, app, ".next-appos"), { recursive: true });
-  assert.equal(plan().cache.status, "HIT");
-  turbo();
-  assert.equal(
-    readFileSync(join(fixture, app, bundle), "utf8"),
-    `built: ${bundle}`,
+  assert.ok(
+    baseline.dependencies.includes(`${name}#build`),
+    "the example builds before the docs",
   );
-  assert.equal(existsSync(join(fixture, app, intermediate)), false);
+  assert.ok(
+    baseline.outputs.includes("public/appos/**"),
+    "the docs build caches the bundles it writes",
+  );
 
-  for (const [file, contents] of inputs) {
-    write(`${app}/${file}`, `${contents}\n`);
-    assert.notEqual(
-      plan().hash,
-      baseline.hash,
-      `${file} changes the task hash`,
-    );
-    write(`${app}/${file}`, contents);
-  }
-  write("README.md", "# After\n");
-  assert.equal(
-    plan().hash,
-    baseline.hash,
-    "a root README edit keeps the task hash",
+  write(
+    `${app}/app/page.tsx`,
+    "export default function Page() { return 1; }\n",
   );
+  assert.notEqual(plan().hash, baseline.hash, "an example edit misses");
+  write(`${app}/app/page.tsx`, "export default function Page() {}\n");
+  assert.equal(plan().hash, baseline.hash, "reverting it hits again");
 });
