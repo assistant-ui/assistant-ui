@@ -196,8 +196,7 @@ export async function writeReleaseSummary({ core }) {
     let changelogEntry = "";
     try {
       const content = fs.readFileSync(changelogPath, "utf8");
-      const versionEscaped = t.version.replace(/\./g, "\\.");
-      const headingRe = new RegExp("^## " + versionEscaped + "\\b", "m");
+      const headingRe = new RegExp(`^## ${RegExp.escape(t.version)}\\b`, "m");
       const headingMatch = content.match(headingRe);
       if (headingMatch) {
         const headingEnd = content.indexOf("\n", headingMatch.index);
