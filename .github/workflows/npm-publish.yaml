@@ -440,6 +440,7 @@ jobs:
             );
 
             core.setOutput("targetCount", String(targets.length));
+            core.setOutput("packageDirs", JSON.stringify(packageDirs));
             core.setOutput("targetsJson", JSON.stringify(targets));
 
       - name: Write release summary
@@ -447,6 +448,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # ratchet:actions/github-script@v9.0.0
         env:
           TARGETS_JSON: ${{ steps.targets.outputs.targetsJson }}
+          PACKAGE_DIRS: ${{ steps.targets.outputs.packageDirs }}
         with:
           script: |
             const fs = require("node:fs");
@@ -539,7 +541,7 @@ jobs:
             const currentPackages = new Map();
             const previousPackages = new Map();
 
-            for (const dir of packageDirs) {
+            for (const dir of JSON.parse(process.env.PACKAGE_DIRS)) {
               const pkgJsonPath = path.join(dir, "package.json");
               let pkgJson;
               try {
