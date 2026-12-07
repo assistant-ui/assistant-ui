@@ -1973,7 +1973,14 @@ const useRemoteThreadList = (
   const detach = useCallback(
     async (threadId: string) => {
       do {
-        await ensureNotMain(threadId);
+        try {
+          await ensureNotMain(threadId);
+        } catch (error) {
+          if (threadId !== store.value.newThreadId) throw error;
+        }
+        // The new thread stays mounted, including a thread whose failed first
+        // save made it the new thread again while main moved off it.
+        if (threadId === store.value.newThreadId) return;
       } while (isSameThread(store.value, threadId, session.mainThreadId));
       lifetimes.release(threadId);
       session.startedIds.delete(threadId);

@@ -4905,7 +4905,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
-  unmount(): void;
+  unmount(): Promise<void>;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe;
@@ -4935,7 +4935,7 @@ declare class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
   generateTitle(options?: ThreadListItemGenerateTitleOptions): Promise<void>;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe;
   subscribe(callback: () => void): Unsubscribe;
-  unmount(): void;
+  unmount(): Promise<void>;
   detach(): void;
   __internal_getRuntime(): ThreadListItemRuntime;
 }

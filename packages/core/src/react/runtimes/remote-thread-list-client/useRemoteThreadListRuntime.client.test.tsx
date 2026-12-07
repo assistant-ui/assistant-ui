@@ -1585,7 +1585,7 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     },
   );
 
-  it("switches to a new thread before unmounting the main thread, and cannot unmount the new thread", async () => {
+  it("switches to a new thread before unmounting the main thread, and leaves the new thread mounted", async () => {
     const adapter = makeAdapter({
       list: vi.fn(async () => ({
         threads: [{ status: "regular" as const, remoteId: "thread-a" }],
@@ -1593,6 +1593,11 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     });
     const model = { run: vi.fn(async () => ({ content: [] })) };
     let runtime!: AssistantRuntime;
+    let aui!: ReturnType<typeof useAui>;
+    const Capture = () => {
+      aui = useAui();
+      return null;
+    };
     const App = () => {
       runtime = useRemoteThreadListRuntime({
         adapter,
@@ -1602,7 +1607,7 @@ describe("useRemoteThreadListRuntime client bridge", () => {
       });
       return (
         <AssistantRuntimeProvider runtime={runtime}>
-          {null}
+          <Capture />
         </AssistantRuntimeProvider>
       );
     };
@@ -1611,30 +1616,38 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     await actSettled(() => runtime.threads.switchToThread("thread-a"));
 
     await act(async () => {
-      runtime.threads.getItemById("thread-a").unmount();
+      await runtime.threads.getItemById("thread-a").unmount();
     });
-    await waitFor(() =>
-      expect(runtime.threads.getState().mainThreadId).not.toBe("thread-a"),
-    );
     await waitFor(() =>
       expect(runtime.threads.getItemById("thread-a").getState().isMounted).toBe(
         false,
       ),
     );
+    expect(runtime.threads.getState().mainThreadId).not.toBe("thread-a");
     expect(runtime.threads.getState().threadIds).toEqual(["thread-a"]);
 
     const newThreadId = runtime.threads.getState().mainThreadId;
-    const unmountNew = vi.spyOn(
-      ClientThreadListRuntimeCore.prototype,
-      "detach",
-    );
-    await act(async () => {
-      runtime.threads.getItemById(newThreadId).unmount();
-    });
-    await expect(unmountNew.mock.results[0]!.value).rejects.toThrow(
-      "Cannot ensure new thread is not main",
-    );
+    const unhandled = vi.fn();
+    const error = vi.spyOn(console, "error");
+    process.on("unhandledRejection", unhandled);
+    try {
+      await act(async () => {
+        await runtime.threads.getItemById(newThreadId).unmount();
+        aui.threads.item({ id: newThreadId }).unmount();
+        aui.threads.item({ id: newThreadId }).detach();
+      });
+      // Node reports an unhandled rejection once the microtasks drain.
+      await new Promise((resolve) => setTimeout(resolve));
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
     expect(runtime.threads.getState().mainThreadId).toBe(newThreadId);
+    expect(runtime.threads.getItemById(newThreadId).getState().isMounted).toBe(
+      true,
+    );
   });
 
   it.each(["unmount", "detach"] as const)(
@@ -1686,6 +1699,54 @@ describe("useRemoteThreadListRuntime client bridge", () => {
         "thread-a",
         "thread-b",
       ]);
+    },
+  );
+
+  it.each(["unmount", "detach"] as const)(
+    "reports a failed %s() on the store item instead of leaving it unhandled",
+    async (method) => {
+      const failure = new Error("detach failed");
+      vi.spyOn(
+        ClientThreadListRuntimeCore.prototype,
+        "detach",
+      ).mockRejectedValue(failure);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      let runtime!: AssistantRuntime;
+      let aui!: ReturnType<typeof useAui>;
+      const Capture = () => {
+        aui = useAui();
+        return null;
+      };
+      const App = () => {
+        runtime = useRemoteThreadListRuntime({
+          adapter: makeAdapter(),
+          runtimeHook: useEmptyThreadRuntime,
+        });
+        return (
+          <AssistantRuntimeProvider runtime={runtime}>
+            <Capture />
+          </AssistantRuntimeProvider>
+        );
+      };
+      render(<App />);
+      await actSettled(() => runtime.threads.getLoadThreadsPromise());
+
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      try {
+        await act(async () => {
+          aui.threads.item("main")[method]();
+        });
+        await new Promise((resolve) => setTimeout(resolve));
+      } finally {
+        process.off("unhandledRejection", unhandled);
+      }
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `[assistant-ui] thread list ${method} failed:`,
+        failure,
+      );
     },
   );
 
