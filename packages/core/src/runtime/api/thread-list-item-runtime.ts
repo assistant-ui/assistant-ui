@@ -53,6 +53,10 @@ export type ThreadListItemRuntime = {
    * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
    * handle made after that resolves to the empty thread until you switch to
    * the thread again; a handle that already resolved keeps the runtime it had.
+   * Under `useLocalRuntime` and `useRemoteThreadListRuntime`, unmounting
+   * the main thread first switches to a new thread, and the new thread itself
+   * cannot be unmounted. `useExternalStoreRuntime` keeps only its main thread
+   * mounted and does nothing here.
    */
   unmount(): void;
   /** @deprecated Use `unmount()`. */
@@ -199,10 +203,8 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
 
   public unmount(): void {
     const state = this._core.getState();
-    const threadList = this._threadListBinding;
 
-    if (threadList.unmount) void threadList.unmount(state.id);
-    else void threadList.detach(state.id);
+    void this._threadListBinding.detach(state.id);
   }
 
   /** @deprecated Use `unmount()`. */

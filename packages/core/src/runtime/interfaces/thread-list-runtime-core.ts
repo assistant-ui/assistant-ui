@@ -91,15 +91,8 @@ export type ThreadListRuntimeCore = {
   loadMore?(): Promise<void>;
 
   /**
-   * Stops the thread's runtime and keeps it listed. Optional for a custom
-   * thread list that predates it: the runtime calls `detach` when it is
-   * absent. The built-in thread lists implement it by calling `detach`, so a
-   * subclass that overrides only `detach` keeps working.
-   */
-  unmount?(threadId: string): Promise<void>;
-  /**
-   * @deprecated Use `unmount`. A thread list still implements it, as the
-   * runtime falls back to it for a thread list without `unmount`.
+   * Stops the thread's runtime and keeps it listed. `ThreadListItemRuntime`
+   * calls it as `unmount()`.
    */
   detach(threadId: string): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
