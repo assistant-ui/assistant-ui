@@ -1,21 +1,26 @@
 import { afterEach, expect, it, vi } from "vitest";
+// Imported up front: loading the module's dependency tree is slow on a busy
+// machine, and the test itself only waits on the KaTeX import it mocks.
+import { loadKatexPlugins } from "./markdown-text";
+
+const katex = vi.hoisted(() => ({ fail: true }));
+const rehypeKatex = () => {};
+
+vi.mock("rehype-katex", () => {
+  if (katex.fail) throw new Error("chunk failed");
+  return { default: rehypeKatex };
+});
 
 afterEach(() => {
   vi.resetModules();
-  vi.doUnmock("rehype-katex");
 });
 
 it("retries the KaTeX import after a failed load", async () => {
-  let fail = true;
-  const rehypeKatex = () => {};
-  vi.doMock("rehype-katex", () => {
-    if (fail) throw new Error("chunk failed");
-    return { default: rehypeKatex };
+  // vitest wraps the factory's error and keeps it as the cause.
+  await expect(loadKatexPlugins()).rejects.toMatchObject({
+    cause: new Error("chunk failed"),
   });
-  const { loadKatexPlugins } = await import("./markdown-text");
-
-  await expect(loadKatexPlugins()).rejects.toThrow();
-  fail = false;
+  katex.fail = false;
   vi.resetModules();
   await expect(loadKatexPlugins()).resolves.toEqual([rehypeKatex]);
 });

@@ -282,14 +282,23 @@ describe("setup", () => {
       const exitListeners = process.listeners("exit");
       process.env = { PATH: env.PATH, CLAUDECODE: "1" };
       fakeClient.reset();
+      // The session marker goes in a temp directory of its own: setup reads
+      // the whole directory, and the machine's own can hold many files.
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aui-setup-"));
+      vi.spyOn(os, "tmpdir").mockReturnValue(tmp);
       try {
         await setup.parseAsync(["--no-open"], { from: "user" });
+        vi.useFakeTimers();
         expect(exit).not.toHaveBeenCalled();
         fakeClient.emit({ status: "installing" });
+        await vi.runOnlyPendingTimersAsync();
         expect(exit).not.toHaveBeenCalled();
         fakeClient.emit({ status });
+        // Setup stops after a short delay once the setup closes.
+        await vi.runOnlyPendingTimersAsync();
         await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
       } finally {
+        vi.useRealTimers();
         for (const listener of process.listeners("exit"))
           if (!exitListeners.includes(listener))
             process.off("exit", listener as () => void);
@@ -299,8 +308,8 @@ describe("setup", () => {
               process.off(signal, listener as () => void);
         });
         process.env = env;
-        write.mockRestore();
-        exit.mockRestore();
+        vi.restoreAllMocks();
+        fs.rmSync(tmp, { recursive: true, force: true });
         fakeClient.reset();
       }
     },
