@@ -7,7 +7,9 @@
         "^build",
         "generate:type-docs",
         "//#docs-source-inputs",
-        "with-article-assistant#build:appos"
+        "with-article-assistant#build:appos",
+        "with-artifacts#build:appos",
+        "with-interactables#build:appos"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -59,7 +61,9 @@
       "dependsOn": [
         "^build",
         "generate:type-docs",
-        "with-article-assistant#build:appos"
+        "with-article-assistant#build:appos",
+        "with-artifacts#build:appos",
+        "with-interactables#build:appos"
       ],
       "cache": false,
       "persistent": true,

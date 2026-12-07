@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { ArticleAssistantExample } from "@/components/pages/examples/article-assistant";
-import { Artifacts } from "@/components/pages/examples/artifacts";
+import { AppOSExample } from "@/components/pages/examples/appos-example";
 import { Base } from "@/components/pages/examples/base";
 import { ChatGPT } from "@/components/pages/examples/chatgpt";
 import { Claude } from "@/components/pages/examples/claude";
@@ -9,15 +8,16 @@ import { Grok } from "@/components/pages/examples/grok";
 import { ModalChat } from "@/components/pages/examples/modal";
 import { Perplexity } from "@/components/pages/examples/perplexity";
 import { DemoIframe } from "@/components/pages/docs/demo-iframe";
-import { ArtifactsRuntimeProvider } from "@/runtimes/artifacts";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
 import { getAppOSExampleSrc } from "@/lib/appos-examples";
+import { getExampleBySlug } from "@/lib/examples";
 
 function ThreadPreview({ children }: { children: ReactNode }) {
   return <DocsRuntimeProvider>{children}</DocsRuntimeProvider>;
 }
 
 export function hasExamplePreview(slug: string): boolean {
+  if (getExampleBySlug(slug)?.appos) return true;
   switch (slug) {
     case "modal":
     case "form-demo":
@@ -29,8 +29,6 @@ export function hasExamplePreview(slug: string): boolean {
     case "ai-sdk":
     case "mem0":
     case "stockbroker":
-    case "artifacts":
-    case "article-assistant":
       return true;
     default:
       return false;
@@ -38,6 +36,18 @@ export function hasExamplePreview(slug: string): boolean {
 }
 
 export function ExamplePreview({ slug }: { slug: string }): ReactNode {
+  const item = getExampleBySlug(slug);
+  if (item?.appos) {
+    const src = getAppOSExampleSrc(item.appos);
+    if (!src)
+      return (
+        <p className="text-muted-foreground p-6 text-sm">
+          The example isn&apos;t built. Run{" "}
+          <code>pnpm build:appos-examples</code> in apps/docs.
+        </p>
+      );
+    return <AppOSExample src={src} title={`${item.title} example`} />;
+  }
   switch (slug) {
     case "modal":
       return (
@@ -105,23 +115,6 @@ export function ExamplePreview({ slug }: { slug: string }): ReactNode {
           src="https://assistant-ui-stockbroker.vercel.app/"
         />
       );
-    case "artifacts":
-      return (
-        <ArtifactsRuntimeProvider>
-          <Artifacts />
-        </ArtifactsRuntimeProvider>
-      );
-    case "article-assistant": {
-      const src = getAppOSExampleSrc("with-article-assistant");
-      if (!src)
-        return (
-          <p className="text-muted-foreground p-6 text-sm">
-            The example isn&apos;t built. Run{" "}
-            <code>pnpm build:appos-examples</code> in apps/docs.
-          </p>
-        );
-      return <ArticleAssistantExample src={src} />;
-    }
     default:
       return null;
   }
