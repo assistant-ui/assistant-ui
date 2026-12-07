@@ -13,19 +13,6 @@ export const askSeed = (
   rest: readonly string[],
   flags: Parsed["flags"],
 ): Checkout.InputSeed & { stepId?: string } => {
-  for (const flag of [
-    "choices",
-    "preset",
-    "product",
-    "only",
-    "default",
-    "step",
-    "icons",
-    "placeholder",
-  ]) {
-    if (flags.get(flag) === true) return fail(`--${flag} requires a value`);
-  }
-
   const stepId = flagText(flags, "step");
   const optional = flags.has("optional");
   const fallback = flagText(flags, "default");

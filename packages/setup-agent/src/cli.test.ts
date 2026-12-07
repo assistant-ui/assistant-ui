@@ -202,17 +202,18 @@ describe("askSeed", () => {
   };
 
   it.each([
-    "choices",
-    "preset",
-    "product",
-    "only",
-    "default",
-    "step",
-    "icons",
-    "placeholder",
-  ])("rejects --%s without a value", (flag) => {
+    ["choices", []],
+    ["preset", []],
+    ["product", []],
+    ["only", ["--preset", "framework"]],
+    ["default", []],
+    ["step", []],
+    ["icons", ["--choices", "a,b"]],
+    ["placeholder", []],
+  ])("rejects --%s without a value", (flag, context) => {
     const { positional, flags } = parseArgs([
       "Pick",
+      ...context,
       "--" + flag,
       "--optional",
     ]);
@@ -262,7 +263,7 @@ describe("askSeed", () => {
       "JSON array",
     );
     expect(withExit(() => parse(["Where?", "--entry-points"]))).toContain(
-      "JSON array",
+      "--entry-points requires a value",
     );
     expect(withExit(() => parse(["Where?", "--entry-points", "[]"]))).toContain(
       "unique options",
