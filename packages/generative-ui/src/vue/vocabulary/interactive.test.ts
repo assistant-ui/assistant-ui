@@ -848,6 +848,34 @@ describe("interactive vocabulary in Vue", () => {
     expect(vueHandler).toHaveBeenCalledOnce();
   });
 
+  it("handles a keydown with no key, as Chrome autofill fires, like React", async () => {
+    const source = spec({
+      main: {
+        type: "DatePicker",
+        props: { value: "2026-10-12" },
+        on: on("change"),
+      },
+    });
+    const reactHandler = vi.fn();
+    const vueHandler = vi.fn();
+    const react = renderWithHandler(source, reactHandler, "react");
+    const vue = renderWithHandler(source, vueHandler, "vue");
+    const perform = (container: HTMLElement) => {
+      const input = query<HTMLInputElement>(container, "input");
+      input.dispatchEvent(new Event("keydown", { bubbles: true }));
+      setValue(input, "2026-10-14");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    await act(async () => perform(react.container));
+    perform(vue.container);
+    await nextTick();
+    expect(vue.markup()).toBe(react.markup());
+    expect(vueHandler.mock.calls.map(([params]) => params)).toEqual(
+      reactHandler.mock.calls.map(([params]) => params),
+    );
+    expect(vueHandler).toHaveBeenCalledOnce();
+  });
+
   it("commits a stepped Slider adjustment on keyup", async () => {
     const source = spec(
       {

@@ -1,27 +1,77 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
-import { DemoVariants } from "./demo-variants";
-import { getElement } from "./registry";
+import { lazy, useEffect } from "react";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-afterEach(cleanup);
+const mocks = vi.hoisted(() => ({ unmounted: vi.fn() }));
 
-it("switches the active typing demo using only serializable page props", async () => {
-  const variants = getElement("typing-indicator")!.variants!;
-  expect(JSON.parse(JSON.stringify(variants))).toEqual(variants);
+vi.mock("./element-demos", () => {
+  function Demo({ name }: { name: string }) {
+    useEffect(() => () => mocks.unmounted(name), [name]);
+    return <p>{name} demo</p>;
+  }
+  const Loading = lazy(() => new Promise<never>(() => undefined));
+  function Broken(): never {
+    throw new Error("chunk failed to load");
+  }
+  return {
+    ElementDemo: ({ demo }: { demo: string }) =>
+      demo === "loader/loading" ? (
+        <Loading />
+      ) : demo === "loader/broken" ? (
+        <Broken />
+      ) : (
+        <Demo name={demo} />
+      ),
+  };
+});
+
+const { DemoVariants } = await import("./demo-variants");
+
+afterEach(() => {
+  cleanup();
+});
+
+const variant = (name: string) => screen.getByRole("button", { name });
+
+const renderVariants = () =>
   render(
-    <DemoVariants slug="typing-indicator" variants={variants} replay={false} />,
+    <DemoVariants
+      slug="loader"
+      replay={false}
+      variants={[
+        { key: "dots", label: "Dots" },
+        { key: "loading", label: "Loading" },
+        { key: "broken", label: "Broken" },
+      ]}
+    />,
   );
 
-  const bubble = screen.getByRole("button", { name: "Bubble" });
-  const bare = screen.getByRole("button", { name: "Bare" });
-  expect(bubble.getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(bare);
-  expect(bare.getAttribute("aria-pressed")).toBe("true");
-  expect(bubble.getAttribute("aria-pressed")).toBe("false");
-  expect(
-    (await screen.findByRole("status", { name: "Assistant is typing" })).dataset
-      .variant,
-  ).toBe("bare");
+describe("DemoVariants", () => {
+  it("switches variants at once and stops the previous demo while the next one loads", () => {
+    renderVariants();
+    expect(screen.getByText("loader/dots demo")).toBeTruthy();
+
+    fireEvent.click(variant("Loading"));
+
+    expect(variant("Loading").getAttribute("aria-pressed")).toBe("true");
+    expect(variant("Dots").getAttribute("aria-pressed")).toBe("false");
+    expect(mocks.unmounted).toHaveBeenCalledWith("loader/dots");
+    expect(screen.queryByText("loader/dots demo")).toBeNull();
+  });
+
+  it("keeps the variants working when a variant fails to load", () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
+    renderVariants();
+
+    fireEvent.click(variant("Broken"));
+    expect(variant("Broken").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(variant("Dots"));
+    expect(screen.getByText("loader/dots demo")).toBeTruthy();
+  });
 });
