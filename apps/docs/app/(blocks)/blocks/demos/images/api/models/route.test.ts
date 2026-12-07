@@ -13,11 +13,6 @@ vi.mock("@farm.js/core/cache", async (importOriginal) => ({
   unstable_cache: <T>(fn: T) => fn,
 }));
 
-vi.mock("next/server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/server")>()),
-  connection: vi.fn(async () => {}),
-}));
-
 const { GET } = await import("./route");
 
 const listed = (
