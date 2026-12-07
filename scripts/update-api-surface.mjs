@@ -5,11 +5,7 @@ import path from "node:path";
 import { changedFilesSince } from "./lib/changed-files.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { hasOption, optionArgs, optionValues } from "./lib/script-options.mjs";
-import {
-  PACKAGE_ROOTS,
-  apiSurfaceFileName,
-  collectPackages,
-} from "./lib/workspace.mjs";
+import { apiSurfaceFileName, collectPackages } from "./lib/workspace.mjs";
 
 export const FULL_API_SURFACE_INPUTS = [
   "api-surface",
@@ -69,7 +65,7 @@ export function apiSurfaceCommands(filters) {
         "--filter=!./examples/*",
         "--filter=!./templates/*",
       ]
-    : PACKAGE_ROOTS.map((root) => `--filter=./${root}/*`);
+    : ["--filter=./packages/*"];
 
   return [
     ["pnpm", ["exec", "turbo", "build", ...buildFilterArgs]],

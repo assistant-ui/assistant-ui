@@ -48,15 +48,10 @@ export async function resolvePublishTargets({ core }) {
     return 0;
   };
 
-  // The folders whose children are the packages, as PACKAGE_ROOTS in scripts/lib/workspace.mjs lists them.
-  const packageDirs = ["packages", "oss"]
-    .filter((root) => fs.existsSync(root))
-    .flatMap((root) =>
-      fs
-        .readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => path.join(root, entry.name)),
-    );
+  const packageDirs = fs
+    .readdirSync("packages", { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join("packages", entry.name));
 
   const prereleasePackages = [];
   const downgradePackages = [];
