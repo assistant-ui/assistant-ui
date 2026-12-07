@@ -12,9 +12,7 @@ interface Line {
 
 const WORD = /[^\s;&|()<>'"`$\\]+/y;
 const DELIMITER = /[\s;&|()<>]/;
-const REST_OF_LINE_EMPTY = /[ \t]*(?:#[^\n]*)?(?:\n|$)/y;
-const THEN_OR_DO = /[ \t]*(?:then|do)(?=[\s;&|()<>]|$)/y;
-const HEREDOC = /<<(-?)[ \t]*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|()<>]+))/y;
+const HEREDOC_WORD = /'([^']*)'|"([^"]*)"|\\?([^\s;&|()<>]+)/y;
 const OPERATOR = /^(?:&&|\|\||\|&?|;|&)$/;
 
 interface Heredoc {
@@ -26,6 +24,40 @@ const at = (re: RegExp, s: string, i: number) => {
   re.lastIndex = i;
   return re.exec(s);
 };
+
+/** Past the spaces and tabs from `i`. */
+function skipBlanks(s: string, i: number): number {
+  while (s[i] === " " || s[i] === "\t") i++;
+  return i;
+}
+
+/** Whether only blanks and a comment are left on the line. */
+function restOfLineEmpty(s: string, i: number): boolean {
+  const j = skipBlanks(s, i);
+  return j >= s.length || s[j] === "\n" || s[j] === "#";
+}
+
+/** Whether `then` or `do` is the next word. */
+function thenOrDo(s: string, i: number): boolean {
+  const j = skipBlanks(s, i);
+  return ["then", "do"].some(
+    (word) =>
+      s.startsWith(word, j) &&
+      (j + word.length >= s.length || DELIMITER.test(s[j + word.length]!)),
+  );
+}
+
+/** The heredoc whose `<<` is at `i`, and where its operator and delimiter end; none when no delimiter follows. */
+function heredocAt(s: string, i: number): { heredoc?: Heredoc; end: number } {
+  const tabs = s[i + 2] === "-";
+  const start = skipBlanks(s, i + (tabs ? 3 : 2));
+  const m = at(HEREDOC_WORD, s, start);
+  if (!m) return { end: i + 2 };
+  return {
+    heredoc: { word: m[1] ?? m[2] ?? m[3]!, tabs },
+    end: start + m[0].length,
+  };
+}
 
 /**
  * Lays out a shell command for a person to review: one command per line, broken after `&&`, `||`, `|`, `;` and
@@ -74,8 +106,7 @@ export function fold(command: string): string {
   // No break may come between a heredoc's operator and the newline its body follows. A case statement keeps each
   // pattern and its commands on one line.
   const breakAfter = (i: number) => {
-    if (heredocs.length || inTest || cases || at(REST_OF_LINE_EMPTY, s, i))
-      return;
+    if (heredocs.length || inTest || cases || restOfLineEmpty(s, i)) return;
     cut();
   };
   const endChains = () => {
@@ -156,9 +187,9 @@ export function fold(command: string): string {
       }
     } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
     else if (c === "<" && s[i + 1] === "<") {
-      const m = at(HEREDOC, s, i);
-      if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
-      i += m ? m[0].length : 2;
+      const { heredoc, end } = heredocAt(s, i);
+      if (heredoc) heredocs.push(heredoc);
+      i = end;
     } else if (
       (c === "&" && s[i + 1] === "&") ||
       (c === "|" && s[i + 1] === "|") ||
@@ -186,7 +217,7 @@ export function fold(command: string): string {
       commandPlace = true;
       if (inTest) continue;
       endChains();
-      if (c === "&" || !at(THEN_OR_DO, s, i)) breakAfter(i);
+      if (c === "&" || !thenOrDo(s, i)) breakAfter(i);
       continue;
     } else if (c === "(" && s[i + 1] === "(") i = skipGroup(s, i + 1, ")");
     else if (c === "(" || c === ")") {
@@ -275,7 +306,7 @@ function trimBlanks(piece: string): string {
     if (slashes % 2) break;
     end--;
   }
-  return piece.slice(0, end).replace(/^[ \t]+/, "");
+  return piece.slice(skipBlanks(piece, 0), end);
 }
 
 /** Past the closing `quote`, from inside the quotes; the end when there is none. */
@@ -326,9 +357,9 @@ function skipGroup(s: string, i: number, close: string): number {
       i = end < 0 ? s.length : end;
     } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
     else if (c === "<" && s[i + 1] === "<" && close === ")") {
-      const m = at(HEREDOC, s, i);
-      if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
-      i += m ? m[0].length : 2;
+      const { heredoc, end } = heredocAt(s, i);
+      if (heredoc) heredocs.push(heredoc);
+      i = end;
     } else if (c === "\n") {
       i++;
       for (const h of heredocs) i = afterHeredoc(s, i, h);
@@ -348,7 +379,9 @@ function afterHeredoc(s: string, i: number, { word, tabs }: Heredoc): number {
     const end = s.indexOf("\n", i);
     const line = s.slice(i, end < 0 ? s.length : end);
     i = end < 0 ? s.length : end + 1;
-    if ((tabs ? line.replace(/^\t+/, "") : line) === word) return i;
+    let from = 0;
+    while (tabs && line[from] === "\t") from++;
+    if (line.slice(from) === word) return i;
   }
   return s.length;
 }

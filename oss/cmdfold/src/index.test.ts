@@ -244,6 +244,16 @@ describe("fold", () => {
     expect(parse(fold(command))).toBe(parse(command));
   });
 
+  it("takes linear time over long runs of blanks", () => {
+    const blanks = " \t".repeat(100_000);
+    const command = [";", "&&", "|", "<<", "<<-", "\\\n"]
+      .map((part) => `a ${part}${blanks}`)
+      .join("\nb ");
+    const start = performance.now();
+    fold(command);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it.each(commands)("folds its own output to itself: %j", (command) => {
     expect(fold(fold(command))).toBe(fold(command));
   });
