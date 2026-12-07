@@ -95,7 +95,6 @@
     "TS2304 case \"indicator\":       return <LoadingDots />;",
     "TS2304 components={{ Card: MyCard, Button: MyButton }}",
     "TS2304 components={{ Card: MyCard, Button: MyButton }}",
-    "TS2304 const groupPartByType: <TKey extends `group-${string}`>(map: Partial<Readonly<Record<GroupPartType, readonly TKey[]>>>) ",
     "TS2741 <MessagePrimitive.Unstable_PartsGrouped"
   ],
   "apps/docs/content/docs/(reference)/api-reference/primitives/selection-toolbar.mdx": [
