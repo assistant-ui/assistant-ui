@@ -238,6 +238,14 @@ const config: NextConfig = {
     APPS_DOCUMENT_HEADERS,
   ],
   redirects: async () => [
+    // skipTrailingSlashRedirect keeps the proxied analytics paths (PostHog's
+    // /ph/e/) and API routes as sent, so pages drop the slash here; a page
+    // served at its slashed path hydrates the bare path's prerender and fails.
+    {
+      source: "/:path((?!ph/|umami/|api/).+)/",
+      destination: "/:path",
+      permanent: true,
+    },
     ...APEX_REDIRECTS,
     ...LEGACY_TAP_DOCS_REDIRECTS,
     ...MOVED_DOCS_REDIRECTS,
