@@ -233,7 +233,7 @@ export type ThreadRuntimeCore = Readonly<{
   ) => Promise<void>;
 
   speak: (messageId: string) => void;
-  stopSpeaking: () => void;
+  stopSpeaking: (messageId?: string) => void;
 
   connectVoice: () => void;
   disconnectVoice: () => void;

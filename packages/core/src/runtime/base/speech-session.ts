@@ -42,11 +42,12 @@ export class SpeechSessionController {
 
   public stop(messageId?: string) {
     if (this.starting) {
-      const startingMessageId =
-        this.pending?.type === "speak"
-          ? this.pending.message.id
-          : this.startingMessageId;
-      if (messageId !== undefined && startingMessageId !== messageId)
+      if (
+        messageId !== undefined &&
+        messageId !== this.startingMessageId &&
+        (this.pending?.type !== "speak" ||
+          this.pending.message.id !== messageId)
+      )
         return false;
       this.pending = { type: "stop" };
       return true;
@@ -193,6 +194,13 @@ export class SpeechSessionController {
 
     this.starting = false;
     this.startingMessageId = undefined;
-    this.flushPending(rollback);
+    try {
+      this.flushPending(rollback);
+    } catch (deferredError) {
+      console.error(
+        "[assistant-ui] Deferred speech request threw",
+        deferredError,
+      );
+    }
   }
 }

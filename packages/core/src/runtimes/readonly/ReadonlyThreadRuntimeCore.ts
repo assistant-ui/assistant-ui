@@ -96,7 +96,9 @@ export class ReadonlyThreadRuntimeCore extends InertThreadRuntimeCore {
 
   override speak(): void {}
 
-  override stopSpeaking(): void {}
+  override stopSpeaking(messageId?: string): void {
+    if (messageId !== undefined) throw new Error("Message is not being spoken");
+  }
 
   override connectVoice(): void {}
 

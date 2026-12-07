@@ -393,9 +393,14 @@ export abstract class BaseThreadRuntimeCore
     this._speechController.speak(adapter, entry.message);
   }
 
-  public stopSpeaking() {
-    if (!this._speechController.stop())
-      throw new Error("No message is being spoken");
+  public stopSpeaking(messageId?: string) {
+    if (!this._speechController.stop(messageId)) {
+      throw new Error(
+        messageId === undefined
+          ? "No message is being spoken"
+          : "Message is not being spoken",
+      );
+    }
   }
 
   public get voice(): VoiceSessionState | undefined {
