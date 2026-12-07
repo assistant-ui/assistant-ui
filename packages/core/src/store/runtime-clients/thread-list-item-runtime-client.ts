@@ -45,7 +45,11 @@ const useThreadListItemClient = ({
       ),
     initialize: runtime.initialize,
     unmount: () => handleThreadListAction("unmount", () => runtime.unmount()),
-    detach: () => handleThreadListAction("detach", () => runtime.unmount()),
+    // Deprecated and typed void: it keeps returning nothing, so a caller's
+    // act(() => item.detach()) stays synchronous.
+    detach: () => {
+      void handleThreadListAction("detach", () => runtime.unmount());
+    },
     __internal_getRuntime: () => runtime,
   };
 };
