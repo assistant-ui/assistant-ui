@@ -64,8 +64,18 @@ describe("ElementDemo", () => {
     );
 
     // lib/dynamic renders the rest of the page while the demo loads, so wait
-    // for React to report the failed load before checking that the page stayed.
-    await waitFor(() => expect(consoleError).toHaveBeenCalled());
+    // for React to report this failed load, not any other error, before
+    // checking that the page stayed.
+    const reportsFailedChunk = (arg: unknown): boolean =>
+      arg instanceof Error
+        ? arg.message.includes("chunk failed to load") ||
+          reportsFailedChunk(arg.cause)
+        : String(arg).includes("chunk failed to load");
+    await waitFor(() =>
+      expect(consoleError.mock.calls.flat().some(reportsFailedChunk)).toBe(
+        true,
+      ),
+    );
     expect(screen.getByRole("main").textContent).toBe("The rest of the page");
   });
 });
