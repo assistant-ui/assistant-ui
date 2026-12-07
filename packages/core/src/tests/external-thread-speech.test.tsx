@@ -361,6 +361,31 @@ describe("ExternalThread speech", () => {
     expect(aui().thread.getState().speech).toBeUndefined();
   });
 
+  it("lets a message stop from inside a superseded utterance's cancel cancel the held speak", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({ speechAdapter: adapter });
+    const speak = adapter.speak;
+    adapter.speak = (text) => {
+      const utterance = speak(text);
+      if (text === "hello there") {
+        const cancel = utterance.cancel;
+        utterance.cancel = () => {
+          cancel();
+          aui().thread.message({ id: "u1" }).stopSpeaking();
+        };
+        aui().thread.message({ id: "u1" }).speak();
+      }
+      return utterance;
+    };
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(utterances).toHaveLength(1);
+    expect(aui().thread.getState().speech).toBeUndefined();
+  });
+
   it("lets a reentrant message stop target only the pending message", async () => {
     const { adapter, utterances } = createFakeAdapter();
     const aui = renderThreadWithProps({ speechAdapter: adapter });
