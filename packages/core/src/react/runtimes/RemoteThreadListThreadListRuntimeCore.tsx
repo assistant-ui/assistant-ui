@@ -1756,12 +1756,7 @@ export class RemoteThreadListThreadListRuntimeCore
     this._hookManager.__internal_dispose();
   }
 
-  /** @deprecated Use `unmount`. */
-  public detach(threadIdOrRemoteId: string): Promise<void> {
-    return this.unmount(threadIdOrRemoteId);
-  }
-
-  public async unmount(threadIdOrRemoteId: string): Promise<void> {
+  public async detach(threadIdOrRemoteId: string): Promise<void> {
     const adapterGeneration = this._adapterGeneration;
     const data = this.getItemById(threadIdOrRemoteId);
     if (!data) throw threadNotFoundError(threadIdOrRemoteId, "detaching it");

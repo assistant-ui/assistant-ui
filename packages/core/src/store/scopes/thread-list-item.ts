@@ -32,8 +32,9 @@ export type ThreadListItemMethods = {
   generateTitle(options?: ThreadListItemGenerateTitleOptions): void;
   initialize(): Promise<{ remoteId: string; externalId: string | undefined }>;
   /**
-   * Stops this thread's runtime and keeps it listed, so it resolves to the
-   * empty thread until you switch to it again.
+   * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
+   * handle made after that resolves to the empty thread until you switch to
+   * the thread again; a handle that already resolved keeps the runtime it had.
    */
   unmount(): void;
   /** @deprecated Use `unmount()`. */

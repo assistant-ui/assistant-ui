@@ -85,9 +85,10 @@ export type ThreadListRuntimeCore = {
   loadMore?(): Promise<void>;
 
   /**
-   * Stops the thread's runtime and keeps it listed, so it resolves to the
-   * empty thread until you switch to it again. Optional for a custom thread
-   * list that predates it: the runtime calls `detach` when it is absent.
+   * Stops the thread's runtime and keeps it listed. Optional for a custom
+   * thread list that predates it: the runtime calls `detach` when it is
+   * absent. The built-in thread lists implement it by calling `detach`, so a
+   * subclass that overrides only `detach` keeps working.
    */
   unmount?(threadId: string): Promise<void>;
   /**

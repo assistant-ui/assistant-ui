@@ -94,12 +94,12 @@ export class LocalThreadListRuntimeCore
   }
 
   public unmount(): Promise<void> {
-    throw new Error("Method not implemented.");
+    return this.detach();
   }
 
-  /** @deprecated Use `unmount`. */
+  /** @deprecated Use `unmount`. `unmount` calls it, so a subclass that overrides it keeps working. */
   public detach(): Promise<void> {
-    return this.unmount();
+    throw new Error("Method not implemented.");
   }
 
   public unarchive(): Promise<void> {

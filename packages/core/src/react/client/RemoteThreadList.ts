@@ -166,6 +166,7 @@ const useThreadListItemClient = (props: {
     remoteId: string;
     externalId: string | undefined;
   }>;
+  onUnmount: () => void;
   onDetach: () => void;
 }): ClientOutput<"threadListItem"> => {
   const {
@@ -181,6 +182,7 @@ const useThreadListItemClient = (props: {
     onDelete,
     onGenerateTitle,
     onInitialize,
+    onUnmount,
     onDetach,
   } = props;
   const state = useMemo(
@@ -208,7 +210,7 @@ const useThreadListItemClient = (props: {
     delete: onDelete,
     generateTitle: onGenerateTitle,
     initialize: onInitialize,
-    unmount: onDetach,
+    unmount: onUnmount,
     detach: onDetach,
   };
 };
@@ -498,6 +500,8 @@ const useRemoteThreadListView = ({
           ),
         ),
       onInitialize: () => onInitialize(data.id),
+      onUnmount: () =>
+        handleThreadListAction("unmount", () => onDetach(data.id)),
       onDetach: () => handleThreadListAction("detach", () => onDetach(data.id)),
     });
 

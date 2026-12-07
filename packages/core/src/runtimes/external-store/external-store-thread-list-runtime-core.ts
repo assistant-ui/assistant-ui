@@ -240,13 +240,13 @@ export class ExternalStoreThreadListRuntimeCore
     await onUpdateCustom(threadId, custom);
   }
 
-  public async unmount(): Promise<void> {
-    // no-op
+  public unmount(): Promise<void> {
+    return this.detach();
   }
 
-  /** @deprecated Use `unmount`. */
-  public detach(): Promise<void> {
-    return this.unmount();
+  /** @deprecated Use `unmount`. `unmount` calls it, so a subclass that overrides it keeps working. */
+  public async detach(): Promise<void> {
+    // no-op
   }
 
   public async archive(threadId: string): Promise<void> {

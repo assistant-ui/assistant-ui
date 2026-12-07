@@ -4434,7 +4434,6 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
   delete(threadIdOrRemoteId: string): Promise<void>;
   __internal_dispose(): void;
   detach(threadIdOrRemoteId: string): Promise<void>;
-  unmount(threadIdOrRemoteId: string): Promise<void>;
   __internal_RenderComponent: FC;
 }
 

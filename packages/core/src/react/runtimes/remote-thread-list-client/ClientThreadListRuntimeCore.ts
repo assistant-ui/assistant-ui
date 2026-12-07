@@ -213,11 +213,11 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
     return this.aui.threads.loadMore();
   }
   public unmount(threadId: string) {
-    return this.actions.detach(threadId);
+    return this.detach(threadId);
   }
-  /** @deprecated Use `unmount`. */
+  /** @deprecated Use `unmount`. `unmount` calls it, so a subclass that overrides it keeps working. */
   public detach(threadId: string) {
-    return this.unmount(threadId);
+    return this.actions.detach(threadId);
   }
   public rename(threadId: string, title: string) {
     return this.actions.rename(threadId, title);

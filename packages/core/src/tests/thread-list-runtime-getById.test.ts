@@ -151,6 +151,24 @@ describe("ThreadListItemRuntime.unmount", () => {
     },
   );
 
+  it("reaches a detach override on a subclass of a built-in thread list", () => {
+    const detached = vi.fn();
+    class CustomThreadList extends ExternalStoreThreadListRuntimeCore {
+      override async detach() {
+        detached();
+      }
+    }
+    const main = fakeThreadCore() as unknown as ExternalStoreThreadRuntimeCore;
+    const core = new CustomThreadList(
+      { threadId: "alpha", threads: [{ id: "alpha", status: "regular" }] },
+      () => main,
+    );
+
+    listRuntime(core).getItemById("alpha").unmount();
+
+    expect(detached).toHaveBeenCalledOnce();
+  });
+
   it("falls back to detach for a thread list without unmount", () => {
     const { core, items } = makeCore();
     items.set("t1", item("t1"));
