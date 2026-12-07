@@ -452,7 +452,11 @@ export function AtifWaterfall({
       spans={spans}
       totalMs={totalMs}
       visibleCount={spans.length}
-      className={cn("max-w-none", className)}
+      // Flat: a trace sits in its page, without the element's own card.
+      className={cn(
+        "max-w-none rounded-none border-0 bg-transparent p-0 dark:bg-transparent",
+        className,
+      )}
       {...props}
     />
   );
