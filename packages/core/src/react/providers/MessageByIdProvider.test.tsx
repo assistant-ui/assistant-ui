@@ -36,10 +36,13 @@ const createTestRuntime = () => {
   };
 };
 
+const flushExpiry = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 afterEach(() => {
   cleanup();
-  // The cases below spy on console.error; leaving a spy installed would silence
-  // the reporter for every later case in this file.
   vi.restoreAllMocks();
 });
 
@@ -83,12 +86,10 @@ describe("MessageByIdProvider", () => {
       flushTapSync(removeFirst);
     });
 
-    // still mounted on the dropped id: the cache serves it for this window
     expect(getByTestId("message-id").textContent).toBe("a");
     expect(staleReports()).toHaveLength(0);
 
-    // once the render flush settles and the id is still gone, report
-    await act(async () => {});
+    await act(flushExpiry);
     expect(staleReports()).toHaveLength(1);
   });
 
@@ -107,7 +108,49 @@ describe("MessageByIdProvider", () => {
     });
 
     expect(getByTestId("message-id").textContent).toBe("b");
-    await act(async () => {});
+    await act(flushExpiry);
+    expect(staleReports()).toHaveLength(0);
+  });
+
+  it("does not throw or report stale when a parent list unmounts a removed row outside act", async () => {
+    const { runtime, removeFirst } = createTestRuntime();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const staleReports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("MessageByIdProvider: id"),
+      );
+
+    const MessageList = () => {
+      const messages = useAuiState((s) => s.thread.messages);
+      return (
+        <>
+          {messages.map((m) => (
+            <MessageByIdProvider key={m.id} id={m.id}>
+              <MessageId />
+            </MessageByIdProvider>
+          ))}
+        </>
+      );
+    };
+
+    const { getAllByTestId } = render(
+      <AssistantRuntimeProvider runtime={runtime}>
+        <MessageList />
+      </AssistantRuntimeProvider>,
+    );
+
+    expect(getAllByTestId("message-id").map((el) => el.textContent)).toEqual([
+      "a",
+      "b",
+    ]);
+
+    expect(() => flushTapSync(removeFirst)).not.toThrow();
+
+    await flushExpiry();
+
+    expect(getAllByTestId("message-id").map((el) => el.textContent)).toEqual([
+      "b",
+    ]);
     expect(staleReports()).toHaveLength(0);
   });
 

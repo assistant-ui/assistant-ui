@@ -9,6 +9,7 @@ import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external
 import { AssistantRuntimeProvider } from "../AssistantRuntimeProvider";
 import { MessageByIdProvider } from "./MessageByIdProvider";
 import { MessageByIndexProvider } from "./MessageByIndexProvider";
+import { PartByIndexProvider } from "./PartByIndexProvider";
 import {
   ComposerAttachmentByIndexProvider,
   MessageAttachmentByIndexProvider,
@@ -25,7 +26,7 @@ type TestAttachment = {
 type TestMessage = {
   id: string;
   role: "user";
-  content: string;
+  content: string | readonly { type: "text"; text: string }[];
   attachments?: readonly TestAttachment[];
 };
 
@@ -55,16 +56,24 @@ const createRuntime = (initial: () => TestMessage[]) => {
   };
 };
 
+const flushExpiry = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 afterEach(() => {
   cleanup();
-  // Each case spies on console.error; a failure must not leave the spy
-  // installed for the cases after it.
   vi.restoreAllMocks();
 });
 
 const MessageIndexId = () => {
   const id = useAuiState((s) => s.message.id);
   return <output data-testid="id">{id}</output>;
+};
+
+const PartText = () => {
+  const text = useAuiState((s) => (s.part.type === "text" ? s.part.text : ""));
+  return <output data-testid="part-text">{text}</output>;
 };
 
 const AttachmentName = () => {
@@ -100,11 +109,10 @@ describe("MessageByIndexProvider", () => {
       );
     });
 
-    // index 1 is out of bounds now; the cache still serves the last valid one
     expect(getByTestId("id").textContent).toBe("b");
     expect(reports()).toHaveLength(0);
 
-    await act(async () => {});
+    await act(flushExpiry);
     expect(reports()).toHaveLength(1);
   });
 
@@ -120,6 +128,79 @@ describe("MessageByIndexProvider", () => {
           <MessageByIndexProvider index={3}>
             <MessageIndexId />
           </MessageByIndexProvider>
+        </AssistantRuntimeProvider>,
+      ),
+    ).toThrow();
+  });
+});
+
+describe("PartByIndexProvider", () => {
+  it("serves the last valid part across a shrink, then reports once", async () => {
+    const { runtime, setMessages } = createRuntime(() => [
+      {
+        id: "a",
+        role: "user" as const,
+        content: [
+          { type: "text", text: "first" },
+          { type: "text", text: "second" },
+        ],
+      },
+    ]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reports = () =>
+      error.mock.calls.filter((call) =>
+        String(call[0]).startsWith("PartByIndexProvider:"),
+      );
+
+    const { getByTestId } = render(
+      <AssistantRuntimeProvider runtime={runtime}>
+        <MessageByIdProvider id="a">
+          <PartByIndexProvider index={1}>
+            <PartText />
+          </PartByIndexProvider>
+        </MessageByIdProvider>
+      </AssistantRuntimeProvider>,
+    );
+
+    expect(getByTestId("part-text").textContent).toBe("second");
+
+    act(() => {
+      flushTapSync(() =>
+        setMessages([
+          {
+            id: "a",
+            role: "user" as const,
+            content: [{ type: "text", text: "first" }],
+          },
+        ]),
+      );
+    });
+
+    expect(getByTestId("part-text").textContent).toBe("second");
+    expect(reports()).toHaveLength(0);
+
+    await act(flushExpiry);
+    expect(reports()).toHaveLength(1);
+  });
+
+  it("throws for an index that was never in bounds", () => {
+    const { runtime } = createRuntime(() => [
+      {
+        id: "a",
+        role: "user" as const,
+        content: [{ type: "text", text: "first" }],
+      },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() =>
+      render(
+        <AssistantRuntimeProvider runtime={runtime}>
+          <MessageByIdProvider id="a">
+            <PartByIndexProvider index={3}>
+              <PartText />
+            </PartByIndexProvider>
+          </MessageByIdProvider>
         </AssistantRuntimeProvider>,
       ),
     ).toThrow();
@@ -170,7 +251,7 @@ describe("MessageAttachmentByIndexProvider", () => {
     expect(getByTestId("name").textContent).toBe("y.png");
     expect(reports()).toHaveLength(0);
 
-    await act(async () => {});
+    await act(flushExpiry);
     expect(reports()).toHaveLength(1);
   });
 });
@@ -182,8 +263,6 @@ describe("ComposerAttachmentByIndexProvider", () => {
     ]);
     const composer = runtime.thread.composer;
 
-    // A `CreateAttachment` goes straight to `complete`: no upload adapter is
-    // involved, so the test does not need one.
     await act(async () => {
       await composer.addAttachment({
         name: "x.png",
@@ -213,21 +292,17 @@ describe("ComposerAttachmentByIndexProvider", () => {
 
     expect(getByTestId("name").textContent).toBe("y.png");
 
-    // `removeAttachment` is core-internal; the public composer API only offers
-    // `clearAttachments`, which shrinks the list to zero just the same. It is
-    // async, but the shrink itself (`setAttachments([])`) happens before the
-    // first await, so the sync `act` below lands inside the stale window;
-    // awaiting the whole call would let the expiry microtask run first.
+    // `clearAttachments` is async, but `setAttachments([])` runs synchronously
+    // before its first await; awaiting the whole call would let expiry fire first.
     expect(composer.getState().attachments).toHaveLength(2);
     act(() => {
       void composer.clearAttachments().catch(() => {});
     });
 
-    // index 1 is out of bounds now; the cache still serves the last valid one
     expect(getByTestId("name").textContent).toBe("y.png");
     expect(reports()).toHaveLength(0);
 
-    await act(async () => {});
+    await act(flushExpiry);
     expect(reports()).toHaveLength(1);
   });
 

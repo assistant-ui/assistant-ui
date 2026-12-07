@@ -1,11 +1,4 @@
-import {
-  type FC,
-  type PropsWithChildren,
-  useEffect,
-  useInsertionEffect,
-  useMemo,
-  useRef,
-} from "react";
+import type { FC, PropsWithChildren } from "react";
 import {
   useAui,
   AuiConfig,
@@ -13,12 +6,9 @@ import {
   Derived,
   type AssistantClient,
 } from "@assistant-ui/store";
-import {
-  createLastValidCache,
-  createStaleReporter,
-} from "@assistant-ui/store/client";
 import type { AttachmentMethods } from "../../store/scopes/attachment";
 import type { MessageState } from "../../store/scopes/message";
+import { useLastValidCache } from "./useLastValidCache";
 
 const countMessageAttachments = (aui: AssistantClient) => {
   const state = aui.message.getState() as MessageState;
@@ -33,9 +23,9 @@ const countComposerAttachments = (aui: AssistantClient) =>
  *
  * Removing an attachment shrinks the array while the removed row's scope is
  * still mounted for one more notification, so it briefly resolves past the end.
- * `createLastValidCache` serves the last valid attachment across that window;
- * if the index is still out of bounds on the next microtask after that update,
- * the cache is dropped and reported, and the next resolution throws.
+ * The cache serves the last valid attachment across that window; if the index
+ * is still out of bounds on the next microtask, the cache is dropped and
+ * reported, and the next resolution throws.
  */
 export const MessageAttachmentByIndexProvider: FC<
   PropsWithChildren<{
@@ -43,45 +33,21 @@ export const MessageAttachmentByIndexProvider: FC<
   }>
 > = ({ index, children }) => {
   const aui = useAui();
+  const isValid = (client: AssistantClient) =>
+    index < countMessageAttachments(client);
 
-  // Publish in the insertion phase: an abandoned render must not change the
-  // identity a pending expiry callback later checks.
-  const auiRef = useRef(aui);
-  const indexRef = useRef(index);
-  useInsertionEffect(() => {
-    auiRef.current = aui;
-    indexRef.current = index;
+  const cache = useLastValidCache<AttachmentMethods>(aui, {
+    name: "MessageAttachmentByIndexProvider",
+    key: index,
+    isValid,
   });
-  const disposedRef = useRef(false);
-  useEffect(() => {
-    disposedRef.current = false;
-    return () => {
-      disposedRef.current = true;
-    };
-  }, []);
-
-  const cache = useMemo(
-    () =>
-      createLastValidCache<AttachmentMethods>(
-        createStaleReporter({
-          name: "MessageAttachmentByIndexProvider",
-          index,
-          isCurrent: () => !disposedRef.current && indexRef.current === index,
-          isValid: () => index < countMessageAttachments(auiRef.current),
-        }),
-        queueMicrotask,
-      ),
-    [index],
-  );
 
   const config = AuiConfig({
     attachment: Derived({
       source: "message",
       query: { type: "index", index },
       get: (aui) =>
-        cache.resolve(index < countMessageAttachments(aui), () =>
-          aui.message.attachment({ index }),
-        ),
+        cache.resolve(isValid(aui), () => aui.message.attachment({ index })),
     }),
   });
 
@@ -94,7 +60,7 @@ export const MessageAttachmentByIndexProvider: FC<
 
 /**
  * Scopes the subtree to the pending attachment at `index` of the composer.
- * Same shrink window as `MessageAttachmentByIndexProvider` below.
+ * Same shrink window as `MessageAttachmentByIndexProvider` above.
  */
 export const ComposerAttachmentByIndexProvider: FC<
   PropsWithChildren<{
@@ -102,45 +68,21 @@ export const ComposerAttachmentByIndexProvider: FC<
   }>
 > = ({ index, children }) => {
   const aui = useAui();
+  const isValid = (client: AssistantClient) =>
+    index < countComposerAttachments(client);
 
-  // Publish in the insertion phase: an abandoned render must not change the
-  // identity a pending expiry callback later checks.
-  const auiRef = useRef(aui);
-  const indexRef = useRef(index);
-  useInsertionEffect(() => {
-    auiRef.current = aui;
-    indexRef.current = index;
+  const cache = useLastValidCache<AttachmentMethods>(aui, {
+    name: "ComposerAttachmentByIndexProvider",
+    key: index,
+    isValid,
   });
-  const disposedRef = useRef(false);
-  useEffect(() => {
-    disposedRef.current = false;
-    return () => {
-      disposedRef.current = true;
-    };
-  }, []);
-
-  const cache = useMemo(
-    () =>
-      createLastValidCache<AttachmentMethods>(
-        createStaleReporter({
-          name: "ComposerAttachmentByIndexProvider",
-          index,
-          isCurrent: () => !disposedRef.current && indexRef.current === index,
-          isValid: () => index < countComposerAttachments(auiRef.current),
-        }),
-        queueMicrotask,
-      ),
-    [index],
-  );
 
   const config = AuiConfig({
     attachment: Derived({
       source: "composer",
       query: { type: "index", index },
       get: (aui) =>
-        cache.resolve(index < countComposerAttachments(aui), () =>
-          aui.composer.attachment({ index }),
-        ),
+        cache.resolve(isValid(aui), () => aui.composer.attachment({ index })),
     }),
   });
 
