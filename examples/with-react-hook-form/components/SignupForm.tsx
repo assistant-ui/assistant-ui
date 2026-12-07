@@ -48,7 +48,9 @@ export const SignupForm: FC = () => {
           <CheckCircle2 className="size-10 text-green-600" />
           <p className="text-lg font-semibold">You&apos;re signed up!</p>
           <p className="text-muted-foreground text-sm">
-            Thanks for registering. You&apos;ll hear from us soon.
+            This example doesn&apos;t send the form anywhere. Connect{" "}
+            <code>lib/submitSignup.ts</code> to your backend to keep the
+            signups.
           </p>
         </CardContent>
       </Card>

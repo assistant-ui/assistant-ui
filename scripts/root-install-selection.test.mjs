@@ -46,16 +46,20 @@ test("the app build installs the full workspace with the frozen lockfile", () =>
   );
 });
 
-test("the docs Vercel install selects the root with its workspace dependencies", () => {
+test("the docs Vercel install selects the root with its workspace dependencies", async () => {
   const { name } = readJson(new URL("../package.json", import.meta.url));
   const { installCommand } = readJson(
     new URL("../apps/docs/vercel.json", import.meta.url),
   );
-  const filters = [
-    ...installCommand.matchAll(/--filter[= ](["']?)(\S+?)\1(?=\s|$)/g),
-  ].map(([, , filter]) => filter);
+  assert.equal(installCommand, "node scripts/vercel-install.mjs");
+  const { installArgs } =
+    await import("../apps/docs/scripts/vercel-install.mjs");
+  const args = installArgs();
+  const filters = args.flatMap((arg, i) =>
+    args[i - 1] === "--filter" ? [arg] : [],
+  );
   assert.ok(
     filters.includes(`${name}...`),
-    `missing root filter in ${installCommand}`,
+    `missing root filter in ${args.join(" ")}`,
   );
 });

@@ -3,9 +3,10 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { getAppOSExamples } from "../lib/examples";
 
-// Turbo can only depend on another package's task by name, and Vercel installs
-// only the packages it is told about, so each appOS example is listed twice
-// more besides its entry in lib/examples.ts. This keeps the three in step.
+// Turbo can only depend on another package's task by name, so each appOS
+// example is listed again in turbo.json besides its entry in lib/examples.ts.
+// This keeps the two in step. Vercel's install reads lib/examples.ts itself
+// (scripts/vercel-install.mjs).
 const docs = resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(resolve(docs, file), "utf8");
 const names = getAppOSExamples();
@@ -22,17 +23,6 @@ it("lists each appOS example's build as a prerequisite of docs build and dev", (
       listed.toSorted(),
       `apps/docs/turbo.json tasks.${task}.dependsOn`,
     ).toEqual(names.toSorted());
-  }
-});
-
-it("installs each appOS example on Vercel", () => {
-  const { installCommand } = JSON.parse(read("vercel.json")) as {
-    installCommand: string;
-  };
-  for (const name of names) {
-    expect(installCommand, "apps/docs/vercel.json installCommand").toContain(
-      ` --filter ${name}...`,
-    );
   }
 });
 
