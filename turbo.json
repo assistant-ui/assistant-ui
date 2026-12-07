@@ -68,7 +68,14 @@
       "outputs": ["coverage/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CHANGELOG.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md"
+      ]
     },
     "test:peer-react18": {
       "dependsOn": ["^build", "build"],
