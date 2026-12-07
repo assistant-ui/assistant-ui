@@ -169,10 +169,12 @@ const SyntaxHighlighter = (props: HighlighterProps) => (
 
 const MermaidDiagram = (props: ComponentProps<typeof LazyMermaidDiagram>) => (
   <CodeBlock title="mermaid" copyText={props.code} className="my-3">
-    <LazyMermaidDiagram
-      {...props}
-      className="-my-1.5 rounded-none bg-transparent"
-    />
+    <FallbackBoundary fallback={<PlainCodeSheet code={props.code} />}>
+      <LazyMermaidDiagram
+        {...props}
+        className="-my-1.5 rounded-none bg-transparent"
+      />
+    </FallbackBoundary>
   </CodeBlock>
 );
 
