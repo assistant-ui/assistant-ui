@@ -212,6 +212,21 @@ describe("atifSpans", () => {
 });
 
 describe("AtifWaterfall", () => {
+  it("drops the element's card: background, border, rounded corners and padding", () => {
+    const { container } = render(<AtifWaterfall document={doc()} />);
+    const root = container.querySelector('[data-slot="trace-waterfall"]')!;
+
+    for (const name of [
+      "bg-background",
+      "dark:bg-popover",
+      "border",
+      "rounded-2xl",
+      "p-4",
+    ]) {
+      expect(root.classList).not.toContain(name);
+    }
+  });
+
   it("describes each row with its details, and says when an end is estimated", () => {
     render(
       <AtifWaterfall
