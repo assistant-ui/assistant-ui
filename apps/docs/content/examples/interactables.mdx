@@ -79,7 +79,7 @@ const config = AuiConfig({
 });
 ```
 
-The route turns the uploaded `update_*` tools into AI SDK tools and adds a snapshot of each interactable's state to the conversation:
+The route turns the uploaded `update_*` tools into AI SDK tools and adds a snapshot of each interactable's state to the conversation. The example's full route also refuses cross-origin requests, so another site can't spend its model key. That isn't authentication: add your own before you deploy it publicly.
 
 ```ts title="app/api/chat/route.ts"
 import {
