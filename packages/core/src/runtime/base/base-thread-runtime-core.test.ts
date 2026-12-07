@@ -20,11 +20,6 @@ import { BaseThreadRuntimeCore } from "./base-thread-runtime-core";
 import { LocalRuntimeCore } from "../../runtimes/local/local-runtime-core";
 import { ExternalStoreThreadRuntimeCore } from "../../runtimes/external-store/external-store-thread-runtime-core";
 import { disposeThreadRuntime } from "../utils/thread-runtime-lifecycle";
-import {
-  MessageRuntimeImpl,
-  type MessageRuntimeState,
-} from "../api/message-runtime";
-import type { ThreadRuntimeCoreBinding } from "../api/thread-runtime";
 
 const createVoiceAdapter = ({
   sendText,
@@ -207,45 +202,6 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
       },
     ]);
     return thread;
-  };
-
-  const createMessageRuntime = (
-    thread: BaseThreadRuntimeCore,
-    messageId: string,
-  ) => {
-    const entry = thread.getMessageById(messageId);
-    if (!entry) throw new Error(`Message not found: ${messageId}`);
-    const threadPath = {
-      ref: "threads.main",
-      threadSelector: { type: "main" as const },
-    };
-    const threadBinding: ThreadRuntimeCoreBinding = {
-      path: threadPath,
-      getState: () => thread,
-      subscribe: (callback) => thread.subscribe(callback),
-      outerSubscribe: (callback) => thread.subscribe(callback),
-    };
-    return new MessageRuntimeImpl(
-      {
-        path: {
-          ...threadPath,
-          ref: `${threadPath.ref}.messages[${entry.index}]`,
-          messageSelector: { type: "index", index: entry.index },
-        },
-        getState: (): MessageRuntimeState => ({
-          ...entry.message,
-          parentId: entry.parentId,
-          index: entry.index,
-          isLast: true,
-          branchNumber: 1,
-          branchCount: 1,
-          speech:
-            thread.speech?.messageId === messageId ? thread.speech : undefined,
-        }),
-        subscribe: (callback) => thread.subscribe(callback),
-      },
-      threadBinding,
-    );
   };
 
   it("releases a session that completes during subscription", () => {
