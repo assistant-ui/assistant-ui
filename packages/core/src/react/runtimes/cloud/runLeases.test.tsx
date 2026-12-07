@@ -482,6 +482,63 @@ describe("cloud run leases", () => {
     expect(threadRuns.open).not.toHaveBeenCalled();
   });
 
+  it("opens on a newer run that has stored nothing yet, not on a superseded reply stored after it opened", async () => {
+    const superseded: CloudMessage = {
+      ...replyRow([{ type: "text", text: "superseded" }]),
+      content: {
+        role: "assistant",
+        content: [{ type: "text", text: "superseded" }],
+        status: { type: "complete", reason: "stop" },
+      },
+    };
+    const { cloud } = makeCloud([superseded, userRow], threadRun(1_000));
+    const { getRuntime, getAui, hooks } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
+    expect(
+      getAui()
+        .thread.getState()
+        .messages.map((m) => m.id),
+    ).toEqual(["msg_1"]);
+  });
+
+  it("opens on the newer run's reply while it runs, even when a superseded reply is listed after it", async () => {
+    const reply = (
+      id: string,
+      text: string,
+      run?: CloudMessage["run"],
+    ): CloudMessage => ({
+      ...replyRow([{ type: "text", text }], run),
+      id,
+      content: {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        status: { type: "complete", reason: "stop" },
+      },
+    });
+    const { cloud } = makeCloud(
+      [
+        reply("msg_2", "superseded"),
+        reply("msg_3", "newer", {
+          status: "running",
+          last_heartbeat_ms_ago: 1_000,
+        }),
+        userRow,
+      ],
+      threadRun(1_000, "msg_3"),
+    );
+    const { getRuntime, getAui } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    await waitFor(() =>
+      expect(getAui().thread.getState().messages).toHaveLength(2),
+    );
+    const current = getAui().thread.message({ index: 1 }).getState();
+    expect(current.id).toBe("msg_3");
+    expect(current.branchCount).toBe(2);
+    // Branches follow the listing, which put the newer reply first.
+    expect(current.branchNumber).toBe(1);
+  });
+
   it("keeps a held run open when the page hides or unloads", async () => {
     const { cloud, threadRuns } = makeCloud();
     const { runs, getAui } = await renderRuntime(cloud);
