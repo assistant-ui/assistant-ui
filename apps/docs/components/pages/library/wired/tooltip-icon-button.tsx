@@ -40,6 +40,8 @@ const STATUS = {
   stopped: ["Stopped", "The answer was stopped; try again from the actions."],
 } as const;
 
+const RUN_TENTHS = 12;
+
 /** Ask for a line of copy, then copy it, rate it or try again from the row of actions under it. */
 export function WiredTooltipIconButton() {
   const [run, setRun] = useState<{
@@ -50,8 +52,8 @@ export function WiredTooltipIconButton() {
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [rating, setRating] = useState<"up" | "down" | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id, 12);
-  const running = run !== null && !run.stopped && tick < 12;
+  const tick = useTicks(run !== null && !run.stopped, 100, run?.id, RUN_TENTHS);
+  const running = run !== null && !run.stopped && tick < RUN_TENTHS;
   const phase = !run
     ? "idle"
     : run.stopped

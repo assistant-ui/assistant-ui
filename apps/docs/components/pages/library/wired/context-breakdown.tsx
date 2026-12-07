@@ -41,7 +41,7 @@ const REQUESTS: readonly Request[] = [
       "Attached files": (tokens) => tokens + 38_500,
       Conversation: (tokens) => tokens + 1_500,
     },
-    reply: "design.md is attached. It took 38,500 tokens.",
+    reply: "design.md is attached, as much of it as the window holds.",
   },
   {
     prompt: "Compact the conversation",
@@ -83,6 +83,17 @@ const STATUS = {
   ],
 } as const;
 
+const sumOf = (
+  base: readonly ContextSegment[],
+  targets: readonly number[],
+  part: (from: number, to: number) => number,
+) =>
+  base.reduce(
+    (sum, segment, index) =>
+      sum + part(segment.tokens, targets[index] ?? segment.tokens),
+    0,
+  );
+
 /** Change what is in the context and watch each segment of the breakdown move. */
 export function WiredContextBreakdown() {
   const [base, setBase] = useState<readonly ContextSegment[]>(BEFORE);
@@ -94,9 +105,23 @@ export function WiredContextBreakdown() {
   const ticks = useTicks(run !== null && !run.stopped, 120, run?.id, STEPS);
   const step = Math.min(ticks, STEPS);
   const running = run !== null && !run.stopped && ticks < STEPS;
-  const segments = base.map((segment) => {
+  const targets = base.map(
+    (segment) =>
+      run?.request.after[segment.label]?.(segment.tokens) ?? segment.tokens,
+  );
+  const grows = sumOf(base, targets, (from, to) => Math.max(to - from, 0));
+  const frees = sumOf(base, targets, (from, to) => Math.max(from - to, 0));
+  const room = Math.max(
+    LIMIT - sumOf(base, targets, (from) => from) + frees,
+    0,
+  );
+  const fit = grows > room ? room / grows : 1;
+  const segments = base.map((segment, index) => {
+    const wanted = targets[index] ?? segment.tokens;
     const target =
-      run?.request.after[segment.label]?.(segment.tokens) ?? segment.tokens;
+      wanted > segment.tokens
+        ? segment.tokens + (wanted - segment.tokens) * fit
+        : wanted;
     return {
       ...segment,
       tokens: Math.round(

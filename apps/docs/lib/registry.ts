@@ -886,7 +886,6 @@ export async function getLibraryCategories(
     .filter((category) => category.items.length > 0);
 }
 
-/** Every preview a Library page frames. */
 /** Every Library item that has demos. */
 export async function getLibraryDemoItems(): Promise<LibraryItem[]> {
   return [
@@ -895,9 +894,10 @@ export async function getLibraryDemoItems(): Promise<LibraryItem[]> {
     ...(await getLibraryItems("blocks")),
     ...(await getLibraryItems("themes")),
     ...getPageItems(),
-  ];
+  ].filter((item) => item.examples.length > 0);
 }
 
+/** Every preview a Library page frames. */
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = await getLibraryDemoItems();
   const names = new Set(

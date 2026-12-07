@@ -76,10 +76,7 @@ export function WiredConnectionState() {
   const words = run?.reply.text.split(" ") ?? [];
   const dropAt = run?.reply.dropAt ?? null;
   const outageFrom = run?.reply.auto ? dropAt : (run?.retriedAt ?? null);
-  const ticks = useTicks(
-    run !== null && !run.stopped,
-    WORD_MS,
-    run?.id,
+  const lastTick =
     dropAt === null
       ? words.length
       : outageFrom === null
@@ -88,7 +85,12 @@ export function WiredConnectionState() {
           Math.max(
             RECONNECT_TICKS + RESUMED_TICKS,
             words.length - dropAt - CAUGHT_UP + RECONNECT_TICKS,
-          ),
+          );
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    WORD_MS,
+    run?.id,
+    lastTick,
   );
   const since = ticks - (outageFrom ?? 0);
   const connection: ConnectionPhase =

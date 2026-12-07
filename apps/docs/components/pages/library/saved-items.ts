@@ -24,7 +24,7 @@ function read(): readonly SavedItem[] {
   try {
     raw = window.localStorage.getItem(KEY);
   } catch {
-    raw = remembered;
+    raw = remembered ?? cache.raw;
   }
   if (raw === cache.raw) return cache.items;
   let items: readonly SavedItem[] = NONE;
