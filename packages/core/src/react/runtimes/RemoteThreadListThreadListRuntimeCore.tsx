@@ -1769,7 +1769,6 @@ export class RemoteThreadListThreadListRuntimeCore
     this._requireAdapterGeneration(adapterGeneration);
     this._runningThreads.delete(data.id);
     this._hookManager.stopThreadRuntime(data.id);
-    this._notifySubscribers();
   }
 
   private boundIdsStore = new WritableSubscribable<readonly string[]>([]);

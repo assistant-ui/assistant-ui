@@ -3200,6 +3200,7 @@ type RemoteThreadListProps = {
   __internal_initialThreadIdSeed?: string | undefined;
   __internal_ensureThread?: ((item: ThreadListItemCoreState) => Promise<void>) | undefined;
   __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
 };
@@ -3783,7 +3784,7 @@ declare const ThreadListItemRuntimeProvider: FC<PropsWithChildren<{
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
-  readonly isOpen: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -3802,7 +3803,7 @@ type ThreadListItemState = {
   readonly status: ThreadListItemStatus;
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning: boolean;
-  readonly isOpen: boolean;
+  readonly isMounted: boolean;
 };
 
 type ThreadListItemStateBinding = SubscribableWithState<ThreadListItemRuntimeState, ThreadListItemRuntimePath>;
@@ -3893,6 +3894,7 @@ type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  __internal_isThreadMounted?(threadId: string): boolean;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
@@ -3964,7 +3966,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isOpen" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);

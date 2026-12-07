@@ -27,7 +27,7 @@ const READONLY_THREAD_LIST_ITEM: ThreadListItemRuntimeState = Object.freeze({
   externalId: undefined,
   isMain: true,
   isRunning: false,
-  isOpen: true,
+  isMounted: true,
   status: "regular" as const,
   title: undefined,
 });

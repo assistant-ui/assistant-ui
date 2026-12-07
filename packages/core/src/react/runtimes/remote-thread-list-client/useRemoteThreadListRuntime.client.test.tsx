@@ -1584,7 +1584,7 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     },
   );
 
-  it("reports a listed thread as open only while it has a hosted runtime", async () => {
+  it("reports a listed thread as mounted only while it has a hosted runtime", async () => {
     const adapter = makeAdapter({
       list: vi.fn(async () => ({
         threads: [
@@ -1611,10 +1611,10 @@ describe("useRemoteThreadListRuntime client bridge", () => {
       );
     };
     render(<App />);
-    const openIds = () =>
+    const mountedIds = () =>
       aui.threads
         .getState()
-        .threadItems.filter((item) => item.isOpen)
+        .threadItems.filter((item) => item.isMounted)
         .map((item) => item.id)
         .filter((id) => id === "thread-a" || id === "thread-b");
 
@@ -1625,18 +1625,18 @@ describe("useRemoteThreadListRuntime client bridge", () => {
         "thread-b",
       ]),
     );
-    expect(openIds()).toEqual([]);
+    expect(mountedIds()).toEqual([]);
 
     await actSettled(() => runtime.threads.switchToThread("thread-a"));
-    await waitFor(() => expect(openIds()).toEqual(["thread-a"]));
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-a"]));
 
     await actSettled(() => runtime.threads.switchToThread("thread-b"));
-    await waitFor(() => expect(openIds()).toEqual(["thread-a", "thread-b"]));
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-a", "thread-b"]));
 
     await act(async () => {
       await runtime.threads.getItemById("thread-a").detach();
     });
-    await waitFor(() => expect(openIds()).toEqual(["thread-b"]));
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-b"]));
     expect(aui.threads.getState().threadIds).toContain("thread-a");
   });
 

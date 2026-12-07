@@ -22,7 +22,7 @@ const useSingleThreadListItem = ({
       status: "regular",
       custom,
       isRunning,
-      isOpen: true,
+      isMounted: true,
     }),
     switchTo: () => {},
     rename: () => {},

@@ -127,6 +127,12 @@ export type RemoteThreadListProps = {
     | ((item: ThreadListItemCoreState) => Promise<void>)
     | undefined;
   __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  /**
+   * Whether the host behind `__internal_ensureThread` has a runtime for a body.
+   * A body of a hosted list is mounted only once it does; without a host, a
+   * body is its thread's runtime.
+   */
+  __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
 };
@@ -155,7 +161,7 @@ const useThreadListItemClient = (props: {
   isMain: boolean;
   isInitialMain: boolean;
   isRunning: boolean;
-  isOpen: boolean;
+  isMounted: boolean;
   onSwitchTo: (options?: { unarchive?: boolean }) => void;
   onRename: (title: string) => void;
   onUpdateCustom: (custom: Record<string, unknown> | undefined) => void;
@@ -174,7 +180,7 @@ const useThreadListItemClient = (props: {
     isMain,
     isInitialMain,
     isRunning,
-    isOpen,
+    isMounted,
     onSwitchTo,
     onRename,
     onUpdateCustom,
@@ -195,9 +201,9 @@ const useThreadListItemClient = (props: {
       status: data.status,
       custom: data.custom,
       isRunning,
-      isOpen,
+      isMounted,
     }),
-    [data, isRunning, isOpen],
+    [data, isRunning, isMounted],
   );
   useThreadListItemSelectionEvents(data.id, isMain, isInitialMain);
 
@@ -373,6 +379,7 @@ const useRemoteThreadListView = ({
   onGenerateTitle,
   onInitialize,
   onDetach,
+  hasThreadRuntime,
 }: {
   listState: RemoteThreadState;
   mainThreadId: string;
@@ -407,7 +414,11 @@ const useRemoteThreadListView = ({
     externalId: string | undefined;
   }>;
   onDetach: (threadId: string) => Promise<void>;
+  hasThreadRuntime: ((threadId: string) => boolean) | undefined;
 }) => {
+  // The one rule for an item's isMounted, read by the list item, the body's
+  // copy of it, and (through the store) a hosting runtime's item state.
+  const isBodyMounted = (bodyId: string) => hasThreadRuntime?.(bodyId) ?? true;
   const bodyIds = useMemo(() => {
     if (!backgroundThreads) return [mainThreadId];
     const seen = new Set<string>();
@@ -467,7 +478,7 @@ const useRemoteThreadListView = ({
   const itemElementFor = (
     data: RemoteThreadData,
     isRunning: boolean,
-    isOpen: boolean,
+    isMounted: boolean,
     reportsSelection: boolean,
   ) =>
     ThreadListItemClient({
@@ -475,7 +486,7 @@ const useRemoteThreadListView = ({
       isMain: reportsSelection && itemMatchesId(data, listState, mainThreadId),
       isInitialMain: data.id === initialMainId,
       isRunning,
-      isOpen,
+      isMounted,
       onSwitchTo: (options) =>
         handleThreadListAction("switch", () => onSwitchTo(data.id, options)),
       onRename: (title) =>
@@ -527,7 +538,8 @@ const useRemoteThreadListView = ({
               id,
               remoteId: data.remoteId,
               // The list's own item reports selection; a body copy would repeat it.
-              item: (isRunning) => itemElementFor(data, isRunning, true, false),
+              item: (isRunning) =>
+                itemElementFor(data, isRunning, isBodyMounted(id), false),
               thread: wrapped,
               onAutomaticTitle,
             })
@@ -558,6 +570,10 @@ const useRemoteThreadListView = ({
     const index = bodyIndexOf(id);
     return index === -1 ? undefined : bodies.get({ index });
   };
+  const isMounted = (id: string) => {
+    const index = bodyIndexOf(id);
+    return index !== -1 && isBodyMounted(bodyIds[index]!);
+  };
   const mainIndex = bodyIndexOf(mainThreadId);
   const mainThreadClient = {
     state: bodies.state[mainIndex]!,
@@ -577,7 +593,7 @@ const useRemoteThreadListView = ({
             ? (bodyStateOf(data.id)?.isRunning ?? false)
             : itemMatchesId(data, listState, mainThreadId) &&
                 mainThreadClient.state.isRunning,
-          bodyIndexOf(data.id) !== -1,
+          isMounted(data.id),
           true,
         ),
       ),
@@ -599,6 +615,7 @@ const useRemoteThreadList = (
     onDelete,
     __internal_ensureThread: ensureThread,
     __internal_isThreadAttached: isThreadAttached,
+    __internal_hasThreadRuntime: hasThreadRuntime,
     __internal_preserveDraftOnAdapterChange: preserveDraftOnAdapterChange,
     __internal_reopenControlledThreadOnAdapterChange:
       reopenControlledThreadOnAdapterChange,
@@ -1983,6 +2000,7 @@ const useRemoteThreadList = (
       onInitialize: (id) =>
         afterStateCommit(initialize(id)).then(toInitializeResult),
       onDetach: (id) => detach(id),
+      hasThreadRuntime,
     });
 
   useEffect(() => {

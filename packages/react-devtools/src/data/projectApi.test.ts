@@ -219,7 +219,7 @@ describe("projectApi", () => {
         getState: () => ({
           threadIds: ["__proto__"],
           archivedThreadIds: [],
-          threadItems: [{ id: "__proto__", isOpen: true }],
+          threadItems: [{ id: "__proto__", isMounted: true }],
         }),
         __internal_getAssistantRuntime: () => ({
           threads: {
@@ -254,7 +254,8 @@ describe("projectApi", () => {
   });
 });
 
-// The client of an external store runtime that lists both threads and mounts only the open one.
+// The client of an external store runtime that lists two threads and mounts
+// only the selected one.
 const externalStoreClient = () => {
   let aui: AssistantClient | undefined;
   const Capture = () => {
@@ -267,10 +268,10 @@ const externalStoreClient = () => {
       onNew: async () => {},
       adapters: {
         threadList: {
-          threadId: "open",
+          threadId: "selected",
           threads: [
-            { id: "open", status: "regular" as const },
-            { id: "unopened", status: "regular" as const },
+            { id: "selected", status: "regular" as const },
+            { id: "unmounted", status: "regular" as const },
           ],
         },
       },
@@ -286,41 +287,43 @@ const externalStoreClient = () => {
 };
 
 describe("projectApi thread snapshots", () => {
-  it("shows a listed thread that is not open as not loaded", () => {
+  it("shows a listed thread that is not mounted as not loaded", () => {
     const aui = externalStoreClient();
     expect(
-      aui.threads.getState().threadItems.map(({ id, isOpen }) => [id, isOpen]),
+      aui.threads
+        .getState()
+        .threadItems.map(({ id, isMounted }) => [id, isMounted]),
     ).toEqual([
-      ["open", true],
-      ["unopened", false],
+      ["selected", true],
+      ["unmounted", false],
     ]);
 
     const { threadSnapshots } = projectApi(1, { api: aui, logs: [] });
 
-    expect(Object.keys(threadSnapshots ?? {})).toEqual(["open"]);
-    const main = parseThreadPreview(threadSnapshots?.["open"]) ?? undefined;
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(["selected"]);
+    const main = parseThreadPreview(threadSnapshots?.["selected"]) ?? undefined;
     expect(
       resolveConversationDotState({
-        item: { id: "unopened" },
-        mainThreadId: "open",
+        item: { id: "unmounted" },
+        mainThreadId: "selected",
         main,
         snapshots: threadSnapshots,
       }),
     ).toBe("unloaded");
   });
 
-  it("skips a thread whose item is not open, without asking for its runtime", () => {
+  it("skips a thread whose item is not mounted, without asking for its runtime", () => {
     const requested: string[] = [];
     const threads = scope(
       "root",
       {},
       {
         getState: () => ({
-          threadIds: ["open", "unopened"],
+          threadIds: ["selected", "unmounted"],
           archivedThreadIds: [],
           threadItems: [
-            { id: "open", isOpen: true },
-            { id: "unopened", isOpen: false },
+            { id: "selected", isMounted: true },
+            { id: "unmounted", isMounted: false },
           ],
         }),
         __internal_getAssistantRuntime: () => ({
@@ -346,7 +349,7 @@ describe("projectApi thread snapshots", () => {
       logs: [],
     } as unknown as Parameters<typeof projectApi>[1]);
 
-    expect(requested).toEqual(["open"]);
-    expect(Object.keys(threadSnapshots ?? {})).toEqual(["open"]);
+    expect(requested).toEqual(["selected"]);
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(["selected"]);
   });
 });

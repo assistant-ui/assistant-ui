@@ -29,7 +29,7 @@ const MESSAGES: TestMessage[] = [{ id: "m", role: "user", content: "hello" }];
 // subscriber (the cloud run lease tracker, an app's own) unsubscribes in an
 // effect, after the runtime stopped; detach itself and a run that starts on
 // another thread in between reach it. Detach notifies it once, as its thread
-// is no longer open; the handle keeps reading the runtime it had.
+// is no longer mounted; the handle keeps reading the runtime it had.
 it.each([true, false])(
   "keeps a thread handle on its runtime past its thread's detach while another thread runs (legacy provider: %s)",
   async (legacy) => {
@@ -83,7 +83,7 @@ it.each([true, false])(
     const detached = runtime.threads.getById("detached");
     const before = detached.getState();
     expect(before.messages).toHaveLength(1);
-    expect(before.metadata.isOpen).toBe(true);
+    expect(before.metadata.isMounted).toBe(true);
     const notified = vi.fn();
     const unsubscribe = detached.subscribe(notified);
 
@@ -93,7 +93,7 @@ it.each([true, false])(
       runtime.threads.getItemById("detached").getState().id,
     );
     const afterDetach = detached.getState();
-    expect(afterDetach.metadata.isOpen).toBe(false);
+    expect(afterDetach.metadata.isMounted).toBe(false);
     expect(afterDetach.messages).toBe(before.messages);
     expect(notified).toHaveBeenCalledTimes(1);
 

@@ -380,7 +380,7 @@ describe("RemoteThreadList backgroundThreads", () => {
   });
 
   it.each([false, true])(
-    "reports a listed thread as open only while its body is mounted (backgroundThreads=%s)",
+    "reports a listed thread as mounted only while its body is mounted (backgroundThreads=%s)",
     async (backgroundThreads) => {
       const adapter = makeAdapter({
         list: vi.fn(async () => ({
@@ -394,29 +394,31 @@ describe("RemoteThreadList backgroundThreads", () => {
       const handle = mountThreadList(adapter, tracker, backgroundThreads);
       try {
         const aui = handle.getClient();
-        const openIds = () =>
+        const mountedIds = () =>
           aui.threads
             .getState()
-            .threadItems.filter((item) => item.isOpen)
+            .threadItems.filter((item) => item.isMounted)
             .map((item) => item.id);
         await aui.threads.getLoadThreadsPromise();
         await vi.waitFor(() => {
           expect(aui.threads.getState().threadIds).toEqual(["t1", "t2"]);
         });
         const draftId = aui.threads.getState().mainThreadId;
-        expect(openIds()).toEqual([draftId]);
+        expect(mountedIds()).toEqual([draftId]);
 
         flushTapSync(() => aui.threads.switchToThread("t1"));
         await vi.waitFor(() => {
           expect(aui.threads.getState().mainThreadId).toBe("t1");
         });
-        expect(openIds()).toEqual(backgroundThreads ? [draftId, "t1"] : ["t1"]);
+        expect(mountedIds()).toEqual(
+          backgroundThreads ? [draftId, "t1"] : ["t1"],
+        );
 
         flushTapSync(() => aui.threads.switchToThread("t2"));
         await vi.waitFor(() => {
           expect(aui.threads.getState().mainThreadId).toBe("t2");
         });
-        expect(openIds()).toEqual(
+        expect(mountedIds()).toEqual(
           backgroundThreads ? [draftId, "t1", "t2"] : ["t2"],
         );
 
@@ -424,7 +426,7 @@ describe("RemoteThreadList backgroundThreads", () => {
         await vi.waitFor(() => {
           expect(tracker.alive.has("t1")).toBe(false);
         });
-        expect(openIds()).not.toContain("t1");
+        expect(mountedIds()).not.toContain("t1");
         expect(aui.threads.getState().threadIds).toContain("t1");
       } finally {
         handle.destroy();
