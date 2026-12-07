@@ -2304,8 +2304,6 @@ type DirectiveSegment = {
   readonly id: string;
 };
 
-declare const EMPTY_THREAD_CORE: ThreadRuntimeCore;
-
 declare class EditComposerAttachmentRuntimeImpl extends ComposerAttachmentRuntime<"edit-composer"> {
   get source(): "edit-composer";
 }
@@ -4183,6 +4181,7 @@ type RemoteThreadListProps = {
   __internal_initialThreadIdSeed?: string | undefined;
   __internal_ensureThread?: ((item: ThreadListItemCoreState) => Promise<void>) | undefined;
   __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
 };
@@ -4962,6 +4961,7 @@ declare const ThreadListItemRuntimeProvider: FC<PropsWithChildren<{
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -4980,6 +4980,7 @@ type ThreadListItemState = {
   readonly status: ThreadListItemStatus;
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
 };
 
 type ThreadListItemState$1 = ThreadListItemRuntimeState;
@@ -5088,6 +5089,7 @@ type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  __internal_isThreadMounted?(threadId: string): boolean;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
@@ -5159,7 +5161,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
@@ -6784,7 +6786,7 @@ declare namespace entry_root_exports {
 }
 
 declare namespace internal_d_exports {
-  export { AssistantRuntimeImpl, BaseAssistantRuntimeCore, CompositeContextProvider, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, MessageRepository, ThreadListItemRuntimeBinding, ThreadListRuntimeCore, ThreadRuntimeCore, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolExecutionStatus, getAutoStatus, splitLocalRuntimeOptions, useComposerInputPluginRegistryOptional, useSmooth, useSmoothStatus, withSmoothContextProvider };
+  export { AssistantRuntimeImpl, BaseAssistantRuntimeCore, CompositeContextProvider, DefaultThreadComposerRuntimeCore, MessageRepository, ThreadListItemRuntimeBinding, ThreadListRuntimeCore, ThreadRuntimeCore, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolExecutionStatus, getAutoStatus, splitLocalRuntimeOptions, useComposerInputPluginRegistryOptional, useSmooth, useSmoothStatus, withSmoothContextProvider };
 }
 
 declare const isMessageNotSentError: (error: unknown) => error is MessageNotSentError;

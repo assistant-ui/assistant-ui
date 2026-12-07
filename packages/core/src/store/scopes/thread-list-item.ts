@@ -19,6 +19,11 @@ export type ThreadListItemState = {
    * running rather than as unknown.
    */
   readonly isRunning: boolean;
+  /**
+   * Whether the thread list keeps this thread mounted: its messages are in
+   * memory and it can run.
+   */
+  readonly isMounted: boolean;
 };
 
 export type ThreadListItemMethods = {
