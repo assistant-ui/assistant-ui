@@ -271,9 +271,7 @@ describe("setup", () => {
       const exit = vi
         .spyOn(process, "exit")
         .mockImplementation((() => {}) as typeof process.exit);
-      const write = vi
-        .spyOn(process.stdout, "write")
-        .mockImplementation(() => true);
+      vi.spyOn(process.stdout, "write").mockImplementation(() => true);
       const env = { ...process.env };
       const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
       const signalListeners = signals.map((signal) =>
