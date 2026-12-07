@@ -435,7 +435,6 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
   };
 }
 
-/** Rows the waterfall draws at first and adds on each "Show more". */
 const ROW_PAGE = 200;
 
 /**
@@ -452,7 +451,11 @@ export function AtifWaterfall({
   document: AtifTrajectoriesDocument;
 }) {
   const { spans, totalMs } = useMemo(() => atifSpans(document), [document]);
-  const [shown, setShown] = useState(ROW_PAGE);
+  // A document for another run starts over at one page; the same run's next
+  // document (as a running trace grows) keeps the rows already shown.
+  const run = document.trajectories[0]?.trajectory_id;
+  const [paged, setPaged] = useState({ run, shown: ROW_PAGE });
+  const shown = paged.run === run ? paged.shown : ROW_PAGE;
   const more = spans.length - shown;
   return (
     <div
@@ -470,7 +473,7 @@ export function AtifWaterfall({
       {more > 0 ? (
         <button
           type="button"
-          onClick={() => setShown((value) => value + ROW_PAGE)}
+          onClick={() => setPaged({ run, shown: shown + ROW_PAGE })}
           className={cn(ghostButton, "h-7 self-start px-2 text-xs")}
         >
           {`Show ${Math.min(more, ROW_PAGE)} more of ${spans.length} rows`}

@@ -101,7 +101,6 @@ export function AtifTrace({
   );
 }
 
-/** Steps a thread draws at first and adds on each "Show more". */
 const STEP_PAGE = 100;
 
 function Thread({ entry }: { entry: TrajectoryWithSteps }) {

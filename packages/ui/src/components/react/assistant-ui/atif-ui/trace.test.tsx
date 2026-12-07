@@ -378,11 +378,17 @@ describe("AtifTrace", () => {
       (document.body.textContent ?? "").match(/Step \d+\./g)?.length;
 
     expect(said()).toBe(PAGE);
+    expect(screen.getByText("Step 1.")).toBeTruthy();
+    expect(screen.getByText(`Step ${PAGE}.`)).toBeTruthy();
+    expect(screen.queryByText(`Step ${PAGE + 1}.`)).toBeNull();
     expect(screen.queryByText("Fork")).toBeNull();
     fireEvent.click(screen.getByText(`Show ${PAGE} more of ${count} steps`));
     expect(said()).toBe(PAGE * 2);
+    expect(screen.getByText("Step 1.")).toBeTruthy();
+    expect(screen.getByText(`Step ${PAGE * 2}.`)).toBeTruthy();
     fireEvent.click(screen.getByText(`Show 5 more of ${count} steps`));
     expect(said()).toBe(count);
+    expect(screen.getByText(`Step ${count}.`)).toBeTruthy();
     expect(screen.queryByText(/more of/)).toBeNull();
     expect(screen.getByText("Fork")).toBeTruthy();
   });

@@ -306,4 +306,29 @@ describe("AtifWaterfall", () => {
     expect(rows()).toBe(count);
     expect(screen.queryByText(/more of/)).toBeNull();
   });
+
+  it("starts another run at one page, and keeps the rows shown as the same run grows", () => {
+    const run = (id: string, count: number) =>
+      doc([
+        id,
+        {},
+        Array.from({ length: count }, (_, index) => ({
+          step_id: index + 1,
+          source: "agent",
+          start_time: at(index),
+          metrics: { duration_ms: 500 },
+        })),
+      ]);
+    const { container, rerender } = render(
+      <AtifWaterfall document={run("a", 450)} />,
+    );
+    const rows = () => container.querySelectorAll('[role="img"]').length;
+
+    fireEvent.click(screen.getByText("Show 200 more of 450 rows"));
+    expect(rows()).toBe(400);
+    rerender(<AtifWaterfall document={run("a", 460)} />);
+    expect(rows()).toBe(400);
+    rerender(<AtifWaterfall document={run("b", 460)} />);
+    expect(rows()).toBe(200);
+  });
 });
