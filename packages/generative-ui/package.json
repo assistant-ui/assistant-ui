@@ -121,7 +121,7 @@
     "react-native": "^0.88.1",
     "react-native-web": "^0.21.4",
     "vitest": "^5.1.2",
-    "vue": "^3.5.46",
+    "vue": "^3.5.47",
     "zod": "^4.6.7"
   },
   "publishConfig": {

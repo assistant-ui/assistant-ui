@@ -6,7 +6,7 @@ import { dlxCommand, type PackageManagerName } from "./utils/package-manager";
 
 export const SKILLS_PACKAGE = "assistant-ui/skills";
 /** The `skills` CLI version that installs {@link SKILLS_PACKAGE}. */
-const SKILLS_CLI_PACKAGE = "skills@1.9.1";
+const SKILLS_CLI_PACKAGE = "skills@1.10.1";
 export const SKILLS_COMMIT = "5823f991af77df7b89d4540d1e35ce36775b5aba";
 export const SKILLS_PLUGIN_SOURCE = `gh:${SKILLS_PACKAGE}/assistant-ui#${SKILLS_COMMIT}`;
 

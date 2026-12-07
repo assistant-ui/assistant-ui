@@ -30,7 +30,7 @@ overrides:
   'fflate@>=0.7.0 <0.7.5': ^0.7.5 # rupic: CVE-2026-45820
   'js-yaml@>=4.0.0 <4.3.2': ^4.3.2 # rupic: CVE-2026-53550, CVE-2026-59869, CVE-2026-84375, GHSA-5P4M-2WFM-XMQJ
   'minimatch@>=10.0.0 <10.2.3': ^10.2.3 # rupic: CVE-2026-26996, CVE-2026-27903, CVE-2026-27904
-  'minimatch@>=11.0.0 <11.0.7': ^11.0.7 # rupic: GHSA-CF2H-PXJQ-68XW
+  'minimatch@>=11.0.0 <11.0.10': ^11.0.10 # rupic: GHSA-CF2H-PXJQ-68XW; GHSA-3924-r96c-gp9w (@earendil-works/pi-coding-agent 1.8.0 pins 11.0.9)
   'path-to-regexp@>=6.0.0 <6.3.0': ^6.3.0 # rupic: CVE-2024-45296
   'path-to-regexp@>=8.0.0 <8.4.0': ^8.4.0 # rupic: CVE-2026-4923, CVE-2026-4926
   'seroval-plugins@>=1.0.0 <1.7.8': ^1.7.8 # rupic: GHSA-77X5-2QJH-Q7GP, GHSA-FC89-M4RJ-8472, GHSA-G966-MC3V-W67R
@@ -166,7 +166,6 @@ trustPolicyExclude:
   - chromium-bidi@157.0.8090-0
   - semver@6.3.1
   - solid-js@1.9.20
-  - ua-parser-js@1.0.41
   - undici@5.29.0
   - vercel@68.2.0
 # Drop entries on add, update and remove once the locked version is gone.
@@ -189,4 +188,4 @@ allowBuilds:
   react-grab: false
   ssh2: false
   vue-demi: false
-  workerd@1.20261129.1: true
+  workerd@1.20261201.1: true
