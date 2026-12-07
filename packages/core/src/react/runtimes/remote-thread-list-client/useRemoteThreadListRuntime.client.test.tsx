@@ -36,6 +36,7 @@ import {
 import { useExternalStoreRuntime } from "../useExternalStoreRuntime";
 import { useLocalRuntime } from "../useLocalRuntime";
 import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
+import { ClientThreadListRuntimeCore } from "./ClientThreadListRuntimeCore";
 import { ThreadListDestroyedError } from "../../../runtimes/remote-thread-list/thread-list-destroyed";
 
 const { legacyConstructed } = vi.hoisted(() => ({
@@ -1705,6 +1706,54 @@ describe("useRemoteThreadListRuntime client bridge", () => {
         "thread-a",
         "thread-b",
       ]);
+    },
+  );
+
+  it.each(["unmount", "detach"] as const)(
+    "reports a failed %s() on the store item instead of leaving it unhandled",
+    async (method) => {
+      const failure = new Error("detach failed");
+      vi.spyOn(
+        ClientThreadListRuntimeCore.prototype,
+        "detach",
+      ).mockRejectedValue(failure);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      let runtime!: AssistantRuntime;
+      let aui!: ReturnType<typeof useAui>;
+      const Capture = () => {
+        aui = useAui();
+        return null;
+      };
+      const App = () => {
+        runtime = useRemoteThreadListRuntime({
+          adapter: makeAdapter(),
+          runtimeHook: useEmptyThreadRuntime,
+        });
+        return (
+          <AssistantRuntimeProvider runtime={runtime}>
+            <Capture />
+          </AssistantRuntimeProvider>
+        );
+      };
+      render(<App />);
+      await actSettled(() => runtime.threads.getLoadThreadsPromise());
+
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      try {
+        await act(async () => {
+          aui.threads.item("main")[method]();
+        });
+        await new Promise((resolve) => setTimeout(resolve));
+      } finally {
+        process.off("unhandledRejection", unhandled);
+      }
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `[assistant-ui] thread list ${method} failed:`,
+        failure,
+      );
     },
   );
 
