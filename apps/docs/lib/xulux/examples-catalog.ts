@@ -93,6 +93,11 @@ const TECH_BY_SLUG: Record<string, XuluxTemplate["tech"]> = {
     runtime: "Local runtime",
     frontendPattern: "Chat clone",
   },
+  interactables: {
+    framework: "Next.js",
+    runtime: "AI SDK",
+    frontendPattern: "Interactables",
+  },
   mem0: {
     framework: "React",
     runtime: "Mem0",
@@ -136,6 +141,7 @@ function categoryForSlug(slug: string): XuluxTemplateCategory {
       "artifacts",
       "form-demo",
       "generative-ui",
+      "interactables",
       "modal",
     ].includes(slug)
   ) {
@@ -154,6 +160,7 @@ function tagsForSlug(slug: string, item: ExampleItem): string[] {
   if (slug === "artifacts") tags.add("Artifacts");
   if (slug === "form-demo") tags.add("Forms");
   if (slug === "generative-ui") tags.add("Generative UI");
+  if (slug === "interactables") tags.add("Interactables");
   if (slug === "modal" || slug === "article-assistant") tags.add("Modal");
   if (item.title.toLowerCase().includes("clone")) tags.add("Clone");
   tags.add("Example");
