@@ -5,7 +5,11 @@ import {
   AssistantMetaTransformStream,
 } from "../../utils/stream/AssistantMetaTransformStream";
 import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
-import { type DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
+import {
+  type DataStreamChunk,
+  DataStreamStreamChunkType,
+  STEP_RESET_MARKER,
+} from "./chunk-types";
 import { DataStreamChunkEncoder } from "./serialization";
 
 export class DataStreamEncoder
@@ -287,6 +291,11 @@ export class DataStreamEncoder
               break;
             }
             case "step-reset":
+              openToolCallArgs.clear();
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Data,
+                value: [STEP_RESET_MARKER],
+              });
               break;
 
             default: {

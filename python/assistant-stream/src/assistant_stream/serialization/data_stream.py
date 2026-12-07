@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 DATA_STREAM_HEADER = "x-vercel-ai-data-stream"
 
 
+STEP_RESET_MARKER = {"type": "aui-step-reset"}
+
+
 class DataStreamEncoder(StreamEncoder):
     def encode_chunk(self, chunk: AssistantStreamChunk) -> str | None:
         if chunk.type == "text-delta":
@@ -169,7 +172,9 @@ class DataStreamEncoder(StreamEncoder):
             if chunk.type == "tool-call-begin":
                 tool_call_args.begin(chunk.tool_call_id)
             elif chunk.type == "step-reset":
-                warn("step-reset", "the data stream protocol has no reset frame; use AssistantTransportResponse")
+                # Decoders that predate the reset read this data frame as ordinary data.
+                tool_call_args.clear()
+                yield f"2:{json.dumps([STEP_RESET_MARKER])}\n"
                 continue
             elif chunk.type == "tool-call-approval":
                 if not tool_call_args.has_begun(chunk.tool_call_id):

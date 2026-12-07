@@ -1,13 +1,19 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DataStreamDecoder } from "./DataStream";
+import { DataStreamDecoder, DataStreamEncoder } from "./DataStream";
 import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import type { AssistantMessage } from "../../utils/types";
+import { LineDecoderStream } from "../../utils/stream/LineDecoderStream";
+import { type DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
+import { DataStreamChunkDecoder } from "./serialization";
 import interop from "./__fixtures__/python-encoder.json";
 
 const fixture = readFileSync(
   new URL("./__fixtures__/python-encoder.lines", import.meta.url),
+);
+const stepResetMarkerFixture = readFileSync(
+  new URL("./__fixtures__/step-reset-marker.lines", import.meta.url),
 );
 
 const decodeFixture = async (chunkSize: number) => {
@@ -221,5 +227,97 @@ describe("Python encoder interop", () => {
         severity: "warning",
       },
     });
+  });
+});
+
+describe("step-reset marker compatibility", () => {
+  const encodeStepReset = async () => {
+    const input = new ReadableStream<AssistantStreamChunk>({
+      start(controller) {
+        controller.enqueue({ type: "step-reset", path: [] });
+        controller.close();
+      },
+    });
+    let encoded = "";
+    await input
+      .pipeThrough(new DataStreamEncoder())
+      .pipeThrough(new TextDecoderStream())
+      .pipeTo(
+        new WritableStream({
+          write(chunk) {
+            encoded += chunk;
+          },
+        }),
+      );
+    return encoded;
+  };
+
+  const decodeAsPublishedDecoder = async (bytes: Uint8Array) => {
+    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes));
+        controller.close();
+      },
+    });
+    const chunks: AssistantStreamChunk[] = [];
+    await stream
+      .pipeThrough(new TextDecoderStream())
+      .pipeThrough(new LineDecoderStream())
+      .pipeThrough(new DataStreamChunkDecoder())
+      .pipeThrough(
+        new TransformStream<DataStreamChunk, AssistantStreamChunk>({
+          transform(chunk, controller) {
+            if (chunk.type !== DataStreamStreamChunkType.Data) {
+              throw new Error(`unsupported chunk type: ${chunk.type}`);
+            }
+            if (!Array.isArray(chunk.value)) {
+              throw new Error(
+                `Invalid value for data-stream chunk type "2": ${JSON.stringify(chunk.value)}`,
+              );
+            }
+            controller.enqueue({ type: "data", path: [], data: chunk.value });
+          },
+        }),
+      )
+      .pipeTo(
+        new WritableStream({
+          write(chunk) {
+            chunks.push(chunk);
+          },
+        }),
+      );
+    return chunks;
+  };
+
+  it("stays data-compatible with the published strict decoder behavior", async () => {
+    expect(await encodeStepReset()).toBe(stepResetMarkerFixture.toString());
+
+    const chunks = await decodeAsPublishedDecoder(stepResetMarkerFixture);
+    expect(chunks).toEqual([
+      {
+        type: "data",
+        path: [],
+        data: [{ type: "aui-step-reset" }],
+      },
+    ]);
+
+    const messages: AssistantMessage[] = [];
+    await new ReadableStream<AssistantStreamChunk>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    })
+      .pipeThrough(new AssistantMessageAccumulator())
+      .pipeTo(
+        new WritableStream({
+          write(message) {
+            messages.push(message);
+          },
+        }),
+      );
+    expect(messages.at(-1)!.metadata.unstable_data).toEqual([
+      { type: "aui-step-reset" },
+    ]);
   });
 });
