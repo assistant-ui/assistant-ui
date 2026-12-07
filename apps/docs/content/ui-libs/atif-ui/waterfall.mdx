@@ -1,0 +1,78 @@
+---
+title: "Waterfall"
+description: "A recorded run on one time axis, turn by turn, with every model and tool call."
+---
+
+AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each row is one thing the agent did, named by it: a tool call by the agent's own description of it, or its tool and subject, with the model call that decided on it drawn lighter at the bar's start; a model call that called no tool by what the agent said. A subagent's run is nested under the tool call that spawned it, and each turn heads its rows when there is more than one. Hovering or focusing a row shows what it did. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
+
+It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It installs without the other atif-ui blocks, [Trace](/ui/atif-ui/trace) and [Trace header](/ui/atif-ui/trace-header). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
+
+## Getting started
+
+<Steps>
+  <Step>
+
+### Parse the document and render it
+
+```tsx title="app/trace-timeline.tsx"
+"use client";
+
+import { AtifWaterfall } from "@/components/assistant-ui/atif-ui/waterfall";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
+
+export function TraceTimeline({ jsonl }: { jsonl: string }) {
+  return <AtifWaterfall document={parseAtif(jsonl)} />;
+}
+```
+
+[Trace](/ui/atif-ui/trace#getting-started) covers what `parseAtif` accepts.
+
+  </Step>
+</Steps>
+
+## Anatomy
+
+A turn starts at a user step and runs until the next one, and its row is named by that step's text. Steps before the first user step form a turn of their own. A trace of one turn has no turn row: its rows would sit under one that only repeats the total. Inside a turn, each action is a row named as [AtifTrace](/ui/atif-ui/trace) names it, from its model call's start (its `leadMs`) to its own end; an agent step that called no tool is a row named by its first text, or its model when it said nothing. A subagent's trajectory sits one level under its tool call, with its own calls beneath it. Any other branch (a retry, rewind, or fork) sits under the turn holding the step it left from.
+
+A span takes its end from the trace when the trace recorded it: an action's `end_time`, a model call's `metrics.duration_ms`, or the `end_time` of an agent step that ran no tools. A span with only a start closes where the next event in its trajectory starts, or at the trajectory's `end_time`, and is marked estimated: its bar is dashed, its duration reads `~3s`, and its label says the end is estimated. An action without a start begins when its model call ends, and is marked estimated too. A branch runs from its trajectory's `start_time` to its `end_time`. A turn, or a branch without an end time, covers the spans inside it, and is estimated when the span that ends last is. Steps and actions without timestamps are left out, so a trace with none draws an empty waterfall.
+
+Each row's details name what it was: a turn's prompt, its model and tool call counts, tokens, cost, and duration; a model call's model, tokens, cached and reasoning tokens, cost, time to first token, duration, and why it stopped; a tool call's tool, the agent's reason for it, its command or path, the lines it changed, exit code, error, and duration, then its model call's facts; a branch's kind, agent, model, status, steps, and usage.
+
+## Examples
+
+### Draw spans of your own
+
+`atifSpans` returns the `{ spans, totalMs }` the block draws. Filter or relabel them and hand them to Trace waterfall yourself, for example to show tool calls only.
+
+```tsx
+import {
+  TraceWaterfall,
+  type TraceSpan,
+} from "@/components/assistant-ui/elements/trace-waterfall";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
+import { atifSpans } from "@/components/assistant-ui/atif-ui/waterfall";
+
+export function ToolTimeline({ jsonl }: { jsonl: string }) {
+  const { spans, totalMs } = atifSpans(parseAtif(jsonl));
+  const tools = spans.filter((span: TraceSpan) => span.depth === 0 || !span.id.includes("/step-"));
+  return <TraceWaterfall spans={tools} totalMs={totalMs} visibleCount={tools.length} />;
+}
+```
+
+## API reference
+
+### AtifWaterfall
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `document` | `AtifTrajectoriesDocument` | required | The parsed trace. |
+| `className` | `string` | | Merged onto the root, after `max-w-none`. |
+
+All other `div` props are forwarded to the root.
+
+### atifSpans
+
+| Returns | Type | Description |
+|---------|------|-------------|
+| `spans` | `TraceSpan[]` | One row per turn, tool call, model call that called no tool, and branch, in order, with `estimated`, `leadMs`, and `detail` set. |
+| `totalMs` | `number` | From the earliest start to the latest end. |

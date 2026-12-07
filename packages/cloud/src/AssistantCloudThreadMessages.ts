@@ -59,6 +59,8 @@ type AssistantCloudThreadMessageListQuery = {
   after?: string;
 };
 
+const MESSAGE_PAGE_SIZE = 200;
+
 type AssistantCloudThreadMessageListResponse = {
   messages: CloudMessage[];
   /** The thread's running lease, or null when it has none. */
@@ -192,6 +194,36 @@ export const decodeCloudMessage = (
   };
 };
 
+export async function* listThreadMessagePages(
+  client: Pick<AssistantCloudThreadMessages, "list">,
+  threadId: string,
+  format?: string,
+): AsyncGenerator<
+  AssistantCloudThreadMessageListResponse & { readAt: number },
+  void
+> {
+  const seen = new Set<string>();
+  let after: string | undefined;
+  while (true) {
+    const page = await client.list(threadId, {
+      ...(format ? { format } : undefined),
+      limit: MESSAGE_PAGE_SIZE,
+      ...(after ? { after } : undefined),
+    });
+    const readAt = Date.now();
+    const fresh = page.messages.filter((row) => !seen.has(row.id));
+    for (const row of fresh) seen.add(row.id);
+    // An unresolvable cursor can make the server replay an earlier page.
+    const replayed = page.messages.length > 0 && fresh.length === 0;
+    const last = page.messages.at(-1)?.id;
+    const hasMore = page.has_more ?? page.messages.length >= MESSAGE_PAGE_SIZE;
+    const next = page.has_more === true ? (page.next_cursor ?? last) : last;
+    yield { ...page, messages: fresh, readAt };
+    if (replayed || !hasMore || next === undefined || next === after) return;
+    after = next;
+  }
+}
+
 export class AssistantCloudThreadMessages {
   private cloud: AssistantCloudAPI;
 
@@ -219,6 +251,10 @@ export class AssistantCloudThreadMessages {
       run: decodeCloudThreadRun(response.run),
       ...decodeCloudMessagePaging(response),
     };
+  }
+
+  public listPages(threadId: string, format?: string) {
+    return listThreadMessagePages(this, threadId, format);
   }
 
   public async create(

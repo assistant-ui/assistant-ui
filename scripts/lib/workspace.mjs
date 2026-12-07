@@ -46,20 +46,45 @@ export function readWorkspaceManifestEntries(root) {
   return { source, globs, manifests };
 }
 
-export function packageDirectories(repoRoot) {
-  const packagesRoot = path.join(repoRoot, "packages");
+export function readRequiredWorkspaceManifests(root) {
+  const { globs, manifests } = readWorkspaceManifestEntries(root);
+  if (globs.length === 0) {
+    throw new Error("pnpm-workspace.yaml declares no `packages:` entries.");
+  }
+  return manifests;
+}
+
+function childDirectories(packagesRoot) {
   return readdirSync(packagesRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(packagesRoot, entry.name));
 }
 
-export function readPackageDirectories(repoRoot) {
-  return packageDirectories(repoRoot)
+/** The folders whose children are the npm packages: assistant-ui's own, and standalone open source tools. */
+export const PACKAGE_ROOTS = ["packages", "oss"];
+
+function packageRoots(repoRoot) {
+  return PACKAGE_ROOTS.map((root) => path.join(repoRoot, root)).filter((root) =>
+    existsSync(root),
+  );
+}
+
+export function packageDirectories(repoRoot) {
+  return packageRoots(repoRoot).flatMap(childDirectories);
+}
+
+export function packageManifestFiles(directory) {
+  return childDirectories(directory)
     .map((packageDir) => ({
       packageDir,
       manifest: path.join(packageDir, "package.json"),
     }))
-    .filter(({ manifest }) => existsSync(manifest))
+    .filter(({ manifest }) => existsSync(manifest));
+}
+
+export function readPackageDirectories(repoRoot) {
+  return packageRoots(repoRoot)
+    .flatMap(packageManifestFiles)
     .map(({ packageDir, manifest }) => ({
       packageDir,
       pkg: readJson(manifest),

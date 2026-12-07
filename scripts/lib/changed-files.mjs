@@ -1,28 +1,26 @@
 import { execFileSync, spawnSync } from "node:child_process";
 
-export function committedRangeChangedFiles(root, baseSha, headSha, paths = []) {
-  const options = {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  };
-  const forkPoint = execFileSync(
-    "git",
-    ["merge-base", baseSha, headSha],
-    options,
-  ).trim();
-  const files = execFileSync(
-    "git",
-    [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "-z",
-      `${baseSha}...${headSha}`,
-      ...paths,
-    ],
-    options,
-  )
+export function committedRangeChangedFiles(
+  root,
+  baseSha,
+  headSha,
+  paths = [],
+  git = (args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+) {
+  const forkPoint = git(["merge-base", baseSha, headSha]).trim();
+  const files = git([
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    `${baseSha}...${headSha}`,
+    ...paths,
+  ])
     .split("\0")
     .filter(Boolean);
   return { forkPoint, files };

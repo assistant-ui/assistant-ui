@@ -255,6 +255,8 @@ The adapter mirrors the reducer in `@langchain/langgraph-sdk/react-ui`:
 If your graph persists UI messages in state via `typedUi`, return them from the `load` callback so they are restored when the user switches threads or refreshes the page:
 
 ```tsx
+import type { ThreadTask } from "@langchain/langgraph-sdk";
+
 const runtime = useLangGraphRuntime({
   stream: async function* (messages, { initialize }) {
     /* ... */
@@ -264,7 +266,7 @@ const runtime = useLangGraphRuntime({
     return {
       messages: state.values.messages,
       uiMessages: state.values.ui,
-      interrupts: state.tasks[0]?.interrupts,
+      interrupts: state.tasks.flatMap((task: ThreadTask) => task.interrupts ?? []),
     };
   },
 });

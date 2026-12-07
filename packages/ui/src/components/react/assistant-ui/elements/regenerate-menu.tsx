@@ -56,7 +56,7 @@ export function RegenerateMenu({
         <div
           className={cn(
             floating,
-            "fade-in zoom-in-95 slide-in-from-top-1 animate-in flex flex-col gap-0.5 rounded-2xl p-1.5 duration-200",
+            "fade-in zoom-in-95 slide-in-from-top-1 animate-in flex flex-col gap-0.5 rounded-2xl p-1.5 duration-200 motion-reduce:animate-none",
           )}
         >
           {options.map((option) => {

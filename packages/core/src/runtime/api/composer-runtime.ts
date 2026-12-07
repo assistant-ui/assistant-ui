@@ -1,3 +1,4 @@
+import { shallowEqual } from "../../utils/shallowEqual";
 import type { Attachment, CreateAttachment } from "../../types/attachment";
 import type { MessageRole } from "../../types/message";
 import type { QuoteInfo } from "../../types/quote";
@@ -33,7 +34,6 @@ import type { ComposerRuntimePath } from "./paths";
 
 import {
   type AttachmentRuntime,
-  type AttachmentRuntimeState,
   EditComposerAttachmentRuntimeImpl,
   ThreadComposerAttachmentRuntimeImpl,
 } from "./attachment-runtime";
@@ -446,6 +446,25 @@ export type ThreadComposerRuntime = Omit<
   ): AttachmentRuntime & { source: "thread-composer" };
 };
 
+const attachmentSnapshots = <
+  Source extends "thread-composer" | "edit-composer",
+>(
+  source: Source,
+) => {
+  const cache = new WeakMap<Attachment, Attachment & { source: Source }>();
+  return (attachment: Attachment) => {
+    const previous = cache.get(attachment);
+    const next = { ...attachment, source };
+    if (previous && shallowEqual(previous, next)) return previous;
+    const snapshot = Object.freeze(next);
+    cache.set(attachment, snapshot);
+    return snapshot;
+  };
+};
+
+const threadAttachmentSnapshot = attachmentSnapshots("thread-composer");
+const editAttachmentSnapshot = attachmentSnapshots("edit-composer");
+
 export class ThreadComposerRuntimeImpl
   extends ComposerRuntimeImpl
   implements ThreadComposerRuntime
@@ -496,10 +515,7 @@ export class ThreadComposerRuntimeImpl
           const attachment = attachments[idx];
           if (!attachment) return SKIP_UPDATE;
 
-          return {
-            ...attachment,
-            source: "thread-composer",
-          } satisfies AttachmentRuntimeState & { source: "thread-composer" };
+          return threadAttachmentSnapshot(attachment);
         },
         subscribe: (callback) => this._core.subscribe(callback),
       }),
@@ -584,10 +600,7 @@ export class EditComposerRuntimeImpl
           const attachment = attachments[idx];
           if (!attachment) return SKIP_UPDATE;
 
-          return {
-            ...attachment,
-            source: "edit-composer",
-          } satisfies AttachmentRuntimeState & { source: "edit-composer" };
+          return editAttachmentSnapshot(attachment);
         },
         subscribe: (callback) => this._core.subscribe(callback),
       }),

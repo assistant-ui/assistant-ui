@@ -229,6 +229,36 @@ describe("docs Next config composition", () => {
     expect(pageOnly).toEqual(["/docs/standalone", "/docs/standalone/:slug"]);
   });
 
+  it.each([
+    ["/docs/", "/docs"],
+    ["/docs/guides/attachments/", "/docs/guides/attachments"],
+    ["/pricing/", "/pricing"],
+    ["/ph/e/", undefined],
+    ["/umami/api/send/", undefined],
+    ["/api/chat/", undefined],
+    ["/", undefined],
+    ["/docs", undefined],
+  ])(
+    "redirects the page %s to %s without its trailing slash",
+    async (pathname, expected) => {
+      const redirects = await config.redirects!();
+      const [destination] = redirects.flatMap((rule) => {
+        const params = getPathMatch(rule.source, { strict: true })(pathname);
+        if (!params || rule.has || rule.missing) return [];
+        return [
+          prepareDestination({
+            appendParamsToQuery: false,
+            destination: rule.destination,
+            params,
+            query: {},
+          }).parsedDestination.pathname,
+        ];
+      });
+
+      expect(destination).toBe(expected);
+    },
+  );
+
   it("caps the prerender workers and the Turbopack loader pool with DOCS_BUILD_CPUS", () => {
     expect(config.experimental?.cpus).toBe(3);
     expect(process.env.TURBO_TASKS_AVAILABLE_PARALLELISM).toBe("3");

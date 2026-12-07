@@ -3,6 +3,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
+import { createGitHubClient } from "./lib/review-github-client.mjs";
+import {
+  PACKAGE_ROOTS,
+  packageManifestFiles,
+  readJson,
+} from "./lib/workspace.mjs";
 
 // changesets/action@v2.1.2 pins the tags and releases it creates to the run's
 // GITHUB_SHA (pushTag uses context.sha, createRelease sets no
@@ -50,16 +56,15 @@ export const getChangelogEntry = (changelog, version) => {
 
 export const readPublishablePackages = (packagesDir) => {
   const packages = [];
-  for (const entry of fs.readdirSync(packagesDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const manifestPath = path.join(packagesDir, entry.name, "package.json");
-    if (!fs.existsSync(manifestPath)) continue;
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  for (const { packageDir, manifest: file } of packageManifestFiles(
+    packagesDir,
+  )) {
+    const manifest = readJson(file);
     if (!manifest.name || !manifest.version || manifest.private) continue;
     packages.push({
       name: manifest.name,
       version: manifest.version,
-      changelogPath: path.join(packagesDir, entry.name, "CHANGELOG.md"),
+      changelogPath: path.join(packageDir, "CHANGELOG.md"),
     });
   }
   return packages;
@@ -296,16 +301,10 @@ export const githubClient = ({
     remote: `https://github.com/${owner}/${repo}.git`,
   }),
 }) => {
+  const { fetchResponse } = createGitHubClient({ token, fetch });
   const request = async (method, apiPath, body) => {
-    const response = await fetch(`https://api.github.com${apiPath}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        "content-type": "application/json",
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
+    const response = await fetchResponse(method, apiPath, body, {
+      "Content-Type": "application/json",
     });
     if (response.status === 404) {
       const error = new Error(`GitHub ${method} ${apiPath}: not found`);
@@ -371,7 +370,9 @@ if (isExecutedAsMain(import.meta.url, process.argv[1])) {
     const publishCheckoutSha =
       (process.env.PUBLISH_CHECKOUT_SHA ?? "").trim() || null;
     const result = await createReleaseTags({
-      packages: readPublishablePackages(path.resolve("packages")),
+      packages: PACKAGE_ROOTS.filter((root) => fs.existsSync(root)).flatMap(
+        (root) => readPublishablePackages(path.resolve(root)),
+      ),
       releaseSha,
       publishedPackages,
       publishCheckoutSha,

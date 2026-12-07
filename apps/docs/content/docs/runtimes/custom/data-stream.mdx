@@ -155,6 +155,20 @@ The request body includes `messages`, `tools`, `system` (if configured), and `th
 
 A Python backend can stream the same format with the [`assistant-stream`](https://pypi.org/project/assistant-stream/) package: `create_run` hands your callback a `RunController` (`append_text`, `append_reasoning`, `add_tool_call`), and `DataStreamResponse` encodes the run as a Starlette response for FastAPI. That response doesn't send the `x-vercel-ai-data-stream` header, so set `protocol: "data-stream"` on `useDataStreamRuntime`.
 
+Use `controller.add_source(id, url, title=None)` to cite a URL. To cite a document, use `controller.add_document_source(id, title, media_type, filename=None)` with its title and MIME type. Call either method on `controller.with_parent_id(parent_id)` to attach the citation to a parent.
+
+When the provider executes a tool, pass `provider_executed=True` to `controller.add_tool_call` so the frontend skips local execution of that call.
+
+Call `controller.add_message_finish("stop", input_tokens=12, output_tokens=34)` to report total usage for the message. Both encoders send `finishReason` and a `usage` object with `inputTokens` and `outputTokens`. Each count defaults to zero. The accepted reasons are `stop`, `length`, `content-filter`, `tool-calls`, `error`, `other`, and `unknown`.
+
+Call `controller.add_step_reset()` to discard parts opened since the last `controller.add_step_start(message_id)`. Tool calls from the discarded step stop emitting, so the retried step can reuse their IDs. Under `DataStreamResponse` the reset travels as the data frame `2:[{"type":"aui-step-reset"}]`: current clients discard the step, and clients built before it read the frame as ordinary data, keep showing the discarded parts, and fail on a retry that reuses a tool call ID. The data value `{"type":"aui-step-reset"}` on its own is reserved for this, so don't send it through `add_data`.
+
+Call `controller.add_data_part("forecast", {"temp": 70})` to append a named data part to the message content. Both protocols preserve its name, JSON value, and any parent set with `with_parent_id`. Use `controller.add_data(value)` for message-level data.
+
+With `AssistantTransportResponse`, pass `provider_metadata={"weather": {"requestId": "req_1"}}` to `add_text_part` or `add_reasoning_part` when opening a part, to `append_text` or `append_reasoning` while streaming it, or to `finish_part` when closing it. The part retains the most recently supplied object as `providerMetadata`. The data stream protocol has no carrier for this field.
+
+Use `model_content` on `controller.add_tool_result`, or on `tool.set_response` where `tool = await controller.add_tool_call(...)`, when the model needs a different representation of the tool result than the UI. Both preliminary and final results accept a list of text and file parts. A text part has `type: "text"` and `text`. A file part has `type: "file"`, `data`, `mediaType`, and an optional `filename`.
+
 ```python title="main.py"
 from assistant_stream import RunController, create_run
 from assistant_stream.serialization import DataStreamResponse
@@ -234,6 +248,8 @@ Human-in-the-loop tools (`unstable_humanToolNames`, `human()` interrupts) are no
 </Callout>
 
 A tool the server gates with the AI SDK's `needsApproval` shows its approval request on the tool call, and the next request carries the user's decision back to the server.
+
+In Python, request approval on an open tool call, the controller `await controller.add_tool_call(...)` returns, with `tool.set_approval({"id": "review", "prompt": "Share the report?"})`. Omit `approved` for a request. Once you have a decision, send the same approval ID with `approved` set to `True` or `False`. For example, `controller.set_tool_call_approval(tool_call_id, {"id": "review", "approved": False, "reason": "Keep it private"})` records a denial by tool call ID. Either method replaces the entire approval, so include any metadata you want to retain. An approval for a tool call ID the stream has not started is dropped with a logged warning, and `set_approval` does nothing once its tool call has closed.
 
 ### Frontend tools
 

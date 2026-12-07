@@ -8,6 +8,8 @@ declare const AGENT_HEARTBEAT_MS = 5000;
 
 declare const AGENT_PRESENCE_MS = 15000;
 
+declare const AGENT_SETUP_PROMPT = "install and set up assistant-ui";
+
 type AskReason = "browser-closed" | "no-browser" | "recently-opened";
 
 declare const BROWSER_HEARTBEAT_MS = 5000;
@@ -256,6 +258,12 @@ type CodingAgent = {
     install: string;
   };
 };
+
+declare const DEFAULT_DOCS_URL = "https://www.assistant-ui.com";
+
+declare const DEFAULT_SETUP_APP_URL = "https://setup.assistant-ui.com";
+
+declare const DEFAULT_SETUP_SERVER = "https://checkout.assistant-ui.com";
 
 type FollowSetupOptions = {
   guide: Pick<Guide, "texts">;
@@ -520,6 +528,8 @@ type TerminalQuestion = {
   answerFormat: string;
 };
 
+declare const agentKindName: (kind: string | null | undefined) => string | undefined;
+
 declare const askSeed: (rest: readonly string[], flags: Parsed["flags"]) => Checkout.InputSeed & {
   stepId?: string;
 };
@@ -532,7 +542,14 @@ declare namespace entry_cli_exports {
 
 declare const connectCheckout: (url: string) => Promise<CheckoutClient>;
 
+declare const createCheckoutClient: (url: string, transport: "http" | "websocket", onError: (error: unknown) => void) => CheckoutClient;
+
 declare const currentPlan: (state: Checkout.State) => Checkout.Plan | undefined;
+
+declare const defaultBrowserCommand: (url: string) => [
+  string,
+  string[]
+];
 
 declare const detectAgentKind: (env?: NodeJS.ProcessEnv) => string | undefined;
 
@@ -554,6 +571,10 @@ declare namespace entry_root_exports {
 
 declare const initialCheckoutState: () => Checkout.State;
 
+declare namespace entry_internal_exports {
+  export { AGENT_SETUP_PROMPT, DEFAULT_DOCS_URL, DEFAULT_SETUP_APP_URL, DEFAULT_SETUP_SERVER, agentKindName, createCheckoutClient, defaultBrowserCommand, isPathWithin, parseCatalog };
+}
+
 declare const isAgentPresent: (state: Checkout.State, now?: number) => boolean;
 
 declare const isClosed: (state: Checkout.State) => boolean;
@@ -565,6 +586,8 @@ declare const isDirectInvocation: (env?: NodeJS.ProcessEnv, stdin?: {
 }) => boolean;
 
 declare const isOptionIcon: (value: string) => value is OptionIcon;
+
+declare const isPathWithin: (parent: string, child: string, path: Pick<typeof import("node:path"), "isAbsolute" | "relative" | "sep">) => boolean;
 
 declare const isPresetId: (id: string) => id is PresetId;
 
@@ -579,6 +602,8 @@ declare const main: (argv: readonly string[]) => Promise<void>;
 declare const noBrowserReason: (env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform) => "ci" | "no-display" | "ssh" | undefined;
 
 declare const openInputs: (state: Checkout.State) => Checkout.Input[];
+
+declare const parseCatalog: (markdown: string) => Map<string, string>;
 
 declare const parseChoiceAnswer: (answer: string) => {
   option: string;
@@ -634,4 +659,4 @@ declare const waitForStart: (client: Pick<CheckoutClient, "state" | "subscribe">
 
 declare const writeEnvSecret: (file: string, key: string, take: () => Promise<string>, projectRoot?: string) => Promise<void>;
 
-export { entry_cli_exports as entry_cli, entry_host_exports as entry_host, entry_root_exports as entry_root, entry_sdk_exports as entry_sdk };
+export { entry_cli_exports as entry_cli, entry_host_exports as entry_host, entry_internal_exports as entry_internal, entry_root_exports as entry_root, entry_sdk_exports as entry_sdk };

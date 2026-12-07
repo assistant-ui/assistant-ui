@@ -18,12 +18,119 @@ interface Box {
   height: number;
 }
 
+export const frame = (page: Page, id = "main") =>
+  page.frameLocator(`#remote .subject-${id} iframe`);
+export const events = (page: Page) => page.evaluate(() => window.__events);
+
+const revealed = (page: Page) =>
+  page.locator("#remote [data-rc-slot][data-rc-revealed]");
+
+export const expectRevealed = (page: Page, count: number, timeout?: number) =>
+  expect(revealed(page)).toHaveCount(
+    count,
+    timeout === undefined ? {} : { timeout },
+  );
+
+export const firstRevealed = (page: Page) =>
+  expect(revealed(page).first()).toBeVisible({ timeout: 15_000 });
+
+export async function ready(page: Page, count = 1): Promise<void> {
+  await firstRevealed(page);
+  await expect(revealed(page)).not.toHaveCount(0);
+  if (count > 1) await expectRevealed(page, count, 15_000);
+}
+
+export async function focused(
+  page: Page,
+  format: "url" | "subject" = "url",
+): Promise<string> {
+  let handle = await page.evaluateHandle((format) => {
+    let active = document.activeElement;
+    if (format === "url")
+      while (active?.shadowRoot?.activeElement)
+        active = active.shadowRoot.activeElement;
+    return active;
+  }, format);
+  const host = await handle.evaluate((a) =>
+    a?.tagName === "IFRAME" ? null : `host:${a?.id || a?.tagName}`,
+  );
+  if (host !== null) return host;
+  const parts =
+    format === "subject"
+      ? [
+          await handle.evaluate(
+            (a) =>
+              a
+                ?.closest("[data-rc-slot]")
+                ?.className.match(/subject-(\S+)/)?.[1] ?? "?",
+          ),
+        ]
+      : [];
+  for (let depth = 0; depth < 4; depth++) {
+    const f = await handle.asElement()?.contentFrame();
+    if (f == null) break;
+    const active = f.evaluateHandle(() => document.activeElement);
+    const inner = await (format === "url" ? active.catch(() => null) : active);
+    if (inner === null) break;
+    const probe = await inner.evaluate((a) => {
+      if (a === null || a === document.body) return "body";
+      return a.tagName === "IFRAME"
+        ? null
+        : ((a as HTMLElement).dataset.probe ?? a.tagName);
+    });
+    if (probe !== null) {
+      if (format === "subject") return [...parts, probe].join(">");
+      const path = f.url().startsWith("blob:")
+        ? "scf"
+        : new URL(f.url()).pathname;
+      return `${path}:${probe}`;
+    }
+    parts.push("frame");
+    handle = inner;
+  }
+  return format === "subject" ? parts.join(">") : "unknown";
+}
+
+export function countPortMessages(page: Page, method: string) {
+  return page.addInitScript((method) => {
+    const w = Object.assign(window, { __messageCount: 0 });
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (
+      this: MessagePort,
+      m: unknown,
+      ...rest: unknown[]
+    ) {
+      if (
+        m !== null &&
+        typeof m === "object" &&
+        "method" in m &&
+        m.method === method
+      )
+        w.__messageCount++;
+      return (post as (...args: unknown[]) => void).call(this, m, ...rest);
+    };
+  }, method);
+}
+
+export const messageCount = () =>
+  (window as Window & { __messageCount?: number }).__messageCount ?? 0;
+
+export async function captureColumns(page: Page, region: Box) {
+  const shot = async (offset: number) =>
+    PNG.sync.read(
+      await page.screenshot({
+        clip: { ...region, x: offset + region.x, y: 40 + region.y },
+        animations: "disabled",
+        caret: "hide",
+      }),
+    );
+  return [await shot(20), await shot(660)] as const;
+}
+
 /** Waits until `n` remote slots are revealed, fonts are loaded everywhere, and geometry is stable. */
 export async function settle(page: Page, n?: number): Promise<void> {
   const count = n ?? (await page.locator("#inline .subject").count());
-  await expect(
-    page.locator("#remote [data-rc-slot][data-rc-revealed]"),
-  ).toHaveCount(count, { timeout: 15_000 });
+  await expectRevealed(page, count, 15_000);
   // Every slot in every frame (nested remotes, remotes in the inline column) is revealed.
   await expect
     .poll(
@@ -298,16 +405,12 @@ export async function comparePixels(
         bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
     return Math.ceil(Math.min(bottom, window.innerHeight) - 40) + 8;
   });
-  const shot = async (x: number) =>
-    PNG.sync.read(
-      await page.screenshot({
-        clip: { x, y: 40, width: 600, height: Math.max(h, 1) },
-        animations: "disabled",
-        caret: "hide",
-      }),
-    );
-  const a = await shot(20);
-  const b = await shot(660);
+  const [a, b] = await captureColumns(page, {
+    x: 0,
+    y: 0,
+    width: 600,
+    height: Math.max(h, 1),
+  });
   const diff = new PNG({ width: a.width, height: a.height });
   const n = pixelmatch(a.data, b.data, diff.data, a.width, a.height, {
     threshold: 0.1,

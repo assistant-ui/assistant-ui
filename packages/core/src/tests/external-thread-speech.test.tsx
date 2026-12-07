@@ -308,6 +308,115 @@ describe("ExternalThread speech", () => {
     expect(aui().thread.getState().speech).toBeUndefined();
   });
 
+  it("cancels the outer utterance before starting reentrant speech", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({ speechAdapter: adapter });
+    const speak = adapter.speak;
+    const events: string[] = [];
+    adapter.speak = (text) => {
+      events.push(`speak ${text}`);
+      const utterance = speak(text);
+      if (text === "hello there") {
+        const cancel = utterance.cancel;
+        utterance.cancel = () => {
+          events.push("cancel outer");
+          cancel();
+        };
+        aui().thread.message({ id: "u1" }).speak();
+      }
+      return utterance;
+    };
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(events).toEqual(["speak hello there", "cancel outer", "speak hi"]);
+    expect(aui().thread.getState().speech?.messageId).toBe("u1");
+    await act(async () => {
+      aui().thread.stopSpeaking();
+    });
+    expect(utterances[1]!.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("lets a reentrant stop supersede pending speech", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({ speechAdapter: adapter });
+    const speak = adapter.speak;
+    adapter.speak = (text) => {
+      const utterance = speak(text);
+      if (text === "hello there") {
+        aui().thread.message({ id: "u1" }).speak();
+        aui().thread.stopSpeaking();
+      }
+      return utterance;
+    };
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
+    expect(aui().thread.getState().speech).toBeUndefined();
+  });
+
+  it("lets a message stop from inside a superseded utterance's cancel cancel the held speak", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({ speechAdapter: adapter });
+    const speak = adapter.speak;
+    adapter.speak = (text) => {
+      const utterance = speak(text);
+      if (text === "hello there") {
+        const cancel = utterance.cancel;
+        utterance.cancel = () => {
+          cancel();
+          aui().thread.message({ id: "u1" }).stopSpeaking();
+        };
+        aui().thread.message({ id: "u1" }).speak();
+      }
+      return utterance;
+    };
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(utterances).toHaveLength(1);
+    expect(aui().thread.getState().speech).toBeUndefined();
+  });
+
+  it("lets a reentrant message stop target only the pending message", async () => {
+    const { adapter, utterances } = createFakeAdapter();
+    const aui = renderThreadWithProps({ speechAdapter: adapter });
+    const speak = adapter.speak;
+    const errors: unknown[] = [];
+    adapter.speak = (text) => {
+      const utterance = speak(text);
+      if (text === "hello there") {
+        aui().thread.message({ id: "u1" }).speak();
+        try {
+          aui().thread.message({ id: "a1" }).stopSpeaking();
+        } catch (error) {
+          errors.push(error);
+        }
+        aui().thread.message({ id: "u1" }).stopSpeaking();
+      }
+      return utterance;
+    };
+
+    await act(async () => {
+      aui().thread.message({ id: "a1" }).speak();
+    });
+
+    expect(errors.map((error) => (error as Error).message)).toEqual([
+      "Message is not being spoken",
+    ]);
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
+    expect(aui().thread.getState().speech).toBeUndefined();
+  });
+
   it("message stopSpeaking throws unless that message is being spoken", async () => {
     const { adapter, utterances } = createFakeAdapter();
     const aui = renderThreadWithProps({ speechAdapter: adapter });
@@ -383,6 +492,32 @@ describe("ExternalThread speech", () => {
         status: { type: "starting" },
       });
     });
+  });
+
+  it("cancels the utterance when subscribe throws", async () => {
+    const cancel = vi.fn();
+    const error = new Error("subscribe failed");
+    const aui = renderThreadWithProps({
+      speechAdapter: {
+        speak: () => ({
+          status: { type: "starting" },
+          cancel,
+          subscribe: () => {
+            throw error;
+          },
+        }),
+      },
+    });
+
+    await act(async () => {
+      expect(() => aui().thread.message({ id: "a1" }).speak()).toThrow(error);
+    });
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(aui().thread.getState().speech).toBeUndefined();
+    expect(() => aui().thread.stopSpeaking()).toThrow(
+      "No message is being spoken",
+    );
   });
 
   it("handles utterances that end synchronously on subscribe", async () => {

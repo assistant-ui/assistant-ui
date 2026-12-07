@@ -792,17 +792,11 @@ export class RemoteThreadListThreadListRuntimeCore
     return result;
   }
 
-  public getThreadRuntimeCore(threadIdOrRemoteId: string) {
+  public getThreadRuntimeCore(
+    threadIdOrRemoteId: string,
+  ): ThreadRuntimeCore | undefined {
     const data = this.getItemById(threadIdOrRemoteId);
-    if (!data)
-      throw threadNotFoundError(threadIdOrRemoteId, "getting its runtime");
-
-    const result = this._hookManager.getThreadRuntimeCore(data.id);
-    if (!result)
-      throw new Error(
-        `Runtime for thread "${threadIdOrRemoteId}" not found while getting its runtime.`,
-      );
-    return result;
+    return data && this._hookManager.getThreadRuntimeCore(data.id);
   }
 
   /** @deprecated Experimental since 2026-08-03. Not scheduled for removal; the API may change in any release. */

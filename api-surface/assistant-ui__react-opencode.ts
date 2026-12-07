@@ -361,6 +361,9 @@ declare class AssistantCloudThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
   list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudThreadMessageListResponse>;
+  listPages(threadId: string, format?: string): AsyncGenerator<AssistantCloudThreadMessageListResponse & {
+    readAt: number;
+  }, void, any>;
   create(threadId: string, body: AssistantCloudThreadMessageCreateBody): Promise<AssistantCloudMessageCreateResponse>;
   update(threadId: string, messageId: string, body: AssistantCloudThreadMessageUpdateBody): Promise<void>;
   delete(threadId: string, messageIds: string[]): Promise<void>;
@@ -2261,6 +2264,8 @@ type ThreadMessageLikePart = ThreadUserMessagePart | ThreadAssistantMessagePart 
   readonly unstable_interactions?: Unstable_ToolInteractionLog;
 };
 
+type ThreadRunState = "in-progress" | "interrupted";
+
 type ThreadRuntime = {
   readonly path: ThreadRuntimePath;
   readonly composer: ThreadComposerRuntime;
@@ -2334,6 +2339,7 @@ type ThreadRuntimeState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume: boolean;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly ThreadMessage[];
   readonly state: ReadonlyJSONValue;

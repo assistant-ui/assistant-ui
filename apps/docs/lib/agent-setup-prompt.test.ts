@@ -63,12 +63,17 @@ describe("agent setup prompt", () => {
   it("matches the prompt the setup app and the CLI show", () => {
     const read = (file: string) =>
       readFileSync(path.resolve(__dirname, "../../..", file), "utf8");
-    expect(read("apps/setup/lib/config.ts")).toContain(
+    expect(read("packages/setup-agent/src/catalog.ts")).toContain(
       `"${AGENT_SETUP_PROMPT}"`,
     );
-    expect(read("packages/cli/src/lib/setup-session.ts")).toContain(
-      `"${AGENT_SETUP_PROMPT}"`,
+    expect(read("apps/setup/lib/config.ts")).toMatch(
+      /export \{ AGENT_SETUP_PROMPT \} from "setup-agent\/internal"/,
     );
+    const cli = read("packages/cli/src/lib/setup-session.ts");
+    expect(cli).toMatch(
+      /AGENT_SETUP_PROMPT,[\s\S]*?from "setup-agent\/internal"/,
+    );
+    expect(cli).toMatch(/: AGENT_SETUP_PROMPT;/);
   });
 
   it("names a docs page by its canonical URL", () => {

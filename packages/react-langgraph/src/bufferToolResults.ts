@@ -1,3 +1,4 @@
+import { takeCompleteToolResultBatch } from "@assistant-ui/core/internal";
 /**
  * Buffer client tool results for a turn and release them only once every
  * pending tool call has one. This lets the LangGraph runtime resume a turn
@@ -23,9 +24,5 @@ export const bufferToolResult = <T extends { tool_call_id: string }>(
     ? pendingIds
     : [result.tool_call_id];
 
-  if (!expected.every((id) => buffer.has(id))) return null;
-
-  const batch = expected.map((id) => buffer.get(id)!);
-  for (const id of expected) buffer.delete(id);
-  return batch;
+  return takeCompleteToolResultBatch(buffer, expected);
 };

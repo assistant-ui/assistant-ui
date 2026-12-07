@@ -1,25 +1,10 @@
 "use client";
 
+import { parseCatalog } from "setup-agent/internal";
 import { useSyncExternalStore } from "react";
 import { DOCS_URL } from "@/lib/config";
 
-/**
- * Product names by slug, read from the docs catalog: its products are
- * `## Name` sections with a `Slug: slug` line, its guides and elements are
- * `- slug: Name (url, …)` bullets.
- */
-export const parseCatalog = (markdown: string): Map<string, string> => {
-  const names = new Map<string, string>();
-  for (const match of markdown.matchAll(/^## (.+)\n+Slug: (\S+)$/gm)) {
-    names.set(match[2]!, match[1]!.trim());
-  }
-  for (const match of markdown.matchAll(
-    /^- ([a-z0-9][a-z0-9/-]*): ([^(\n]+?) \(https?:\/\//gm,
-  )) {
-    names.set(match[1]!, match[2]!.trim());
-  }
-  return names;
-};
+export { parseCatalog };
 
 /** The install guide the agent reads for a product. */
 export const installGuideUrl = (slug: string) =>

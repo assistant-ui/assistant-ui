@@ -716,9 +716,11 @@ export async function checkTsBlocks(
 
   for (const page of pages) {
     const source = read(page);
-    const generated = source.includes(
-      "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
-    );
+    const reference =
+      /\/api-reference\//.test(page) ||
+      source.includes(
+        "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
+      );
     const blocks = extractTsBlocks(page, source);
     all.push(...blocks);
     const pageDir = path.join(dir, "pages", slug(page));
@@ -891,7 +893,7 @@ export async function checkTsBlocks(
         file: fileOf[i]!,
         text,
         pagePackages,
-        ...((generated || integration) && valid[i]!.declared.signatureOnly
+        ...((reference || integration) && valid[i]!.declared.signatureOnly
           ? {
               signature: {
                 names: [...names[i]!.declared],

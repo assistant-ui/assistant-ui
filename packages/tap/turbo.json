@@ -3,6 +3,12 @@
   "tasks": {
     "typecheck": {
       "dependsOn": ["^build", "build"]
+    },
+    "test": {
+      "dependsOn": ["^build", "build"]
+    },
+    "test:coverage": {
+      "dependsOn": ["^build", "build"]
     }
   }
 }

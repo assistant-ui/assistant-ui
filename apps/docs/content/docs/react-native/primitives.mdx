@@ -525,7 +525,7 @@ import { MessagePrimitive } from "@assistant-ui/react-native";
 
 ### MessagePrimitive.Root
 
-Container `View` for a single message.
+Container `View` for a single message. On pointer devices, read `s.message.isHovering` to show actions while the pointer is over the message. Touch input leaves hover state unchanged.
 
 ```tsx
 <MessagePrimitive.Root style={styles.messageBubble}>

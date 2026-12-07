@@ -7,16 +7,16 @@ import { AssistantMessageAccumulator } from "../../accumulators/assistant-messag
 import { NO_RESULT } from "../../tool/ToolResponse";
 import type { AssistantMessage } from "../../utils/types";
 
-const roundTripFirstPart = async <T>(
+const roundTripLastMessage = async (
   chunks: AssistantStreamChunk[],
-): Promise<T> => {
+): Promise<AssistantMessage> => {
   const source = new ReadableStream<AssistantStreamChunk>({
     start(controller) {
       for (const chunk of chunks) controller.enqueue(chunk);
       controller.close();
     },
   });
-  let last: { parts: readonly unknown[] } | undefined;
+  let last: AssistantMessage | undefined;
   await source
     .pipeThrough(new DataStreamEncoder())
     .pipeThrough(new DataStreamDecoder())
@@ -24,12 +24,16 @@ const roundTripFirstPart = async <T>(
     .pipeTo(
       new WritableStream({
         write(message) {
-          last = message as unknown as { parts: readonly unknown[] };
+          last = message;
         },
       }),
     );
-  return last!.parts[0] as T;
+  return last!;
 };
+
+const roundTripFirstPart = async <T>(
+  chunks: AssistantStreamChunk[],
+): Promise<T> => (await roundTripLastMessage(chunks)).parts[0] as T;
 
 const decodeLines = async (
   lines: string[],
@@ -115,6 +119,177 @@ const encodeChunks = async (chunks: AssistantStreamChunk[]) => {
     );
   return output.join("").trimEnd().split("\n");
 };
+
+describe("step-reset on the data stream", () => {
+  it("encodes the reset as a data-compatible marker", async () => {
+    const lines = await encodeChunks([{ type: "step-reset", path: [] }]);
+
+    expect(lines).toEqual(['2:[{"type":"aui-step-reset"}]']);
+  });
+
+  it("decodes the exact marker as a step reset", async () => {
+    const chunks = await decodeLines(['2:[{"type":"aui-step-reset"}]']);
+
+    expect(chunks).toEqual([{ type: "step-reset", path: [] }]);
+  });
+
+  it.each([
+    '2:[{"type":"aui-step-reset","extra":true}]',
+    '2:[{"type":"aui-step-reset"},{"type":"aui-step-reset"}]',
+    '2:[{"type":"other"}]',
+  ])("continues to decode non-marker data as data: %s", async (line) => {
+    const chunks = await decodeLines([line]);
+
+    expect(chunks).toEqual([
+      { type: "data", path: [], data: JSON.parse(line.slice(2)) },
+    ]);
+  });
+
+  it("does not finish args for a tool call discarded by the reset", async () => {
+    const lines = await encodeChunks([
+      { type: "step-start", path: [], messageId: "s1" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "call_1", toolName: "weather" },
+      },
+      { type: "text-delta", path: [0], textDelta: '{"city":' },
+      { type: "step-reset", path: [] },
+    ]);
+
+    expect(lines).toEqual([
+      'f:{"path":[],"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'c:{"toolCallId":"call_1","argsTextDelta":"{\\"city\\":"}',
+      '2:[{"type":"aui-step-reset"}]',
+    ]);
+  });
+
+  it("round trips only the retry when it reuses the failed tool call id", async () => {
+    const usage = { inputTokens: 1, outputTokens: 2 };
+    const message = await roundTripLastMessage([
+      { type: "step-start", path: [], messageId: "failed-step" },
+      { type: "part-start", path: [], part: { type: "text" } },
+      { type: "text-delta", path: [0], textDelta: "BAD" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "call_1", toolName: "weather" },
+      },
+      { type: "text-delta", path: [1], textDelta: '{"city":"bad"}' },
+      { type: "tool-call-args-text-finish", path: [1] },
+      { type: "result", path: [1], result: { stale: true }, isError: false },
+      { type: "part-finish", path: [1] },
+      { type: "step-reset", path: [] },
+      { type: "part-start", path: [], part: { type: "text" } },
+      { type: "text-delta", path: [2], textDelta: "OK" },
+      { type: "part-finish", path: [2] },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "call_1", toolName: "weather" },
+      },
+      { type: "text-delta", path: [3], textDelta: '{"city":"NYC"}' },
+      { type: "tool-call-args-text-finish", path: [3] },
+      { type: "result", path: [3], result: { temp: 72 }, isError: false },
+      { type: "part-finish", path: [3] },
+      {
+        type: "message-finish",
+        path: [],
+        finishReason: "stop",
+        usage,
+      },
+    ]);
+
+    expect(message.parts).toEqual([
+      expect.objectContaining({ type: "text", text: "OK" }),
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "call_1",
+        toolName: "weather",
+        argsText: '{"city":"NYC"}',
+        result: { temp: 72 },
+      }),
+    ]);
+  });
+
+  it("keeps a tool call from an earlier step when a 9: frame repeats it before the reset", async () => {
+    const chunks = await decodeLines([
+      'f:{"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'f:{"messageId":"s2"}',
+      '9:{"toolCallId":"call_1","toolName":"weather","args":{"city":"NYC"}}',
+      '2:[{"type":"aui-step-reset"}]',
+      'a:{"toolCallId":"call_1","result":{"temp":72}}',
+    ]);
+
+    expect(chunks.find((chunk) => chunk.type === "result")).toMatchObject({
+      result: { temp: 72 },
+    });
+  });
+
+  it("keeps args open for a tool call started before the reset step", async () => {
+    const lines = await encodeChunks([
+      { type: "step-start", path: [], messageId: "s1" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "kept", toolName: "weather" },
+      },
+      { type: "step-start", path: [], messageId: "s2" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "retry", toolName: "weather" },
+      },
+      { type: "step-reset", path: [] },
+      { type: "text-delta", path: [0], textDelta: "{}" },
+      { type: "tool-call-args-text-finish", path: [0] },
+    ]);
+
+    expect(lines).toEqual([
+      'f:{"path":[],"messageId":"s1"}',
+      'b:{"toolCallId":"kept","toolName":"weather"}',
+      'f:{"path":[],"messageId":"s2"}',
+      'b:{"toolCallId":"retry","toolName":"weather"}',
+      '2:[{"type":"aui-step-reset"}]',
+      'c:{"toolCallId":"kept","argsTextDelta":"{}"}',
+      'c:{"toolCallId":"kept","argsTextDelta":"","isFinal":true}',
+    ]);
+  });
+
+  it("drops late frames for a tool call the reset discarded", async () => {
+    const chunks = await decodeLines([
+      'f:{"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      '2:[{"type":"aui-step-reset"}]',
+      'c:{"toolCallId":"call_1","argsTextDelta":"{}","isFinal":true}',
+      'a:{"toolCallId":"call_1","result":{"stale":true}}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'a:{"toolCallId":"call_1","result":{"temp":72}}',
+    ]);
+
+    expect(
+      chunks.filter((chunk) => chunk.type === "result").map((c) => c.result),
+    ).toEqual([{ temp: 72 }]);
+  });
+
+  it("keeps a tool call started before the latest step start across a reset", async () => {
+    const chunks = await decodeLines([
+      'f:{"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'c:{"toolCallId":"call_1","argsTextDelta":"{}","isFinal":true}',
+      'e:{"finishReason":"tool-calls","usage":{"inputTokens":1,"outputTokens":1},"isContinued":false}',
+      'f:{"messageId":"s2"}',
+      '2:[{"type":"aui-step-reset"}]',
+      'a:{"toolCallId":"call_1","result":{"temp":72}}',
+    ]);
+
+    expect(chunks.find((chunk) => chunk.type === "result")).toMatchObject({
+      result: { temp: 72 },
+    });
+  });
+});
 
 describe("DataStreamEncoder streamed tool-call args", () => {
   it("marks the final args frame when args finish", async () => {

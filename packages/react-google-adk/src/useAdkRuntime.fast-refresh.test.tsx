@@ -4,33 +4,13 @@ import { act } from "react";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { AdkThreadSnapshot } from "./types";
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-const refreshHarness = vi.hoisted(() => {
-  const state: {
-    renderer: RendererInternals | undefined;
-    roots: Set<unknown>;
-  } = { renderer: undefined, roots: new Set() };
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-    supportsFiber: true,
-    inject: (internals: RendererInternals) => {
-      state.renderer = internals;
-      return 1;
-    },
-    onScheduleFiberRoot: () => {},
-    onCommitFiberRoot: (_id: number, root: unknown) => state.roots.add(root),
-    onCommitFiberUnmount: () => {},
-  });
-  return state;
-});
+const { rendererState, fiberRoots, scheduleRefresh } = await vi.hoisted(
+  async () => {
+    const { installFastRefresh } =
+      await import("@assistant-ui/x-react18/testing");
+    return installFastRefresh(vi);
+  },
+);
 
 const { aui } = vi.hoisted(() => ({
   aui: {
@@ -64,8 +44,8 @@ const { useAdkRuntime } = await import("./useAdkRuntime");
 
 afterEach(() => {
   cleanup();
-  refreshHarness.renderer?.setRefreshHandler(() => undefined);
-  refreshHarness.roots.clear();
+  rendererState.current?.setRefreshHandler(() => undefined);
+  fiberRoots.clear();
 });
 afterAll(() => vi.unstubAllGlobals());
 
@@ -78,18 +58,7 @@ const deferred = <T,>() => {
 };
 
 const refresh = async (Before: unknown, After: unknown) => {
-  const family: Family = { current: After };
-  refreshHarness.renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of refreshHarness.roots) {
-      refreshHarness.renderer!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-    }
-  });
+  await scheduleRefresh(Before, After, act);
   await act(async () => {});
 };
 

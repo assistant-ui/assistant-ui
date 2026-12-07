@@ -3,7 +3,11 @@ import type {
   PendingAttachment,
   CompleteAttachment,
 } from "../types/attachment";
-import type { ThreadUserMessagePart } from "../types/message";
+import type {
+  FileMessagePart,
+  ImageMessagePart,
+  ThreadUserMessagePart,
+} from "../types/message";
 import { generateId } from "../utils/id";
 
 export type AttachmentAdapter = {
@@ -219,6 +223,23 @@ export function fileMatchesAccept(
   }
 
   return false;
+}
+
+export function toReceivedFileAttachment(
+  id: string,
+  file: FileMessagePart,
+  imagePart: ImageMessagePart,
+  filename = file.filename,
+): CompleteAttachment {
+  const isImage = file.mimeType.startsWith("image/");
+  return {
+    id,
+    type: isImage ? "image" : "file",
+    name: filename ?? "file",
+    content: [isImage ? imagePart : file],
+    contentType: file.mimeType,
+    status: { type: "complete" },
+  };
 }
 
 export function partToCompleteAttachment(

@@ -1,53 +1,19 @@
-import { expect, test, type Page } from "@playwright/test";
-
-const revealed = (page: Page) =>
-  page.locator("#remote [data-rc-slot][data-rc-revealed]");
-const frame = (page: Page, id = "main") =>
-  page.frameLocator(`#remote .subject-${id} iframe`);
-const events = (page: Page) => page.evaluate(() => window.__events);
-
-/** Focus as a path: "host:<id>" or "<subject id>><probe>", nested frames as "<subject>>frame>…". */
-async function focusPath(page: Page): Promise<string> {
-  const top = await page.evaluateHandle(() => document.activeElement);
-  const host = await top.evaluate((a) =>
-    a === null || a.tagName !== "IFRAME"
-      ? `host:${(a as HTMLElement | null)?.id || a?.tagName}`
-      : null,
-  );
-  if (host !== null) return host;
-  const parts = [
-    await top.evaluate(
-      (a) =>
-        (a as Element)
-          .closest("[data-rc-slot]")
-          ?.className.match(/subject-(\S+)/)?.[1] ?? "?",
-    ),
-  ];
-  let handle = top;
-  for (let depth = 0; depth < 4; depth++) {
-    const f = await handle.asElement()?.contentFrame();
-    if (f == null) break;
-    const inner = await f.evaluateHandle(() => document.activeElement);
-    const desc = await inner.evaluate((a) =>
-      a === null || a === document.body
-        ? "body"
-        : a.tagName === "IFRAME"
-          ? null
-          : ((a as HTMLElement).dataset.probe ?? a.tagName),
-    );
-    if (desc !== null) return [...parts, desc].join(">");
-    parts.push("frame");
-    handle = inner;
-  }
-  return parts.join(">");
-}
+import { expect, test } from "@playwright/test";
+import {
+  frame,
+  events,
+  expectRevealed,
+  focused,
+  countPortMessages,
+  messageCount,
+} from "./helpers.js";
 
 test.describe("tab order across remotes", () => {
   test("Tab and Shift+Tab visit host and remote stops in document order, skipping remotes without stops", async ({
     page,
   }) => {
     await page.goto("/?case=tab-order");
-    await expect(revealed(page)).toHaveCount(4, { timeout: 15_000 });
+    await expectRevealed(page, 4, 15_000);
     await expect(
       frame(page, "n").frameLocator("iframe").locator("[data-probe=first]"),
     ).toBeVisible();
@@ -64,11 +30,11 @@ test.describe("tab order across remotes", () => {
     await page.locator("#b0").focus();
     for (const want of forward) {
       await page.keyboard.press("Tab");
-      await expect.poll(() => focusPath(page)).toBe(want);
+      await expect.poll(() => focused(page, "subject")).toBe(want);
     }
     for (const want of [...forward].reverse().slice(1).concat("host:b0")) {
       await page.keyboard.press("Shift+Tab");
-      await expect.poll(() => focusPath(page)).toBe(want);
+      await expect.poll(() => focused(page, "subject")).toBe(want);
     }
   });
 });
@@ -78,7 +44,7 @@ test.describe("long-running RPC", () => {
     page,
   }) => {
     await page.goto("/?case=rpc-cancel");
-    await expect(revealed(page)).toHaveCount(1);
+    await expectRevealed(page, 1);
     const f = frame(page);
     await f.locator("[data-probe=start]").click();
     await expect(f.locator("[data-probe=status]")).toHaveText("pending");
@@ -98,30 +64,11 @@ test.describe("high-frequency props", () => {
   test("bursts coalesce, every update lands, the remote ends on the last value", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as { __props: number };
-      w.__props = 0;
-      const post = MessagePort.prototype.postMessage;
-      MessagePort.prototype.postMessage = function (
-        this: MessagePort,
-        m: unknown,
-        ...rest: unknown[]
-      ) {
-        if (
-          m !== null &&
-          typeof m === "object" &&
-          (m as { method?: unknown }).method ===
-            "rc/notifications/props-changed"
-        )
-          w.__props++;
-        return (post as (...a: unknown[]) => void).call(this, m, ...rest);
-      };
-    });
+    await countPortMessages(page, "rc/notifications/props-changed");
     await page.goto("/?case=high-frequency");
-    await expect(revealed(page)).toHaveCount(1);
+    await expectRevealed(page, 1);
     const count = frame(page).locator("[data-probe=count]");
-    const sent = () =>
-      page.evaluate(() => (window as unknown as { __props: number }).__props);
+    const sent = () => page.evaluate(messageCount);
 
     // 1000 updates in one task: one message.
     let before = await sent();
@@ -170,7 +117,7 @@ test.describe("transitions", () => {
     page,
   }) => {
     await page.goto("/?case=transition");
-    await expect(revealed(page)).toHaveCount(1);
+    await expectRevealed(page, 1);
     const samples = await page.evaluate(
       () =>
         new Promise<[number, number][]>((resolve) => {
@@ -205,7 +152,7 @@ test.describe("transitions", () => {
 test.describe("text selection", () => {
   test("text in a remote can be selected and copied", async ({ page }) => {
     await page.goto("/?case=selection");
-    await expect(revealed(page)).toHaveCount(1);
+    await expectRevealed(page, 1);
     const text = frame(page).locator("[data-probe=text]");
     await text.click({ clickCount: 3 });
     const f = (await (await page
@@ -348,7 +295,7 @@ test.describe("teardown", () => {
       });
     const cycle = async () => {
       await page.evaluate(() => window.__case.set({ hidden: false }));
-      await expect(revealed(page)).toHaveCount(12, { timeout: 15_000 });
+      await expectRevealed(page, 12, 15_000);
       // Use the things that install listeners: an open popover, a host call.
       await frame(page, "t0").locator("[data-probe=trigger]").click();
       await expect(

@@ -1,3 +1,5 @@
+import "./lib/response-bytes-polyfill";
+
 if (process.env.NODE_ENV === "development") {
   import("react-grab");
 }

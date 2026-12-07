@@ -1,0 +1,260 @@
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { fold } from "./index.ts";
+
+const lines = (...l: string[]) => l.join("\n");
+
+const LAYOUTS: [name: string, command: string, folded: string][] = [
+  [
+    "chains and lists",
+    "cd apps/web && pnpm install && pnpm test 2>&1 | tail -20; echo done",
+    lines(
+      "cd apps/web &&",
+      "  pnpm install &&",
+      "  pnpm test 2>&1 |",
+      "  tail -20;",
+      "echo done",
+    ),
+  ],
+  [
+    "or, and a background job",
+    "server & sleep 2 && curl localhost || exit 1",
+    lines("server &", "sleep 2 &&", "  curl localhost ||", "  exit 1"),
+  ],
+  [
+    "a for loop",
+    'for f in *.ts; do wc -l "$f"; done',
+    lines("for f in *.ts; do", '  wc -l "$f";', "done"),
+  ],
+  [
+    "if and else",
+    "if [ -f x ]; then echo yes; else echo no; fi",
+    lines("if [ -f x ]; then", "  echo yes;", "else", "  echo no;", "fi"),
+  ],
+  [
+    "elif",
+    "if a; then b; elif c; then d; fi",
+    lines("if a; then", "  b;", "elif c; then", "  d;", "fi"),
+  ],
+  [
+    "a loop inside a pipeline",
+    'cat f | while read l; do echo "$l"; done | sort',
+    lines(
+      "cat f |",
+      "  while read l; do",
+      '    echo "$l";',
+      "  done |",
+      "  sort",
+    ),
+  ],
+  [
+    "a brace group",
+    "{ a; b; } 2>&1 | tee log",
+    lines("{", "  a;", "  b;", "} 2>&1 |", "  tee log"),
+  ],
+  [
+    "a subshell",
+    "(cd x && make) && echo ok",
+    lines("(cd x &&", "  make) &&", "  echo ok"),
+  ],
+  [
+    "a subshell inside a chain",
+    "test -d node_modules || (cd .. && pnpm install)",
+    lines("test -d node_modules ||", "  (cd .. &&", "    pnpm install)"),
+  ],
+  [
+    "a function",
+    'f() { local x=$1; echo "$x"; }; f a',
+    lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),
+  ],
+  [
+    "quotes and escapes",
+    `echo "a && b" 'c | d' e\\;f \\&\\& && echo "it's \\"x; y\\""`,
+    lines(`echo "a && b" 'c | d' e\\;f \\&\\& &&`, `  echo "it's \\"x; y\\""`),
+  ],
+  [
+    "command substitution and backticks",
+    "x=$(git rev-parse HEAD && echo; true) && echo `date && whoami` ${y:-a;b}",
+    lines(
+      "x=$(git rev-parse HEAD && echo; true) &&",
+      "  echo `date && whoami` ${y:-a;b}",
+    ),
+  ],
+  [
+    "process substitution and arithmetic",
+    "diff <(sort a | uniq) <(sort b) || echo $((1 + (2 * 3))); for ((i=0; i<3; i++)); do echo $i; done",
+    lines(
+      "diff <(sort a | uniq) <(sort b) ||",
+      "  echo $((1 + (2 * 3)));",
+      "for ((i=0; i<3; i++)); do",
+      "  echo $i;",
+      "done",
+    ),
+  ],
+  [
+    "a [[ ]] test",
+    "[[ -f a && ( -f b || -f c ) ]] && echo yes",
+    lines("[[ -f a && ( -f b || -f c ) ]] &&", "  echo yes"),
+  ],
+  [
+    "a case statement over lines",
+    'case "$1" in\n-h|--help) usage; exit 0;;\n*) run "$@";;\nesac',
+    lines(
+      'case "$1" in',
+      "  -h|--help) usage; exit 0;;",
+      '  *) run "$@";;',
+      "esac",
+    ),
+  ],
+  [
+    "a case statement",
+    "case $x in a|b) echo ab;; *) echo other;; esac; echo after",
+    lines("case $x in a|b) echo ab;; *) echo other;; esac;", "echo after"),
+  ],
+  [
+    "comments",
+    "a && # why a\nb # why b; not a break\n# alone",
+    lines("a && # why a", "  b # why b; not a break", "# alone"),
+  ],
+  [
+    "a heredoc, with no break before its body",
+    "cat <<EOF > out && echo wrote\nhello $USER; a && b\n  EOF\nEOF\nls",
+    lines(
+      "cat <<EOF > out && echo wrote",
+      "hello $USER; a && b",
+      "  EOF",
+      "EOF",
+      "ls",
+    ),
+  ],
+  [
+    "a here-string",
+    'grep x <<< "$v" && echo a\necho b',
+    lines('grep x <<< "$v" &&', "  echo a", "echo b"),
+  ],
+  [
+    "a quoted, tab-stripped heredoc",
+    "cat <<-'END' | wc -l\n\tx | y\n\tEND\necho next",
+    lines("cat <<-'END' | wc -l", "\tx | y", "\tEND", "echo next"),
+  ],
+  [
+    "a heredoc inside $( )",
+    'git commit -m "$(cat <<\'EOF\'\nFix: don\'t break (really) && "go"\n\nEOF\n)" && git push',
+    lines(
+      "git commit -m \"$(cat <<'EOF'",
+      'Fix: don\'t break (really) && "go"',
+      "",
+      "EOF",
+      ')" &&',
+      "  git push",
+    ),
+  ],
+  [
+    "a multi-line string",
+    "echo 'one\n  two' && true",
+    lines("echo 'one", "  two' &&", "  true"),
+  ],
+  [
+    "line continuations between flags",
+    "docker run \\\n    -v a:b \\\n -p 80:80 \\\n  img && echo ok",
+    lines(
+      "docker run \\",
+      "  -v a:b \\",
+      "  -p 80:80 \\",
+      "  img &&",
+      "  echo ok",
+    ),
+  ],
+  [
+    "a continuation before an operator",
+    "a \\\n  && b \\\n  | c",
+    lines("a &&", "  b |", "  c"),
+  ],
+  [
+    "a continuation inside a word",
+    "ec\\\nho hi && true",
+    lines("ec\\", "ho hi &&", "  true"),
+  ],
+  [
+    "already laid out",
+    "set -e\n\nif true\nthen\n    a &&\n        b\nfi\n",
+    lines("set -e", "if true", "then", "  a &&", "    b", "fi"),
+  ],
+  [
+    "an escaped blank at the end",
+    "echo a\\ \necho b",
+    lines("echo a\\ ", "echo b"),
+  ],
+  ["blank input", "  \n\t\n", ""],
+];
+
+/** Commands of the kind agents write, for the checks that hold for every command. */
+const MORE = [
+  "gh pr view 123 --json number,url -q '.url' | xargs open",
+  "find . -name '*.ts' -not -path './node_modules/*' -exec grep -l 'foo' {} \\; | head -20",
+  'for i in 1 2 3; do curl -s "http://localhost:$PORT/health" && break || sleep 1; done',
+  'npm test 2>&1 | tee /tmp/out.log; echo "exit: ${PIPESTATUS[0]}"',
+  'while IFS= read -r line; do echo "${line%%:*}"; done < <(git log --oneline -5)',
+  'trap \'rm -f "$tmp"\' EXIT; tmp=$(mktemp) && echo hi > "$tmp" && cat "$tmp"',
+  "python3 - <<'PY' && echo ran\nimport sys; print(sys.argv) # not a comment to bash\nPY",
+  'f() { local x=$1; echo "$x"; }; f a && f b',
+  "test -d node_modules || (cd .. && pnpm install --frozen-lockfile)",
+  "ls -la ~/.config | grep -v '^d' |& tee >(wc -l) >/dev/null",
+  "echo $'it\\'s; a && b' && echo \"x\"",
+  "function f { a; b; }; f && function g() { (x) }",
+  "until [ -f done.txt ]; do sleep 1; done & wait",
+  "x=(a b 'c d') && echo \"${#x[@]}\" >&2 &>/dev/null",
+  "if ! git diff --quiet; then git stash push -m wip && git pull --rebase; fi",
+  'x=$(tr a-z A-Z <<< "$v" | head -1) && echo "$x"\necho done',
+];
+
+/**
+ * The command as bash parses it, without comments or layout; null when bash rejects it. macOS's bash 3.2 rejects a
+ * heredoc inside `$( )` whose body holds a lone quote, which bash 5 parses.
+ */
+function parse(command: string): string | null {
+  try {
+    return execFileSync(
+      "bash",
+      ["-c", 'eval "__f() {\n$1\n}" && declare -f __f', "_", command],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+  } catch {
+    return null;
+  }
+}
+
+describe("fold", () => {
+  it.each(LAYOUTS)("lays out %s", (_, command, folded) => {
+    expect(fold(command)).toBe(folded);
+  });
+
+  const commands = [
+    ...LAYOUTS.map(([, command]) => command).filter((command) =>
+      command.trim(),
+    ),
+    ...MORE,
+  ];
+
+  // Bash prints a function's body in one canonical form, so the same print means the same command.
+  it.each(commands)("parses to the same command: %j", (command) => {
+    expect(parse(fold(command))).toBe(parse(command));
+  });
+
+  it("takes linear time over long runs of blanks", () => {
+    const blanks = " \t".repeat(100_000);
+    const command = [";", "&&", "|", "<<", "<<-", "\\\n"]
+      .map((part) => `a ${part}${blanks}`)
+      .join("\nb ");
+    const start = performance.now();
+    fold(command);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it.each(commands)("folds its own output to itself: %j", (command) => {
+    expect(fold(fold(command))).toBe(fold(command));
+  });
+});

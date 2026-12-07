@@ -65,6 +65,7 @@ import {
   type InMemoryThreadListProps,
 } from "./InMemoryThreadList";
 import { AdaptedRemoteThread } from "./AdaptedRemoteThread";
+import { runThreadRemoval } from "./remote-thread-list-mutation";
 import {
   applyTitleStream,
   isTitleSourceMessage,
@@ -1717,37 +1718,17 @@ const useRemoteThreadList = (
       if (data.status !== "regular") {
         throw threadStatusError(threadIdOrRemoteId, data.status, "be archived");
       }
-      const mutation = session.mutations.reserve(data.id, data);
-      let canApplyOptimisticUpdate = false;
-      const ensureThreadIsNotMain = (async () => {
-        do {
-          await ensureNotMain(data.id);
-        } while (isSameThread(store.value, data.id, session.mainThreadId));
-        requireAdapterGeneration(adapterGeneration);
-        canApplyOptimisticUpdate = true;
-        store.update(store.baseValue);
-      })();
-      try {
-        await store.optimisticUpdate(
-          {
-            execute: async () => {
-              await ensureThreadIsNotMain;
-              return mutation.run(async () => {
-                const { remoteId } = await data.initializeTask;
-                requireAdapterGeneration(adapterGeneration);
-                return currentAdapter.archive(remoteId);
-              });
-            },
-            optimistic: (state) =>
-              canApplyOptimisticUpdate
-                ? updateStatusReducer(state, data.id, "archived")
-                : state,
-          },
-          mutation.optimisticOrder,
-        );
-      } finally {
-        mutation.cancel();
-      }
+      await runThreadRemoval({
+        data,
+        store,
+        mutations: session.mutations,
+        ensureNotMain,
+        isMain: () => isSameThread(store.value, data.id, session.mainThreadId),
+        requireCurrentAdapter: () =>
+          requireAdapterGeneration(adapterGeneration),
+        execute: (remoteId) => currentAdapter.archive(remoteId),
+        optimistic: (state) => updateStatusReducer(state, data.id, "archived"),
+      });
       await leaveRemovedMainThread(data.id);
     },
     [
@@ -1824,39 +1805,18 @@ const useRemoteThreadList = (
       if (data.status !== "regular" && data.status !== "archived") {
         throw threadStatusError(threadIdOrRemoteId, data.status, "be deleted");
       }
-      const mutation = session.mutations.reserve(data.id, data);
-      let remoteId: string | undefined;
-      let result: void;
-      let canApplyOptimisticUpdate = false;
-      const ensureThreadIsNotMain = (async () => {
-        do {
-          await ensureNotMain(data.id);
-        } while (isSameThread(store.value, data.id, session.mainThreadId));
-        requireAdapterGeneration(adapterGeneration);
-        canApplyOptimisticUpdate = true;
-        store.update(store.baseValue);
-      })();
-      try {
-        result = await store.optimisticUpdate(
-          {
-            execute: async () => {
-              await ensureThreadIsNotMain;
-              return mutation.run(async () => {
-                ({ remoteId } = await data.initializeTask);
-                requireAdapterGeneration(adapterGeneration);
-                return currentAdapter.delete(remoteId);
-              });
-            },
-            optimistic: (state) =>
-              canApplyOptimisticUpdate
-                ? deleteThreadReducer(state, data.id, remoteId)
-                : state,
-          },
-          mutation.optimisticOrder,
-        );
-      } finally {
-        mutation.cancel();
-      }
+      const result = await runThreadRemoval({
+        data,
+        store,
+        mutations: session.mutations,
+        ensureNotMain,
+        isMain: () => isSameThread(store.value, data.id, session.mainThreadId),
+        requireCurrentAdapter: () =>
+          requireAdapterGeneration(adapterGeneration),
+        execute: (remoteId) => currentAdapter.delete(remoteId),
+        optimistic: (state, remoteId) =>
+          deleteThreadReducer(state, data.id, remoteId),
+      });
       await leaveRemovedMainThread(data.id);
       // An adapter swap resets the optimistic layer, and a listed thread's slot
       // id is its remote id, so a replacement adapter can re-list this slot

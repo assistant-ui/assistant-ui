@@ -3,28 +3,16 @@ import type {
   GenericThreadHistoryAdapter,
   ThreadHistoryAdapter,
   MessageFormatAdapter,
-  MessageFormatItem,
-  MessageFormatRepository,
 } from "../../../adapters/thread-history";
 import type { ExportedMessageRepositoryItem } from "../../../runtime/utils/message-repository";
 import type { ThreadMessage } from "../../../types";
-import type { Unstable_ToolInteractionLog } from "../../../types/message";
-import {
-  appendToolInteraction,
-  readToolInteractionLog,
-} from "../../../runtime/utils/tool-interactions";
-import { isJSONValueEqual } from "../../../utils/json/is-json-equal";
-import { getExternalStoreMessages } from "../../../runtime/utils/external-store-message";
 import {
   type AssistantCloud,
   type AssistantCloudEvent,
-  CloudAPIError,
-  CloudMessagePersistence,
-  type CloudMessageRunPhase,
+  type CloudMessagePersistence,
   type CloudRunState,
-  CloudRunReporter,
-  createFormattedPersistence,
   type RunMessageTelemetry,
+  CloudRunReporter,
 } from "assistant-cloud";
 import { auiV0DecodeSafely, auiV0Encode } from "./auiV0";
 import { useAssistantCloudEngagementEvents } from "./engagementEvents";
@@ -32,40 +20,27 @@ import { useCloudRunLeases } from "./runLeases";
 import {
   type RunMessageInfo,
   type StepTimestamp,
-  extractLastRunMessageInfo,
-  extractRunMessageInfo,
   extractRunTelemetry,
+  extractRunMessageInfo,
   extractTelemetry,
-  mergeRunMessageInfo,
   mergeStepTimestamps,
   withPersistenceFailure,
 } from "./runTelemetry";
-import { type AssistantClient, getClientId, useAui } from "@assistant-ui/store";
+import { type AssistantClient, useAui } from "@assistant-ui/store";
 import {
   type KeyedThreadListItem as CloudThreadListItem,
   tryGetKeyedThreadListItem,
 } from "../keyedThreadListItem";
 import type { FeedbackAdapter } from "../../../adapters/feedback";
-
-type ScopedPersistence = {
-  cloudRef: { current: RefObject<AssistantCloud> };
-  persistence: CloudMessagePersistence;
-  scope: unknown;
-};
-
-type CloudScopeSnapshot = {
-  cloud: AssistantCloud;
-  scope: unknown;
-};
-
-type CloudScopeContext = CloudScopeSnapshot & {
-  persistence: CloudMessagePersistence;
-};
-
-const threadPersistenceByList = new WeakMap<
-  getClientId.ClientId,
-  Map<string, ScopedPersistence>
->();
+import {
+  CloudHistoryScope,
+  type CloudScopeContext,
+  type CloudScopeSnapshot,
+  resolveExistingRemoteId,
+} from "./CloudHistoryScope";
+import { FormattedCloudHistory } from "./FormattedCloudHistory";
+import { createCloudBranchCopy } from "./copyCloudBranch";
+import { runPhaseOf, runStatusOf } from "./cloudRunStatus";
 
 export const DEFAULT_CLOUD_SCOPE = Symbol("assistant-ui:cloud-default-scope");
 
@@ -84,61 +59,8 @@ const runLedgerOf = (persistence: CloudMessagePersistence) => {
   return ledger;
 };
 
-/** The `error.code` of a message whose run went `staleAfter` without a heartbeat before it finished. */
-const RUN_STALE_ERROR_CODE = "run_stale";
-const RUN_STALE_STATUS = {
-  type: "incomplete",
-  reason: "error",
-  error: {
-    code: RUN_STALE_ERROR_CODE,
-    message: "This response was interrupted before it finished.",
-  },
-} as const;
-/** The `error.code` of a message whose run another tab or session is still writing. */
-const RUN_IN_PROGRESS_ERROR_CODE = "run_in_progress";
-const runInProgressStatus = (staleInMs: number) => ({
-  type: "incomplete" as const,
-  reason: "error" as const,
-  error: {
-    code: RUN_IN_PROGRESS_ERROR_CODE,
-    message: "Running in another tab…",
-    stale_in_ms: staleInMs,
-  },
-});
-
-/** The status a listed message shows for its run: none once the run ended. */
-const runStatusOf = (state: CloudRunState | undefined) =>
-  state === undefined
-    ? undefined
-    : state.status === "stale"
-      ? RUN_STALE_STATUS
-      : runInProgressStatus(state.staleInMs);
-
 // A run another session drives is the newest message of its branch, so it sits on the first page.
 export const RUN_STATE_PAGE_SIZE = 20;
-
-export { isEmptyReply } from "../../../store/message-run-state";
-
-const endPhaseOf = (message: ThreadMessage): CloudMessageRunPhase => {
-  const { status } = message;
-  if (status?.type !== "incomplete") return "done";
-  return status.reason === "cancelled"
-    ? "cancelled"
-    : status.reason === "error"
-      ? "error"
-      : "done";
-};
-
-const runPhaseOf = (
-  message: ThreadMessage,
-  persistence: CloudMessagePersistence,
-  key: string = message.id,
-): CloudMessageRunPhase | undefined => {
-  if (message.role !== "assistant") return undefined;
-  if (message.status.type === "running") return "running";
-  if (!persistence.hasOpenRun(key)) return undefined;
-  return endPhaseOf(message);
-};
 
 /**
  * How the run tracker stores a thread's running assistant message: as an
@@ -171,55 +93,10 @@ const isSettledMessage = (message: ThreadMessage) =>
   message.role === "assistant" &&
   (message.status.type === "complete" || message.status.type === "incomplete");
 
-const mergeInteractionLogs = (
-  stored: Unstable_ToolInteractionLog | undefined,
-  current: Unstable_ToolInteractionLog | undefined,
-): Unstable_ToolInteractionLog | undefined => {
-  const incoming = readToolInteractionLog(current);
-  if (!stored) return incoming;
-  if (!incoming) return stored;
-  const omitted = Math.max(stored.omitted ?? 0, incoming.omitted ?? 0);
-  let merged: Unstable_ToolInteractionLog = {
-    entries: stored.entries,
-    ...(omitted ? { omitted } : undefined),
-  };
-  for (const entry of incoming.entries) {
-    if (
-      merged.entries.some(
-        (existing) =>
-          existing.type === entry.type &&
-          existing.occurredAt === entry.occurredAt &&
-          isJSONValueEqual(existing.payload, entry.payload),
-      )
-    ) {
-      continue;
-    }
-    merged = appendToolInteraction(merged, entry);
-  }
-  return merged;
-};
-
-type CopiedThread = {
-  stored: Set<string>;
-  refused: Set<string>;
-  closed: boolean;
-  interactions: Map<string, Unstable_ToolInteractionLog>;
-};
-
-const RETRIED_COPY_STATUSES = new Set([401, 403, 408, 429]);
-// The thread is gone, or its end user may not write this month.
-const THREAD_REFUSAL_STATUSES = new Set([402, 404]);
-
-const isRefusedCopy = (error: unknown): error is CloudAPIError =>
-  error instanceof CloudAPIError &&
-  error.status >= 400 &&
-  error.status < 500 &&
-  !RETRIED_COPY_STATUSES.has(error.status);
-
 export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter {
-  private cloudRef: RefObject<AssistantCloud>;
-  private scopeRef: RefObject<unknown>;
-  private getAui: () => AssistantClient;
+  private readonly historyScope: CloudHistoryScope;
+  private readonly formatted = new FormattedCloudHistory();
+  private readonly copy: ReturnType<typeof createCloudBranchCopy>;
   private runReporterContext:
     | {
         cloud: AssistantCloud;
@@ -227,22 +104,8 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
         reporter: CloudRunReporter;
       }
     | undefined;
-  private copiedThreads = new WeakMap<
-    CloudMessagePersistence,
-    Map<string, Promise<CopiedThread>>
-  >();
   /** Set once a runtime reads or writes this thread as `aui/v0` rows. */
   public servesThreadMessages = false;
-  /** Set once a runtime persists through `withFormat`; the run tracker then writes through it. */
-  private formattedRunWriter: CloudRunWriter | undefined;
-  /** The thread list item a `withFormat` runtime pinned, whose persistence holds its rows. */
-  private formattedItem: (() => CloudThreadListItem | undefined) | undefined;
-  private copyQueues = new WeakMap<
-    CloudMessagePersistence,
-    Map<string, Promise<void>>
-  >();
-
-  private getStaleAfter: () => number | undefined;
 
   constructor(
     cloudRef: RefObject<AssistantCloud>,
@@ -250,105 +113,28 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     scopeRef: RefObject<unknown>,
     getStaleAfter: () => number | undefined = () => undefined,
   ) {
-    this.cloudRef = cloudRef;
-    this.scopeRef = scopeRef;
-    this.getAui = getAui;
-    this.getStaleAfter = getStaleAfter;
-  }
-
-  private get aui(): AssistantClient {
-    return this.getAui();
-  }
-
-  private captureScopeSnapshot(): CloudScopeSnapshot {
-    return {
-      cloud: this.cloudRef.current,
-      scope: this.scopeRef.current,
-    };
+    this.historyScope = new CloudHistoryScope(
+      cloudRef,
+      getAui,
+      scopeRef,
+      getStaleAfter,
+    );
+    this.copy = createCloudBranchCopy(this.historyScope);
   }
 
   public getCloud(): AssistantCloud {
-    return this.cloudRef.current;
+    return this.historyScope.cloud;
   }
 
   public getScope(): unknown {
-    return this.scopeRef.current;
+    return this.historyScope.scope;
   }
 
   public ownsThread(threadId: string): boolean {
-    const live = this.aui.threadListItem;
+    const live = this.historyScope.aui.threadListItem;
     if (!live.source) return false;
     const { id, remoteId } = live.getState();
     return id === threadId || remoteId === threadId;
-  }
-
-  private isCurrentScope({ scope }: CloudScopeSnapshot): boolean {
-    return Object.is(this.scopeRef.current, scope);
-  }
-
-  private assertCurrentScope(snapshot: CloudScopeSnapshot): void {
-    if (!this.isCurrentScope(snapshot)) {
-      throw new Error("Cloud scope changed during the persistence operation");
-    }
-  }
-
-  private captureScope(
-    threadListItem: CloudThreadListItem = this.aui.threadListItem,
-  ): CloudScopeContext {
-    const snapshot = this.captureScopeSnapshot();
-    return {
-      ...snapshot,
-      persistence: this.getPersistence(threadListItem, snapshot),
-    };
-  }
-
-  private getPersistence(
-    threadListItem: CloudThreadListItem = this.aui.threadListItem,
-    snapshot = this.captureScopeSnapshot(),
-  ): CloudMessagePersistence {
-    const threadListClientId = getClientId(this.aui.threads);
-    const state = threadListItem.getState();
-    const threadKeys = [
-      `id:${state.id}`,
-      ...(state.remoteId ? [`remote:${state.remoteId}`] : []),
-    ];
-    const cachedThreads = threadPersistenceByList.get(threadListClientId);
-    let entry = threadKeys
-      .map((threadKey) => cachedThreads?.get(threadKey))
-      .find(
-        (candidate) => candidate && Object.is(candidate.scope, snapshot.scope),
-      );
-    if (!entry) {
-      const cloudRef = { current: this.cloudRef };
-      entry = {
-        cloudRef,
-        scope: snapshot.scope,
-        persistence: new CloudMessagePersistence(
-          () => cloudRef.current.current,
-          { staleAfter: this.getStaleAfter() },
-        ),
-      };
-    } else {
-      // Thread items can outlive the hook that created their persistence, so a
-      // later adapter must reconnect the retained mapping to its live client ref.
-      entry.cloudRef.current = this.cloudRef;
-    }
-    let threadCache = cachedThreads;
-    if (!threadCache) {
-      threadCache = new Map();
-      threadPersistenceByList.set(threadListClientId, threadCache);
-    }
-    for (const threadKey of threadKeys) {
-      threadCache.set(threadKey, entry);
-    }
-    return entry.persistence;
-  }
-
-  private async resolveExistingRemoteId(
-    threadListItem: CloudThreadListItem,
-  ): Promise<string | undefined> {
-    if (!threadListItem.getState().remoteId) return undefined;
-    return (await threadListItem.initialize()).remoteId;
   }
 
   /**
@@ -366,7 +152,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     Pick<AssistantCloudEvent, "thread_id" | "message_id"> | undefined
   > {
     return this.resolveEngagementEventIdsForScope(
-      this.captureScopeSnapshot(),
+      this.historyScope.snapshot(),
       threadId,
       messageId,
       options,
@@ -381,16 +167,19 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   ): Promise<
     Pick<AssistantCloudEvent, "thread_id" | "message_id"> | undefined
   > {
-    this.assertCurrentScope(snapshot);
+    this.historyScope.assertCurrent(snapshot);
     const threadListItem = this.getThreadListItem(threadId);
     if (!threadListItem) return undefined;
-    const persistence = this.getPersistence(threadListItem, snapshot);
+    const persistence = this.historyScope.getPersistence(
+      threadListItem,
+      snapshot,
+    );
 
     let remoteThreadId: string | undefined;
     if (threadListItem.getState().remoteId || options?.awaitThread) {
       remoteThreadId = (await threadListItem.initialize()).remoteId;
     }
-    this.assertCurrentScope(snapshot);
+    this.historyScope.assertCurrent(snapshot);
     const remoteMessageId = messageId
       ? persistence.getResolvedRemoteId(messageId)
       : undefined;
@@ -403,7 +192,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   public readonly feedback: FeedbackAdapter = {
     submit: ({ message, type, comment }) => {
       void (async () => {
-        const threadListItem = tryGetKeyedThreadListItem(this.aui);
+        const threadListItem = tryGetKeyedThreadListItem(this.historyScope.aui);
         if (!threadListItem || !threadListItem.getState().remoteId) {
           console.warn(
             `[assistant-ui] Skipping feedback for message ${message.id}: the thread has no remote id.`,
@@ -411,14 +200,13 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
           return;
         }
 
-        const context = this.captureScope(threadListItem);
-        const remoteThreadId =
-          await this.resolveExistingRemoteId(threadListItem);
-        this.assertCurrentScope(context);
+        const context = this.historyScope.capture(threadListItem);
+        const remoteThreadId = await resolveExistingRemoteId(threadListItem);
+        this.historyScope.assertCurrent(context);
         if (!remoteThreadId) return;
         const persistence = context.persistence;
         const cloudMessageId = await persistence.getRemoteId(message.id);
-        this.assertCurrentScope(context);
+        this.historyScope.assertCurrent(context);
         if (!cloudMessageId) {
           console.warn(
             `[assistant-ui] Skipping feedback for message ${message.id}: no cloud message id is mapped.`,
@@ -441,7 +229,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   };
 
   private getThreadListItem(threadId: string): CloudThreadListItem | undefined {
-    const current = this.aui.threadListItem;
+    const current = this.historyScope.aui.threadListItem;
     if (current.source) {
       const currentState = current.getState();
       if (currentState.id === threadId || currentState.remoteId === threadId) {
@@ -449,235 +237,37 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       }
     }
 
-    const listed = this.aui.threads
+    const listed = this.historyScope.aui.threads
       .getState()
       .threadItems.find(
         (item) => item.id === threadId || item.remoteId === threadId,
       );
-    return listed ? this.aui.threads.item({ id: listed.id }) : undefined;
+    return listed
+      ? this.historyScope.aui.threads.item({ id: listed.id })
+      : undefined;
   }
 
   withFormat<TMessage, TStorageFormat extends Record<string, unknown>>(
     formatAdapter: MessageFormatAdapter<TMessage, TStorageFormat>,
   ): GenericThreadHistoryAdapter<TMessage> {
-    const adapter = this;
-    const reloadListeners = adapter.reloadListeners;
-    let threadListItem: CloudThreadListItem | undefined;
-    const pinCurrent = () => {
-      const next = tryGetKeyedThreadListItem(adapter.aui);
-      if (next) threadListItem = next;
-      return threadListItem;
-    };
-    const resolvePinned = () => threadListItem ?? pinCurrent();
-    const getTargetFormatted = (context: CloudScopeContext) =>
-      createFormattedPersistence(context.persistence, formatAdapter);
-    // A run's end reason, noted when the tracker sees its message settle, for the runtime's settled write of the same row.
-    const endPhases = new Map<string, CloudMessageRunPhase>();
-    const settledPhase = (
-      persistence: CloudMessagePersistence,
-      key: string,
-    ): CloudMessageRunPhase | undefined => {
-      if (!persistence.hasOpenRun(key)) return undefined;
-      const phase = endPhases.get(key);
-      endPhases.delete(key);
-      return phase;
-    };
-    const onlyInner = (message: ThreadMessage): TMessage | undefined => {
-      const inner = getExternalStoreMessages<TMessage>(message);
-      return inner.length === 1 ? inner[0] : undefined;
-    };
-    const innerParentKey = (
-      parent: ThreadMessage | undefined,
-    ): string | null | undefined => {
-      if (!parent) return null;
-      const last = getExternalStoreMessages<TMessage>(parent).at(-1);
-      return last === undefined ? undefined : formatAdapter.getId(last);
-    };
-    const pinnedPersistence = () => {
-      const pinned = resolvePinned();
-      return pinned ? adapter.getPersistence(pinned) : undefined;
-    };
-    adapter.formattedItem = resolvePinned;
-    adapter.formattedRunWriter = {
-      keyOf(message) {
-        const inner = onlyInner(message);
-        return inner === undefined ? undefined : formatAdapter.getId(inner);
-      },
-      canStore(parent) {
-        const key = innerParentKey(parent);
-        if (key === undefined) return false;
-        return key === null || !!pinnedPersistence()?.isPersisted(key);
-      },
-      async begin(message, parent) {
-        const inner = onlyInner(message);
-        const parentId = innerParentKey(parent);
-        const pinned = resolvePinned();
-        if (inner === undefined || parentId === undefined || !pinned)
-          return false;
-        const context = adapter.captureScope(pinned);
-        const { remoteId } = await pinned.initialize();
-        adapter.assertCurrentScope(context);
-        return context.persistence.beginRun(
-          remoteId,
-          formatAdapter.getId(inner),
-          parentId,
-        );
-      },
-      async write(message, parent) {
-        const inner = onlyInner(message);
-        const parentId = innerParentKey(parent);
-        const pinned = resolvePinned();
-        if (inner === undefined || parentId === undefined || !pinned) return;
-        const key = formatAdapter.getId(inner);
-        const context = adapter.captureScope(pinned);
-        const { remoteId } = await pinned.initialize();
-        adapter.assertCurrentScope(context);
-        const { persistence } = context;
-        const formatted = getTargetFormatted(context);
-        const run = runPhaseOf(message, persistence, key);
-        if (run !== "running") endPhases.delete(key);
-        const item = { parentId, message: inner };
-        if (!persistence.isPersisted(key)) {
-          await formatted.append(remoteId, item, run);
-        } else {
-          await formatted.update?.(remoteId, item, key, run);
-        }
-      },
-      hasOpenRun: (key) => !!pinnedPersistence()?.hasOpenRun(key),
-      rename: (from, to) =>
-        pinnedPersistence()?.rename(from, to) ?? Promise.resolve(),
-      noteSettled(message) {
-        const key = this.keyOf(message);
-        if (key !== undefined && this.hasOpenRun(key))
-          endPhases.set(key, endPhaseOf(message));
-      },
-    };
-    return {
-      pin() {
-        pinCurrent();
-      },
-      async append(item: MessageFormatItem<TMessage>) {
-        const pinned = resolvePinned();
-        if (!pinned) {
-          throw new Error(
-            "Cannot persist cloud history without a thread list item.",
-          );
-        }
-        const context = adapter.captureScope(pinned);
-        const { remoteId } = await pinned.initialize();
-        adapter.assertCurrentScope(context);
-        await getTargetFormatted(context).append(
-          remoteId,
-          item,
-          settledPhase(context.persistence, formatAdapter.getId(item.message)),
-        );
-      },
-      async update(item: MessageFormatItem<TMessage>, localMessageId: string) {
-        const pinned = resolvePinned();
-        if (!pinned || !pinned.getState().remoteId) return;
-        const context = adapter.captureScope(pinned);
-        const remoteId = await adapter.resolveExistingRemoteId(pinned);
-        adapter.assertCurrentScope(context);
-        if (!remoteId) return;
-        await getTargetFormatted(context).update?.(
-          remoteId,
-          item,
-          localMessageId,
-          settledPhase(context.persistence, localMessageId),
-        );
-      },
-      async delete(items: MessageFormatItem<TMessage>[]) {
-        const pinned = resolvePinned();
-        if (!pinned || !pinned.getState().remoteId) return;
-        const context = adapter.captureScope(pinned);
-        const remoteId = await adapter.resolveExistingRemoteId(pinned);
-        adapter.assertCurrentScope(context);
-        if (!remoteId) return;
-        await getTargetFormatted(context).delete?.(remoteId, items);
-      },
-      reportTelemetry(
-        items: MessageFormatItem<TMessage>[],
-        options?: {
-          durationMs?: number;
-          stepTimestamps?: StepTimestamp[];
-          message?: ThreadMessage;
-          userMessageId?: string;
-          persistenceError?: unknown;
-        },
-      ) {
-        const encodedRunMessages = items.map((item) =>
-          formatAdapter.encode(item),
-        );
-        adapter._reportRunTelemetry(
-          formatAdapter.format,
-          encodedRunMessages,
-          options,
-          resolvePinned(),
-          mergeRunMessageInfo(
-            extractLastRunMessageInfo(items, formatAdapter),
-            options?.message
-              ? extractRunMessageInfo(options.message, "aui/v0")
-              : undefined,
-          ),
-        );
-      },
-      async load(): Promise<MessageFormatRepository<TMessage>> {
-        const pinned = pinCurrent();
-        const live = adapter.aui.threadListItem;
-        if (!live.source || !live.getState().remoteId) return { messages: [] };
-        const target = pinned ?? live;
-        const context = adapter.captureScope(target);
-        const remoteId = await adapter.resolveExistingRemoteId(target);
-        adapter.assertCurrentScope(context);
-        if (!remoteId) return { messages: [] };
-        const rows = await context.persistence.load(
-          remoteId,
-          formatAdapter.format,
-        );
-        adapter.assertCurrentScope(context);
-        // Rows come newest first; a row with a run carries the status it implies, which the runtime shows and never stores.
-        return {
-          messages: rows
-            .filter((row) => row.format === formatAdapter.format)
-            .reverse()
-            .map((row) => {
-              const item = formatAdapter.decode({
-                id: row.id,
-                parent_id: row.parent_id,
-                format: row.format,
-                content: row.content as TStorageFormat,
-              });
-              const status = runStatusOf(
-                context.persistence.runStateOf(row.run),
-              );
-              return status ? { ...item, unstable_status: status } : item;
-            }),
-        };
-      },
-      unstable_onReload(listener) {
-        reloadListeners.add(listener);
-        return () => {
-          reloadListeners.delete(listener);
-        };
-      },
-    };
+    return this.formatted.withFormat(
+      this.historyScope,
+      formatAdapter,
+      (...args) => this._reportRunTelemetry(...args),
+    );
   }
 
-  private reloadListeners = new Set<() => Promise<void>>();
-
   /** Re-reads a formatted thread through the runtime that loaded it; false when none listens. */
-  public async reloadFormatted(): Promise<boolean> {
-    const listeners = [...this.reloadListeners];
-    await Promise.all(listeners.map((listener) => listener()));
-    return listeners.length > 0;
+  public reloadFormatted(): Promise<boolean> {
+    return this.formatted.reload();
   }
 
   async append({ parentId, message }: ExportedMessageRepositoryItem) {
     this.servesThreadMessages = true;
-    const threadListItem = this.aui.threadListItem;
-    const context = this.captureScope(threadListItem);
+    const threadListItem = this.historyScope.aui.threadListItem;
+    const context = this.historyScope.capture(threadListItem);
     const { remoteId } = await threadListItem.initialize();
-    this.assertCurrentScope(context);
+    this.historyScope.assertCurrent(context);
     const run = runPhaseOf(message, context.persistence);
     await this._writeMessage(context, remoteId, message, (encoded) =>
       context.persistence.append(
@@ -700,10 +290,11 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   ): Promise<
     { state: CloudRunState | undefined; updatedAt: number } | undefined
   > {
-    const threadListItem = this.runThreadListItem() ?? this.aui.threadListItem;
-    const context = this.captureScope(threadListItem);
-    const remoteThreadId = await this.resolveExistingRemoteId(threadListItem);
-    this.assertCurrentScope(context);
+    const threadListItem =
+      this.runThreadListItem() ?? this.historyScope.aui.threadListItem;
+    const context = this.historyScope.capture(threadListItem);
+    const remoteThreadId = await resolveExistingRemoteId(threadListItem);
+    this.historyScope.assertCurrent(context);
     if (!remoteThreadId) return undefined;
     const remoteId =
       context.persistence.getResolvedRemoteId(messageId) ?? messageId;
@@ -713,7 +304,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     );
     // The server measured the run's quiet time when it answered.
     const readAt = Date.now();
-    this.assertCurrentScope(context);
+    this.historyScope.assertCurrent(context);
     context.persistence.recordThreadRun(remoteThreadId, run ?? null, readAt);
     const row = messages.find((message) => message.id === remoteId);
     return row
@@ -753,7 +344,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     const threadListItem = this.runThreadListItem();
     const remoteThreadId = threadListItem?.getState().remoteId;
     if (!threadListItem || !remoteThreadId) return undefined;
-    const persistence = this.getPersistence(threadListItem);
+    const persistence = this.historyScope.getPersistence(threadListItem);
     const read = persistence.threadRunOf(remoteThreadId);
     if (!read || !persistence.isPersisted(key)) return undefined;
     const headId = persistence.getResolvedRemoteId(key) ?? key;
@@ -767,9 +358,9 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
 
   /** The item whose persistence holds the thread's rows: the one a formatted runtime pinned, else the live one. */
   private runThreadListItem(): CloudThreadListItem | undefined {
-    const pinned = this.formattedRunWriter ? this.formattedItem?.() : undefined;
+    const pinned = this.formatted.pinnedItem?.();
     if (pinned) return pinned;
-    const live = this.aui.threadListItem;
+    const live = this.historyScope.aui.threadListItem;
     return live.source ? live : undefined;
   }
 
@@ -780,7 +371,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
    */
   public getRunWriter(): CloudRunWriter | undefined {
     return (
-      this.formattedRunWriter ??
+      this.formatted.runWriter ??
       (this.servesThreadMessages ? this.threadMessageRunWriter : undefined)
     );
   }
@@ -788,10 +379,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   private threadMessageRunWriter: CloudRunWriter = {
     keyOf: (message) => message.id,
     begin: async (message, parent) => {
-      const threadListItem = this.aui.threadListItem;
-      const context = this.captureScope(threadListItem);
+      const threadListItem = this.historyScope.aui.threadListItem;
+      const context = this.historyScope.capture(threadListItem);
       const { remoteId } = await threadListItem.initialize();
-      this.assertCurrentScope(context);
+      this.historyScope.assertCurrent(context);
       return context.persistence.beginRun(
         remoteId,
         message.id,
@@ -800,19 +391,19 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     },
     write: (message, parent) =>
       this.update({ parentId: parent?.id ?? null, message }),
-    hasOpenRun: (key) => this.getPersistence().hasOpenRun(key),
-    rename: (from, to) => this.getPersistence().rename(from, to),
+    hasOpenRun: (key) => this.historyScope.getPersistence().hasOpenRun(key),
+    rename: (from, to) => this.historyScope.getPersistence().rename(from, to),
   };
 
   async update(item: ExportedMessageRepositoryItem) {
-    const threadListItem = this.aui.threadListItem;
-    const context = this.captureScope(threadListItem);
+    const threadListItem = this.historyScope.aui.threadListItem;
+    const context = this.historyScope.capture(threadListItem);
     if (!context.persistence.isPersisted(item.message.id)) {
       return this.append(item);
     }
     const { message } = item;
-    const remoteId = await this.resolveExistingRemoteId(threadListItem);
-    this.assertCurrentScope(context);
+    const remoteId = await resolveExistingRemoteId(threadListItem);
+    this.historyScope.assertCurrent(context);
     if (!remoteId) return;
     const run = runPhaseOf(message, context.persistence);
     await this._writeMessage(context, remoteId, message, (encoded) =>
@@ -822,208 +413,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
 
   /** @deprecated Experimental since 2024-09-01. Not scheduled for removal; the API may change in any release. */
   get unstable_copy() {
-    const telemetry = this.cloudRef.current?.telemetry;
+    const telemetry = this.historyScope.cloud?.telemetry;
     return telemetry?.enabled === false || telemetry?.messages === false
       ? undefined
       : this.copy;
-  }
-
-  private copy = async (
-    branch: readonly ThreadMessage[],
-    messageIds: readonly string[],
-  ): Promise<void> => {
-    if (messageIds.length === 0) return;
-
-    const threadListItem = tryGetKeyedThreadListItem(this.aui);
-    if (!threadListItem) {
-      throw new Error("Cannot copy cloud history without a thread list item.");
-    }
-    const context = this.captureScope(threadListItem);
-    const remoteId = (await threadListItem.initialize()).remoteId;
-    this.assertCurrentScope(context);
-    let queues = this.copyQueues.get(context.persistence);
-    if (!queues) {
-      queues = new Map();
-      this.copyQueues.set(context.persistence, queues);
-    }
-    const previous = queues.get(remoteId);
-    const task = (previous ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(() => this.copyBranch(context, remoteId, branch, messageIds));
-    queues.set(remoteId, task);
-    try {
-      await task;
-    } finally {
-      if (queues.get(remoteId) === task) {
-        queues.delete(remoteId);
-      }
-    }
-  };
-
-  private async copyBranch(
-    context: CloudScopeContext,
-    remoteId: string,
-    branch: readonly ThreadMessage[],
-    messageIds: readonly string[],
-  ): Promise<void> {
-    let inventories = this.copiedThreads.get(context.persistence);
-    if (!inventories) {
-      inventories = new Map();
-      this.copiedThreads.set(context.persistence, inventories);
-    }
-    let inventory = inventories.get(remoteId);
-    if (!inventory) {
-      inventory = (async (): Promise<CopiedThread> => {
-        const copied: CopiedThread = {
-          stored: new Set(),
-          refused: new Set(),
-          closed: false,
-          interactions: new Map(),
-        };
-        const seen = new Set<string>();
-        let after: string | undefined;
-        while (true) {
-          this.assertCurrentScope(context);
-          const page = await context.cloud.threads.messages.list(remoteId, {
-            limit: 200,
-            ...(after ? { after } : undefined),
-          });
-          this.assertCurrentScope(context);
-          // A cursor the server cannot resolve drops the keyset filter and replays
-          // an earlier page, so already-seen rows end the walk instead of repeating.
-          const fresh = page.messages.filter((row) => !seen.has(row.id));
-          for (const row of fresh) {
-            seen.add(row.id);
-            if (!row.external_id || row.format !== "aui/v0") continue;
-            copied.stored.add(row.external_id);
-            context.persistence.record(row.external_id, row.id);
-            const decoded = auiV0DecodeSafely(
-              row as typeof row & { format: "aui/v0" },
-            );
-            for (const part of decoded?.message.content ?? []) {
-              if (part.type !== "tool-call") continue;
-              const merged = mergeInteractionLogs(
-                copied.interactions.get(part.toolCallId),
-                part.unstable_interactions,
-              );
-              if (merged) copied.interactions.set(part.toolCallId, merged);
-            }
-          }
-          if (page.messages.length > 0 && fresh.length === 0) break;
-          // A page can end before its limit when its messages are large, so a
-          // server that sends `has_more` is followed by it; an older one ends
-          // at a short page.
-          const last = page.messages.at(-1)?.id;
-          const next =
-            page.has_more !== undefined
-              ? page.has_more
-                ? (page.next_cursor ?? last)
-                : undefined
-              : page.messages.length >= 200
-                ? last
-                : undefined;
-          if (next === undefined || next === after) break;
-          after = next;
-        }
-        return copied;
-      })();
-      inventories.set(remoteId, inventory);
-    }
-
-    let copied: CopiedThread;
-    try {
-      copied = await inventory;
-    } catch (error) {
-      if (inventories.get(remoteId) === inventory) {
-        inventories.delete(remoteId);
-      }
-      throw error;
-    }
-    if (copied.closed) return;
-
-    const eligible = branch.filter(
-      (message) => message.id.length > 0 && message.id.length <= 255,
-    );
-    const changed = new Set(messageIds);
-    let next = 0;
-    let parent: string | undefined;
-    for (let index = 0; index < eligible.length; index++) {
-      if (!changed.has(eligible[index]!.id)) continue;
-      for (; next <= index; next++) {
-        const message = eligible[next]!;
-        if (
-          next !== index &&
-          (copied.stored.has(message.id) || copied.refused.has(message.id))
-        ) {
-          if (copied.stored.has(message.id)) parent = message.id;
-          continue;
-        }
-        const encoded = auiV0Encode(message);
-        const content = {
-          ...encoded,
-          content: encoded.content.map((part) => {
-            if (part.type !== "tool-call") return part;
-            const interactions = mergeInteractionLogs(
-              copied.interactions.get(part.toolCallId),
-              part.unstable_interactions,
-            );
-            return {
-              ...part,
-              ...(interactions
-                ? { unstable_interactions: interactions }
-                : undefined),
-            };
-          }),
-        };
-        let message_id: string;
-        try {
-          this.assertCurrentScope(context);
-          ({ message_id } = await context.cloud.threads.messages.create(
-            remoteId,
-            {
-              parent_id: null,
-              format: "aui/v0",
-              content,
-              external_id: message.id,
-              ...(parent ? { parent_external_id: parent } : undefined),
-            },
-          ));
-          this.assertCurrentScope(context);
-        } catch (error) {
-          if (!isRefusedCopy(error)) throw error;
-          // Two refusals before any accepted message mean the cloud takes none of the thread, as a server without external ids does; one alone may be an oversized first message.
-          if (
-            THREAD_REFUSAL_STATUSES.has(error.status) ||
-            (copied.stored.size === 0 && copied.refused.size > 0)
-          ) {
-            copied.closed = true;
-            console.warn(
-              `[assistant-ui] The cloud refused copies to thread ${remoteId}; the dashboard shows the conversation as far as it was copied.`,
-              error,
-            );
-            return;
-          }
-          copied.refused.add(message.id);
-          console.warn(
-            `[assistant-ui] The cloud refused the copy of message ${message.id}; the dashboard shows the conversation without it.`,
-            error,
-          );
-          continue;
-        }
-        copied.stored.add(message.id);
-        copied.refused.delete(message.id);
-        parent = message.id;
-        context.persistence.record(message.id, message_id);
-        for (const part of content.content) {
-          if (part.type === "tool-call" && part.unstable_interactions) {
-            copied.interactions.set(
-              part.toolCallId,
-              part.unstable_interactions,
-            );
-          }
-        }
-      }
-    }
   }
 
   // A run is reported once, by the write that first stores its message as settled; rewriting that entry later, as a late tool result does, is not a new run. Eligibility is read before the write, so a load that reads the write back cannot take the report, and the report is claimed after it, so overlapping writes of one message report once.
@@ -1037,7 +430,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     const ledger = runLedgerOf(context.persistence);
     const firstSettle =
       isSettledMessage(message) && !ledger.settled.has(message.id);
-    this.assertCurrentScope(context);
+    this.historyScope.assertCurrent(context);
     let writeError: { error: unknown } | undefined;
     try {
       await write(encoded);
@@ -1070,11 +463,11 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   }
 
   async delete(items: ExportedMessageRepositoryItem[]) {
-    const threadListItem = this.aui.threadListItem;
+    const threadListItem = this.historyScope.aui.threadListItem;
     if (!threadListItem.getState().remoteId) return;
-    const context = this.captureScope(threadListItem);
-    const remoteId = await this.resolveExistingRemoteId(threadListItem);
-    this.assertCurrentScope(context);
+    const context = this.historyScope.capture(threadListItem);
+    const remoteId = await resolveExistingRemoteId(threadListItem);
+    this.historyScope.assertCurrent(context);
     if (!remoteId) return;
     await context.persistence.delete(
       remoteId,
@@ -1084,13 +477,13 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
 
   async load() {
     this.servesThreadMessages = true;
-    const threadListItem = this.aui.threadListItem;
-    const context = this.captureScope(threadListItem);
-    const remoteId = await this.resolveExistingRemoteId(threadListItem);
-    this.assertCurrentScope(context);
+    const threadListItem = this.historyScope.aui.threadListItem;
+    const context = this.historyScope.capture(threadListItem);
+    const remoteId = await resolveExistingRemoteId(threadListItem);
+    this.historyScope.assertCurrent(context);
     if (!remoteId) return { messages: [] };
     const messages = await context.persistence.load(remoteId, "aui/v0");
-    this.assertCurrentScope(context);
+    this.historyScope.assertCurrent(context);
     // The cloud lists rows newest first, so walking them oldest first puts a
     // parent ahead of its children and a row orphaned by an unreadable parent
     // can be dropped in the same pass; MessageRepository.import throws on a
@@ -1138,8 +531,8 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     threadListItem?: CloudThreadListItem,
     observedInfo?: RunMessageInfo,
   ) {
-    const item = threadListItem ?? this.aui.threadListItem;
-    const context = this.captureScope(item);
+    const item = threadListItem ?? this.historyScope.aui.threadListItem;
+    const context = this.historyScope.capture(item);
     if (!item.getState().remoteId) return;
 
     const extracted =
@@ -1158,17 +551,17 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
           )
         : observedInfo;
 
-    void this.resolveExistingRemoteId(item)
+    void resolveExistingRemoteId(item)
       .then(async (remoteId) => {
         if (!remoteId) return;
-        this.assertCurrentScope(context);
+        this.historyScope.assertCurrent(context);
         const userMessageId =
           options?.userMessageId !== undefined
             ? await context.persistence
                 .getRemoteId(options.userMessageId)
                 .catch(() => undefined)
             : undefined;
-        this.assertCurrentScope(context);
+        this.historyScope.assertCurrent(context);
         this._sendReport(
           remoteId,
           extracted,
@@ -1188,10 +581,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     durationMs?: number,
     stepTimestamps?: StepTimestamp[],
     messageInfo?: RunMessageInfo,
-    context = this.captureScope(),
+    context = this.historyScope.capture(),
     userMessageId?: string,
   ) {
-    if (!this.isCurrentScope(context)) return;
+    if (!this.historyScope.isCurrent(context)) return;
     const current = this.runReporterContext;
     const reporter =
       current &&

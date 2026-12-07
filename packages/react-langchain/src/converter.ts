@@ -526,3 +526,12 @@ export const groupUIMessagesByParent = <
   }
   return map;
 };
+
+export {
+  decideHitlToolApproval,
+  getHitlToolApprovalGates,
+  projectHitlToolApprovals,
+  type HitlResponse,
+  type HitlToolApprovalDecision,
+  type HitlToolApprovalGate,
+} from "./hitlToolApprovals";

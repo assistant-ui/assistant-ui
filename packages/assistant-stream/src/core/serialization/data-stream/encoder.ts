@@ -1,0 +1,324 @@
+import type { AssistantStreamEncoder } from "../../AssistantStream";
+import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
+import {
+  type AssistantMetaStreamChunk,
+  AssistantMetaTransformStream,
+} from "../../utils/stream/AssistantMetaTransformStream";
+import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
+import {
+  type DataStreamChunk,
+  DataStreamStreamChunkType,
+  STEP_RESET_MARKER,
+} from "./chunk-types";
+import { DataStreamChunkEncoder } from "./serialization";
+
+export class DataStreamEncoder
+  extends PipeableTransformStream<AssistantStreamChunk, Uint8Array<ArrayBuffer>>
+  implements AssistantStreamEncoder
+{
+  headers = new Headers({
+    "Content-Type": "text/plain; charset=utf-8",
+    "x-vercel-ai-data-stream": "v1",
+  });
+
+  constructor() {
+    super((readable) => {
+      const openToolCallArgs = new Map<string, boolean>();
+      const stepToolCallIds = new Set<string>();
+      const finishToolCallArgs = (
+        controller: TransformStreamDefaultController<DataStreamChunk>,
+        toolCallId: string,
+      ) => {
+        const hasArgsText = openToolCallArgs.get(toolCallId);
+        if (hasArgsText === undefined) return;
+        openToolCallArgs.delete(toolCallId);
+        controller.enqueue({
+          type: DataStreamStreamChunkType.ToolCallArgsTextDelta,
+          value: {
+            toolCallId,
+            // A decoder that predates `isFinal` appends this delta and settles
+            // on what it has, and it skips its own empty-object default once
+            // any delta has arrived. The frame therefore has to carry the
+            // default itself rather than leave it to the decoder.
+            argsTextDelta: hasArgsText ? "" : "{}",
+            isFinal: true,
+          },
+        });
+      };
+      const finishOpenToolCallArgs = (
+        controller: TransformStreamDefaultController<DataStreamChunk>,
+      ) => {
+        for (const toolCallId of openToolCallArgs.keys()) {
+          finishToolCallArgs(controller, toolCallId);
+        }
+      };
+      const transform = new TransformStream<
+        AssistantMetaStreamChunk,
+        DataStreamChunk
+      >({
+        transform(chunk, controller) {
+          const type = chunk.type;
+          switch (type) {
+            case "part-start": {
+              const part = chunk.part;
+              if (part.type === "tool-call") {
+                const { type, ...value } = part;
+                controller.enqueue({
+                  type: DataStreamStreamChunkType.StartToolCall,
+                  value,
+                });
+                openToolCallArgs.set(part.toolCallId, false);
+                stepToolCallIds.add(part.toolCallId);
+              }
+              if (part.type === "source") {
+                const { type, ...value } = part;
+                controller.enqueue({
+                  type: DataStreamStreamChunkType.Source,
+                  value,
+                });
+              }
+              if (part.type === "file") {
+                const { type, ...value } = part;
+                controller.enqueue({
+                  type: DataStreamStreamChunkType.File,
+                  value,
+                });
+              }
+              if (part.type === "data") {
+                const { type, ...value } = part;
+                controller.enqueue({
+                  type: DataStreamStreamChunkType.AuiDataPart,
+                  value,
+                });
+              }
+              // Reasoning otherwise reaches the wire only through its text
+              // deltas, which cannot carry a summary and emit nothing at all
+              // for a part that never appends text. The frame is emitted only
+              // when there is a summary to carry, so a stream that does not
+              // use the field is unchanged.
+              if (
+                part.type === "reasoning" &&
+                part.unstable_summary !== undefined
+              ) {
+                controller.enqueue({
+                  type: DataStreamStreamChunkType.AuiReasoningPartStart,
+                  value: {
+                    unstable_summary: part.unstable_summary,
+                    ...(part.parentId !== undefined
+                      ? { parentId: part.parentId }
+                      : {}),
+                  },
+                });
+              }
+              break;
+            }
+            case "text-delta": {
+              const part = chunk.meta;
+              switch (part.type) {
+                case "text": {
+                  if (part.parentId) {
+                    controller.enqueue({
+                      type: DataStreamStreamChunkType.AuiTextDelta,
+                      value: {
+                        textDelta: chunk.textDelta,
+                        parentId: part.parentId,
+                      },
+                    });
+                  } else {
+                    controller.enqueue({
+                      type: DataStreamStreamChunkType.TextDelta,
+                      value: chunk.textDelta,
+                    });
+                  }
+                  break;
+                }
+                case "reasoning": {
+                  if (part.parentId) {
+                    controller.enqueue({
+                      type: DataStreamStreamChunkType.AuiReasoningDelta,
+                      value: {
+                        reasoningDelta: chunk.textDelta,
+                        parentId: part.parentId,
+                      },
+                    });
+                  } else {
+                    controller.enqueue({
+                      type: DataStreamStreamChunkType.ReasoningDelta,
+                      value: chunk.textDelta,
+                    });
+                  }
+                  break;
+                }
+                case "tool-call": {
+                  if (!openToolCallArgs.has(part.toolCallId)) break;
+                  openToolCallArgs.set(part.toolCallId, true);
+                  controller.enqueue({
+                    type: DataStreamStreamChunkType.ToolCallArgsTextDelta,
+                    value: {
+                      toolCallId: part.toolCallId,
+                      argsTextDelta: chunk.textDelta,
+                    },
+                  });
+                  break;
+                }
+                default:
+                  throw new Error(
+                    `Unsupported part type for text-delta: ${part.type}`,
+                  );
+              }
+              break;
+            }
+            case "result": {
+              // Only tool-call parts can have results.
+              const part = chunk.meta;
+              if (part.type !== "tool-call") {
+                throw new Error(
+                  `Result chunk on non-tool-call part not supported: ${part.type}`,
+                );
+              }
+              openToolCallArgs.delete(part.toolCallId);
+              controller.enqueue({
+                type: DataStreamStreamChunkType.ToolCallResult,
+                value: {
+                  toolCallId: part.toolCallId,
+                  result: chunk.result,
+                  artifact: chunk.artifact,
+                  ...(chunk.isError ? { isError: chunk.isError } : {}),
+                  ...(chunk.isPreliminary ? { isPreliminary: true } : {}),
+                  ...(chunk.modelContent !== undefined
+                    ? { modelContent: chunk.modelContent }
+                    : {}),
+                  ...(chunk.messages !== undefined
+                    ? { messages: chunk.messages }
+                    : {}),
+                },
+              });
+              break;
+            }
+            case "step-start": {
+              stepToolCallIds.clear();
+              const { type, ...value } = chunk;
+              controller.enqueue({
+                type: DataStreamStreamChunkType.StartStep,
+                value,
+              });
+              break;
+            }
+            case "step-finish": {
+              finishOpenToolCallArgs(controller);
+              const { type, ...value } = chunk;
+              controller.enqueue({
+                type: DataStreamStreamChunkType.FinishStep,
+                value,
+              });
+              break;
+            }
+            case "message-finish": {
+              finishOpenToolCallArgs(controller);
+              const { type, ...value } = chunk;
+              controller.enqueue({
+                type: DataStreamStreamChunkType.FinishMessage,
+                value,
+              });
+              break;
+            }
+            case "error": {
+              // A warning or info error does not end the message, so tool-call
+              // arguments still streaming stay open across it. Only the encoder
+              // can make this call: older encoders never send severity, so a
+              // decoder cannot rely on it, and a closed args stream is reported
+              // as an explicit final args frame rather than inferred from the
+              // error. An error without metadata stays a bare string, the shape
+              // older decoders and other data stream parsers read.
+              if (chunk.severity !== "warning" && chunk.severity !== "info")
+                finishOpenToolCallArgs(controller);
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Error,
+                value:
+                  chunk.code === undefined && chunk.severity === undefined
+                    ? chunk.error
+                    : {
+                        error: chunk.error,
+                        ...(chunk.code !== undefined
+                          ? { code: chunk.code }
+                          : {}),
+                        ...(chunk.severity !== undefined
+                          ? { severity: chunk.severity }
+                          : {}),
+                      },
+              });
+              break;
+            }
+            case "annotations": {
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Annotation,
+                value: chunk.annotations,
+              });
+              break;
+            }
+            case "data": {
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Data,
+                value: chunk.data,
+              });
+              break;
+            }
+
+            case "update-state": {
+              controller.enqueue({
+                type: DataStreamStreamChunkType.AuiUpdateStateOperations,
+                value: chunk.operations,
+              });
+              break;
+            }
+
+            case "tool-call-args-text-finish": {
+              finishToolCallArgs(controller, chunk.meta.toolCallId);
+              break;
+            }
+            case "tool-call-approval": {
+              if (chunk.meta.type !== "tool-call") break;
+              controller.enqueue({
+                type: DataStreamStreamChunkType.AuiToolCallApproval,
+                value: {
+                  toolCallId: chunk.meta.toolCallId,
+                  approval: chunk.approval,
+                },
+              });
+              break;
+            }
+            case "part-finish": {
+              if (chunk.meta.type === "tool-call") {
+                finishToolCallArgs(controller, chunk.meta.toolCallId);
+              }
+              break;
+            }
+            case "step-reset":
+              for (const toolCallId of stepToolCallIds)
+                openToolCallArgs.delete(toolCallId);
+              stepToolCallIds.clear();
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Data,
+                value: [STEP_RESET_MARKER],
+              });
+              break;
+
+            default: {
+              const exhaustiveCheck: never = type;
+              throw new Error(`Unsupported chunk type: ${exhaustiveCheck}`);
+            }
+          }
+        },
+        flush(controller) {
+          finishOpenToolCallArgs(controller);
+        },
+      });
+
+      return readable
+        .pipeThrough(new AssistantMetaTransformStream())
+        .pipeThrough(transform)
+        .pipeThrough(new DataStreamChunkEncoder())
+        .pipeThrough(new TextEncoderStream());
+    });
+  }
+}

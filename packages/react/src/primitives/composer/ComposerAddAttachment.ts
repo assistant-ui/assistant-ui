@@ -6,7 +6,8 @@ import {
   createActionButton,
 } from "../../utils/createActionButton";
 import { useCallback, useInsertionEffect, useRef } from "react";
-import { useAui } from "@assistant-ui/store";
+import { useAui, useAuiState } from "@assistant-ui/store";
+import { openComposerFilePicker } from "@assistant-ui/core/internal";
 import { useComposerAddAttachment as useComposerAddAttachmentBehavior } from "@assistant-ui/core/react";
 
 const useComposerAddAttachment = ({
@@ -16,6 +17,9 @@ const useComposerAddAttachment = ({
   multiple?: boolean | undefined;
 } = {}) => {
   const { disabled, addAttachment } = useComposerAddAttachmentBehavior();
+  const attachmentsSupported = useAuiState(
+    (s) => s.thread.capabilities.attachments,
+  );
   const aui = useAui();
   const scopeGenerationRef = useRef(0);
 
@@ -27,46 +31,15 @@ const useComposerAddAttachment = ({
   );
 
   const callback = useCallback(() => {
-    const scopeGeneration = scopeGenerationRef.current;
-    const input = document.createElement("input");
-    input.type = "file";
-    input.multiple = multiple;
-    input.hidden = true;
-
-    const attachmentAccept = aui.composer.getState().attachmentAccept;
-    if (attachmentAccept !== "*") {
-      input.accept = attachmentAccept;
-    }
-
-    document.body.appendChild(input);
-
-    input.onchange = async (e) => {
-      const fileList = (e.target as HTMLInputElement).files;
-      if (!fileList) return;
-
-      const attachmentPromises = Array.from(fileList, async (file) => {
-        try {
-          if (scopeGenerationRef.current !== scopeGeneration) return;
-          await addAttachment(file);
-        } catch {
-          // The composer runtime emits composer.attachmentAddError before rejecting.
-        }
-      });
-
-      document.body.removeChild(input);
-      await Promise.all(attachmentPromises);
-    };
-
-    input.oncancel = () => {
-      if (!input.files || input.files.length === 0) {
-        document.body.removeChild(input);
-      }
-    };
-
-    input.click();
+    openComposerFilePicker({
+      accept: aui.composer.getState().attachmentAccept,
+      multiple,
+      getScopeGeneration: () => scopeGenerationRef.current,
+      addAttachment,
+    });
   }, [aui, multiple, addAttachment]);
 
-  if (disabled) return null;
+  if (disabled || !attachmentsSupported) return null;
   return callback;
 };
 

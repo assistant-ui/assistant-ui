@@ -37,8 +37,22 @@ import {
   AttachmentAddOperations,
   drainAttachmentAdd,
 } from "../utils/attachment-add-operations";
-import { AttachmentSendOperations } from "../utils/attachment-send-operations";
-import { matchInTransit, retainInTransit } from "../utils/composer-submission";
+import {
+  AttachmentSendOperations,
+  settleAttachmentBatch,
+} from "../utils/attachment-send-operations";
+import {
+  getDraftAttachments,
+  matchInTransit,
+  mergeDraftText,
+  retainInTransit,
+} from "../utils/composer-submission";
+import {
+  attachmentAddErrorPayload,
+  attachmentAddPayload,
+  composerSendPayload,
+  composerTextChangePayload,
+} from "../utils/composer-event-payload";
 import { DictationSessionController } from "./dictation-session";
 
 type InTransit = {
@@ -83,7 +97,7 @@ export abstract class BaseComposerRuntimeCore
   }
 
   protected setAttachments(value: readonly Attachment[]) {
-    this._attachments = value;
+    this._attachments = getDraftAttachments(value);
     this._notifySubscribers();
   }
 
@@ -155,7 +169,7 @@ export abstract class BaseComposerRuntimeCore
     if (this._text === value) return;
 
     this._text = value;
-    this._pendingTextChanges.push({ text: value, origin });
+    this._pendingTextChanges.push(composerTextChangePayload(value, origin));
   }
 
   protected override _notifySubscribers() {
@@ -436,43 +450,30 @@ export abstract class BaseComposerRuntimeCore
     const context = this._submissionSend;
     if (!submission || !context) return;
 
-    const sent = submission.attachments.filter(
-      (attachment) => !this._attachmentSends.isRemoved(attachment),
+    const batch = this._attachmentSends.sendBatch(
+      submission.attachments,
+      this._attachmentAddOperations,
+      adapter,
+      context.controller.signal,
     );
-    for (const attachment of sent) this._cancelAttachmentAdd(attachment.id);
-
-    const settled = await Promise.allSettled(
-      sent.map((attachment) =>
-        this._attachmentSends.send(
-          attachment,
-          adapter,
-          context.controller.signal,
-        ),
-      ),
-    );
+    const settled = await batch.settled;
     if (generation !== this._sendGeneration) return;
 
-    const rejection = settled.find((result) => result.status === "rejected");
-    if (rejection) {
-      this._returnSubmissionToDraft(sent, settled, rejection.reason);
+    const result = settleAttachmentBatch(batch.sent, settled, (attachment) =>
+      this._attachmentSends.isRemoved(attachment),
+    );
+    if (result.status === "rejected") {
+      this._returnSubmissionToDraft(batch.sent, settled, result.reason);
       return;
     }
 
-    // An attachment removed mid-upload can't be cancelled, but it can still be
-    // dropped from the outgoing message instead of silently being sent anyway.
-    const finalAttachments = settled.flatMap((result, index) =>
-      this._attachmentSends.isRemoved(sent[index]!) ||
-      result.status === "rejected"
-        ? []
-        : [result.value],
-    );
     const submitted = this._submission ?? submission;
-    if (!submitted.text.trim() && finalAttachments.length === 0) {
+    if (!submitted.text.trim() && result.attachments.length === 0) {
       this._endSubmission();
       this._returnToDraft(submitted);
       return;
     }
-    this._dispatch(generation, submitted, finalAttachments, context, true);
+    this._dispatch(generation, submitted, result.attachments, context, true);
   }
 
   private _dispatch(
@@ -566,10 +567,10 @@ export abstract class BaseComposerRuntimeCore
               ),
           );
 
-    this._notifyEventSubscribers("send", {
-      chars: draft.text.length,
-      attachments: attachments.length,
-    });
+    this._notifyEventSubscribers(
+      "send",
+      composerSendPayload(draft.text.length, attachments.length),
+    );
 
     if (!isSubmission) return;
     // A queued message has its own place in the UI.
@@ -624,34 +625,18 @@ export abstract class BaseComposerRuntimeCore
     this._returnToDraft(submission);
   }
 
-  /**
-   * Takes a send's content back into the draft, ahead of anything written
-   * since. A composer that kept its draft only takes back the state the
-   * attachments came back in, such as the reason one failed, and leaves an
-   * attachment being removed to its removal.
-   */
   private _returnToDraft(submission: ComposerSubmission) {
-    if (this.detachesDraftOnSend) {
-      const returned = submission.attachments.flatMap((attachment) => {
-        const restored = this._attachmentSends.restoreUnsent(attachment);
-        return restored ? [restored] : [];
-      });
-      this._attachments = [...returned, ...this._attachments];
-      const text = [submission.text, this._text].filter(Boolean).join("\n");
+    const detached = this.detachesDraftOnSend;
+    this._attachments = this._attachmentSends.restoreDraftAttachments(
+      submission.attachments,
+      this._attachments,
+      detached,
+    );
+    if (detached) {
+      const text = mergeDraftText(submission.text, this._text);
       this._writeText(text, "return");
       this._rebaseDictation(text);
       this._quote = this._quote ?? submission.quote;
-    } else {
-      const returned = new Map(
-        submission.attachments.flatMap((attachment) => {
-          const restored = this._attachmentSends.restoreUnsent(attachment);
-          return restored ? [[attachment.id, restored] as const] : [];
-        }),
-      );
-      this._attachments = this._attachments.flatMap((attachment) => {
-        const restored = this._attachmentSends.restoreUnsent(attachment);
-        return restored ? [returned.get(attachment.id) ?? restored] : [];
-      });
     }
     this._notifySubscribers();
   }
@@ -705,7 +690,7 @@ export abstract class BaseComposerRuntimeCore
     this._writeText(draft.text, "return");
     this._rebaseDictation(draft.text);
     this._quote = draft.quote;
-    this._attachments = draft.attachments ?? [];
+    this._attachments = getDraftAttachments(draft.attachments ?? []);
     this._notifySubscribers();
     return true;
   }
@@ -722,7 +707,7 @@ export abstract class BaseComposerRuntimeCore
   }): void {
     const attachmentsUntouched =
       draft.attachments !== undefined
-        ? this._attachments === draft.attachments
+        ? this._attachments === getDraftAttachments(draft.attachments)
         : this._attachments.length === 0;
     if (
       this._text !== draft.text ||
@@ -803,9 +788,10 @@ export abstract class BaseComposerRuntimeCore
       };
       this._attachments = [...this._attachments, a];
       this._notifySubscribers();
-      this._notifyEventSubscribers("attachmentAdd", {
-        ...(a.contentType ? { contentType: a.contentType } : undefined),
-      });
+      this._notifyEventSubscribers(
+        "attachmentAdd",
+        attachmentAddPayload(a.contentType),
+      );
       return;
     }
 
@@ -926,13 +912,12 @@ export abstract class BaseComposerRuntimeCore
         lastAttachment.contentType || fileOrAttachment.type,
       );
     } else {
-      this._notifyEventSubscribers("attachmentAdd", {
-        ...(lastAttachment?.contentType
-          ? { contentType: lastAttachment.contentType }
-          : fileOrAttachment.type
-            ? { contentType: fileOrAttachment.type }
-            : undefined),
-      });
+      this._notifyEventSubscribers(
+        "attachmentAdd",
+        attachmentAddPayload(
+          lastAttachment?.contentType || fileOrAttachment.type,
+        ),
+      );
     }
   }
 
@@ -945,11 +930,13 @@ export abstract class BaseComposerRuntimeCore
   ) {
     try {
       this._notifyEventSubscribers("attachmentAddError", {
-        reason,
-        message,
-        ...(attachmentId !== undefined && { attachmentId }),
+        ...attachmentAddErrorPayload(
+          reason,
+          message,
+          attachmentId,
+          contentType,
+        ),
         ...(error !== undefined && { error }),
-        ...(contentType ? { contentType } : undefined),
       });
     } catch (subscriberError) {
       console.error(
@@ -959,19 +946,25 @@ export abstract class BaseComposerRuntimeCore
     }
   }
 
-  async removeAttachment(attachmentId: string) {
+  async removeAttachment(attachmentId: string, index?: number) {
+    const indexed = index === undefined ? undefined : this._attachments[index];
     const attachment =
-      this._attachments.find((candidate) => candidate.id === attachmentId) ??
-      this._submission?.attachments.find(
-        (candidate) => candidate.id === attachmentId,
-      );
+      indexed?.id === attachmentId
+        ? indexed
+        : (this._attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ) ??
+          this._submission?.attachments.find(
+            (candidate) => candidate.id === attachmentId,
+          ));
     if (!attachment) throw new Error("Attachment not found");
     const adapter = this.getAttachmentAdapter();
     if (!isAttachmentComplete(attachment) && !adapter)
       throw new Error("Attachments are not supported");
     if (!this._attachmentSends.beginRemoval(attachment)) return;
 
-    this._cancelAttachmentAdd(attachmentId);
+    if (!isAttachmentComplete(attachment))
+      this._cancelAttachmentAdd(attachment.id);
     this._notifySubscribers();
 
     await this._attachmentSends.remove(

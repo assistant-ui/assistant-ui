@@ -221,7 +221,7 @@ export default function Home() {
 
 1. `useAssistantForm` wraps React Hook Form's `useForm` and automatically exposes `set_form_field`, `submit_form`, and `reset_form` as frontend tools
 2. The backend receives these tool definitions via `frontendTools()` and passes them to the model
-3. When the AI calls `set_form_field`, the form field is updated directly via React Hook Form
+3. When the AI calls `set_form_field`, the form field is updated directly via React Hook Form, which marks it dirty and validates it the way typing into it would
 4. The custom `SubmitFormTool` render displays Allow and Deny controls when the tool asks for approval
 5. `AuiProvider` with a `Suggestions` config adds pre-built prompt suggestions to the assistant UI
 

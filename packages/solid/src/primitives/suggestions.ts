@@ -18,8 +18,8 @@ import { flushTapSync } from "@assistant-ui/tap";
 import type { SuggestionMethods } from "@assistant-ui/core/store";
 import { getSuggestionKeys } from "@assistant-ui/core/internal";
 import {
-  suggestionSendMode,
   suggestionTriggerDisabled,
+  triggerSuggestion,
 } from "@assistant-ui/core/store/internal";
 import { AuiProvider } from "../AuiProvider";
 import { useAui } from "../useAui";
@@ -135,26 +135,12 @@ export const SuggestionPrimitiveTrigger = (
         callEventHandler(local.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         flushTapSync(() => {
-          if (local.send) {
-            const mode = suggestionSendMode(aui.thread.getState());
-            if (mode === "blocked") return;
-            const sent = custom();
-            aui.thread.append({
-              content: [{ type: "text", text: prompt() }],
-              runConfig: aui.composer.getState().runConfig,
-              ...(sent !== undefined && { metadata: { custom: sent } }),
-            });
-            if (local.clearComposer !== false && mode === "now") {
-              aui.composer.setText("");
-            }
-          } else if (local.clearComposer !== false) {
-            aui.composer.setText(prompt());
-          } else {
-            const currentText = aui.composer.getState().text;
-            aui.composer.setText(
-              [currentText, prompt()].filter((part) => part.trim()).join(" "),
-            );
-          }
+          triggerSuggestion(aui, {
+            prompt: prompt(),
+            custom: custom(),
+            send: local.send,
+            clearComposer: local.clearComposer,
+          });
         });
       },
     }),

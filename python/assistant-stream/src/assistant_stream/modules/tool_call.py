@@ -4,9 +4,12 @@ from assistant_stream.identifiers import generate_prefixed_id
 from assistant_stream.queue_stream import enqueue_threadsafe, queue_stream
 from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
+    ToolCallApproval,
+    ToolCallApprovalChunk,
     ToolCallBeginChunk,
     ToolCallArgsTextFinishChunk,
     ToolCallDeltaChunk,
+    ToolModelContentPart,
     ToolResultChunk,
 )
 
@@ -16,26 +19,44 @@ def generate_openai_style_tool_call_id():
 
 
 class ToolCallController:
-    def __init__(self, queue, tool_name: str, tool_call_id: str, parent_id: str = None):
+    def __init__(
+        self,
+        queue,
+        tool_name: str,
+        tool_call_id: str,
+        parent_id: str = None,
+        *,
+        provider_executed: bool = False,
+    ):
         self.tool_name = tool_name
         self.tool_call_id = tool_call_id
         self.queue = queue
         self.loop = asyncio.get_running_loop()
         self._closed = False
+        self._discarded = False
 
         begin_chunk = ToolCallBeginChunk(
             tool_call_id=self.tool_call_id,
             tool_name=self.tool_name,
             parent_id=parent_id,
+            provider_executed=provider_executed,
         )
         self.queue.put_nowait(begin_chunk)
 
     def append_args_text(self, args_text_delta: str) -> None:
         """Append an args text delta to the stream."""
+        if self._closed:
+            return
         chunk = ToolCallDeltaChunk(
             tool_call_id=self.tool_call_id,
             args_text_delta=args_text_delta,
         )
+        enqueue_threadsafe(self.loop, self.queue, chunk)
+
+    def set_approval(self, approval: ToolCallApproval) -> None:
+        chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
+        if self._closed:
+            return
         enqueue_threadsafe(self.loop, self.queue, chunk)
 
     def set_result(self, result: Any) -> None:
@@ -61,6 +82,7 @@ class ToolCallController:
         is_error: bool = False,
         is_preliminary: bool = False,
         messages: Any | None = None,
+        model_content: list[ToolModelContentPart] | None = None,
     ) -> None:
         """Set a tool response. A preliminary response keeps the call open so
         further responses can follow; a final response closes it, and later
@@ -81,10 +103,19 @@ class ToolCallController:
             is_error=is_error,
             is_preliminary=is_preliminary,
             messages=messages,
+            model_content=model_content,
         )
         enqueue_threadsafe(self.loop, self.queue, chunk)
         if not is_preliminary:
             self.close()
+
+    def discard(self) -> None:
+        """Drop every chunk not yet forwarded and end the stream; later calls do nothing."""
+        self._discarded = True
+        if self._closed:
+            return
+        self._closed = True
+        enqueue_threadsafe(self.loop, self.queue, None)
 
     def close(self) -> None:
         """Close the stream."""
@@ -103,8 +134,17 @@ async def create_tool_call(
     tool_name: str,
     tool_call_id: str,
     parent_id: str = None,
+    *,
+    provider_executed: bool = False,
 ) -> tuple[AsyncGenerator[AssistantStreamChunk, None], ToolCallController]:
     queue = asyncio.Queue()
-    controller = ToolCallController(queue, tool_name, tool_call_id, parent_id)
+    controller = ToolCallController(
+        queue, tool_name, tool_call_id, parent_id, provider_executed=provider_executed
+    )
 
-    return queue_stream(controller.queue), controller
+    async def stream() -> AsyncGenerator[AssistantStreamChunk, None]:
+        async for chunk in queue_stream(controller.queue):
+            if not controller._discarded:
+                yield chunk
+
+    return stream(), controller

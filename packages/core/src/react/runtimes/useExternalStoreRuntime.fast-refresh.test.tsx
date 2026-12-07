@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { Activity, act, version } from "react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { ThreadHistoryAdapter } from "../../adapters/thread-history";
 import type { AssistantRuntime } from "../../runtime/api/assistant-runtime";
@@ -14,45 +15,11 @@ import { useExternalStoreRuntime } from "./useExternalStoreRuntime";
 
 const onReact18 = version.startsWith("18.");
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render } = await import("@testing-library/react");
 
 afterEach(cleanup);
 afterAll(() => vi.unstubAllGlobals());
-
-const refresh = (before: unknown, after: unknown) => {
-  const family: Family = { current: after };
-  renderer!.setRefreshHandler((type) =>
-    type === before || type === after ? family : undefined,
-  );
-  for (const fiberRoot of fiberRoots) {
-    renderer!.scheduleRefresh(fiberRoot, {
-      staleFamilies: new Set(),
-      updatedFamilies: new Set([family]),
-    });
-  }
-};
 
 it("keeps a bare voice session connected through a real Fast Refresh", async () => {
   const disconnect = vi.fn();
@@ -84,7 +51,7 @@ it("keeps a bare voice session connected through a real Fast Refresh", async () 
   };
   const view = render(<Before />);
   act(() => runtime.thread.connectVoice());
-  await act(async () => refresh(Before, After));
+  await act(async () => scheduleRefresh(Before, After));
   expect(disconnect).not.toHaveBeenCalled();
   expect(runtime.thread.getState().voice).toBeDefined();
   view.unmount();
@@ -110,7 +77,7 @@ it("dispatches an in-flight append through a Fast Refresh and invalidates on unm
   const generation = captureThreadRuntimeGeneration(core);
   await act(async () => {
     runtime.thread.append("hello");
-    refresh(Before, After);
+    scheduleRefresh(Before, After);
   });
   expect(onNew).toHaveBeenCalledOnce();
   expect(generation.aborted).toBe(false);
@@ -191,7 +158,7 @@ it.skipIf(onReact18)(
       () => "copied",
       () => "detached",
     );
-    await act(async () => refresh(Before, After));
+    await act(async () => scheduleRefresh(Before, After));
     expect(await firstResult).toBe("copied");
     expect(unstable_copy).toHaveBeenCalledOnce();
 

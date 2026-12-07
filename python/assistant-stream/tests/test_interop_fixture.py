@@ -1,15 +1,9 @@
 import pytest
 
-from assistant_stream.serialization.assistant_transport import AssistantTransportEncoder
-from tests.generate_interop_fixture import CHUNKS, FIXTURE_PATH
+from tests.generate_interop_fixture import FIXTURES, encode_fixture
 
 
 @pytest.mark.anyio
-async def test_encoder_matches_committed_fixture():
-    async def stream():
-        for chunk in CHUNKS:
-            yield chunk
-
-    encoder = AssistantTransportEncoder()
-    encoded = "".join([line async for line in encoder.encode_stream(stream())])
-    assert encoded.encode("utf-8") == FIXTURE_PATH.read_bytes()
+@pytest.mark.parametrize(("path", "encoder_type"), FIXTURES)
+async def test_encoder_matches_committed_fixture(path, encoder_type):
+    assert await encode_fixture(path, encoder_type()) == path.read_bytes()

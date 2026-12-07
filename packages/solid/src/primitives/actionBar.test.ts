@@ -366,6 +366,61 @@ describe("action bar edit flow and branches", () => {
 });
 
 describe("ActionBarPrimitiveCopy", () => {
+  it("does not restart copied feedback when an earlier same-message write succeeds late", async () => {
+    const writes: Array<{ resolve: () => void }> = [];
+    clipboard(
+      vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            writes.push({ resolve });
+          }),
+      ),
+    );
+    const { runtime, seed } = createEditableRuntime();
+    seed([conversation[0]!]);
+    const { el } = mountChat(runtime, FirstMessage);
+    const copy = q<HTMLButtonElement>(userItem(el), ".copy");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    copy.click();
+    copy.click();
+    expect(writes).toHaveLength(2);
+
+    writes[1]!.resolve();
+    await Promise.resolve();
+    expect(copy.hasAttribute("data-copied")).toBe(true);
+    vi.advanceTimersByTime(200);
+
+    writes[0]!.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(100);
+
+    expect(copy.hasAttribute("data-copied")).toBe(false);
+  });
+
+  it("keeps a synchronously throwing clipboard writer inside the click handler", () => {
+    clipboard(
+      vi.fn(() => {
+        throw new Error("Permission denied");
+      }),
+    );
+    const { runtime, seed } = createEditableRuntime();
+    seed([conversation[0]!]);
+    const { el } = mountChat(runtime, FirstMessage);
+    const copy = q<HTMLButtonElement>(userItem(el), ".copy");
+    const errors: ErrorEvent[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event);
+      event.preventDefault();
+    };
+    window.addEventListener("error", onError);
+
+    copy.click();
+
+    window.removeEventListener("error", onError);
+    expect(errors).toHaveLength(0);
+  });
+
   it("drops a late copy completion after the branch under the index changes", async () => {
     let resolveWrite!: () => void;
     const write = new Promise<void>((resolve) => {

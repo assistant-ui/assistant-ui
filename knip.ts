@@ -27,6 +27,7 @@ const extraEntries: Record<string, string[]> = {
     "apps/*/vite.config.ts",
     "apps/*/src/main.tsx",
     "components/*.tsx",
+    "corpus/generate.mjs",
     "host/main.tsx",
     "scf-shim/server.mjs",
     "scripts/*.mjs",
@@ -51,9 +52,12 @@ const workspaceOverrides: Record<string, { vite: false }> = {
 };
 
 const packageWorkspaces = Object.fromEntries(
-  readdirSync("packages", { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => `packages/${entry.name}`)
+  ["packages", "oss"]
+    .flatMap((root) =>
+      readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => `${root}/${entry.name}`),
+    )
     .filter((dir) => existsSync(`${dir}/package.json`))
     .map((dir) => {
       const pkg = JSON.parse(readFileSync(`${dir}/package.json`, "utf8"));
@@ -88,7 +92,6 @@ const config: KnipConfig = {
   ignore: [
     "api-surface/**",
     "scripts/lib/*.d.mts",
-    "packages/remote-components-conformance/corpus/generate.mjs",
     "packages/remote-components-conformance/spikes/**",
   ],
   ignoreBinaries: ["expo", "vercel", "wrangler"],
@@ -98,6 +101,11 @@ const config: KnipConfig = {
       entry: [
         "scripts/lib/turbo-build-cache-fixture.mjs",
         "scripts/package-cloud-harness-template.mjs",
+        // Imported from actions/github-script steps, which knip does not parse.
+        "scripts/resolve-release-sha.mjs",
+        "scripts/cancel-stale-publishes.mjs",
+        "scripts/resolve-publish-targets.mjs",
+        "scripts/write-release-summary.mjs",
       ],
       // Git hooks live in .husky (core.hooksPath) without the husky package,
       // so enable the plugin explicitly to parse them (e.g. lint-staged).

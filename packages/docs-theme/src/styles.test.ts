@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
@@ -31,17 +32,19 @@ const selectors = (css: string) =>
     .filter((prelude) => !prelude.startsWith("@"))
     .flatMap(splitSelectorList);
 
-const themeCss = () =>
-  readFileSync(resolve(packageJson.exports["./styles.css"]), {
-    encoding: "utf8",
-  });
-
-const themeSelectors = () =>
-  selectors(
-    readFileSync(resolve(packageJson.exports["./styles.css"]), {
-      encoding: "utf8",
-    }),
+const readThemeOwnedCss = (path: string): string =>
+  readFileSync(path, "utf8").replace(
+    /^@import "(\.\/[^"]+)";$/gm,
+    (importStatement, specifier: string) =>
+      specifier === "./mdx.css"
+        ? importStatement
+        : readThemeOwnedCss(resolvePath(dirname(path), specifier)),
   );
+
+const themeCss = () =>
+  readThemeOwnedCss(resolve(packageJson.exports["./styles.css"]));
+
+const themeSelectors = () => selectors(themeCss());
 
 describe("published stylesheets", () => {
   it.each(["./styles.css", "./site.css"] as const)(
@@ -92,6 +95,28 @@ describe("published stylesheets", () => {
     expect(themeCss()).not.toContain(
       ".fd-page-footer:not(:has(.fd-last-updated-footer))",
     );
+  });
+
+  it("leaves a not-prose component's inline code to its own utilities", () => {
+    const upstream = readFileSync(
+      fileURLToPath(
+        import.meta.resolve("@farming-labs/docs/styles/themes/shadcn.css"),
+      ),
+      "utf8",
+    );
+    const inlineCode = selectors(upstream).filter((selector) =>
+      selector.includes(":not(pre) > code"),
+    );
+    expect(inlineCode.length).toBeGreaterThan(0);
+    for (const selector of inlineCode) {
+      expect(selector).toContain(":not(:where(.not-prose, .not-prose *))");
+    }
+
+    const layered = themeCss().match(
+      /@layer components \{\s*:is\(\.aui-docs, \[data-fd-theme="assistant-ui"\]\)\s+#nd-page\s+\.not-prose\s+:where\(code\)[^{]*\{([^{}]*)\}/,
+    );
+    expect(layered?.[1]).toContain("background: var(--color-fd-muted)");
+    expect(layered?.[1]).not.toContain("!important");
   });
 
   it("keeps the fixed sidebar width on the Next layout only", () => {

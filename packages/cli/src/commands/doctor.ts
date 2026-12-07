@@ -4,18 +4,10 @@ import * as path from "node:path";
 import chalk from "chalk";
 import { compare, valid } from "semver";
 import { findWorkspaceRoot, resolveRealPath } from "../lib/utils/workspace";
+import { isAssistantUiLibrary } from "../lib/utils/package-json";
 
-const ASSISTANT_UI_PACKAGE_NAMES = new Set([
-  "assistant-stream",
-  "assistant-cloud",
-  "assistant-ui",
-]);
-
-function isTrackedPackage(name: string | undefined): boolean {
-  if (!name) return false;
-  if (name.startsWith("@assistant-ui/")) return true;
-  return ASSISTANT_UI_PACKAGE_NAMES.has(name);
-}
+const isTrackedPackage = (name: string) =>
+  name === "assistant-ui" || isAssistantUiLibrary(name);
 
 export interface DiscoveredPackage {
   name: string;

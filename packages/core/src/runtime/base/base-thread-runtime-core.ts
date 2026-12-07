@@ -6,7 +6,6 @@ import type {
 } from "../../types/message";
 import type { Unsubscribe } from "../../types/unsubscribe";
 import type { ModelContextProvider } from "../../model-context/types";
-import { getThreadMessageText } from "../../utils/text";
 import {
   ExportedMessageRepository,
   MessageRepository,
@@ -38,6 +37,7 @@ import type { SpeechSynthesisAdapter } from "../../adapters/speech";
 import type { FeedbackAdapter } from "../../adapters/feedback";
 import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { RealtimeVoiceAdapter } from "../../adapters/voice";
+import { SpeechSessionController } from "./speech-session";
 import { VoiceSessionController } from "./voice-session";
 import {
   fromThreadMessageLike,
@@ -45,10 +45,8 @@ import {
 } from "../utils/thread-message-like";
 import { notifyEventListeners } from "../../utils/notify-event-listeners";
 import { gateInteractableComposerMetadata } from "../../model-context/interactable-composer-metadata";
-import {
-  BaseSubscribable,
-  notifySubscribers,
-} from "../../subscribable/subscribable";
+import { BaseSubscribable } from "../../subscribable/subscribable";
+import type { ThreadRunState } from "../utils/run-state";
 
 type BaseThreadAdapters = {
   speech?: SpeechSynthesisAdapter | undefined;
@@ -108,7 +106,7 @@ export abstract class BaseThreadRuntimeCore
       resolveAppendParent: (parentId) => this._resolveAppendParent(parentId),
       stopSpeakingForVoiceMessage: () =>
         this.speech && this._isVoiceMessage(this.speech.messageId)
-          ? this._stopSpeaking
+          ? this._speechController.cancel
           : undefined,
     });
 
@@ -162,6 +160,32 @@ export abstract class BaseThreadRuntimeCore
     }
 
     return mostRecentAssistantMessage?.metadata.unstable_state ?? null;
+  }
+
+  private _replyRunState: ThreadRunState | undefined;
+  private _refreshRun: (() => Promise<void>) | undefined;
+
+  public get __internal_replyRunState(): ThreadRunState | undefined {
+    return this._replyRunState;
+  }
+
+  public __internal_setReplyRunState(state: ThreadRunState | undefined) {
+    if (state === this._replyRunState) return;
+    this._replyRunState = state;
+    this._notifySubscribers();
+  }
+
+  public __internal_refreshRun(): Promise<void> {
+    return this._refreshRun?.() ?? Promise.resolve();
+  }
+
+  public __internal_registerRunRefresh(
+    refresh: () => Promise<void>,
+  ): Unsubscribe {
+    this._refreshRun = refresh;
+    return () => {
+      if (this._refreshRun === refresh) this._refreshRun = undefined;
+    };
   }
 
   public readonly composer = new DefaultThreadComposerRuntimeCore(this);
@@ -381,9 +405,11 @@ export abstract class BaseThreadRuntimeCore
     this._notifySubscribers();
   }
 
-  private _stopSpeaking: Unsubscribe | undefined;
-  private _replacingSpeech = false;
   public speech: SpeechState | undefined;
+  private readonly _speechController = new SpeechSessionController({
+    state: this,
+    notify: () => this._notifySubscribers(),
+  });
 
   public speak(messageId: string) {
     const adapter = this.adapters?.speech;
@@ -391,86 +417,12 @@ export abstract class BaseThreadRuntimeCore
 
     const entry = this.getMessageById(messageId);
     if (!entry) throw new Error(`Message not found: ${messageId}`);
-    const { message } = entry;
-
-    // A speak from inside the replaced utterance's cancel is superseded by
-    // this one, which would otherwise leave it playing untracked.
-    if (this._replacingSpeech) return;
-    const previousStop = this._stopSpeaking;
-    let utterance: SpeechSynthesisAdapter.Utterance;
-    try {
-      this._replacingSpeech = true;
-      try {
-        previousStop?.();
-      } finally {
-        this._replacingSpeech = false;
-      }
-      utterance = adapter.speak(getThreadMessageText(message));
-    } catch (error) {
-      if (previousStop && !this._stopSpeaking) {
-        try {
-          this._notifySubscribers();
-        } catch (notificationError) {
-          console.error(
-            "[assistant-ui] Speech rollback notification threw",
-            notificationError,
-          );
-        }
-      }
-      throw error;
-    }
-    let unsub: Unsubscribe | undefined;
-    const clear = () => {
-      this._stopSpeaking = undefined;
-      this.speech = undefined;
-      const cleanup = unsub;
-      unsub = undefined;
-      cleanup?.();
-    };
-    const stop = () => {
-      if (this._stopSpeaking !== stop) return;
-      try {
-        clear();
-      } finally {
-        utterance.cancel();
-      }
-    };
-    const update = () => {
-      if (this._stopSpeaking !== stop) return;
-      if (utterance.status.type === "ended") {
-        notifySubscribers([clear, () => this._notifySubscribers()]);
-      } else {
-        this.speech = { messageId, status: utterance.status };
-        this._notifySubscribers();
-      }
-    };
-
-    this._stopSpeaking = stop;
-    try {
-      unsub = utterance.subscribe(update);
-      if (this._stopSpeaking !== stop) {
-        unsub();
-        return;
-      }
-      update();
-    } catch (error) {
-      if (this._stopSpeaking === stop) {
-        try {
-          notifySubscribers([stop, () => this._notifySubscribers()]);
-        } catch (cleanupError) {
-          console.error(
-            "[assistant-ui] Speech rollback cleanup threw",
-            cleanupError,
-          );
-        }
-      }
-      throw error;
-    }
+    this._speechController.speak(adapter, entry.message);
   }
 
   public stopSpeaking() {
-    if (!this._stopSpeaking) throw new Error("No message is being spoken");
-    notifySubscribers([this._stopSpeaking, () => this._notifySubscribers()]);
+    if (!this._speechController.stop())
+      throw new Error("No message is being spoken");
   }
 
   public get voice(): VoiceSessionState | undefined {

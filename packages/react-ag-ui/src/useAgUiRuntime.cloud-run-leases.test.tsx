@@ -6,11 +6,10 @@ import {
   AssistantRuntimeProvider,
   useCloudThreadListAdapter,
   useRemoteThreadListRuntime,
-  useThreadReplyState,
 } from "@assistant-ui/core/react";
 import { useThreadResume } from "@assistant-ui/core/react/internal";
 import type { AssistantRuntime } from "@assistant-ui/core";
-import { useAui, type AssistantClient } from "@assistant-ui/store";
+import { useAui, useAuiState, type AssistantClient } from "@assistant-ui/store";
 import { createSettleOutsideAct } from "@assistant-ui/x-react18/testing";
 import { AssistantCloud } from "assistant-cloud";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -173,12 +172,12 @@ const renderApp = async (
   let aui!: AssistantClient;
   let runtime!: AssistantRuntime;
   const hooks: {
-    replyState?: ReturnType<typeof useThreadReplyState>;
+    runState?: "in-progress" | "interrupted" | undefined;
     resume?: ReturnType<typeof useThreadResume>;
   } = {};
   const Capture = () => {
     aui = useAui();
-    hooks.replyState = useThreadReplyState();
+    hooks.runState = useAuiState((s) => s.thread.runState);
     hooks.resume = useThreadResume();
     return null;
   };
@@ -275,7 +274,7 @@ describe("useAgUiRuntime with Assistant Cloud run leases", () => {
     await settleOutsideAct(() =>
       app.getRuntime().threads.switchToThread("remote-1"),
     );
-    await waitFor(() => expect(app.hooks.replyState).toBe("interrupted"));
+    await waitFor(() => expect(app.hooks.runState).toBe("interrupted"));
     await waitFor(() => expect(app.hooks.resume?.disabled).toBe(false));
 
     await act(async () => {

@@ -10,5 +10,6 @@ vi.mock("../.source/content", () => {
     docsSites: emptyCollection,
     elements: emptyCollection,
     examples: emptyCollection,
+    uiLibs: emptyCollection,
   };
 });

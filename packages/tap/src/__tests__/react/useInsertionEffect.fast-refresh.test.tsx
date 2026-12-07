@@ -7,6 +7,7 @@ import {
   useRef,
   version,
 } from "react";
+import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { resource } from "../../core/resource";
 import { withKey } from "../../core/withKey";
@@ -17,28 +18,7 @@ import { useTapRoot } from "../../hooks/useTapRoot";
 import { flushTapSync } from "../../core/scheduler";
 import { useState as useResourceState } from "../../react-hooks/useState";
 
-type Family = { current: unknown };
-type RendererInternals = {
-  setRefreshHandler: (resolve: (type: unknown) => Family | undefined) => void;
-  scheduleRefresh: (
-    root: unknown,
-    update: { staleFamilies: Set<Family>; updatedFamilies: Set<Family> },
-  ) => void;
-};
-
-let renderer: RendererInternals | undefined;
-const fiberRoots = new Set<unknown>();
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-vi.stubGlobal("__REACT_DEVTOOLS_GLOBAL_HOOK__", {
-  supportsFiber: true,
-  inject: (internals: RendererInternals) => {
-    renderer = internals;
-    return 1;
-  },
-  onScheduleFiberRoot: () => {},
-  onCommitFiberRoot: (_id: number, root: unknown) => fiberRoots.add(root),
-  onCommitFiberUnmount: () => {},
-});
+const { fiberRoots, scheduleRefresh } = installFastRefresh(vi);
 const { cleanup, render } = await import("@testing-library/react");
 
 const onReact18 = version.startsWith("18.");
@@ -130,18 +110,7 @@ describe.each(hosts)("$name Fast Refresh", ({ useHost, size }) => {
         expect(setup).toHaveBeenCalledTimes(size);
         expect(release).not.toHaveBeenCalled();
 
-        const family: Family = { current: After };
-        renderer!.setRefreshHandler((type) =>
-          type === Before || type === After ? family : undefined,
-        );
-        await act(async () => {
-          for (const root of fiberRoots) {
-            renderer!.scheduleRefresh(root, {
-              staleFamilies: new Set(),
-              updatedFamilies: new Set([family]),
-            });
-          }
-        });
+        await scheduleRefresh(Before, After, act);
         await act(async () => {});
         expect(rendered).toBe("after");
         expect(state).toBe(initialState);
@@ -183,17 +152,7 @@ it("keeps non-StrictMode tap updates single after Fast Refresh", async () => {
     return null;
   }
   render(<Before />);
-  const family: Family = { current: After };
-  renderer!.setRefreshHandler((type) =>
-    type === Before || type === After ? family : undefined,
-  );
-  await act(async () => {
-    for (const root of fiberRoots)
-      renderer!.scheduleRefresh(root, {
-        staleFamilies: new Set(),
-        updatedFamilies: new Set([family]),
-      });
-  });
+  await scheduleRefresh(Before, After, act);
   renders = 0;
   act(() => flushTapSync(() => setCount(1)));
   expect(renders).toBe(1);

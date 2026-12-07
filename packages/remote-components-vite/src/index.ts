@@ -3,12 +3,19 @@ import path from "node:path";
 import type { Plugin, ResolvedConfig, ViteDevServer } from "vite";
 import {
   networkCsp,
+  cspHeader,
   frameAncestorsDirective,
   remoteComponentsMiddleware,
   RUNTIME_DIR,
   RUNTIME_FILES,
   type NetworkPolicy,
 } from "@assistant-ui/remote-components-serve/node";
+import { entryHooks, FIRST_PROPS_ID } from "./entry-modules.js";
+export {
+  FIRST_PROPS_ID,
+  FIRST_PROPS_CODE,
+  RUNTIME_SHIM_CODE,
+} from "./entry-modules.js";
 
 /**
  * Optional. A remote component is any HTML page with the runtime in it, so
@@ -159,15 +166,7 @@ export function singleFileCors(
 
 const ENTRY_PREFIX = "virtual:rc-entry:";
 const RESOLVED_PREFIX = "\0" + ENTRY_PREFIX;
-const RUNTIME_SHIM = "\0rc-runtime-shim";
 const NAME_RE = /^[a-z0-9][a-z0-9-_]*$/i;
-
-/** `@assistant-ui/remote-components-runtime` as seen by bundled code: the tag's `window.rc`. */
-export const RUNTIME_SHIM_CODE = [
-  `const rc = window.rc;`,
-  `if (rc === undefined) throw new Error("[rc] rc-runtime.js must load before the app (add the runtime tag first in <head>)");`,
-  `export { rc };`,
-].join("\n");
 
 export function resolveComponents(
   root: string,
@@ -225,18 +224,6 @@ export function pageDocument(opts: {
 }
 
 /**
- * A module the entry imports before the component, so it listens for the
- * first `props-changed` before the component module runs (a component
- * with top-level await would otherwise run the entry's body after the
- * event).
- */
-export const FIRST_PROPS_ID = "\0rc-first-props";
-export const FIRST_PROPS_CODE = [
-  `import { rc } from "@assistant-ui/remote-components-runtime";`,
-  `export const firstProps = window.parent === window ? Promise.resolve() : new Promise((r) => rc.addEventListener("props-changed", () => r(), { once: true }));`,
-].join("\n");
-
-/**
  * Entry module for a component page: a plain React app. Framed, it first
  * renders once the first `props-changed` has fired (the runtime fires it
  * once the document is parsed and the host connected), so the component
@@ -268,12 +255,7 @@ export function remoteComponents(
   let customCors = false;
   let components = new Map<string, string>();
   const singleCache = new Map<string, Promise<string>>();
-  const csp = [
-    networkCsp(options.network),
-    ...(options.frameAncestors
-      ? [frameAncestorsDirective(options.frameAncestors)]
-      : []),
-  ].join("; ");
+  const csp = cspHeader(networkCsp(options.network), options.frameAncestors);
   const base = (): string =>
     config.base.endsWith("/") ? config.base : `${config.base}/`;
   const tag = (): string => `<script src="${base()}rc-runtime.js"></script>`;
@@ -329,23 +311,14 @@ export function remoteComponents(
       config = c;
     },
 
-    resolveId(id) {
-      if (id.startsWith(ENTRY_PREFIX)) return "\0" + id;
-      if (id === "@assistant-ui/remote-components-runtime") return RUNTIME_SHIM;
-      if (id === FIRST_PROPS_ID) return FIRST_PROPS_ID;
-      return null;
-    },
-
-    load(id) {
-      if (id === RUNTIME_SHIM) return RUNTIME_SHIM_CODE;
-      if (id === FIRST_PROPS_ID) return FIRST_PROPS_CODE;
-      if (id.startsWith(RESOLVED_PREFIX)) {
+    ...entryHooks(
+      (id) => id.startsWith(ENTRY_PREFIX),
+      (id) => {
         const file = components.get(id.slice(RESOLVED_PREFIX.length));
         if (file === undefined) throw new Error(`[rc] Unknown component ${id}`);
         return entryCode(file);
-      }
-      return null;
-    },
+      },
+    ),
 
     transformIndexHtml: {
       order: "pre",

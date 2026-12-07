@@ -43,8 +43,9 @@ export const ComposerPrimitiveAttachments = (props: {
 
 /**
  * A button that opens a file picker and adds the selected files to the
- * composer. Disabled while the thread is disabled or the composer is not
- * editable. The picker's accept filter follows the composer's `attachmentAccept`.
+ * composer. Disabled while the thread is disabled, the composer is not
+ * editable, or the runtime reports no attachment support. The picker's accept
+ * filter follows the composer's `attachmentAccept`.
  */
 export const ComposerPrimitiveAddAttachment = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { multiple?: boolean },
@@ -53,7 +54,10 @@ export const ComposerPrimitiveAddAttachment = (
   const aui = useAui();
   const threadId = useAuiState((s) => s.optional.threads?.mainThreadId);
   const disabled = useAuiState(
-    (s) => s.thread.isDisabled || !s.composer.isEditing,
+    (s) =>
+      s.thread.isDisabled ||
+      !s.composer.isEditing ||
+      !s.thread.capabilities.attachments,
   );
   let generation = 0;
   const pickers = new Set<HTMLInputElement>();

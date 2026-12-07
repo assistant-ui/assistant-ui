@@ -1,3 +1,4 @@
+import { takeCompleteToolResultBatch } from "@assistant-ui/core/internal";
 import type { AppendMessage } from "@assistant-ui/core";
 import type {
   AdkAuthRequest,
@@ -221,11 +222,7 @@ const takeGroup = (
   toolCallId: string,
 ): ToolMessage[] => {
   if (state.activeRunIds.size > 0) return [];
-  const group = groupOf(state, toolCallId);
-  if (!group.every((id) => buffer.has(id))) return [];
-  const batch = group.map((id) => buffer.get(id)!);
-  for (const id of group) buffer.delete(id);
-  return batch;
+  return takeCompleteToolResultBatch(buffer, groupOf(state, toolCallId)) ?? [];
 };
 
 export const reduceAdkThreadState = (

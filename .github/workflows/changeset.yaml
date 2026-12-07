@@ -175,6 +175,7 @@ jobs:
               after,
               "--",
               "packages/*/package.json",
+              "oss/*/package.json",
             ]);
 
             const changedFiles = changedFilesOutput

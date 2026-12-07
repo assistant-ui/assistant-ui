@@ -144,8 +144,12 @@ export const Suspense = ReactRuntime.Suspense;
 export const useDeferredValue = (value: any, initialValue?: any) =>
   ReactRuntime.useDeferredValue(value, initialValue);
 
+// React's react-server build has no createContext; a context made there is one
+// only tap reads, like the standalone shim's.
 export const createContext = (defaultValue: any) => {
-  const context = ReactRuntime.createContext(defaultValue);
+  const context = ReactRuntime.createContext
+    ? ReactRuntime.createContext(defaultValue)
+    : {};
   attachDefaultValueToContext(context, defaultValue);
   return context;
 };

@@ -1,3 +1,4 @@
+import { getAttachmentKeys } from "../../../utils/getAttachmentKeys";
 import type { Attachment } from "../../../types/attachment";
 import {
   type ComponentType,
@@ -96,19 +97,19 @@ MessagePrimitiveAttachmentByIndex.displayName =
 const MessagePrimitiveAttachmentsInner: FC<{
   children: (value: { attachment: Attachment }) => ReactNode;
 }> = ({ children }) => {
-  const attachmentIds = useAuiState(
+  const attachmentKeys = useAuiState(
     useShallowSelector((s) => {
       if (s.message.role !== "user") return [];
       const attachments =
         s.message.submission?.attachments ?? s.message.attachments;
-      return (attachments ?? []).map((attachment) => attachment.id);
+      return getAttachmentKeys(attachments ?? []);
     }),
   );
 
   return useMemo(
     () =>
-      attachmentIds.map((attachmentId, index) => (
-        <MessageAttachmentByIndexProvider key={attachmentId} index={index}>
+      attachmentKeys.map((attachmentKey, index) => (
+        <MessageAttachmentByIndexProvider key={attachmentKey} index={index}>
           <RenderChildrenWithAccessor
             getItemState={(aui) => aui.message.attachment({ index }).getState()}
           >
@@ -122,7 +123,7 @@ const MessagePrimitiveAttachmentsInner: FC<{
           </RenderChildrenWithAccessor>
         </MessageAttachmentByIndexProvider>
       )),
-    [attachmentIds, children],
+    [attachmentKeys, children],
   );
 };
 

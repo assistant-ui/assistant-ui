@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "packages/**"
+      - "oss/**"
       - "api-surface/**"
       - "apps/**"
       - "evals/**"
@@ -47,6 +48,8 @@ on:
       - "scripts/check-version-patch.test.mjs"
       - "scripts/pending-changesets.mjs"
       - "scripts/pending-changesets.test.mjs"
+      - "scripts/write-release-summary.mjs"
+      - "scripts/write-release-summary.test.mjs"
       - "scripts/source-mapped-tsconfigs.test.mjs"
       - "scripts/check-skills-commit.mjs"
       - "scripts/check-skills-commit.test.mjs"
@@ -211,6 +214,9 @@ jobs:
       - name: Test the version patch checker
         run: node --test scripts/check-version-patch.test.mjs scripts/pending-changesets.test.mjs
 
+      - name: Test the release summary writer
+        run: node --test scripts/write-release-summary.test.mjs
+
       - name: Test the adapter architecture checker
         run: node --test scripts/check-adapter-architecture.test.mjs
 
@@ -334,7 +340,7 @@ jobs:
             turbo.json \
             packages/x-buildutils; then
             plan=$(node scripts/update-api-surface.mjs --base "$BASE" --print-filters)
-            mapfile -t filters < <(jq -r 'if length == 0 then "--filter=./packages/*..." else .[] | "--filter=\(.)..." end' <<< "$plan")
+            mapfile -t filters < <(jq -r 'if length == 0 then "--filter=./packages/*...", "--filter=./oss/*..." else .[] | "--filter=\(.)..." end' <<< "$plan")
             pnpm install --frozen-lockfile \
               --filter="{.}..." \
               --filter="@assistant-ui/api-surface" \

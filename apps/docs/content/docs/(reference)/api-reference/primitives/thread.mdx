@@ -328,13 +328,15 @@ return messageIds.map((messageId) => (
 )}
 
 ```tsx
-const InterruptedBar = () =>
-  useThreadReplyState() === "interrupted" ? (
-    <div>
-      This response was interrupted.
-      <ThreadPrimitive.Resume>Resume</ThreadPrimitive.Resume>
-    </div>
-  ) : null;
+<AuiIf
+  condition={(s) =>
+    s.thread.runState === "interrupted" &&
+    s.thread.messages.at(-1)?.role === "user"
+  }
+>
+  This response was interrupted.
+  <ThreadPrimitive.Resume>Resume</ThreadPrimitive.Resume>
+</AuiIf>
 ```
 
 <ParametersTable {...ThreadPrimitiveResumeProps} />

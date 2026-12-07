@@ -181,30 +181,31 @@ describe("ThreadPrimitiveRoot", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it("stops speech in the thread containing the Escape target", async () => {
+  it("stops speech in the nearest nested thread containing the Escape target", async () => {
     const firstSpeech = createSpeechAdapter();
     const secondSpeech = createSpeechAdapter();
     const firstRuntimeRef: RuntimeRef = { current: null };
     const secondRuntimeRef: RuntimeRef = { current: null };
     render(
-      <>
-        <RuntimeProvider
-          runtimeRef={firstRuntimeRef}
-          speech={firstSpeech.adapter}
-        >
-          <ThreadPrimitiveRoot>
-            <button data-testid="first-thread-control" />
-          </ThreadPrimitiveRoot>
-        </RuntimeProvider>
-        <RuntimeProvider
-          runtimeRef={secondRuntimeRef}
-          speech={secondSpeech.adapter}
-        >
-          <ThreadPrimitiveRoot>
-            <button data-testid="second-thread-control" />
-          </ThreadPrimitiveRoot>
-        </RuntimeProvider>
-      </>,
+      <RuntimeProvider
+        runtimeRef={firstRuntimeRef}
+        speech={firstSpeech.adapter}
+      >
+        <ThreadPrimitiveRoot>
+          <div data-testid="nested-thread-container" />
+        </ThreadPrimitiveRoot>
+      </RuntimeProvider>,
+    );
+    render(
+      <RuntimeProvider
+        runtimeRef={secondRuntimeRef}
+        speech={secondSpeech.adapter}
+      >
+        <ThreadPrimitiveRoot>
+          <button data-testid="second-thread-control" />
+        </ThreadPrimitiveRoot>
+      </RuntimeProvider>,
+      { container: screen.getByTestId("nested-thread-container") },
     );
     startSpeaking(firstRuntimeRef);
     startSpeaking(secondRuntimeRef);

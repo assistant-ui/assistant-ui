@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { readJson } from "./lib/workspace.mjs";
 
 const workflow = (name) =>
   readFileSync(
@@ -46,10 +47,10 @@ test("the app build installs the full workspace with the frozen lockfile", () =>
 });
 
 test("the docs Vercel install selects the root with its workspace dependencies", () => {
-  const readJson = (file) =>
-    JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
-  const { name } = readJson("package.json");
-  const { installCommand } = readJson("apps/docs/vercel.json");
+  const { name } = readJson(new URL("../package.json", import.meta.url));
+  const { installCommand } = readJson(
+    new URL("../apps/docs/vercel.json", import.meta.url),
+  );
   const filters = [
     ...installCommand.matchAll(/--filter[= ](["']?)(\S+?)\1(?=\s|$)/g),
   ].map(([, , filter]) => filter);

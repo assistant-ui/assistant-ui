@@ -120,6 +120,40 @@ test("committedRangeChangedFiles resolves the fork point and honors pathspecs", 
   }
 });
 
+test("committedRangeChangedFiles uses the supplied git runner for both commands", () => {
+  const calls = [];
+  const git = (args) => {
+    calls.push(args);
+    return args[0] === "merge-base"
+      ? "fork\n"
+      : "api-surface/a.ts\0packages/b\nfile\0";
+  };
+  const result = committedRangeChangedFiles(
+    ".",
+    "base",
+    "head",
+    ["--", "api-surface", "packages"],
+    git,
+  );
+  assert.deepEqual(calls, [
+    ["merge-base", "base", "head"],
+    [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      "base...head",
+      "--",
+      "api-surface",
+      "packages",
+    ],
+  ]);
+  assert.deepEqual(result, {
+    forkPoint: "fork",
+    files: ["api-surface/a.ts", "packages/b\nfile"],
+  });
+});
+
 test("committedRangeChangedFiles diffs a diverged head from its fork point", () => {
   const repoRoot = makeRepo();
   const commit = (message) =>

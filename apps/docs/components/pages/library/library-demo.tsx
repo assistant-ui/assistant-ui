@@ -7,28 +7,25 @@ import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { BLOCK_DEMOS } from "./blocks/block-demos";
 import { WIRED_DEMO_COMPONENTS } from "./wired/wired-demos";
 import { THEME_DEMOS } from "./themes/theme-demos";
+import { guardLazy } from "@/lib/lazy-component";
 
 /** An /elements state fixture that the Library shows as a variant, being a look rather than a condition. */
-function fixtureDemo(load: () => Promise<ElementStates>, key: string) {
-  return dynamic(() =>
-    load().then((states) => {
-      const Fixture = states.find((state) => state.key === key)?.Component;
-      if (!Fixture) throw new Error(`No "${key}" fixture`);
-      return Fixture;
-    }),
-  );
+function fixture(states: ElementStates, key: string) {
+  const Fixture = states.find((state) => state.key === key)?.Component;
+  if (!Fixture) throw new Error(`No "${key}" fixture`);
+  return Fixture;
 }
 
 /** A demo of a UI component the elements install, built on the kit's Base UI flavor. */
 function uiDemo(pick: (module: typeof import("./demos/ui")) => ComponentType) {
-  return dynamic(() => import("./demos/ui").then(pick));
+  return guardLazy(dynamic(() => import("./demos/ui").then(pick)));
 }
 
 /** The same demo built on the kit's Radix flavor. */
 function radixUiDemo(
   pick: (module: typeof import("./demos/ui-radix")) => ComponentType,
 ) {
-  return dynamic(() => import("./demos/ui-radix").then(pick));
+  return guardLazy(dynamic(() => import("./demos/ui-radix").then(pick)));
 }
 
 /**
@@ -37,8 +34,8 @@ function radixUiDemo(
  * `element-demos.tsx`, so a preview page bundles only the demo it shows.
  */
 export const LIBRARY_DEMOS: Record<string, ComponentType> = {
-  "elements-surfaces": dynamic(() =>
-    import("./demos/surfaces").then((m) => m.SurfacesDemo),
+  "elements-surfaces": guardLazy(
+    dynamic(() => import("./demos/surfaces").then((m) => m.SurfacesDemo)),
   ),
   "base/avatar": uiDemo((m) => m.AvatarDemo),
   "base/badge": uiDemo((m) => m.BadgeDemo),
@@ -73,256 +70,368 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
   "radix/sidebar": radixUiDemo((m) => m.SidebarDemo),
   "radix/tooltip": radixUiDemo((m) => m.TooltipDemo),
   "radix/resizable": radixUiDemo((m) => m.ResizableDemo),
-  select: dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectSample,
+  select: guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectSample,
+      ),
     ),
   ),
-  "select/groups": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectGroupsSample,
+  "select/groups": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectGroupsSample,
+      ),
     ),
   ),
-  "select/sizes": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectSizesSample,
+  "select/sizes": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectSizesSample,
+      ),
     ),
   ),
-  "select/placeholder": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectPlaceholderSample,
+  "select/placeholder": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectPlaceholderSample,
+      ),
     ),
   ),
-  "select/disabled-items": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectDisabledItemsSample,
+  "select/disabled-items": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectDisabledItemsSample,
+      ),
     ),
   ),
-  "select/disabled": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectDisabledSample,
+  "select/disabled": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectDisabledSample,
+      ),
     ),
   ),
-  "select/scrollable": dynamic(() =>
-    import("@/components/pages/docs/samples/select").then(
-      (m) => m.SelectScrollableSample,
+  "select/scrollable": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/select").then(
+        (m) => m.SelectScrollableSample,
+      ),
     ),
   ),
-  tabs: dynamic(() =>
-    import("@/components/pages/docs/samples/tabs").then((m) => m.TabsSample),
-  ),
-  "tabs/variants": dynamic(() =>
-    import("@/components/pages/docs/samples/tabs").then(
-      (m) => m.TabsVariantsSample,
+  tabs: guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/tabs").then((m) => m.TabsSample),
     ),
   ),
-  "tabs/icons": dynamic(() =>
-    import("@/components/pages/docs/samples/tabs").then(
-      (m) => m.TabsWithIconsSample,
+  "tabs/variants": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/tabs").then(
+        (m) => m.TabsVariantsSample,
+      ),
     ),
   ),
-  "tabs/controlled": dynamic(() =>
-    import("@/components/pages/docs/samples/tabs").then(
-      (m) => m.TabsControlledSample,
+  "tabs/icons": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/tabs").then(
+        (m) => m.TabsWithIconsSample,
+      ),
     ),
   ),
-  "tabs/links": dynamic(() =>
-    import("@/components/pages/docs/samples/tabs").then(
-      (m) => m.TabsAsLinkSample,
+  "tabs/controlled": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/tabs").then(
+        (m) => m.TabsControlledSample,
+      ),
     ),
   ),
-  accordion: dynamic(() =>
-    import("@/components/pages/docs/samples/accordion").then(
-      (m) => m.AccordionSample,
+  "tabs/links": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/tabs").then(
+        (m) => m.TabsAsLinkSample,
+      ),
     ),
   ),
-  "accordion/multiple": dynamic(() =>
-    import("@/components/pages/docs/samples/accordion").then(
-      (m) => m.AccordionMultipleSample,
+  accordion: guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/accordion").then(
+        (m) => m.AccordionSample,
+      ),
     ),
   ),
-  "accordion/icons": dynamic(() =>
-    import("@/components/pages/docs/samples/accordion").then(
-      (m) => m.AccordionWithIconsSample,
+  "accordion/multiple": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/accordion").then(
+        (m) => m.AccordionMultipleSample,
+      ),
     ),
   ),
-  "accordion/controlled": dynamic(() =>
-    import("@/components/pages/docs/samples/accordion").then(
-      (m) => m.AccordionControlledSample,
+  "accordion/icons": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/accordion").then(
+        (m) => m.AccordionWithIconsSample,
+      ),
     ),
   ),
-  "accordion/faq": dynamic(() =>
-    import("@/components/pages/docs/samples/accordion").then(
-      (m) => m.AccordionFAQSample,
+  "accordion/controlled": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/accordion").then(
+        (m) => m.AccordionControlledSample,
+      ),
     ),
   ),
-  "diff-viewer": dynamic(() =>
-    import("@/components/pages/docs/samples/diff-viewer").then(
-      (m) => m.DiffViewerSample,
+  "accordion/faq": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/accordion").then(
+        (m) => m.AccordionFAQSample,
+      ),
     ),
   ),
-  "diff-viewer/split": dynamic(() =>
-    import("@/components/pages/docs/samples/diff-viewer").then(
-      (m) => m.DiffViewerSplitSample,
+  "diff-viewer": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/diff-viewer").then(
+        (m) => m.DiffViewerSample,
+      ),
     ),
   ),
-  "diff-viewer/view-modes": dynamic(() =>
-    import("@/components/pages/docs/samples/diff-viewer").then(
-      (m) => m.DiffViewerViewModesSample,
+  "diff-viewer/split": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/diff-viewer").then(
+        (m) => m.DiffViewerSplitSample,
+      ),
     ),
   ),
-  "diff-viewer/variants": dynamic(() =>
-    import("@/components/pages/docs/samples/diff-viewer").then(
-      (m) => m.DiffViewerVariantsSample,
+  "diff-viewer/view-modes": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/diff-viewer").then(
+        (m) => m.DiffViewerViewModesSample,
+      ),
     ),
   ),
-  "diff-viewer/sizes": dynamic(() =>
-    import("@/components/pages/docs/samples/diff-viewer").then(
-      (m) => m.DiffViewerSizesSample,
+  "diff-viewer/variants": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/diff-viewer").then(
+        (m) => m.DiffViewerVariantsSample,
+      ),
     ),
   ),
-  "dot-matrix": dynamic(() =>
-    import("@/components/pages/docs/samples/dot-matrix").then(
-      (m) => m.DotMatrixSample,
+  "diff-viewer/sizes": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/diff-viewer").then(
+        (m) => m.DiffViewerSizesSample,
+      ),
     ),
   ),
-  "dot-matrix/lifecycle": dynamic(() =>
-    import("@/components/pages/docs/samples/dot-matrix").then(
-      (m) => m.DotMatrixLifecycleSample,
+  "dot-matrix": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/dot-matrix").then(
+        (m) => m.DotMatrixSample,
+      ),
     ),
   ),
-  "dot-matrix/inline": dynamic(() =>
-    import("@/components/pages/docs/samples/dot-matrix").then(
-      (m) => m.DotMatrixInlineSample,
+  "dot-matrix/lifecycle": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/dot-matrix").then(
+        (m) => m.DotMatrixLifecycleSample,
+      ),
     ),
   ),
-  "dot-matrix/sizes": dynamic(() =>
-    import("@/components/pages/docs/samples/dot-matrix").then(
-      (m) => m.DotMatrixSizesSample,
+  "dot-matrix/inline": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/dot-matrix").then(
+        (m) => m.DotMatrixInlineSample,
+      ),
     ),
   ),
-  "number-roll": dynamic(() =>
-    import("@/components/pages/docs/samples/number-roll").then(
-      (m) => m.NumberRollSample,
+  "dot-matrix/sizes": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/dot-matrix").then(
+        (m) => m.DotMatrixSizesSample,
+      ),
     ),
   ),
-  "number-roll/compact": dynamic(() =>
-    import("@/components/pages/docs/samples/number-roll").then(
-      (m) => m.NumberRollCompactSample,
+  "number-roll": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/number-roll").then(
+        (m) => m.NumberRollSample,
+      ),
     ),
   ),
-  "number-roll/format": dynamic(() =>
-    import("@/components/pages/docs/samples/number-roll").then(
-      (m) => m.NumberRollFormatSample,
+  "number-roll/compact": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/number-roll").then(
+        (m) => m.NumberRollCompactSample,
+      ),
     ),
   ),
-  "number-roll/live": dynamic(() =>
-    import("@/components/pages/docs/samples/number-roll").then(
-      (m) => m.NumberRollLiveSample,
+  "number-roll/format": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/number-roll").then(
+        (m) => m.NumberRollFormatSample,
+      ),
     ),
   ),
-  direction: dynamic(() =>
-    import("./demos/direction").then((m) => m.DirectionDemo),
-  ),
-  "eve-ask-question": dynamic(() =>
-    import("./demos/eve-ask-question").then((m) => m.EveAskQuestionDemo),
-  ),
-  "elements-collapsible-root": dynamic(() =>
-    import("./demos/collapsible-root").then((m) => m.CollapsibleRootDemo),
-  ),
-  "elements-context-display": dynamic(() =>
-    import("./demos/context-display").then((m) => m.ContextDisplayDemo),
-  ),
-  "elements-directive-text": dynamic(() =>
-    import("./demos/directive-text").then((m) => m.DirectiveTextDemo),
-  ),
-  "elements-generative-markdown": dynamic(() =>
-    import("./demos/generative-markdown").then((m) => m.GenerativeMarkdownDemo),
-  ),
-  "elements-mermaid-diagram": dynamic(() =>
-    import("./demos/mermaid-diagram").then((m) => m.MermaidDiagramDemo),
-  ),
-  "elements-reasoning": dynamic(() =>
-    import("./demos/reasoning").then((m) => m.ReasoningDemo),
-  ),
-  "elements-shiki-highlighter": dynamic(() =>
-    import("./demos/shiki-highlighter").then((m) => m.ShikiHighlighterDemo),
-  ),
-  "thinking-indicator/timer": dynamic(() =>
-    import("./demos/thinking-indicator").then(
-      (m) => m.ThinkingIndicatorTimerDemo,
+  "number-roll/live": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/number-roll").then(
+        (m) => m.NumberRollLiveSample,
+      ),
     ),
   ),
-  "tooltip-icon-button/destructive": dynamic(() =>
-    import("./demos/tooltip-icon-button").then(
-      (m) => m.TooltipIconButtonDestructiveDemo,
+  direction: guardLazy(
+    dynamic(() => import("./demos/direction").then((m) => m.DirectionDemo)),
+  ),
+  "eve-ask-question": guardLazy(
+    dynamic(() =>
+      import("./demos/eve-ask-question").then((m) => m.EveAskQuestionDemo),
     ),
   ),
-  "logos/small": fixtureDemo(
-    () =>
-      import("@/components/demo/elements/states/logos").then((m) => m.states),
-    "small",
-  ),
-  "logos/labels": fixtureDemo(
-    () =>
-      import("@/components/demo/elements/states/logos").then((m) => m.states),
-    "with-labels",
-  ),
-  "logos/tinted": fixtureDemo(
-    () =>
-      import("@/components/demo/elements/states/logos").then((m) => m.states),
-    "tinted",
-  ),
-  "primitive-action-bar": dynamic(() =>
-    import("./demos/primitives/action-bar").then(
-      (m) => m.PrimitiveActionBarDemo,
+  "elements-collapsible-root": guardLazy(
+    dynamic(() =>
+      import("./demos/collapsible-root").then((m) => m.CollapsibleRootDemo),
     ),
   ),
-  "primitive-assistant-modal": dynamic(() =>
-    import("./demos/primitives/assistant-modal").then(
-      (m) => m.PrimitiveAssistantModalDemo,
+  "elements-context-display": guardLazy(
+    dynamic(() =>
+      import("./demos/context-display").then((m) => m.ContextDisplayDemo),
     ),
   ),
-  "primitive-attachment": dynamic(() =>
-    import("./demos/primitives/attachment").then(
-      (m) => m.PrimitiveAttachmentDemo,
+  "elements-directive-text": guardLazy(
+    dynamic(() =>
+      import("./demos/directive-text").then((m) => m.DirectiveTextDemo),
     ),
   ),
-  "primitive-branch-picker": dynamic(() =>
-    import("./demos/primitives/branch-picker").then(
-      (m) => m.PrimitiveBranchPickerDemo,
+  "elements-generative-markdown": guardLazy(
+    dynamic(() =>
+      import("./demos/generative-markdown").then(
+        (m) => m.GenerativeMarkdownDemo,
+      ),
     ),
   ),
-  "primitive-chain-of-thought": dynamic(() =>
-    import("./demos/primitives/chain-of-thought").then(
-      (m) => m.PrimitiveChainOfThoughtDemo,
+  "elements-mermaid-diagram": guardLazy(
+    dynamic(() =>
+      import("./demos/mermaid-diagram").then((m) => m.MermaidDiagramDemo),
     ),
   ),
-  "primitive-composer": dynamic(() =>
-    import("./demos/primitives/composer").then((m) => m.PrimitiveComposerDemo),
+  "elements-reasoning": guardLazy(
+    dynamic(() => import("./demos/reasoning").then((m) => m.ReasoningDemo)),
   ),
-  "primitive-error": dynamic(() =>
-    import("./demos/primitives/error").then((m) => m.PrimitiveErrorDemo),
-  ),
-  "primitive-message": dynamic(() =>
-    import("./demos/primitives/message").then((m) => m.PrimitiveMessageDemo),
-  ),
-  "primitive-selection-toolbar": dynamic(() =>
-    import("./demos/primitives/selection-toolbar").then(
-      (m) => m.PrimitiveSelectionToolbarDemo,
+  "elements-shiki-highlighter": guardLazy(
+    dynamic(() =>
+      import("./demos/shiki-highlighter").then((m) => m.ShikiHighlighterDemo),
     ),
   ),
-  "primitive-suggestion": dynamic(() =>
-    import("./demos/primitives/suggestion").then(
-      (m) => m.PrimitiveSuggestionDemo,
+  "thinking-indicator/timer": guardLazy(
+    dynamic(() =>
+      import("./demos/thinking-indicator").then(
+        (m) => m.ThinkingIndicatorTimerDemo,
+      ),
     ),
   ),
-  "primitive-thread": dynamic(() =>
-    import("./demos/primitives/thread").then((m) => m.PrimitiveThreadDemo),
+  "tooltip-icon-button/destructive": guardLazy(
+    dynamic(() =>
+      import("./demos/tooltip-icon-button").then(
+        (m) => m.TooltipIconButtonDestructiveDemo,
+      ),
+    ),
   ),
-  "primitive-thread-list": dynamic(() =>
-    import("./demos/primitives/thread-list").then(
-      (m) => m.PrimitiveThreadListDemo,
+  "logos/small": guardLazy(
+    dynamic(() =>
+      import("@/components/demo/elements/states/logos").then((m) =>
+        fixture(m.states, "small"),
+      ),
+    ),
+  ),
+  "logos/labels": guardLazy(
+    dynamic(() =>
+      import("@/components/demo/elements/states/logos").then((m) =>
+        fixture(m.states, "with-labels"),
+      ),
+    ),
+  ),
+  "logos/tinted": guardLazy(
+    dynamic(() =>
+      import("@/components/demo/elements/states/logos").then((m) =>
+        fixture(m.states, "tinted"),
+      ),
+    ),
+  ),
+  "primitive-action-bar": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/action-bar").then(
+        (m) => m.PrimitiveActionBarDemo,
+      ),
+    ),
+  ),
+  "primitive-assistant-modal": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/assistant-modal").then(
+        (m) => m.PrimitiveAssistantModalDemo,
+      ),
+    ),
+  ),
+  "primitive-attachment": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/attachment").then(
+        (m) => m.PrimitiveAttachmentDemo,
+      ),
+    ),
+  ),
+  "primitive-branch-picker": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/branch-picker").then(
+        (m) => m.PrimitiveBranchPickerDemo,
+      ),
+    ),
+  ),
+  "primitive-chain-of-thought": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/chain-of-thought").then(
+        (m) => m.PrimitiveChainOfThoughtDemo,
+      ),
+    ),
+  ),
+  "primitive-composer": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/composer").then(
+        (m) => m.PrimitiveComposerDemo,
+      ),
+    ),
+  ),
+  "primitive-error": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/error").then((m) => m.PrimitiveErrorDemo),
+    ),
+  ),
+  "primitive-message": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/message").then((m) => m.PrimitiveMessageDemo),
+    ),
+  ),
+  "primitive-selection-toolbar": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/selection-toolbar").then(
+        (m) => m.PrimitiveSelectionToolbarDemo,
+      ),
+    ),
+  ),
+  "primitive-suggestion": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/suggestion").then(
+        (m) => m.PrimitiveSuggestionDemo,
+      ),
+    ),
+  ),
+  "primitive-thread": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/thread").then((m) => m.PrimitiveThreadDemo),
+    ),
+  ),
+  "primitive-thread-list": guardLazy(
+    dynamic(() =>
+      import("./demos/primitives/thread-list").then(
+        (m) => m.PrimitiveThreadListDemo,
+      ),
     ),
   ),
 };

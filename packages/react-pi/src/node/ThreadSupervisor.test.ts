@@ -9,6 +9,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { createPiHttpClient } from "../client/httpClient";
 import { PiThreadController } from "../runtime/ThreadController";
+import type { PiSendMessageInput } from "../types";
 import { PiThreadSupervisor } from "./ThreadSupervisor";
 
 type ModelRuntimeStub = Pick<
@@ -89,8 +90,17 @@ const createReadonlySessionManager = () => {
   };
 };
 
-const createLiveSession = (prompt: AgentSession["prompt"]) =>
-  ({
+type SessionEvent = Parameters<Parameters<AgentSession["subscribe"]>[0]>[0];
+
+type LiveSession = AgentSession & {
+  emitSessionEvent: (event: SessionEvent) => void;
+  failExtension: (error: PiSdk.ExtensionError) => void;
+};
+
+const createLiveSession = (prompt: AgentSession["prompt"]): LiveSession => {
+  const listeners = new Set<(event: SessionEvent) => void>();
+  let onErrorListener: ((error: PiSdk.ExtensionError) => void) | undefined;
+  const session = {
     sessionId: "t1",
     sessionFile: SESSION.path,
     state: { pendingToolCalls: new Set<string>() },
@@ -102,14 +112,31 @@ const createLiveSession = (prompt: AgentSession["prompt"]) =>
     isCompacting: false,
     isRetrying: false,
     retryAttempt: 0,
-    bindExtensions: vi.fn(async () => {}),
-    subscribe: vi.fn(() => () => {}),
+    bindExtensions: vi.fn(
+      async (options: Parameters<AgentSession["bindExtensions"]>[0]) => {
+        onErrorListener = options.onError;
+      },
+    ),
+    subscribe: vi.fn((listener: (event: SessionEvent) => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }),
     prompt,
     getSteeringMessages: vi.fn(() => []),
     getFollowUpMessages: vi.fn(() => []),
     getContextUsage: vi.fn(() => undefined),
     dispose: vi.fn(),
-  }) as unknown as AgentSession;
+    emitSessionEvent: (event: SessionEvent) => {
+      for (const listener of listeners) listener(event);
+    },
+    failExtension: (error: PiSdk.ExtensionError) => {
+      onErrorListener?.(error);
+    },
+  };
+  return session as unknown as LiveSession;
+};
 
 const subscribeToErrors = async (
   supervisor: PiThreadSupervisor,
@@ -765,7 +792,7 @@ describe("PiThreadSupervisor", () => {
       isCompacting: true,
       isRetrying: true,
       retryAttempt: 2,
-    } as AgentSession;
+    } as unknown as AgentSession;
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
@@ -922,6 +949,102 @@ describe("PiThreadSupervisor", () => {
     ).resolves.toEqual([]);
     expect(sdk.modelRuntimeCreate).toHaveBeenCalledOnce();
     expect(sdk.createAgentSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps an extension handler error nonfatal during a running turn", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>(async () => {});
+    const session = createLiveSession(prompt);
+    prompt.mockImplementation(async () => {
+      if (session.isStreaming) return;
+      (session as { isStreaming: boolean }).isStreaming = true;
+      session.emitSessionEvent({ type: "agent_start" });
+      session.failExtension({
+        extensionPath: "/ws/extensions/noisy.ts",
+        event: "provider_stream_event",
+        error: "extension boom",
+      });
+    });
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const capturedInputs: PiSendMessageInput[] = [];
+    const httpClient = createPiHttpClient({
+      baseUrl: "http://localhost/api/pi",
+      fetchImpl: async (request, init) => {
+        const pathname = new URL(String(request)).pathname;
+        if (pathname.endsWith("/messages")) {
+          const body = JSON.parse(String(init?.body)) as {
+            input: PiSendMessageInput;
+          };
+          capturedInputs.push(body.input);
+          await supervisor.sendMessage("t1", body.input);
+          return new Response(null, { status: 204 });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+    const controller = new PiThreadController(
+      {
+        ...httpClient,
+        subscribe: (threadId, listener, options) =>
+          supervisor.subscribe(threadId, listener, options),
+      },
+      "t1",
+    );
+    const sendText = (text: string) =>
+      controller.sendMessage({
+        parentId: null,
+        sourceId: null,
+        runConfig: {},
+        role: "user",
+        content: [{ type: "text", text }],
+        attachments: [],
+        metadata: { custom: {} },
+        createdAt: new Date(),
+      });
+    const disconnect = controller.connect();
+
+    try {
+      await vi.waitFor(() =>
+        expect(controller.getState().loadState).toBe("loaded"),
+      );
+
+      const errors: string[] = [];
+      let sawSnapshot = false;
+      supervisor.subscribe("t1", (event) => {
+        if (event.type === "snapshot") sawSnapshot = true;
+        if (event.type === "error") errors.push(event.error);
+      });
+      await vi.waitFor(() => expect(sawSnapshot).toBe(true));
+
+      const first = sendText("first");
+      await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+
+      expect(controller.getState().runStatus).toBe("running");
+      expect(errors).toEqual([]);
+
+      const second = sendText("second");
+      await vi.waitFor(() => expect(capturedInputs).toHaveLength(2));
+
+      expect(capturedInputs[1]?.streamingBehavior).toBe("followUp");
+      expect(prompt.mock.calls[1]?.[1]?.streamingBehavior).toBe("followUp");
+
+      session.emitSessionEvent({
+        type: "agent_end",
+        messages: [],
+        willRetry: false,
+      });
+      (session as { isStreaming: boolean }).isStreaming = false;
+      await first;
+      await second;
+
+      expect(controller.getState().runStatus).toBe("idle");
+      expect(controller.getState().lastError).toBeUndefined();
+      expect(errors).toEqual([]);
+    } finally {
+      disconnect();
+      controller.dispose();
+      await supervisor.dispose();
+    }
   });
 
   it("emits an immediate prompt rejection once", async () => {

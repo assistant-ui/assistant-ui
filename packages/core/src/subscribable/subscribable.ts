@@ -1,4 +1,4 @@
-import { shallowEqual } from "@assistant-ui/store/client";
+import { shallowEqual } from "../utils/shallowEqual";
 import type { Unsubscribe } from "../types/unsubscribe";
 import { notifyEventListeners } from "../utils/notify-event-listeners";
 
@@ -294,15 +294,25 @@ export class NestedSubscriptionSubject<
     return this.binding.path;
   }
 
-  private binding: NestedSubscribable<TState, TPath>;
+  private binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>;
 
-  constructor(binding: NestedSubscribable<TState, TPath>) {
+  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>) {
     super();
     this.binding = binding;
   }
 
-  public getState() {
-    return this.binding.getState();
+  private _previousState: { value: TState } | undefined;
+
+  /** While the binding skips (its entry left the store), the last state it resolved. */
+  public getState(): TState {
+    const state = this.binding.getState();
+    if (state !== SKIP_UPDATE) {
+      this._previousState = { value: state };
+      return state;
+    }
+    if (this._previousState === undefined)
+      throw new Error("Entry not available in the store");
+    return this._previousState.value;
   }
 
   public outerSubscribe(callback: () => void) {
@@ -314,10 +324,10 @@ export class NestedSubscriptionSubject<
       this.notifySubscribers();
     };
 
-    let lastState = this.binding.getState();
+    let lastState = this.getState();
     let innerUnsubscribe = lastState?.subscribe(callback);
     const onRuntimeUpdate = () => {
-      const newState = this.binding.getState();
+      const newState = this.getState();
       if (newState === lastState) return;
       lastState = newState;
 

@@ -4,7 +4,7 @@ import { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { JSONSchema7 } from "json-schema";
 
-import { ComponentType } from "react";
+import { ComponentType, Dispatch, SetStateAction } from "react";
 
 type AddToolResultOptions = {
   messageId: string;
@@ -331,6 +331,9 @@ declare class AssistantCloudThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
   list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudThreadMessageListResponse>;
+  listPages(threadId: string, format?: string): AsyncGenerator<AssistantCloudThreadMessageListResponse & {
+    readAt: number;
+  }, void, any>;
   create(threadId: string, body: AssistantCloudThreadMessageCreateBody): Promise<AssistantCloudMessageCreateResponse>;
   update(threadId: string, messageId: string, body: AssistantCloudThreadMessageUpdateBody): Promise<void>;
   delete(threadId: string, messageIds: string[]): Promise<void>;
@@ -1230,7 +1233,7 @@ type LangChainToolCallChunk = {
 };
 
 type LangGraphCommand = {
-  resume: string;
+  resume: unknown;
 };
 
 type LangGraphInterruptState = {
@@ -2231,6 +2234,8 @@ type ThreadMessageLikePart = ThreadUserMessagePart | ThreadAssistantMessagePart 
   readonly unstable_interactions?: Unstable_ToolInteractionLog;
 };
 
+type ThreadRunState = "in-progress" | "interrupted";
+
 type ThreadRuntime = {
   readonly path: ThreadRuntimePath;
   readonly composer: ThreadComposerRuntime;
@@ -2304,6 +2309,7 @@ type ThreadRuntimeState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume: boolean;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly ThreadMessage[];
   readonly state: ReadonlyJSONValue;
@@ -2778,8 +2784,8 @@ declare const useLangGraphMessages: <TMessage extends {
   uiMessages: UIMessage[];
   sendMessage: (newMessages: TMessage[], config: LangGraphSendMessageConfig, onComplete?: ((finalMessages: TMessage[]) => void) | undefined) => Promise<void>;
   cancel: () => void;
-  setInterrupt: import("react").Dispatch<import("react").SetStateAction<LangGraphInterruptState | undefined>>;
-  setValues: import("react").Dispatch<import("react").SetStateAction<Record<string, unknown> | undefined>>;
+  setInterrupt: Dispatch<SetStateAction<LangGraphInterruptState | undefined>>;
+  setValues: Dispatch<SetStateAction<Record<string, unknown> | undefined>>;
   setMessages: (msgs: TMessage[]) => void;
   setUIMessages: (next: UIMessage[]) => void;
   reconcileMessages: (serverMessages: TMessage[], messagesAtLoadStart: TMessage[], _param7?: {

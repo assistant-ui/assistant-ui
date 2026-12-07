@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useInsertionEffect, useRef } from "react";
 import { useAui, useAuiState } from "@assistant-ui/store";
+import { createCopyFeedbackSession } from "../../store/copy-feedback-session";
 import { actionBarCopyDisabled } from "../../store/primitive-predicates";
 
 export type UseActionBarCopyOptions = {
@@ -8,7 +9,7 @@ export type UseActionBarCopyOptions = {
 };
 
 export const useActionBarCopy = ({
-  copiedDuration = 3000,
+  copiedDuration,
   copyToClipboard,
 }: UseActionBarCopyOptions = {}) => {
   const aui = useAui();
@@ -17,13 +18,9 @@ export const useActionBarCopy = ({
   const isCopied = useAuiState((s) => s.message.isCopied);
   const isEditing = useAuiState((s) => s.composer.isEditing);
   const composerValue = useAuiState((s) => s.composer.text);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const copiedFeedbackTargetRef = useRef<
-    ((value: boolean) => void) | undefined
+  const session = useRef<
+    ReturnType<typeof createCopyFeedbackSession> | undefined
   >(undefined);
-  const scopeGenerationRef = useRef(0);
   const committedMessageIdRef = useRef(messageId);
 
   useInsertionEffect(() => {
@@ -32,13 +29,8 @@ export const useActionBarCopy = ({
 
   useEffect(
     () => () => {
-      scopeGenerationRef.current += 1;
-      if (copiedTimerRef.current === undefined) return;
-
-      clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = undefined;
-      copiedFeedbackTargetRef.current?.(false);
-      copiedFeedbackTargetRef.current = undefined;
+      session.current?.dispose();
+      session.current = undefined;
     },
     [aui.message, messageId],
   );
@@ -46,50 +38,16 @@ export const useActionBarCopy = ({
   const copy = useCallback(() => {
     if (!copyToClipboard) return;
 
-    const valueToCopy = isEditing ? composerValue : aui.message.getCopyText();
-    if (!valueToCopy) return;
-    const scopeGeneration = scopeGenerationRef.current;
-    const copiedMessageId = messageId;
-    const setCopyFeedback = aui.message.setIsCopied;
-
-    // The writer runs synchronously inside the press so the user-gesture gating
-    // of navigator.clipboard survives (WebKit scopes it to the stack); the try
-    // contains a synchronously throwing caller-supplied writer, and the rejection
-    // handler swallows clipboard failures (permission denied, API unavailable) so
-    // they don't surface as unhandled rejections.
-    let write: void | Promise<void>;
-    try {
-      write = copyToClipboard(valueToCopy);
-    } catch {
-      return;
-    }
-
-    Promise.resolve(write).then(
-      () => {
-        if (
-          scopeGeneration !== scopeGenerationRef.current ||
-          copiedMessageId !== committedMessageIdRef.current
-        )
-          return;
-
-        if (copiedTimerRef.current !== undefined) {
-          clearTimeout(copiedTimerRef.current);
-        }
-        copiedFeedbackTargetRef.current = setCopyFeedback;
-        setCopyFeedback(true);
-        copiedTimerRef.current = setTimeout(() => {
-          copiedTimerRef.current = undefined;
-          if (copiedMessageId !== committedMessageIdRef.current) {
-            setCopyFeedback(false);
-            copiedFeedbackTargetRef.current = undefined;
-            return;
-          }
-          setCopyFeedback(false);
-          copiedFeedbackTargetRef.current = undefined;
-        }, copiedDuration);
-      },
-      () => {},
+    session.current ??= createCopyFeedbackSession(
+      () => committedMessageIdRef.current,
     );
+    session.current.copy({
+      message: aui.message,
+      messageId,
+      composer: { isEditing, text: composerValue },
+      copiedDuration,
+      copyToClipboard,
+    });
   }, [
     aui,
     messageId,
