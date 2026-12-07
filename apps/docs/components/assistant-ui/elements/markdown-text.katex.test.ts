@@ -6,9 +6,9 @@ import { loadKatexPlugins } from "./markdown-text";
 const katex = vi.hoisted(() => ({ fail: true }));
 const rehypeKatex = () => {};
 
-vi.mock("rehype-katex", () => {
+vi.mock("rehype-katex", async (importOriginal) => {
   if (katex.fail) throw new Error("chunk failed");
-  return { default: rehypeKatex };
+  return { ...(await importOriginal<object>()), default: rehypeKatex };
 });
 
 afterEach(() => {
