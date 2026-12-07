@@ -50,7 +50,7 @@ export const GROUPBY_MEMO_KEY: unique symbol = Symbol.for(
  *
  * A `"tool-call:<name>"` entry matches tool calls by tool name and takes precedence over the plain `"tool-call"` entry, while `"standalone-tool-call"` still wins first.
  */
-type GroupPartType =
+export type GroupPartType =
   | PartState["type"]
   | "standalone-tool-call"
   | `tool-call:${string}`;

@@ -264,7 +264,11 @@ export {
   type PartState,
 } from "./primitives/message/MessageParts";
 export { MessagePrimitiveGroupedParts } from "./primitives/message/MessageGroupedParts";
-export { groupPartByType, type GroupByContext } from "./utils/groupParts";
+export {
+  groupPartByType,
+  type GroupByContext,
+  type GroupPartType,
+} from "./utils/groupParts";
 export {
   createThreadRowsSelector,
   type ThreadRow,
@@ -328,8 +332,6 @@ export { useActionBarEdit } from "./primitive-hooks/useActionBarEdit";
 export { useActionBarReload } from "./primitive-hooks/useActionBarReload";
 export { useActionBarResume } from "./primitive-hooks/useActionBarResume";
 export { useActionBarRefreshRun } from "./primitive-hooks/useActionBarRefreshRun";
-export { useThreadReplyState } from "./primitive-hooks/useThreadReplyState";
-export type { ThreadReplyState } from "../store/thread-reply-state";
 export {
   useActionBarFeedbackPositive,
   useActionBarFeedbackNegative,

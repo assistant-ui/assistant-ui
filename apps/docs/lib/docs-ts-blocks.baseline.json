@@ -95,7 +95,6 @@
     "TS2304 case \"indicator\":       return <LoadingDots />;",
     "TS2304 components={{ Card: MyCard, Button: MyButton }}",
     "TS2304 components={{ Card: MyCard, Button: MyButton }}",
-    "TS2304 const groupPartByType: <TKey extends `group-${string}`>(map: Partial<Readonly<Record<GroupPartType, readonly TKey[]>>>) ",
     "TS2741 <MessagePrimitive.Unstable_PartsGrouped"
   ],
   "apps/docs/content/docs/(reference)/api-reference/primitives/selection-toolbar.mdx": [
@@ -1718,26 +1717,6 @@
     "TS2304 const { messages, system, tools } = await readBody<{",
     "TS2304 export default defineEventHandler(async (event) => {",
     "TS7006 export default defineEventHandler(async (event) => {"
-  ],
-  "apps/docs/content/docs/vue/api-reference/client.mdx": [
-    "TS2304 ): DerivedElement<K>;",
-    "TS2304 [K in ClientNames]: AssistantClientAccessor<K>;",
-    "TS2304 [K in ClientNames]: AssistantClientAccessor<K>;",
-    "TS2304 [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;",
-    "TS2304 [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;",
-    "TS2304 [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;",
-    "TS2304 config: { get: (client: AssistantClient) => ReturnType<AssistantClientAccessor<K>> } & ClientMeta<K>,",
-    "TS2304 function Derived<K extends ClientNames>(",
-    "TS2304 readonly [K in ClientNames]: AssistantClientAccessor<K> | undefined;",
-    "TS2304 readonly [K in ClientNames]: AssistantClientAccessor<K> | undefined;",
-    "TS2552 config: { get: (client: AssistantClient) => ReturnType<AssistantClientAccessor<K>> } & ClientMeta<K>,",
-    "TS2694 config: AuiConfig.Input | AssistantConfigSource,",
-    "TS2694 function AuiConfig(config: AuiConfig.Input): AuiConfig;",
-    "TS2709 function AuiConfig(config: AuiConfig.Input): AuiConfig;"
-  ],
-  "apps/docs/content/docs/vue/api-reference/composables.mdx": [
-    "TS2304 function useAuiState<T>(selector: (state: AssistantState) => T): ComputedRef<T>;",
-    "TS2304 target: Ref<HTMLElement | null | undefined>,"
   ],
   "apps/docs/content/docs/vue/quickstart.mdx": [
     "TS2304 const { messages, system } = await readBody<{",

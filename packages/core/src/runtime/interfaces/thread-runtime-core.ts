@@ -22,6 +22,7 @@ import type {
 } from "./composer-runtime-core";
 import type { QueueItemState } from "../queue/queue-item";
 import type { QueuePlacement } from "../queue/external-thread-queue-adapter";
+import type { ThreadRunState } from "../utils/run-state";
 
 export type RuntimeCapabilities = {
   readonly switchToBranch: boolean;
@@ -288,6 +289,16 @@ export type ThreadRuntimeCore = Readonly<{
    */
   isRunning?: boolean | undefined;
   canResume?: boolean | undefined;
+  /**
+   * Where the reply to the last message, the user's, stands while a run in
+   * another tab or session answers it and has stored no reply yet. A history
+   * adapter that tracks runs (Assistant Cloud) reports it.
+   */
+  __internal_replyRunState?: ThreadRunState | undefined;
+  __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+  /** Re-reads a run another tab or session drives, through the history adapter that tracks it. */
+  __internal_refreshRun?: () => Promise<void>;
+  __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe;
   messages: readonly ThreadMessage[];
   state: ReadonlyJSONValue;
   suggestions: readonly ThreadSuggestion[];

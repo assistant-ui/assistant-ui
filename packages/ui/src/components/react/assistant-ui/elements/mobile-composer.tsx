@@ -55,7 +55,7 @@ export function MobileComposer({
       {...props}
     >
       {!keyboardOpen && (
-        <div className="fade-in animate-in -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 duration-200">
+        <div className="fade-in animate-in -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 duration-200 motion-reduce:animate-none">
           {actions.map((action) => (
             <button
               key={action}

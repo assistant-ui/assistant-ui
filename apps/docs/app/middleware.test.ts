@@ -176,6 +176,33 @@ describe("canonical URLs and agent discovery", () => {
     expect(response?.headers.get("location")).toBe(location);
   });
 
+  it.each([
+    ["/docs/", "/docs"],
+    ["/docs/guides/attachments/", "/docs/guides/attachments"],
+    ["/pricing/?view=radix-ui", "/pricing?view=radix-ui"],
+  ])(
+    "redirects the page %s to %s without its trailing slash",
+    async (from, to) => {
+      const response = await run(
+        new Request(`https://www.assistant-ui.com${from}`),
+      );
+      expect(response?.status).toBe(308);
+      expect(response?.headers.get("location")).toBe(
+        `https://www.assistant-ui.com${to}`,
+      );
+    },
+  );
+
+  it.each(["/ph/e/", "/umami/api/send/", "/api/chat/", "/", "/docs"])(
+    "keeps %s as sent",
+    async (pathname) => {
+      const response = await run(
+        new Request(`https://www.assistant-ui.com${pathname}`),
+      );
+      expect(response?.status ?? 0).not.toBe(308);
+    },
+  );
+
   it("serves app identity documents on the apex", async () => {
     expect(
       await run(new Request("https://assistant-ui.com/apps/demo/did.json")),

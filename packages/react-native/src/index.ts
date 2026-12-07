@@ -187,17 +187,17 @@ export * as ChainOfThoughtPrimitive from "./primitives/chainOfThought";
 export * as SuggestionPrimitive from "./primitives/suggestion";
 export * as ErrorPrimitive from "./primitives/error";
 
-export { groupPartByType, type GroupByContext } from "@assistant-ui/core/react";
+export {
+  groupPartByType,
+  type GroupByContext,
+  type GroupPartType,
+} from "@assistant-ui/core/react";
 export {
   createThreadRowsSelector,
   type ThreadRow,
   type ThreadRowsOptions,
 } from "@assistant-ui/core/react";
 export { unstable_useThreadMessageIds } from "@assistant-ui/core/react";
-export {
-  useThreadReplyState,
-  type ThreadReplyState,
-} from "@assistant-ui/core/react";
 
 // Re-export shared providers from core/react
 export {

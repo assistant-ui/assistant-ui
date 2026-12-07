@@ -560,7 +560,7 @@ export class LocalThreadRuntimeCore
       });
       this._suggestions = [];
       this._lastRunConfig = {};
-      this.repository.clear();
+      this._replaceRepository(() => this.repository.clear());
       this._loadPromise = undefined;
       this._isLoading = false;
     }
@@ -691,6 +691,10 @@ export class LocalThreadRuntimeCore
   private _loadPromise: Promise<void> | undefined;
   private _loadGeneration = 0;
   private _loadImports = 0;
+  private _appendsAwaitingInit = new Set<{
+    message: ThreadMessage;
+    retired: boolean;
+  }>();
   private _loadRequested = false;
   public __internal_load() {
     this._loadRequested = true;
@@ -740,9 +744,11 @@ export class LocalThreadRuntimeCore
         repository.messages.length > 0 ||
         this._unwrittenSeedMessages.size === 0
       ) {
-        replaceMessageRepository(
-          this.repository,
-          withLocalPauseReasons(repository),
+        this._replaceRepository(() =>
+          replaceMessageRepository(
+            this.repository,
+            withLocalPauseReasons(repository),
+          ),
         );
         this._unwrittenSeedMessages.clear();
         this._loadImports++;
@@ -994,21 +1000,35 @@ export class LocalThreadRuntimeCore
       reason: "unknown",
     });
     this.repository.addOrUpdateMessage(message.parentId, newMessage);
+    const pending = { message: newMessage, retired: false };
+    this._appendsAwaitingInit.add(pending);
     this._notifySubscribers();
+    // reset(), import() and a history load retire the append unless they put
+    // its message back where it was. An in-place edit such as deleting the
+    // parent keeps the message on screen under its new parent, so the append
+    // follows it there.
+    const liveParentId = () =>
+      pending.retired ? undefined : this._parentIdOf(newMessage);
 
     // Initialization only gates the history write and the run; the message
     // is already on screen. A failed barrier rolls the optimistic message
     // back and rejects as an unsent message so the composer restores the
     // draft; a thread invalidated mid-wait rolls back silently.
     try {
-      const initPromise = this._getInitializePromise?.();
-      if (initPromise) {
-        await initPromise;
+      try {
+        const initPromise = this._getInitializePromise?.();
+        if (initPromise) {
+          await initPromise;
+        }
+      } finally {
+        this._appendsAwaitingInit.delete(pending);
       }
     } catch (error) {
+      const parentId = liveParentId();
+      if (parentId === undefined) return;
       this._rollbackAppend(newMessage);
       if (generation.aborted) return;
-      if (message.parentId !== null) this._resumeIfReady(message.parentId);
+      if (parentId !== null) this._resumeIfReady(parentId);
       const notSent = new MessageNotSentError();
       notSent.cause = error;
       throw notSent;
@@ -1017,13 +1037,15 @@ export class LocalThreadRuntimeCore
       this._rollbackAppend(newMessage);
       return;
     }
-    const settledWrite = this._cancelPause(message.parentId);
+    const parentId = liveParentId();
+    if (parentId === undefined) return;
+    const settledWrite = this._cancelPause(parentId);
     const history = this._options.adapters.history;
     const messageWrite = history
       ? this._chainHistoryWrite(newMessage.id, () =>
           this._writeHistory("append", [newMessage.id], () =>
             history.append({
-              parentId: message.parentId,
+              parentId,
               message: newMessage,
               ...(message.runConfig !== undefined && {
                 runConfig: message.runConfig,
@@ -1144,7 +1166,32 @@ export class LocalThreadRuntimeCore
     this._unwrittenMessages.clear();
     this._unwrittenSeedMessages.clear();
     this._deletedMessages.clear();
-    super.import(imported);
+    this._replaceRepository(() => super.import(imported));
+  }
+
+  private _parentIdOf(message: ThreadMessage): string | null | undefined {
+    try {
+      const entry = this.repository.getMessage(message.id);
+      return entry.message === message ? entry.parentId : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  // A replacement owns where each pending append's message sits: one it does
+  // not put back where it was is retired, whatever in-place edits follow.
+  private _replaceRepository(replace: () => void) {
+    const parents = new Map(
+      [...this._appendsAwaitingInit].map((pending) => [
+        pending,
+        this._parentIdOf(pending.message),
+      ]),
+    );
+    replace();
+    for (const [pending, parentId] of parents) {
+      if (this._parentIdOf(pending.message) !== parentId)
+        pending.retired = true;
+    }
   }
 
   public importExternalState(): void {

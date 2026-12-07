@@ -5,7 +5,11 @@ import {
   AssistantMetaTransformStream,
 } from "../../utils/stream/AssistantMetaTransformStream";
 import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
-import { type DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
+import {
+  type DataStreamChunk,
+  DataStreamStreamChunkType,
+  STEP_RESET_MARKER,
+} from "./chunk-types";
 import { DataStreamChunkEncoder } from "./serialization";
 
 export class DataStreamEncoder
@@ -20,6 +24,7 @@ export class DataStreamEncoder
   constructor() {
     super((readable) => {
       const openToolCallArgs = new Map<string, boolean>();
+      const stepToolCallIds = new Set<string>();
       const finishToolCallArgs = (
         controller: TransformStreamDefaultController<DataStreamChunk>,
         toolCallId: string,
@@ -63,6 +68,7 @@ export class DataStreamEncoder
                   value,
                 });
                 openToolCallArgs.set(part.toolCallId, false);
+                stepToolCallIds.add(part.toolCallId);
               }
               if (part.type === "source") {
                 const { type, ...value } = part;
@@ -190,6 +196,7 @@ export class DataStreamEncoder
               break;
             }
             case "step-start": {
+              stepToolCallIds.clear();
               const { type, ...value } = chunk;
               controller.enqueue({
                 type: DataStreamStreamChunkType.StartStep,
@@ -287,6 +294,13 @@ export class DataStreamEncoder
               break;
             }
             case "step-reset":
+              for (const toolCallId of stepToolCallIds)
+                openToolCallArgs.delete(toolCallId);
+              stepToolCallIds.clear();
+              controller.enqueue({
+                type: DataStreamStreamChunkType.Data,
+                value: [STEP_RESET_MARKER],
+              });
               break;
 
             default: {

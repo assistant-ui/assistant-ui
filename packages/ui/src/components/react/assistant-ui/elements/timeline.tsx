@@ -38,7 +38,7 @@ export function Timeline({
       {take(events, visibleCount).map((event, i, shown) => (
         <div
           key={event.id}
-          className="fade-in slide-in-from-left-1 animate-in fill-mode-both grid grid-cols-[3.5rem_1rem_minmax(0,1fr)] gap-x-2 duration-300"
+          className="fade-in slide-in-from-left-1 animate-in fill-mode-both grid grid-cols-[3.5rem_1rem_minmax(0,1fr)] gap-x-2 duration-300 motion-reduce:animate-none"
         >
           <span
             className={cn(

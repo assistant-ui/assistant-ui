@@ -39,6 +39,16 @@ export function middleware(
     requestUrl.protocol = "https:";
     return Response.redirect(requestUrl, 308);
   }
+  // Pages answer at their slashless URL. The proxied analytics paths
+  // (PostHog's /ph/e/) and API routes keep the path as sent.
+  if (
+    requestUrl.pathname.length > 1 &&
+    requestUrl.pathname.endsWith("/") &&
+    !/^\/(?:ph|umami|api)\//.test(requestUrl.pathname)
+  ) {
+    requestUrl.pathname = requestUrl.pathname.replace(/\/+$/, "") || "/";
+    return Response.redirect(requestUrl, 308);
+  }
   const read = agentDocsRead(requestUrl.pathname, request.headers);
   const client = agentClientFamily(request.headers.get("user-agent"));
   if (read && client !== "crawler" && client !== "internal") {

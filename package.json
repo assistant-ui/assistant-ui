@@ -19,7 +19,7 @@
     "ci:version": "changeset version",
     "build": "turbo build --concurrency=4",
     "api-surface": "node scripts/update-api-surface.mjs",
-    "api-surface:build": "pnpm exec turbo build --filter='./packages/*'",
+    "api-surface:build": "pnpm exec turbo build --filter='./packages/*' --filter='./oss/*'",
     "api-surface:check": "node scripts/check-api-surface.mjs",
     "public-surface-removals:check": "node scripts/check-public-surface-removals.mjs",
     "public-surface-removals:test": "node --test scripts/check-public-surface-removals.test.mjs",

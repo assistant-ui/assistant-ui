@@ -4,17 +4,13 @@ import type { ThreadMessage } from "../../../types";
 import {
   getMessageRunState,
   isEmptyReply,
-} from "../../../store/message-run-state";
+  type ThreadRunState,
+} from "../../../runtime/utils/run-state";
+import { threadRuntimeCoreOf } from "../../../runtime/api/thread-runtime";
 import type {
   AssistantCloudThreadHistoryAdapter,
   CloudRunWriter,
 } from "./AssistantCloudThreadHistoryAdapter";
-import {
-  registerThreadRunRefresh,
-  setThreadReplyState,
-  threadReplyScopeOf,
-  type ThreadReplyState,
-} from "../../../store/thread-reply-state";
 
 const CHECKPOINT_INTERVAL_MS = 20_000;
 const POLL_MIN_MS = 2_000;
@@ -83,7 +79,7 @@ const findMessage = (
  *
  * A thread whose last message is the user's reads `in-progress` while a
  * fresh thread lease answers it, and `interrupted` once none does
- * (`useThreadReplyState`).
+ * (`s.thread.runState`).
  *
  * Runtimes that persist through `withFormat` (the AI SDK) are covered when a
  * thread message maps to exactly one format-native message; their runtime
@@ -104,9 +100,9 @@ export const useCloudRunLeases = (
     let polledUpdatedAt: number | undefined;
     let disposed = false;
 
-    const refresh = async () => {
+    const read = async () => {
       const thread = getOwnThread(aui);
-      if (!thread || thread.getState().isRunning) return;
+      if (disposed || !thread || thread.getState().isRunning) return;
       // A formatted thread's messages live in its runtime, which re-reads them itself.
       if (await adapter.reloadFormatted()) {
         polledUpdatedAt = undefined;
@@ -118,6 +114,13 @@ export const useCloudRunLeases = (
       if (!current || current.getState().isRunning) return;
       polledUpdatedAt = undefined;
       current.import(repository);
+    };
+
+    // One read at a time, so an older read never lands after a newer one.
+    let reading = Promise.resolve();
+    const refresh = () => {
+      reading = reading.catch(() => undefined).then(read);
+      return reading;
     };
 
     const watchRemoteRun = (message: ThreadMessage) => {
@@ -150,10 +153,6 @@ export const useCloudRunLeases = (
     };
 
     let replyTimer: ReturnType<typeof setTimeout> | undefined;
-    const threadItemId = aui.threadListItem.source
-      ? aui.threadListItem.getState().id
-      : undefined;
-    const replyScope = threadReplyScopeOf(aui);
 
     // Re-reads a thread another session is answering until its reply shows or its run goes quiet.
     const watchThreadRun = (
@@ -187,14 +186,14 @@ export const useCloudRunLeases = (
       writer: CloudRunWriter | undefined,
       branch: readonly ThreadMessage[],
     ) => {
-      if (threadItemId === undefined) return;
       if (replyTimer !== undefined) {
         clearTimeout(replyTimer);
         replyTimer = undefined;
       }
-      let state: ThreadReplyState | undefined;
+      let state: ThreadRunState | undefined;
       const head = branch.at(-1);
-      const thread = getOwnThread(aui)?.getState();
+      const ownThread = getOwnThread(aui);
+      const thread = ownThread?.getState();
       if (
         writer &&
         head?.role === "user" &&
@@ -213,7 +212,7 @@ export const useCloudRunLeases = (
           state = "interrupted";
         }
       }
-      setThreadReplyState(replyScope, threadItemId, state);
+      threadRuntimeCoreOf(ownThread)?.__internal_setReplyRunState?.(state);
     };
 
     const write = (run: TrackedRun, message: ThreadMessage) =>
@@ -318,18 +317,14 @@ export const useCloudRunLeases = (
       clearInterval(checkpoint);
       return;
     }
-    const unregisterRefresh =
-      threadItemId === undefined
-        ? undefined
-        : registerThreadRunRefresh(replyScope, threadItemId, refresh);
+    const core = threadRuntimeCoreOf(thread);
+    const unregisterRefresh = core?.__internal_registerRunRefresh?.(refresh);
     const unsubscribe = thread.subscribe(check);
     check();
     return () => {
       disposed = true;
-      if (threadItemId !== undefined) {
-        unregisterRefresh?.();
-        setThreadReplyState(replyScope, threadItemId, undefined);
-      }
+      unregisterRefresh?.();
+      core?.__internal_setReplyRunState?.(undefined);
       if (replyTimer !== undefined) clearTimeout(replyTimer);
       if (poll) clearTimeout(poll.timer);
       unsubscribe();

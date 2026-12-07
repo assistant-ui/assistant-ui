@@ -266,14 +266,13 @@ export const withDurableRuns = (
 /**
  * Rejoins a run another tab was following once that tab stops: when the
  * shown reply turns stale (the Cloud run tracker refreshes it), or the thread
- * ends with the user's message and `replyState` reads `interrupted`, it reads
- * the thread again through `history` and resumes the run if it is still
- * going. Pass `useThreadReplyState()` from the thread's runtime hook.
+ * ends with the user's message and its `runState` reads `interrupted`, it
+ * reads the thread again through `history` and resumes the run if it is still
+ * going.
  */
 export const useDurableTakeover = (
   runtime: AssistantRuntime,
   history: ThreadHistoryAdapter | undefined,
-  replyState?: "in-progress" | "interrupted" | undefined,
 ) => {
   useEffect(() => {
     if (!history) return;
@@ -289,14 +288,14 @@ export const useDurableTakeover = (
         void pending.then(check);
         return;
       }
-      const { isRunning, isLoading, messages } = thread.getState();
+      const { isRunning, isLoading, messages, runState } = thread.getState();
       if (isRunning || isLoading) return;
       const userIndex = lastIndexOf(messages, (m) => m.role === "user");
       if (userIndex === -1) return;
       const last = messages.at(-1);
       if (!last || last.id === checkedId) return;
       const state = tailStateOf(messages.slice(userIndex + 1));
-      const unanswered = state === "missing" && replyState === "interrupted";
+      const unanswered = state === "missing" && runState === "interrupted";
       if (state !== "stale" && !unanswered) return;
       checkedId = last.id;
       const task = (async () => {
@@ -312,6 +311,8 @@ export const useDurableTakeover = (
             return;
           }
           thread.import(repository);
+          // The imported tail is this takeover's own; resuming from it must not read as another interrupted reply.
+          checkedId = thread.getState().messages.at(-1)?.id;
           if (repository.unstable_resume && repository.headId)
             thread.resumeRun({ parentId: repository.headId });
         } catch (error) {
@@ -331,5 +332,5 @@ export const useDurableTakeover = (
       clearTimeout(retry);
       unsubscribe();
     };
-  }, [runtime, history, replyState]);
+  }, [runtime, history]);
 };
