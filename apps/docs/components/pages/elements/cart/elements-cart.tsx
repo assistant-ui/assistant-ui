@@ -64,6 +64,8 @@ function CartBall({
 export interface CartElement {
   title: string;
   registryName: string;
+  /** The element's page; `/elements/<slug>` when left out. */
+  href?: string;
 }
 
 export function ElementsCart({
@@ -118,7 +120,7 @@ export function ElementsCart({
                     className="hover:bg-foreground/[0.025] rounded-control flex items-center gap-2 py-1.5 ps-2 pe-1"
                   >
                     <Link
-                      href={`/elements/${item.slug}`}
+                      href={item.href ?? `/elements/${item.slug}`}
                       className="flex min-w-0 flex-1 flex-col"
                     >
                       <span className="truncate text-[13.5px] font-medium">
