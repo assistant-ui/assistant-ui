@@ -310,7 +310,7 @@ export function BlockHandle() {
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (!isMoveKey(event)) {
-        if (event.key.length === 1 || event.key === "Enter") setHoverKey(null);
+        if (event.key?.length === 1 || event.key === "Enter") setHoverKey(null);
         return;
       }
       if (!editor.isEditable()) return;

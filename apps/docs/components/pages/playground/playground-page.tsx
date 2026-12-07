@@ -47,11 +47,18 @@ import {
   type ViewportPreset,
 } from "@/lib/playground-url-state";
 import { isAiPlaygroundEnabled } from "@/lib/feature-flags";
+import { guardLazy } from "@/lib/lazy-component";
+import { ChunkFailed } from "@/components/shared/chunk-failed";
 import { PlaygroundRuntimeProvider } from "@/runtimes/playground";
 
+// The AI Builder renders from the page's first render, so it gets no Suspense
+// boundary (see lib/lazy-component.tsx).
 const XuluxApp = isAiPlaygroundEnabled
-  ? dynamic(() =>
-      import("@/components/xulux/XuluxApp").then((mod) => mod.XuluxApp),
+  ? guardLazy(
+      dynamic(() =>
+        import("@/components/xulux/XuluxApp").then((mod) => mod.XuluxApp),
+      ),
+      () => <ChunkFailed label="AI Builder" />,
     )
   : null;
 

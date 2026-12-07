@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { cn } from "@/lib/utils";
 import { demoFrameClass } from "@/components/demo/utils/canvas";
 import { DemoStage } from "@/components/demo/elements/demo-stage";
@@ -24,7 +24,10 @@ export function DemoVariants({
     <div className={cn(demoFrameClass, "h-[360px] flex-col items-stretch")}>
       <div className="flex min-h-0 flex-1 items-center justify-center p-5 md:p-6">
         <DemoStage key={active.key} replay={replay}>
-          <ElementDemo demo={`${slug}/${active.key}`} />
+          {/* next/dynamic adds no Suspense boundary to a server-rendered component, so without this one a variant that is still loading suspends the whole page. */}
+          <Suspense fallback={null}>
+            <ElementDemo demo={`${slug}/${active.key}`} />
+          </Suspense>
         </DemoStage>
       </div>
       <div

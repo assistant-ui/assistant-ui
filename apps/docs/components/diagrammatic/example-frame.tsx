@@ -1,7 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useState, type ReactNode } from "react";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { Suspense, useState, type ReactNode } from "react";
+import { lazyComponent } from "@/lib/lazy-component";
 import { cn } from "@/lib/utils";
 import { plateSurface } from "./figure";
 
@@ -13,13 +13,19 @@ const loadCode = () => import("./example-code");
 // next open of the Code tab starts a fresh one.
 let codeChunkFailed = false;
 const lazyCode = () =>
-  lazy(() =>
-    loadCode().then(
-      (mod) => ({ default: mod.ExampleCode }),
-      (error: unknown) => {
-        codeChunkFailed = true;
-        throw error;
-      },
+  lazyComponent(
+    () =>
+      loadCode().then(
+        (mod) => mod.ExampleCode,
+        (error: unknown) => {
+          codeChunkFailed = true;
+          throw error;
+        },
+      ),
+    () => (
+      <CodeStatus>
+        Couldn&apos;t load the source. Open the Code tab again to retry.
+      </CodeStatus>
     ),
   );
 let ExampleCode = lazyCode();
@@ -104,17 +110,9 @@ export function ExampleFrame({
         <div className="mx-auto w-full max-w-[640px]">{preview}</div>
       </div>
       {tab === "Code" && (
-        <FallbackBoundary
-          fallback={
-            <CodeStatus>
-              Couldn&apos;t load the source. Open the Code tab again to retry.
-            </CodeStatus>
-          }
-        >
-          <Suspense fallback={<CodeStatus>Loading source…</CodeStatus>}>
-            <ExampleCode file={file} attempt={codeOpens} />
-          </Suspense>
-        </FallbackBoundary>
+        <Suspense fallback={<CodeStatus>Loading source…</CodeStatus>}>
+          <ExampleCode file={file} attempt={codeOpens} />
+        </Suspense>
       )}
     </div>
   );

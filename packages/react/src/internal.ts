@@ -12,6 +12,7 @@ export {
   BaseAssistantRuntimeCore,
   AssistantRuntimeImpl,
   ThreadRuntimeImpl,
+  EMPTY_THREAD_CORE,
   getAutoStatus,
 } from "@assistant-ui/core/internal";
 export type {

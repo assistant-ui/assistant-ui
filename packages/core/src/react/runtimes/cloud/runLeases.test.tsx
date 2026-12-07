@@ -539,6 +539,29 @@ describe("cloud run leases", () => {
     expect(current.branchNumber).toBe(1);
   });
 
+  it("does not settle a tracked run when detach stops its thread's runtime", async () => {
+    const { cloud, threadRuns } = makeCloud();
+    const { runs, getAui, getRuntime } = await renderRuntime(cloud);
+    await act(async () => {
+      getAui().thread.append("hello");
+    });
+    await waitFor(() => expect(runs).toHaveLength(1));
+    await waitFor(() => expect(threadRuns.open).toHaveBeenCalled());
+
+    const id = getAui().threadListItem.getState().id;
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    await act(async () => getRuntime().threads.getItemById(id).detach());
+    await waitFor(() =>
+      expect(getRuntime().threads.getState().mainThreadId).not.toBe(id),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    // Settling arms the 3 s grace timer for the runtime's own settled write.
+    expect(timers.mock.calls.map(([, delay]) => delay)).not.toContain(3_000);
+    expect(threadRuns.end).not.toHaveBeenCalled();
+  });
+
   it("keeps a held run open when the page hides or unloads", async () => {
     const { cloud, threadRuns } = makeCloud();
     const { runs, getAui } = await renderRuntime(cloud);

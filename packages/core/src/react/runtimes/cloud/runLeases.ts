@@ -6,7 +6,10 @@ import {
   isEmptyReply,
   type ThreadRunState,
 } from "../../../runtime/utils/run-state";
-import { threadRuntimeCoreOf } from "../../../runtime/api/thread-runtime";
+import {
+  threadRuntimeCoreOf,
+  type ThreadRuntime,
+} from "../../../runtime/api/thread-runtime";
 import type {
   AssistantCloudThreadHistoryAdapter,
   CloudRunWriter,
@@ -43,9 +46,9 @@ const getOwnThread = (aui: AssistantClient) => {
   }
 };
 
-const readBranch = (aui: AssistantClient): readonly ThreadMessage[] => {
+const readBranch = (thread: ThreadRuntime): readonly ThreadMessage[] => {
   try {
-    return getOwnThread(aui)?.getState().messages ?? [];
+    return thread.getState().messages;
   } catch {
     return [];
   }
@@ -63,10 +66,10 @@ const pollDelay = (message: ThreadMessage) => {
 };
 
 const findMessage = (
-  aui: AssistantClient,
+  thread: ThreadRuntime,
   messageId: string,
 ): ThreadMessage | undefined =>
-  readBranch(aui).find((message) => message.id === messageId);
+  readBranch(thread).find((message) => message.id === messageId);
 
 /**
  * Opens the thread's run lease as soon as a run starts, which the
@@ -91,6 +94,9 @@ export const useCloudRunLeases = (
   aui: AssistantClient,
 ) => {
   useEffect(() => {
+    // One handle for the tracker's life: it keeps its thread's runtime while that runtime stops, until this effect cleans up.
+    const thread = getOwnThread(aui);
+    if (!thread) return;
     let tracked: TrackedRun | undefined;
     let poll:
       | {
@@ -102,19 +108,16 @@ export const useCloudRunLeases = (
     let disposed = false;
 
     const read = async () => {
-      const thread = getOwnThread(aui);
-      if (disposed || !thread || thread.getState().isRunning) return;
+      if (disposed || thread.getState().isRunning) return;
       // A formatted thread's messages live in its runtime, which re-reads them itself.
       if (await adapter.reloadFormatted()) {
         polledUpdatedAt = undefined;
         return;
       }
       const repository = await adapter.load();
-      if (disposed) return;
-      const current = getOwnThread(aui);
-      if (!current || current.getState().isRunning) return;
+      if (disposed || thread.getState().isRunning) return;
       polledUpdatedAt = undefined;
-      current.import(repository);
+      thread.import(repository);
     };
 
     // One read at a time, so an older read never lands after a newer one.
@@ -193,15 +196,8 @@ export const useCloudRunLeases = (
       }
       let state: ThreadRunState | undefined;
       const head = branch.at(-1);
-      const ownThread = getOwnThread(aui);
-      const thread = ownThread?.getState();
-      if (
-        writer &&
-        head?.role === "user" &&
-        thread &&
-        !thread.isRunning &&
-        !thread.isLoading
-      ) {
+      const { isRunning, isLoading } = thread.getState();
+      if (writer && head?.role === "user" && !isRunning && !isLoading) {
         const key = writer.keyOf(head);
         const run = adapter.replyRunOf(head, key);
         if (run?.status === "in-progress") {
@@ -213,7 +209,7 @@ export const useCloudRunLeases = (
           state = "interrupted";
         }
       }
-      threadRuntimeCoreOf(ownThread)?.__internal_setReplyRunState?.(state);
+      threadRuntimeCoreOf(thread)?.__internal_setReplyRunState?.(state);
     };
 
     const write = (run: TrackedRun, message: ThreadMessage) =>
@@ -225,12 +221,12 @@ export const useCloudRunLeases = (
 
     const settle = (run: TrackedRun) => {
       if (run.settleTimer !== undefined) return;
-      const settled = findMessage(aui, run.messageId);
+      const settled = findMessage(thread, run.messageId);
       if (settled && settled.status?.type !== "running")
         run.writer.noteSettled?.(settled);
       run.settleTimer = setTimeout(() => {
         if (!run.writer.hasOpenRun(run.key)) return;
-        const message = findMessage(aui, run.messageId);
+        const message = findMessage(thread, run.messageId);
         if (message && message.status?.type !== "running") {
           void write(run, message);
         }
@@ -240,7 +236,7 @@ export const useCloudRunLeases = (
     const check = () => {
       const writer = adapter.getRunWriter();
       if (!writer) return;
-      const branch = readBranch(aui);
+      const branch = readBranch(thread);
       const head = branch.at(-1);
       const remoteRun = branch.find(
         (message) => getMessageRunState(message) === "in-progress",
@@ -305,7 +301,7 @@ export const useCloudRunLeases = (
     const checkpoint = setInterval(() => {
       const run = tracked;
       if (!run || !run.writer.hasOpenRun(run.key)) return;
-      const message = findMessage(aui, run.messageId);
+      const message = findMessage(thread, run.messageId);
       if (!message || message.status?.type !== "running") return;
       if (message.content === run.checkpointed) return;
       if (isEmptyReply(message)) return;
@@ -313,11 +309,6 @@ export const useCloudRunLeases = (
       void write(run, message);
     }, CHECKPOINT_INTERVAL_MS);
 
-    const thread = getOwnThread(aui);
-    if (!thread) {
-      clearInterval(checkpoint);
-      return;
-    }
     const core = threadRuntimeCoreOf(thread);
     const unregisterRefresh = core?.__internal_registerRunRefresh?.(refresh);
     const unsubscribe = thread.subscribe(check);

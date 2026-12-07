@@ -125,6 +125,7 @@ const elementsRegistryItems: RegistryItem[] = [
     dependencies: ["tw-shimmer"],
     css: {
       '@import "tw-shimmer"': {},
+      ...collapsibleStateCss,
     },
   },
   {

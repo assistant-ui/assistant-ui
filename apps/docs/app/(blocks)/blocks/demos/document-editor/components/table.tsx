@@ -428,7 +428,7 @@ export function TableControls() {
               ? AXES.find((item) => MENUS[item].code === event.code)
               : undefined;
           if (!axis) {
-            if (event.key.length === 1 || event.key === "Enter") {
+            if (event.key?.length === 1 || event.key === "Enter") {
               set({ hover: null });
             }
             return false;

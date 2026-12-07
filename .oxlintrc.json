@@ -73,6 +73,20 @@
   ],
   "overrides": [
     {
+      "files": ["**/*.{js,mjs,cjs}"],
+      "env": { "node": true },
+      "rules": {
+        "no-undef": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/remote-components-conformance/spikes/**",
+        "packages/x-react18/src/testing.mjs"
+      ],
+      "env": { "browser": true }
+    },
+    {
       "files": ["packages/ui/src/components/react/**/*.tsx"],
       "excludeFiles": ["packages/ui/src/components/react/**/*.test.tsx"],
       "plugins": ["typescript", "react", "import", "oxc", "nextjs", "jsx-a11y"],
