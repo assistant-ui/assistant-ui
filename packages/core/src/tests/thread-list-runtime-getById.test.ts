@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type ThreadRuntimeCoreBinding,
   ThreadRuntimeImpl,
@@ -131,5 +131,34 @@ describe("ThreadListRuntime.getById", () => {
     expect(handleOf(list, "alpha").getState()).toBe(main);
     expect(handleOf(list, "beta").getState()).toBe(EMPTY_THREAD_CORE);
     expect(() => list.getById("gamma")).toThrow('Thread "gamma" not found.');
+  });
+});
+
+describe("ThreadListItemRuntime.unmount", () => {
+  it.each(["unmount", "detach"] as const)(
+    "%s() asks the thread list to unmount the item's thread",
+    (method) => {
+      const { core, items } = makeCore();
+      items.set("t1", item("t1"));
+      const unmount = vi.fn(async () => {});
+      const detach = vi.fn(async () => {});
+      Object.assign(core, { unmount, detach });
+
+      listRuntime(core).getItemById("t1")[method]();
+
+      expect(unmount).toHaveBeenCalledExactlyOnceWith("t1");
+      expect(detach).not.toHaveBeenCalled();
+    },
+  );
+
+  it("falls back to detach for a thread list without unmount", () => {
+    const { core, items } = makeCore();
+    items.set("t1", item("t1"));
+    const detach = vi.fn(async () => {});
+    Object.assign(core, { detach });
+
+    listRuntime(core).getItemById("t1").unmount();
+
+    expect(detach).toHaveBeenCalledExactlyOnceWith("t1");
   });
 });

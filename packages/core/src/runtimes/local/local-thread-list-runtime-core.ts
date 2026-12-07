@@ -93,8 +93,13 @@ export class LocalThreadListRuntimeCore
     throw new Error("Method not implemented.");
   }
 
-  public detach(): Promise<void> {
+  public unmount(): Promise<void> {
     throw new Error("Method not implemented.");
+  }
+
+  /** @deprecated Use `unmount`. */
+  public detach(): Promise<void> {
+    return this.unmount();
   }
 
   public unarchive(): Promise<void> {

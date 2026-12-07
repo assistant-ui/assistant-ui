@@ -31,6 +31,12 @@ export type ThreadListItemMethods = {
   delete(): void;
   generateTitle(options?: ThreadListItemGenerateTitleOptions): void;
   initialize(): Promise<{ remoteId: string; externalId: string | undefined }>;
+  /**
+   * Stops this thread's runtime and keeps it listed, so it resolves to the
+   * empty thread until you switch to it again.
+   */
+  unmount(): void;
+  /** @deprecated Use `unmount()`. */
   detach(): void;
   __internal_getRuntime?(): ThreadListItemRuntime;
 };

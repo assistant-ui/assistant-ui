@@ -208,6 +208,7 @@ const useThreadListItemClient = (props: {
     delete: onDelete,
     generateTitle: onGenerateTitle,
     initialize: onInitialize,
+    unmount: onDetach,
     detach: onDetach,
   };
 };

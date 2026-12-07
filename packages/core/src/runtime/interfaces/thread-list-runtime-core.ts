@@ -84,6 +84,16 @@ export type ThreadListRuntimeCore = {
   reloadMainThread?(): Promise<void>;
   loadMore?(): Promise<void>;
 
+  /**
+   * Stops the thread's runtime and keeps it listed, so it resolves to the
+   * empty thread until you switch to it again. Optional for a custom thread
+   * list that predates it: the runtime calls `detach` when it is absent.
+   */
+  unmount?(threadId: string): Promise<void>;
+  /**
+   * @deprecated Use `unmount`. A thread list still implements it, as the
+   * runtime falls back to it for a thread list without `unmount`.
+   */
   detach(threadId: string): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom?(

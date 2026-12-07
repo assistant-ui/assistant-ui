@@ -49,6 +49,12 @@ export type ThreadListItemRuntime = {
   unarchive(): Promise<void>;
   delete(): Promise<void>;
 
+  /**
+   * Stops this thread's runtime and keeps it listed, so it resolves to the
+   * empty thread until you switch to it again.
+   */
+  unmount(): void;
+  /** @deprecated Use `unmount()`. */
   detach(): void;
 
   subscribe(callback: () => void): Unsubscribe;
@@ -96,6 +102,7 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
     this.subscribe = this.subscribe.bind(this);
     this.unstable_on = this.unstable_on.bind(this);
     this.getState = this.getState.bind(this);
+    this.unmount = this.unmount.bind(this);
     this.detach = this.detach.bind(this);
   }
 
@@ -189,10 +196,17 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
     return this._core.subscribe(callback);
   }
 
-  public detach(): void {
+  public unmount(): void {
     const state = this._core.getState();
+    const threadList = this._threadListBinding;
 
-    this._threadListBinding.detach(state.id);
+    if (threadList.unmount) void threadList.unmount(state.id);
+    else void threadList.detach(state.id);
+  }
+
+  /** @deprecated Use `unmount()`. */
+  public detach(): void {
+    this.unmount();
   }
 
   public __internal_getRuntime(): ThreadListItemRuntime {
