@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "packages/**"
-      - "oss/**"
       - "apps/**"
       - "api-surface/*.ts"
       - "examples/**"
@@ -71,7 +70,6 @@ jobs:
           run=true
           if [ -n "$BASE" ] && git rev-parse --verify --quiet "${BASE}^{commit}" > /dev/null && git diff --quiet "$BASE" HEAD -- \
             packages \
-            oss \
             apps \
             ':(glob)api-surface/*.ts' \
             examples \
@@ -242,7 +240,6 @@ jobs:
           name: coverage-${{ matrix.shard }}
           path: |
             packages/*/coverage/coverage-summary.json
-            oss/*/coverage/coverage-summary.json
             apps/*/coverage/coverage-summary.json
             examples/*/coverage/coverage-summary.json
             templates/*/coverage/coverage-summary.json
