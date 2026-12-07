@@ -269,6 +269,8 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
   private _createItemStateBinding(
     threadId: string,
   ): ThreadListItemStateBinding {
+    if (!this._core.getItemById(threadId))
+      throw new Error(`Thread "${threadId}" not found.`);
     return new ShallowMemoizeSubject({
       path: {
         ref: `threadItems[threadId=${threadId}]`,

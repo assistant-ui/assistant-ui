@@ -62,10 +62,14 @@ const makeCore = () => {
 };
 
 describe("ThreadListRuntime.getById", () => {
-  it("throws for a thread the list does not know", () => {
+  it("throws for a thread the list does not know, naming it", () => {
     const { core } = makeCore();
-    expect(() => listRuntime(core).getById("missing")).toThrow(
-      "Entry not available in the store",
+    const list = listRuntime(core);
+    expect(() => list.getById("missing")).toThrow(
+      'Thread "missing" not found.',
+    );
+    expect(() => list.getItemById("missing")).toThrow(
+      'Thread "missing" not found.',
     );
   });
 
@@ -122,8 +126,6 @@ describe("ThreadListRuntime.getById", () => {
     const list = listRuntime(core);
     expect(handleOf(list, "alpha").getState()).toBe(main);
     expect(handleOf(list, "beta").getState()).toBe(EMPTY_THREAD_CORE);
-    expect(() => list.getById("gamma")).toThrow(
-      "Entry not available in the store",
-    );
+    expect(() => list.getById("gamma")).toThrow('Thread "gamma" not found.');
   });
 });

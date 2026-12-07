@@ -75,7 +75,9 @@ it.each([true, false])(
     await actSettled(() => runtime.threads.switchToThread("other"));
     await waitFor(() => expect(setRunning.has("other")).toBe(true));
     expectNoRuntime("unmounted");
-    expect(() => runtime.threads.getById("unknown").getState()).toThrow();
+    expect(() => runtime.threads.getById("unknown")).toThrow(
+      'Thread "unknown" not found.',
+    );
 
     const detached = runtime.threads.getById("detached");
     const before = detached.getState();
