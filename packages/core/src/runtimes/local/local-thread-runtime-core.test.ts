@@ -1964,6 +1964,51 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.detach();
   });
 
+  it("sends a pending append under its new parent when that parent is deleted during initialization", async () => {
+    const initialization = Promise.withResolvers<void>();
+    const run = vi.fn(async () => ({ content: [] }));
+    const appended: ExportedMessageRepositoryItem[] = [];
+    const thread = createThread(
+      { run },
+      {
+        initialMessages: [
+          { id: "u0", role: "user", content: "first" },
+          { id: "a0", role: "assistant", content: "reply" },
+        ],
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          async append(item) {
+            appended.push(item);
+          },
+          async update() {},
+          async delete() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+
+    const appendPromise = thread.append({
+      ...userMessage("follow up"),
+      parentId: "a0",
+    });
+    await Promise.resolve();
+    const optimistic = thread.messages.at(-1)!;
+    await thread.deleteMessage("a0");
+    expect(thread.getMessageById(optimistic.id)?.parentId).toBe("u0");
+
+    initialization.resolve();
+    await appendPromise;
+    await flush();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(
+      appended.find((item) => item.message.id === optimistic.id)?.parentId,
+    ).toBe("u0");
+    thread.detach();
+  });
+
   it("rolls back and restores the draft when initialization rejects after an unchanged import", async () => {
     let rejectInitialization!: (error: unknown) => void;
     const initialization = new Promise<void>((_, reject) => {
