@@ -2201,6 +2201,7 @@ declare class ExternalStoreThreadListRuntimeCore extends BaseSubscribable implem
   switchToNewThread(): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom(threadId: string, custom: Record<string, unknown> | undefined): Promise<void>;
+  unmount(): Promise<void>;
   detach(): Promise<void>;
   archive(threadId: string): Promise<void>;
   unarchive(threadId: string): Promise<void>;
@@ -2782,6 +2783,7 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
   switchToNewThread(): Promise<void>;
   rename(): Promise<void>;
   archive(): Promise<void>;
+  unmount(): Promise<void>;
   detach(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
@@ -4268,7 +4270,6 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
   __internal_isThreadRunning(threadId: string): boolean;
   __internal_subscribeRunningChanged(callback: () => void): Unsubscribe$1;
   __internal_subscribeThreadEvents(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
-  __internal_subscribeRuntimeReplaced(callback: () => void): Unsubscribe$1;
   stopThreadRuntime(threadId: string): void;
   setRuntimeHook(newRuntimeHook: RemoteThreadListHook): void;
   __internal_setDefaultAdapters(adapters: RuntimeAdapters | null): void;
@@ -4308,6 +4309,7 @@ type RemoteThreadListProps = {
   __internal_initialThreadIdSeed?: string | undefined;
   __internal_ensureThread?: ((item: ThreadListItemCoreState) => Promise<void>) | undefined;
   __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
 };
@@ -5200,6 +5202,7 @@ type ThreadListItemMethods = {
     remoteId: string;
     externalId: string | undefined;
   }>;
+  unmount(): void;
   detach(): void;
   __internal_getRuntime?(): ThreadListItemRuntime;
 };
@@ -5228,6 +5231,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
+  unmount(): void;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe$1;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe$1;
@@ -5257,6 +5261,7 @@ declare class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
   generateTitle(options?: ThreadListItemGenerateTitleOptions): Promise<void>;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe$1;
   subscribe(callback: () => void): Unsubscribe$1;
+  unmount(): void;
   detach(): void;
   __internal_getRuntime(): ThreadListItemRuntime;
 }
@@ -5284,6 +5289,7 @@ declare const ThreadListItemRuntimeProvider: FC<PropsWithChildren<{
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -5302,6 +5308,7 @@ type ThreadListItemState = {
   readonly status: ThreadListItemStatus;
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
 };
 
 type ThreadListItemState$1 = ThreadListItemRuntimeState;
@@ -5377,6 +5384,7 @@ type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  __internal_isThreadMounted?(threadId: string): boolean;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
@@ -5388,6 +5396,7 @@ type ThreadListRuntimeCore = {
   reload?(): Promise<void>;
   reloadMainThread?(): Promise<void>;
   loadMore?(): Promise<void>;
+  unmount?(threadId: string): Promise<void>;
   detach(threadId: string): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom?(threadId: string, custom: Record<string, unknown> | undefined): Promise<void>;
@@ -5448,7 +5457,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
