@@ -356,6 +356,18 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       ),
     ),
   ),
+  "elements-trace": guardLazy(
+    dynamic(() => import("./demos/trace").then((m) => m.TraceDemo)),
+  ),
+  "elements-trace/failed": guardLazy(
+    dynamic(() => import("./demos/trace").then((m) => m.TraceFailedDemo)),
+  ),
+  "atif-ui-waterfall": guardLazy(
+    dynamic(() => import("./demos/atif-ui").then((m) => m.WaterfallDemo)),
+  ),
+  "atif-ui-waterfall/failed": guardLazy(
+    dynamic(() => import("./demos/atif-ui").then((m) => m.WaterfallFailedDemo)),
+  ),
   "primitive-action-bar": guardLazy(
     dynamic(() =>
       import("./demos/primitives/action-bar").then(

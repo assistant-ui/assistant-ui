@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
-import { registry as publishedItems } from "../../registry/src/registry";
+import { registry } from "../../registry/src/registry";
 import {
   blockDemoKey,
   blockRegistryName,
@@ -117,6 +117,11 @@ const REGISTRY_CATEGORIES = [
   { name: "Hooks", slug: "hooks" },
   { name: "Helpers", slug: "helpers" },
 ] as const;
+
+/** Published items the Library leaves out: atif-ui's Trace and Trace header, whose place the elements' Trace takes. */
+const LEFT_OUT = new Set(["atif-ui-trace", "atif-ui-trace-header"]);
+
+const publishedItems = registry.filter((item) => !LEFT_OUT.has(item.name));
 
 const UTILITY_CATEGORIES: readonly string[] = ["hooks", "helpers"];
 
@@ -266,6 +271,7 @@ const KIND_OF_SECTION: Record<string, ElementKind> = {
 
 /** The kind of an element whose section says how it is fed rather than what it does, read from its name. */
 const KIND_OF_NAME: readonly (readonly [RegExp, ElementKind])[] = [
+  [/^atif-ui-|^elements-trace$/, "Agents"],
   [/thread|assistant-(modal|sidebar)|conversation-map/, "Thread"],
   [
     /voice|model-(selector|picker|selection)|composer|suggestions|context-(display|usage)/,
@@ -780,6 +786,66 @@ export async function getLibraryItem(
   const tab = getLibrarySection(section);
   if (!tab) return undefined;
   return (await getLibraryItems(tab.slug)).find((item) => item.slug === slug);
+}
+
+/**
+ * When each repository file last changed, newest commit first. Empty in a
+ * shallow clone, whose oldest commit would otherwise date every file it holds.
+ */
+async function getFileUpdatedTimes(): Promise<Map<string, string>> {
+  "use cache";
+  cacheLife("max");
+
+  const git = (args: string[]) =>
+    execFileAsync("git", args, {
+      cwd: repoRoot(),
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).then(({ stdout }) => stdout.trim());
+  const times = new Map<string, string>();
+  try {
+    if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
+      return times;
+    const log = await git([
+      "log",
+      "--format=%x00%cI",
+      "--name-only",
+      "--",
+      "packages/ui/src",
+    ]);
+    for (const commit of log.split("\0")) {
+      const [time, ...files] = commit.trim().split("\n");
+      if (!time) continue;
+      for (const file of files)
+        if (file && !times.has(file)) times.set(file, time);
+    }
+  } catch {
+    // Without git history the pages show no date.
+  }
+  return times;
+}
+
+/** When a registry item's source files last changed, as an ISO time, or null when the history cannot say. */
+export async function getLibraryItemUpdatedAt(
+  name: string,
+): Promise<string | null> {
+  const item = publishedItems.find((entry) => entry.name === name);
+  const times = await getFileUpdatedTimes();
+  const updated = (item?.files ?? [])
+    .flatMap((file) =>
+      "sourcePath" in file && typeof file.sourcePath === "string"
+        ? [
+            times.get(
+              path.posix.normalize(
+                path.posix.join("apps/registry", file.sourcePath),
+              ),
+            ),
+          ]
+        : [],
+    )
+    .filter((time) => time !== undefined)
+    .sort((a, b) => Date.parse(b) - Date.parse(a));
+  return updated[0] ?? null;
 }
 
 export async function getLibraryCategories(

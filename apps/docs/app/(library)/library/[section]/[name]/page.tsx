@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { ThemeActions } from "@/components/pages/library/themes/theme-actions";
 import { LibraryPager } from "@/components/pages/library/library-pager";
+import { UpdatedBadge } from "@/components/pages/library/updated-badge";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
 import {
   getLibraryCategories,
   getLibraryItem,
+  getLibraryItemUpdatedAt,
   getLibraryItems,
   LIBRARY_SECTIONS,
 } from "@/lib/registry";
@@ -45,6 +47,7 @@ export default async function LibraryComponentPage(props: {
   if (!component) notFound();
 
   const categories = await getLibraryCategories(component.section);
+  const updatedAt = await getLibraryItemUpdatedAt(component.name);
   const itemHref = (item: { section: string; slug: string }) =>
     `/library/${item.section}/${item.slug}`;
 
@@ -52,9 +55,12 @@ export default async function LibraryComponentPage(props: {
     <article>
       <header>
         <div className="flex items-start justify-between gap-4">
-          <h1 className="font-display tracking-section text-2xl font-[550]">
-            {component.title}
-          </h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display tracking-section text-2xl font-[550]">
+              {component.title}
+            </h1>
+            {updatedAt && <UpdatedBadge time={updatedAt} />}
+          </div>
           <LibraryPager
             href={itemHref(component)}
             label={component.section}
