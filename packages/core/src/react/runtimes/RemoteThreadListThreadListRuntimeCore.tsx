@@ -364,6 +364,11 @@ export class RemoteThreadListThreadListRuntimeCore
       this,
     );
     this._hookManager.__internal_setDefaultAdapters(this._runtimeAdapters);
+    // The manager publishes a runtime while its thread renders, so its
+    // subscribers hear of it once that render returns.
+    this._hookManager.subscribe(() =>
+      queueMicrotask(() => this._notifySubscribers()),
+    );
     this._hookManager.__internal_subscribeRunningChanged(() => {
       for (const data of Object.values(this._state.value.threadData)) {
         if (this._hookManager.__internal_isThreadRunning(data.id)) {
@@ -642,10 +647,9 @@ export class RemoteThreadListThreadListRuntimeCore
         );
       }
     }
-    void this._hookManager.startThreadRuntime(this._mainThreadId).then(
-      () => this._notifySubscribers(),
-      () => undefined,
-    );
+    void this._hookManager
+      .startThreadRuntime(this._mainThreadId)
+      .catch(() => undefined);
 
     return nextState;
   }
@@ -947,10 +951,7 @@ export class RemoteThreadListThreadListRuntimeCore
     if (attachmentRequired) {
       await task;
     } else {
-      void task.then(
-        () => this._notifySubscribers(),
-        () => undefined,
-      );
+      void task.catch(() => undefined);
     }
 
     if (generation !== this._switchGeneration) return;
@@ -996,8 +997,7 @@ export class RemoteThreadListThreadListRuntimeCore
       this._hookManager.getThreadRuntimeCore(threadId)
     )
       return;
-    const notify = () => this._notifySubscribers();
-    void this._hookManager.startThreadRuntime(threadId).then(notify, notify);
+    void this._hookManager.startThreadRuntime(threadId).catch(() => undefined);
   }
 
   private async _waitForReplacement(threadId: string) {
@@ -1131,10 +1131,7 @@ export class RemoteThreadListThreadListRuntimeCore
       if (this.mainThreadId !== undefined) {
         await task;
       } else {
-        void task.then(
-          () => this._notifySubscribers(),
-          () => undefined,
-        );
+        void task.catch(() => undefined);
       }
       if (generation !== this._switchGeneration) return;
       const current = getThreadData(this._state.value, data.id);
@@ -1562,10 +1559,9 @@ export class RemoteThreadListThreadListRuntimeCore
       }
       this._mainThreadId = getThreadData(this._state.value, id)?.id ?? id;
       this._hookManager.stopThreadRuntime(threadId);
-      void this._hookManager.startThreadRuntime(this._mainThreadId).then(
-        () => this._notifySubscribers(),
-        () => undefined,
-      );
+      void this._hookManager
+        .startThreadRuntime(this._mainThreadId)
+        .catch(() => undefined);
       this._notifySubscribers();
       this._notifyThreadIdChange();
       return;
