@@ -67,9 +67,10 @@ const sources = globSync("**/*.{ts,tsx}", {
   exclude: ["node_modules/**", ".next/**"],
 }).map((file) => ({
   file,
-  // Without comments: a `lazy(` in prose is not a call.
+  // Without comments that start a line: a `lazy(` in prose is not a call,
+  // and a "/*" inside a string (a glob) must not hide the code after it.
   source: readFileSync(join(docsRoot, file), "utf8").replace(
-    /\/\*[^]*?\*\/|^\s*\/\/.*$/gm,
+    /^\s*\{?\/\*[^]*?\*\/|^\s*\/\/.*$/gm,
     "",
   ),
 }));
