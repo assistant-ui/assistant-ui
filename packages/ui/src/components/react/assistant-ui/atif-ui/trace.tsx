@@ -572,7 +572,7 @@ function ActionView({
         <div
           aria-hidden
           onClick={() => setOpen(true)}
-          className="border-border/70 ms-[5px] flex min-w-0 cursor-pointer flex-col border-s ps-3 pb-1 font-mono text-[11px] leading-[1.6]"
+          className="border-border/70 ms-[5px] flex min-w-0 flex-col border-s ps-3 pb-1 font-mono text-[11px] leading-[1.6]"
         >
           {ran !== undefined ? (
             <span className="text-foreground/75 truncate whitespace-pre">
