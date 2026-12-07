@@ -3,7 +3,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { DocsRuntimeProvider } from "./docs";
-import { ArtifactsRuntimeProvider } from "./artifacts";
 import { InteractableRuntimeProvider } from "./interactable";
 
 const reload = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -47,7 +46,6 @@ afterEach(() => {
 
 it.each([
   ["docs", DocsRuntimeProvider],
-  ["artifacts", ArtifactsRuntimeProvider],
   ["interactable sample", InteractableRuntimeProvider],
 ])(
   "reloads the %s runtime's thread list only after a claim moved threads",

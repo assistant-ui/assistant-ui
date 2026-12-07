@@ -1,0 +1,64 @@
+---
+title: Interactables Example
+description: A task board and sticky notes that both the user and the AI edit. A Next.js example of assistant-ui interactables, with partial updates, array operations and localStorage persistence.
+---
+
+## Overview
+
+The Interactables example puts a chat next to a task board and a set of sticky notes. Both are interactables: components whose state the user changes by clicking and the assistant changes through tools. Ask for three grocery tasks and they appear on the board; click a note and ask to make it pink. The state survives a reload through a localStorage adapter.
+
+## Features
+
+- **Task Board**: one interactable whose `tasks` array the model edits with `update_taskBoard`
+- **Sticky Notes**: one `notes` interactable, with a `selectedId` field the user sets by clicking and the model sets through `update_notes`
+- **Partial Updates**: the generated tools take only the fields that changed
+- **Array Operations**: `add`, `update`, `remove` and `clear` on an array, so the model never resends the whole list
+- **Persistence**: a `load`/`save` adapter keeps the state in localStorage
+
+## Code
+
+Each component registers its state with `unstable_useInteractable`, which returns the state and a setter, like `useState`:
+
+```tsx title="app/page.tsx"
+const [state, { setState, isPending }] = unstable_useInteractable(
+  "taskBoard",
+  {
+    id: "taskBoard",
+    description:
+      "A task board showing the user's tasks. Use update_taskBoard with tasks.add/update/remove/clear to manage tasks.",
+    stateSchema: taskBoardSchema,
+    initialState: taskBoardInitialState,
+  },
+);
+```
+
+The interactables scope and its persistence adapter go in `AuiConfig`:
+
+```tsx title="app/page.tsx"
+const config = AuiConfig({
+  unstable_interactables: unstable_Interactables({
+    persistence: persistenceAdapter,
+  }),
+});
+```
+
+The route turns the uploaded `update_*` tools into AI SDK tools and adds a snapshot of each interactable's state to the conversation:
+
+```ts title="app/api/chat/route.ts"
+const aiSDKTools = clientTools ? frontendTools(clientTools) : undefined;
+const result = streamText({
+  model: "openai/gpt-6-luna",
+  messages: await convertToModelMessages(
+    unstable_injectInteractableContext(messages),
+    aiSDKTools ? { tools: aiSDKTools } : {},
+  ),
+  stopWhen: stepCountIs(10),
+  ...(aiSDKTools ? { tools: aiSDKTools } : {}),
+});
+```
+
+The [Interactables guide](/docs/tools/interactables) covers the full API.
+
+## Source
+
+<SourceLink href="https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-interactables" />

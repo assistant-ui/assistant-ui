@@ -5,6 +5,11 @@ export type ExampleItem = {
   link: string;
   external?: boolean;
   githubLink?: string;
+  /**
+   * The example's folder under examples/, when its page runs it as an appOS
+   * app. scripts/build-appos-examples.mjs builds it; the page embeds it.
+   */
+  appos?: string;
 };
 
 const INTERNAL_EXAMPLES: ExampleItem[] = [
@@ -96,6 +101,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/artifacts",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-artifacts",
+    appos: "with-artifacts",
   },
   {
     title: "Expo (React Native)",
@@ -123,14 +129,17 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/article-assistant",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-article-assistant",
+    appos: "with-article-assistant",
   },
   {
     title: "Interactables",
     image: "/screenshot/examples/interactables.png",
     description:
       "Task board and sticky notes with AI-driven state updates and localStorage persistence.",
-    link: "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-interactables",
-    external: true,
+    link: "/examples/interactables",
+    githubLink:
+      "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-interactables",
+    appos: "with-interactables",
   },
 ];
 
@@ -191,4 +200,9 @@ export function getExampleNeighbors(slug: string): {
     ...(previous && { previous }),
     ...(next && { next }),
   };
+}
+
+/** The examples/ folders of the examples whose pages run them as appOS apps. */
+export function getAppOSExamples(): string[] {
+  return INTERNAL_EXAMPLES.flatMap((item) => (item.appos ? [item.appos] : []));
 }

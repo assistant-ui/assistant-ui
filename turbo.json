@@ -46,7 +46,7 @@
         "AUIX_*"
       ]
     },
-    "with-article-assistant#build:appos": {
+    "build:appos": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next-appos/example.wbn"]
