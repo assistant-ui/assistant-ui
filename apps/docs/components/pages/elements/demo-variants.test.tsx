@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { lazy, useEffect } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ unmounted: vi.fn() }));
 
@@ -12,9 +12,18 @@ vi.mock("./element-demos", () => {
     return <p>{name} demo</p>;
   }
   const Loading = lazy(() => new Promise<never>(() => undefined));
+  function Broken(): never {
+    throw new Error("chunk failed to load");
+  }
   return {
     ElementDemo: ({ demo }: { demo: string }) =>
-      demo === "loader/loading" ? <Loading /> : <Demo name={demo} />,
+      demo === "loader/loading" ? (
+        <Loading />
+      ) : demo === "loader/broken" ? (
+        <Broken />
+      ) : (
+        <Demo name={demo} />
+      ),
   };
 });
 
@@ -26,18 +35,22 @@ afterEach(() => {
 
 const variant = (name: string) => screen.getByRole("button", { name });
 
+const renderVariants = () =>
+  render(
+    <DemoVariants
+      slug="loader"
+      replay={false}
+      variants={[
+        { key: "dots", label: "Dots" },
+        { key: "loading", label: "Loading" },
+        { key: "broken", label: "Broken" },
+      ]}
+    />,
+  );
+
 describe("DemoVariants", () => {
   it("switches variants at once and stops the previous demo while the next one loads", () => {
-    render(
-      <DemoVariants
-        slug="loader"
-        replay={false}
-        variants={[
-          { key: "dots", label: "Dots" },
-          { key: "loading", label: "Loading" },
-        ]}
-      />,
-    );
+    renderVariants();
     expect(screen.getByText("loader/dots demo")).toBeTruthy();
 
     fireEvent.click(variant("Loading"));
@@ -46,5 +59,19 @@ describe("DemoVariants", () => {
     expect(variant("Dots").getAttribute("aria-pressed")).toBe("false");
     expect(mocks.unmounted).toHaveBeenCalledWith("loader/dots");
     expect(screen.queryByText("loader/dots demo")).toBeNull();
+  });
+
+  it("keeps the variants working when a variant fails to load", () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
+    renderVariants();
+
+    fireEvent.click(variant("Broken"));
+    expect(variant("Broken").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(variant("Dots"));
+    expect(screen.getByText("loader/dots demo")).toBeTruthy();
   });
 });
