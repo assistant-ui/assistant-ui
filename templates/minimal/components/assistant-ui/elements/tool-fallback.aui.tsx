@@ -235,6 +235,7 @@ function ToolFallbackContent({
         "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
         "data-closed:animate-collapsible-up",
         "data-open:animate-collapsible-down",
+        "motion-reduce:data-closed:animate-none motion-reduce:data-open:animate-none",
         "data-closed:fill-mode-forwards",
         "data-closed:pointer-events-none",
         "[--tw-duration:var(--animation-duration)]",
@@ -248,6 +249,7 @@ function ToolFallbackContent({
           "group-data-open/collapsible-content:animate-in group-data-open/collapsible-content:fade-in-0 group-data-open/collapsible-content:blur-in-[2px] group-data-open/collapsible-content:slide-in-from-top-1",
           "group-data-closed/collapsible-content:animate-out group-data-closed/collapsible-content:fade-out-0 group-data-closed/collapsible-content:blur-out-[2px] group-data-closed/collapsible-content:slide-out-to-top-1",
           "group-data-closed/collapsible-content:animation-duration-(--animation-duration) group-data-open/collapsible-content:animation-duration-(--animation-duration)",
+          "motion-reduce:group-data-closed/collapsible-content:animate-none motion-reduce:group-data-open/collapsible-content:animate-none",
         )}
       >
         {children}
