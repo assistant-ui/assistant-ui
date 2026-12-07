@@ -136,48 +136,40 @@ describe("ThreadListRuntime.getById", () => {
 
 describe("ThreadListItemRuntime.unmount", () => {
   it.each(["unmount", "detach"] as const)(
-    "%s() asks the thread list to unmount the item's thread",
+    "%s() asks the thread list to detach the item's thread",
     (method) => {
       const { core, items } = makeCore();
       items.set("t1", item("t1"));
-      const unmount = vi.fn(async () => {});
       const detach = vi.fn(async () => {});
-      Object.assign(core, { unmount, detach });
+      Object.assign(core, { detach });
 
       listRuntime(core).getItemById("t1")[method]();
 
-      expect(unmount).toHaveBeenCalledExactlyOnceWith("t1");
-      expect(detach).not.toHaveBeenCalled();
+      expect(detach).toHaveBeenCalledExactlyOnceWith("t1");
     },
   );
 
-  it("reaches a detach override on a subclass of a built-in thread list", () => {
-    const detached = vi.fn();
-    class CustomThreadList extends ExternalStoreThreadListRuntimeCore {
-      override async detach() {
-        detached();
-      }
-    }
+  it("throws on a local runtime, whose one thread stays mounted", () => {
+    const main = fakeThreadCore() as unknown as LocalThreadRuntimeCore;
+    const core = new LocalThreadListRuntimeCore(() => main);
+    const itemRuntime = listRuntime(core).getItemById(core.mainThreadId);
+
+    expect(() => itemRuntime.unmount()).toThrow("Method not implemented.");
+    expect(itemRuntime.getState().isMounted).toBe(true);
+  });
+
+  it("does nothing on an external store runtime, whose main thread stays mounted", async () => {
     const main = fakeThreadCore() as unknown as ExternalStoreThreadRuntimeCore;
-    const core = new CustomThreadList(
+    const core = new ExternalStoreThreadListRuntimeCore(
       { threadId: "alpha", threads: [{ id: "alpha", status: "regular" }] },
       () => main,
     );
+    const itemRuntime = listRuntime(core).getItemById("alpha");
 
-    listRuntime(core).getItemById("alpha").unmount();
-
-    expect(detached).toHaveBeenCalledOnce();
-  });
-
-  it("falls back to detach for a thread list without unmount", () => {
-    const { core, items } = makeCore();
-    items.set("t1", item("t1"));
-    const detach = vi.fn(async () => {});
-    Object.assign(core, { detach });
-
-    listRuntime(core).getItemById("t1").unmount();
-
-    expect(detach).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(() => itemRuntime.unmount()).not.toThrow();
+    await Promise.resolve();
+    expect(itemRuntime.getState().isMounted).toBe(true);
+    expect(core.getMainThreadRuntimeCore()).toBe(main);
   });
 });
 
