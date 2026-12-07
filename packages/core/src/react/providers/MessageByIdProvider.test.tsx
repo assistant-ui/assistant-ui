@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushTapSync } from "@assistant-ui/tap";
 import { useAuiState } from "@assistant-ui/store";
@@ -146,11 +146,12 @@ describe("MessageByIdProvider", () => {
 
     expect(() => flushTapSync(removeFirst)).not.toThrow();
 
+    await waitFor(() =>
+      expect(getAllByTestId("message-id").map((el) => el.textContent)).toEqual([
+        "b",
+      ]),
+    );
     await flushExpiry();
-
-    expect(getAllByTestId("message-id").map((el) => el.textContent)).toEqual([
-      "b",
-    ]);
     expect(staleReports()).toHaveLength(0);
   });
 
