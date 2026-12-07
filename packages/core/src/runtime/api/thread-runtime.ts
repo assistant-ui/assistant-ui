@@ -36,6 +36,7 @@ import type { ThreadListItemRuntimeState } from "./bindings";
 import type { AppendMessage, ThreadMessage } from "../../types/message";
 import type { Unsubscribe } from "../../types/unsubscribe";
 import { reportRunFailure } from "../../utils/report-run-failure";
+import { getThreadRunState, type ThreadRunState } from "../utils/run-state";
 import type { RunConfig } from "../../types/message";
 import { EventSubscriptionSubject } from "../../subscribable/subscribable";
 import { symbolInnerMessage } from "../utils/external-store-message";
@@ -153,6 +154,15 @@ export type ThreadRuntimeState = {
   readonly canResume: boolean;
 
   /**
+   * Where the reply to the thread's last message stands: `in-progress` while
+   * this tab runs it (`isRunning`) or another tab or session drives it,
+   * `interrupted` once a run another tab or session drove stopped before it
+   * stored anything. Undefined otherwise. Runs in other tabs and sessions are
+   * reported only by runtimes that track them (Assistant Cloud).
+   */
+  readonly runState?: ThreadRunState | undefined;
+
+  /**
    * The capabilities of the thread, such as whether the thread supports editing, branch switching, etc.
    */
   readonly capabilities: RuntimeCapabilities;
@@ -210,6 +220,7 @@ export const getThreadState = (
   runtime: ThreadRuntimeCore,
   threadListItemState: ThreadListItemRuntimeState,
 ): ThreadRuntimeState => {
+  const isRunning = getThreadRuntimeCoreIsRunning(runtime);
   return Object.freeze({
     threadId: threadListItemState.id,
     metadata: threadListItemState,
@@ -219,8 +230,13 @@ export const getThreadState = (
     isLoading: runtime.isLoading,
     hasEarlier: runtime.hasEarlier ?? false,
     isLoadingEarlier: runtime.isLoadingEarlier ?? false,
-    isRunning: getThreadRuntimeCoreIsRunning(runtime),
+    isRunning,
     canResume: runtime.canResume ?? false,
+    runState: getThreadRunState(
+      isRunning,
+      runtime.messages,
+      runtime.__internal_replyRunState,
+    ),
     messages: runtime.messages,
     state: runtime.state,
     suggestions: runtime.suggestions,
@@ -343,6 +359,14 @@ export type ThreadRuntime = {
     callback: ThreadRuntimeEventCallback<E>,
   ): Unsubscribe;
 };
+
+/** The core behind a thread runtime, for the internal hooks it exposes. */
+export const threadRuntimeCoreOf = (
+  runtime: ThreadRuntime | undefined,
+): ThreadRuntimeCore | undefined =>
+  (
+    runtime as ThreadRuntimeImpl | undefined
+  )?.__internal_threadBinding?.getState();
 
 export class ThreadRuntimeImpl implements ThreadRuntime {
   public get path() {

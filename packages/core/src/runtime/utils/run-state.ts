@@ -1,4 +1,11 @@
-import type { ThreadMessage } from "../types/message";
+import type { ThreadMessage } from "../../types/message";
+
+/**
+ * Where the reply to a thread's last message stands: `in-progress` while
+ * this tab runs it or another tab or session drives it, `interrupted` once a
+ * run another tab or session drove stopped before it stored anything.
+ */
+export type ThreadRunState = "in-progress" | "interrupted";
 
 /**
  * Where a stored reply's run stands when another tab or session drove it:
@@ -33,4 +40,20 @@ export const getMessageRunState = (
   const code = (error as { code?: unknown }).code;
   const state = typeof code === "string" ? RUN_STATES[code] : undefined;
   return state === "stale" && !isEmptyReply(message) ? undefined : state;
+};
+
+/**
+ * `replyState` is what a history adapter that tracks runs reports for a last
+ * message that is the user's, before the run answering it stored a reply.
+ */
+export const getThreadRunState = (
+  isRunning: boolean,
+  messages: readonly Pick<ThreadMessage, "role" | "status" | "content">[],
+  replyState: ThreadRunState | undefined,
+): ThreadRunState | undefined => {
+  if (isRunning) return "in-progress";
+  const last = messages.at(-1);
+  if (last?.role === "user") return replyState;
+  const state = last && getMessageRunState(last);
+  return state === "stale" ? "interrupted" : state;
 };

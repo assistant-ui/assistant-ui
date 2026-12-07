@@ -18,16 +18,12 @@ import { useLocalRuntime } from "../useLocalRuntime";
 import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
 import { useCloudThreadListAdapter } from "./useCloudThreadListAdapter";
 import { actionBarResumeDisabled } from "../../../store/primitive-predicates";
-import { getMessageRunState } from "../../../store/message-run-state";
+import { getMessageRunState } from "../../../runtime/utils/run-state";
+import { threadRuntimeCoreOf } from "../../../runtime/api/thread-runtime";
 import { MessageByIndexProvider } from "../../providers/MessageByIndexProvider";
 import { useActionBarRefreshRun } from "../../primitive-hooks/useActionBarRefreshRun";
 import { useActionBarResume } from "../../primitive-hooks/useActionBarResume";
 import { useAuiState } from "@assistant-ui/store";
-import { useThreadReplyState } from "../../primitive-hooks/useThreadReplyState";
-import {
-  refreshThreadRun,
-  threadReplyScopeOf,
-} from "../../../store/thread-reply-state";
 import { RUN_STATE_PAGE_SIZE } from "./AssistantCloudThreadHistoryAdapter";
 import { useThreadResume } from "../../primitive-hooks/useThreadResume";
 
@@ -125,12 +121,12 @@ const renderRuntime = async (
   } = { current: undefined };
   const hooks: {
     refreshRun?: ReturnType<typeof useActionBarRefreshRun>;
-    replyState?: ReturnType<typeof useThreadReplyState>;
+    runState?: "in-progress" | "interrupted" | undefined;
     resume?: ReturnType<typeof useThreadResume>;
   } = {};
   const Capture = () => {
     aui = useAui();
-    hooks.replyState = useThreadReplyState();
+    hooks.runState = useAuiState((s) => s.thread.runState);
     hooks.resume = useThreadResume();
     return null;
   };
@@ -472,7 +468,7 @@ describe("cloud run leases", () => {
     const { cloud } = makeCloud([userRow], threadRun(2_000));
     const { getRuntime, getAui, hooks } = await renderRuntime(cloud);
     await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
-    await waitFor(() => expect(hooks.replyState).toBe("in-progress"));
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
     expect(getAui().thread.getState().messages).toHaveLength(1);
     expect(hooks.resume?.disabled).toBe(true);
   });
@@ -486,7 +482,7 @@ describe("cloud run leases", () => {
       const { cloud, messages, threadRuns } = makeCloud([userRow], run);
       const { runs, getRuntime, getAui, hooks } = await renderRuntime(cloud);
       await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
-      await waitFor(() => expect(hooks.replyState).toBe("interrupted"));
+      await waitFor(() => expect(hooks.runState).toBe("interrupted"));
       await waitFor(() => expect(hooks.resume?.disabled).toBe(false));
 
       await act(async () => {
@@ -498,7 +494,8 @@ describe("cloud run leases", () => {
           parent_id: "msg_1",
         }),
       );
-      expect(hooks.replyState).toBeUndefined();
+      expect(hooks.runState).toBe("in-progress");
+      expect(getAui().thread.getState().isRunning).toBe(true);
       await act(async () => {
         runs[0]!.resolve({ content: [{ type: "text", text: "answer" }] });
       });
@@ -512,7 +509,7 @@ describe("cloud run leases", () => {
       expect(getAui().thread.message({ index: 1 }).getState().branchCount).toBe(
         1,
       );
-      expect(hooks.replyState).toBeUndefined();
+      expect(hooks.runState).toBeUndefined();
     },
   );
 
@@ -706,10 +703,8 @@ describe("cloud run leases", () => {
       return read.promise;
     });
     const refresh = () =>
-      refreshThreadRun(
-        threadReplyScopeOf(getAui()),
-        getAui().threadListItem.getState().id,
-      );
+      threadRuntimeCoreOf(getAui().thread.__internal_getRuntime?.())!
+        .__internal_refreshRun!();
 
     const first = refresh();
     const second = refresh();

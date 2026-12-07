@@ -43,7 +43,6 @@ import {
   type TextMessagePartComponent,
   type ToolCallMessagePartComponent,
   useAuiState,
-  useThreadReplyState,
 } from "@assistant-ui/react";
 import {
   ArrowDownIcon,
@@ -684,7 +683,11 @@ const MessageError: FC = () => {
             Refresh
           </Button>
         </ActionBarPrimitive.RefreshRun>
-        <AuiIf condition={(s) => s.message.runState === "stale"}>
+        <AuiIf
+          condition={(s) =>
+            s.message.isLast && s.thread.runState === "interrupted"
+          }
+        >
           <ActionBarPrimitive.Resume asChild>
             <Button
               variant="outline"
@@ -702,8 +705,12 @@ const MessageError: FC = () => {
 };
 
 const ThreadReplyStatus: FC = () => {
-  const replyState = useThreadReplyState();
-  if (replyState === "in-progress") {
+  const runState = useAuiState((s) =>
+    s.thread.messages.at(-1)?.role === "user" && !s.thread.isRunning
+      ? s.thread.runState
+      : undefined,
+  );
+  if (runState === "in-progress") {
     return (
       <div
         role="status"
@@ -715,7 +722,7 @@ const ThreadReplyStatus: FC = () => {
       </div>
     );
   }
-  if (replyState === "interrupted") {
+  if (runState === "interrupted") {
     return (
       <div
         role="alert"

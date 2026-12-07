@@ -66,10 +66,7 @@ export const actionBarFloatStatus = (
     forceVisible,
   }: ActionBarFloatOptions,
 ): HideAndFloatStatus => {
-  if (
-    hideWhenRunning &&
-    (s.thread.isRunning || s.message.runState === "in-progress")
-  )
+  if (hideWhenRunning && s.thread.runState === "in-progress")
     return HideAndFloatStatus.Hidden;
 
   const autohideEnabled =
@@ -98,27 +95,28 @@ export const actionBarReloadDisabled = (s: AssistantState): boolean =>
   s.message.role !== "assistant" ||
   !s.thread.capabilities.reload;
 
-/** Refresh re-reads a message whose run another tab or session is still writing. */
+/** Refresh re-reads the last message's reply while another tab or session is still writing it. */
 export const actionBarRefreshRunDisabled = (s: AssistantState): boolean =>
-  s.message.runState !== "in-progress";
-
-/** Thread-level Resume answers the last user message again; it also needs `useThreadReplyState` to read `interrupted`. */
-export const threadResumeDisabled = (s: AssistantState): boolean =>
   s.thread.isRunning ||
+  s.thread.runState !== "in-progress" ||
+  !s.message.isLast;
+
+/** Thread-level Resume answers the last user message again once its run was interrupted. */
+export const threadResumeDisabled = (s: AssistantState): boolean =>
   s.thread.isDisabled ||
   s.thread.voice !== undefined ||
   !s.thread.capabilities.reload ||
-  s.thread.messages.at(-1)?.role !== "user";
+  s.thread.messages.at(-1)?.role !== "user" ||
+  s.thread.runState !== "interrupted";
 
 /** Message-level Resume, kept for empty stale replies; a thread whose last message is the user's resumes with `threadResumeDisabled`. */
 export const actionBarResumeDisabled = (s: AssistantState): boolean =>
-  s.thread.isRunning ||
   s.thread.isDisabled ||
   s.thread.voice !== undefined ||
   s.message.role !== "assistant" ||
   !s.message.isLast ||
   !s.thread.capabilities.reload ||
-  s.message.runState !== "stale";
+  s.thread.runState !== "interrupted";
 
 const messageHasSettledText = (s: AssistantState): boolean =>
   (s.message.role !== "assistant" || s.message.status?.type !== "running") &&

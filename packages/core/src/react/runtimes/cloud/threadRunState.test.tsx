@@ -2,7 +2,7 @@
 
 import { render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useAui, type AssistantClient } from "@assistant-ui/store";
+import { useAui, useAuiState, type AssistantClient } from "@assistant-ui/store";
 import type { AssistantCloud, CloudMessage } from "assistant-cloud";
 import { AssistantRuntimeProvider } from "../../AssistantRuntimeProvider";
 import type { AssistantRuntime } from "../../../runtime/api/assistant-runtime";
@@ -14,12 +14,6 @@ import { useLocalRuntime } from "../useLocalRuntime";
 import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
 import { useCloudThreadListAdapter } from "./useCloudThreadListAdapter";
 import { RUN_STATE_PAGE_SIZE } from "./AssistantCloudThreadHistoryAdapter";
-import { useThreadReplyState } from "../../primitive-hooks/useThreadReplyState";
-import {
-  getThreadReplyState,
-  setThreadReplyState,
-  subscribeThreadReplyState,
-} from "../../../store/thread-reply-state";
 
 type ThreadRun = {
   status: "running";
@@ -88,10 +82,10 @@ const renderRuntime = async (
 ) => {
   let runtime!: AssistantRuntime;
   let aui!: AssistantClient;
-  const hooks: { replyState?: ReturnType<typeof useThreadReplyState> } = {};
+  const hooks: { runState?: "in-progress" | "interrupted" | undefined } = {};
   const Capture = () => {
     aui = useAui();
-    hooks.replyState = useThreadReplyState();
+    hooks.runState = useAuiState((s) => s.thread.runState);
     return null;
   };
   const Harness = () => {
@@ -118,12 +112,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("thread reply state", () => {
+describe("thread run state before the reply is stored", () => {
   it("shows a thread whose fresh lease from another tab answers the last message as in progress", async () => {
     const { hooks, getAui } = await renderRuntime(
       makeCloud([userRow], threadRun(2_000)),
     );
-    await waitFor(() => expect(hooks.replyState).toBe("in-progress"));
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
     expect(getAui().thread.getState().messages).toHaveLength(1);
   });
 
@@ -131,8 +125,8 @@ describe("thread reply state", () => {
     const { hooks } = await renderRuntime(makeCloud([userRow], threadRun(0)), {
       staleAfter: 1_000,
     });
-    await waitFor(() => expect(hooks.replyState).toBe("in-progress"));
-    await waitFor(() => expect(hooks.replyState).toBe("interrupted"), {
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
+    await waitFor(() => expect(hooks.runState).toBe("interrupted"), {
       timeout: 4_000,
     });
   });
@@ -144,7 +138,7 @@ describe("thread reply state", () => {
     "shows a thread ending with the user's message and %s as interrupted",
     async (_label, run) => {
       const { hooks } = await renderRuntime(makeCloud([userRow], run));
-      await waitFor(() => expect(hooks.replyState).toBe("interrupted"));
+      await waitFor(() => expect(hooks.runState).toBe("interrupted"));
     },
   );
 
@@ -152,7 +146,7 @@ describe("thread reply state", () => {
     const cloud = makeCloud([userRow], threadRun(0));
     const list = vi.mocked(cloud.threads.messages.list);
     const { hooks, getAui } = await renderRuntime(cloud, { staleAfter: 3_000 });
-    await waitFor(() => expect(hooks.replyState).toBe("in-progress"));
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
     const fullReads = () =>
       list.mock.calls.filter(
         ([, query]) => query?.limit !== RUN_STATE_PAGE_SIZE,
@@ -169,7 +163,7 @@ describe("thread reply state", () => {
       { timeout: 5_000 },
     );
     expect(fullReads()).toBe(loads);
-    expect(hooks.replyState).toBe("in-progress");
+    expect(hooks.runState).toBe("in-progress");
 
     const reply: CloudMessage = {
       id: "msg_2",
@@ -190,62 +184,24 @@ describe("thread reply state", () => {
       { timeout: 8_000 },
     );
     expect(fullReads()).toBeGreaterThan(loads);
-    expect(hooks.replyState).toBeUndefined();
+    expect(hooks.runState).toBeUndefined();
   }, 15_000);
 
   it.each(["first", "second"] as const)(
-    "keeps one provider's reply state when the %s provider on the same thread unmounts",
+    "keeps one provider's run state when the %s provider on the same thread unmounts",
     async (which) => {
       const first = await renderRuntime(makeCloud([userRow], threadRun(2_000)));
       const second = await renderRuntime(
         makeCloud([userRow], threadRun(2_000)),
       );
-      await waitFor(() => expect(first.hooks.replyState).toBe("in-progress"));
-      await waitFor(() => expect(second.hooks.replyState).toBe("in-progress"));
+      await waitFor(() => expect(first.hooks.runState).toBe("in-progress"));
+      await waitFor(() => expect(second.hooks.runState).toBe("in-progress"));
 
       const [gone, kept] =
         which === "first" ? [first, second] : [second, first];
       gone.unmount();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(kept.hooks.replyState).toBe("in-progress");
+      expect(kept.hooks.runState).toBe("in-progress");
     },
   );
-});
-
-describe("thread reply state store", () => {
-  it("keeps each runtime's state and listeners apart for the same thread id", () => {
-    const a = {};
-    const b = {};
-    const heardA = vi.fn();
-    const heardB = vi.fn();
-    const stopA = subscribeThreadReplyState(a, "t1", heardA);
-    const stopB = subscribeThreadReplyState(b, "t1", heardB);
-
-    setThreadReplyState(a, "t1", "interrupted");
-    expect(getThreadReplyState(a, "t1")).toBe("interrupted");
-    expect(getThreadReplyState(b, "t1")).toBeUndefined();
-    expect(heardA).toHaveBeenCalledTimes(1);
-    expect(heardB).not.toHaveBeenCalled();
-
-    setThreadReplyState(b, "t1", "in-progress");
-    setThreadReplyState(a, "t1", undefined);
-    expect(getThreadReplyState(b, "t1")).toBe("in-progress");
-    expect(heardB).toHaveBeenCalledTimes(1);
-    stopA();
-    stopB();
-  });
-
-  it("leaves a newer listener in place when an older cleanup runs again", () => {
-    const scope = {};
-    const older = subscribeThreadReplyState(scope, "t1", () => {});
-    older();
-    const heard = vi.fn();
-    const newer = subscribeThreadReplyState(scope, "t1", heard);
-    older();
-    setThreadReplyState(scope, "t1", "in-progress");
-    expect(heard).toHaveBeenCalledTimes(1);
-    newer();
-    expect(getThreadReplyState(scope, "t1")).toBe("in-progress");
-    expect(getThreadReplyState(scope, undefined)).toBeUndefined();
-  });
 });

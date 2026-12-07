@@ -10,7 +10,7 @@ import { resource, withKey } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import { useClientLookup, useClientResource } from "@assistant-ui/store/client";
 import { useAttachmentLookup } from "../useAttachmentLookup";
-import { getMessageRunState } from "../message-run-state";
+import { getMessageRunState } from "../../runtime/utils/run-state";
 import type { MessageState } from "../scopes/message";
 import type { PartState } from "../scopes/part";
 import { NoOpComposerClient } from "./no-op-composer-client";
