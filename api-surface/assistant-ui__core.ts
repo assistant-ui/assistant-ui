@@ -2777,7 +2777,7 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
     externalId: undefined;
     title: undefined;
     isMain: boolean;
-  };
+  } | undefined;
   switchToThread(): Promise<void>;
   switchToNewThread(): Promise<void>;
   rename(): Promise<void>;
