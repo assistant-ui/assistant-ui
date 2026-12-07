@@ -50,7 +50,8 @@ async function build(name) {
     maxBuffer: 64 * 1024 * 1024,
   }).catch((error) => {
     throw new Error(
-      `next build with the appOS adapter failed in examples/${name}:\n${error.stdout ?? ""}${error.stderr ?? ""}`,
+      `next build with the appOS adapter failed in examples/${name}: ${error.message}\n${error.stdout ?? ""}${error.stderr ?? ""}`,
+      { cause: error },
     );
   });
   const out = join(tmpdir(), `appos-example-${name}-${process.pid}.wbn`);
