@@ -2,15 +2,22 @@
 
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
+import { guardLazy } from "@/lib/lazy-component";
 
-const ChatScene = dynamic(() => import("./chat").then((m) => m.ChatScene));
-const ApprovalScene = dynamic(() =>
-  import("./approval").then((m) => m.ApprovalScene),
+const ChatScene = guardLazy(
+  dynamic(() => import("./chat").then((m) => m.ChatScene)),
 );
-const DataScene = dynamic(() => import("./data").then((m) => m.DataScene));
-const McpScene = dynamic(() => import("./mcp").then((m) => m.McpScene));
-const ImagesScene = dynamic(() =>
-  import("./images").then((m) => m.ImagesScene),
+const ApprovalScene = guardLazy(
+  dynamic(() => import("./approval").then((m) => m.ApprovalScene)),
+);
+const DataScene = guardLazy(
+  dynamic(() => import("./data").then((m) => m.DataScene)),
+);
+const McpScene = guardLazy(
+  dynamic(() => import("./mcp").then((m) => m.McpScene)),
+);
+const ImagesScene = guardLazy(
+  dynamic(() => import("./images").then((m) => m.ImagesScene)),
 );
 
 export type Scene = {
