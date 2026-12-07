@@ -40,10 +40,12 @@ export type ThreadListItemMethods = {
    * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
    * handle made after that resolves to the empty thread until you switch to
    * the thread again; a handle that already resolved keeps the runtime it had.
-   * Under `useLocalRuntime` and `useRemoteThreadListRuntime`, unmounting
-   * the main thread first switches to a new thread, and the new thread itself
-   * cannot be unmounted. `useExternalStoreRuntime` keeps only its main thread
-   * mounted and does nothing here.
+   * On a thread list that mounts several threads (`useLocalRuntime`,
+   * `useRemoteThreadListRuntime`, `RemoteThreadList`, and `AISDKThreads` with
+   * `cloud`), unmounting the main thread first switches to a new thread, and
+   * the new thread stays mounted. A thread list that keeps only its main
+   * thread mounted (`useExternalStoreRuntime`, a single thread such as
+   * `AISDKChat`, and `AISDKThreads` without `cloud`) does nothing here.
    */
   unmount(): void;
   /** @deprecated Use `unmount()`. */
