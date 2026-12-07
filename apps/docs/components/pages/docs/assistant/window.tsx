@@ -56,7 +56,7 @@ export function AskAiWindow() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "i")
+      if (e.repeat || !(e.metaKey || e.ctrlKey) || e.key?.toLowerCase() !== "i")
         return;
       const target = e.target;
       if (

@@ -544,7 +544,7 @@ export const interactiveVocabulary = {
                 !event.altKey &&
                 !event.ctrlKey &&
                 !event.metaKey &&
-                (event.key.length === 1 ||
+                (event.key?.length === 1 ||
                   [
                     "ArrowDown",
                     "ArrowUp",
