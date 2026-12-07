@@ -1,33 +1,39 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { lazy, useEffect } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { lazy, useEffect, type ComponentType } from "react";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { DemoVariants } from "./demo-variants";
+import { ELEMENT_DEMOS } from "./element-demos";
 
-const mocks = vi.hoisted(() => ({ unmounted: vi.fn() }));
+const unmounted = vi.fn();
 
-vi.mock("./element-demos", () => {
-  function Demo({ name }: { name: string }) {
-    useEffect(() => () => mocks.unmounted(name), [name]);
-    return <p>{name} demo</p>;
-  }
-  const Loading = lazy(() => new Promise<never>(() => undefined));
-  function Broken(): never {
-    throw new Error("chunk failed to load");
-  }
-  return {
-    ElementDemo: ({ demo }: { demo: string }) =>
-      demo === "loader/loading" ? (
-        <Loading />
-      ) : demo === "loader/broken" ? (
-        <Broken />
-      ) : (
-        <Demo name={demo} />
-      ),
-  };
+function Demo({ name }: { name: string }) {
+  useEffect(() => () => unmounted(name), [name]);
+  return <p>{name} demo</p>;
+}
+function Broken(): never {
+  throw new Error("chunk failed to load");
+}
+
+// DemoVariants renders the real ElementDemo, with these variants in its registry.
+const testDemos: Record<string, ComponentType> = {
+  "loader/dots": () => <Demo name="loader/dots" />,
+  "loader/loading": lazy(() => new Promise<never>(() => undefined)),
+  "loader/broken": Broken,
+};
+Object.assign(ELEMENT_DEMOS, testDemos);
+afterAll(() => {
+  for (const key of Object.keys(testDemos)) delete ELEMENT_DEMOS[key];
 });
-
-const { DemoVariants } = await import("./demo-variants");
 
 afterEach(() => {
   cleanup();
@@ -57,7 +63,7 @@ describe("DemoVariants", () => {
 
     expect(variant("Loading").getAttribute("aria-pressed")).toBe("true");
     expect(variant("Dots").getAttribute("aria-pressed")).toBe("false");
-    expect(mocks.unmounted).toHaveBeenCalledWith("loader/dots");
+    expect(unmounted).toHaveBeenCalledWith("loader/dots");
     expect(screen.queryByText("loader/dots demo")).toBeNull();
   });
 
