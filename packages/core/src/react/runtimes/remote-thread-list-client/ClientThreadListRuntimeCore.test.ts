@@ -99,15 +99,13 @@ describe("ClientThreadListRuntimeCore", () => {
     handle.destroy();
   });
 
-  it("throws for an unknown thread and returns a placeholder for a listed thread without a runtime", async () => {
+  it("finds no runtime for an unknown thread or a listed thread without one, and the main thread falls back to the placeholder", async () => {
     const { handle, facade } = mountFacade();
     await handle.getClient().threads.getLoadThreadsPromise();
     await waitFor(() => expect(facade.threadIds).toEqual(["t1", "t2"]));
 
-    expect(() => facade.getThreadRuntimeCore("missing")).toThrow(
-      'Thread "missing" not found while getting its runtime.',
-    );
-    expect(facade.getThreadRuntimeCore("t1")).toBe(EMPTY_THREAD_CORE);
+    expect(facade.getThreadRuntimeCore("missing")).toBeUndefined();
+    expect(facade.getThreadRuntimeCore("t1")).toBeUndefined();
     expect(facade.getMainThreadRuntimeCore()).toBe(EMPTY_THREAD_CORE);
 
     facade.__internal_dispose();

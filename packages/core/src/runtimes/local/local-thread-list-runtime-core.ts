@@ -55,12 +55,8 @@ export class LocalThreadListRuntimeCore
     return DEFAULT_THREAD_DATA;
   }
 
-  public getThreadRuntimeCore(): never {
-    throw new Error("Method not implemented.");
-  }
-
-  public findThreadRuntimeCore(): undefined {
-    return undefined;
+  public getThreadRuntimeCore(threadId: string) {
+    return threadId === this.mainThreadId ? this._mainThread : undefined;
   }
 
   public getLoadThreadsPromise(): Promise<void> {

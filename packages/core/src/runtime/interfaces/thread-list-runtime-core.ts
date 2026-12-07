@@ -43,9 +43,8 @@ export type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
 
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
-  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
   /** The thread's runtime, or undefined for an unknown thread or one without a runtime. */
-  findThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
 
   /**
    * Whether the thread currently has a run in progress, including a run on a
