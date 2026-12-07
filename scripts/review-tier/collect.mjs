@@ -40,7 +40,7 @@ const changedFile = (file) => ({
   patch: file.patch ?? null,
 });
 
-const packageManifest = /^packages\/[^/]+\/package\.json$/;
+const packageManifest = /^(?:packages|oss)\/[^/]+\/package\.json$/;
 
 // GitHub's compare response lists at most 300 files and 250 commits.
 const compareFileLimit = 300;
@@ -156,7 +156,7 @@ export async function gatherPullRequest(
         : [file.path],
     ),
   );
-  // A renamed coverage config or a renamed manifest outside `packages/*` is
+  // A renamed coverage config or a renamed manifest outside `packages/*` and `oss/*` is
   // compared with its previous path. A renamed package manifest stays a new
   // package.
   const renameKind = (file) =>

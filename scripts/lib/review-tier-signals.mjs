@@ -51,6 +51,10 @@ const lifecycleScripts = [
   "publish",
   "postpublish",
 ];
+// The npm packages live in `packages/` and, for standalone open source tools, `oss/`.
+const packageDirectory = /^(?:packages|oss)\/[^/]+\//;
+const packageManifests = ["packages/*/package.json", "oss/*/package.json"];
+
 const localSpec = /^(workspace|catalog|file|link):/;
 const npmAlias = /^npm:((?:@[^/@\s]+\/)?[^/@\s]+)(?:@|$)/;
 
@@ -236,8 +240,8 @@ export function computeTier(input, policy) {
 
     if (isSourcePath(file.path)) {
       sourceLines += file.additions + file.deletions;
-      const packageName = /^packages\/([^/]+)\//.exec(file.path)?.[1];
-      if (packageName) packages.add(packageName);
+      const packageDir = packageDirectory.exec(file.path)?.[0];
+      if (packageDir) packages.add(packageDir.slice(0, -1));
     }
 
     // A manifest renamed in from another directory is a new package path too.
@@ -246,7 +250,7 @@ export function computeTier(input, policy) {
         (file.status === "renamed" &&
           typeof file.previousPath === "string" &&
           file.previousPath !== file.path)) &&
-      matchesAny(file.path, ["packages/*/package.json"], { dot: false })
+      matchesAny(file.path, packageManifests, { dot: false })
     ) {
       addReason(3, "new-package", file.path);
     }
@@ -259,7 +263,7 @@ export function computeTier(input, policy) {
       (line) => line.startsWith("-") && !line.startsWith("---"),
     );
     if (
-      file.path.startsWith("packages/") &&
+      packageDirectory.test(file.path) &&
       !isTestPath(policy, file.path) &&
       added.some((line) => line.includes("@deprecated"))
     ) {
@@ -398,7 +402,7 @@ export function computeTier(input, policy) {
       }
     }
     if (
-      !matchesAny(path, ["packages/*/package.json"], { dot: false }) ||
+      !matchesAny(path, packageManifests, { dot: false }) ||
       base === null ||
       head === null
     ) {
@@ -454,11 +458,7 @@ export function computeTier(input, policy) {
     });
   }
   if (type === "refactor" && packages.size >= 2) {
-    addReason(
-      3,
-      "cross-package-refactor",
-      [...packages].map((name) => `packages/${name}`).join(", "),
-    );
+    addReason(3, "cross-package-refactor", [...packages].join(", "));
   }
 
   const resultReasons = [...reasons.values()];

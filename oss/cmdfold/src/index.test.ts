@@ -128,6 +128,11 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     ),
   ],
   [
+    "a here-string",
+    'grep x <<< "$v" && echo a\necho b',
+    lines('grep x <<< "$v" &&', "  echo a", "echo b"),
+  ],
+  [
     "a quoted, tab-stripped heredoc",
     "cat <<-'END' | wc -l\n\tx | y\n\tEND\necho next",
     lines("cat <<-'END' | wc -l", "\tx | y", "\tEND", "echo next"),
@@ -200,9 +205,13 @@ const MORE = [
   "until [ -f done.txt ]; do sleep 1; done & wait",
   "x=(a b 'c d') && echo \"${#x[@]}\" >&2 &>/dev/null",
   "if ! git diff --quiet; then git stash push -m wip && git pull --rebase; fi",
+  'x=$(tr a-z A-Z <<< "$v" | head -1) && echo "$x"\necho done',
 ];
 
-/** The command as bash parses it, without comments or layout; null when bash rejects it. */
+/**
+ * The command as bash parses it, without comments or layout; null when bash rejects it. macOS's bash 3.2 rejects a
+ * heredoc inside `$( )` whose body holds a lone quote, which bash 5 parses.
+ */
 function parse(command: string): string | null {
   try {
     return execFileSync(

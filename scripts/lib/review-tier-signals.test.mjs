@@ -183,22 +183,23 @@ test("the configured behavior change label gives T3", () => {
   );
 });
 
-test("an added package manifest gives T3", () => {
-  const result = computeTier(
-    input({
-      files: [file("packages/widget/package.json", { status: "added" })],
-    }),
-    policy,
-  );
-  assert.equal(result.tier, 3);
-  assert.ok(
-    result.reasons.some(
-      (reason) =>
-        reason.code === "new-package" &&
-        reason.detail === "packages/widget/package.json",
-    ),
-  );
-});
+for (const path of [
+  "packages/widget/package.json",
+  "oss/widget/package.json",
+]) {
+  test(`an added ${path} gives T3`, () => {
+    const result = computeTier(
+      input({ files: [file(path, { status: "added" })] }),
+      policy,
+    );
+    assert.equal(result.tier, 3);
+    assert.ok(
+      result.reasons.some(
+        (reason) => reason.code === "new-package" && reason.detail === path,
+      ),
+    );
+  });
+}
 
 test("a package manifest renamed from another directory introduces a package", () => {
   const result = computeTier(

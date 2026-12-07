@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "packages/**"
+      - "oss/**"
       - "api-surface/**"
       - "apps/**"
       - "evals/**"

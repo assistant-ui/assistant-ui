@@ -60,8 +60,17 @@ function childDirectories(packagesRoot) {
     .map((entry) => path.join(packagesRoot, entry.name));
 }
 
+/** The folders whose children are the npm packages: assistant-ui's own, and standalone open source tools. */
+export const PACKAGE_ROOTS = ["packages", "oss"];
+
+function packageRoots(repoRoot) {
+  return PACKAGE_ROOTS.map((root) => path.join(repoRoot, root)).filter((root) =>
+    existsSync(root),
+  );
+}
+
 export function packageDirectories(repoRoot) {
-  return childDirectories(path.join(repoRoot, "packages"));
+  return packageRoots(repoRoot).flatMap(childDirectories);
 }
 
 export function packageManifestFiles(directory) {
@@ -74,12 +83,12 @@ export function packageManifestFiles(directory) {
 }
 
 export function readPackageDirectories(repoRoot) {
-  return packageManifestFiles(path.join(repoRoot, "packages")).map(
-    ({ packageDir, manifest }) => ({
+  return packageRoots(repoRoot)
+    .flatMap(packageManifestFiles)
+    .map(({ packageDir, manifest }) => ({
       packageDir,
       pkg: readJson(manifest),
-    }),
-  );
+    }));
 }
 
 export function collectPackages(

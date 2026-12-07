@@ -154,7 +154,8 @@ export function fold(command: string): string {
         pattern = false;
         commandPlace = true;
       }
-    } else if (c === "<" && s[i + 1] === "<" && s[i + 2] !== "<") {
+    } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
+    else if (c === "<" && s[i + 1] === "<") {
       const m = at(HEREDOC, s, i);
       if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
       i += m ? m[0].length : 2;
@@ -323,12 +324,8 @@ function skipGroup(s: string, i: number, close: string): number {
     else if (c === "#" && close === ")" && DELIMITER.test(s[i - 1]!)) {
       const end = s.indexOf("\n", i);
       i = end < 0 ? s.length : end;
-    } else if (
-      c === "<" &&
-      s[i + 1] === "<" &&
-      s[i + 2] !== "<" &&
-      close === ")"
-    ) {
+    } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
+    else if (c === "<" && s[i + 1] === "<" && close === ")") {
       const m = at(HEREDOC, s, i);
       if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
       i += m ? m[0].length : 2;
