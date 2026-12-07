@@ -677,6 +677,54 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(thread.speech?.messageId).toBe("second");
   });
 
+  it("ignores a speak from inside a superseded outer utterance's cancel", () => {
+    const outer = createUtterance();
+    const inner = createUtterance();
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    outer.utterance.cancel = vi.fn(() => thread.speak("first"));
+    speak
+      .mockImplementationOnce(() => {
+        thread.speak("second");
+        return outer.utterance;
+      })
+      .mockImplementationOnce(() => inner.utterance);
+
+    expect(() => thread.speak("first")).not.toThrow();
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(thread.speech?.messageId).toBe("second");
+  });
+
+  it("reports cleared speech once when a deferred replacement ends at once", () => {
+    const first = createUtterance();
+    const outer = createUtterance();
+    const ended: SpeechSynthesisAdapter.Utterance = {
+      status: { type: "ended", reason: "finished" },
+      cancel: vi.fn(),
+      subscribe: () => () => {},
+    };
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    speak
+      .mockImplementationOnce(() => first.utterance)
+      .mockImplementationOnce(() => {
+        thread.speak("second");
+        return outer.utterance;
+      })
+      .mockImplementationOnce(() => ended);
+    thread.speak("first");
+    const cleared: unknown[] = [];
+    thread.subscribe(() => {
+      if (thread.speech === undefined) cleared.push(undefined);
+    });
+
+    thread.speak("first");
+
+    expect(thread.speech).toBeUndefined();
+    expect(cleared).toHaveLength(1);
+  });
+
   it("lets a reentrant stop supersede pending speech", () => {
     const outer = createUtterance();
     const speak = vi.fn();

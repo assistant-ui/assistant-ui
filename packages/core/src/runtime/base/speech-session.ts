@@ -17,7 +17,9 @@ type PendingSpeechRequest =
 
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
-  private replacing = false;
+  // The message whose utterance is being cancelled to make way for a new one.
+  private replacingMessageId: string | undefined;
+  private notifications = 0;
   // While an adapter is creating an utterance, a nested speak or stop is held
   // and applied after it returns, so the latest request wins.
   private creatingMessageId: string | undefined;
@@ -29,7 +31,10 @@ export class SpeechSessionController {
     this.host = host;
   }
 
-  private notify = () => this.host.notify(this.host.state.speech);
+  private notify = () => {
+    this.notifications++;
+    this.host.notify(this.host.state.speech);
+  };
 
   private notifyRollback() {
     try {
@@ -42,9 +47,7 @@ export class SpeechSessionController {
     }
   }
 
-  private runPending() {
-    const pending = this.pending;
-    this.pending = undefined;
+  private runPending(pending: PendingSpeechRequest | undefined) {
     if (pending?.type !== "speak") return;
     try {
       this.speak(pending.adapter, pending.message);
@@ -53,14 +56,36 @@ export class SpeechSessionController {
     }
   }
 
+  private cancelReplaced(messageId: string, cancel: () => void) {
+    this.replacingMessageId = messageId;
+    try {
+      cancel();
+    } finally {
+      this.replacingMessageId = undefined;
+    }
+  }
+
+  // Runs the held request, then reports the cleared previous speech once if
+  // nothing the held request did has already reported it.
+  private settle(hadPrevious: boolean) {
+    const pending = this.pending;
+    this.pending = undefined;
+    const notifications = this.notifications;
+    this.runPending(pending);
+    if (hadPrevious && !this.session && this.notifications === notifications)
+      this.notifyRollback();
+  }
+
   public get cancel() {
     return this.session?.cancel;
   }
 
   public stop(messageId?: string) {
     // The utterance being replaced is already on its way out.
-    if (this.replacing) return true;
+    if (this.replacingMessageId !== undefined)
+      return messageId === undefined || messageId === this.replacingMessageId;
     if (this.creatingMessageId !== undefined) {
+      if (this.pending?.type === "stop") return false;
       const target =
         this.pending?.type === "speak"
           ? this.pending.message.id
@@ -84,7 +109,7 @@ export class SpeechSessionController {
   public speak(adapter: SpeechSynthesisAdapter, message: ThreadMessage) {
     // A speak from inside the replaced utterance's cancel is superseded by
     // this one, which would otherwise leave it playing untracked.
-    if (this.replacing) return;
+    if (this.replacingMessageId !== undefined) return;
     if (this.creatingMessageId !== undefined) {
       this.pending = { type: "speak", adapter, message };
       return;
@@ -93,13 +118,10 @@ export class SpeechSessionController {
     let utterance: SpeechSynthesisAdapter.Utterance;
     try {
       if (previous) {
-        this.replacing = true;
-        try {
+        this.cancelReplaced(previous.messageId, () => {
           previous.cancel();
           this.host.onReplacementCleared?.();
-        } finally {
-          this.replacing = false;
-        }
+        });
       }
       this.creatingMessageId = message.id;
       try {
@@ -108,22 +130,20 @@ export class SpeechSessionController {
         this.creatingMessageId = undefined;
       }
     } catch (error) {
-      this.runPending();
-      if (previous && !this.session) this.notifyRollback();
+      this.settle(previous !== undefined);
       throw error;
     }
 
     if (this.pending) {
       try {
-        utterance.cancel();
+        this.cancelReplaced(message.id, () => utterance.cancel());
       } catch (cancelError) {
         console.error(
           "[assistant-ui] Superseded speech cancel threw",
           cancelError,
         );
       }
-      this.runPending();
-      if (previous && !this.session) this.notifyRollback();
+      this.settle(previous !== undefined);
       return;
     }
 
