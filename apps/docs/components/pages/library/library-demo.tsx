@@ -6,21 +6,14 @@ import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { guardLazy } from "@/lib/lazy-component";
 
 /** A docs primitive sample, at the width it has on its docs page. */
-function primitiveSample(load: () => Promise<ComponentType>) {
-  return guardLazy(
-    dynamic(() =>
-      load().then(
-        (Sample) =>
-          function PrimitiveSample() {
-            return (
-              <div className="w-full max-w-2xl">
-                <Sample />
-              </div>
-            );
-          },
-      ),
-    ),
-  );
+function atSampleWidth(Sample: ComponentType) {
+  return function PrimitiveSample() {
+    return (
+      <div className="w-full max-w-2xl">
+        <Sample />
+      </div>
+    );
+  };
 }
 
 /**
@@ -308,54 +301,74 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       import("./demos/shiki-highlighter").then((m) => m.ShikiHighlighterDemo),
     ),
   ),
-  "primitive-action-bar": primitiveSample(() =>
-    import("@/components/pages/docs/samples/action-bar-primitive").then(
-      (m) => m.ActionBarPrimitiveSample,
+  "primitive-action-bar": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/action-bar-primitive").then((m) =>
+        atSampleWidth(m.ActionBarPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-branch-picker": primitiveSample(() =>
-    import("@/components/pages/docs/samples/branch-picker-primitive").then(
-      (m) => m.BranchPickerPrimitiveSample,
+  "primitive-branch-picker": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/branch-picker-primitive").then(
+        (m) => atSampleWidth(m.BranchPickerPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-chain-of-thought": primitiveSample(() =>
-    import("@/components/pages/docs/samples/chain-of-thought-primitive").then(
-      (m) => m.ChainOfThoughtPrimitiveSample,
+  "primitive-chain-of-thought": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/chain-of-thought-primitive").then(
+        (m) => atSampleWidth(m.ChainOfThoughtPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-composer": primitiveSample(() =>
-    import("@/components/pages/docs/samples/composer-primitive").then(
-      (m) => m.ComposerPrimitiveSample,
+  "primitive-composer": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/composer-primitive").then((m) =>
+        atSampleWidth(m.ComposerPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-error": primitiveSample(() =>
-    import("@/components/pages/docs/samples/error-primitive").then(
-      (m) => m.ErrorPrimitiveSample,
+  "primitive-error": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/error-primitive").then((m) =>
+        atSampleWidth(m.ErrorPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-message": primitiveSample(() =>
-    import("@/components/pages/docs/samples/message-primitive").then(
-      (m) => m.MessagePrimitiveSample,
+  "primitive-message": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/message-primitive").then((m) =>
+        atSampleWidth(m.MessagePrimitiveSample),
+      ),
     ),
   ),
-  "primitive-selection-toolbar": primitiveSample(() =>
-    import("@/components/pages/docs/samples/selection-toolbar-primitive").then(
-      (m) => m.SelectionToolbarPrimitiveSample,
+  "primitive-selection-toolbar": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/selection-toolbar-primitive").then(
+        (m) => atSampleWidth(m.SelectionToolbarPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-suggestion": primitiveSample(() =>
-    import("@/components/pages/docs/samples/suggestion-primitive").then(
-      (m) => m.SuggestionPrimitiveSample,
+  "primitive-suggestion": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/suggestion-primitive").then((m) =>
+        atSampleWidth(m.SuggestionPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-thread-list": primitiveSample(() =>
-    import("@/components/pages/docs/samples/thread-list-primitive").then(
-      (m) => m.ThreadListPrimitiveSample,
+  "primitive-thread-list": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/thread-list-primitive").then(
+        (m) => atSampleWidth(m.ThreadListPrimitiveSample),
+      ),
     ),
   ),
-  "primitive-thread": primitiveSample(() =>
-    import("@/components/pages/docs/samples/thread-primitive").then(
-      (m) => m.ThreadPrimitiveSample,
+  "primitive-thread": guardLazy(
+    dynamic(() =>
+      import("@/components/pages/docs/samples/thread-primitive").then((m) =>
+        atSampleWidth(m.ThreadPrimitiveSample),
+      ),
     ),
   ),
 };
