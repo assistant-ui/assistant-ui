@@ -11,12 +11,7 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  CollapsibleRoot as Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../elements/collapsible-root";
-import { collapsePanel, field, ghostButton, mono } from "../elements/surfaces";
+import { field, ghostButton, mono } from "../elements/surfaces";
 import {
   ATIF_REASON_LABEL,
   atifActionFailed,
@@ -165,10 +160,17 @@ function Branch({ entry }: { entry: TrajectoryWithSteps }) {
     duration === undefined ? undefined : formatDuration(duration),
   ].filter((fact) => fact !== undefined);
 
+  const [open, setOpen] = useState(false);
+
   return (
-    <Collapsible data-slot="atif-trace-branch" className="ms-1.5">
-      <CollapsibleTrigger className={triggerClass}>
-        <Chevron />
+    <div data-slot="atif-trace-branch" className="ms-1.5 flex min-w-0 flex-col">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="text-muted-foreground hover:text-foreground/90 focus-visible:ring-foreground/20 flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start text-[13px] transition-colors outline-none focus-visible:ring-1"
+      >
+        <Chevron open={open} />
         <span className="text-foreground/90 shrink-0 font-medium">
           {(reason && ATIF_REASON_LABEL[reason]) ?? "Branch"}
         </span>
@@ -176,24 +178,25 @@ function Branch({ entry }: { entry: TrajectoryWithSteps }) {
         <span className={cn(mono, "text-muted-foreground ms-auto shrink-0")}>
           {facts.join(" · ")}
         </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
-        <div className="border-border/70 mt-2 border-s ps-4">
+      </button>
+      {open ? (
+        <div className="border-border/70 mt-1 border-s ps-4">
           <Thread entry={entry} />
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      ) : null}
+    </div>
   );
 }
 
-const triggerClass =
-  "group/trigger text-muted-foreground hover:text-foreground/90 flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-[13px] text-start transition-colors outline-none focus-visible:ring-1 focus-visible:ring-foreground/20";
-
-function Chevron() {
+/** The disclosure mark of a row that opens: pointing down once open. */
+function Chevron({ open }: { open: boolean }) {
   return (
     <ChevronRightIcon
       aria-hidden
-      className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+      className={cn(
+        "text-muted-foreground size-3 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+        open && "rotate-90",
+      )}
     />
   );
 }
@@ -467,15 +470,11 @@ function ActionView({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="group/trigger hover:bg-foreground/[0.03] focus-visible:ring-foreground/20 -mx-1.5 flex min-w-0 items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-start text-[13px] transition-colors outline-none focus-visible:ring-1"
+        className="hover:bg-foreground/[0.03] focus-visible:ring-foreground/20 -mx-1.5 flex min-w-0 items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-start text-[13px] transition-colors outline-none focus-visible:ring-1"
       >
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "text-muted-foreground size-3 shrink-0 translate-y-0.5 opacity-60 transition-transform duration-200 motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-        />
+        <span className="translate-y-0.5">
+          <Chevron open={open} />
+        </span>
         <span className="min-w-0 flex-1 break-words">
           {label.description !== undefined ? (
             <span className="text-foreground/90">{label.description}</span>
