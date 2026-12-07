@@ -995,6 +995,19 @@ export class LocalThreadRuntimeCore
     });
     this.repository.addOrUpdateMessage(message.parentId, newMessage);
     this._notifySubscribers();
+    // reset(), import() and a history load replace the repository without
+    // aborting the captured generation; the append continues only while its
+    // message still sits where it was added.
+    const stillPending = () => {
+      try {
+        const entry = this.repository.getMessage(newMessage.id);
+        return (
+          entry.message === newMessage && entry.parentId === message.parentId
+        );
+      } catch {
+        return false;
+      }
+    };
 
     // Initialization only gates the history write and the run; the message
     // is already on screen. A failed barrier rolls the optimistic message
@@ -1006,6 +1019,7 @@ export class LocalThreadRuntimeCore
         await initPromise;
       }
     } catch (error) {
+      if (!stillPending()) return;
       this._rollbackAppend(newMessage);
       if (generation.aborted) return;
       if (message.parentId !== null) this._resumeIfReady(message.parentId);
@@ -1017,6 +1031,7 @@ export class LocalThreadRuntimeCore
       this._rollbackAppend(newMessage);
       return;
     }
+    if (!stillPending()) return;
     const settledWrite = this._cancelPause(message.parentId);
     const history = this._options.adapters.history;
     const messageWrite = history
