@@ -604,6 +604,7 @@ for (const [path, patch] of [
   ["packages/react/src/index.test.ts", "+// @deprecated"],
   ["packages/react/src/__tests__/fixture.ts", "+// @deprecated"],
   ["apps/web/index.ts", "+// @deprecated"],
+  ["packages/AGENTS.md", "+Mark old APIs `@deprecated`."],
   ["packages/react/src/index.ts", "-// @deprecated"],
   ["packages/react/src/index.ts", " // @deprecated"],
   ["packages/react/src/index.ts", "+++ b/@deprecated"],
