@@ -109,3 +109,62 @@ it.each([true, false])(
     unsubscribe();
   },
 );
+
+// Detach changes no list state; only the thread's runtime stops. The thread
+// list still tells its subscribers, so state they derive from a thread's
+// runtime is read again.
+it.each([true, false])(
+  "tells thread list subscribers when detach stops a thread's runtime (legacy provider: %s)",
+  async (legacy) => {
+    const adapter = makeAdapter({
+      list: vi.fn(async () => ({
+        threads: [
+          { status: "regular" as const, remoteId: "detached" },
+          { status: "regular" as const, remoteId: "other" },
+        ],
+      })),
+      ...(legacy ? { unstable_Provider: Provider } : {}),
+    });
+    let runtime!: AssistantRuntime;
+    const App = () => {
+      runtime = useRemoteThreadListRuntime({
+        adapter,
+        runtimeHook: function useThreadRuntime() {
+          return useExternalStoreRuntime({
+            messages: MESSAGES,
+            convertMessage: (message: TestMessage) => message,
+            onNew: async () => {},
+          });
+        },
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          {null}
+        </AssistantRuntimeProvider>
+      );
+    };
+
+    render(<App />);
+    await actSettled(() => runtime.threads.getLoadThreadsPromise());
+    await actSettled(() => runtime.threads.switchToThread("detached"));
+    await actSettled(() => runtime.threads.switchToThread("other"));
+    await waitFor(() =>
+      expect(
+        runtime.threads.getById("detached").getState().messages,
+      ).toHaveLength(1),
+    );
+
+    const notified = vi.fn();
+    const unsubscribe = runtime.threads.subscribe(notified);
+    await act(async () => {
+      await runtime.threads.getItemById("detached").detach();
+    });
+    await waitFor(() =>
+      expect(runtime.threads.getById("detached").getState().messages).toEqual(
+        [],
+      ),
+    );
+    await waitFor(() => expect(notified).toHaveBeenCalled());
+    unsubscribe();
+  },
+);
