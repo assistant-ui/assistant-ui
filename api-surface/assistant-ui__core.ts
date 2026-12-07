@@ -3594,7 +3594,7 @@ type NestedSubscribable<TState extends Subscribable | undefined, TPath> = Subscr
 declare class NestedSubscriptionSubject<TState extends Subscribable | undefined, TPath> extends BaseSubject implements SubscribableWithState<TState, TPath>, NestedSubscribable<TState, TPath> {
   #private;
   get path(): TPath;
-  constructor(binding: NestedSubscribable<TState, TPath>);
+  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>);
   getState(): TState;
   outerSubscribe(callback: () => void): Unsubscribe$1;
   protected _connect(): Unsubscribe$1;
