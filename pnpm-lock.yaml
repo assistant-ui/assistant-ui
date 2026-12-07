@@ -888,6 +888,9 @@ importers:
       with-artifacts:
         specifier: workspace:*
         version: link:../../examples/with-artifacts
+      with-generative-ui:
+        specifier: workspace:*
+        version: link:../../examples/with-generative-ui
       with-interactables:
         specifier: workspace:*
         version: link:../../examples/with-interactables
@@ -2885,9 +2888,6 @@ importers:
 
   examples/with-generative-ui:
     dependencies:
-      '@ai-sdk/openai':
-        specifier: ^4.0.127
-        version: 4.0.127(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk

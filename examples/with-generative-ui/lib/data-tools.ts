@@ -46,6 +46,9 @@ const findImages = async (
     piprop: "thumbnail",
     pithumbsize: "960",
     inprop: "url",
+    // Anonymous CORS: when the app runs as an appOS app, this route runs in
+    // the visitor's page, on the app's own origin.
+    origin: "*",
   }).toString();
   const response = await fetch(url, {
     headers: {

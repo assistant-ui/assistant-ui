@@ -65,7 +65,6 @@ export function describeRequestContext(
       { label: "matching Origin", headers: { origin: "https://app.example" } },
       { label: "no browser headers", headers: {} },
     ])("serves $label requests", async ({ headers }) => {
-      vi.stubEnv("OPENAI_API_KEY", "test-key");
       vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
       const fetchMock = vi
         .fn()

@@ -121,6 +121,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/generative-ui",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-generative-ui",
+    appos: "with-generative-ui",
   },
   {
     title: "Article Assistant",

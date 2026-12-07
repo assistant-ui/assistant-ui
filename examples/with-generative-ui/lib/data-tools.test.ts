@@ -69,6 +69,7 @@ describe("searchImages", () => {
     expect(params.get("gsrsearch")).toBe("Bixby Bridge");
     expect(params.get("gsrlimit")).toBe("6");
     expect(params.get("prop")).toBe("pageimages|info");
+    expect(params.get("origin")).toBe("*");
     expect(new Headers(init?.headers).get("User-Agent")).toMatch(
       /^assistant-ui-example/,
     );
