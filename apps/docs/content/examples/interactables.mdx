@@ -1,0 +1,123 @@
+---
+title: Interactables Example
+description: A task board and sticky notes that both the user and the AI edit. A Next.js example of assistant-ui interactables, with partial updates, array operations and localStorage persistence.
+---
+
+## Overview
+
+The Interactables example puts a chat next to a task board and a set of sticky notes. Both are interactables: components whose state the user changes by clicking and the assistant changes through tools. Ask for three grocery tasks and they appear on the board; click a note and ask to make it pink. The state survives a reload through a localStorage adapter.
+
+## Features
+
+- **Task Board**: one interactable whose `tasks` array the model edits with `update_taskBoard`
+- **Sticky Notes**: one `notes` interactable, with a `selectedId` field the user sets by clicking and the model sets through `update_notes`
+- **Partial Updates**: the generated tools take only the fields that changed
+- **Array Operations**: `add`, `update`, `remove` and `clear` on an array, so the model never resends the whole list
+- **Persistence**: a `load`/`save` adapter keeps the state in localStorage
+
+## Code
+
+Each component registers its state with `unstable_useInteractable`, which returns the state and a setter, like `useState`:
+
+```tsx title="app/page.tsx"
+"use client";
+
+import { unstable_useInteractable } from "@assistant-ui/react";
+import { z } from "zod";
+
+const taskBoardSchema = z.object({
+  tasks: z.array(
+    z.object({
+      id: z.string().describe("Stable task id, unique within this board."),
+      title: z.string(),
+      done: z.boolean(),
+    }),
+  ),
+});
+
+function TaskBoard() {
+  const [state] = unstable_useInteractable("taskBoard", {
+    id: "taskBoard",
+    description:
+      "A task board showing the user's tasks. Use update_taskBoard with tasks.add/update/remove/clear to manage tasks.",
+    stateSchema: taskBoardSchema,
+    initialState: { tasks: [] },
+  });
+
+  return (
+    <ul>
+      {state.tasks.map((task) => (
+        <li key={task.id}>{task.title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+The interactables scope and its persistence adapter go in `AuiConfig`:
+
+```tsx title="app/page.tsx"
+import { AuiConfig, unstable_Interactables } from "@assistant-ui/react";
+
+const STORAGE_KEY = "interactables-example";
+
+// Module-level so the adapter identity is stable across renders.
+const persistenceAdapter = {
+  load: () => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? JSON.parse(saved) : undefined;
+  },
+  save: (state: unknown) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  },
+};
+
+const config = AuiConfig({
+  unstable_interactables: unstable_Interactables({
+    persistence: persistenceAdapter,
+  }),
+});
+```
+
+The route turns the uploaded `update_*` tools into AI SDK tools and adds a snapshot of each interactable's state to the conversation. The example's full route also refuses cross-origin requests, so another site can't spend its model key. That isn't authentication: add your own before you deploy it publicly.
+
+```ts title="app/api/chat/route.ts"
+import {
+  frontendTools,
+  type FrontendTools,
+  unstable_injectInteractableContext,
+} from "@assistant-ui/ai-sdk";
+import {
+  convertToModelMessages,
+  stepCountIs,
+  streamText,
+  type UIMessage,
+} from "ai";
+
+export async function POST(req: Request) {
+  const {
+    messages,
+    tools: clientTools,
+  }: { messages: UIMessage[]; tools?: FrontendTools } = await req.json();
+
+  const tools = frontendTools(clientTools ?? {});
+  const result = streamText({
+    abortSignal: req.signal,
+    model: "openai/gpt-6-luna",
+    messages: await convertToModelMessages(
+      unstable_injectInteractableContext(messages),
+      { tools },
+    ),
+    stopWhen: stepCountIs(10),
+    tools,
+  });
+
+  return result.toUIMessageStreamResponse();
+}
+```
+
+The [Interactables guide](/docs/tools/interactables) covers the full API.
+
+## Source
+
+<SourceLink href="https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-interactables" />
