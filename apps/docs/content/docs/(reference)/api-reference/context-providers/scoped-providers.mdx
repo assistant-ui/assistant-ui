@@ -25,7 +25,7 @@ import { ChainOfThoughtByIndicesProvider, ChainOfThoughtPartByIndexProvider, Com
 ### ComposerAttachmentByIndexProvider
 
 Scopes the subtree to the pending attachment at `index` of the composer.
-Same shrink window as `MessageAttachmentByIndexProvider` below.
+Same shrink window as `MessageAttachmentByIndexProvider` above.
 
 <ParametersTable {...ComposerAttachmentByIndexProvider} />
 
@@ -35,9 +35,9 @@ Scopes the subtree to the attachment at `index` of the current message.
 
 Removing an attachment shrinks the array while the removed row's scope is
 still mounted for one more notification, so it briefly resolves past the end.
-`createLastValidCache` serves the last valid attachment across that window;
-if the index is still out of bounds on the next microtask after that update,
-the cache is dropped and reported, and the next resolution throws.
+The cache serves the last valid attachment across that window; if the index
+is still out of bounds on the next microtask, the cache is dropped and
+reported, and the next resolution throws.
 
 <ParametersTable {...MessageAttachmentByIndexProvider} />
 
@@ -47,10 +47,10 @@ Scopes the subtree to the thread message at `index`.
 
 A shrink (a streaming placeholder collapsing into its persisted row, a branch
 switch) leaves this scope pointing one slot past the collection until the
-owning list re-renders. `createLastValidCache` serves the last valid message
-for exactly that window; if the index is still out of bounds on the next
-microtask after that update, the cache is dropped and reported, and the next
-resolution throws like a never-valid index does immediately.
+owning list re-renders. The cache serves the last valid message for that
+window; if the index is still out of bounds on the next microtask, the
+cache is dropped and reported, and the next resolution throws like a
+never-valid index does immediately.
 
 <ParametersTable {...MessageByIndexProvider} />
 
@@ -64,10 +64,10 @@ Scopes the subtree to the message part at `index`: descendants read the part
 through `s.part`.
 
 `parts` is rebuilt on every streaming chunk, so a part that is being replaced
-by its final form briefly resolves an index the new array does not have.
-`createLastValidCache` serves the last valid part across that window; if the
-index is still out of bounds on the next microtask after that update, the
-cache is dropped and reported, and the next resolution throws.
+by its final form briefly resolves an index the new array does not have. The
+cache serves the last valid part across that window; if the index is still
+out of bounds on the next microtask, the cache is dropped and reported,
+and the next resolution throws.
 
 <ParametersTable {...PartByIndexProvider} />
 
