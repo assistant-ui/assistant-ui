@@ -1,0 +1,354 @@
+interface Line {
+  indent: number;
+  /** Where the line's first token starts, or -1 while it has none. */
+  first: number;
+  /** Where its last token ends. */
+  end: number;
+  /** The backslash of each line continuation the line keeps. */
+  continuations: number[];
+  /** Heredoc bodies, which follow the line's newline verbatim. */
+  bodies: string;
+}
+
+const WORD = /[^\s;&|()<>'"`$\\]+/y;
+const DELIMITER = /[\s;&|()<>]/;
+const REST_OF_LINE_EMPTY = /[ \t]*(?:#[^\n]*)?(?:\n|$)/y;
+const THEN_OR_DO = /[ \t]*(?:then|do)(?=[\s;&|()<>]|$)/y;
+const HEREDOC = /<<(-?)[ \t]*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|()<>]+))/y;
+const OPERATOR = /^(?:&&|\|\||\|&?|;|&)$/;
+
+interface Heredoc {
+  word: string;
+  tabs: boolean;
+}
+
+const at = (re: RegExp, s: string, i: number) => {
+  re.lastIndex = i;
+  return re.exec(s);
+};
+
+/**
+ * Lays out a shell command for a person to review: one command per line, broken after `&&`, `||`, `|`, `;` and
+ * `&`, with what sits inside `do`, `then`, `else`, `{ }` and `( )` indented. The result is the same command: a break
+ * goes only where the shell already allows a newline, so it parses to what the original does.
+ */
+export function fold(command: string): string {
+  const s = command;
+  const lines: Line[] = [];
+  let depth = 0;
+  /**
+   * The `&&`, `||` and `|` chains open, by depth. One indents the lines that continue it, unless it starts on the line
+   * whose `(` opened its depth, which already indents them.
+   */
+  const chains: { depth: number; indents: boolean }[] = [];
+  const level = () => depth + chains.filter((chain) => chain.indents).length;
+  /** The depth a `(` on the current line opened. */
+  let opened = -1;
+  const newLine = (): Line => ({
+    indent: level(),
+    first: -1,
+    end: -1,
+    continuations: [],
+    bodies: "",
+  });
+  let line = newLine();
+  let heredocs: Heredoc[] = [];
+  let commandPlace = true;
+  let afterChain = false;
+  /** How many case statements are open, whether one waits for its `in`, and whether a pattern is being read. */
+  let cases = 0;
+  let awaitIn = false;
+  let pattern = false;
+  let inTest = false;
+  let naming = false;
+
+  const token = (from: number, to: number) => {
+    if (line.first < 0) line.first = from;
+    line.end = to;
+  };
+  const cut = () => {
+    if (line.first >= 0) lines.push(line);
+    line = newLine();
+    opened = -1;
+  };
+  // No break may come between a heredoc's operator and the newline its body follows. A case statement keeps each
+  // pattern and its commands on one line.
+  const breakAfter = (i: number) => {
+    if (heredocs.length || inTest || cases || at(REST_OF_LINE_EMPTY, s, i))
+      return;
+    cut();
+  };
+  const endChains = () => {
+    while (chains.length && chains.at(-1)!.depth >= depth) chains.pop();
+  };
+  const open = () => ++depth;
+  const close = () => {
+    depth = Math.max(0, depth - 1);
+    while (chains.length && chains.at(-1)!.depth > depth) chains.pop();
+    if (line.first < 0) line.indent = level();
+  };
+  const closeCase = () => {
+    cases--;
+    pattern = false;
+    close();
+  };
+  /** do, then, else and elif sit at the depth of the loop or if they belong to. */
+  const outdent = () => {
+    if (line.first < 0) line.indent = Math.max(0, level() - 1);
+  };
+
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === " " || c === "\t") {
+      i++;
+      continue;
+    }
+    if (c === "\\" && s[i + 1] === "\n") {
+      // Kept only where it already sits between words, so the layout's indentation can't join or split one.
+      const between =
+        i === 0 ||
+        DELIMITER.test(s[i - 1]!) ||
+        i + 2 >= s.length ||
+        DELIMITER.test(s[i + 2]!);
+      if (line.first >= 0 && between) line.continuations.push(i);
+      i += 2;
+      continue;
+    }
+    if (c === "#" && (i === 0 || DELIMITER.test(s[i - 1]!))) {
+      const end = s.indexOf("\n", i);
+      token(i, end < 0 ? s.length : end);
+      i = end < 0 ? s.length : end;
+      continue;
+    }
+    if (c === "\n") {
+      let end = i + 1;
+      for (const h of heredocs) end = afterHeredoc(s, end, h);
+      if (heredocs.length)
+        line.bodies = s.slice(i, s[end - 1] === "\n" ? end - 1 : end);
+      heredocs = [];
+      i = end;
+      commandPlace = true;
+      if (inTest) continue;
+      if (!afterChain) endChains();
+      cut();
+      continue;
+    }
+
+    const placed = commandPlace;
+    const start = i;
+    commandPlace = false;
+    afterChain = false;
+    if (c === "\\") i += 2;
+    else if (c === "'") i = closing(s, i + 1, "'");
+    else if (c === '"') i = skipDouble(s, i + 1);
+    else if (c === "`") i = skipEscaped(s, i + 1, "`");
+    else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
+    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+    else if ((c === "<" || c === ">") && s[i + 1] === "(")
+      i = skipGroup(s, i + 2, ")");
+    else if (pattern && (c === "|" || c === "(" || c === ")")) {
+      i++;
+      if (c === ")") {
+        pattern = false;
+        commandPlace = true;
+      }
+    } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
+    else if (c === "<" && s[i + 1] === "<") {
+      const m = at(HEREDOC, s, i);
+      if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
+      i += m ? m[0].length : 2;
+    } else if (
+      (c === "&" && s[i + 1] === "&") ||
+      (c === "|" && s[i + 1] === "|") ||
+      (c === "|" && s[i - 1] !== ">")
+    ) {
+      i += c === "|" && s[i + 1] === "&" ? 2 : c === s[i + 1] ? 2 : 1;
+      token(start, i);
+      commandPlace = true;
+      if (inTest) continue;
+      afterChain = true;
+      if (chains.at(-1)?.depth !== depth)
+        chains.push({ depth, indents: opened !== depth });
+      breakAfter(i);
+      continue;
+    } else if (c === ";" && (s[i + 1] === ";" || s[i + 1] === "&")) {
+      i += s[i + 1] === ";" && s[i + 2] === "&" ? 3 : 2;
+      commandPlace = true;
+      pattern = cases > 0;
+    } else if (
+      c === ";" ||
+      (c === "&" && s[i - 1] !== ">" && s[i - 1] !== "<" && s[i + 1] !== ">")
+    ) {
+      i++;
+      token(start, i);
+      commandPlace = true;
+      if (inTest) continue;
+      endChains();
+      if (c === "&" || !at(THEN_OR_DO, s, i)) breakAfter(i);
+      continue;
+    } else if (c === "(" && s[i + 1] === "(") i = skipGroup(s, i + 1, ")");
+    else if (c === "(" || c === ")") {
+      i++;
+      if (!inTest && c === "(") opened = open();
+      else if (!inTest) close();
+      // `name()` defines a function, whose body comes next.
+      commandPlace = c === "(" || s[start - 1] === "(";
+    } else {
+      const word = at(WORD, s, i)?.[0] ?? c;
+      i += word.length;
+      const whole = i >= s.length || DELIMITER.test(s[i]!);
+      // `function name` defines a function, whose body comes next.
+      if (naming && !placed) {
+        naming = false;
+        commandPlace = true;
+      }
+      if (inTest) inTest = !(whole && word === "]]");
+      else if (pattern || awaitIn) {
+        if (whole && word === "esac" && pattern) closeCase();
+        else if (whole && word === "in" && awaitIn) {
+          awaitIn = false;
+          pattern = true;
+        }
+      } else if (placed && whole) {
+        if (word === "[[") inTest = true;
+        else if (word === "function") naming = true;
+        else if (word === "if" || word === "while" || word === "until") {
+          open();
+          commandPlace = true;
+        } else if (word === "for" || word === "select") open();
+        else if (word === "case") {
+          open();
+          cases++;
+          awaitIn = true;
+        } else if (
+          word === "do" ||
+          word === "then" ||
+          word === "else" ||
+          word === "{"
+        ) {
+          if (word === "{") open();
+          else outdent();
+          commandPlace = true;
+          token(start, i);
+          breakAfter(i);
+          continue;
+        } else if (word === "elif") {
+          outdent();
+          commandPlace = true;
+        } else if (word === "esac" && cases > 0) closeCase();
+        else if (word === "done" || word === "fi" || word === "}") close();
+      }
+    }
+    token(start, i);
+  }
+  cut();
+  return lines.map((l) => render(s, l)).join("\n");
+}
+
+function render(s: string, line: Line): string {
+  const indent = "  ".repeat(line.indent);
+  const pieces: string[] = [];
+  let from = line.first;
+  for (const c of line.continuations) {
+    if (c >= line.end) break;
+    pieces.push(s.slice(from, c));
+    from = c + 2;
+  }
+  pieces.push(s.slice(from, line.end));
+  let text = "";
+  for (const piece of pieces.map(trimBlanks).filter(Boolean)) {
+    if (!text) text = piece;
+    else if (OPERATOR.test(piece)) text += ` ${piece}`;
+    else text += ` \\\n${indent}  ${piece}`;
+  }
+  return indent + text + line.bodies;
+}
+
+/** Without the blanks at either end, except one a backslash escapes. */
+function trimBlanks(piece: string): string {
+  let end = piece.length;
+  while (end > 0 && (piece[end - 1] === " " || piece[end - 1] === "\t")) {
+    let slashes = 0;
+    while (piece[end - 2 - slashes] === "\\") slashes++;
+    if (slashes % 2) break;
+    end--;
+  }
+  return piece.slice(0, end).replace(/^[ \t]+/, "");
+}
+
+/** Past the closing `quote`, from inside the quotes; the end when there is none. */
+function closing(s: string, from: number, quote: string): number {
+  const end = s.indexOf(quote, from);
+  return end < 0 ? s.length : end + 1;
+}
+
+function skipDouble(s: string, i: number): number {
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === "\\") i += 2;
+    else if (c === '"') return i + 1;
+    else if (c === "`") i = skipEscaped(s, i + 1, "`");
+    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+    else i++;
+  }
+  return s.length;
+}
+
+/** Past the closing `quote` of backticks or `$' '`, in which a backslash escapes it. */
+function skipEscaped(s: string, i: number, quote: string): number {
+  while (i < s.length) {
+    if (s[i] === "\\") i += 2;
+    else if (s[i] === quote) return i + 1;
+    else i++;
+  }
+  return s.length;
+}
+
+/** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */
+function skipGroup(s: string, i: number, close: string): number {
+  const open = close === ")" ? "(" : "{";
+  let depth = 1;
+  let heredocs: Heredoc[] = [];
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === "\\") i += 2;
+    else if (c === "'") i = closing(s, i + 1, "'");
+    else if (c === '"') i = skipDouble(s, i + 1);
+    else if (c === "`") i = skipEscaped(s, i + 1, "`");
+    else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
+    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+    else if (c === "#" && close === ")" && DELIMITER.test(s[i - 1]!)) {
+      const end = s.indexOf("\n", i);
+      i = end < 0 ? s.length : end;
+    } else if (c === "<" && s[i + 1] === "<" && s[i + 2] === "<") i += 3;
+    else if (c === "<" && s[i + 1] === "<" && close === ")") {
+      const m = at(HEREDOC, s, i);
+      if (m) heredocs.push({ word: m[2] ?? m[3] ?? m[4]!, tabs: m[1] === "-" });
+      i += m ? m[0].length : 2;
+    } else if (c === "\n") {
+      i++;
+      for (const h of heredocs) i = afterHeredoc(s, i, h);
+      heredocs = [];
+    } else {
+      if (c === open) depth++;
+      else if (c === close && --depth === 0) return i + 1;
+      i++;
+    }
+  }
+  return s.length;
+}
+
+/** Past a heredoc's body, which starts at `i`: the line after its delimiter's line, or the end. */
+function afterHeredoc(s: string, i: number, { word, tabs }: Heredoc): number {
+  while (i < s.length) {
+    const end = s.indexOf("\n", i);
+    const line = s.slice(i, end < 0 ? s.length : end);
+    i = end < 0 ? s.length : end + 1;
+    if ((tabs ? line.replace(/^\t+/, "") : line) === word) return i;
+  }
+  return s.length;
+}

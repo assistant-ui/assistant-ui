@@ -326,17 +326,22 @@ jobs:
               return 0;
             };
 
-            const packagesDir = path.join(process.cwd(), "packages");
-            const entries = fs.readdirSync(packagesDir, { withFileTypes: true });
+            // The folders whose children are the packages, as PACKAGE_ROOTS in scripts/lib/workspace.mjs lists them.
+            const packageDirs = ["packages", "oss"]
+              .filter((root) => fs.existsSync(root))
+              .flatMap((root) =>
+                fs
+                  .readdirSync(root, { withFileTypes: true })
+                  .filter((entry) => entry.isDirectory())
+                  .map((entry) => path.join(root, entry.name)),
+              );
 
             const prereleasePackages = [];
             const downgradePackages = [];
             const targets = [];
 
-            for (const entry of entries) {
-              if (!entry.isDirectory()) continue;
-
-              const manifestPath = path.join(packagesDir, entry.name, "package.json");
+            for (const dir of packageDirs) {
+              const manifestPath = path.join(dir, "package.json");
               if (!fs.existsSync(manifestPath)) continue;
 
               const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
@@ -395,7 +400,7 @@ jobs:
                   name: pkgName,
                   version: pkgVersion,
                   latestVersion: latestTag,
-                  dir: entry.name,
+                  dir,
                 });
               }
             }
@@ -517,14 +522,11 @@ jobs:
 
             // --- 2. Cascade impact ---
 
-            const packagesDir = path.join(process.cwd(), "packages");
             const currentPackages = new Map();
             const previousPackages = new Map();
 
-            for (const entry of fs.readdirSync(packagesDir, { withFileTypes: true })) {
-              if (!entry.isDirectory()) continue;
-              const dir = entry.name;
-              const pkgJsonPath = path.join(packagesDir, dir, "package.json");
+            for (const dir of packageDirs) {
+              const pkgJsonPath = path.join(dir, "package.json");
               let pkgJson;
               try {
                 pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));
@@ -540,7 +542,7 @@ jobs:
 
               const previousPkgJson = readJsonFromGit(
                 `${releaseSha}^`,
-                path.join("packages", dir, "package.json"),
+                path.join(dir, "package.json"),
               );
 
               if (!previousPkgJson || previousPkgJson.private) continue;
@@ -621,7 +623,7 @@ jobs:
 
             summary += "### Changelog\n\n";
             for (const t of targets) {
-              const changelogPath = path.join(packagesDir, t.dir, "CHANGELOG.md");
+              const changelogPath = path.join(t.dir, "CHANGELOG.md");
               let changelogEntry = "";
               try {
                 const content = fs.readFileSync(changelogPath, "utf8");
@@ -706,7 +708,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build packages
-        run: pnpm turbo build --filter="./packages/*"
+        run: pnpm turbo build --filter="./packages/*" --filter="./oss/*"
 
       - name: Pack packages to publish
         id: pack

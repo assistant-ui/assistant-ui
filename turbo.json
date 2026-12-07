@@ -22,7 +22,9 @@
         "!**/__tests__/**",
         "!vitest.peer-*.config.ts",
         "!$TURBO_ROOT$/packages/*/README.md",
-        "!$TURBO_ROOT$/packages/*/CHANGELOG.md"
+        "!$TURBO_ROOT$/packages/*/CHANGELOG.md",
+        "!$TURBO_ROOT$/oss/*/README.md",
+        "!$TURBO_ROOT$/oss/*/CHANGELOG.md"
       ],
       "outputs": [
         "dist/**",

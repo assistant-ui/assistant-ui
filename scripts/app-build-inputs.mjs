@@ -40,7 +40,9 @@ export function hasAppBuildInputs(changedFiles) {
 // Whether a package change reaches a built app depends on Turbo's graph, so the workflow asks Turbo's planner.
 export function hasPackageInputs(changedFiles) {
   return changedFiles.some(
-    (file) => !isExcludedPackageTest(file) && touches(file, "packages"),
+    (file) =>
+      !isExcludedPackageTest(file) &&
+      (touches(file, "packages") || touches(file, "oss")),
   );
 }
 
