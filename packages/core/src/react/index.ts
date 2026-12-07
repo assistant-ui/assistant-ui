@@ -264,7 +264,11 @@ export {
   type PartState,
 } from "./primitives/message/MessageParts";
 export { MessagePrimitiveGroupedParts } from "./primitives/message/MessageGroupedParts";
-export { groupPartByType, type GroupByContext } from "./utils/groupParts";
+export {
+  groupPartByType,
+  type GroupByContext,
+  type GroupPartType,
+} from "./utils/groupParts";
 export {
   createThreadRowsSelector,
   type ThreadRow,

@@ -350,7 +350,11 @@ export * as ThreadListItemPrimitive from "./primitives/threadListItem";
 export * as ThreadListItemMorePrimitive from "./primitives/threadListItemMore";
 export * as SelectionToolbarPrimitive from "./primitives/selectionToolbar";
 
-export { groupPartByType, type GroupByContext } from "@assistant-ui/core/react";
+export {
+  groupPartByType,
+  type GroupByContext,
+  type GroupPartType,
+} from "@assistant-ui/core/react";
 export {
   createThreadRowsSelector,
   type ThreadRow,

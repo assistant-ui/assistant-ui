@@ -362,6 +362,7 @@ export {
   type ThreadRow,
   type ThreadRowsOptions,
   groupPartByType,
+  type GroupPartType,
   ReadonlyThreadProvider,
   useCloudThreadListAdapter,
   useCloudThreadListRuntime,
