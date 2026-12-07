@@ -63,7 +63,8 @@ const requestFor = (prompt: string): Request =>
     prompt,
     label: "Answering",
     after: { Conversation: (tokens) => tokens + 1_300 },
-    reply: "Answered. That took 1,300 tokens of conversation.",
+    reply:
+      "Answered. The reply adds to the conversation, as far as the window has room.",
   };
 
 const STATUS = {
