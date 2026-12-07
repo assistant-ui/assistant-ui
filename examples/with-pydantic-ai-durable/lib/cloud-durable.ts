@@ -311,6 +311,8 @@ export const useDurableTakeover = (
             return;
           }
           thread.import(repository);
+          // The imported tail is this takeover's own; resuming from it must not read as another interrupted reply.
+          checkedId = thread.getState().messages.at(-1)?.id;
           if (repository.unstable_resume && repository.headId)
             thread.resumeRun({ parentId: repository.headId });
         } catch (error) {
