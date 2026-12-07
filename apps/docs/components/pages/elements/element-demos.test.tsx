@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as generativeDemos from "@/components/demo/elements/generative-demos";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
@@ -11,13 +11,9 @@ import {
 } from "./element-demos";
 import { ELEMENTS } from "./registry";
 
-// In the app directory Next bundles `next/dynamic` as its `React.lazy` loader,
-// which throws a chunk that fails to load. A bare import gets the pages loader,
-// which swallows it, so the test below would pass without a boundary.
-vi.mock("next/dynamic", async () => ({
-  default: (await import("next/dist/shared/lib/app-dynamic")).default,
-}));
-// The chunk behind the catalog's `logos` demo fails to load.
+// The chunk behind the catalog's `logos` demo fails to load. lib/dynamic is
+// React.lazy underneath, so the failure throws and only ElementDemo's
+// FallbackBoundary keeps it from crashing the render.
 vi.mock("@/components/demo/elements/aui/logos", () => {
   throw new Error("chunk failed to load");
 });
@@ -67,7 +63,9 @@ describe("ElementDemo", () => {
       </main>,
     );
 
-    expect(await screen.findByText("The rest of the page")).toBeTruthy();
+    // lib/dynamic renders the rest of the page while the demo loads, so wait
+    // for React to report the failed load before checking that the page stayed.
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
     expect(screen.getByRole("main").textContent).toBe("The rest of the page");
   });
 });

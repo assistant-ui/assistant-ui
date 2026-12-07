@@ -2,18 +2,15 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { registry as publishedItems } from "../../../../registry/src/registry";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { LIBRARY_DEMOS, LibraryDemo } from "./library-demo";
 import { LIBRARY_ITEM_DEMOS } from "./library-demos";
 
-// The app directory's `next/dynamic`, as in element-demos.test.tsx.
-vi.mock("next/dynamic", async () => ({
-  default: (await import("next/dist/shared/lib/app-dynamic")).default,
-}));
-// The chunk behind the Library's `select` preview fails to load.
+// The chunk behind the Library's `select` preview fails to load; as in
+// element-demos.test.tsx, only LibraryDemo's FallbackBoundary contains it.
 vi.mock("@/components/pages/docs/samples/select", () => {
   throw new Error("chunk failed to load");
 });
@@ -88,7 +85,9 @@ describe("LibraryDemo", () => {
       </main>,
     );
 
-    expect(await screen.findByText("The rest of the page")).toBeTruthy();
+    // lib/dynamic renders the rest of the page while the demo loads, so wait
+    // for React to report the failed load before checking that the page stayed.
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
     expect(screen.getByRole("main").textContent).toBe("The rest of the page");
   });
 });
