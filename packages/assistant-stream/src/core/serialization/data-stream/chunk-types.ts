@@ -27,6 +27,13 @@ type LanguageModelV1Usage = {
   outputTokens: number;
 };
 
+/**
+ * The data frame value that carries a `step-reset`. Decoders that predate it
+ * read it as ordinary data, so the format gains the reset without a new frame
+ * type.
+ */
+export const STEP_RESET_MARKER = { type: "aui-step-reset" } as const;
+
 export const DataStreamStreamChunkType = {
   TextDelta: "0",
   Data: "2",

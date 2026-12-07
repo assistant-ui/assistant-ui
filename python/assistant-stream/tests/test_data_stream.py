@@ -11,12 +11,14 @@ from assistant_stream.assistant_stream_chunk import (
     FileChunk,
     MessageFinishChunk,
     StepFinishChunk,
+    StepResetChunk,
     StepStartChunk,
     DataPartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
     ToolCallArgsTextFinishChunk,
+    ToolCallApprovalChunk,
     ToolCallBeginChunk,
     ToolCallDeltaChunk,
     ToolResultChunk,
@@ -104,7 +106,7 @@ def test_message_finish_rejects_invalid_reason():
 
 
 @pytest.mark.anyio
-async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset(caplog):
+async def test_run_controller_encodes_step_reset_as_a_data_marker(caplog):
     async def run(controller: RunController):
         controller.add_step_reset()
         tool = await controller.add_tool_call("search", "t1")
@@ -113,8 +115,9 @@ async def test_run_controller_finishes_after_tool_streams_and_omits_step_reset(c
 
     with caplog.at_level(logging.WARNING):
         lines = [line async for line in DataStreamEncoder().encode_stream(create_run(run))]
-    assert "no reset frame" in caplog.text
+    assert "step-reset" not in caplog.text
     assert lines == [
+        '2:[{"type": "aui-step-reset"}]\n',
         'b:{"toolCallId": "t1", "toolName": "search"}\n',
         'c:{"toolCallId": "t1", "argsTextDelta": "{}"}\n',
         'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
@@ -704,3 +707,70 @@ def test_tool_result_rejects_malformed_model_content(part):
 def test_rejects_invalid_provider_metadata_and_data_part_name(build):
     with pytest.raises(ValueError):
         build()
+
+
+def test_data_stream_encoder_encodes_step_reset_chunk_as_marker() -> None:
+    assert DataStreamEncoder().encode_chunk(StepResetChunk()) == '2:[{"type": "aui-step-reset"}]\n'
+
+
+@pytest.mark.anyio
+async def test_step_reset_drops_pending_args_and_keeps_the_retry() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "bad"')
+        yield StepResetChunk()
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok"}')
+        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    assert frames == [
+        'f:{"messageId": "s1"}\n',
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"bad\\""}\n',
+        '2:[{"type": "aui-step-reset"}]\n',
+        'b:{"toolCallId": "t1", "toolName": "search"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"ok\\"}"}\n',
+        'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
+    ]
+
+
+@pytest.mark.anyio
+async def test_step_reset_never_finishes_a_discarded_call() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "bad"')
+        yield StepResetChunk()
+        yield MessageFinishChunk(finish_reason="stop")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    assert not any(line.startswith("c:") and "isFinal" in line for line in frames)
+    assert frames[3] == '2:[{"type": "aui-step-reset"}]\n'
+
+
+@pytest.mark.anyio
+async def test_step_reset_keeps_tool_calls_from_earlier_steps() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="kept", tool_name="search")
+        yield ToolCallArgsTextFinishChunk(tool_call_id="kept")
+        yield StepFinishChunk(finish_reason="tool-calls")
+        yield StepStartChunk(message_id="s2")
+        yield ToolCallBeginChunk(tool_call_id="retry", tool_name="search")
+        yield StepResetChunk()
+        yield ToolCallApprovalChunk(tool_call_id="kept", approval={"id": "a1"})
+        yield ToolResultChunk(tool_call_id="retry", result="stale")
+        yield ToolResultChunk(tool_call_id="kept", result="ok")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    approvals = [
+        json.loads(line.split(":", 1)[1]) for line in frames if line.startswith("aui-tool-call-approval:")
+    ]
+    assert approvals == [{"toolCallId": "kept", "approval": {"id": "a1"}}]
+    results = [json.loads(line[2:]) for line in frames if line.startswith("a:")]
+    assert [result["toolCallId"] for result in results] == ["kept"]
