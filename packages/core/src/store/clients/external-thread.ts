@@ -37,6 +37,7 @@ import { toAppendMessage } from "../../runtime/utils/append-message";
 import { dedupeMessagesById } from "../../runtime/utils/external-store-message";
 import { SpeechSessionController } from "../../runtime/base/speech-session";
 import { LoadEarlier } from "../../runtime/utils/load-earlier";
+import { getThreadRunState } from "../../runtime/utils/run-state";
 import type { ExternalThreadQueueAdapter } from "../../runtime/queue/external-thread-queue-adapter";
 import type { ExternalThreadBranchAdapter } from "../../runtime/branch/external-thread-branch-adapter";
 import type { AttachmentAdapter } from "../../adapters/attachment";
@@ -787,6 +788,7 @@ const useExternalThread = ({
       isRunning,
       canResume:
         canResume && hasResume && !isRunning && !isLoading && !resumePending,
+      runState: getThreadRunState(isRunning, messageStates, undefined),
       capabilities: {
         edit: hasEdit,
         delete: false,

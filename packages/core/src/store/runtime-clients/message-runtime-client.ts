@@ -12,7 +12,7 @@ import { useSubscribable } from "./useSubscribable";
 import { liveRef } from "./liveRef";
 import { ComposerClient } from "./composer-runtime-client";
 import { MessagePartClient } from "./message-part-runtime-client";
-import { getMessageRunState } from "../message-run-state";
+import { getMessageRunState } from "../../runtime/utils/run-state";
 import type { MessageState } from "../scopes/message";
 import { AttachmentRuntimeClient } from "./attachment-runtime-client";
 import { getMessagePartKeys } from "../../utils/getMessagePartKeys";

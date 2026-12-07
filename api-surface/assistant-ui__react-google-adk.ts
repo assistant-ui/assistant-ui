@@ -2390,6 +2390,8 @@ type ThreadMessageLikePart = ThreadUserMessagePart | ThreadAssistantMessagePart 
   readonly unstable_interactions?: Unstable_ToolInteractionLog;
 };
 
+type ThreadRunState = "in-progress" | "interrupted";
+
 type ThreadRuntime = {
   readonly path: ThreadRuntimePath;
   readonly composer: ThreadComposerRuntime;
@@ -2463,6 +2465,7 @@ type ThreadRuntimeState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume: boolean;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly ThreadMessage[];
   readonly state: ReadonlyJSONValue;

@@ -6,7 +6,7 @@ import type { ComposerSubmission } from "../../runtime/interfaces/composer-runti
 import type { ComposerMethods, ComposerState } from "./composer";
 import type { PartMethods, PartState } from "./part";
 import type { AttachmentMethods } from "./attachment";
-import type { MessageRunState } from "../message-run-state";
+import type { MessageRunState } from "../../runtime/utils/run-state";
 
 export type MessageState = ThreadMessage & {
   readonly parentId: string | null;
@@ -47,6 +47,8 @@ export type MessageState = ThreadMessage & {
    * Set when Assistant Cloud reports that another tab or session drove this
    * reply's run: `in-progress` while that run is alive, `stale` once it
    * stopped before finishing.
+   *
+   * @deprecated Use `s.thread.runState`, which reads `interrupted` where this reads `stale`. This will be removed in the next minor release.
    */
   readonly runState?: MessageRunState | undefined;
 };

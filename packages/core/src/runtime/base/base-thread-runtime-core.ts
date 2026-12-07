@@ -46,6 +46,7 @@ import {
 import { notifyEventListeners } from "../../utils/notify-event-listeners";
 import { gateInteractableComposerMetadata } from "../../model-context/interactable-composer-metadata";
 import { BaseSubscribable } from "../../subscribable/subscribable";
+import type { ThreadRunState } from "../utils/run-state";
 
 type BaseThreadAdapters = {
   speech?: SpeechSynthesisAdapter | undefined;
@@ -159,6 +160,32 @@ export abstract class BaseThreadRuntimeCore
     }
 
     return mostRecentAssistantMessage?.metadata.unstable_state ?? null;
+  }
+
+  private _replyRunState: ThreadRunState | undefined;
+  private _refreshRun: (() => Promise<void>) | undefined;
+
+  public get __internal_replyRunState(): ThreadRunState | undefined {
+    return this._replyRunState;
+  }
+
+  public __internal_setReplyRunState(state: ThreadRunState | undefined) {
+    if (state === this._replyRunState) return;
+    this._replyRunState = state;
+    this._notifySubscribers();
+  }
+
+  public __internal_refreshRun(): Promise<void> {
+    return this._refreshRun?.() ?? Promise.resolve();
+  }
+
+  public __internal_registerRunRefresh(
+    refresh: () => Promise<void>,
+  ): Unsubscribe {
+    this._refreshRun = refresh;
+    return () => {
+      if (this._refreshRun === refresh) this._refreshRun = undefined;
+    };
   }
 
   public readonly composer = new DefaultThreadComposerRuntimeCore(this);

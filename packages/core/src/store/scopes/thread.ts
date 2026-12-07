@@ -19,6 +19,7 @@ import type { MessageMethods, MessageState } from "./message";
 import type { ComposerMethods, ComposerState } from "./composer";
 import type { SuggestionsMethods } from "./suggestions";
 import type { TaskMethods, TaskState } from "./task";
+import type { ThreadRunState } from "../../runtime/utils/run-state";
 
 export type ThreadState = {
   /**
@@ -51,6 +52,14 @@ export type ThreadState = {
   readonly isRunning: boolean;
   /** Whether the adapter can resume the current interrupted run from its checkpoint. */
   readonly canResume?: boolean | undefined;
+  /**
+   * Where the reply to the thread's last message stands: `in-progress` while
+   * this tab runs it (`isRunning`) or another tab or session drives it,
+   * `interrupted` once a run another tab or session drove stopped before it
+   * stored anything. Undefined otherwise. Runs in other tabs and sessions are
+   * reported only by runtimes that track them (Assistant Cloud).
+   */
+  readonly runState?: ThreadRunState | undefined;
   /**
    * The capabilities of the thread, such as whether the thread supports editing, branch switching, etc.
    */

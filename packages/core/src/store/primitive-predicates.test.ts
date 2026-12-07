@@ -119,23 +119,20 @@ describe("primitive predicates", () => {
 
   describe("actionBarFloatStatus", () => {
     it.each([
-      [true, true, undefined, "hidden"],
-      [true, false, "in-progress", "hidden"],
-      [true, false, "stale", "floating"],
-      [false, true, "in-progress", "floating"],
+      [true, "in-progress", "hidden"],
+      [true, "interrupted", "floating"],
+      [true, undefined, "floating"],
+      [false, "in-progress", "floating"],
     ] as const)(
-      "with a locked bar, hideWhenRunning=%s, isRunning=%s and runState=%s give %s",
-      (hideWhenRunning, isRunning, runState, expected) => {
+      "with a locked bar, hideWhenRunning=%s and thread runState=%s give %s",
+      (hideWhenRunning, runState, expected) => {
         expect(
-          actionBarFloatStatus(
-            state({ thread: { isRunning }, message: { runState } }),
-            {
-              hideWhenRunning,
-              autohide: "always",
-              autohideFloat: "always",
-              forceVisible: true,
-            },
-          ),
+          actionBarFloatStatus(state({ thread: { runState }, message: {} }), {
+            hideWhenRunning,
+            autohide: "always",
+            autohideFloat: "always",
+            forceVisible: true,
+          }),
         ).toBe(expected);
       },
     );
