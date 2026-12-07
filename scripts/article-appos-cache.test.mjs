@@ -14,16 +14,20 @@ import { test } from "node:test";
 // The docs build makes the appOS bundles of the examples it embeds
 // (apps/docs/scripts/build-appos-examples.mjs) and keeps them in its own
 // outputs. Each such example is a workspace devDependency of the docs, so a
-// cached docs build must miss when one of them changes, and the example's own
-// build must run first. This runs Turbo's planner on a two-package fixture
-// with the repo's real turbo.json files.
+// cached docs build must miss when one of them changes, and what the example
+// imports must build first. The example's own `next build` must not run in
+// any docs task: the docs build runs it itself, and typecheck and tests don't
+// need it. This runs Turbo's planner on a three-package fixture with the
+// repo's real turbo.json files.
 const repo = resolve(import.meta.dirname, "..");
 const docs = "apps/docs";
 const app = "examples/with-article-assistant";
 const name = "with-article-assistant";
+const lib = "packages/lib";
+const libName = "@assistant-ui/fixture-lib";
 const docsName = "@assistant-ui/docs-site";
 
-test("the docs build's cache follows the appOS examples it embeds", (t) => {
+test("the docs tasks follow the appOS examples without building them", (t) => {
   const fixture = mkdtempSync(join(tmpdir(), "aui-appos-cache-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const write = (file, contents) => {
@@ -42,33 +46,50 @@ test("the docs build's cache follows the appOS examples it embeds", (t) => {
   write("package.json", { private: true, packageManager });
   write(
     "pnpm-workspace.yaml",
-    `packages:\n  - ${docs}\n  - ${app}\nverifyDepsBeforeRun: false\n`,
+    `packages:\n  - ${docs}\n  - ${app}\n  - ${lib}\nverifyDepsBeforeRun: false\n`,
   );
   write(
     "pnpm-lock.yaml",
-    `lockfileVersion: '9.0'\nimporters:\n  .: {}\n  ${docs}:\n    devDependencies:\n      ${name}:\n        specifier: workspace:*\n        version: link:../../${app}\n  ${app}: {}\n`,
+    `lockfileVersion: '9.0'\nimporters:\n  .: {}\n  ${docs}:\n    devDependencies:\n      ${name}:\n        specifier: workspace:*\n        version: link:../../${app}\n  ${app}:\n    dependencies:\n      ${libName}:\n        specifier: workspace:*\n        version: link:../../${lib}\n  ${lib}: {}\n`,
   );
-  for (const file of ["turbo.json", `${docs}/turbo.json`, ".gitignore"]) {
+  for (const file of [
+    "turbo.json",
+    `${docs}/turbo.json`,
+    `${app}/turbo.json`,
+    ".gitignore",
+  ]) {
     write(file, readFileSync(join(repo, file)));
   }
+  const scripts = {
+    build: "node -e 0",
+    typecheck: "node -e 0",
+    test: "node -e 0",
+    "test:coverage": "node -e 0",
+  };
   write(`${docs}/package.json`, {
     name: docsName,
     private: true,
-    scripts: { build: "node -e 0" },
+    scripts,
     devDependencies: { [name]: "workspace:*" },
   });
   write(`${app}/package.json`, {
     name,
     private: true,
+    scripts,
+    dependencies: { [libName]: "workspace:*" },
+  });
+  write(`${lib}/package.json`, {
+    name: libName,
+    private: true,
     scripts: { build: "node -e 0" },
   });
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
 
-  const plan = () => {
+  const plan = (task = "build") => {
     const { tasks } = JSON.parse(
       execFileSync(
         join(repo, "node_modules/.bin/turbo"),
-        ["run", "build", `--filter=${docsName}`, "--dry=json"],
+        ["run", task, `--filter=${docsName}`, "--dry=json"],
         {
           cwd: fixture,
           encoding: "utf8",
@@ -78,16 +99,29 @@ test("the docs build's cache follows the appOS examples it embeds", (t) => {
         },
       ),
     );
-    const task = tasks.find((entry) => entry.taskId === `${docsName}#build`);
-    assert.ok(task);
-    return task;
+    const docsTask = tasks.find(
+      (entry) => entry.taskId === `${docsName}#${task}`,
+    );
+    assert.ok(docsTask);
+    const run = tasks
+      .filter((entry) => entry.command !== "<NONEXISTENT>")
+      .map((entry) => entry.taskId);
+    return { ...docsTask, run };
   };
 
+  for (const task of ["build", "typecheck", "test", "test:coverage"]) {
+    const { run } = plan(task);
+    assert.ok(
+      run.includes(`${libName}#build`),
+      `docs ${task}: what the example imports builds first`,
+    );
+    assert.ok(
+      !run.includes(`${name}#build`),
+      `docs ${task}: the example's own build doesn't run`,
+    );
+  }
+
   const baseline = plan();
-  assert.ok(
-    baseline.dependencies.includes(`${name}#build`),
-    "the example builds before the docs",
-  );
   assert.ok(
     baseline.outputs.includes("public/appos/**"),
     "the docs build caches the bundles it writes",

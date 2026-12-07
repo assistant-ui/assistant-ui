@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 import { getAppOSExamples } from "../lib/examples";
 
 // lib/examples.ts names the examples the docs run as appOS apps. Each is a
-// workspace devDependency of the docs, so Turbo builds what it imports before
-// the docs build and Vercel installs it with the docs; nothing else lists them.
+// workspace devDependency of the docs, so Vercel installs it with the docs;
+// nothing else lists them.
 const docs = resolve(import.meta.dirname, "..");
 const readJson = (file: string) =>
   JSON.parse(readFileSync(resolve(docs, file), "utf8")) as {
@@ -23,6 +23,21 @@ it("makes each appOS example a workspace devDependency of the docs", () => {
       "workspace:*",
     );
     expect(readJson(`../../examples/${name}/package.json`).name).toBe(name);
+  }
+});
+
+// The docs tasks depend on `^build:dependency`, which is each dependency's
+// `build` (root turbo.json). An example overrides it to build only what it
+// imports: the docs build runs the example's `next build` itself, and the
+// docs' typecheck and tests never need it.
+it("keeps each appOS example's own build out of the docs tasks", () => {
+  for (const name of names) {
+    const turbo = JSON.parse(
+      readFileSync(resolve(docs, `../../examples/${name}/turbo.json`), "utf8"),
+    ) as { tasks?: Record<string, { dependsOn?: string[] }> };
+    expect(turbo.tasks?.["build:dependency"]?.dependsOn, name).toEqual([
+      "^build",
+    ]);
   }
 });
 

@@ -28,7 +28,7 @@ pnpm build
 
 ## How this demo is hosted
 
-The docs page runs this same app as an appOS app, with no changes to its code. The docs build (`apps/docs/scripts/build-appos-examples.mjs`) runs `next build` here with the Next.js adapter from `@assistant-ui/appos/next` set through `NEXT_ADAPTER_PATH`, and packs the result. Nothing in this folder is there for that.
+The docs page runs this same app as an appOS app, with no changes to its code. The docs build (`apps/docs/scripts/build-appos-examples.mjs`) runs `next build` here with the Next.js adapter from `@assistant-ui/appos/next` set through `NEXT_ADAPTER_PATH`, and packs the result. The only file here for the docs is `turbo.json`: it lets the docs build, test and typecheck without also running this app's own build.
 
 - the prerendered page and its assets go in the bundle;
 - the route handler runs in the app's own sandboxed origin;
