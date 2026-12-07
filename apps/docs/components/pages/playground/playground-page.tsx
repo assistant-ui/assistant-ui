@@ -50,9 +50,9 @@ import { isAiPlaygroundEnabled } from "@/lib/feature-flags";
 import { FallbackBoundary } from "@/lib/fallback-boundary";
 import { PlaygroundRuntimeProvider } from "@/runtimes/playground";
 
-// The AI Builder renders from the page's first render, so it gets no Suspense
-// boundary (see lib/lazy-component.tsx). Its error boundary keeps a chunk that
-// fails to load from taking down the page.
+// The AI Builder loads through lib/dynamic, which suspends it inside its own
+// boundary. Its error boundary keeps a chunk that fails to load from taking
+// down the page.
 const XuluxApp = isAiPlaygroundEnabled
   ? dynamic(() =>
       import("@/components/xulux/XuluxApp").then((mod) => mod.XuluxApp),
