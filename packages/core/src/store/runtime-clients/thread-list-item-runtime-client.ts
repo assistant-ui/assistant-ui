@@ -44,7 +44,8 @@ const useThreadListItemClient = ({
         runtime.generateTitle(options),
       ),
     initialize: runtime.initialize,
-    detach: runtime.detach,
+    unmount: runtime.unmount,
+    detach: runtime.unmount,
     __internal_getRuntime: () => runtime,
   };
 };

@@ -32,6 +32,7 @@ const useSingleThreadListItem = ({
     delete: () => {},
     generateTitle: () => {},
     initialize: async () => ({ remoteId: THREAD_ID, externalId: undefined }),
+    unmount: () => {},
     detach: () => {},
   };
 };

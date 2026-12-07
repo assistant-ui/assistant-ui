@@ -94,6 +94,7 @@ const useThreadListItemClient = (props: {
     delete: onDelete,
     generateTitle: () => {},
     initialize: async () => ({ remoteId: data.id, externalId: undefined }),
+    unmount: () => {},
     detach: () => {},
   };
 };
