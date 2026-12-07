@@ -14,8 +14,10 @@ function installResponseBytes() {
   Object.defineProperty(Response.prototype, "bytes", {
     configurable: true,
     writable: true,
-    value: function bytes(this: Response) {
-      return this.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+    // async, as the native method is: a failure is a rejected promise, never
+    // a synchronous throw.
+    value: async function bytes(this: Response) {
+      return new Uint8Array(await this.arrayBuffer());
     },
   });
 }

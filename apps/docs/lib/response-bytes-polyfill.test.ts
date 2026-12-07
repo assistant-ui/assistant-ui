@@ -71,3 +71,12 @@ it("leaves a native Response#bytes in place from the classic script", async () =
 
   expect(ModernResponse.prototype.bytes).toBe(native);
 });
+
+it("rejects, as the native method does, when this is not a Response", async () => {
+  Reflect.deleteProperty(Response.prototype, "bytes");
+  await import("./response-bytes-polyfill");
+
+  const result = Response.prototype.bytes.call({} as Response);
+  expect(result).toBeInstanceOf(Promise);
+  await expect(result).rejects.toThrow(TypeError);
+});
