@@ -31,7 +31,6 @@ const allowlist: Record<string, number> = {
   "generative-ui.tsx": 1,
   "image.tsx": 5,
   "launcher-bubble.tsx": 1,
-  "markdown-text.tsx": 2,
   "math-block.tsx": 1,
   "mcp-config.shared.tsx": 1,
   "mcp-server-panel.tsx": 2,
@@ -53,10 +52,10 @@ const allowlist: Record<string, number> = {
   "streaming-text.tsx": 1,
   "subagent-list.tsx": 2,
   "thinking-indicator.tsx": 1,
-  "thread-list.aui.tsx": 1,
-  "thread.aui.tsx": 14,
+  // The history skeleton fades in after a 150ms delay so a fast load never
+  // shows it; animate-none would show it at once and make it flash.
+  "thread.aui.tsx": 1,
   "tool-call.tsx": 2,
-  "tool-fallback.aui.tsx": 1,
   "tool-group.tsx": 1,
   "tool-timeline.tsx": 1,
   "trace-waterfall.tsx": 2,
