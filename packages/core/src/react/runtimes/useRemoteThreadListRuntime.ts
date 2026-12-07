@@ -221,7 +221,7 @@ const useClientRemoteThreadListRuntime = (
       target === undefined ||
       target.status === "archived" ||
       target.id === binding.core.threads.mainThreadId ||
-      !binding.core.threads.__internal_isThreadAttached(target.id)
+      !binding.core.threads.__internal_isThreadRuntimeAttached(target.id)
     )
       return;
     const actions = binding.handle

@@ -126,7 +126,9 @@ export type RemoteThreadListProps = {
   __internal_ensureThread?:
     | ((item: ThreadListItemCoreState) => Promise<void>)
     | undefined;
-  __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_isThreadRuntimeAttached?:
+    | ((threadId: string) => boolean)
+    | undefined;
   /**
    * Whether the host behind `__internal_ensureThread` has a runtime for a body.
    * A body of a hosted list is mounted only once it does; without a host, a
@@ -619,7 +621,7 @@ const useRemoteThreadList = (
     onSwitchToNewThread,
     onDelete,
     __internal_ensureThread: ensureThread,
-    __internal_isThreadAttached: isThreadAttached,
+    __internal_isThreadRuntimeAttached: isThreadAttached,
     __internal_hasThreadRuntime: hasThreadRuntime,
     __internal_preserveDraftOnAdapterChange: preserveDraftOnAdapterChange,
     __internal_reopenControlledThreadOnAdapterChange:
