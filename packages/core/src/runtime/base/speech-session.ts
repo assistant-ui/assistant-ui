@@ -81,9 +81,18 @@ export class SpeechSessionController {
   }
 
   public stop(messageId?: string) {
-    // The utterance being replaced is already on its way out.
-    if (this.replacingMessageId !== undefined)
+    if (this.replacingMessageId !== undefined) {
+      // A stop aimed at a held speak replaces it; the utterance being
+      // replaced is already on its way out.
+      if (
+        this.pending?.type === "speak" &&
+        (messageId === undefined || messageId === this.pending.message.id)
+      ) {
+        this.pending = { type: "stop" };
+        return true;
+      }
       return messageId === undefined || messageId === this.replacingMessageId;
+    }
     if (this.creatingMessageId !== undefined) {
       if (this.pending?.type === "stop") return false;
       const target =

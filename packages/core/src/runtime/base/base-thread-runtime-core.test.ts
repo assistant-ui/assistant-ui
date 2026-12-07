@@ -725,6 +725,22 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(cleared).toHaveLength(1);
   });
 
+  it("lets a stop from inside a superseded outer utterance's cancel cancel the held speak", () => {
+    const outer = createUtterance();
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    outer.utterance.cancel = vi.fn(() => thread.stopSpeaking());
+    speak.mockImplementationOnce(() => {
+      thread.speak("second");
+      return outer.utterance;
+    });
+
+    thread.speak("first");
+
+    expect(speak).toHaveBeenCalledOnce();
+    expect(thread.speech).toBeUndefined();
+  });
+
   it("lets a reentrant stop supersede pending speech", () => {
     const outer = createUtterance();
     const speak = vi.fn();

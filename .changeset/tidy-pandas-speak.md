@@ -2,4 +2,4 @@
 "@assistant-ui/core": patch
 ---
 
-A speak or stop issued while a speech adapter is still creating an utterance now waits for it and wins, so no utterance keeps playing without a stop handle.
+While a speech adapter is still creating an utterance, the latest speak or stop issued from inside it is held and applied once the adapter returns, so no utterance keeps playing without a stop handle.

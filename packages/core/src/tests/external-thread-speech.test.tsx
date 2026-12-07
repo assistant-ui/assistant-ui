@@ -384,7 +384,9 @@ describe("ExternalThread speech", () => {
       aui().thread.message({ id: "a1" }).speak();
     });
 
-    expect(errors).toHaveLength(1);
+    expect(errors.map((error) => (error as Error).message)).toEqual([
+      "Message is not being spoken",
+    ]);
     expect(utterances).toHaveLength(1);
     expect(utterances[0]!.cancel).toHaveBeenCalledOnce();
     expect(aui().thread.getState().speech).toBeUndefined();
