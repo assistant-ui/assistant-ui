@@ -44,7 +44,7 @@ export type ThreadListRuntimeCore = {
 
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
-  /** `getThreadRuntimeCore`, returning undefined where that throws: for an unknown thread, or one without a runtime. */
+  /** The thread's runtime, or undefined for an unknown thread or one without a runtime. */
   findThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
 
   /**

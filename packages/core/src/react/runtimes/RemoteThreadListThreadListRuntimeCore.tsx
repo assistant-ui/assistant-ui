@@ -793,13 +793,16 @@ export class RemoteThreadListThreadListRuntimeCore
   }
 
   public getThreadRuntimeCore(threadIdOrRemoteId: string) {
-    const result = this.findThreadRuntimeCore(threadIdOrRemoteId);
-    if (result) return result;
-    if (!this.getItemById(threadIdOrRemoteId))
+    const data = this.getItemById(threadIdOrRemoteId);
+    if (!data)
       throw threadNotFoundError(threadIdOrRemoteId, "getting its runtime");
-    throw new Error(
-      `Runtime for thread "${threadIdOrRemoteId}" not found while getting its runtime.`,
-    );
+
+    const result = this._hookManager.getThreadRuntimeCore(data.id);
+    if (!result)
+      throw new Error(
+        `Runtime for thread "${threadIdOrRemoteId}" not found while getting its runtime.`,
+      );
+    return result;
   }
 
   public findThreadRuntimeCore(
