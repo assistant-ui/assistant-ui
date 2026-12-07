@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ mounted: vi.fn() }));
+const mocks = vi.hoisted(() => ({ mounted: vi.fn(), unmounted: vi.fn() }));
 
 vi.mock("./hero-scenes", () => {
   function Scene({ name }: { name: string }) {
     useEffect(() => {
       mocks.mounted(name);
+      return () => mocks.unmounted(name);
     }, [name]);
     return <p>{name} scene</p>;
   }
@@ -21,6 +22,11 @@ vi.mock("./hero-scenes", () => {
       { id: "chat", label: "Chat", Component: () => <Scene name="Chat" /> },
       { id: "data", label: "Data", Component: () => <Scene name="Data" /> },
       { id: "broken", label: "Broken", Component: Broken },
+      {
+        id: "loading",
+        label: "Loading",
+        Component: lazy(() => new Promise<never>(() => undefined)),
+      },
     ],
   };
 });
@@ -73,13 +79,13 @@ describe("HeroDemos", () => {
     expect(screen.getByRole("tabpanel").textContent).toBe("Data scene");
 
     fireEvent.keyDown(tablist, { key: "End" });
-    expectFocusedAndSelected("Broken");
+    expectFocusedAndSelected("Loading");
 
     fireEvent.keyDown(tablist, { key: "ArrowRight" });
     expectFocusedAndSelected("Chat");
 
     fireEvent.keyDown(tablist, { key: "ArrowLeft" });
-    expectFocusedAndSelected("Broken");
+    expectFocusedAndSelected("Loading");
 
     fireEvent.keyDown(tablist, { key: "Home" });
     expectFocusedAndSelected("Chat");
@@ -92,6 +98,16 @@ describe("HeroDemos", () => {
     fireEvent.click(tab("Chat"));
 
     expect(mocks.mounted).toHaveBeenCalledWith("Chat");
+  });
+
+  it("switches tabs at once and stops the previous scene while the next one loads", () => {
+    render(<HeroDemos />);
+
+    fireEvent.click(tab("Loading"));
+
+    expectSelected("Loading");
+    expect(mocks.unmounted).toHaveBeenCalledWith("Chat");
+    expect(screen.getByRole("tabpanel").textContent).toBe("");
   });
 
   it("keeps the tabs working when a scene fails to load", () => {
