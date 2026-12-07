@@ -287,11 +287,9 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
           ref: `threads[threadId=${JSON.stringify(threadId)}]`,
           threadSelector: { type: "threadId", threadId },
         },
-        // A thread that left the list keeps the runtime it had, as its item does.
+        // A thread that left the list or stopped its runtime keeps the runtime it had.
         getState: () =>
-          this._core.getItemById(threadId) === undefined
-            ? SKIP_UPDATE
-            : this._core.getThreadRuntimeCore(threadId),
+          this._core.findThreadRuntimeCore(threadId) ?? SKIP_UPDATE,
         subscribe: (callback) => this._core.subscribe(callback),
       }),
       this._createItemStateBinding(threadId),

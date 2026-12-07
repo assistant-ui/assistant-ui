@@ -71,10 +71,11 @@ it("keeps a thread handle subscribed past its thread's detach while another thre
   const unsubscribe = detached.subscribe(notified);
 
   act(() => runtime.threads.getItemById("detached").detach());
-  // A fresh handle has no runtime to keep, so its lookup throws.
+  // A fresh handle has no runtime to keep, so its lookup throws, as one for an unknown thread does.
   await waitFor(() =>
     expect(() => runtime.threads.getById("detached").getState()).toThrow(),
   );
+  expect(() => runtime.threads.getById("unknown").getState()).toThrow();
   expect(runtime.threads.getState().threadIds).toContain(
     runtime.threads.getItemById("detached").getState().id,
   );

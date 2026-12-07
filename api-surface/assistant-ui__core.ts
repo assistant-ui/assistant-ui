@@ -2192,6 +2192,7 @@ declare class ExternalStoreThreadListRuntimeCore extends BaseSubscribable implem
   constructor(adapter: ExternalStoreThreadListAdapter | undefined, threadFactory: ExternalStoreThreadFactory);
   getMainThreadRuntimeCore(): ExternalStoreThreadRuntimeCore;
   getThreadRuntimeCore(): never;
+  findThreadRuntimeCore(): undefined;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
   __internal_setAdapter(adapter: ExternalStoreThreadListAdapter, initialLoad?: boolean): void;
   reloadMainThread(): Promise<void>;
@@ -2769,6 +2770,7 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
     };
   }>;
   getThreadRuntimeCore(): never;
+  findThreadRuntimeCore(): undefined;
   getLoadThreadsPromise(): Promise<void>;
   getItemById(threadId: string): {
     status: "regular";
@@ -4474,6 +4476,7 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
     unstable_refetchThread?: (() => Promise<void>) | undefined;
     unstable_on<E extends ThreadRuntimeEventType>(event: E, callback: ThreadRuntimeEventCallback<E>): Unsubscribe$1;
   }>;
+  findThreadRuntimeCore(threadIdOrRemoteId: string): ThreadRuntimeCore | undefined;
   unstable_isThreadRunning(threadIdOrRemoteId: string): boolean;
   unstable_subscribeThreadEvents(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadIdOrRemoteId: string): RemoteThreadData | undefined;
@@ -5440,6 +5443,7 @@ type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
+  findThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
