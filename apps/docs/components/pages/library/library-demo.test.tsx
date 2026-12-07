@@ -6,7 +6,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { registry as publishedItems } from "../../../../registry/src/registry";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
-import { LIBRARY_DEMOS, LibraryDemo } from "./library-demo";
+import { LIBRARY_DEMOS } from "./library-demo";
 import { LIBRARY_ITEM_DEMOS } from "./library-demos";
 
 // The app directory's `next/dynamic`, as in element-demos.test.tsx.
@@ -74,16 +74,17 @@ describe("Library demos", () => {
   });
 });
 
-describe("LibraryDemo", () => {
-  it("leaves the page up when its demo's chunk fails to load", async () => {
+describe("LIBRARY_DEMOS", () => {
+  it("leaves the page up wherever a demo whose chunk fails to load renders", async () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     onTestFinished(() => consoleError.mockRestore());
+    const Select = LIBRARY_DEMOS.select!;
 
     render(
       <main>
-        <LibraryDemo demo="select" />
+        <Select />
         <p>The rest of the page</p>
       </main>,
     );

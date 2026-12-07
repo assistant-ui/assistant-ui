@@ -11,6 +11,7 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
+import { guardLazy } from "@/lib/lazy-component";
 import { DemoVariants } from "./demo-variants";
 import { ELEMENT_DEMOS } from "./element-demos";
 
@@ -24,11 +25,12 @@ function Broken(): never {
   throw new Error("chunk failed to load");
 }
 
-// DemoVariants renders the real ElementDemo, with these variants in its registry.
+// DemoVariants renders the real ElementDemo, with these variants in its
+// registry, guarded at their definition as the real ones are.
 const testDemos: Record<string, ComponentType> = {
   "loader/dots": () => <Demo name="loader/dots" />,
-  "loader/loading": lazy(() => new Promise<never>(() => undefined)),
-  "loader/broken": Broken,
+  "loader/loading": guardLazy(lazy(() => new Promise<never>(() => undefined))),
+  "loader/broken": guardLazy(Broken),
 };
 Object.assign(ELEMENT_DEMOS, testDemos);
 afterAll(() => {

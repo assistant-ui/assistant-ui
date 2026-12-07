@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
+import { globSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, render } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { lazyComponent } from "./lazy-component";
+import { guardLazy, lazyComponent } from "./lazy-component";
 
 afterEach(cleanup);
 
@@ -41,4 +44,52 @@ it("contains a chunk that fails to load to the component", async () => {
   expect(await findByText("page")).not.toBeNull();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(queryByText("page")).not.toBeNull();
+});
+
+it("renders the fallback, from the props, when a guarded component fails", async () => {
+  const Broken = guardLazy(
+    ({ name }: { name: string }): never => {
+      throw new Error(`chunk for ${name} failed`);
+    },
+    ({ name }) => <p>{name} could not load</p>,
+  );
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => error.mockRestore());
+  const { findByText } = render(<Broken name="chart" />);
+  expect(await findByText("chart could not load")).not.toBeNull();
+});
+
+// The rule the helpers exist for: a lazily loaded component is guarded where
+// it is defined, so every place that renders it is safe.
+const docsRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sources = globSync("**/*.{ts,tsx}", {
+  cwd: docsRoot,
+  exclude: ["node_modules/**", ".next/**"],
+}).map((file) => ({
+  file,
+  // Without comments: a `lazy(` in prose is not a call.
+  source: readFileSync(join(docsRoot, file), "utf8").replace(
+    /\/\*[^]*?\*\/|^\s*\/\/.*$/gm,
+    "",
+  ),
+}));
+
+it("wraps every React.lazy and next/dynamic call in guardLazy", () => {
+  const unguarded = sources.flatMap(({ file, source }) =>
+    [...source.matchAll(/\b(?:lazy|dynamic)\(/g)]
+      .filter((call) => !/\bguardLazy\(\s*$/.test(source.slice(0, call.index)))
+      .map((call) => `${file}: ${call[0]}`),
+  );
+  expect(unguarded).toEqual([]);
+});
+
+it("imports lazy and dynamic under their own names", () => {
+  const aliased = sources
+    .filter(({ source }) =>
+      /\blazy\s+as\b|import\s+(?!dynamic\s)[^;]*?from\s*["']next\/dynamic["']/.test(
+        source,
+      ),
+    )
+    .map(({ file }) => file);
+  expect(aliased).toEqual([]);
 });

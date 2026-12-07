@@ -13,7 +13,6 @@ import remarkMath from "remark-math";
 import { useAuiState } from "@assistant-ui/react";
 import {
   type ComponentProps,
-  lazy,
   memo,
   Suspense,
   useEffect,
@@ -29,36 +28,43 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { preprocessMath } from "@/lib/markdown-math";
 import { cn } from "@/lib/utils";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { guardLazy, lazyComponent } from "@/lib/lazy-component";
 
 // The diagram engine only loads once a mermaid fence arrives, so every other
 // route that renders markdown keeps it out of its initial chunk.
-const LazyMermaidDiagram = dynamic(
-  () =>
-    import("@/components/assistant-ui/elements/mermaid-diagram.aui").then(
-      (mod) => mod.MermaidDiagram,
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        aria-hidden
-        className="aui-mermaid-skeleton bg-muted rounded-b-document h-32 animate-pulse"
-      />
-    ),
-  },
+// If its chunk fails to load, the fence shows its plain code.
+const LazyMermaidDiagram = guardLazy(
+  dynamic(
+    () =>
+      import("@/components/assistant-ui/elements/mermaid-diagram.aui").then(
+        (mod) => mod.MermaidDiagram,
+      ),
+    {
+      ssr: false,
+      loading: () => (
+        <div
+          aria-hidden
+          className="aui-mermaid-skeleton bg-muted rounded-b-document h-32 animate-pulse"
+        />
+      ),
+    },
+  ),
+  ({ code }) => <PlainCodeSheet code={code} />,
 );
 
 // Shiki and its grammars load with the first code fence. Until then the fence
 // shows the same plain code the highlighter renders while a part streams, in
-// the same container, so highlighting arrives as a color change only.
+// the same container, so highlighting arrives as a color change only, and
+// keeps it if the chunk fails to load.
 const SHIKI_CONTAINER =
   "aui-shiki-base [&_pre]:border-border/50 [&_pre]:bg-muted/30! [&_.line]:px-0! [&_pre]:overflow-x-auto [&_pre]:rounded-t-none [&_pre]:rounded-b-xl [&_pre]:border [&_pre]:border-t-0 [&_pre]:p-3.5 [&_pre]:text-[13px] [&_pre]:leading-relaxed";
 
-const ShikiSyntaxHighlighter = lazy(() =>
-  import("@/components/assistant-ui/elements/shiki-highlighter.aui").then(
-    (mod) => ({ default: mod.SyntaxHighlighter }),
-  ),
+const ShikiSyntaxHighlighter = lazyComponent(
+  () =>
+    import("@/components/assistant-ui/elements/shiki-highlighter.aui").then(
+      (mod) => mod.SyntaxHighlighter,
+    ),
+  ({ code }) => <PlainCodeSheet code={code} />,
 );
 
 // A table is printed matter like a code sheet, so it gets the same figure: a
@@ -159,22 +165,18 @@ const SyntaxHighlighter = (props: HighlighterProps) => (
     copyText={props.code}
     className="my-3"
   >
-    <FallbackBoundary fallback={<PlainCodeSheet code={props.code} />}>
-      <Suspense fallback={<PlainCodeSheet code={props.code} />}>
-        <ShikiSyntaxHighlighter {...props} className={codeSheetReset} />
-      </Suspense>
-    </FallbackBoundary>
+    <Suspense fallback={<PlainCodeSheet code={props.code} />}>
+      <ShikiSyntaxHighlighter {...props} className={codeSheetReset} />
+    </Suspense>
   </CodeBlock>
 );
 
 const MermaidDiagram = (props: ComponentProps<typeof LazyMermaidDiagram>) => (
   <CodeBlock title="mermaid" copyText={props.code} className="my-3">
-    <FallbackBoundary fallback={<PlainCodeSheet code={props.code} />}>
-      <LazyMermaidDiagram
-        {...props}
-        className="-my-1.5 rounded-none bg-transparent"
-      />
-    </FallbackBoundary>
+    <LazyMermaidDiagram
+      {...props}
+      className="-my-1.5 rounded-none bg-transparent"
+    />
   </CodeBlock>
 );
 

@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ mounted: vi.fn(), unmounted: vi.fn() }));
 
-vi.mock("./hero-scenes", () => {
+vi.mock("./hero-scenes", async () => {
+  // Each scene is guarded at its definition, as in hero-scenes/index.tsx.
+  const { guardLazy } = await import("@/lib/lazy-component");
   function Scene({ name }: { name: string }) {
     useEffect(() => {
       mocks.mounted(name);
@@ -21,11 +23,11 @@ vi.mock("./hero-scenes", () => {
     SCENES: [
       { id: "chat", label: "Chat", Component: () => <Scene name="Chat" /> },
       { id: "data", label: "Data", Component: () => <Scene name="Data" /> },
-      { id: "broken", label: "Broken", Component: Broken },
+      { id: "broken", label: "Broken", Component: guardLazy(Broken) },
       {
         id: "loading",
         label: "Loading",
-        Component: lazy(() => new Promise<never>(() => undefined)),
+        Component: guardLazy(lazy(() => new Promise<never>(() => undefined))),
       },
     ],
   };
