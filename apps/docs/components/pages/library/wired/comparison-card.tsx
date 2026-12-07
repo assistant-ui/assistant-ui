@@ -105,7 +105,12 @@ export function WiredComparisonCard() {
     choice: Choice;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    WEIGH_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < WEIGH_TENTHS;
   const phase = !run
     ? "idle"

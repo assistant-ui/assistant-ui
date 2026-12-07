@@ -138,12 +138,13 @@ export function WiredFileTree() {
     summary: Summary;
     stoppedAt: number | null;
   } | null>(null);
+  const count = run?.summary.nodes.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     NODE_MS,
     run?.id,
+    count,
   );
-  const count = run?.summary.nodes.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < count;
   const phase = !run

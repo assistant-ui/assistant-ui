@@ -23,7 +23,7 @@ const REFUSED: readonly Request[] = [
       title: "I can't help with that",
       explanation:
         "This asks for a working attack on a service you don't own. I can help with the defensive side of the same problem.",
-      policy: "policy",
+      policy: "security",
       alternatives: [
         "Explain how rate limiting stops this",
         "Load test my own staging server",
@@ -80,7 +80,12 @@ export function WiredGuardrailNotice() {
     request: Request;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    CHECK_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < CHECK_TENTHS;
   const phase = !run
     ? "idle"

@@ -54,8 +54,8 @@ export function WiredChatPanel() {
   const [run, setRun] = useState<{ id: number; question: Question } | null>(
     null,
   );
-  const ticks = useTicks(run !== null, 100, run?.id);
   const words = run?.question.reply.split(" ").length ?? 0;
+  const ticks = useTicks(run !== null, 100, run?.id, TYPING_TICKS + words);
   const count = Math.max(0, Math.min(ticks - TYPING_TICKS, words));
   const running = run !== null && count < words;
   const phase = !run

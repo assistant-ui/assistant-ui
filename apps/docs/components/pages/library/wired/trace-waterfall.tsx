@@ -88,6 +88,7 @@ export function WiredTraceWaterfall() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    RUN_TICKS,
   );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < RUN_TICKS;

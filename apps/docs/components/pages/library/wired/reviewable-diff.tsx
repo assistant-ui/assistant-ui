@@ -120,7 +120,12 @@ export function WiredReviewableDiff() {
     applied: boolean;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    DRAFT_TENTHS,
+  );
   const drafting = run !== null && !run.stopped && tick < DRAFT_TENTHS;
   const hunks =
     run?.proposal.hunks.map((hunk) => ({

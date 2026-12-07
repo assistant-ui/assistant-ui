@@ -86,8 +86,13 @@ export function WiredDaySeparator() {
     /** How many follow-ups had landed when it was cancelled. */
     stoppedAt: number | null;
   } | null>(null);
-  const tick = useTicks(run !== null && run.stoppedAt === null, 100, run?.id);
   const total = run?.request.followUps.length ?? 0;
+  const tick = useTicks(
+    run !== null && run.stoppedAt === null,
+    100,
+    run?.id,
+    ACK_TENTHS + total * DAY_TENTHS,
+  );
   const landed = Math.min(
     Math.max(Math.floor((tick - ACK_TENTHS) / DAY_TENTHS), 0),
     total,

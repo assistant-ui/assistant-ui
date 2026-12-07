@@ -60,6 +60,7 @@ export function WiredOnboarding() {
     started && !run?.stopped,
     100,
     `${run?.id}-${run?.ended}`,
+    REPLY_TENTHS,
   );
   const running = started && !run?.stopped && ticks < REPLY_TENTHS;
   const phase = !run

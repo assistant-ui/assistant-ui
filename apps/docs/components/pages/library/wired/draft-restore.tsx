@@ -67,12 +67,13 @@ export function WiredDraftRestore() {
     choice: "restored" | "discarded" | null;
     stopped: boolean;
   } | null>(null);
+  const restored = run?.choice === "restored";
   const ticks = useTicks(
     run !== null && !run.stopped && run.choice !== "discarded",
     100,
     `${run?.id}-${run?.choice}`,
+    restored ? REPLY_TENTHS : OPEN_TENTHS,
   );
-  const restored = run?.choice === "restored";
   const running =
     run !== null &&
     !run.stopped &&

@@ -98,7 +98,12 @@ export function WiredModelSelector() {
     stoppedAt: number | null;
   } | null>(null);
   const words = run?.question.replies[model].split(" ") ?? [];
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 90, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    90,
+    run?.id,
+    words.length,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < words.length;
   const phase = !run

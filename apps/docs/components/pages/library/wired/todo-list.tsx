@@ -93,6 +93,7 @@ export function WiredTodoList() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    run?.job.todos.length ?? 0,
   );
   const total = run?.job.todos.length ?? 0;
   const at = run?.stoppedAt ?? ticks;

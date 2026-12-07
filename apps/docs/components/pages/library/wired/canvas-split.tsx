@@ -74,9 +74,14 @@ export function WiredCanvasSplit() {
     doc: Doc;
     closed: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.closed, LINE_MS, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.closed,
+    LINE_MS,
+    run?.id,
+    (run?.doc.lines.length ?? 0) - 1,
+  );
   const visible = Math.min(ticks + 1, run?.doc.lines.length ?? 0);
-  const writing = run !== null && visible < run.doc.lines.length;
+  const writing = run !== null && !run.closed && visible < run.doc.lines.length;
   const phase = !run
     ? "idle"
     : run.closed

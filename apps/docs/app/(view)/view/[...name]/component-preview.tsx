@@ -46,7 +46,8 @@ function useFixture(slug: string, key: string | null) {
           Fixture: states?.find((state) => state.key === key)?.Component,
         });
       },
-      () => {},
+      (error: unknown) =>
+        console.error(`Could not load the states of ${slug}`, error),
     );
     return () => {
       current = false;

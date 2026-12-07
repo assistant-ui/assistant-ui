@@ -125,12 +125,18 @@ export function WiredComposer() {
     model: string;
     stopped: boolean;
   } | null>(null);
-  const runTicks = useTicks(run !== null && !run.stopped, 100, run?.id);
-  const uploadTicks = useTicks(upload !== null, 100, upload?.id);
+  const runTicks = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    REPLY_TENTHS,
+  );
+  const uploadTicks = useTicks(upload !== null, 100, upload?.id, UPLOAD_TENTHS);
   const voiceTicks = useTicks(
     voice !== null,
     100,
     `${voice?.id}-${voice?.recording}`,
+    voice?.recording ? Number.POSITIVE_INFINITY : TRANSCRIBE_TENTHS,
   );
   const transcribed =
     voice !== null && !voice.recording && voiceTicks >= TRANSCRIBE_TENTHS;

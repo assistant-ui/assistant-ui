@@ -98,7 +98,7 @@ export function WiredSettingsPanel() {
     before: Settings;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const ticks = useTicks(run !== null && !run.stopped, 100, run?.id, STEPS);
   const running = run !== null && !run.stopped && ticks < STEPS;
   const phase = !run
     ? "idle"

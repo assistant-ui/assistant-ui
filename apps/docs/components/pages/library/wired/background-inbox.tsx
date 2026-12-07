@@ -120,14 +120,15 @@ export function WiredBackgroundInbox() {
     stoppedAt: number | null;
     collected: string | null;
   } | null>(null);
+  const jobs = run?.batch.jobs ?? [];
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    Math.max(0, ...jobs.map((job) => job.takes)),
   );
   const at = run?.stoppedAt ?? ticks;
   const stopped = run !== null && run.stoppedAt !== null;
-  const jobs = run?.batch.jobs ?? [];
   const running = !stopped && jobs.some((job) => at < job.takes);
   const collected = jobs.find((job) => job.id === run?.collected);
   const phase = !run

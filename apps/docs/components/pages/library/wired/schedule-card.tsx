@@ -79,7 +79,12 @@ export function WiredScheduleCard() {
     enabled: boolean;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    SETUP_TICKS,
+  );
   const running = run !== null && !run.stopped && ticks < SETUP_TICKS;
   const phase = !run
     ? "idle"

@@ -101,7 +101,12 @@ export function WiredMcpServerPanel() {
     stopped: boolean;
   } | null>(null);
   const authorized = run?.authorized === true;
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    CONNECT_TENTHS,
+  );
   const connecting = run !== null && !run.stopped && tick < CONNECT_TENTHS;
   const phase = !run
     ? "idle"

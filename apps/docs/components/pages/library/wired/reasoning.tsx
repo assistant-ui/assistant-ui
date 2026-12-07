@@ -81,6 +81,7 @@ export function WiredReasoning() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    run?.question.steps.length ?? 0,
   );
   const total = run?.question.steps.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;

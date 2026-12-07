@@ -66,7 +66,12 @@ export function WiredThinkingIndicator() {
     question: Question;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    (run?.question.steps.length ?? 0) * STEP_TENTHS,
+  );
   const steps = run?.question.steps ?? [];
   const running =
     run !== null && !run.stopped && tick < steps.length * STEP_TENTHS;

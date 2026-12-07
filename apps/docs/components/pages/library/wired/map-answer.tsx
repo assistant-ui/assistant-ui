@@ -78,6 +78,7 @@ export function WiredMapAnswer() {
     run !== null && run.stoppedAt === null,
     PIN_MS,
     run?.id,
+    (run?.places.pins.length ?? 1) - 1,
   );
   const total = run?.places.pins.length ?? 0;
   const shown = Math.min((run?.stoppedAt ?? ticks) + 1, total);

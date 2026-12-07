@@ -2,7 +2,7 @@ import { states as fixtures } from "@/components/demo/elements/states/attachment
 import type { LibraryStates } from "../states";
 import { DEFAULT_STATE, pickFixtures } from "./pick";
 
-// The props-only build draws attachments already sent, so it has no upload states.
+// These fixtures draw the runtime build; the props-only build only draws attachments already sent.
 export const states: LibraryStates = [
   DEFAULT_STATE,
   ...pickFixtures(

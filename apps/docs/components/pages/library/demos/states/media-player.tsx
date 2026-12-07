@@ -1,11 +1,11 @@
 "use client";
 
-import {
-  AudioPlayer,
-  VideoPlayer,
-} from "@/components/assistant-ui/elements/media-player";
+import { VideoPlayer } from "@/components/assistant-ui/elements/media-player";
+import { states as fixtures } from "@/components/demo/elements/states/media-player";
 import type { LibraryStates } from "../states";
-import { DEFAULT_STATE } from "./pick";
+import { DEFAULT_STATE, fixtureOf } from "./pick";
+
+const AudioError = fixtureOf(fixtures, "error");
 
 export const states: LibraryStates = [
   DEFAULT_STATE,
@@ -22,11 +22,7 @@ export const states: LibraryStates = [
           className="max-w-sm"
         />
       ) : (
-        <AudioPlayer
-          src="/media/standup-recording-2026-09-26.mp3"
-          title="Standup recording"
-          durationMs={912_000}
-        />
+        <AudioError />
       ),
   },
 ];

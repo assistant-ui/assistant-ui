@@ -72,7 +72,12 @@ export function WiredContextDisplay() {
     task: Task;
     stoppedAt: number | null;
   } | null>(null);
-  const tick = useTicks(run !== null && run.stoppedAt === null, 100, run?.id);
+  const tick = useTicks(
+    run !== null && run.stoppedAt === null,
+    100,
+    run?.id,
+    RUN_TENTHS,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && tick < RUN_TENTHS;
   const progress = run ? Math.min((run.stoppedAt ?? tick) / RUN_TENTHS, 1) : 0;

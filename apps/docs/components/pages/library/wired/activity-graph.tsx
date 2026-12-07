@@ -78,12 +78,13 @@ export function WiredActivityGraph() {
     series: Series;
     stoppedAt: number | null;
   } | null>(null);
+  const months = Math.ceil(DAYS / MONTH_DAYS);
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    months,
   );
-  const months = Math.ceil(DAYS / MONTH_DAYS);
   const running = run !== null && run.stoppedAt === null && ticks < months;
   const phase = !run
     ? "idle"

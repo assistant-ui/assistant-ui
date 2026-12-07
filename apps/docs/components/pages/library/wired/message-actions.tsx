@@ -74,6 +74,7 @@ export function WiredMessageActions() {
     run !== null && !run.stopped,
     100,
     run && `${run.id}:${run.write}`,
+    WRITE_TENTHS,
   );
   const running = run !== null && !run.stopped && tick < WRITE_TENTHS;
   const replyAt = (version: number) =>

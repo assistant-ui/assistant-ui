@@ -67,7 +67,12 @@ export function WiredConversationSearch() {
     activeIndex: number;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    SEARCH_TENTHS,
+  );
   const running = run !== null && !run.stopped && ticks < SEARCH_TENTHS;
   const hits = run ? hitsFor(run.query) : [];
   const phase = !run
@@ -116,9 +121,11 @@ export function WiredConversationSearch() {
         ) : (
           <>
             <p className="text-sm leading-relaxed">
-              {hits.length === 0
-                ? `“${run.query}” does not come up earlier in this conversation.`
-                : `“${run.query}” comes up in ${hits.length} ${hits.length === 1 ? "message" : "messages"}.`}
+              {run.query.trim() === ""
+                ? "Type a word to find where it comes up in this conversation."
+                : hits.length === 0
+                  ? `“${run.query}” does not come up earlier in this conversation.`
+                  : `“${run.query}” comes up in ${hits.length} ${hits.length === 1 ? "message" : "messages"}.`}
             </p>
             <ConversationSearch
               query={run.query}

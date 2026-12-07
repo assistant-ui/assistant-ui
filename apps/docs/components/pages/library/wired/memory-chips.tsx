@@ -68,6 +68,7 @@ export function WiredMemoryChips() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    (run?.note.learned.length ?? 0) + 1,
   );
   const total = run?.note.learned.length ?? 0;
   const shown = Math.min(run?.stoppedAt ?? ticks, total);

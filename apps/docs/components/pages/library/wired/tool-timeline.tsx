@@ -102,6 +102,7 @@ export function WiredToolTimeline() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    run?.change.steps.length ?? 0,
   );
   const total = run?.change.steps.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;

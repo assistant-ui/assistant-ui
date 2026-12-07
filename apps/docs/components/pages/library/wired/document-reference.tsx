@@ -89,12 +89,13 @@ export function WiredDocumentReference() {
     stoppedAt: number | null;
     openedPage: number | null;
   } | null>(null);
+  const total = run?.lookup.anchors.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     ANCHOR_MS,
     run?.id,
+    total,
   );
-  const total = run?.lookup.anchors.length ?? 0;
   const found = Math.min(run?.stoppedAt ?? ticks, total);
   const running = run !== null && run.stoppedAt === null && ticks < total;
   const phase = !run

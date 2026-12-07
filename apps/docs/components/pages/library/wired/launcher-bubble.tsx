@@ -60,7 +60,12 @@ export function WiredLauncherBubble() {
   const [run, setRun] = useState<{ id: number; question: Question } | null>(
     null,
   );
-  const ticks = useTicks(run !== null, 100, run?.id);
+  const ticks = useTicks(
+    run !== null,
+    100,
+    run?.id,
+    TYPING_TICKS + (run?.question.reply.split(" ").length ?? 0),
+  );
   const words = run?.question.reply.split(" ").length ?? 0;
   const count = Math.max(0, Math.min(ticks - TYPING_TICKS, words));
   const phase = open

@@ -40,11 +40,13 @@ function subscribe(onChange: () => void) {
   };
 }
 
+let remembered: Design = "library";
+
 function read(): Design {
   try {
     return window.localStorage.getItem(KEY) === "site" ? "site" : "library";
   } catch {
-    return "library";
+    return remembered;
   }
 }
 
@@ -53,10 +55,11 @@ function useLibraryDesign() {
 }
 
 function setLibraryDesign(design: Design) {
+  remembered = design;
   try {
     window.localStorage.setItem(KEY, design);
   } catch {
-    return;
+    // Blocked storage keeps the pick in memory for this page.
   }
   window.dispatchEvent(new Event(CHANGE));
 }
@@ -80,7 +83,10 @@ export function DesignMenu() {
   return (
     <Menu.Root>
       <LibraryDesignStyle />
-      <Menu.Trigger className="text-muted-foreground hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1">
+      <Menu.Trigger
+        aria-label="Design"
+        className="text-muted-foreground hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1"
+      >
         <ShapesIcon className="size-4 sm:hidden" />
         <span className="hidden sm:inline">Design</span>
       </Menu.Trigger>

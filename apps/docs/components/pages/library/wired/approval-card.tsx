@@ -135,6 +135,7 @@ export function WiredApprovalCard() {
     approved && !shown.stopped,
     100,
     `${shown?.id}:${shown?.decision}`,
+    RUN_TICKS,
   );
   const running = approved && !shown.stopped && ticks < RUN_TICKS;
   const phase = !shown

@@ -89,6 +89,7 @@ export function WiredTaskCard() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    (run?.task.steps.length ?? 0) + 1,
   );
   const total = run?.task.steps.length ?? 0;
   const at = run?.stoppedAt ?? ticks;

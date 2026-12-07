@@ -54,6 +54,7 @@ export function WiredStoppedRun() {
     run !== null && run.stoppedAt === null && !run.discarded,
     90,
     run && `${run.id}:${run.stretch}`,
+    run ? words.length - run.from : 0,
   );
   const reached = run ? Math.min(run.from + ticks, words.length) : 0;
   const limit = run?.limit ?? null;

@@ -59,7 +59,12 @@ export function WiredWebPreview() {
     page: Page;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    LOAD_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < LOAD_TENTHS;
   const phase = !run
     ? "idle"

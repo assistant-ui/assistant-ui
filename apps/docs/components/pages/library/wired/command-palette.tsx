@@ -61,6 +61,7 @@ export function WiredCommandPalette() {
     ran !== null && !run?.stopped,
     100,
     `${run?.id}-${ran?.id}`,
+    RUN_TENTHS,
   );
   const running = ran !== null && !run?.stopped && ticks < RUN_TENTHS;
   const phase = !run
@@ -81,7 +82,7 @@ export function WiredCommandPalette() {
     <WiredThread
       starters={STARTERS.map((starter) => starter.prompt)}
       placeholder="Or name a command"
-      hint="Ask how to do something and the palette offers the command."
+      hint="Name a command and the palette offers it."
       prompt={run?.prompt ?? null}
       running={running}
       onSend={(prompt) => {

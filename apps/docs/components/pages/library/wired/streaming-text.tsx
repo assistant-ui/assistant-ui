@@ -73,7 +73,12 @@ export function WiredStreamingText() {
     /** How many words had arrived when it was stopped. */
     stoppedAt: number | null;
   } | null>(null);
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 80, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    80,
+    run?.id,
+    run ? wordCount(run.answer.segments) : 0,
+  );
   const total = run ? wordCount(run.answer.segments) : 0;
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < total;

@@ -99,7 +99,12 @@ export function WiredInlineCitation() {
     openIndex: number | null;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    READ_TENTHS,
+  );
   const reading = run !== null && !run.stopped && tick < READ_TENTHS;
   const sources =
     run?.answer.segments.flatMap((segment) =>

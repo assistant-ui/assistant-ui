@@ -162,13 +162,22 @@ export function WiredThread({
   );
 }
 
-/** Counts up while `running`, in steps of `ms`, from zero each time `key` changes. */
-export function useTicks(running: boolean, ms: number, key: unknown) {
+/**
+ * Counts up while `running`, in steps of `ms`, from zero each time `key` changes,
+ * and stops at `limit`, the tick after which the demo has nothing left to show.
+ */
+export function useTicks(
+  running: boolean,
+  ms: number,
+  key: unknown,
+  limit = Number.POSITIVE_INFINITY,
+) {
   const [state, setState] = useState({ key, ticks: 0 });
   const ticks = state.key === key ? state.ticks : 0;
+  const active = running && ticks < limit;
 
   useEffect(() => {
-    if (!running) return;
+    if (!active) return;
     const id = setInterval(
       () =>
         setState((current) => ({
@@ -178,7 +187,7 @@ export function useTicks(running: boolean, ms: number, key: unknown) {
       ms,
     );
     return () => clearInterval(id);
-  }, [running, ms, key]);
+  }, [active, ms, key]);
 
   return ticks;
 }

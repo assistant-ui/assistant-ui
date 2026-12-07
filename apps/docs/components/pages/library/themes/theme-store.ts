@@ -27,19 +27,22 @@ function subscribe(onChange: () => void) {
   };
 }
 
+const memory = new Map<string, string>();
+
 function readItem(key: string) {
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null;
+    return memory.get(key) ?? null;
   }
 }
 
 function writeItem(key: string, value: string) {
+  memory.set(key, value);
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    return;
+    // Blocked storage keeps the value in memory for this page.
   }
   window.dispatchEvent(new Event(CHANGE));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   EmptyState,
   EmptyStateComposer,
@@ -50,8 +50,9 @@ const STATUS = {
 /** Start a new thread from its empty state and watch it give way to the first reply. */
 export function WiredEmptyState() {
   const [run, setRun] = useState<{ id: number; start: Start } | null>(null);
-  const ticks = useTicks(run !== null, WORD_MS, run?.id);
+  const runs = useRef(0);
   const words = run?.start.reply.split(" ") ?? [];
+  const ticks = useTicks(run !== null, WORD_MS, run?.id, words.length);
   const running = run !== null && ticks < words.length;
   const phase = !run ? "empty" : running ? "running" : "done";
   const [label, note] = STATUS[phase];
@@ -67,7 +68,7 @@ export function WiredEmptyState() {
               <EmptyStateSuggestion
                 key={start.prompt}
                 index={i}
-                onClick={() => setRun({ id: 1, start })}
+                onClick={() => setRun({ id: ++runs.current, start })}
               >
                 {start.prompt}
               </EmptyStateSuggestion>

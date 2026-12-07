@@ -4,8 +4,7 @@ import { useState } from "react";
 import { HeatGraph } from "@/components/assistant-ui/elements/heat-graph";
 import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 
-const DAYS = 112;
-const WEEKS = DAYS / 7;
+const WEEKS = 16;
 
 type Report = {
   prompt: string;
@@ -43,9 +42,12 @@ const reportFor = (prompt: string): Report =>
 
 const pointsFor = (report: Report) => {
   const today = new Date();
-  return Array.from({ length: DAYS }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - (DAYS - 1 - index));
+  const start = new Date(today);
+  start.setDate(today.getDate() - ((today.getDay() + 6) % 7) - (WEEKS - 1) * 7);
+  const days = Math.round((today.getTime() - start.getTime()) / 86_400_000) + 1;
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
     return { date, count: report.count(index, date.getDay()) };
   });
 };
@@ -65,7 +67,12 @@ export function WiredHeatGraph() {
     points: ReturnType<typeof pointsFor>;
     stoppedAt: number | null;
   } | null>(null);
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 180, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    180,
+    run?.id,
+    WEEKS,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < WEEKS;
   const phase = !run

@@ -95,6 +95,7 @@ export function WiredFlowGraph() {
     run !== null && run.stoppedAt === null,
     NODE_MS,
     run?.id,
+    run?.task.steps.length ?? 0,
   );
   const total = run?.task.steps.length ?? 0;
   const at = run?.stoppedAt ?? ticks;

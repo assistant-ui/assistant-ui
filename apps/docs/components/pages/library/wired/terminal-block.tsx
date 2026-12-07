@@ -93,7 +93,12 @@ export function WiredTerminalBlock() {
   const total = run
     ? run.command.lines.length + (run.command.stderr?.length ?? 0)
     : 0;
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 550, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    550,
+    run?.id,
+    total + 1,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks <= total;
   const phase = !run

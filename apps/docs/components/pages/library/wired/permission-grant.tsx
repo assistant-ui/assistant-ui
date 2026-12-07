@@ -101,6 +101,7 @@ export function WiredPermissionGrant() {
     run !== null && !run.stopped,
     100,
     `${run?.id}:${run?.scope}`,
+    run?.scope === "pending" ? ASK_TENTHS : WORK_TENTHS,
   );
   const asking =
     run !== null &&

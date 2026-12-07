@@ -16,7 +16,7 @@ export type InstallBuild = {
   runtime: boolean;
 };
 
-export const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun"] as const;
+export const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm"] as const;
 export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
 const RUNNERS: Record<PackageManager, string> = {
@@ -24,6 +24,7 @@ const RUNNERS: Record<PackageManager, string> = {
   yarn: "npx",
   pnpm: "pnpm dlx",
   bun: "bunx --bun",
+  xpm: "xpx",
 };
 
 const ADDERS: Record<PackageManager, string> = {
@@ -31,6 +32,7 @@ const ADDERS: Record<PackageManager, string> = {
   yarn: "yarn add",
   pnpm: "pnpm add",
   bun: "bun add",
+  xpm: "xpm add",
 };
 
 /** Whether the command reads differently per package manager. */

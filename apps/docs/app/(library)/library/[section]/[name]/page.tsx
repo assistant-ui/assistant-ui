@@ -83,6 +83,7 @@ export default async function LibraryComponentPage(props: {
       <div
         className={cn(
           "mt-5",
+          // The offset also clears ThemeActions (mt-4 h-7) under the viewer.
           component.category === "themes" && "[--viewer-offset:21.75rem]",
         )}
       >

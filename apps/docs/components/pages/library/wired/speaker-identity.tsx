@@ -120,7 +120,12 @@ export function WiredSpeakerIdentity() {
     /** How many turns had landed when it was stopped. */
     stoppedAt: number | null;
   } | null>(null);
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 100, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    100,
+    run?.id,
+    (run?.task.turns.length ?? 0) * TURN_TENTHS,
+  );
   const total = run?.task.turns.length ?? 0;
   const landed = Math.min(Math.floor(ticks / TURN_TENTHS) + 1, total);
   const shown = run?.stoppedAt ?? landed;

@@ -1,30 +1,13 @@
 "use client";
 
 import { createElement } from "react";
-import {
-  ReasoningPanel,
-  type ReasoningStep,
-} from "@/components/assistant-ui/elements/reasoning-panel";
+import { ReasoningPanel } from "@/components/assistant-ui/elements/reasoning-panel";
+import { STEPS } from "@/components/demo/elements/reasoning-panel";
 import { states as fixtures } from "@/components/demo/elements/states/reasoning";
 import type { LibraryStates } from "../states";
 import { DEFAULT_STATE, fixtureOf } from "./pick";
 
 const noop = () => {};
-
-const STEPS: ReasoningStep[] = [
-  {
-    title: "Reading the request",
-    body: "The user wants drafts restored per thread, so the composer state has to move out of component state.",
-  },
-  {
-    title: "Locating the seam",
-    body: "Draft state already flows through the runtime; persisting it per thread id avoids a parallel store.",
-  },
-  {
-    title: "Settling on an approach",
-    body: "Keep a map keyed by thread id, hydrate on switch, and clear the entry once a message is sent.",
-  },
-];
 
 const Streaming = fixtureOf(fixtures, "streaming");
 const Collapsed = fixtureOf(fixtures, "collapsed");

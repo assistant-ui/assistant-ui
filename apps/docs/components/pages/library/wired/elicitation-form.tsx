@@ -118,7 +118,12 @@ export function WiredElicitationForm() {
     state: ElicitationState;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    CALL_TENTHS,
+  );
   const calling = run !== null && !run.stopped && tick < CALL_TENTHS;
   const phase = !run
     ? "idle"

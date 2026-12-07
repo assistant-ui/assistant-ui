@@ -78,6 +78,7 @@ export function WiredWebSearch() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    SEARCH_TICKS + (run?.search.results.length ?? 0),
   );
   const count = run?.search.results.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;

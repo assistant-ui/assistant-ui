@@ -66,6 +66,7 @@ export function WiredQuotaBanner() {
     run !== null && !run.refused && !run.stopped,
     TICK_MS,
     run?.id,
+    RUN_TICKS,
   );
   const running =
     run !== null && !run.refused && !run.stopped && ticks < RUN_TICKS;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { XIcon } from "lucide-react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { kindOf } from "@/components/pages/library/related-list";
 import {
   toggleSavedItem,
   useSavedItems,
@@ -16,14 +17,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-
-const SECTION_NAMES: Record<string, string> = {
-  components: "Component",
-  examples: "Example",
-  packages: "Package",
-  utilities: "Utility",
-  skills: "Skill",
-};
 
 export function SavedSheet() {
   const items = useSavedItems();
@@ -63,11 +56,12 @@ export function SavedSheet() {
                     {item.title}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    {SECTION_NAMES[item.href.split("/")[2] ?? ""] ?? "Item"}
+                    {kindOf(item.href)}
                   </span>
                 </SheetClose>
                 <TooltipIconButton
                   tooltip="Remove"
+                  aria-label={`Remove ${item.title}`}
                   side="left"
                   onClick={() => toggleSavedItem(item)}
                 >

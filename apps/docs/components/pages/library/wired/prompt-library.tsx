@@ -96,6 +96,7 @@ export function WiredPromptLibrary() {
     sent !== null && !run?.stopped,
     100,
     `${run?.id}-${sent?.id}`,
+    REPLY_TENTHS,
   );
   const running = sent !== null && !run?.stopped && ticks < REPLY_TENTHS;
   const phase = !run

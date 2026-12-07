@@ -93,6 +93,7 @@ export function WiredScoreBreakdown() {
     run !== null && run.stoppedAt === null,
     CRITERION_MS,
     run?.id,
+    (run?.review.criteria.length ?? 0) - 1,
   );
   const total = run?.review.criteria.length ?? 0;
   const running = run !== null && run.stoppedAt === null && ticks < total - 1;

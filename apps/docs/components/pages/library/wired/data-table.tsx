@@ -128,12 +128,13 @@ export function WiredDataTable() {
     query: Query;
     stoppedAt: number | null;
   } | null>(null);
+  const total = run?.query.rows.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     ROW_MS,
     run?.id,
+    total,
   );
-  const total = run?.query.rows.length ?? 0;
   const running = run !== null && run.stoppedAt === null && ticks < total;
   const phase = !run
     ? "idle"

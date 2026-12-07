@@ -112,6 +112,7 @@ export function WiredResearchReport() {
     run !== null && run.stoppedAt === null,
     SECTION_MS,
     run?.id,
+    run?.brief.sections.length ?? 0,
   );
   const total = run?.brief.sections.length ?? 0;
   const written = Math.min(run?.stoppedAt ?? ticks, total);

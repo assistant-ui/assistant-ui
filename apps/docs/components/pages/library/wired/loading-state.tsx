@@ -77,7 +77,7 @@ export function WiredLoadingState() {
     job: Job;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(run !== null && !run.stopped, 100, run?.id, RUN_TENTHS);
   const running = run !== null && !run.stopped && tick < RUN_TENTHS;
   const phase = !run
     ? "idle"

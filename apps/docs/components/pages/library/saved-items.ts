@@ -17,12 +17,14 @@ let cache: { raw: string | null; items: readonly SavedItem[] } = {
   items: NONE,
 };
 
+let remembered: string | null = null;
+
 function read(): readonly SavedItem[] {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = window.localStorage.getItem(KEY);
   } catch {
-    return NONE;
+    raw = remembered;
   }
   if (raw === cache.raw) return cache.items;
   let items: readonly SavedItem[] = NONE;
@@ -62,10 +64,11 @@ export function toggleSavedItem(item: SavedItem) {
   const next = items.some((entry) => entry.href === item.href)
     ? items.filter((entry) => entry.href !== item.href)
     : [item, ...items];
+  remembered = JSON.stringify(next);
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
+    window.localStorage.setItem(KEY, remembered);
   } catch {
-    return;
+    // Blocked storage keeps the list in memory for this page.
   }
   window.dispatchEvent(new Event(CHANGE));
 }

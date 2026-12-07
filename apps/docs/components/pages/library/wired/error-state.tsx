@@ -80,6 +80,7 @@ export function WiredErrorState() {
     run !== null && !run.stopped,
     100,
     run && `${run.id}:${run.retried}`,
+    run?.retried ? RETRY_TENTHS : RUN_TENTHS,
   );
   const phase = !run
     ? "idle"

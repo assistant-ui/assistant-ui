@@ -32,7 +32,12 @@ export function WiredMessageQueue() {
     /** How many tasks had finished when it was stopped. */
     stoppedAt: number | null;
   } | null>(null);
-  const tick = useTicks(run !== null && run.stoppedAt === null, 100, run?.id);
+  const tick = useTicks(
+    run !== null && run.stoppedAt === null,
+    100,
+    run?.id,
+    (run?.tasks.length ?? 0) * TASK_TENTHS,
+  );
   const total = run?.tasks.length ?? 0;
   const finished =
     run?.stoppedAt ?? Math.min(Math.floor(tick / TASK_TENTHS), total);

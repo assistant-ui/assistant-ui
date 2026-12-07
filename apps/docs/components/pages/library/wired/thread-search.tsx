@@ -76,6 +76,7 @@ export function WiredThreadSearch() {
     opened !== null && !run?.stopped,
     100,
     `${run?.id}-${opened?.id}`,
+    OPEN_TENTHS,
   );
   const running = opened !== null && !run?.stopped && ticks < OPEN_TENTHS;
   const phase = !run

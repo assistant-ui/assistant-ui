@@ -6,6 +6,7 @@ import {
   type GeoMapPlace,
   type GeoMapRoute,
 } from "@/components/assistant-ui/elements/geo-map";
+import { PLACES } from "@/components/demo/elements/geo-map";
 import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 
 const PLACE_MS = 700;
@@ -21,29 +22,7 @@ type Outing = {
 
 const CAMPUS: Outing = {
   prompt: "Plan a short walk across campus",
-  places: [
-    {
-      id: "library",
-      lat: 1.2966,
-      lng: 103.7764,
-      label: "Central Library",
-      description: "A calm place to begin.",
-    },
-    {
-      id: "museum",
-      lat: 1.2974,
-      lng: 103.776,
-      label: "University Museum",
-      description: "Five minutes across the lawn.",
-    },
-    {
-      id: "garden",
-      lat: 1.2955,
-      lng: 103.7783,
-      label: "Botanic Garden gate",
-      description: "The route finishes here.",
-    },
-  ],
+  places: PLACES,
   route: {
     id: "campus",
     label: "Campus walk",
@@ -122,6 +101,7 @@ export function WiredGeoMap() {
     run !== null && run.stoppedAt === null,
     PLACE_MS,
     run?.id,
+    (run?.outing.places.length ?? 1) - 1,
   );
   const total = run?.outing.places.length ?? 0;
   const shown = Math.min((run?.stoppedAt ?? ticks) + 1, total);

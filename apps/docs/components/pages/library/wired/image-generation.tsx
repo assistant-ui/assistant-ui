@@ -58,6 +58,7 @@ export function WiredImageGeneration() {
     run !== null && !run.stopped,
     100,
     `${run?.id}:${run?.takes}`,
+    RUN_TENTHS,
   );
   const running = run !== null && !run.stopped && tick < RUN_TENTHS;
   const phase = !run

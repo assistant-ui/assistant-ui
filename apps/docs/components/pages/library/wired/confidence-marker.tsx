@@ -93,7 +93,12 @@ export function WiredConfidenceMarker() {
     stopped: boolean;
   } | null>(null);
   const [hoveredId, setHoveredId] = useState("");
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    CHECK_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < CHECK_TENTHS;
   const phase = !run
     ? "idle"

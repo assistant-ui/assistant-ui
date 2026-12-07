@@ -92,6 +92,7 @@ export function WiredSubagentList() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    Math.max(0, ...(run?.fanout.lengths ?? [])) + SUMMARY_TICKS,
   );
   const lengths = run?.fanout.lengths ?? [];
   const last = Math.max(0, ...lengths);

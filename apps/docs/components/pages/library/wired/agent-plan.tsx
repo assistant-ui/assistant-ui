@@ -89,12 +89,13 @@ export function WiredAgentPlan() {
     /** How many steps were done when it was stopped. */
     stoppedAt: number | null;
   } | null>(null);
+  const total = run?.plan.steps.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    total,
   );
-  const total = run?.plan.steps.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < total;
   const phase = !run

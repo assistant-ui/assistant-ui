@@ -15,6 +15,10 @@ export function isPreviewMessage(data: unknown): data is PreviewMessage {
     typeof data === "object" &&
     data !== null &&
     "type" in data &&
-    data.type === PREVIEW_MESSAGE
+    data.type === PREVIEW_MESSAGE &&
+    ("playing" in data ||
+      "action" in data ||
+      "look" in data ||
+      "status" in data)
   );
 }

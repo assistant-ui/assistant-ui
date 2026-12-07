@@ -93,6 +93,7 @@ export function WiredSharedConversation() {
     run !== null && !run.stopped,
     100,
     `${run?.id}-${run?.continued}`,
+    run?.continued ? REPLY_TENTHS : OPEN_TENTHS,
   );
   const running =
     run !== null &&

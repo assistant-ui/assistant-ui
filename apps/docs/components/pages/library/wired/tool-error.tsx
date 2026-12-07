@@ -85,6 +85,7 @@ export function WiredToolError() {
     run !== null && !run.stopped && !run.skipped,
     100,
     `${run?.id}:${run?.retries}`,
+    CALL_TENTHS,
   );
   const busy =
     run !== null && !run.stopped && !run.skipped && tick < CALL_TENTHS;

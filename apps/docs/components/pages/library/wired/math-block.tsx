@@ -116,6 +116,7 @@ export function WiredMathBlock() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    (run?.working.steps.length ?? 1) - 1,
   );
   const total = run?.working.steps.length ?? 0;
   const running = run !== null && run.stoppedAt === null && ticks < total - 1;

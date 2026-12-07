@@ -62,6 +62,7 @@ export function WiredNumberTicker() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    (run?.count.values.length ?? 1) - 1,
   );
   const last = (run?.count.values.length ?? 1) - 1;
   const step = Math.min(run?.stoppedAt ?? ticks, last);

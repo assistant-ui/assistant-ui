@@ -11,28 +11,25 @@ import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 
 type Reply = {
   prompt: string;
-  model: string;
-  Logo: ComponentType<LogoProps>;
+  /** The model that answers and its mark; none when the prompt names no model. */
+  model?: { name: string; Logo: ComponentType<LogoProps> };
   text: string;
 };
 
 const REPLIES: readonly Reply[] = [
   {
     prompt: "Ask Claude for a haiku about deploys",
-    model: "Claude",
-    Logo: ClaudeLogo,
+    model: { name: "Claude", Logo: ClaudeLogo },
     text: "Green checks down the line. Friday, four fifty-nine pm. Merge, and walk away.",
   },
   {
     prompt: "Ask ChatGPT to name my cat",
-    model: "ChatGPT",
-    Logo: OpenAILogo,
+    model: { name: "ChatGPT", Logo: OpenAILogo },
     text: "Biscuit, if she is round. Pixel, if she is fast. Admiral, if she runs the house.",
   },
   {
     prompt: "Ask Gemini for a fact about octopuses",
-    model: "Gemini",
-    Logo: GeminiLogo,
+    model: { name: "Gemini", Logo: GeminiLogo },
     text: "An octopus has three hearts, and one of them stops beating while it swims.",
   },
 ];
@@ -40,15 +37,21 @@ const REPLIES: readonly Reply[] = [
 const replyFor = (prompt: string): Reply => {
   const exact = REPLIES.find((reply) => reply.prompt === prompt);
   if (exact) return exact;
-  const named =
-    REPLIES.find((reply) =>
-      prompt.toLowerCase().includes(reply.model.toLowerCase()),
-    ) ?? REPLIES[0]!;
-  return {
-    ...named,
-    prompt,
-    text: `${named.model} here. This reply is mine, so it carries my mark.`,
-  };
+  const named = REPLIES.find(
+    (reply) =>
+      reply.model &&
+      prompt.toLowerCase().includes(reply.model.name.toLowerCase()),
+  )?.model;
+  return named
+    ? {
+        model: named,
+        prompt,
+        text: `${named.name} here. This reply is mine, so it carries my mark.`,
+      }
+    : {
+        prompt,
+        text: "No model was named, so no mark heads this reply. Name Claude, ChatGPT or Gemini to see one.",
+      };
 };
 
 const STATUS = {
@@ -66,7 +69,12 @@ export function WiredLogos() {
     stoppedAt: number | null;
   } | null>(null);
   const words = run?.reply.text.split(" ") ?? [];
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 90, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    90,
+    run?.id,
+    words.length,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < words.length;
   const phase = !run
@@ -78,7 +86,6 @@ export function WiredLogos() {
         : "done";
   const [label, note] = STATUS[phase];
   useWiredStatus(label, note);
-  const Logo = run?.reply.Logo;
 
   return (
     <WiredThread
@@ -98,12 +105,16 @@ export function WiredLogos() {
         setRun((current) => current && { ...current, stoppedAt: ticks })
       }
     >
-      {run && Logo && (
+      {run && (
         <>
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Logo className={running ? "size-4 animate-pulse" : "size-4"} />
-            {run.reply.model}
-          </div>
+          {run.reply.model && (
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <run.reply.model.Logo
+                className={running ? "size-4 animate-pulse" : "size-4"}
+              />
+              {run.reply.model.name}
+            </div>
+          )}
           <p className="text-sm leading-relaxed">
             {words.slice(0, run.stoppedAt ?? ticks).join(" ")}
             {stopped && (

@@ -93,7 +93,12 @@ export function WiredGenerativeUi() {
     stoppedAt: number | null;
   } | null>(null);
   const total = run?.card.nodes.length ?? 0;
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 500, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    500,
+    run?.id,
+    total + 1,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks <= total;
   const phase = !run

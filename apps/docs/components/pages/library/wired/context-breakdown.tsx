@@ -29,7 +29,7 @@ const BEFORE: readonly ContextSegment[] = [
 type Request = {
   prompt: string;
   label: string;
-  after: Record<string, number>;
+  after: Record<string, (tokens: number) => number>;
   reply: string;
 };
 
@@ -37,21 +37,23 @@ const REQUESTS: readonly Request[] = [
   {
     prompt: "Attach the design doc",
     label: "Reading design.md",
-    after: { "Attached files": 59_500, Conversation: 54_100 },
-    reply:
-      "design.md is attached. It took 38,500 tokens, so the context is close to full.",
+    after: {
+      "Attached files": (tokens) => tokens + 38_500,
+      Conversation: (tokens) => tokens + 1_500,
+    },
+    reply: "design.md is attached. It took 38,500 tokens.",
   },
   {
     prompt: "Compact the conversation",
     label: "Summarizing 64 messages",
-    after: { Conversation: 9_400 },
+    after: { Conversation: () => 9_400 },
     reply:
-      "The first 64 messages are now one summary. The conversation went from 52,600 to 9,400 tokens.",
+      "The first 64 messages are now one summary, and the conversation is down to 9,400 tokens.",
   },
   {
     prompt: "Drop the attached files",
     label: "Removing 3 files",
-    after: { "Attached files": 0 },
+    after: { "Attached files": () => 0 },
     reply: "The three files are out of the context. Ask for one back by name.",
   },
 ];
@@ -60,7 +62,7 @@ const requestFor = (prompt: string): Request =>
   REQUESTS.find((request) => request.prompt === prompt) ?? {
     prompt,
     label: "Answering",
-    after: { Conversation: 53_900 },
+    after: { Conversation: (tokens) => tokens + 1_300 },
     reply: "Answered. That took 1,300 tokens of conversation.",
   };
 
@@ -83,16 +85,18 @@ const STATUS = {
 
 /** Change what is in the context and watch each segment of the breakdown move. */
 export function WiredContextBreakdown() {
+  const [base, setBase] = useState<readonly ContextSegment[]>(BEFORE);
   const [run, setRun] = useState<{
     id: number;
     request: Request;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, 120, run?.id);
+  const ticks = useTicks(run !== null && !run.stopped, 120, run?.id, STEPS);
   const step = Math.min(ticks, STEPS);
   const running = run !== null && !run.stopped && ticks < STEPS;
-  const segments = BEFORE.map((segment) => {
-    const target = run?.request.after[segment.label] ?? segment.tokens;
+  const segments = base.map((segment) => {
+    const target =
+      run?.request.after[segment.label]?.(segment.tokens) ?? segment.tokens;
     return {
       ...segment,
       tokens: Math.round(
@@ -120,13 +124,14 @@ export function WiredContextBreakdown() {
       hint="Change what is in the context and the breakdown shows where the tokens went."
       prompt={run?.request.prompt ?? null}
       running={running}
-      onSend={(prompt) =>
+      onSend={(prompt) => {
+        setBase(segments);
         setRun({
           id: (run?.id ?? 0) + 1,
           request: requestFor(prompt),
           stopped: false,
-        })
-      }
+        });
+      }}
       onStop={() =>
         setRun((current) => current && { ...current, stopped: true })
       }

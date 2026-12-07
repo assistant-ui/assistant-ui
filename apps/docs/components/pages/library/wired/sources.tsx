@@ -100,7 +100,12 @@ export function WiredSources() {
     question: Question;
     stoppedAt: number | null;
   } | null>(null);
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 600, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    600,
+    run?.id,
+    (run?.question.sources.length ?? 0) + 1,
+  );
   const total = run?.question.sources.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks <= total;

@@ -50,7 +50,7 @@ export function WiredTooltipIconButton() {
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [rating, setRating] = useState<"up" | "down" | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(run !== null && !run.stopped, 100, run?.id, 12);
   const running = run !== null && !run.stopped && tick < 12;
   const phase = !run
     ? "idle"

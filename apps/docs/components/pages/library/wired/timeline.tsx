@@ -99,6 +99,7 @@ export function WiredTimeline() {
     run !== null && run.stoppedAt === null,
     EVENT_MS,
     run?.id,
+    (run?.story.events.length ?? 0) - 1,
   );
   const total = run?.story.events.length ?? 0;
   const running = run !== null && run.stoppedAt === null && ticks < total - 1;

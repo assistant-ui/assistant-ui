@@ -71,7 +71,12 @@ export function WiredMermaidDiagram() {
     stoppedAt: number | null;
   } | null>(null);
   const lines = run?.chart.code.split("\n") ?? [];
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 320, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    320,
+    run?.id,
+    lines.length,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < lines.length;
   const phase = !run

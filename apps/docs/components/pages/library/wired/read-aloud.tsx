@@ -49,7 +49,12 @@ export function WiredReadAloud() {
   const [rateIndex, setRateIndex] = useState(0);
   const rate = RATES[rateIndex] ?? 1;
   const words = run?.answer.text.split(" ") ?? [];
-  const ticks = useTicks(run?.playing ?? false, WORD_MS / rate, run?.id);
+  const ticks = useTicks(
+    run?.playing ?? false,
+    WORD_MS / rate,
+    run?.id,
+    words.length,
+  );
   const spoken = Math.min(ticks, words.length);
   const done = run !== null && spoken >= words.length;
   const playing = run !== null && run.playing && !done;

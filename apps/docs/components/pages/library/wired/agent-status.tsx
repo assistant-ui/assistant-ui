@@ -77,12 +77,13 @@ export function WiredAgentStatus() {
     job: Job;
     stoppedAt: number | null;
   } | null>(null);
+  const steps = run?.job.steps ?? [];
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    (steps.length - 1) * TICKS_PER_STEP,
   );
-  const steps = run?.job.steps ?? [];
   const at = run?.stoppedAt ?? ticks;
   const index = Math.min(Math.floor(at / TICKS_PER_STEP), steps.length - 1);
   const step = steps[index];
@@ -121,7 +122,7 @@ export function WiredAgentStatus() {
           {!running && (
             <p className="fade-in animate-in text-sm leading-relaxed duration-500">
               {stopped
-                ? `Stopped while ${step.label.toLowerCase()}.`
+                ? `Stopped while ${step.label.charAt(0).toLowerCase()}${step.label.slice(1)}.`
                 : run.job.reply}
             </p>
           )}

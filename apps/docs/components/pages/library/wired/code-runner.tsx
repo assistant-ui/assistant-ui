@@ -85,6 +85,7 @@ export function WiredCodeRunner() {
     run !== null && !run.stopped,
     100,
     `${run?.id}:${run?.reruns}`,
+    RUN_TENTHS,
   );
   const running = run !== null && !run.stopped && tick < RUN_TENTHS;
   const state: RunState =

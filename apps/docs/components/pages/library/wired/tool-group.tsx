@@ -117,6 +117,7 @@ export function WiredToolGroup() {
     run !== null && run.stoppedAt === null,
     CALL_MS,
     run?.id,
+    run?.task.calls.length ?? 0,
   );
   const total = run?.task.calls.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;

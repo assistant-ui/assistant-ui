@@ -54,7 +54,12 @@ export function WiredQuote() {
     lookup: Lookup;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    LOOK_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < LOOK_TENTHS;
   const phase = !run
     ? "idle"

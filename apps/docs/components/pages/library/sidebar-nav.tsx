@@ -30,7 +30,11 @@ export function SidebarNav({
   const home = groups.find((group) =>
     group.components.some((component) => component.slug === current),
   )?.name;
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const [state, setState] = useState<{
+    page: string;
+    toggled: Record<string, boolean>;
+  }>({ page: current, toggled: {} });
+  const toggled = state.page === current ? state.toggled : {};
   const isOpen = (name: string) =>
     filtering || (toggled[name] ?? (home ? name === home : true));
 
@@ -52,8 +56,12 @@ export function SidebarNav({
             <button
               type="button"
               aria-expanded={open}
+              disabled={filtering}
               onClick={() =>
-                setToggled((value) => ({ ...value, [group.name]: !open }))
+                setState({
+                  page: current,
+                  toggled: { ...toggled, [group.name]: !open },
+                })
               }
               className="hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-7 w-full items-center gap-1.5 rounded-[var(--lib-field,12px)] px-2 text-left text-[13px] font-medium transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
             >

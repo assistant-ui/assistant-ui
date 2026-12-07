@@ -70,6 +70,7 @@ export function WiredArtifactCard() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    WRITE_TICKS,
   );
   const at = Math.min(run?.stoppedAt ?? ticks, WRITE_TICKS);
   const words = run ? Math.round((run.doc.words * at) / WRITE_TICKS) : 0;

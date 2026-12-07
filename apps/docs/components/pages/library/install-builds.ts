@@ -21,12 +21,12 @@ function isRegistryItem(item: LibraryItem) {
 }
 
 function sourceOf(item: LibraryItem, command: string): InstallSource {
-  if (isRegistryItem(item)) return { kind: "registry", item: item.name };
   if (command.startsWith(NPM_INSTALL))
     return {
       kind: "packages",
       packages: command.slice(NPM_INSTALL.length).split(" "),
     };
+  if (isRegistryItem(item)) return { kind: "registry", item: item.name };
   return { kind: "command", command };
 }
 

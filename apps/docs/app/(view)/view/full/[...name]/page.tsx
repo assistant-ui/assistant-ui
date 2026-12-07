@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { PreviewStage } from "@/components/pages/library/preview-stage";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { getLibraryDemos, getLibraryItems, getPageItems } from "@/lib/registry";
+import { getLibraryDemoItems, getLibraryDemos } from "@/lib/registry";
 
 export async function generateStaticParams() {
   return (await getLibraryDemos()).map((demo) => ({
@@ -15,14 +15,7 @@ export default async function FullPreviewPage(props: {
   params: Promise<{ name: string[] }>;
 }) {
   const name = (await props.params).name.join("/");
-  const items = [
-    ...(await getLibraryItems("components")),
-    ...(await getLibraryItems("utilities")),
-    ...(await getLibraryItems("blocks")),
-    ...(await getLibraryItems("themes")),
-    ...getPageItems(),
-  ];
-  const item = items.find((entry) =>
+  const item = (await getLibraryDemoItems()).find((entry) =>
     entry.examples.some((example) => example.name === name),
   );
   const [first, ...rest] = item?.examples ?? [];

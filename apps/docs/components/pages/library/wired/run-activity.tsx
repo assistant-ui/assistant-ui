@@ -141,6 +141,7 @@ export function WiredRunActivity() {
     run !== null && run.stoppedAt === null,
     STEP_MS,
     run?.id,
+    run?.task.steps.length ?? 0,
   );
   const total = run?.task.steps.length ?? 0;
   const shown = Math.min(run?.stoppedAt ?? ticks + 1, total);

@@ -69,7 +69,12 @@ export function WiredShikiHighlighter() {
     stoppedAt: number | null;
   } | null>(null);
   const lines = run?.snippet.code.split("\n") ?? [];
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 300, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    300,
+    run?.id,
+    lines.length,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < lines.length;
   const phase = !run

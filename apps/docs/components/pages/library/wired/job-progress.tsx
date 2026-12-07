@@ -83,7 +83,13 @@ export function WiredJobProgress() {
     job: Job;
     cancelledAt: number | null;
   } | null>(null);
-  const tick = useTicks(run !== null && run.cancelledAt === null, 100, run?.id);
+  const tick = useTicks(
+    run !== null && run.cancelledAt === null,
+    100,
+    run?.id,
+    (run?.job.stages ?? []).reduce((sum, stage) => sum + stage.weight, 0) *
+      TENTHS_PER_WEIGHT,
+  );
   const at = run?.cancelledAt ?? tick;
   const stages = run?.job.stages ?? [];
   const totalTenths =

@@ -156,7 +156,12 @@ export function WiredImageGallery() {
     request: Request;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    FIND_TENTHS,
+  );
   const finding = run !== null && !run.stopped && tick < FIND_TENTHS;
   const phase = !run
     ? "idle"

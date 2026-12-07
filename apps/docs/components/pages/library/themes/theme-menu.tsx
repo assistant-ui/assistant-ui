@@ -38,7 +38,10 @@ export function ThemeMenu() {
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="text-muted-foreground hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1">
+      <Menu.Trigger
+        aria-label="Theme"
+        className="text-muted-foreground hover:text-foreground data-popup-open:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1"
+      >
         <PaletteIcon className="size-4 sm:hidden" />
         <span className="hidden sm:inline">Theme</span>
       </Menu.Trigger>

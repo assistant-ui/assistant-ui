@@ -75,8 +75,21 @@ export function WiredConnectionState() {
   } | null>(null);
   const words = run?.reply.text.split(" ") ?? [];
   const dropAt = run?.reply.dropAt ?? null;
-  const ticks = useTicks(run !== null && !run.stopped, WORD_MS, run?.id);
   const outageFrom = run?.reply.auto ? dropAt : (run?.retriedAt ?? null);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    WORD_MS,
+    run?.id,
+    dropAt === null
+      ? words.length
+      : outageFrom === null
+        ? dropAt
+        : outageFrom +
+          Math.max(
+            RECONNECT_TICKS + RESUMED_TICKS,
+            words.length - dropAt - CAUGHT_UP + RECONNECT_TICKS,
+          ),
+  );
   const since = ticks - (outageFrom ?? 0);
   const connection: ConnectionPhase =
     dropAt === null || ticks < dropAt

@@ -80,7 +80,12 @@ export function WiredAgentHandoff() {
     handoff: Handoff;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, TICK_MS, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    TICK_MS,
+    run?.id,
+    SETTLE_TICKS,
+  );
   const running = run !== null && !run.stopped && ticks < SETTLE_TICKS;
   const phase = !run
     ? "idle"

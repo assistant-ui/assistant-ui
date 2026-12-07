@@ -68,12 +68,13 @@ export function WiredCheckpointHistory() {
     stoppedAt: number | null;
     restored: string | null;
   } | null>(null);
+  const all = run?.edit.checkpoints ?? [];
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    all.length - 1,
   );
-  const all = run?.edit.checkpoints ?? [];
   const shown = all.slice(
     0,
     Math.min((run?.stoppedAt ?? ticks) + 1, all.length),

@@ -78,7 +78,16 @@ export function WiredToolFallback() {
     call: Call;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    run
+      ? Math.ceil(
+          JSON.stringify(run.call.args, null, 2).length / CHARS_PER_TICK,
+        ) + RUN_TICKS
+      : 0,
+  );
   const argsText = run ? JSON.stringify(run.call.args, null, 2) : "";
   const streamTicks = Math.ceil(argsText.length / CHARS_PER_TICK);
   const running =

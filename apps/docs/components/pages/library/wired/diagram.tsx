@@ -86,12 +86,13 @@ export function WiredDiagram() {
     stoppedAt: number | null;
   } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const total = run?.sketch.boxes.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     BOX_MS,
     run?.id,
+    total - 1,
   );
-  const total = run?.sketch.boxes.length ?? 0;
   const drawn = Math.min((run?.stoppedAt ?? ticks) + 1, total);
   const running = run !== null && run.stoppedAt === null && ticks < total - 1;
   const phase = !run

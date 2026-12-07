@@ -66,7 +66,12 @@ export function WiredMobileComposer() {
     action: Action;
     stopped: boolean;
   } | null>(null);
-  const ticks = useTicks(run !== null && !run.stopped, WORD_MS, run?.id);
+  const ticks = useTicks(
+    run !== null && !run.stopped,
+    WORD_MS,
+    run?.id,
+    run?.action.reply.split(" ").length ?? 0,
+  );
   const words = run?.action.reply.split(" ") ?? [];
   const running = run !== null && !run.stopped && ticks < words.length;
   const phase = keyboardOpen

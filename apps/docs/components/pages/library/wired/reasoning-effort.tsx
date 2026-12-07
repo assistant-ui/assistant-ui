@@ -81,7 +81,12 @@ export function WiredReasoningEffort() {
     problem: Problem;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    THINK_TENTHS,
+  );
   const budget = budgetOf(levelKey);
   const need = run?.problem.need ?? 0;
   const spent = Math.min(

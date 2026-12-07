@@ -19,7 +19,8 @@ const KINDS: Record<string, string> = {
 };
 
 /** What kind of item a Library link opens, read from its section. */
-const kindOf = (href: string) => KINDS[href.split("/")[2] ?? ""] ?? "Item";
+export const kindOf = (href: string) =>
+  KINDS[href.split("/")[2] ?? ""] ?? "Item";
 
 const heading = "text-muted-foreground flex items-baseline gap-2 text-xs";
 

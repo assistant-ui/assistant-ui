@@ -51,7 +51,12 @@ export function WiredTypingIndicator() {
     question: Question;
     stopped: boolean;
   } | null>(null);
-  const tick = useTicks(run !== null && !run.stopped, 100, run?.id);
+  const tick = useTicks(
+    run !== null && !run.stopped,
+    100,
+    run?.id,
+    TYPING_TENTHS,
+  );
   const running = run !== null && !run.stopped && tick < TYPING_TENTHS;
   const phase = !run
     ? "idle"

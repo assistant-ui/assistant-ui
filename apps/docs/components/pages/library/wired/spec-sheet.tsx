@@ -90,6 +90,7 @@ export function WiredSpecSheet() {
     run !== null && run.stoppedAt === null,
     ROW_MS,
     run?.id,
+    run?.spec.rows.length ?? 0,
   );
   const total = run?.spec.rows.length ?? 0;
   const running = run !== null && run.stoppedAt === null && ticks < total;

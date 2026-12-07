@@ -59,7 +59,12 @@ export function WiredDirectiveText() {
     stoppedAt: number | null;
   } | null>(null);
   const tokens = run?.answer.text.split(TOKEN).filter(Boolean) ?? [];
-  const ticks = useTicks(run !== null && run.stoppedAt === null, 70, run?.id);
+  const ticks = useTicks(
+    run !== null && run.stoppedAt === null,
+    70,
+    run?.id,
+    tokens.length,
+  );
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < tokens.length;
   const phase = !run

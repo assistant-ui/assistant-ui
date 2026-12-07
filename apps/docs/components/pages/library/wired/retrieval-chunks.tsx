@@ -101,6 +101,7 @@ export function WiredRetrievalChunks() {
     run !== null && run.stoppedAt === null,
     TICK_MS,
     run?.id,
+    RETRIEVE_TICKS + (run?.lookup.chunks.length ?? 0),
   );
   const count = run?.lookup.chunks.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;

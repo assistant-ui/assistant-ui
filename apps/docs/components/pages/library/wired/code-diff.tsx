@@ -89,12 +89,13 @@ export function WiredCodeDiff() {
     edit: Edit;
     stoppedAt: number | null;
   } | null>(null);
+  const total = run?.edit.lines.length ?? 0;
   const ticks = useTicks(
     run !== null && run.stoppedAt === null,
     LINE_MS,
     run?.id,
+    total,
   );
-  const total = run?.edit.lines.length ?? 0;
   const stopped = run !== null && run.stoppedAt !== null;
   const running = run !== null && !stopped && ticks < total;
   const lines =
@@ -124,7 +125,13 @@ export function WiredCodeDiff() {
         })
       }
       onStop={() =>
-        setRun((current) => current && { ...current, stoppedAt: ticks + 1 })
+        setRun(
+          (current) =>
+            current &&
+            (ticks + 1 < total
+              ? { ...current, stoppedAt: ticks + 1 }
+              : current),
+        )
       }
     >
       {run && (
