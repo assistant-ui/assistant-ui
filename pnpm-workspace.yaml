@@ -2,6 +2,7 @@ packages:
   - api-surface
   - evals
   - packages/*
+  - oss/*
   - examples/*
   - apps/*
   - templates/*
