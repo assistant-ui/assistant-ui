@@ -11,7 +11,6 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
-
 import { DemoVariants } from "./demo-variants";
 import { ELEMENT_DEMOS } from "./element-demos";
 

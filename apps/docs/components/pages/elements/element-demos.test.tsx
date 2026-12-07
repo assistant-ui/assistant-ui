@@ -11,6 +11,12 @@ import {
 } from "./element-demos";
 import { ELEMENTS } from "./registry";
 
+// In the app directory Next bundles `next/dynamic` as its `React.lazy` loader,
+// which throws a chunk that fails to load. A bare import gets the pages loader,
+// which swallows it, so the test below would pass without a boundary.
+vi.mock("next/dynamic", async () => ({
+  default: (await import("next/dist/shared/lib/app-dynamic")).default,
+}));
 // The chunk behind the catalog's `logos` demo fails to load.
 vi.mock("@/components/demo/elements/aui/logos", () => {
   throw new Error("chunk failed to load");
