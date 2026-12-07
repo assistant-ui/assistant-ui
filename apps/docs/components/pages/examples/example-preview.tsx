@@ -20,7 +20,6 @@ export function hasExamplePreview(slug: string): boolean {
   if (getExampleBySlug(slug)?.appos) return true;
   switch (slug) {
     case "modal":
-    case "form-demo":
     case "chatgpt":
     case "claude":
     case "gemini":
@@ -54,14 +53,6 @@ export function ExamplePreview({ slug }: { slug: string }): ReactNode {
         <ThreadPreview>
           <ModalChat />
         </ThreadPreview>
-      );
-    case "form-demo":
-      return (
-        <DemoIframe
-          title="Form Filling Co-Pilot demo"
-          className="h-full w-full border-none"
-          src="https://assistant-ui-form-demo.vercel.app/"
-        />
       );
     case "chatgpt":
       return (

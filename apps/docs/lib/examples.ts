@@ -28,6 +28,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/form-demo",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-react-hook-form/app/page.tsx",
+    appos: "with-react-hook-form",
   },
   {
     title: "ChatGPT Clone",
