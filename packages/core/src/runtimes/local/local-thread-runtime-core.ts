@@ -536,6 +536,7 @@ export class LocalThreadRuntimeCore
 
     if (resetHistoryScope) {
       this._loadGeneration++;
+      this._importGeneration++;
       this._historyWrites.clear();
       this._deletedMessages.clear();
       this._roundtripsInFlight.clear();
@@ -691,6 +692,7 @@ export class LocalThreadRuntimeCore
   private _loadPromise: Promise<void> | undefined;
   private _loadGeneration = 0;
   private _loadImports = 0;
+  private _importGeneration = 0;
   private _loadRequested = false;
   public __internal_load() {
     this._loadRequested = true;
@@ -994,6 +996,7 @@ export class LocalThreadRuntimeCore
       reason: "unknown",
     });
     this.repository.addOrUpdateMessage(message.parentId, newMessage);
+    const importGeneration = this._importGeneration;
     this._notifySubscribers();
 
     // Initialization only gates the history write and the run; the message
@@ -1006,6 +1009,7 @@ export class LocalThreadRuntimeCore
         await initPromise;
       }
     } catch (error) {
+      if (importGeneration !== this._importGeneration) return;
       this._rollbackAppend(newMessage);
       if (generation.aborted) return;
       if (message.parentId !== null) this._resumeIfReady(message.parentId);
@@ -1013,18 +1017,9 @@ export class LocalThreadRuntimeCore
       notSent.cause = error;
       throw notSent;
     }
+    if (importGeneration !== this._importGeneration) return;
     if (generation.aborted) {
       this._rollbackAppend(newMessage);
-      return;
-    }
-    // reset()/import() replace the repository without aborting the captured
-    // generation, so an append that waited out initialization can otherwise
-    // write stale history and start a run against a missing parent.
-    try {
-      const entry = this.repository.getMessage(newMessage.id);
-      if (entry.message !== newMessage || entry.parentId !== message.parentId)
-        return;
-    } catch {
       return;
     }
     const settledWrite = this._cancelPause(message.parentId);
@@ -1149,6 +1144,7 @@ export class LocalThreadRuntimeCore
   public override import(data: ExportedMessageRepository) {
     const imported = withLocalPauseReasons(data);
     assertImportable(imported);
+    this._importGeneration++;
     this._roundtripsInFlight.clear();
     this._followedDuringRun.clear();
     this._unwrittenMessages.clear();

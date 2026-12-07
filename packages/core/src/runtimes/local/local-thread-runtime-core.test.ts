@@ -1838,10 +1838,6 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     await Promise.resolve();
     expect(thread.messages).toHaveLength(1);
 
-    // The public messages getter hands out live repository objects, so an
-    // import can legitimately carry the optimistic message object itself.
-    // Re-parenting it must not let the append proceed: identity matches, but
-    // the append's captured parent no longer does.
     const optimistic = thread.messages[0]!;
     const imported = ExportedMessageRepository.fromArray([
       { id: "kept", role: "user", content: "imported" },
@@ -1870,6 +1866,152 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
       { id: "kept", content: [{ type: "text", text: "imported" }] },
       optimistic,
     ]);
+    thread.detach();
+  });
+
+  it("drops a pending append when import re-imports the exported repository during deferred initialization", async () => {
+    let resolveInitialization!: () => void;
+    const initialization = new Promise<void>((resolve) => {
+      resolveInitialization = resolve;
+    });
+    const run = vi.fn(async () => ({ content: [] }));
+    const appendHistory = vi.fn(
+      async (_item: ExportedMessageRepositoryItem) => {},
+    );
+    const thread = createThread(
+      { run },
+      {
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          append: appendHistory,
+          async update() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization);
+    const runStart = vi.fn();
+    const runEnd = vi.fn();
+    thread.unstable_on("runStart", runStart);
+    thread.unstable_on("runEnd", runEnd);
+
+    const appendPromise = thread.append(userMessage("hello"));
+    await Promise.resolve();
+    expect(thread.messages).toHaveLength(1);
+    const optimistic = thread.messages[0]!;
+
+    thread.import(thread.export());
+    expect(thread.messages).toEqual([optimistic]);
+
+    resolveInitialization();
+    await expect(appendPromise).resolves.toBeUndefined();
+    await flush();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(runStart).not.toHaveBeenCalled();
+    expect(runEnd).not.toHaveBeenCalled();
+    expect(appendHistory).not.toHaveBeenCalled();
+    expect(thread.messages).toEqual([optimistic]);
+    thread.detach();
+  });
+
+  it("silently drops a rejected pending append after reset", async () => {
+    let rejectInitialization!: (error: unknown) => void;
+    const initialization = new Promise<void>((_, reject) => {
+      rejectInitialization = reject;
+    });
+    const run = vi.fn(async () => ({ content: [] }));
+    const appendHistory = vi.fn(
+      async (_item: ExportedMessageRepositoryItem) => {},
+    );
+    const thread = createThread(
+      { run },
+      {
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          append: appendHistory,
+          async update() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization);
+
+    const appendSpy = vi.spyOn(thread, "append");
+    thread.composer.setText("hello");
+    await thread.composer.send();
+    expect(appendSpy).toHaveBeenCalledOnce();
+    const appendPromise = appendSpy.mock.results[0]?.value as Promise<void>;
+    await Promise.resolve();
+    expect(thread.messages).toHaveLength(1);
+    expect(thread.composer.text).toBe("");
+
+    thread.reset();
+    expect(thread.messages).toEqual([]);
+    const onUpdate = vi.fn();
+    thread.subscribe(onUpdate);
+
+    rejectInitialization(new Error("initialization failed"));
+    await expect(appendPromise).resolves.toBeUndefined();
+    await flush();
+
+    expect(thread.messages).toEqual([]);
+    expect(thread.composer.text).toBe("");
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(appendHistory).not.toHaveBeenCalled();
+    thread.detach();
+  });
+
+  it("silently drops a rejected pending append after import", async () => {
+    let rejectInitialization!: (error: unknown) => void;
+    const initialization = new Promise<void>((_, reject) => {
+      rejectInitialization = reject;
+    });
+    const run = vi.fn(async () => ({ content: [] }));
+    const appendHistory = vi.fn(
+      async (_item: ExportedMessageRepositoryItem) => {},
+    );
+    const thread = createThread(
+      { run },
+      {
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          append: appendHistory,
+          async update() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization);
+
+    const appendSpy = vi.spyOn(thread, "append");
+    thread.composer.setText("hello");
+    await thread.composer.send();
+    expect(appendSpy).toHaveBeenCalledOnce();
+    const appendPromise = appendSpy.mock.results[0]?.value as Promise<void>;
+    await Promise.resolve();
+    expect(thread.messages).toHaveLength(1);
+    expect(thread.composer.text).toBe("");
+    const optimistic = thread.messages[0]!;
+
+    thread.import(thread.export());
+    expect(thread.messages).toEqual([optimistic]);
+    const onUpdate = vi.fn();
+    thread.subscribe(onUpdate);
+
+    rejectInitialization(new Error("initialization failed"));
+    await expect(appendPromise).resolves.toBeUndefined();
+    await flush();
+
+    expect(thread.messages).toEqual([optimistic]);
+    expect(thread.composer.text).toBe("");
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(appendHistory).not.toHaveBeenCalled();
     thread.detach();
   });
 });
