@@ -9,6 +9,10 @@ on:
         description: "Release commit SHA to publish (defaults to latest default-branch commit)"
         required: false
         type: string
+      package:
+        description: "Publish only this package, if its version is missing from npm, even while changesets are pending"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -213,6 +217,7 @@ jobs:
     env:
       RELEASE_SHA: ${{ needs.approve.outputs.release_sha }}
       DEFAULT_BRANCH: ${{ needs.approve.outputs.default_branch }}
+      PACKAGE: ${{ inputs.package }}
     steps:
 
       - name: Checkout code repository
@@ -260,6 +265,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate no pending changesets
+        if: env.PACKAGE == ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # ratchet:actions/github-script@v9.0.0
         with:
           script: |
@@ -339,6 +345,7 @@ jobs:
             const prereleasePackages = [];
             const downgradePackages = [];
             const targets = [];
+            let packageFound = false;
 
             for (const dir of packageDirs) {
               const manifestPath = path.join(dir, "package.json");
@@ -346,6 +353,8 @@ jobs:
 
               const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
               if (manifest.private === true) continue;
+              if (process.env.PACKAGE && manifest.name !== process.env.PACKAGE) continue;
+              packageFound = true;
 
               if (typeof manifest.version !== "string" || manifest.version.length === 0) {
                 core.setFailed(`Package ${manifest.name} is missing a version`);
@@ -403,6 +412,11 @@ jobs:
                   dir,
                 });
               }
+            }
+
+            if (process.env.PACKAGE && !packageFound) {
+              core.setFailed(`No published workspace package is named ${process.env.PACKAGE}`);
+              return;
             }
 
             if (prereleasePackages.length > 0) {
@@ -846,6 +860,8 @@ jobs:
     needs:
       - approve
       - publish
+    # A single-package release leaves the registry to the next full release.
+    if: inputs.package == ''
     permissions:
       contents: read
     uses: ./.github/workflows/registry.yaml
