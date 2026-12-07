@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { readJson } from "./lib/workspace.mjs";
 
@@ -62,4 +62,26 @@ test("the docs Vercel install selects the root with its workspace dependencies",
     filters.includes(`${name}...`),
     `missing root filter in ${args.join(" ")}`,
   );
+});
+
+// Vercel's schema caps both commands at 256 characters; a longer one fails the
+// deploy before it builds, with no other CI signal (assistant-ui#11219).
+test("every app's and example's vercel.json keeps its commands within Vercel's 256 characters", () => {
+  const files = ["apps", "examples"].flatMap((dir) =>
+    readdirSync(new URL(`../${dir}/`, import.meta.url))
+      .map((name) => new URL(`../${dir}/${name}/vercel.json`, import.meta.url))
+      .filter((file) => existsSync(file)),
+  );
+  assert.ok(files.length > 0, "no vercel.json found");
+  for (const file of files) {
+    const config = readJson(file);
+    for (const key of ["installCommand", "buildCommand"]) {
+      const command = config[key];
+      if (command === undefined) continue;
+      assert.ok(
+        command.length <= 256,
+        `${file.pathname.split("/").slice(-3).join("/")} ${key} is ${command.length} characters`,
+      );
+    }
+  }
 });
