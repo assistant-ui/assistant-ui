@@ -40,9 +40,10 @@ export type ThreadListItemMethods = {
    * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
    * handle made after that resolves to the empty thread until you switch to
    * the thread again; a handle that already resolved keeps the runtime it had.
-   * `useLocalRuntime` and `useExternalStoreRuntime` keep only their main
-   * thread mounted and cannot unmount it: the local runtime throws, and the
-   * external store runtime does nothing.
+   * Under `useLocalRuntime` and `useRemoteThreadListRuntime`, unmounting
+   * the main thread first switches to a new thread, and the new thread itself
+   * cannot be unmounted. `useExternalStoreRuntime` keeps only its main thread
+   * mounted and does nothing here.
    */
   unmount(): void;
   /** @deprecated Use `unmount()`. */

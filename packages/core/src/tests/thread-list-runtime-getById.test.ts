@@ -149,15 +149,6 @@ describe("ThreadListItemRuntime.unmount", () => {
     },
   );
 
-  it("throws on a local runtime, whose one thread stays mounted", () => {
-    const main = fakeThreadCore() as unknown as LocalThreadRuntimeCore;
-    const core = new LocalThreadListRuntimeCore(() => main);
-    const itemRuntime = listRuntime(core).getItemById(core.mainThreadId);
-
-    expect(() => itemRuntime.unmount()).toThrow("Method not implemented.");
-    expect(itemRuntime.getState().isMounted).toBe(true);
-  });
-
   it("does nothing on an external store runtime, whose main thread stays mounted", async () => {
     const main = fakeThreadCore() as unknown as ExternalStoreThreadRuntimeCore;
     const core = new ExternalStoreThreadListRuntimeCore(
