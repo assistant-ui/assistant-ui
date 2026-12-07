@@ -84,6 +84,17 @@ it("wraps every React.lazy and next/dynamic call in guardLazy", () => {
   expect(unguarded).toEqual([]);
 });
 
+// Next preloads a dynamic component's chunk on the server only from an
+// import() written inside the dynamic( call itself.
+it("writes each next/dynamic loader as a literal import()", () => {
+  const indirect = sources.flatMap(({ file, source }) =>
+    [...source.matchAll(/\bdynamic\((?!\s*\(\)\s*=>\s*import\()/g)].map(
+      (call) => `${file}: ${source.slice(call.index, call.index + 40)}`,
+    ),
+  );
+  expect(indirect).toEqual([]);
+});
+
 it("imports lazy and dynamic under their own names", () => {
   const aliased = sources
     .filter(({ source }) =>
