@@ -748,6 +748,7 @@ export class LocalThreadRuntimeCore
         );
         this._unwrittenSeedMessages.clear();
         this._loadImports++;
+        this._importGeneration++;
       }
       if (repository.messages.length > 0) {
         this.ensureInitialized();

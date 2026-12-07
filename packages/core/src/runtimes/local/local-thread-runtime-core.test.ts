@@ -2078,6 +2078,35 @@ describe("LocalThreadRuntimeCore append during a history load", () => {
     ]);
   });
 
+  it("drops an append waiting on initialization when a later load replaces the repository", async () => {
+    const initialization = Promise.withResolvers<void>();
+    let releaseLoad!: () => void;
+    const loadBarrier = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    const run = vi.fn(async () => ({ content: [] }));
+    const { thread, appended } = createLoadingThread(
+      () =>
+        loadBarrier.then(() => ({
+          headId: "persisted",
+          messages: [{ parentId: null, message: persistedMessage }],
+        })),
+      run,
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+
+    const appendPromise = thread.append(userMessage("sent before load"));
+    thread.__internal_load();
+    releaseLoad();
+    await flush();
+    initialization.resolve();
+
+    await expect(appendPromise).resolves.toBeUndefined();
+    expect(appended).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+    expect(thread.messages.map((message) => message.id)).toEqual(["persisted"]);
+  });
+
   // The tail re-point must not move an append that named its parent, or an
   // edit issued during a load would silently reattach to the imported tail.
   it("keeps an explicit parent for a message appended during a load", async () => {
