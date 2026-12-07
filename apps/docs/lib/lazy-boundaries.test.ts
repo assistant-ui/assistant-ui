@@ -79,7 +79,12 @@ const lazyFiles = [
       ),
     ),
   ].map((match) => match[1]!);
-  return [{ file: rel(file), source, calls, bound }];
+  const rendered = bound.filter((name) =>
+    new RegExp(`<${name}\\b`).test(source),
+  );
+  // Some lazy component here is rendered by a wrapper in another place.
+  const elsewhere = rendered.length < calls;
+  return [{ file: rel(file), source, rendered, elsewhere }];
 });
 
 describe("lazily loaded components", () => {
@@ -91,17 +96,14 @@ describe("lazily loaded components", () => {
 
   it("render inside a FallbackBoundary in their wrapper", () => {
     const unguarded: string[] = [];
-    for (const { file, source, calls, bound } of lazyFiles) {
-      const renderedHere = bound.filter((name) =>
-        new RegExp(`<${name}\\b`).test(source),
-      );
-      for (const name of renderedHere) {
+    for (const { file, source, rendered, elsewhere } of lazyFiles) {
+      for (const name of rendered) {
         for (const match of source.matchAll(new RegExp(`<${name}\\b`, "g"))) {
           if (!insideBoundary(source, match.index))
             unguarded.push(`${file}: <${name}>`);
         }
       }
-      if (renderedHere.length === calls) continue;
+      if (!elsewhere) continue;
       const wrapper = RENDERED_BY[file];
       if (!wrapper) {
         unguarded.push(
@@ -119,15 +121,9 @@ describe("lazily loaded components", () => {
   });
 
   it("lists in RENDERED_BY only files that still need it", () => {
-    const stale = Object.keys(RENDERED_BY).filter((file) => {
-      const entry = lazyFiles.find((lazy) => lazy.file === file);
-      return (
-        !entry ||
-        entry.bound.filter((name) =>
-          new RegExp(`<${name}\\b`).test(entry.source),
-        ).length === entry.calls
-      );
-    });
+    const stale = Object.keys(RENDERED_BY).filter(
+      (file) => !lazyFiles.some((lazy) => lazy.file === file && lazy.elsewhere),
+    );
     expect(stale).toEqual([]);
   });
 });
