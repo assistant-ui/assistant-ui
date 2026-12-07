@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { BASE_URL } from "@/lib/constants";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/home-setup";
 import { umamiBootstrapScript } from "@/lib/umami-sampling";
+import { responseBytesPolyfillScript } from "@/lib/response-bytes-polyfill";
 import { AnalyticsGate } from "@/components/analytics-gate";
 import { ConsentBanner } from "@/components/consent-banner";
 import { OutsideRenderer } from "@/components/outside-renderer";
@@ -92,6 +93,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="stylesheet" href="/styles/generative-ui.css" />
+        <script
+          dangerouslySetInnerHTML={{ __html: responseBytesPolyfillScript }}
+        />
         <script dangerouslySetInnerHTML={{ __html: umamiBootstrapScript }} />
       </head>
       <body
