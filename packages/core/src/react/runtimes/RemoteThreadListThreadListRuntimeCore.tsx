@@ -828,7 +828,7 @@ export class RemoteThreadListThreadListRuntimeCore
     // item actions use the exposed lookup.
     if (
       this._getExposedItems().ids.has(data.id) ||
-      this._hookManager.__internal_hasThreadRuntime(data.id)
+      this._hookManager.__internal_hasThreadInstance(data.id)
     ) {
       return data;
     }
