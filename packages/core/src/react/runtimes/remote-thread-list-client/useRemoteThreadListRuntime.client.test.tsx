@@ -1636,6 +1636,62 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     },
   );
 
+  it("reports a listed thread as mounted only while it has a hosted runtime", async () => {
+    const adapter = makeAdapter({
+      list: vi.fn(async () => ({
+        threads: [
+          { status: "regular" as const, remoteId: "thread-a" },
+          { status: "regular" as const, remoteId: "thread-b" },
+        ],
+      })),
+    });
+    let runtime!: AssistantRuntime;
+    let aui!: ReturnType<typeof useAui>;
+    const Capture = () => {
+      aui = useAui();
+      return null;
+    };
+    const App = () => {
+      runtime = useRemoteThreadListRuntime({
+        adapter,
+        runtimeHook: useEmptyThreadRuntime,
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <Capture />
+        </AssistantRuntimeProvider>
+      );
+    };
+    render(<App />);
+    const mountedIds = () =>
+      aui.threads
+        .getState()
+        .threadItems.filter((item) => item.isMounted)
+        .map((item) => item.id)
+        .filter((id) => id === "thread-a" || id === "thread-b");
+
+    await actSettled(() => runtime.threads.getLoadThreadsPromise());
+    await waitFor(() =>
+      expect(aui.threads.getState().threadIds).toEqual([
+        "thread-a",
+        "thread-b",
+      ]),
+    );
+    expect(mountedIds()).toEqual([]);
+
+    await actSettled(() => runtime.threads.switchToThread("thread-a"));
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-a"]));
+
+    await actSettled(() => runtime.threads.switchToThread("thread-b"));
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-a", "thread-b"]));
+
+    await act(async () => {
+      await runtime.threads.getItemById("thread-a").detach();
+    });
+    await waitFor(() => expect(mountedIds()).toEqual(["thread-b"]));
+    expect(aui.threads.getState().threadIds).toContain("thread-a");
+  });
+
   describe("reloadMainThread", () => {
     const mountListedThread = async () => {
       const adapter = makeAdapter({

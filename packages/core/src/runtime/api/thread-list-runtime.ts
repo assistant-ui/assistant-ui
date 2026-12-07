@@ -47,7 +47,10 @@ export type ThreadListState = {
   readonly threadItems: Readonly<
     Record<
       string,
-      Omit<ThreadListItemRuntimeState, "isMain" | "threadId" | "isRunning">
+      Omit<
+        ThreadListItemRuntimeState,
+        "isMain" | "threadId" | "isRunning" | "isMounted"
+      >
     >
   >;
 };
@@ -118,7 +121,7 @@ const getThreadListState = (
   };
 };
 
-const getThreadListItemState = (
+export const getThreadListItemState = (
   threadList: ThreadListRuntimeCore,
   threadId: string | undefined,
 ): ThreadListItemRuntimeState | SKIP_UPDATE => {
@@ -136,6 +139,9 @@ const getThreadListItemState = (
     custom: threadData.custom,
     isMain: threadData.id === threadList.mainThreadId,
     isRunning: threadList.unstable_isThreadRunning?.(threadData.id) ?? false,
+    isMounted:
+      threadList.__internal_isThreadMounted?.(threadData.id) ??
+      threadList.getThreadRuntimeCore(threadData.id) !== undefined,
   };
 };
 

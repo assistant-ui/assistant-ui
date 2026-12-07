@@ -180,3 +180,48 @@ describe("ThreadListItemRuntime.unmount", () => {
     expect(detach).toHaveBeenCalledExactlyOnceWith("t1");
   });
 });
+
+describe("ThreadListItemRuntime state isMounted", () => {
+  const isMounted = (core: ThreadListRuntimeCore, threadId: string) =>
+    listRuntime(core).getItemById(threadId).getState().isMounted;
+
+  it("is false for a listed thread without a runtime, true once it mounts, and false again once it has none", () => {
+    const { core, items, runtimes, notify } = makeCore();
+    items.set("t1", item("t1"));
+    const itemRuntime = listRuntime(core).getItemById("t1");
+    const states: boolean[] = [];
+    const unsubscribe = itemRuntime.subscribe(() =>
+      states.push(itemRuntime.getState().isMounted),
+    );
+    expect(itemRuntime.getState().isMounted).toBe(false);
+
+    runtimes.set("t1", fakeThreadCore());
+    notify();
+    runtimes.delete("t1");
+    notify();
+    expect(states).toEqual([true, false]);
+    unsubscribe();
+  });
+
+  it("is true for the main thread of a local runtime", () => {
+    const main = fakeThreadCore() as unknown as LocalThreadRuntimeCore;
+    const core = new LocalThreadListRuntimeCore(() => main);
+    expect(isMounted(core, core.mainThreadId)).toBe(true);
+  });
+
+  it("is true for the main thread of an external store runtime and false for its other listed threads", () => {
+    const main = fakeThreadCore() as unknown as ExternalStoreThreadRuntimeCore;
+    const core = new ExternalStoreThreadListRuntimeCore(
+      {
+        threadId: "alpha",
+        threads: [
+          { id: "alpha", status: "regular" },
+          { id: "beta", status: "regular" },
+        ],
+      },
+      () => main,
+    );
+    expect(isMounted(core, "alpha")).toBe(true);
+    expect(isMounted(core, "beta")).toBe(false);
+  });
+});

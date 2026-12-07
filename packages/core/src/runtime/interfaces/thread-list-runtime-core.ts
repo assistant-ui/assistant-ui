@@ -45,6 +45,12 @@ export type ThreadListRuntimeCore = {
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   /** The thread's runtime, or undefined for an unknown thread or one without a runtime. */
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  /**
+   * Whether the list keeps the thread mounted, for a core built on a store
+   * thread list whose items already say so. Without it, a thread is mounted
+   * when `getThreadRuntimeCore` returns a runtime.
+   */
+  __internal_isThreadMounted?(threadId: string): boolean;
 
   /**
    * Whether the thread currently has a run in progress, including a run on a

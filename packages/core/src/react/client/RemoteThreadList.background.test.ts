@@ -379,6 +379,61 @@ describe("RemoteThreadList backgroundThreads", () => {
     handle.destroy();
   });
 
+  it.each([false, true])(
+    "reports a listed thread as mounted only while its body is mounted (backgroundThreads=%s)",
+    async (backgroundThreads) => {
+      const adapter = makeAdapter({
+        list: vi.fn(async () => ({
+          threads: [
+            { status: "regular" as const, remoteId: "t1", title: "One" },
+            { status: "regular" as const, remoteId: "t2", title: "Two" },
+          ],
+        })),
+      });
+      const tracker = createTracker();
+      const handle = mountThreadList(adapter, tracker, backgroundThreads);
+      try {
+        const aui = handle.getClient();
+        const mountedIds = () =>
+          aui.threads
+            .getState()
+            .threadItems.filter((item) => item.isMounted)
+            .map((item) => item.id);
+        await aui.threads.getLoadThreadsPromise();
+        await vi.waitFor(() => {
+          expect(aui.threads.getState().threadIds).toEqual(["t1", "t2"]);
+        });
+        const draftId = aui.threads.getState().mainThreadId;
+        expect(mountedIds()).toEqual([draftId]);
+
+        flushTapSync(() => aui.threads.switchToThread("t1"));
+        await vi.waitFor(() => {
+          expect(aui.threads.getState().mainThreadId).toBe("t1");
+        });
+        expect(mountedIds()).toEqual(
+          backgroundThreads ? [draftId, "t1"] : ["t1"],
+        );
+
+        flushTapSync(() => aui.threads.switchToThread("t2"));
+        await vi.waitFor(() => {
+          expect(aui.threads.getState().mainThreadId).toBe("t2");
+        });
+        expect(mountedIds()).toEqual(
+          backgroundThreads ? [draftId, "t1", "t2"] : ["t2"],
+        );
+
+        flushTapSync(() => aui.threads.item({ id: "t1" }).detach());
+        await vi.waitFor(() => {
+          expect(tracker.alive.has("t1")).toBe(false);
+        });
+        expect(mountedIds()).not.toContain("t1");
+        expect(aui.threads.getState().threadIds).toContain("t1");
+      } finally {
+        handle.destroy();
+      }
+    },
+  );
+
   it("keeps a switched-away thread mounted with live isRunning", async () => {
     const adapter = makeAdapter({
       list: vi.fn(async () => ({
