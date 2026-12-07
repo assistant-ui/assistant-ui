@@ -255,7 +255,7 @@ describe("RemoteThreadListHookInstanceManager.__internal_restartThreadRuntime", 
     );
   });
 
-  it("disposes a same-generation replacement when a replaced subscriber throws", () => {
+  it("disposes a same-generation replacement when a subscriber throws", () => {
     const { session, disconnect } = createVoiceSession();
     const previousRuntime = createExternalStoreRuntime({
       adapters: { voice: { connect: () => session } },
@@ -278,8 +278,8 @@ describe("RemoteThreadListHookInstanceManager.__internal_restartThreadRuntime", 
     };
     publishRuntime(previousRuntime);
     previousRuntime.connectVoice();
-    const error = new Error("replaced subscriber failed");
-    manager.__internal_subscribeRuntimeReplaced(() => {
+    const error = new Error("subscriber failed");
+    manager.subscribe(() => {
       throw error;
     });
 

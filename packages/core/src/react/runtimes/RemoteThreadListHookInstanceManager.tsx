@@ -275,9 +275,6 @@ export class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     } finally {
       try {
         this._notifySubscribers();
-        if (previousRuntime !== undefined && previousRuntime !== runtime) {
-          notifySubscribers(this.replacedSubscribers);
-        }
       } finally {
         if (
           previousPublishedGeneration === generation &&
@@ -288,15 +285,6 @@ export class RemoteThreadListHookInstanceManager extends BaseSubscribable {
         }
       }
     }
-  }
-
-  private replacedSubscribers = new Set<() => void>();
-
-  public __internal_subscribeRuntimeReplaced(
-    callback: () => void,
-  ): Unsubscribe {
-    this.replacedSubscribers.add(callback);
-    return () => this.replacedSubscribers.delete(callback);
   }
 
   private _trackRunning(
