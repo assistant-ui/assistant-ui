@@ -44,8 +44,8 @@ const useThreadListItemClient = ({
         runtime.generateTitle(options),
       ),
     initialize: runtime.initialize,
-    unmount: runtime.unmount,
-    detach: runtime.unmount,
+    unmount: () => handleThreadListAction("unmount", () => runtime.unmount()),
+    detach: () => handleThreadListAction("detach", () => runtime.unmount()),
     __internal_getRuntime: () => runtime,
   };
 };

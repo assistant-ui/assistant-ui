@@ -1497,10 +1497,10 @@ export class RemoteThreadListThreadListRuntimeCore
 
   // A switch can land on the thread before the caller resumes, so callers
   // that act on the thread afterwards repeat this until it is still not main
-  // in their own continuation.
-  private async _ensureThreadIsNotMain(threadId: string) {
-    if (threadId === this.newThreadId)
-      throw new Error("Cannot ensure new thread is not main");
+  // in their own continuation. Resolves false for the new thread, which no
+  // switch can move main off.
+  private async _moveMainOff(threadId: string): Promise<boolean> {
+    if (threadId === this.newThreadId) return false;
 
     let lastAwaitedTask: Promise<void> | undefined;
 
@@ -1508,8 +1508,7 @@ export class RemoteThreadListThreadListRuntimeCore
       // Rechecked each pass: the draft can become the new thread again
       // mid-loop when its failed first save rolls it back, and switching to a
       // new thread then re-adopts it, so no switch can move main off it.
-      if (threadId === this.newThreadId)
-        throw new Error("Cannot ensure new thread is not main");
+      if (threadId === this.newThreadId) return false;
       let switchTask = this._switchTask;
       const startedFallback = !switchTask || switchTask === lastAwaitedTask;
       if (startedFallback) switchTask = this.switchToNewThread();
@@ -1523,6 +1522,12 @@ export class RemoteThreadListThreadListRuntimeCore
         }
       }
     }
+    return true;
+  }
+
+  private async _ensureThreadIsNotMain(threadId: string) {
+    if (!(await this._moveMainOff(threadId)))
+      throw new Error("Cannot ensure new thread is not main");
   }
 
   private _isMainThread(threadIdOrRemoteId: string) {
@@ -1760,11 +1765,13 @@ export class RemoteThreadListThreadListRuntimeCore
     const adapterGeneration = this._adapterGeneration;
     const data = this.getItemById(threadIdOrRemoteId);
     if (!data) throw threadNotFoundError(threadIdOrRemoteId, "detaching it");
+    // The new thread stays mounted.
+    if (data.id === this.newThreadId) return;
     if (data.status !== "regular" && data.status !== "archived")
       throw threadStatusError(threadIdOrRemoteId, data.status, "be detached");
 
     do {
-      await this._ensureThreadIsNotMain(data.id);
+      if (!(await this._moveMainOff(data.id))) return;
     } while (data.id === this._mainThreadId);
     this._requireAdapterGeneration(adapterGeneration);
     this._runningThreads.delete(data.id);
