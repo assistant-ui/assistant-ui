@@ -39,6 +39,17 @@ describe("Farm production assets", () => {
       ),
     ).toEqual(["boot.js", "island.js", "runtime.js", "shared.js"]);
   });
+  it("leaves out a lazily loaded component's low-priority preload, as Next.js's first-load figure did", () => {
+    expect(
+      firstLoadAssets(
+        '<link rel="preload" href="/chunks/demo.js" as="script" crossorigin="" fetchPriority="low"/><script type="module" src="/boot.js"></script>',
+        {
+          boot: { file: "boot.js" },
+          demo: { file: "chunks/demo.js" },
+        },
+      ),
+    ).toEqual(["boot.js"]);
+  });
   it("reads script and preload tags written in upper case", () => {
     expect(
       firstLoadAssets(

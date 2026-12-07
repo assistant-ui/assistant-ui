@@ -14,6 +14,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { aui } from "@assistant-ui/vite";
 import { CLIENT_OUTPUT } from "./scripts/client-chunks.mts";
 import { docsContent } from "./scripts/content/vite-plugin.mts";
+import { lazyChunkPreloads } from "./scripts/lazy-chunk-preloads.mts";
 import { shipRepoSource } from "./scripts/repo-source-output.mts";
 import { tsconfigAliases } from "./scripts/tsconfig-aliases.mts";
 import { SETUP_ORIGIN as SETUP_URL } from "./lib/setup-origin.ts";
@@ -309,6 +310,7 @@ export default withDocs(
         tailwindcss(),
         aui(),
         docsContent(),
+        lazyChunkPreloads(),
       ],
       resolve: {
         tsconfigPaths: true,

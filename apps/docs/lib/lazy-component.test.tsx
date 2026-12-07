@@ -63,7 +63,8 @@ it("renders the fallback, from the props, when a guarded component fails", async
 // it is defined, so every place that renders it is safe.
 const docsRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 // lib/dynamic is the loader itself, as next/dynamic was, and its own lazy()
-// is what callers guard; build output holds copies of the sources.
+// is what callers guard; its tests and those of the server build's rewrite of
+// its calls call it unguarded. Build output holds copies of the sources.
 const sources = globSync("**/*.{ts,tsx}", {
   cwd: docsRoot,
   exclude: [
@@ -73,6 +74,8 @@ const sources = globSync("**/*.{ts,tsx}", {
     ".source/**",
     "generated/**",
     "lib/dynamic.tsx",
+    "lib/dynamic.test.tsx",
+    "scripts/lazy-chunk-preloads.test.ts",
   ],
 }).map((file) => ({
   file,
