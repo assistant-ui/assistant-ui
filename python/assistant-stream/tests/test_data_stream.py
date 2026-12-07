@@ -726,7 +726,8 @@ async def test_step_reset_drops_pending_args_and_keeps_the_retry() -> None:
 
     frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
 
-    assert frames[1:] == [
+    assert frames == [
+        'f:{"messageId": "s1"}\n',
         'b:{"toolCallId": "t1", "toolName": "search"}\n',
         'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"bad\\""}\n',
         '2:[{"type": "aui-step-reset"}]\n',
@@ -734,6 +735,21 @@ async def test_step_reset_drops_pending_args_and_keeps_the_retry() -> None:
         'c:{"toolCallId": "t1", "argsTextDelta": "{\\"q\\": \\"ok\\"}"}\n',
         'c:{"toolCallId": "t1", "argsTextDelta": "", "isFinal": true}\n',
     ]
+
+
+@pytest.mark.anyio
+async def test_step_reset_never_finishes_a_discarded_call() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
+        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "bad"')
+        yield StepResetChunk()
+        yield MessageFinishChunk(finish_reason="stop")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    assert not any(line.startswith("c:") and "isFinal" in line for line in frames)
+    assert frames[3] == '2:[{"type": "aui-step-reset"}]\n'
 
 
 @pytest.mark.anyio
