@@ -91,7 +91,7 @@ export function RunActivity({
             </ol>
           </CollapsibleContent>
           {!open && latestActivity && (
-            // The panel stays mounted during its exit transition.
+            // The panel stays mounted during its exit animation.
             <p className="text-muted-foreground ps-5 text-sm wrap-anywhere peer-[:not([hidden])]:hidden">
               {latestActivity}
             </p>

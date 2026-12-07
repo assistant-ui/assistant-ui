@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { access, readFile, writeFile, mkdir } from "node:fs/promises";
 import test, { before, describe } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -99,6 +100,24 @@ test("the CLI and the registry agree on the shared native items", async () => {
     [...SHARED_REGISTRY_ITEMS].sort(),
     [...NATIVE_SHARED_REGISTRY_ITEMS].sort(),
   );
+});
+
+test("every item that uses the collapsible animations ships their keyframes", async () => {
+  const { registry } = await import("../src/registry.ts");
+  const missing = registry
+    .filter((item) =>
+      item.files?.some(
+        (file) =>
+          file.sourcePath &&
+          readFileSync(
+            fileURLToPath(new URL(`../${file.sourcePath}`, import.meta.url)),
+            "utf8",
+          ).includes("animate-collapsible-"),
+      ),
+    )
+    .filter((item) => !item.css?.["@keyframes collapsible-down"])
+    .map((item) => item.name);
+  assert.deepEqual(missing, []);
 });
 
 test("the native registry serves every component the Expo example imports", async () => {
