@@ -140,12 +140,39 @@ describe("Trace", () => {
     expect(screen.getByText(/line 2/)).toBeTruthy();
   });
 
+  it("shows a silent call in a finished run as done", () => {
+    render(
+      <Trace
+        document={doc([
+          "root",
+          { environments: [{ cwd: "/repo" }], status: "completed" },
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              actions: [
+                {
+                  action_id: "mkdir",
+                  name: "Bash",
+                  canonical: { shell_command: { command: "mkdir -p dist" } },
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
+
+    const line = screen.getByRole("button", { name: "Ran mkdir -p dist" });
+    expect(line.dataset["status"]).toBeUndefined();
+  });
+
   it("names a command by what happened to it, a file tool by its tool and subject with a write's lines, and any other tool in words", () => {
     render(
       <Trace
         document={doc([
           "root",
-          { environments: [{ cwd: "/repo" }] },
+          { environments: [{ cwd: "/repo" }], status: "running" },
           [
             {
               step_id: 1,

@@ -506,7 +506,11 @@ function ActionView({
 
   const output = textOf(action.output);
   const exit = shell?.exit_code;
-  const done = action.end_time !== undefined || output !== "";
+  const done =
+    action.end_time !== undefined ||
+    output !== "" ||
+    exit !== undefined ||
+    entry.trajectory.status !== "running";
   const denied = action.approval?.decision === "rejected";
   const status: ToolStatus = denied
     ? "denied"
