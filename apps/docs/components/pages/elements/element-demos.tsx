@@ -2,6 +2,7 @@
 
 import dynamic from "@/lib/dynamic";
 import type { ComponentType } from "react";
+import { FallbackBoundary } from "@/lib/fallback-boundary";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 
 /**
@@ -880,9 +881,17 @@ export const ELEMENT_DEMOS: Record<string, ComponentType> = {
   ),
 };
 
-/** One element's demo; `demo` is its slug, or `slug/variant-key` for a variant. */
+/**
+ * One element's demo; `demo` is its slug, or `slug/variant-key` for a variant.
+ * The error boundary keeps a demo whose chunk fails to load from crashing the
+ * page. Each demo loads through lib/dynamic, which adds its own Suspense.
+ */
 export function ElementDemo({ demo }: { demo: string }) {
   const Demo = ELEMENT_DEMOS[demo];
   if (!Demo) throw new Error(`Missing element demo: ${demo}`);
-  return <Demo />;
+  return (
+    <FallbackBoundary fallback={null}>
+      <Demo />
+    </FallbackBoundary>
+  );
 }

@@ -3,6 +3,7 @@
 import dynamic from "@/lib/dynamic";
 import type { ComponentType } from "react";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
+import { FallbackBoundary } from "@/lib/fallback-boundary";
 
 /** A docs primitive sample, at the width it has on its docs page. */
 function primitiveSample(load: () => Promise<ComponentType>) {
@@ -271,9 +272,16 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
   ),
 };
 
-/** One Library preview; `demo` is its key in `LIBRARY_DEMOS` or `ELEMENT_DEMOS`. */
+/**
+ * One Library preview; `demo` is its key in `LIBRARY_DEMOS` or `ELEMENT_DEMOS`.
+ * Like `ElementDemo`, it contains a chunk that fails to load to the preview.
+ */
 export function LibraryDemo({ demo }: { demo: string }) {
   const Demo = LIBRARY_DEMOS[demo] ?? ELEMENT_DEMOS[demo];
   if (!Demo) throw new Error(`Missing Library demo: ${demo}`);
-  return <Demo />;
+  return (
+    <FallbackBoundary fallback={null}>
+      <Demo />
+    </FallbackBoundary>
+  );
 }
