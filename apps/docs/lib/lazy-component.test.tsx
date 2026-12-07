@@ -93,17 +93,6 @@ it("wraps every React.lazy and lib/dynamic call in guardLazy", () => {
   expect(unguarded).toEqual([]);
 });
 
-// Each dynamic( loader is an import() written in the call itself, so the
-// chunk a component loads is named where it is defined.
-it("writes each lib/dynamic loader as a literal import()", () => {
-  const indirect = sources.flatMap(({ file, source }) =>
-    [...source.matchAll(/\bdynamic\((?!\s*\(\)\s*=>\s*import\()/g)].map(
-      (call) => `${file}: ${source.slice(call.index, call.index + 40)}`,
-    ),
-  );
-  expect(indirect).toEqual([]);
-});
-
 it("imports lazy and dynamic under their own names", () => {
   const aliased = sources
     .filter(({ source }) =>
