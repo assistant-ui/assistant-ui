@@ -98,6 +98,17 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
   public __internal_isThreadAttached = (threadId: string) =>
     this.hookManager.__internal_isThreadRuntimeAttached(threadId);
 
+  public __internal_hasThreadRuntime = (threadId: string) =>
+    this.hookManager.getThreadRuntimeCore(threadId) !== undefined;
+
+  // The store's item decides, so the runtime's item state and the store's
+  // read the same at every moment. A thread whose ensureThread is still
+  // pending has no store item yet, and is not mounted.
+  public __internal_isThreadMounted(threadId: string) {
+    const item = this.getItemById(threadId);
+    return item !== undefined && "isMounted" in item && item.isMounted === true;
+  }
+
   public __internal_dispose() {
     this.hookManager.__internal_dispose();
   }
@@ -212,6 +223,10 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
   public loadMore() {
     return this.aui.threads.loadMore();
   }
+  public unmount(threadId: string) {
+    return this.detach(threadId);
+  }
+  /** @deprecated Use `unmount`. `unmount` calls it, so a subclass that overrides it keeps working. */
   public detach(threadId: string) {
     return this.actions.detach(threadId);
   }

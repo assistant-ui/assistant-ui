@@ -3,9 +3,9 @@ title: "Waterfall"
 description: "A recorded run on one time axis, turn by turn, with every model and tool call."
 ---
 
-AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each row is one thing the agent did, named by it: a tool call by the agent's own description of it, or its tool and subject, with the model call that decided on it drawn lighter at the bar's start; a model call that called no tool by what the agent said. A subagent's run is nested under the tool call that spawned it, and each turn heads its rows when there is more than one. Hovering or focusing a row shows what it did. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
+AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each row is one thing the agent did, named by it: a tool call by the agent's own description of it, or its tool and subject, with the model call that decided on it drawn lighter at the bar's start; a model call that called no tool by what the agent said. A subagent's run is nested under the tool call that spawned it, and each turn heads its rows when there is more than one. Hovering or focusing a row shows what it did. It draws the first 200 rows on the whole run's time axis, and a button under them adds 200 more at a time. A `document` for the same run (its first trajectory's id), as a running trace grows, keeps the rows already shown; one for another run starts over at 200. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
 
-It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It installs without the other atif-ui blocks, [Trace](/ui/atif-ui/trace) and [Trace header](/ui/atif-ui/trace-header). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
+It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`, drawn flat, without the element's card. It installs without the other atif-ui blocks, [Trace](/ui/atif-ui/trace) and [Trace header](/ui/atif-ui/trace-header). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
 
 ## Getting started
 
@@ -66,7 +66,7 @@ export function ToolTimeline({ jsonl }: { jsonl: string }) {
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `document` | `AtifTrajectoriesDocument` | required | The parsed trace. |
-| `className` | `string` | | Merged onto the root, after `max-w-none`. |
+| `className` | `string` | | Merged onto the root, a `div` holding `TraceWaterfall` (flat, without its card: no background, border, rounded corners or padding, and no width cap) and the button that shows more rows. |
 
 All other `div` props are forwarded to the root.
 

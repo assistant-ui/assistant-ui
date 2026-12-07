@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
+import { ghostButton } from "../elements/surfaces";
 import { TraceWaterfall, type TraceSpan } from "../elements/trace-waterfall";
 import {
   ATIF_REASON_LABEL,
@@ -434,10 +435,13 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
   };
 }
 
+const ROW_PAGE = 200;
+
 /**
  * A trace on one time axis: `TraceWaterfall` over `atifSpans`, a row for
- * each thing the agent did. Hovering or focusing a row shows its details:
- * the call, its model call's tokens and times.
+ * each thing the agent did, the first 200 at first and more on
+ * request. Hovering or focusing a row shows its details: the call, its model
+ * call's tokens and times.
  */
 export function AtifWaterfall({
   document,
@@ -447,13 +451,34 @@ export function AtifWaterfall({
   document: AtifTrajectoriesDocument;
 }) {
   const { spans, totalMs } = useMemo(() => atifSpans(document), [document]);
+  // A document for another run starts over at one page; the same run's next
+  // document (as a running trace grows) keeps the rows already shown.
+  const run = document.trajectories[0]?.trajectory_id;
+  const [paged, setPaged] = useState({ run, shown: ROW_PAGE });
+  const shown = paged.run === run ? paged.shown : ROW_PAGE;
+  const more = spans.length - shown;
   return (
-    <TraceWaterfall
-      spans={spans}
-      totalMs={totalMs}
-      visibleCount={spans.length}
-      className={cn("max-w-none", className)}
+    <div
+      data-slot="atif-waterfall"
+      className={cn("flex w-full min-w-0 flex-col gap-1", className)}
       {...props}
-    />
+    >
+      <TraceWaterfall
+        spans={spans}
+        totalMs={totalMs}
+        visibleCount={shown}
+        // Flat: a trace sits in its page, without the element's own card.
+        className="max-w-none rounded-none border-0 bg-transparent p-0 dark:bg-transparent"
+      />
+      {more > 0 ? (
+        <button
+          type="button"
+          onClick={() => setPaged({ run, shown: shown + ROW_PAGE })}
+          className={cn(ghostButton, "h-7 self-start px-2 text-xs")}
+        >
+          {`Show ${Math.min(more, ROW_PAGE)} more of ${spans.length} rows`}
+        </button>
+      ) : null}
+    </div>
   );
 }

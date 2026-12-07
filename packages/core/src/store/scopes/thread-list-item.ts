@@ -19,6 +19,11 @@ export type ThreadListItemState = {
    * running rather than as unknown.
    */
   readonly isRunning: boolean;
+  /**
+   * Whether the thread list keeps this thread mounted: its messages are in
+   * memory and it can run.
+   */
+  readonly isMounted: boolean;
 };
 
 export type ThreadListItemMethods = {
@@ -31,6 +36,13 @@ export type ThreadListItemMethods = {
   delete(): void;
   generateTitle(options?: ThreadListItemGenerateTitleOptions): void;
   initialize(): Promise<{ remoteId: string; externalId: string | undefined }>;
+  /**
+   * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
+   * handle made after that resolves to the empty thread until you switch to
+   * the thread again; a handle that already resolved keeps the runtime it had.
+   */
+  unmount(): void;
+  /** @deprecated Use `unmount()`. */
   detach(): void;
   __internal_getRuntime?(): ThreadListItemRuntime;
 };

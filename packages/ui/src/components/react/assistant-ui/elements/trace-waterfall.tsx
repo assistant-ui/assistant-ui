@@ -2,7 +2,7 @@
 
 import { useId, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { floating, mono } from "./surfaces";
+import { floating, mono, paper } from "./surfaces";
 import { formatDuration } from "../utils/duration";
 import { pct, take } from "../utils/range";
 
@@ -55,7 +55,8 @@ export function TraceWaterfall({
     <div
       data-slot="trace-waterfall"
       className={cn(
-        "@container flex w-full max-w-md flex-col gap-1.5",
+        paper,
+        "@container flex w-full max-w-md flex-col gap-1.5 rounded-2xl p-4",
         className,
       )}
 

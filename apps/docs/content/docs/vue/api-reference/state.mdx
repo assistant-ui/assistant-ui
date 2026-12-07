@@ -58,6 +58,7 @@ Each State table describes the object selected from `s.scope`; each Methods tabl
 | `status` | `ThreadListItemStatus` | List item status. |
 | `custom` | `Record<string, unknown> \| undefined` | Custom item data. |
 | `isRunning` | `boolean` | Whether this thread has a run in progress. |
+| `isMounted` | `boolean` | Whether the thread list keeps this thread mounted: its messages are in memory and it can run. |
 
 ### Methods
 
@@ -72,7 +73,8 @@ Each State table describes the object selected from `s.scope`; each Methods tabl
 | `delete` | `delete(): void` | Delete this item. |
 | `generateTitle` | `generateTitle(options?: ThreadListItemGenerateTitleOptions): void` | Generate a title. |
 | `initialize` | `initialize(): Promise<{ remoteId: string; externalId: string \| undefined }>` | Initialize the remote item and return its IDs. |
-| `detach` | `detach(): void` | Detach this item from its runtime. |
+| `unmount` | `unmount(): void` | Stop this thread's runtime and keep it listed. A thread handle made after that shows the empty thread until you switch to it again. |
+| `detach` | `detach(): void` | Deprecated: use `unmount()`. |
 
 ## Thread
 
