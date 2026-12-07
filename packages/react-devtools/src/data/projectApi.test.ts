@@ -312,7 +312,21 @@ describe("projectApi thread snapshots", () => {
     ).toBe("unloaded");
   });
 
-  it("skips a thread whose item is not mounted, without asking for its runtime", () => {
+  it.each([
+    {
+      name: "skips a thread whose item is not mounted, without asking for its runtime",
+      threadItems: [
+        { id: "selected", isMounted: true },
+        { id: "unmounted", isMounted: false },
+      ],
+      expected: ["selected"],
+    },
+    {
+      name: "reads every listed thread when the items have no isMounted, as an older @assistant-ui/react reports them",
+      threadItems: [{ id: "selected" }, { id: "unmounted" }],
+      expected: ["selected", "unmounted"],
+    },
+  ])("$name", ({ threadItems, expected }) => {
     const requested: string[] = [];
     const threads = scope(
       "root",
@@ -321,10 +335,7 @@ describe("projectApi thread snapshots", () => {
         getState: () => ({
           threadIds: ["selected", "unmounted"],
           archivedThreadIds: [],
-          threadItems: [
-            { id: "selected", isMounted: true },
-            { id: "unmounted", isMounted: false },
-          ],
+          threadItems,
         }),
         __internal_getAssistantRuntime: () => ({
           threads: {
@@ -349,7 +360,7 @@ describe("projectApi thread snapshots", () => {
       logs: [],
     } as unknown as Parameters<typeof projectApi>[1]);
 
-    expect(requested).toEqual(["selected"]);
-    expect(Object.keys(threadSnapshots ?? {})).toEqual(["selected"]);
+    expect(requested).toEqual(expected);
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(expected);
   });
 });

@@ -64,10 +64,10 @@ type ThreadsClientMethods = {
 };
 
 /**
- * Reads cached thread states for every thread the thread list keeps mounted,
- * the ones whose `state.threads.threadItems` entry has `isMounted`. A listed
- * thread that is not mounted is omitted, so DevTools shows it as not loaded and
- * still lists it from `state.threads.threadItems`.
+ * Reads cached thread states for every listed thread except those whose
+ * `state.threads.threadItems` entry has `isMounted: false`. A listed thread
+ * that is not mounted is omitted, so DevTools shows it as not loaded and still
+ * lists it from `state.threads.threadItems`.
  */
 const collectThreadSnapshots = (
   entry: DevToolsApiEntry,
@@ -89,17 +89,19 @@ const collectThreadSnapshots = (
   const assistantRuntime = threadsClient.__internal_getAssistantRuntime?.();
   if (!assistantRuntime) return undefined;
 
-  const mountedThreadIds = new Set<unknown>();
+  // An `@assistant-ui/react` older than `isMounted` leaves it out; DevTools
+  // then reads every listed thread, as it did before the field.
+  const unmountedThreadIds = new Set<unknown>();
   if (Array.isArray(threadsState.threadItems)) {
     for (const item of threadsState.threadItems) {
-      if (isRecord(item) && item.isMounted === true)
-        mountedThreadIds.add(item.id);
+      if (isRecord(item) && item.isMounted === false)
+        unmountedThreadIds.add(item.id);
     }
   }
   const threadIds = [
     ...isStringArray(threadsState.threadIds),
     ...isStringArray(threadsState.archivedThreadIds),
-  ].filter((threadId) => mountedThreadIds.has(threadId));
+  ].filter((threadId) => !unmountedThreadIds.has(threadId));
   if (threadIds.length === 0) return undefined;
 
   const snapshots: Record<string, unknown> = Object.create(null);
