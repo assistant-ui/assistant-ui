@@ -24,6 +24,40 @@ export default defineConfig({
           name: "dev",
           environment: "node",
           include: ["src/**/*.test.{ts,tsx}"],
+          exclude: ["src/**/*.react-server.test.ts"],
+          globals: true,
+        },
+      },
+      {
+        // Loads React's own react-server build, which has no createContext,
+        // useState, useRef, useEffect, useContext or useInsertionEffect.
+        ssr: {
+          resolve: {
+            conditions: ["react-server"],
+          },
+        },
+        // As in the build, tap's modules import `react` through the react
+        // shim, and only the shim itself imports React.
+        plugins: [
+          {
+            name: "tap-react-shim",
+            enforce: "pre",
+            resolveId(source, importer) {
+              if (
+                source === "react" &&
+                importer?.startsWith(resolve(packageRoot, "src")) &&
+                !importer.startsWith(resolve(packageRoot, "src/react-shim"))
+              ) {
+                return resolve(packageRoot, "src/react-shim/index.ts");
+              }
+              return null;
+            },
+          },
+        ],
+        test: {
+          name: "react-server",
+          environment: "node",
+          include: ["src/**/*.react-server.test.ts"],
           globals: true,
         },
       },
