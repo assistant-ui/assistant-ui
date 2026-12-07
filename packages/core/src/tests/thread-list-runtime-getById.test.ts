@@ -103,11 +103,15 @@ describe("ThreadListRuntime.getById", () => {
     unsubscribe();
   });
 
-  it("resolves the main thread of a local runtime", () => {
+  it("resolves the main thread of a local runtime and throws for any other thread, naming it", () => {
     const main = fakeThreadCore() as unknown as LocalThreadRuntimeCore;
     const core = new LocalThreadListRuntimeCore(() => main);
-    expect(handleOf(listRuntime(core), core.mainThreadId).getState()).toBe(
-      main,
+    const list = listRuntime(core);
+    expect(handleOf(list, core.mainThreadId).getState()).toBe(main);
+    expect(core.getItemById("x")).toBeUndefined();
+    expect(() => list.getById("x")).toThrow(new Error('Thread "x" not found.'));
+    expect(() => list.getItemById("x")).toThrow(
+      new Error('Thread "x" not found.'),
     );
   });
 
