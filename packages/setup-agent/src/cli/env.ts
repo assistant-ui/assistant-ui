@@ -1,8 +1,17 @@
-import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { constants, rmSync } from "node:fs";
+import {
+  chmod,
+  type FileHandle,
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  rename,
+  unlink,
+} from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
-import path, { dirname, isAbsolute, join } from "node:path";
+import path, { basename, dirname, isAbsolute, join } from "node:path";
 import { isPathWithin } from "../project-path";
 
 const assertEnvKey = (key: string) => {
@@ -11,7 +20,11 @@ const assertEnvKey = (key: string) => {
   }
 };
 
-/** Sets `key=value` in dotenv text, replacing an existing line for the key. */
+/**
+ * Sets `key=value` in dotenv text. Every existing line for the key is
+ * replaced, because loaders read the last assignment and a stale duplicate
+ * would otherwise win.
+ */
 export const upsertEnvLine = (content: string, key: string, value: string) => {
   assertEnvKey(key);
   // A line break or other control character would end the line and let the
@@ -26,20 +39,67 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const index = lines.findIndex(
-    (entry) =>
-      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] === key,
-  );
-  if (index === -1) lines.push(line);
-  else lines[index] = line;
-  return `${lines.join("\n")}\n`;
+  let found = false;
+  const next = lines.map((entry) => {
+    if (
+      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] !== key
+    ) {
+      return entry;
+    }
+    found = true;
+    return line;
+  });
+  if (!found) next.push(line);
+  return `${next.join("\n")}\n`;
+};
+
+/**
+ * The env file's text as the path names it now. Another writer may have
+ * renamed a new file over it while the secret was taken, which `opened` no
+ * longer sees. `opened` is read only when the path is gone or is not a
+ * regular file; any other failure throws, so a stale read never replaces it.
+ */
+const readCurrentEnv = async (file: string, opened: FileHandle) => {
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!info?.isFile()) return opened.readFile("utf8");
+  const reopened = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await reopened.readFile("utf8");
+  } finally {
+    await reopened.close();
+  }
+};
+
+/**
+ * Writes all of `text` from the start of the file. A write can store fewer
+ * bytes than asked, so it continues until every byte is stored, and throws if
+ * a write stores none.
+ */
+const writeAllAt = async (handle: FileHandle, text: string) => {
+  const data = Buffer.from(text);
+  let offset = 0;
+  while (offset < data.length) {
+    const { bytesWritten } = await handle.write(
+      data,
+      offset,
+      data.length - offset,
+      offset,
+    );
+    if (bytesWritten === 0) throw new Error("no bytes were written");
+    offset += bytesWritten;
+  }
 };
 
 /**
  * Write the secret `take` returns to `file` under `key`, leaving the file
- * owner-only. The file is opened before `take` runs, because taking the
- * secret consumes it and an unwritable destination must fail while it is
- * still deposited; it is read after, so lines written meanwhile survive.
+ * owner-only. The new content goes to a temporary file beside it that is then
+ * renamed over it, so a failed write leaves the file as it was. Both are
+ * opened before `take` runs, because taking the secret consumes it and an
+ * unwritable destination must fail while it is still deposited; the file is
+ * read after, so lines written while the secret is taken survive.
  */
 export const writeEnvSecret = async (
   file: string,
@@ -78,16 +138,83 @@ export const writeEnvSecret = async (
       );
     throw error;
   });
+  const temp = join(
+    dirname(file),
+    `${basename(file)}.${randomBytes(8).toString("hex")}.tmp`,
+  );
+  // `take` ends the process when the key is refused, which skips `finally`.
+  const removeTemp = () => {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Exiting already; a failed cleanup must not replace the exit's error.
+    }
+  };
+  let removeTempOnFailure = false;
+  // The key's own line once the secret is taken and accepted; from then on a
+  // failure must not lose it, because it cannot be taken twice.
+  let keyLine: string | undefined;
+  let keyLineSaved = false;
+  let written = false;
   try {
-    await handle.chmod(0o600);
-    const value = await take();
-    const current = await handle.readFile("utf8");
-    // Built before truncating, so a refused value leaves the file intact.
-    const next = upsertEnvLine(current, key, value);
-    await handle.truncate(0);
-    await handle.writeFile(next);
+    try {
+      await handle.chmod(0o600);
+      const tempHandle = await open(
+        temp,
+        constants.O_WRONLY |
+          constants.O_CREAT |
+          constants.O_EXCL |
+          constants.O_NOFOLLOW,
+        0o600,
+      );
+      removeTempOnFailure = true;
+      process.once("exit", removeTemp);
+      try {
+        const value = await take();
+        // Refuses a value that would add lines before anything is written.
+        keyLine = upsertEnvLine("", key, value);
+        const current = await readCurrentEnv(file, handle);
+        await tempHandle.writeFile(upsertEnvLine(current, key, value));
+        written = true;
+        removeTempOnFailure = false;
+        await tempHandle.sync();
+      } catch (error) {
+        if (keyLine !== undefined && !written) {
+          // Leave the key alone in the temporary file, so it can be copied
+          // over by hand.
+          keyLineSaved = await tempHandle
+            .truncate(0)
+            .then(() => writeAllAt(tempHandle, keyLine!))
+            .then(
+              () => true,
+              () => false,
+            );
+          if (keyLineSaved) removeTempOnFailure = false;
+        }
+        throw error;
+      } finally {
+        await tempHandle.close();
+      }
+    } finally {
+      await handle.close();
+    }
+    await rename(temp, file);
+  } catch (error) {
+    if (keyLine === undefined) throw error;
+    const code = (error as NodeJS.ErrnoException).code ?? String(error);
+    const instead =
+      "instead of running setup again, since the key cannot be taken twice";
+    throw new Error(
+      written
+        ? `could not finish writing ${file} (${code}); its new content, with ${key}, is in ${temp}; move it over ${file} ${instead}`
+        : keyLineSaved
+          ? `could not write ${file} (${code}); ${temp} holds the ${key} line; copy it into ${file} ${instead}`
+          : `could not write ${file} (${code}); ${key} was taken but could not be saved, so it has to be deposited again`,
+      { cause: error },
+    );
   } finally {
-    await handle.close();
+    process.off("exit", removeTemp);
+    if (removeTempOnFailure) await unlink(temp).catch(() => {});
   }
 };
 
