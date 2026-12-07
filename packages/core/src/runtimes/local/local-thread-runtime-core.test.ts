@@ -2076,6 +2076,38 @@ describe("LocalThreadRuntimeCore append during a history load", () => {
     ]);
   });
 
+  it("sends a message typed during a load while initialization is deferred", async () => {
+    const initialization = Promise.withResolvers<void>();
+    let releaseLoad!: () => void;
+    const loadBarrier = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    const run = vi.fn(async () => ({
+      content: [{ type: "text" as const, text: "done" }],
+    }));
+    const { thread, appended } = createLoadingThread(
+      () =>
+        loadBarrier.then(() => ({
+          headId: "persisted",
+          messages: [{ parentId: null, message: persistedMessage }],
+        })),
+      run,
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+
+    thread.__internal_load();
+    const appendPromise = thread.append(userMessage("typed during load"));
+    releaseLoad();
+    await flush();
+    initialization.resolve();
+    await appendPromise;
+    await flush();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(appended[0]?.parentId).toBe("persisted");
+    expect(appended[0]?.message.role).toBe("user");
+  });
+
   it("drops an append waiting on initialization when a later load replaces the repository", async () => {
     const initialization = Promise.withResolvers<void>();
     let releaseLoad!: () => void;
