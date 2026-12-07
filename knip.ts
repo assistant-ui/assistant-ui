@@ -101,6 +101,11 @@ const config: KnipConfig = {
       entry: [
         "scripts/lib/turbo-build-cache-fixture.mjs",
         "scripts/package-cloud-harness-template.mjs",
+        // Imported from actions/github-script steps, which knip does not parse.
+        "scripts/resolve-release-sha.mjs",
+        "scripts/cancel-stale-publishes.mjs",
+        "scripts/resolve-publish-targets.mjs",
+        "scripts/write-release-summary.mjs",
       ],
       // Git hooks live in .husky (core.hooksPath) without the husky package,
       // so enable the plugin explicitly to parse them (e.g. lint-staged).
