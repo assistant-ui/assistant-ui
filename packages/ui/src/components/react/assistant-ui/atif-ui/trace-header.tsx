@@ -7,6 +7,7 @@ import {
   atifLineage,
   atifModels,
   atifTotals,
+  atifTokenSides,
   formatCostUsd,
   type AtifTrajectoriesDocument,
 } from "./atif";
@@ -34,11 +35,10 @@ export function AtifTraceHeader({
   const title = document.sessions?.[0]?.session.title ?? root?.trajectory.title;
   const status = root?.trajectory.status;
 
-  const tokens =
-    totals.total_input_tokens === undefined &&
-    totals.total_output_tokens === undefined
-      ? undefined
-      : `${formatTokenCount(totals.total_input_tokens ?? 0)} in · ${formatTokenCount(totals.total_output_tokens ?? 0)} out`;
+  const tokens = atifTokenSides(
+    totals.total_input_tokens,
+    totals.total_output_tokens,
+  );
   const stats: [label: string, value: string | undefined][] = [
     ["Model", models.length > 0 ? models.join(", ") : undefined],
     ["Tokens", tokens],

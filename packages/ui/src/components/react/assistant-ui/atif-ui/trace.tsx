@@ -30,6 +30,7 @@ import {
   atifActionSummary,
   atifDuration,
   atifLineage,
+  atifTokenSides,
   atifTrajectoryName,
   formatCostUsd,
   type Action,
@@ -105,15 +106,16 @@ export function AtifTrace({
 
 function Thread({ entry }: { entry: TrajectoryWithSteps }) {
   const { lineage } = useTrace();
+  const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
   const children = lineage.byTrajectory.get(entry.trajectory_id) ?? [];
-  const stepIds = new Set(entry.steps.map((step) => step.step_id));
+  const stepIds = new Set(steps.map((step) => step.step_id));
   const after = (stepId: number | undefined) =>
     children.filter((child) => child.trajectory.parent_step_id === stepId);
   const trailing = children.filter(
     (child) => !stepIds.has(child.trajectory.parent_step_id),
   );
 
-  if (entry.steps.length === 0 && trailing.length === 0) {
+  if (steps.length === 0 && trailing.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
         {entry.trajectory.status === "running"
@@ -125,7 +127,7 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
 
   return (
     <ol className="flex min-w-0 flex-col gap-5">
-      {entry.steps.map((step, index) => (
+      {steps.map((step, index) => (
         <li key={step.step_id ?? `i${index}`} className="flex flex-col gap-3">
           <StepView entry={entry} step={step} />
           {step.step_id === undefined
@@ -147,7 +149,9 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
 }
 
 function Branch({ entry }: { entry: TrajectoryWithSteps }) {
-  const { trajectory, steps } = entry;
+  const { lineage } = useTrace();
+  const { trajectory } = entry;
+  const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
   const reason = trajectory.parent_reason;
   const duration = atifDuration(
     trajectory.start_time ?? steps[0]?.start_time,
@@ -206,9 +210,7 @@ function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
     step.model?.name !== undefined && step.model.name !== agent?.model?.name
       ? step.model.name
       : undefined,
-    metrics?.input_tokens === undefined && metrics?.output_tokens === undefined
-      ? undefined
-      : `${formatTokenCount(metrics.input_tokens ?? 0)} in · ${formatTokenCount(metrics.output_tokens ?? 0)} out`,
+    atifTokenSides(metrics?.input_tokens, metrics?.output_tokens),
     metrics?.cost_usd === undefined
       ? undefined
       : formatCostUsd(metrics.cost_usd),

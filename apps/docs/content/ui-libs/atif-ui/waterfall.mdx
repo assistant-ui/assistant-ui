@@ -49,12 +49,14 @@ import {
   TraceWaterfall,
   type TraceSpan,
 } from "@/components/assistant-ui/elements/trace-waterfall";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
 import { atifSpans } from "@/components/assistant-ui/atif-ui/waterfall";
 
-const { spans, totalMs } = atifSpans(document);
-const tools = spans.filter((span: TraceSpan) => span.depth === 0 || !span.id.includes("/step-"));
-
-<TraceWaterfall spans={tools} totalMs={totalMs} visibleCount={tools.length} />;
+export function ToolTimeline({ jsonl }: { jsonl: string }) {
+  const { spans, totalMs } = atifSpans(parseAtif(jsonl));
+  const tools = spans.filter((span: TraceSpan) => span.depth === 0 || !span.id.includes("/step-"));
+  return <TraceWaterfall spans={tools} totalMs={totalMs} visibleCount={tools.length} />;
+}
 ```
 
 ## API reference

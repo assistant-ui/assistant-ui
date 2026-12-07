@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AtifTrajectoriesDocument, Step, Trajectory } from "./atif";
+import { parseAtif } from "./atif";
 import { AtifWaterfall, atifSpans } from "./waterfall";
 
 afterEach(cleanup);
@@ -115,6 +116,82 @@ describe("atifSpans", () => {
       ["run_command", 1, 2_000, 3_000, true],
       ["gemini", 1, 5_000, 0, true],
     ]);
+  });
+
+  it("draws a self-contained fork's own calls only, and reads decimal-string durations", () => {
+    const document = doc(
+      [
+        "root",
+        { agent: { name: "claude-code" } },
+        [
+          {
+            step_id: 1,
+            source: "user",
+            start_time: at(0),
+            content: [{ text: "Why does it fail?" }],
+          },
+          {
+            step_id: 2,
+            source: "agent",
+            start_time: at(1),
+            end_time: at(2),
+            content: [{ text: "First answer." }],
+          },
+        ],
+      ],
+      [
+        "fork",
+        {
+          parent_trajectory_id: "root",
+          parent_reason: "fork",
+          parent_step_id: 1,
+        },
+        [
+          {
+            step_id: 1,
+            source: "user",
+            start_time: at(0),
+            original_trajectory_id: "root",
+            content: [{ text: "Why does it fail?" }],
+          },
+          {
+            step_id: 2,
+            source: "agent",
+            start_time: at(5),
+            end_time: at(6),
+            content: [{ text: "Forked answer." }],
+          },
+        ],
+      ],
+    );
+    // As a Proto3 encoder writes it: an integer as a decimal string.
+    document.trajectories[0]!.steps[1]!.metrics = {
+      duration_ms: "1000" as unknown as number,
+    };
+    const parsed = parseAtif(
+      [
+        { type: "meta", meta: document.meta },
+        ...document.trajectories.flatMap(
+          ({ trajectory_id, trajectory, steps }) => [
+            { type: "trajectory", trajectory_id, trajectory },
+            ...steps.map((step) => ({ type: "step", trajectory_id, step })),
+          ],
+        ),
+      ]
+        .map((row) => JSON.stringify(row))
+        .join("\n"),
+    );
+    const spans = rows(parsed);
+
+    expect(spans.filter(([name]) => name === "Fork")).toEqual([
+      ["Fork", 1, 5_000, 1_000, false],
+    ]);
+    // The fork's copy of the user step draws nothing; its own call does.
+    expect(spans.filter(([, depth]) => depth === 2)).toHaveLength(1);
+    // The root's model call ends 1s after it starts.
+    expect(
+      spans.find(([name, depth]) => depth === 1 && name !== "Fork"),
+    ).toEqual(["model call", 1, 1_000, 1_000, false]);
   });
 
   it("has nothing to draw for a trace without timestamps", () => {

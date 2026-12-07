@@ -1105,6 +1105,7 @@ const atifUiRegistryItems: RegistryItem[] = [
     description:
       "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the atif-ui blocks share.",
     files: [atifUiFile("atif.ts")],
+    registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
   },
   {
     name: "atif-ui-trace",

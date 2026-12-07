@@ -7,7 +7,7 @@ AtifTrace renders a run recorded in ATIF v2.0, the Agent Trajectory Interchange 
 
 It installs without the other atif-ui blocks, [Trace header](/ui/atif-ui/trace-header) and [Waterfall](/ui/atif-ui/waterfall). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
 
-ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `atif-ui/atif.ts` follow its revision of December 5, 2026, and name that revision at the top of the file.
+ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `atif-ui/atif.ts` follow its revision of December 5, 2026 (commit `67d6cac`), which the top of the file names.
 
 ## Getting started
 
@@ -73,10 +73,17 @@ Trajectories nest by their lineage. A subagent sits under the action that spawne
 Agents write shell commands as long one-liners. `formatCommand` receives each `canonical.shell_command.command` before it is shown, in a block that keeps line breaks, so a formatter can break the command into lines.
 
 ```tsx
-<AtifTrace
-  document={document}
-  formatCommand={(command: string) => command.replaceAll(" && ", " &&\n  ")}
-/>
+import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
+import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/atif-ui/atif";
+
+export function Trace({ trace }: { trace: AtifTrajectoriesDocument }) {
+  return (
+    <AtifTrace
+      document={trace}
+      formatCommand={(command: string) => command.replaceAll(" && ", " &&\n  ")}
+    />
+  );
+}
 ```
 
 ## API reference

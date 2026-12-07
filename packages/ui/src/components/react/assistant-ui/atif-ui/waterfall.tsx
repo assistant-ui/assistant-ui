@@ -12,6 +12,7 @@ import {
   atifStepFailed,
   atifTime,
   atifTrajectoryName,
+  atifTokenSides,
   formatCostUsd,
   type AtifTrajectoriesDocument,
   type Step,
@@ -39,18 +40,26 @@ const facts = (entries: [label: string, value: string | undefined][]) =>
   );
 
 const usage = (steps: readonly Step[]) => {
-  const metrics = steps.flatMap((step) => (step.metrics ? [step.metrics] : []));
+  // An action can carry its own metrics (a tool that called a model), and
+  // they count toward the run as atifTotals counts them.
+  const metrics = steps.flatMap((step) => [
+    ...(step.metrics ? [step.metrics] : []),
+    ...(step.actions ?? []).flatMap((action) =>
+      action.metrics ? [action.metrics] : [],
+    ),
+  ]);
   if (metrics.length === 0) return [];
-  const input = metrics.reduce((n, m) => n + (m.input_tokens ?? 0), 0);
-  const output = metrics.reduce((n, m) => n + (m.output_tokens ?? 0), 0);
+  const side = (values: (number | undefined)[]) => {
+    const known = values.filter((value) => value !== undefined);
+    return known.length === 0 ? undefined : known.reduce((n, v) => n + v, 0);
+  };
+  const input = side(metrics.map((m) => m.input_tokens));
+  const output = side(metrics.map((m) => m.output_tokens));
   const cost = metrics.every((m) => m.cost_usd !== undefined)
     ? metrics.reduce((n, m) => n + (m.cost_usd ?? 0), 0)
     : undefined;
   return facts([
-    [
-      "Tokens",
-      `${formatTokenCount(input)} in · ${formatTokenCount(output)} out`,
-    ],
+    ["Tokens", atifTokenSides(input, output)],
     ["Cost", cost === undefined ? undefined : formatCostUsd(cost)],
   ]);
 };
@@ -59,8 +68,8 @@ const usage = (steps: readonly Step[]) => {
  * The event start times in a trajectory, sorted, so a span that only
  * recorded its start can close where the next event begins.
  */
-function boundaries(entry: TrajectoryWithSteps) {
-  const times = entry.steps.flatMap((step) => [
+function boundaries(entry: TrajectoryWithSteps, steps: readonly Step[]) {
+  const times = steps.flatMap((step) => [
     atifTime(step.start_time),
     ...(step.actions ?? []).map((action) => atifTime(action.start_time)),
   ]);
@@ -91,6 +100,8 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
   totalMs: number;
 } {
   const lineage = atifLineage(document);
+  const own = (entry: TrajectoryWithSteps) =>
+    lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
   const drafts: Draft[] = [];
 
   const calls = (
@@ -98,7 +109,7 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
     steps: readonly Step[],
     depth: number,
   ) => {
-    const next = boundaries(entry);
+    const next = boundaries(entry, own(entry));
     const running = entry.trajectory.status === "running";
     for (const step of steps) {
       const start = atifTime(step.start_time);
@@ -124,7 +135,7 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
           end,
           status: atifStepFailed(step)
             ? "failed"
-            : running && step === entry.steps.at(-1) && recorded === undefined
+            : running && step === own(entry).at(-1) && recorded === undefined
               ? "running"
               : "completed",
           ...(recorded === undefined ? { estimated: true } : {}),
@@ -135,10 +146,7 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
             ],
             [
               "Tokens",
-              metrics?.input_tokens === undefined &&
-              metrics?.output_tokens === undefined
-                ? undefined
-                : `${formatTokenCount(metrics.input_tokens ?? 0)} in · ${formatTokenCount(metrics.output_tokens ?? 0)} out`,
+              atifTokenSides(metrics?.input_tokens, metrics?.output_tokens),
             ],
             [
               "Cached",
@@ -228,7 +236,8 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
   };
 
   const branch = (entry: TrajectoryWithSteps, depth: number) => {
-    const { trajectory, steps } = entry;
+    const { trajectory } = entry;
+    const steps = own(entry);
     const start =
       atifTime(trajectory.start_time) ??
       steps
@@ -287,7 +296,7 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
 
   const turns = (entry: TrajectoryWithSteps) => {
     const groups: Step[][] = [];
-    for (const step of entry.steps) {
+    for (const step of own(entry)) {
       if (step.source === "user" || groups.length === 0) groups.push([step]);
       else groups.at(-1)!.push(step);
     }

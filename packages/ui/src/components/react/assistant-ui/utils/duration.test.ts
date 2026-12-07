@@ -12,6 +12,7 @@ describe("formatDuration", () => {
     expect(formatDuration(1_000)).toBe("1s");
     expect(formatDuration(1_840)).toBe("1.8s");
     expect(formatDuration(48_210)).toBe("48.2s");
+    expect(formatDuration(59_960)).toBe("59.9s");
   });
 
   it("prints minutes with padded seconds, then hours with padded minutes", () => {

@@ -81,7 +81,7 @@ function SpanRow({ item, total }: { item: TraceSpan; total: number }) {
     <div
       tabIndex={detail.length > 0 ? 0 : undefined}
       aria-describedby={detail.length > 0 ? detailId : undefined}
-      className="group/span fade-in slide-in-from-left-1 animate-in fill-mode-both focus-visible:ring-foreground/20 relative grid grid-cols-[7.5rem_1fr_3rem] items-center gap-2 rounded-md duration-300 outline-none focus-visible:ring-1"
+      className="group/span fade-in slide-in-from-left-1 animate-in fill-mode-both focus-visible:ring-foreground/20 relative grid grid-cols-[7.5rem_1fr_3rem] items-center gap-2 rounded-md duration-300 outline-none hover:z-20 focus-visible:z-20 focus-visible:ring-1"
     >
       <span
         className="text-foreground/70 min-w-0 truncate text-xs"

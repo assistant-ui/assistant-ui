@@ -14,6 +14,9 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
+const at = (seconds: number) =>
+  new Date(Date.UTC(2026, 11, 6, 10, 0, seconds)).toISOString();
+
 const doc = (
   ...trajectories: [id: string, trajectory: Trajectory, steps: Step[]][]
 ): AtifTrajectoriesDocument => ({
@@ -191,6 +194,64 @@ describe("AtifTrace", () => {
       />,
     );
     expect(screen.getByText("No steps yet.")).toBeTruthy();
+  });
+
+  it("shows a self-contained fork's own steps, not the ones it copied", () => {
+    render(
+      <AtifTrace
+        document={doc(
+          [
+            "root",
+            { agent: { name: "claude-code" } },
+            [
+              {
+                step_id: 1,
+                source: "user",
+                start_time: at(0),
+                content: [{ text: "Why does it fail?" }],
+              },
+              {
+                step_id: 2,
+                source: "agent",
+                start_time: at(1),
+                end_time: at(2),
+                content: [{ text: "First answer." }],
+              },
+            ],
+          ],
+          [
+            "fork",
+            {
+              parent_trajectory_id: "root",
+              parent_reason: "fork",
+              parent_step_id: 1,
+            },
+            [
+              {
+                step_id: 1,
+                source: "user",
+                start_time: at(0),
+                original_trajectory_id: "root",
+                content: [{ text: "Why does it fail?" }],
+              },
+              {
+                step_id: 2,
+                source: "agent",
+                start_time: at(5),
+                end_time: at(6),
+                content: [{ text: "Forked answer." }],
+              },
+            ],
+          ],
+        )}
+      />,
+    );
+    open(/Fork/);
+    const text = document.body.textContent ?? "";
+
+    expect(text).toContain("Forked answer.");
+    expect(text.split("Why does it fail?")).toHaveLength(2);
+    expect(text).toContain("1 step");
   });
 
   it("still renders trajectories whose lineage points in a circle", () => {

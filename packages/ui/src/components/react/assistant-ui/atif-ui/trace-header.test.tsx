@@ -57,4 +57,18 @@ describe("AtifTraceHeader", () => {
       expect(text).toContain(fact);
     }
   });
+
+  it("leaves out a token count the trace does not report", () => {
+    const { container } = render(
+      <AtifTraceHeader
+        document={doc([
+          "root",
+          { agent: { name: "codex" } },
+          [{ step_id: 1, source: "agent", metrics: { input_tokens: 1_200 } }],
+        ])}
+      />,
+    );
+    expect(container.textContent).toContain("1.2k in");
+    expect(container.textContent).not.toContain("out");
+  });
 });

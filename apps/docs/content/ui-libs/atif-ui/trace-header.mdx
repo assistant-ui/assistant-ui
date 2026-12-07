@@ -50,10 +50,13 @@ The numbers come from `atifTotals`. A document with a single session carrying `f
 `atifTotals` returns the RFC's `FinalMetrics`, and `atifModels` lists every model the document names, for a session list or an index.
 
 ```tsx
-import { atifModels, atifTotals } from "@/components/assistant-ui/atif-ui/atif";
+import { atifModels, atifTotals, parseAtif } from "@/components/assistant-ui/atif-ui/atif";
 
-const { total_input_tokens, total_cost_usd, total_duration_ms } = atifTotals(document);
-const models = atifModels(document);
+export function summarize(jsonl: string) {
+  const trace = parseAtif(jsonl);
+  const { total_input_tokens, total_cost_usd, total_duration_ms } = atifTotals(trace);
+  return { total_input_tokens, total_cost_usd, total_duration_ms, models: atifModels(trace) };
+}
 ```
 
 ## API reference

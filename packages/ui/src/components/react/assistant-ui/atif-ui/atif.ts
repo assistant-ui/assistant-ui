@@ -2,12 +2,14 @@
  * ATIF v2.0, the Agent Trajectory Interchange Format, as drafted in Harbor's
  * RFC 0004 at revision 67d6cacab343b5c376222409a9466fa01ed6cf53
  * (https://github.com/harbor-framework/harbor/pull/4134). The RFC is a draft,
- * so these types follow that revision.
+ * so these types follow that revision (December 5, 2026).
  *
  * The RFC tells readers to ignore fields and row types they do not know, so
  * every interface here is open: unknown keys stay on the parsed objects, and
  * namespaced data lives under `extensions`.
  */
+
+import { formatTokenCount } from "../utils/tokens";
 
 type Open<T extends string> = T | (string & {});
 
@@ -457,16 +459,58 @@ const INTEGER_FIELDS = new Set([
   "total_reasoning_tokens",
   "total_steps",
   "total_llm_calls",
+  "duration_ms",
+  "time_to_first_token_ms",
+  "total_duration_ms",
+  "context_window_tokens",
+  "reasoning_budget",
+  "exit_code",
+  "line_start",
+  "line_end",
+  "lines_added",
+  "lines_deleted",
   "retry_count",
   "size_bytes",
   "original_bytes",
   "seq",
 ]);
 
-const reviveIntegers = (key: string, value: unknown) =>
-  typeof value === "string" && INTEGER_FIELDS.has(key) && /^-?\d+$/.test(value)
-    ? Number(value)
-    : value;
+/**
+ * Fields whose value is the producer's own JSON (tool arguments, extension
+ * payloads, schemas), where a key that happens to share a schema field's name
+ * is not that field and keeps its value as written.
+ */
+const FREE_FORM_FIELDS = new Set([
+  "arguments",
+  "extensions",
+  "data",
+  "parameters",
+  "input_schema",
+  "output_schema",
+  "annotations",
+  "sandbox",
+  "manifest",
+]);
+
+function reviveIntegers(value: unknown): void {
+  if (Array.isArray(value)) {
+    for (const item of value) reviveIntegers(item);
+    return;
+  }
+  if (!isObject(value)) return;
+  for (const [key, field] of Object.entries(value)) {
+    if (FREE_FORM_FIELDS.has(key)) continue;
+    if (
+      typeof field === "string" &&
+      INTEGER_FIELDS.has(key) &&
+      /^-?\d+$/.test(field)
+    ) {
+      value[key] = Number(field);
+    } else {
+      reviveIntegers(field);
+    }
+  }
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -484,13 +528,14 @@ export function parseAtif(text: string): AtifTrajectoriesDocument {
   const rows: unknown[] = [];
   for (const [index, line] of lines.entries()) {
     try {
-      rows.push(JSON.parse(line, reviveIntegers));
+      rows.push(JSON.parse(line));
     } catch (error) {
       if (index === lines.length - 1 && index > 0) break;
       throw new Error(`ATIF line ${index + 1} is not JSON`, { cause: error });
     }
   }
 
+  reviveIntegers(rows);
   const [first, ...body] = rows;
   const meta =
     isObject(first) && first["type"] === "meta" ? first["meta"] : undefined;
@@ -672,6 +717,13 @@ export interface AtifLineage {
   byAction: Map<string, TrajectoryWithSteps[]>;
   /** Every other child, keyed by its parent's `trajectory_id`. */
   byTrajectory: Map<string, TrajectoryWithSteps[]>;
+  /**
+   * Each trajectory's steps without those copied from a trajectory the
+   * document also holds (a self-contained fork repeats its parent's steps,
+   * stamped with `original_trajectory_id`), so nothing is shown twice. Keyed
+   * by `trajectory_id`.
+   */
+  ownSteps: Map<string, Step[]>;
 }
 
 export const atifActionKey = (trajectoryId: string, actionId: string) =>
@@ -737,6 +789,17 @@ export function atifLineage(document: AtifTrajectoriesDocument): AtifLineage {
     roots: [],
     byAction: new Map(),
     byTrajectory: new Map(),
+    ownSteps: new Map(
+      document.trajectories.map((entry) => [
+        entry.trajectory_id,
+        entry.steps.filter(
+          (step) =>
+            step.original_trajectory_id === undefined ||
+            step.original_trajectory_id === entry.trajectory_id ||
+            !ids.has(step.original_trajectory_id),
+        ),
+      ]),
+    ),
   };
   for (const entry of document.trajectories) {
     const place = placement.get(entry.trajectory_id);
@@ -815,5 +878,17 @@ export function atifActionSummary(action: Action): string | undefined {
 }
 
 /** A cost in US dollars as the elements print it: `$1.50`, or `<$0.01`. */
+/** Tokens in and out as the blocks print them, leaving out a side the trace does not report. */
+export function atifTokenSides(
+  input: number | undefined,
+  output: number | undefined,
+): string | undefined {
+  const sides = [
+    input === undefined ? undefined : `${formatTokenCount(input)} in`,
+    output === undefined ? undefined : `${formatTokenCount(output)} out`,
+  ].filter((side) => side !== undefined);
+  return sides.length === 0 ? undefined : sides.join(" · ");
+}
+
 export const formatCostUsd = (usd: number) =>
   usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`;

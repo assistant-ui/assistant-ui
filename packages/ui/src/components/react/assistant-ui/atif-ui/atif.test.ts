@@ -90,15 +90,33 @@ describe("parseAtif", () => {
           step_id: "1",
           source: "agent",
           content: [{ type: "text", text: "42" }],
-          metrics: { input_tokens: "1200", cost_usd: 0.01 },
+          metrics: {
+            input_tokens: "1200",
+            duration_ms: "2400",
+            cost_usd: 0.01,
+          },
+          actions: [
+            {
+              action_id: "a",
+              arguments: { step_id: "007", seq: "12" },
+              canonical: { shell_command: { command: "ls", exit_code: "2" } },
+              extensions: { "acme.dev": { input_tokens: "9" } },
+            },
+          ],
         },
       }),
     );
     const step = document.trajectories[0]?.steps[0];
+    const action = step?.actions?.[0];
 
     expect(step?.step_id).toBe(1);
     expect(step?.metrics?.input_tokens).toBe(1200);
+    expect(step?.metrics?.duration_ms).toBe(2400);
     expect(step?.content?.[0]?.text).toBe("42");
+    expect(action?.canonical?.shell_command?.exit_code).toBe(2);
+    // A tool's own arguments and an extension's payload keep what they wrote.
+    expect(action?.arguments).toEqual({ step_id: "007", seq: "12" });
+    expect(action?.extensions).toEqual({ "acme.dev": { input_tokens: "9" } });
   });
 
   it("drops a last line cut short mid-write, but not a broken line before it", () => {
