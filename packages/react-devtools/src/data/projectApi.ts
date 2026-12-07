@@ -1,4 +1,4 @@
-import type { AssistantClient } from "@assistant-ui/react";
+import { INTERNAL, type AssistantClient } from "@assistant-ui/react";
 import { isRecord, isStringArray } from "../utils/common";
 import {
   sanitizeAndRedact,
@@ -58,15 +58,17 @@ type ThreadsClientMethods = {
           capabilities: unknown;
         };
         composer: { getState: () => unknown };
+        __internal_threadBinding?: { getState: () => unknown };
       };
     };
   };
 };
 
 /**
- * Reads cached thread states for every id in the thread list. A thread whose
- * runtime has mounted (visited in the app) returns its data; a listed thread
- * without a runtime returns the empty thread's: no messages and `isLoading` true.
+ * Reads cached thread states for every id in the thread list. Only threads whose
+ * runtime has mounted (visited in the app) return data. A listed thread without a
+ * runtime resolves to the empty thread and is omitted, so DevTools shows it as
+ * not loaded and still lists it from `state.threads.threadItems`.
  */
 const collectThreadSnapshots = (
   entry: DevToolsApiEntry,
@@ -98,6 +100,11 @@ const collectThreadSnapshots = (
   for (const threadId of threadIds) {
     try {
       const threadRuntime = assistantRuntime.threads.getById(threadId);
+      if (
+        threadRuntime.__internal_threadBinding?.getState() ===
+        INTERNAL.EMPTY_THREAD_CORE
+      )
+        continue;
       const threadState = threadRuntime.getState();
       snapshots[threadId] = sanitizeForMessage({
         messages: threadState.messages,

@@ -1,4 +1,12 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import {
+  type AssistantRuntime,
+  useExternalStoreRuntime,
+} from "@assistant-ui/react";
 import { describe, expect, it } from "vitest";
+import { resolveConversationDotState } from "../views/thread/ConversationStatusDot";
+import { parseThreadPreview } from "../views/thread/utils";
 import { projectApi } from "./projectApi";
 
 type Scope = (() => unknown) & {
@@ -239,5 +247,57 @@ describe("projectApi", () => {
       messages: [],
       composer: { text: "" },
     });
+  });
+});
+
+// An external store runtime lists both threads and mounts only the open one.
+const externalStoreRuntime = () => {
+  let runtime: AssistantRuntime | undefined;
+  const Capture = () => {
+    runtime = useExternalStoreRuntime({
+      messages: [],
+      onNew: async () => {},
+      adapters: {
+        threadList: {
+          threadId: "open",
+          threads: [
+            { id: "open", status: "regular" },
+            { id: "unopened", status: "regular" },
+          ],
+        },
+      },
+    });
+    return null;
+  };
+  renderToString(createElement(Capture));
+  return runtime!;
+};
+
+describe("projectApi thread snapshots", () => {
+  it("shows a listed thread that is not open as not loaded", () => {
+    const runtime = externalStoreRuntime();
+    const threads = Object.assign(
+      () => ({
+        getState: () => runtime.threads.getState(),
+        __internal_getAssistantRuntime: () => runtime,
+      }),
+      { source: "root", query: {} },
+    );
+
+    const { threadSnapshots } = projectApi(1, {
+      api: { threads },
+      logs: [],
+    } as unknown as Parameters<typeof projectApi>[1]);
+
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(["open"]);
+    const main = parseThreadPreview(threadSnapshots?.["open"]) ?? undefined;
+    expect(
+      resolveConversationDotState({
+        item: { id: "unopened" },
+        mainThreadId: "open",
+        main,
+        snapshots: threadSnapshots,
+      }),
+    ).toBe("unloaded");
   });
 });
