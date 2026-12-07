@@ -1,10 +1,24 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as generativeDemos from "@/components/demo/elements/generative-demos";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
-import { ELEMENT_DEMOS, generativeDemoName } from "./element-demos";
+import {
+  ELEMENT_DEMOS,
+  ElementDemo,
+  generativeDemoName,
+} from "./element-demos";
 import { ELEMENTS } from "./registry";
+
+// The chunk behind the catalog's `logos` demo fails to load.
+vi.mock("@/components/demo/elements/aui/logos", () => {
+  throw new Error("chunk failed to load");
+});
+
+afterEach(() => {
+  cleanup();
+});
 
 const expectedKeys = ELEMENTS.flatMap((element) => [
   element.slug,
@@ -30,5 +44,24 @@ describe("element demos", () => {
       generativeDemoName(entry.templateSlug),
     ).filter((name) => !(name in generativeDemos));
     expect(missing).toEqual([]);
+  });
+});
+
+describe("ElementDemo", () => {
+  it("leaves the page up when its demo's chunk fails to load", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => consoleError.mockRestore());
+
+    render(
+      <main>
+        <ElementDemo demo="logos" />
+        <p>The rest of the page</p>
+      </main>,
+    );
+
+    expect(await screen.findByText("The rest of the page")).toBeTruthy();
+    expect(screen.getByRole("main").textContent).toBe("The rest of the page");
   });
 });
