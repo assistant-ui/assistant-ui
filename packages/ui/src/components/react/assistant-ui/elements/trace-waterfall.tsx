@@ -1,8 +1,9 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { mono, paper } from "./surfaces";
+import { floating, mono, paper } from "./surfaces";
+import { formatDuration } from "../utils/duration";
 import { pct, take } from "../utils/range";
 
 export type SpanStatus = "running" | "completed" | "failed";
@@ -14,6 +15,10 @@ export interface TraceSpan {
   startMs: number;
   durationMs: number;
   status: SpanStatus;
+  /** The end is inferred rather than recorded; the bar is drawn dashed. */
+  estimated?: boolean;
+  /** Facts shown when the row is hovered or focused. */
+  detail?: readonly { label: string; value: string }[];
 }
 
 const TONE: Record<SpanStatus, string> = {
@@ -52,51 +57,77 @@ export function TraceWaterfall({
       <div className="flex items-baseline justify-between">
         <span className="text-[13.5px] font-medium">Trace</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {totalMs}ms
+          {formatDuration(totalMs)}
         </span>
       </div>
 
       <div className="flex flex-col gap-1">
-        {take(spans, visibleCount).map((item) => {
-          const left = pct(item.startMs, span);
-          const width = Math.max(1.5, pct(item.durationMs, span));
-          return (
-            <div
-              key={item.id}
-              className="fade-in slide-in-from-left-1 animate-in fill-mode-both grid grid-cols-[7.5rem_1fr_2.5rem] items-center gap-2 duration-300"
-            >
-              <span
-                className="text-foreground/70 min-w-0 truncate text-xs"
-                style={{ paddingInlineStart: `${item.depth * 0.75}rem` }}
-              >
-                {item.name}
-              </span>
-              <span
-                role="img"
-                aria-label={`${item.status}, starts at ${item.startMs}ms, runs ${item.durationMs}ms`}
-                className="relative flex h-4 min-w-0 items-center"
-              >
-                <span
-                  className={cn(
-                    "absolute h-[7px] rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none",
-                    TONE[item.status],
-                    item.status === "running" && "animate-pulse",
-                  )}
-                  style={{ insetInlineStart: `${left}%`, width: `${width}%` }}
-                />
-              </span>
-              <span
-                className={cn(
-                  mono,
-                  "text-muted-foreground text-end tabular-nums",
-                )}
-              >
-                {item.durationMs}
-              </span>
-            </div>
-          );
-        })}
+        {take(spans, visibleCount).map((item) => (
+          <SpanRow key={item.id} item={item} total={span} />
+        ))}
       </div>
+    </div>
+  );
+}
+
+function SpanRow({ item, total }: { item: TraceSpan; total: number }) {
+  const detailId = useId();
+  const left = pct(item.startMs, total);
+  const width = Math.max(1.5, pct(item.durationMs, total));
+  const detail = item.detail ?? [];
+  const duration = `${item.estimated ? "~" : ""}${formatDuration(item.durationMs)}`;
+
+  return (
+    <div
+      tabIndex={detail.length > 0 ? 0 : undefined}
+      aria-describedby={detail.length > 0 ? detailId : undefined}
+      className="group/span fade-in slide-in-from-left-1 animate-in fill-mode-both focus-visible:ring-foreground/20 relative grid grid-cols-[7.5rem_1fr_3rem] items-center gap-2 rounded-md duration-300 outline-none focus-visible:ring-1"
+    >
+      <span
+        className="text-foreground/70 min-w-0 truncate text-xs"
+        style={{ paddingInlineStart: `${item.depth * 0.75}rem` }}
+      >
+        {item.name}
+      </span>
+      <span
+        role="img"
+        aria-label={`${item.status}, starts at ${item.startMs}ms, runs ${item.durationMs}ms${item.estimated ? ", end estimated" : ""}`}
+        className="relative flex h-4 min-w-0 items-center"
+      >
+        <span
+          className={cn(
+            "absolute h-[7px] rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none",
+            TONE[item.status],
+            item.status === "running" && "animate-pulse",
+            item.estimated &&
+              "[mask-image:repeating-linear-gradient(90deg,#000_0_4px,transparent_4px_6px)]",
+          )}
+          style={{ insetInlineStart: `${left}%`, width: `${width}%` }}
+        />
+      </span>
+      <span className={cn(mono, "text-muted-foreground text-end tabular-nums")}>
+        {duration}
+      </span>
+      {detail.length > 0 ? (
+        <dl
+          id={detailId}
+          className={cn(
+            floating,
+            "absolute top-full z-10 mt-1 hidden max-w-80 min-w-48 flex-col gap-1 rounded-xl p-2.5 text-xs group-hover/span:flex group-focus-visible/span:flex",
+          )}
+        >
+          {detail.map(({ label, value }) => (
+            <div key={label} className="flex min-w-0 gap-3">
+              <dt className={cn(mono, "text-muted-foreground shrink-0")}>
+                {label}
+              </dt>
+              <dd className="text-foreground/90 ms-auto min-w-0 truncate text-end">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
     </div>
   );
 }

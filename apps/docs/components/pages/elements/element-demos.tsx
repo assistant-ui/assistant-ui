@@ -453,6 +453,21 @@ const HANDWRITTEN_DEMOS: Record<string, ComponentType> = {
       (m) => m.TraceWaterfallDemo,
     ),
   ),
+  "atif-trace": dynamic(() =>
+    import("@/components/demo/elements/atif-trace").then(
+      (m) => m.AtifTraceDemo,
+    ),
+  ),
+  "atif-trace-header": dynamic(() =>
+    import("@/components/demo/elements/atif-trace-header").then(
+      (m) => m.AtifTraceHeaderDemo,
+    ),
+  ),
+  "atif-waterfall": dynamic(() =>
+    import("@/components/demo/elements/atif-waterfall").then(
+      (m) => m.AtifWaterfallDemo,
+    ),
+  ),
   "cost-meter": dynamic(() =>
     import("@/components/demo/elements/cost-meter").then(
       (m) => m.CostMeterDemo,

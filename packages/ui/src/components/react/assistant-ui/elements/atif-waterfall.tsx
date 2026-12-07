@@ -1,0 +1,397 @@
+"use client";
+
+import { useMemo, type ComponentProps } from "react";
+import { cn } from "@/lib/utils";
+import { TraceWaterfall, type TraceSpan } from "./trace-waterfall";
+import {
+  ATIF_REASON_LABEL,
+  atifActionFailed,
+  atifActionKey,
+  atifActionSummary,
+  atifLineage,
+  atifStepFailed,
+  atifTime,
+  atifTrajectoryName,
+  formatCostUsd,
+  type AtifTrajectoriesDocument,
+  type Step,
+  type TrajectoryWithSteps,
+} from "../utils/atif";
+import { formatDuration } from "../utils/duration";
+import { formatTokenCount } from "../utils/tokens";
+
+type Detail = NonNullable<TraceSpan["detail"]>;
+
+interface Draft extends Omit<TraceSpan, "startMs" | "durationMs" | "detail"> {
+  start: number;
+  end: number;
+  detail: Detail;
+}
+
+const SUMMARY_CHARS = 120;
+
+const clip = (text: string) =>
+  text.length > SUMMARY_CHARS ? `${text.slice(0, SUMMARY_CHARS)}…` : text;
+
+const facts = (entries: [label: string, value: string | undefined][]) =>
+  entries.flatMap(([label, value]) =>
+    value === undefined ? [] : [{ label, value }],
+  );
+
+const usage = (steps: readonly Step[]) => {
+  const metrics = steps.flatMap((step) => (step.metrics ? [step.metrics] : []));
+  if (metrics.length === 0) return [];
+  const input = metrics.reduce((n, m) => n + (m.input_tokens ?? 0), 0);
+  const output = metrics.reduce((n, m) => n + (m.output_tokens ?? 0), 0);
+  const cost = metrics.every((m) => m.cost_usd !== undefined)
+    ? metrics.reduce((n, m) => n + (m.cost_usd ?? 0), 0)
+    : undefined;
+  return facts([
+    [
+      "Tokens",
+      `${formatTokenCount(input)} in · ${formatTokenCount(output)} out`,
+    ],
+    ["Cost", cost === undefined ? undefined : formatCostUsd(cost)],
+  ]);
+};
+
+/**
+ * The event start times in a trajectory, sorted, so a span that only
+ * recorded its start can close where the next event begins.
+ */
+function boundaries(entry: TrajectoryWithSteps) {
+  const times = entry.steps.flatMap((step) => [
+    atifTime(step.start_time),
+    ...(step.actions ?? []).map((action) => atifTime(action.start_time)),
+  ]);
+  const sorted = [...new Set(times.filter((time) => time !== undefined))].sort(
+    (a, b) => a - b,
+  );
+  const last = atifTime(entry.trajectory.end_time);
+  return (after: number) =>
+    sorted.find((time) => time > after) ??
+    (last !== undefined && last > after ? last : undefined);
+}
+
+/**
+ * Spans for `TraceWaterfall`, one row each: every turn of the root
+ * trajectory (a user message and what followed it) at the top level, the
+ * model calls and tool calls inside it, and a subagent's trajectory under the
+ * tool call that spawned it. Other branches (retries, rewinds, forks) sit
+ * under the turn they left from.
+ *
+ * A span takes its end from the trace when it was recorded: an action's
+ * `end_time`, a model call's `metrics.duration_ms`, or the `end_time` of an
+ * agent step that ran no tools. A span with only a start closes where the
+ * next event in its trajectory starts and is marked `estimated`. Steps and
+ * actions without timestamps are left out.
+ */
+export function atifSpans(document: AtifTrajectoriesDocument): {
+  spans: TraceSpan[];
+  totalMs: number;
+} {
+  const lineage = atifLineage(document);
+  const drafts: Draft[] = [];
+
+  const calls = (
+    entry: TrajectoryWithSteps,
+    steps: readonly Step[],
+    depth: number,
+  ) => {
+    const next = boundaries(entry);
+    const running = entry.trajectory.status === "running";
+    for (const step of steps) {
+      const start = atifTime(step.start_time);
+      let modelEnd: number | undefined;
+      if (step.source === "agent" && start !== undefined) {
+        const recorded =
+          step.metrics?.duration_ms !== undefined
+            ? start + step.metrics.duration_ms
+            : (step.actions ?? []).length === 0
+              ? atifTime(step.end_time)
+              : undefined;
+        const end = recorded ?? next(start) ?? start;
+        modelEnd = end;
+        const metrics = step.metrics;
+        drafts.push({
+          id: `${entry.trajectory_id}/step-${step.step_id}`,
+          name:
+            step.model?.name ??
+            entry.trajectory.agent?.model?.name ??
+            "model call",
+          depth,
+          start,
+          end,
+          status: atifStepFailed(step)
+            ? "failed"
+            : running && step === entry.steps.at(-1) && recorded === undefined
+              ? "running"
+              : "completed",
+          ...(recorded === undefined ? { estimated: true } : {}),
+          detail: facts([
+            [
+              "Model call",
+              step.model?.name ?? entry.trajectory.agent?.model?.name,
+            ],
+            [
+              "Tokens",
+              metrics?.input_tokens === undefined &&
+              metrics?.output_tokens === undefined
+                ? undefined
+                : `${formatTokenCount(metrics.input_tokens ?? 0)} in · ${formatTokenCount(metrics.output_tokens ?? 0)} out`,
+            ],
+            [
+              "Cached",
+              metrics?.cache_read_tokens === undefined
+                ? undefined
+                : formatTokenCount(metrics.cache_read_tokens),
+            ],
+            [
+              "Reasoning",
+              metrics?.reasoning_tokens === undefined
+                ? undefined
+                : formatTokenCount(metrics.reasoning_tokens),
+            ],
+            [
+              "Cost",
+              metrics?.cost_usd === undefined
+                ? undefined
+                : formatCostUsd(metrics.cost_usd),
+            ],
+            [
+              "First token",
+              metrics?.time_to_first_token_ms === undefined
+                ? undefined
+                : formatDuration(metrics.time_to_first_token_ms),
+            ],
+            [
+              "Duration",
+              `${recorded === undefined ? "~" : ""}${formatDuration(end - start)}`,
+            ],
+            ["Stopped", step.error?.message ?? step.stop_reason],
+          ]),
+        });
+      }
+
+      for (const action of step.actions ?? []) {
+        const recordedStart = atifTime(action.start_time);
+        const actionStart = recordedStart ?? modelEnd ?? start;
+        const recordedEnd = atifTime(action.end_time);
+        if (actionStart !== undefined) {
+          const end = recordedEnd ?? next(actionStart) ?? actionStart;
+          const exit = action.canonical?.shell_command?.exit_code;
+          const failed = atifActionFailed(action);
+          const summary = atifActionSummary(action);
+          drafts.push({
+            id: `${entry.trajectory_id}/${action.action_id}`,
+            name: action.name ?? "action",
+            depth,
+            start: actionStart,
+            end,
+            status: failed
+              ? "failed"
+              : recordedEnd === undefined && running
+                ? "running"
+                : "completed",
+            ...(recordedEnd === undefined || recordedStart === undefined
+              ? { estimated: true }
+              : {}),
+            detail: facts([
+              ["Tool", action.name],
+              ["Call", summary === undefined ? undefined : clip(summary)],
+              ["Exit", exit === undefined ? undefined : `${exit}`],
+              ["Error", action.error?.message],
+              [
+                "Duration",
+                `${recordedEnd === undefined ? "~" : ""}${formatDuration(end - actionStart)}`,
+              ],
+            ]),
+          });
+        }
+        for (const child of lineage.byAction.get(
+          atifActionKey(entry.trajectory_id, action.action_id),
+        ) ?? []) {
+          branch(child, depth + 1);
+        }
+      }
+    }
+  };
+
+  const enclose = (draft: Draft, from: number) => {
+    const inside = drafts.slice(from);
+    if (inside.length === 0) return;
+    draft.start = Math.min(draft.start, ...inside.map((span) => span.start));
+    draft.end = Math.max(draft.end, ...inside.map((span) => span.end));
+    if (inside.some((span) => span.estimated && span.end === draft.end)) {
+      draft.estimated = true;
+    }
+  };
+
+  const branch = (entry: TrajectoryWithSteps, depth: number) => {
+    const { trajectory, steps } = entry;
+    const start =
+      atifTime(trajectory.start_time) ??
+      steps
+        .map((step) => atifTime(step.start_time))
+        .find((t) => t !== undefined);
+    const end = atifTime(trajectory.end_time);
+    const reason = trajectory.parent_reason;
+    const draft: Draft = {
+      id: entry.trajectory_id,
+      name:
+        trajectory.title === undefined &&
+        reason !== undefined &&
+        reason !== "subagent"
+          ? (ATIF_REASON_LABEL[reason] ?? atifTrajectoryName(entry))
+          : atifTrajectoryName(entry),
+      depth,
+      start: start ?? Number.POSITIVE_INFINITY,
+      end: end ?? start ?? Number.NEGATIVE_INFINITY,
+      status:
+        trajectory.status === "running"
+          ? "running"
+          : trajectory.status === undefined || trajectory.status === "completed"
+            ? "completed"
+            : "failed",
+      detail: [],
+    };
+    const index = drafts.push(draft) - 1;
+    calls(entry, steps, depth + 1);
+    for (const child of lineage.byTrajectory.get(entry.trajectory_id) ?? []) {
+      branch(child, depth + 1);
+    }
+    if (end === undefined) enclose(draft, index + 1);
+    if (!Number.isFinite(draft.start)) {
+      drafts.splice(index, 1);
+      return;
+    }
+    draft.detail = facts([
+      [
+        ATIF_REASON_LABEL[reason ?? ""] ?? "Trajectory",
+        atifTrajectoryName(entry),
+      ],
+      ["Agent", trajectory.agent?.name],
+      ["Model", trajectory.agent?.model?.name],
+      ["Status", trajectory.status],
+      ["Steps", `${steps.length}`],
+      [
+        "Duration",
+        `${draft.estimated ? "~" : ""}${formatDuration(draft.end - draft.start)}`,
+      ],
+      ...usage(steps).map(({ label, value }): [string, string] => [
+        label,
+        value,
+      ]),
+    ]);
+  };
+
+  const turns = (entry: TrajectoryWithSteps) => {
+    const groups: Step[][] = [];
+    for (const step of entry.steps) {
+      if (step.source === "user" || groups.length === 0) groups.push([step]);
+      else groups.at(-1)!.push(step);
+    }
+    const children = lineage.byTrajectory.get(entry.trajectory_id) ?? [];
+    const placed = new Set<TrajectoryWithSteps>();
+
+    for (const [index, steps] of groups.entries()) {
+      const prompt = steps[0]?.source === "user" ? steps[0] : undefined;
+      const start = atifTime(steps[0]?.start_time);
+      const draft: Draft = {
+        id: `${entry.trajectory_id}/turn-${index + 1}`,
+        name: `Turn ${index + 1}`,
+        depth: 0,
+        start: start ?? Number.POSITIVE_INFINITY,
+        end:
+          atifTime(steps.at(-1)?.end_time) ?? start ?? Number.NEGATIVE_INFINITY,
+        status: steps.some(atifStepFailed) ? "failed" : "completed",
+        detail: [],
+      };
+      const at = drafts.push(draft) - 1;
+      calls(entry, steps, 1);
+      const stepIds = new Set(steps.map((step) => step.step_id));
+      for (const child of children) {
+        if (stepIds.has(child.trajectory.parent_step_id)) {
+          placed.add(child);
+          branch(child, 1);
+        }
+      }
+      enclose(draft, at + 1);
+      if (!Number.isFinite(draft.start)) {
+        drafts.splice(at, 1);
+        continue;
+      }
+      if (
+        entry.trajectory.status === "running" &&
+        index === groups.length - 1 &&
+        draft.status !== "failed"
+      ) {
+        draft.status = "running";
+      }
+      const text = prompt?.content
+        ?.map((part) => part.text)
+        .filter((part) => part !== undefined)
+        .join(" ");
+      draft.detail = facts([
+        ["Prompt", text ? clip(text) : undefined],
+        [
+          "Model calls",
+          `${steps.filter((step) => step.source === "agent").length}`,
+        ],
+        [
+          "Tool calls",
+          `${steps.reduce((n, step) => n + (step.actions ?? []).length, 0)}`,
+        ],
+        ...usage(steps).map(({ label, value }): [string, string] => [
+          label,
+          value,
+        ]),
+        [
+          "Duration",
+          `${draft.estimated ? "~" : ""}${formatDuration(draft.end - draft.start)}`,
+        ],
+      ]);
+    }
+    for (const child of children) {
+      if (!placed.has(child)) branch(child, 0);
+    }
+  };
+
+  for (const root of lineage.roots) turns(root);
+
+  if (drafts.length === 0) return { spans: [], totalMs: 0 };
+  const origin = Math.min(...drafts.map((span) => span.start));
+  const finish = Math.max(...drafts.map((span) => span.end));
+  return {
+    spans: drafts.map(({ start, end, ...span }) => ({
+      ...span,
+      startMs: start - origin,
+      durationMs: Math.max(0, end - start),
+    })),
+    totalMs: finish - origin,
+  };
+}
+
+/**
+ * A trace on one time axis: `TraceWaterfall` over `atifSpans`. Hovering or
+ * focusing a row shows what that turn, model call, tool call or subagent
+ * did.
+ */
+export function AtifWaterfall({
+  document,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & {
+  document: AtifTrajectoriesDocument;
+}) {
+  const { spans, totalMs } = useMemo(() => atifSpans(document), [document]);
+  return (
+    <TraceWaterfall
+      spans={spans}
+      totalMs={totalMs}
+      visibleCount={spans.length}
+      className={cn("max-w-none", className)}
+      {...props}
+    />
+  );
+}

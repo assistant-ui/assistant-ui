@@ -1,0 +1,68 @@
+---
+title: "ATIF trace header"
+description: "A recorded run at a glance: its models, tokens, cost, and duration."
+---
+
+AtifTraceHeader sums up a run recorded in ATIF v2.0: its title, agent and version, status, and a row of numbers for the models it used, tokens in and out, cached tokens, cost, duration, and steps. The assistant-ui runtime does not record traces, so this element has only a standalone form: you pass the document in.
+
+It shares its parser and types with [ATIF trace](/elements/atif-trace) and [ATIF waterfall](/elements/atif-waterfall), and installs without them.
+
+## Getting started
+
+<Steps>
+  <Step>
+
+### Parse the document and render it
+
+```tsx title="app/trace-summary.tsx"
+"use client";
+
+import { AtifTraceHeader } from "@/components/assistant-ui/elements/atif-trace-header";
+import { parseAtif } from "@/components/assistant-ui/utils/atif";
+
+export function TraceSummary({ jsonl }: { jsonl: string }) {
+  return <AtifTraceHeader document={parseAtif(jsonl)} />;
+}
+```
+
+[ATIF trace](/elements/atif-trace#getting-started) covers what `parseAtif` accepts.
+
+  </Step>
+</Steps>
+
+## Anatomy
+
+```tsx
+<div data-slot="atif-trace-header">
+  <div>{/* title, agent and version, status */}</div>
+  <dl>{/* model, tokens, cached, cost, duration, steps */}</dl>
+</div>
+```
+
+The title is the session's title, else the root trajectory's, else the agent's name and version. The status is the root trajectory's: muted when completed, blue while running, red otherwise. A number the trace does not carry is left out rather than shown as zero.
+
+The numbers come from `atifTotals`. A document with a single session carrying `final_metrics` shows those. Otherwise they are summed over the native steps of every trajectory, the way the RFC rolls up a session: subagents and discarded retries count, and steps copied from another trajectory do not. Cost appears only when every model call reported one.
+
+## Examples
+
+### Read the totals yourself
+
+`atifTotals` returns the RFC's `FinalMetrics`, and `atifModels` lists every model the document names, for a session list or an index.
+
+```tsx
+import { atifModels, atifTotals } from "@/components/assistant-ui/utils/atif";
+
+const { total_input_tokens, total_cost_usd, total_duration_ms } = atifTotals(document);
+const models = atifModels(document);
+```
+
+## API reference
+
+### AtifTraceHeader
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `document` | `AtifTrajectoriesDocument` | required | The parsed trace. |
+| `className` | `string` | | Merged onto the root. |
+
+All other `div` props are forwarded to the root.

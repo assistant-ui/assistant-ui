@@ -1,0 +1,175 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { AtifTrajectoriesDocument, Step, Trajectory } from "../utils/atif";
+import { AtifWaterfall, atifSpans } from "./atif-waterfall";
+
+afterEach(cleanup);
+
+const doc = (
+  ...trajectories: [id: string, trajectory: Trajectory, steps: Step[]][]
+): AtifTrajectoriesDocument => ({
+  meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
+  trajectories: trajectories.map(([trajectory_id, trajectory, steps]) => ({
+    type: "trajectory",
+    trajectory_id,
+    trajectory,
+    steps,
+  })),
+});
+
+const at = (seconds: number) =>
+  new Date(Date.UTC(2026, 11, 6, 10, 0, seconds)).toISOString();
+
+const rows = (document: AtifTrajectoriesDocument) =>
+  atifSpans(document).spans.map(
+    ({ name, depth, startMs, durationMs, estimated }) =>
+      [name, depth, startMs, durationMs, estimated ?? false] as const,
+  );
+
+describe("atifSpans", () => {
+  it("puts turns on top, calls inside them, and a subagent under the call that spawned it", () => {
+    const document = doc(
+      [
+        "root",
+        { agent: { name: "claude-code", model: { name: "opus" } } },
+        [
+          {
+            step_id: 1,
+            source: "user",
+            start_time: at(0),
+            content: [{ text: "Fix it" }],
+          },
+          {
+            step_id: 2,
+            source: "agent",
+            start_time: at(1),
+            metrics: { duration_ms: 2_000 },
+            actions: [
+              {
+                action_id: "task",
+                name: "Task",
+                start_time: at(3),
+                end_time: at(9),
+                canonical: { subagent: { trajectory_id: "sub" } },
+              },
+            ],
+          },
+          { step_id: 3, source: "user", start_time: at(10) },
+          { step_id: 4, source: "agent", start_time: at(11), end_time: at(12) },
+        ],
+      ],
+      [
+        "sub",
+        {
+          title: "Explore",
+          start_time: at(4),
+          end_time: at(8),
+          agent: { name: "claude-code", model: { name: "haiku" } },
+        },
+        [
+          {
+            step_id: 1,
+            source: "agent",
+            start_time: at(4),
+            metrics: { duration_ms: 1_000 },
+          },
+        ],
+      ],
+    );
+
+    expect(rows(document)).toEqual([
+      ["Turn 1", 0, 0, 9_000, false],
+      ["opus", 1, 1_000, 2_000, false],
+      ["Task", 1, 3_000, 6_000, false],
+      ["Explore", 2, 4_000, 4_000, false],
+      ["haiku", 3, 4_000, 1_000, false],
+      ["Turn 2", 0, 10_000, 2_000, false],
+      ["opus", 1, 11_000, 1_000, false],
+    ]);
+    expect(atifSpans(document).totalMs).toBe(12_000);
+  });
+
+  it("closes a span that only recorded its start at the next event, marked estimated", () => {
+    expect(
+      rows(
+        doc([
+          "root",
+          { agent: { name: "antigravity", model: { name: "gemini" } } },
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              start_time: at(0),
+              actions: [
+                { action_id: "a", name: "run_command", start_time: at(2) },
+              ],
+            },
+            { step_id: 2, source: "agent", start_time: at(5) },
+          ],
+        ]),
+      ),
+    ).toEqual([
+      ["Turn 1", 0, 0, 5_000, true],
+      ["gemini", 1, 0, 2_000, true],
+      ["run_command", 1, 2_000, 3_000, true],
+      ["gemini", 1, 5_000, 0, true],
+    ]);
+  });
+
+  it("has nothing to draw for a trace without timestamps", () => {
+    expect(
+      atifSpans(doc(["root", {}, [{ step_id: 1, source: "agent" }]])),
+    ).toEqual({
+      spans: [],
+      totalMs: 0,
+    });
+  });
+});
+
+describe("AtifWaterfall", () => {
+  it("describes each row with its details, and says when an end is estimated", () => {
+    render(
+      <AtifWaterfall
+        document={doc([
+          "root",
+          {},
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              start_time: at(0),
+              metrics: {
+                duration_ms: 500,
+                input_tokens: 48_200,
+                output_tokens: 950,
+              },
+              actions: [
+                {
+                  action_id: "a",
+                  name: "Bash",
+                  start_time: at(1),
+                  canonical: {
+                    shell_command: { command: "pnpm test", exit_code: 1 },
+                  },
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
+    const bash = screen.getByText("Bash", { selector: "span" }).parentElement!;
+
+    expect(bash.tabIndex).toBe(0);
+    expect(bash.getAttribute("aria-describedby")).toBeTruthy();
+    expect(
+      document.getElementById(bash.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toContain("pnpm test");
+    expect(
+      bash.querySelector('[role="img"]')?.getAttribute("aria-label"),
+    ).toContain("end estimated");
+    expect(document.body.textContent).toContain("48.2k in · 950 out");
+  });
+});

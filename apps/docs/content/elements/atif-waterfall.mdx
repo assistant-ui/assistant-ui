@@ -1,0 +1,76 @@
+---
+title: "ATIF waterfall"
+description: "A recorded run on one time axis, turn by turn, with every model and tool call."
+---
+
+AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each turn is a top-level row, with the model calls and tool calls inside it beneath, and a subagent's run nested under the tool call that spawned it. Hovering or focusing a row shows what it did. The assistant-ui runtime does not record traces, so this element has only a standalone form: you pass the document in.
+
+It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It shares its parser and types with [ATIF trace](/elements/atif-trace) and [ATIF trace header](/elements/atif-trace-header), and installs without them.
+
+## Getting started
+
+<Steps>
+  <Step>
+
+### Parse the document and render it
+
+```tsx title="app/trace-timeline.tsx"
+"use client";
+
+import { AtifWaterfall } from "@/components/assistant-ui/elements/atif-waterfall";
+import { parseAtif } from "@/components/assistant-ui/utils/atif";
+
+export function TraceTimeline({ jsonl }: { jsonl: string }) {
+  return <AtifWaterfall document={parseAtif(jsonl)} />;
+}
+```
+
+[ATIF trace](/elements/atif-trace#getting-started) covers what `parseAtif` accepts.
+
+  </Step>
+</Steps>
+
+## Anatomy
+
+A turn starts at a user step and runs until the next one. Steps before the first user step form a turn of their own. Inside a turn, each agent step is a model call row named for its model, and each action is a tool call row named for its tool. A subagent's trajectory sits one level under its tool call, with its own calls beneath it. Any other branch (a retry, rewind, or fork) sits under the turn holding the step it left from.
+
+A span takes its end from the trace when the trace recorded it: an action's `end_time`, a model call's `metrics.duration_ms`, or the `end_time` of an agent step that ran no tools. A span with only a start closes where the next event in its trajectory starts, or at the trajectory's `end_time`, and is marked estimated: its bar is dashed, its duration reads `~3s`, and its label says the end is estimated. An action without a start begins when its model call ends, and is marked estimated too. A branch runs from its trajectory's `start_time` to its `end_time`. A turn, or a branch without an end time, covers the spans inside it, and is estimated when the span that ends last is. Steps and actions without timestamps are left out, so a trace with none draws an empty waterfall.
+
+Each row's details name what it was: a turn's prompt, its model and tool call counts, tokens, cost, and duration; a model call's model, tokens, cached and reasoning tokens, cost, time to first token, duration, and why it stopped; a tool call's tool, the call's command or path, exit code, error, and duration; a branch's kind, agent, model, status, steps, and usage.
+
+## Examples
+
+### Draw spans of your own
+
+`atifSpans` returns the `{ spans, totalMs }` the element draws. Filter or relabel them and hand them to Trace waterfall yourself, for example to show tool calls only.
+
+```tsx
+import {
+  TraceWaterfall,
+  type TraceSpan,
+} from "@/components/assistant-ui/elements/trace-waterfall";
+import { atifSpans } from "@/components/assistant-ui/elements/atif-waterfall";
+
+const { spans, totalMs } = atifSpans(document);
+const tools = spans.filter((span: TraceSpan) => span.depth === 0 || !span.id.includes("/step-"));
+
+<TraceWaterfall spans={tools} totalMs={totalMs} visibleCount={tools.length} />;
+```
+
+## API reference
+
+### AtifWaterfall
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `document` | `AtifTrajectoriesDocument` | required | The parsed trace. |
+| `className` | `string` | | Merged onto the root, after `max-w-none`. |
+
+All other `div` props are forwarded to the root.
+
+### atifSpans
+
+| Returns | Type | Description |
+|---------|------|-------------|
+| `spans` | `TraceSpan[]` | One row per turn, model call, tool call, and branch, in order, with `estimated` and `detail` set. |
+| `totalMs` | `number` | From the earliest start to the latest end. |

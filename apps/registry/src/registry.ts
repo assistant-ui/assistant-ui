@@ -164,6 +164,22 @@ const elementsRegistryItems: RegistryItem[] = [
     ],
   },
   {
+    name: "elements-duration",
+    type: "registry:component",
+    title: "Elements Duration",
+    description:
+      "Duration formatting for the elements family: a span of time in the unit that keeps it short, such as 840ms, 1.8s, or 2m 05s.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/utils/duration.ts",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/utils/duration.ts",
+      },
+    ],
+    registryDependencies: ["https://r.assistant-ui.com/elements-range.json"],
+  },
+  {
     name: "elements-href",
     type: "registry:component",
     title: "Elements Href",
@@ -319,7 +335,7 @@ const elementsRegistryItems: RegistryItem[] = [
       "Command output that streams line by line and ends with an exit status.",
     file: "terminal-block.tsx",
     dependencies: ["lucide-react"],
-    usesElements: ["range"],
+    usesElements: ["range", "duration"],
     usesHooks: ["use-copy-to-clipboard"],
   }),
   createElementRegistryItem({
@@ -629,8 +645,89 @@ const elementsRegistryItems: RegistryItem[] = [
     description:
       "Every span in a run on one time axis, nested, so you can see where it actually went.",
     file: "trace-waterfall.tsx",
-    usesElements: ["range"],
+    usesElements: ["range", "duration"],
   }),
+  {
+    name: "elements-atif",
+    type: "registry:component",
+    title: "Elements ATIF",
+    description:
+      "ATIF v2.0 for the elements family: the trajectories schema as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the ATIF elements share.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/utils/atif.ts",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/utils/atif.ts",
+      },
+    ],
+  },
+  {
+    name: "elements-atif-trace",
+    type: "registry:component",
+    title: "ATIF trace",
+    description:
+      "Any ATIF v2.0 agent trace, turn by turn: the agent's text, thinking, and tool calls in order, with subagents and retries nested by lineage.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/atif-trace.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/atif-trace.tsx",
+      },
+    ],
+    dependencies: ["lucide-react"],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-surfaces.json",
+      "https://r.assistant-ui.com/elements-collapsible-root.json",
+      "https://r.assistant-ui.com/elements-reasoning.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/elements-atif.json",
+    ],
+  },
+  {
+    name: "elements-atif-trace-header",
+    type: "registry:component",
+    title: "ATIF trace header",
+    description:
+      "An ATIF v2.0 trace at a glance: agent, status, models, tokens, cost, duration, and steps.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/atif-trace-header.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/atif-trace-header.tsx",
+      },
+    ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-surfaces.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/elements-atif.json",
+    ],
+  },
+  {
+    name: "elements-atif-waterfall",
+    type: "registry:component",
+    title: "ATIF waterfall",
+    description:
+      "An ATIF v2.0 trace on one time axis: turns, the model and tool calls inside them, and subagents under the call that spawned them, with details on hover.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/elements/atif-waterfall.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/elements/atif-waterfall.tsx",
+      },
+    ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-trace-waterfall.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/elements-atif.json",
+    ],
+  },
   createElementRegistryItem({
     slug: "canvas-split",
     title: "Canvas",

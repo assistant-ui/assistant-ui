@@ -1,0 +1,275 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { atifModels, atifTotals, parseAtif } from "./atif";
+
+const ndjson = (...rows: unknown[]) =>
+  rows.map((row) => JSON.stringify(row)).join("\n");
+
+const meta = {
+  type: "meta",
+  meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
+};
+
+describe("parseAtif", () => {
+  it("groups steps under their trajectory in step order, even interleaved", () => {
+    const document = parseAtif(
+      ndjson(
+        meta,
+        { type: "trajectory", trajectory_id: "root", trajectory: {} },
+        { type: "trajectory", trajectory_id: "sub", trajectory: {} },
+        {
+          type: "step",
+          trajectory_id: "sub",
+          step: { step_id: 1, source: "user" },
+        },
+        {
+          type: "step",
+          trajectory_id: "root",
+          step: { step_id: 2, source: "agent" },
+        },
+        {
+          type: "step",
+          trajectory_id: "root",
+          step: { step_id: 1, source: "user" },
+        },
+      ),
+    );
+
+    expect(
+      document.trajectories.map((entry) => [
+        entry.trajectory_id,
+        entry.steps.map((step) => step.step_id),
+      ]),
+    ).toEqual([
+      ["root", [1, 2]],
+      ["sub", [1]],
+    ]);
+  });
+
+  it("keeps unknown fields and extensions, and skips unknown row types", () => {
+    const document = parseAtif(
+      ndjson(
+        {
+          ...meta,
+          meta: { ...meta.meta, schema_version: "ATIF-v2.3", future: 1 },
+        },
+        { type: "annotation", note: "a later minor version's row" },
+        {
+          type: "trajectory",
+          trajectory_id: "root",
+          trajectory: {
+            future_field: true,
+            extensions: { "com.example.tracelake": { raw: "a.jsonl" } },
+          },
+        },
+        {
+          type: "extension",
+          extension: {
+            namespace: "com.example.annotation",
+            data: { score: 1 },
+          },
+        },
+      ),
+    );
+
+    expect(document.trajectories[0]?.trajectory).toEqual({
+      future_field: true,
+      extensions: { "com.example.tracelake": { raw: "a.jsonl" } },
+    });
+    expect(document.extensions?.map((row) => row.extension.namespace)).toEqual([
+      "com.example.annotation",
+    ]);
+  });
+
+  it("reads integers a Proto3 encoder wrote as decimal strings", () => {
+    const document = parseAtif(
+      ndjson(meta, {
+        type: "step",
+        trajectory_id: "root",
+        step: {
+          step_id: "1",
+          source: "agent",
+          content: [{ type: "text", text: "42" }],
+          metrics: { input_tokens: "1200", cost_usd: 0.01 },
+        },
+      }),
+    );
+    const step = document.trajectories[0]?.steps[0];
+
+    expect(step?.step_id).toBe(1);
+    expect(step?.metrics?.input_tokens).toBe(1200);
+    expect(step?.content?.[0]?.text).toBe("42");
+  });
+
+  it("drops a last line cut short mid-write, but not a broken line before it", () => {
+    const rows = ndjson(meta, {
+      type: "trajectory",
+      trajectory_id: "root",
+      trajectory: {},
+    });
+
+    expect(
+      parseAtif(`${rows}\n{"type":"step","traj`).trajectories,
+    ).toHaveLength(1);
+    expect(() =>
+      parseAtif(`${rows}\n{"type":"step","traj\n${JSON.stringify(meta)}`),
+    ).toThrow("ATIF line 3 is not JSON");
+  });
+
+  it("refuses what it cannot read as a v2 trajectories document", () => {
+    expect(() => parseAtif(ndjson({ type: "trajectory" }))).toThrow(
+      "no meta row",
+    );
+    expect(() =>
+      parseAtif(
+        ndjson({ type: "meta", meta: { schema_version: "ATIF-v1.8" } }),
+      ),
+    ).toThrow("Unsupported ATIF version ATIF-v1.8");
+    expect(() =>
+      parseAtif(
+        ndjson({
+          type: "meta",
+          meta: { schema_version: "ATIF-v2.0", document_type: "events" },
+        }),
+      ),
+    ).toThrow('got "events"');
+  });
+});
+
+describe("atifTotals", () => {
+  it("rolls up native steps across trajectories, leaving copied steps out", () => {
+    const totals = atifTotals(
+      parseAtif(
+        ndjson(
+          meta,
+          {
+            type: "trajectory",
+            trajectory_id: "root",
+            trajectory: { start_time: "2026-12-06T10:00:00Z" },
+          },
+          {
+            type: "step",
+            trajectory_id: "root",
+            step: {
+              step_id: 1,
+              source: "agent",
+              start_time: "2026-12-06T10:00:00Z",
+              stop_reason: "completed",
+              metrics: {
+                input_tokens: 1000,
+                output_tokens: 50,
+                cost_usd: 0.25,
+              },
+            },
+          },
+          {
+            type: "step",
+            trajectory_id: "fork",
+            step: {
+              step_id: 1,
+              source: "agent",
+              original_trajectory_id: "root",
+              metrics: {
+                input_tokens: 1000,
+                output_tokens: 50,
+                cost_usd: 0.25,
+              },
+            },
+          },
+          {
+            type: "step",
+            trajectory_id: "sub",
+            step: {
+              step_id: 1,
+              source: "agent",
+              end_time: "2026-12-06T10:01:30Z",
+              stop_reason: "completed",
+              metrics: { input_tokens: 400, output_tokens: 20, cost_usd: 0.05 },
+            },
+          },
+        ),
+      ),
+    );
+
+    expect(totals).toEqual({
+      total_steps: 2,
+      total_llm_calls: 2,
+      total_input_tokens: 1400,
+      total_output_tokens: 70,
+      total_cost_usd: 0.3,
+      total_duration_ms: 90_000,
+    });
+  });
+
+  it("leaves the cost out when any model call did not report one", () => {
+    const totals = atifTotals(
+      parseAtif(
+        ndjson(
+          meta,
+          {
+            type: "step",
+            trajectory_id: "root",
+            step: { step_id: 1, source: "agent", metrics: { cost_usd: 0.25 } },
+          },
+          {
+            type: "step",
+            trajectory_id: "root",
+            step: {
+              step_id: 2,
+              source: "agent",
+              content: [{ type: "text", text: "Done." }],
+            },
+          },
+        ),
+      ),
+    );
+
+    expect(totals.total_llm_calls).toBe(2);
+    expect(totals.total_cost_usd).toBeUndefined();
+  });
+
+  it("keeps a single session's own final metrics", () => {
+    const final_metrics = { total_input_tokens: 9, total_cost_usd: 1 };
+
+    expect(
+      atifTotals(
+        parseAtif(
+          ndjson(meta, {
+            type: "session",
+            session_id: "s",
+            session: { final_metrics },
+          }),
+        ),
+      ),
+    ).toEqual(final_metrics);
+  });
+});
+
+describe("atifModels", () => {
+  it("lists each model once, in the order the document names it", () => {
+    expect(
+      atifModels(
+        parseAtif(
+          ndjson(
+            meta,
+            {
+              type: "trajectory",
+              trajectory_id: "root",
+              trajectory: { agent: { name: "a", model: { name: "opus" } } },
+            },
+            {
+              type: "step",
+              trajectory_id: "root",
+              step: { step_id: 1, source: "agent", model: { name: "haiku" } },
+            },
+            {
+              type: "trajectory",
+              trajectory_id: "sub",
+              trajectory: { agent: { name: "b", model: { name: "opus" } } },
+            },
+          ),
+        ),
+      ),
+    ).toEqual(["opus", "haiku"]);
+  });
+});
