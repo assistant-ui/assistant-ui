@@ -37,6 +37,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
     super((readable) => {
       const toolCallPartRegistry = createToolCallPartRegistry();
       const stepToolCallIds = new Set<string>();
+      const discardedToolCallIds = new Set<string>();
       const warnedDroppedArgs = new Set<string>();
       const loggedDrops = new Set<string>();
       const logDropped = (key: string, message: string) => {
@@ -130,6 +131,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
                 }),
               );
               stepToolCallIds.add(toolCallId);
+              discardedToolCallIds.delete(toolCallId);
               break;
             }
 
@@ -138,6 +140,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
               const toolCallController =
                 toolCallPartRegistry.tryGet(toolCallId);
               if (!toolCallController) {
+                if (discardedToolCallIds.has(toolCallId)) break;
                 if (strict)
                   throw new Error(
                     `Encountered tool call with unknown id: ${toolCallId}`,
@@ -182,6 +185,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
               const toolCallController =
                 toolCallPartRegistry.tryGet(toolCallId);
               if (!toolCallController) {
+                if (discardedToolCallIds.has(toolCallId)) break;
                 if (strict)
                   throw new Error(
                     `Encountered tool call result with unknown id: ${toolCallId}`,
@@ -208,6 +212,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
               const toolCallController =
                 toolCallPartRegistry.tryGet(toolCallId);
               if (!toolCallController) {
+                if (discardedToolCallIds.has(toolCallId)) break;
                 if (strict)
                   throw new Error(
                     `Encountered tool call approval with unknown id: ${toolCallId}`,
@@ -234,6 +239,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
                   }),
                 );
               stepToolCallIds.add(toolCallId);
+              discardedToolCallIds.delete(toolCallId);
 
               if (
                 args !== undefined &&
@@ -280,8 +286,10 @@ export class DataStreamDecoder extends PipeableTransformStream<
               break;
             case DataStreamStreamChunkType.Data:
               if (isStepResetMarker(value)) {
-                for (const toolCallId of stepToolCallIds)
+                for (const toolCallId of stepToolCallIds) {
                   toolCallPartRegistry.discard(toolCallId);
+                  discardedToolCallIds.add(toolCallId);
+                }
                 stepToolCallIds.clear();
                 controller.enqueue({ type: "step-reset", path: [] });
                 break;

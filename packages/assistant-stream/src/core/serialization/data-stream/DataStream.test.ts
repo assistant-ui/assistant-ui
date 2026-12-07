@@ -213,6 +213,22 @@ describe("step-reset on the data stream", () => {
     ]);
   });
 
+  it("drops late frames for a tool call the reset discarded", async () => {
+    const chunks = await decodeLines([
+      'f:{"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      '2:[{"type":"aui-step-reset"}]',
+      'c:{"toolCallId":"call_1","argsTextDelta":"{}","isFinal":true}',
+      'a:{"toolCallId":"call_1","result":{"stale":true}}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'a:{"toolCallId":"call_1","result":{"temp":72}}',
+    ]);
+
+    expect(
+      chunks.filter((chunk) => chunk.type === "result").map((c) => c.result),
+    ).toEqual([{ temp: 72 }]);
+  });
+
   it("keeps a tool call started before the latest step start across a reset", async () => {
     const chunks = await decodeLines([
       'f:{"messageId":"s1"}',

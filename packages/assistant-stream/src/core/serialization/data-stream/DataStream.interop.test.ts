@@ -289,7 +289,7 @@ describe("step-reset marker compatibility", () => {
     return chunks;
   };
 
-  it("stays data-compatible with the published strict decoder behavior", async () => {
+  it("reads as plain data under the data frame handling of earlier strict decoders", async () => {
     expect(await encodeStepReset()).toBe(stepResetMarkerFixture.toString());
 
     const chunks = await decodeAsPublishedDecoder(stepResetMarkerFixture);
