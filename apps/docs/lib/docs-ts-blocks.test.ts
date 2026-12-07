@@ -18,7 +18,10 @@ const PAGES = ["docs", "elements", "examples"]
   .flatMap((section) =>
     readdirSync(path.join(ROOT, "apps/docs/content", section), {
       recursive: true,
-    }).map((file) => `apps/docs/content/${section}/${file}`),
+    }).map(
+      (file) =>
+        `apps/docs/content/${section}/${String(file).replaceAll("\\", "/")}`,
+    ),
   )
   .filter((file) => /\.mdx?$/.test(file))
   .filter((file) => !UNCHECKED.some((pattern) => pattern.test(file)))
