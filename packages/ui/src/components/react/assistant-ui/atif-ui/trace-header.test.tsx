@@ -1,8 +1,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AtifTrajectoriesDocument, Step, Trajectory } from "../utils/atif";
-import { AtifTraceHeader } from "./atif-trace-header";
+import type { AtifTrajectoriesDocument, Step, Trajectory } from "./atif";
+import { AtifTraceHeader } from "./trace-header";
 
 afterEach(cleanup);
 

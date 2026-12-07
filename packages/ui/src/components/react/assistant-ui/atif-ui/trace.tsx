@@ -15,14 +15,14 @@ import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "./collapsible-root";
+} from "../elements/collapsible-root";
 import {
   ReasoningContent,
   ReasoningRoot,
   ReasoningText,
   ReasoningTrigger,
-} from "./reasoning";
-import { collapsePanel, field, ghostButton, mono } from "./surfaces";
+} from "../elements/reasoning";
+import { collapsePanel, field, ghostButton, mono } from "../elements/surfaces";
 import {
   ATIF_REASON_LABEL,
   atifActionFailed,
@@ -40,7 +40,7 @@ import {
   type Step,
   type TrajectoryWithSteps,
   type TruncationInfo,
-} from "../utils/atif";
+} from "./atif";
 import { formatDuration } from "../utils/duration";
 import { formatTokenCount } from "../utils/tokens";
 

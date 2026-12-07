@@ -1,13 +1,13 @@
 ---
-title: "ATIF trace"
+title: "Trace"
 description: "Any agent's recorded run, turn by turn, with its tool calls and subagents."
 ---
 
-AtifTrace renders a run recorded in ATIF v2.0, the Agent Trajectory Interchange Format: the user's and the system's turns, the agent's text and thinking, every tool call with its arguments and output, and the subagents, retries, and forks that branched off the run. The assistant-ui runtime does not record traces, so this element has only a standalone form: you pass the document in.
+AtifTrace renders a run recorded in ATIF v2.0, the Agent Trajectory Interchange Format: the user's and the system's turns, the agent's text and thinking, every tool call with its arguments and output, and the subagents, retries, and forks that branched off the run. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
 
-It shares its parser and types with [ATIF trace header](/elements/atif-trace-header) and [ATIF waterfall](/elements/atif-waterfall), and installs without them.
+It installs without the other atif-ui blocks, [Trace header](/ui/atif-ui/trace-header) and [Waterfall](/ui/atif-ui/waterfall). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
 
-ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `utils/atif.ts` follow its revision of December 5, 2026, and name that revision at the top of the file.
+ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `atif-ui/atif.ts` follow its revision of December 5, 2026, and name that revision at the top of the file.
 
 ## Getting started
 
@@ -19,8 +19,8 @@ ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbo
 ```tsx title="app/trace.tsx"
 "use client";
 
-import { AtifTrace } from "@/components/assistant-ui/elements/atif-trace";
-import { parseAtif } from "@/components/assistant-ui/utils/atif";
+import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
 
 export function Trace({ jsonl }: { jsonl: string }) {
   return <AtifTrace document={parseAtif(jsonl)} />;
@@ -91,14 +91,14 @@ Agents write shell commands as long one-liners. `formatCommand` receives each `c
 
 All other `div` props are forwarded to the root.
 
-### utils/atif
+### atif-ui core (`atif.ts`)
 
 | Export | Description |
 |--------|-------------|
 | `parseAtif(text)` | Reads a `.atif.jsonl` text into an `AtifTrajectoriesDocument`. |
 | `atifLineage(document)` | Where each trajectory sits: the roots, the children each action spawned, and every other child by parent. |
-| `atifTotals(document)` | The run's `FinalMetrics`; see [ATIF trace header](/elements/atif-trace-header). |
+| `atifTotals(document)` | The run's `FinalMetrics`; see [Trace header](/ui/atif-ui/trace-header). |
 | `atifModels(document)` | Every model name in the document, each once. |
-| `atifActionSummary(action)`, `atifActionFailed(action)`, `atifStepFailed(step)`, `atifTrajectoryName(entry)` | The one-line summary, failure checks, and names the ATIF elements share. |
+| `atifActionSummary(action)`, `atifActionFailed(action)`, `atifStepFailed(step)`, `atifTrajectoryName(entry)` | The one-line summary, failure checks, and names the atif-ui blocks share. |
 | `atifTime(timestamp)`, `atifDuration(start, end)` | Milliseconds from RFC 3339 timestamps, or `undefined`. |
 | Types | `AtifTrajectoriesDocument`, `Trajectory`, `Step`, `ContentPart`, `Action`, `CanonicalAction`, `StepMetrics`, `FinalMetrics`, and the rest of the RFC's trajectories schema. |

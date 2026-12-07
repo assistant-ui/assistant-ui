@@ -655,33 +655,6 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         file: "trace-waterfall.tsx",
       },
       {
-        slug: "atif-trace",
-        replay: false,
-        title: "ATIF trace",
-        description:
-          "Any agent's recorded run, turn by turn, with its tool calls and subagents.",
-        file: "atif-trace.tsx",
-        wide: true,
-      },
-      {
-        slug: "atif-trace-header",
-        replay: false,
-        title: "ATIF trace header",
-        description:
-          "A recorded run at a glance: its models, tokens, cost, and duration.",
-        file: "atif-trace-header.tsx",
-        wide: true,
-      },
-      {
-        slug: "atif-waterfall",
-        replay: false,
-        title: "ATIF waterfall",
-        description:
-          "A recorded run on one time axis, turn by turn, with every model and tool call.",
-        file: "atif-waterfall.tsx",
-        wide: true,
-      },
-      {
         slug: "cost-meter",
         replay: false,
         title: "Cost meter",

@@ -2,14 +2,14 @@
 
 import { useMemo, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { live, mono, paper } from "./surfaces";
+import { live, mono, paper } from "../elements/surfaces";
 import {
   atifLineage,
   atifModels,
   atifTotals,
   formatCostUsd,
   type AtifTrajectoriesDocument,
-} from "../utils/atif";
+} from "./atif";
 import { formatDuration } from "../utils/duration";
 import { formatTokenCount } from "../utils/tokens";
 

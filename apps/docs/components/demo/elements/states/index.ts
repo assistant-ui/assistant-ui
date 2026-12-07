@@ -16,10 +16,6 @@ const HANDWRITTEN_STATES: Record<string, StatesLoader> = {
   "agent-status": () => import("./agent-status").then((m) => m.states),
   "approval-card": () => import("./approval-card").then((m) => m.states),
   "artifact-card": () => import("./artifact-card").then((m) => m.states),
-  "atif-trace": () => import("./atif-trace").then((m) => m.states),
-  "atif-trace-header": () =>
-    import("./atif-trace-header").then((m) => m.states),
-  "atif-waterfall": () => import("./atif-waterfall").then((m) => m.states),
   "assistant-modal": () => import("./assistant-modal").then((m) => m.states),
   "assistant-sidebar": () =>
     import("./assistant-sidebar").then((m) => m.states),

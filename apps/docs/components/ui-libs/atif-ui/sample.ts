@@ -4,7 +4,7 @@
  * it. One retry branch is left in to show lineage.
  */
 
-import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/utils/atif";
+import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/atif-ui/atif";
 
 const at = (seconds: number) =>
   new Date(Date.UTC(2026, 11, 6, 9, 30, seconds)).toISOString();

@@ -1,8 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AtifTrajectoriesDocument, Step, Trajectory } from "../utils/atif";
-import { AtifWaterfall, atifSpans } from "./atif-waterfall";
+import type { AtifTrajectoriesDocument, Step, Trajectory } from "./atif";
+import { AtifWaterfall, atifSpans } from "./waterfall";
 
 afterEach(cleanup);
 

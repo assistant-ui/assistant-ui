@@ -1,11 +1,11 @@
 ---
-title: "ATIF waterfall"
+title: "Waterfall"
 description: "A recorded run on one time axis, turn by turn, with every model and tool call."
 ---
 
-AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each turn is a top-level row, with the model calls and tool calls inside it beneath, and a subagent's run nested under the tool call that spawned it. Hovering or focusing a row shows what it did. The assistant-ui runtime does not record traces, so this element has only a standalone form: you pass the document in.
+AtifWaterfall lays a run recorded in ATIF v2.0 on one time axis. Each turn is a top-level row, with the model calls and tool calls inside it beneath, and a subagent's run nested under the tool call that spawned it. Hovering or focusing a row shows what it did. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
 
-It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It shares its parser and types with [ATIF trace](/elements/atif-trace) and [ATIF trace header](/elements/atif-trace-header), and installs without them.
+It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It installs without the other atif-ui blocks, [Trace](/ui/atif-ui/trace) and [Trace header](/ui/atif-ui/trace-header). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
 
 ## Getting started
 
@@ -17,15 +17,15 @@ It is [Trace waterfall](/elements/trace-waterfall) fed by `atifSpans`. It shares
 ```tsx title="app/trace-timeline.tsx"
 "use client";
 
-import { AtifWaterfall } from "@/components/assistant-ui/elements/atif-waterfall";
-import { parseAtif } from "@/components/assistant-ui/utils/atif";
+import { AtifWaterfall } from "@/components/assistant-ui/atif-ui/waterfall";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
 
 export function TraceTimeline({ jsonl }: { jsonl: string }) {
   return <AtifWaterfall document={parseAtif(jsonl)} />;
 }
 ```
 
-[ATIF trace](/elements/atif-trace#getting-started) covers what `parseAtif` accepts.
+[Trace](/ui/atif-ui/trace#getting-started) covers what `parseAtif` accepts.
 
   </Step>
 </Steps>
@@ -42,14 +42,14 @@ Each row's details name what it was: a turn's prompt, its model and tool call co
 
 ### Draw spans of your own
 
-`atifSpans` returns the `{ spans, totalMs }` the element draws. Filter or relabel them and hand them to Trace waterfall yourself, for example to show tool calls only.
+`atifSpans` returns the `{ spans, totalMs }` the block draws. Filter or relabel them and hand them to Trace waterfall yourself, for example to show tool calls only.
 
 ```tsx
 import {
   TraceWaterfall,
   type TraceSpan,
 } from "@/components/assistant-ui/elements/trace-waterfall";
-import { atifSpans } from "@/components/assistant-ui/elements/atif-waterfall";
+import { atifSpans } from "@/components/assistant-ui/atif-ui/waterfall";
 
 const { spans, totalMs } = atifSpans(document);
 const tools = spans.filter((span: TraceSpan) => span.depth === 0 || !span.id.includes("/step-"));

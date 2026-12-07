@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import type { AtifTrajectoriesDocument, Step, Trajectory } from "../utils/atif";
-import { AtifTrace } from "./atif-trace";
+import type { AtifTrajectoriesDocument, Step, Trajectory } from "./atif";
+import { AtifTrace } from "./trace";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {

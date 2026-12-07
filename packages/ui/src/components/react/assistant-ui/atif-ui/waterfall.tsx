@@ -2,7 +2,7 @@
 
 import { useMemo, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { TraceWaterfall, type TraceSpan } from "./trace-waterfall";
+import { TraceWaterfall, type TraceSpan } from "../elements/trace-waterfall";
 import {
   ATIF_REASON_LABEL,
   atifActionFailed,
@@ -16,7 +16,7 @@ import {
   type AtifTrajectoriesDocument,
   type Step,
   type TrajectoryWithSteps,
-} from "../utils/atif";
+} from "./atif";
 import { formatDuration } from "../utils/duration";
 import { formatTokenCount } from "../utils/tokens";
 

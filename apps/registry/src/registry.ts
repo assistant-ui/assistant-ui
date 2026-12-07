@@ -647,87 +647,6 @@ const elementsRegistryItems: RegistryItem[] = [
     file: "trace-waterfall.tsx",
     usesElements: ["range", "duration"],
   }),
-  {
-    name: "elements-atif",
-    type: "registry:component",
-    title: "Elements ATIF",
-    description:
-      "ATIF v2.0 for the elements family: the trajectories schema as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the ATIF elements share.",
-    files: [
-      {
-        type: "registry:component",
-        path: "components/assistant-ui/utils/atif.ts",
-        sourcePath:
-          "../../packages/ui/src/components/react/assistant-ui/utils/atif.ts",
-      },
-    ],
-  },
-  {
-    name: "elements-atif-trace",
-    type: "registry:component",
-    title: "ATIF trace",
-    description:
-      "Any ATIF v2.0 agent trace, turn by turn: the agent's text, thinking, and tool calls in order, with subagents and retries nested by lineage.",
-    files: [
-      {
-        type: "registry:component",
-        path: "components/assistant-ui/elements/atif-trace.tsx",
-        sourcePath:
-          "../../packages/ui/src/components/react/assistant-ui/elements/atif-trace.tsx",
-      },
-    ],
-    dependencies: ["lucide-react"],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-collapsible-root.json",
-      "https://r.assistant-ui.com/elements-reasoning.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/elements-atif.json",
-    ],
-  },
-  {
-    name: "elements-atif-trace-header",
-    type: "registry:component",
-    title: "ATIF trace header",
-    description:
-      "An ATIF v2.0 trace at a glance: agent, status, models, tokens, cost, duration, and steps.",
-    files: [
-      {
-        type: "registry:component",
-        path: "components/assistant-ui/elements/atif-trace-header.tsx",
-        sourcePath:
-          "../../packages/ui/src/components/react/assistant-ui/elements/atif-trace-header.tsx",
-      },
-    ],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/elements-atif.json",
-    ],
-  },
-  {
-    name: "elements-atif-waterfall",
-    type: "registry:component",
-    title: "ATIF waterfall",
-    description:
-      "An ATIF v2.0 trace on one time axis: turns, the model and tool calls inside them, and subagents under the call that spawned them, with details on hover.",
-    files: [
-      {
-        type: "registry:component",
-        path: "components/assistant-ui/elements/atif-waterfall.tsx",
-        sourcePath:
-          "../../packages/ui/src/components/react/assistant-ui/elements/atif-waterfall.tsx",
-      },
-    ],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-trace-waterfall.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/elements-atif.json",
-    ],
-  },
   createElementRegistryItem({
     slug: "canvas-split",
     title: "Canvas",
@@ -1170,6 +1089,70 @@ const elementsRegistryItems: RegistryItem[] = [
   }),
 ];
 
+// atif-ui: a UI library of its own, with its own gallery at /ui/atif-ui. Its
+// items share the `atif-ui-` prefix and build on the elements family.
+const atifUiFile = (file: string) => ({
+  type: "registry:component" as const,
+  path: `components/assistant-ui/atif-ui/${file}`,
+  sourcePath: `../../packages/ui/src/components/react/assistant-ui/atif-ui/${file}`,
+});
+
+const atifUiRegistryItems: RegistryItem[] = [
+  {
+    name: "atif-ui-core",
+    type: "registry:component",
+    title: "atif-ui core",
+    description:
+      "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the atif-ui blocks share.",
+    files: [atifUiFile("atif.ts")],
+  },
+  {
+    name: "atif-ui-trace",
+    type: "registry:component",
+    title: "Trace",
+    description:
+      "Any ATIF v2.0 agent trace, turn by turn: the agent's text, thinking, and tool calls in order, with subagents and retries nested by lineage.",
+    files: [atifUiFile("trace.tsx")],
+    dependencies: ["lucide-react"],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-surfaces.json",
+      "https://r.assistant-ui.com/elements-collapsible-root.json",
+      "https://r.assistant-ui.com/elements-reasoning.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/atif-ui-core.json",
+    ],
+  },
+  {
+    name: "atif-ui-trace-header",
+    type: "registry:component",
+    title: "Trace header",
+    description:
+      "An ATIF v2.0 trace at a glance: agent, status, models, tokens, cost, duration, and steps.",
+    files: [atifUiFile("trace-header.tsx")],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-surfaces.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/atif-ui-core.json",
+    ],
+  },
+  {
+    name: "atif-ui-waterfall",
+    type: "registry:component",
+    title: "Waterfall",
+    description:
+      "An ATIF v2.0 trace on one time axis: turns, the model and tool calls inside them, and subagents under the call that spawned them, with details on hover.",
+    files: [atifUiFile("waterfall.tsx")],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-trace-waterfall.json",
+      "https://r.assistant-ui.com/elements-tokens.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/atif-ui-core.json",
+    ],
+  },
+];
+
 export const registry: RegistryItem[] = [
   {
     name: "utils",
@@ -1188,6 +1171,7 @@ export const registry: RegistryItem[] = [
     dependencies: ["cn"],
   },
   ...elementsRegistryItems,
+  ...atifUiRegistryItems,
   {
     name: "shimmer-style",
     type: "registry:style",
