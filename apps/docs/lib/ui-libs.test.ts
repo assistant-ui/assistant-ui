@@ -35,10 +35,9 @@ describe.each(UI_LIBS.map((lib) => [lib.id, lib] as const))("%s", (id, lib) => {
     expect(ELEMENT_INDEX.map(([, , item]) => item).filter(named)).toEqual([]);
   });
 
-  it("is linked from /oss when listed there", () => {
+  it("is linked from /oss", () => {
     const project = OSS_PROJECTS.find((entry) => entry.id === id);
-    if (lib.listed === "oss") expect(project?.site).toBe(`/ui/${id}`);
-    else expect(project).toBeUndefined();
+    expect(project?.site).toBe(`/ui/${id}`);
   });
 });
 

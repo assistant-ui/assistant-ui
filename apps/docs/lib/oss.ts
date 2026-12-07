@@ -188,19 +188,17 @@ const OSS_PROJECT_INPUTS: OssProjectInput[] = [
   },
   ...BOTTOM_SUB_PROJECTS,
   // UI libraries keep their gallery at /ui/<id>; this page is what links to it.
-  ...UI_LIBS.filter((lib) => lib.listed === "oss").map(
-    (lib): OssProjectInput => ({
-      id: lib.id,
-      name: lib.title,
-      description: lib.description,
-      category: "libraries",
-      tier: "minor",
-      repo: OSS_MONOREPO,
-      path: lib.path,
-      site: `/ui/${lib.id}`,
-      license: "MIT",
-    }),
-  ),
+  ...UI_LIBS.map((lib): OssProjectInput => ({
+    id: lib.id,
+    name: lib.title,
+    description: lib.description,
+    category: "libraries",
+    tier: "minor",
+    repo: OSS_MONOREPO,
+    path: lib.path,
+    site: `/ui/${lib.id}`,
+    license: "MIT",
+  })),
 ];
 
 function describe(project: OssProjectInput): string {
