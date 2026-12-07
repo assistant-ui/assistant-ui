@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import {
   type AssistantRuntime,
+  type ThreadMessage,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { describe, expect, it } from "vitest";
@@ -254,15 +255,15 @@ describe("projectApi", () => {
 const externalStoreRuntime = () => {
   let runtime: AssistantRuntime | undefined;
   const Capture = () => {
-    runtime = useExternalStoreRuntime({
+    runtime = useExternalStoreRuntime<ThreadMessage>({
       messages: [],
       onNew: async () => {},
       adapters: {
         threadList: {
           threadId: "open",
           threads: [
-            { id: "open", status: "regular" },
-            { id: "unopened", status: "regular" },
+            { id: "open", status: "regular" as const },
+            { id: "unopened", status: "regular" as const },
           ],
         },
       },
