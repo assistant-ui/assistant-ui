@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ThreadListAdapterChangedError } from "../../runtimes/remote-thread-list/adapter-changed";
+import { ThreadListAdapterChangedError } from "../runtimes/remote-thread-list/adapter-changed";
 import { handleRuntimeAction } from "./handle-runtime-action";
 
 describe("handleRuntimeAction", () => {

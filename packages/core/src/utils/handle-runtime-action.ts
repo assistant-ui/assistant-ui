@@ -1,4 +1,4 @@
-import { isSilentRuntimeAction } from "../../utils/silent-runtime-action";
+import { isSilentRuntimeAction } from "./silent-runtime-action";
 
 export const handleRuntimeAction = (
   label: string,

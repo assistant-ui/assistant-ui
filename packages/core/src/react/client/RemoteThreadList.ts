@@ -56,7 +56,7 @@ import { ThreadListAdapterChangedError } from "../../runtimes/remote-thread-list
 import { ThreadListDestroyedError } from "../../runtimes/remote-thread-list/thread-list-destroyed";
 import type { ThreadListItemCoreState } from "../../runtime/interfaces/thread-list-runtime-core";
 import type { ThreadMessage } from "../../types/message";
-import { handleThreadListAction } from "../../store/runtime-clients/handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 import { useAfterStateCommit } from "../../store/runtime-clients/useAfterStateCommit";
 import {
   createThreadLifetimes,
