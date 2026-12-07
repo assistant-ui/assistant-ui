@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 import { ghostButton, mono, paper } from "./surfaces";
+import { formatDuration } from "../utils/duration";
 import { clamp, take } from "../utils/range";
 
 export type AnsiColor =
@@ -187,19 +188,6 @@ const ansiColor = (color: AnsiColor, ink: boolean) => {
   };
 
   return (ink ? inkColors : paperColors)[color];
-};
-
-const formatDuration = (durationMs: number) => {
-  const duration = Math.floor(clamp(durationMs, 0, Number.MAX_SAFE_INTEGER));
-  if (duration < 1000) return `${duration}ms`;
-  if (duration < 60_000) {
-    const seconds = Math.round(duration / 100) / 10;
-    return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
-  }
-
-  const minutes = Math.floor(duration / 60_000);
-  const seconds = Math.floor((duration % 60_000) / 1000);
-  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 };
 
 const plainText = (line: string) =>

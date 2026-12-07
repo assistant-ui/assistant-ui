@@ -7,8 +7,16 @@ import { HeaderActions } from "./header-actions";
 import { HeaderBrandLink } from "./header-brand-link";
 import { headerBarClassName, headerSlashClassName } from "./header-chrome";
 
-/** The open-source index uses the same chrome as the projects it lists. */
-export function OssHeader(): React.ReactElement {
+/**
+ * The open-source index uses the same chrome as the projects it lists. A page
+ * reached from it, such as a UI library's gallery, adds its own crumbs after
+ * "oss".
+ */
+export function OssHeader({
+  trail = [],
+}: {
+  trail?: readonly { label: string; href: string }[];
+} = {}): React.ReactElement {
   const scrolled = useScrolled();
   return (
     <header className="sticky top-0 z-50 w-full shrink-0">
@@ -27,6 +35,17 @@ export function OssHeader(): React.ReactElement {
           >
             oss
           </Link>
+          {trail.map((crumb) => (
+            <span key={crumb.href} className="flex min-w-0 items-center">
+              <span className={headerSlashClassName}>/</span>
+              <Link
+                href={crumb.href}
+                className="text-foreground hover:text-foreground/80 truncate text-sm font-medium transition-colors"
+              >
+                {crumb.label}
+              </Link>
+            </span>
+          ))}
         </div>
         <HeaderActions
           githubHref="https://github.com/assistant-ui"

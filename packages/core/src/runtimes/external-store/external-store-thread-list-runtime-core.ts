@@ -86,8 +86,8 @@ export class ExternalStoreThreadListRuntimeCore
     return this._mainThread;
   }
 
-  public getThreadRuntimeCore(): never {
-    throw new Error("Method not implemented.");
+  public getThreadRuntimeCore(threadId: string) {
+    return threadId === this._mainThreadId ? this._mainThread : undefined;
   }
 
   public getItemById(threadId: string) {

@@ -37,10 +37,12 @@ export function SectionHeader({
   index,
   label,
   count,
+  noun = "elements",
 }: {
   index: number;
   label: string;
   count: number;
+  noun?: string;
 }) {
   return (
     <div className="flex items-baseline gap-3">
@@ -49,7 +51,7 @@ export function SectionHeader({
       </span>
       <h2 className="text-sm font-medium">{label}</h2>
       <span className="text-muted-foreground ms-auto text-sm tabular-nums">
-        {count} elements
+        {count} {noun}
       </span>
     </div>
   );
