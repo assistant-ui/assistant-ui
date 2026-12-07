@@ -20,21 +20,58 @@ The Interactables example puts a chat next to a task board and a set of sticky n
 Each component registers its state with `unstable_useInteractable`, which returns the state and a setter, like `useState`:
 
 ```tsx title="app/page.tsx"
-const [state, { setState, isPending }] = unstable_useInteractable(
-  "taskBoard",
-  {
+"use client";
+
+import { unstable_useInteractable } from "@assistant-ui/react";
+import { z } from "zod";
+
+const taskBoardSchema = z.object({
+  tasks: z.array(
+    z.object({
+      id: z.string().describe("Stable task id, unique within this board."),
+      title: z.string(),
+      done: z.boolean(),
+    }),
+  ),
+});
+
+function TaskBoard() {
+  const [state] = unstable_useInteractable("taskBoard", {
     id: "taskBoard",
     description:
       "A task board showing the user's tasks. Use update_taskBoard with tasks.add/update/remove/clear to manage tasks.",
     stateSchema: taskBoardSchema,
-    initialState: taskBoardInitialState,
-  },
-);
+    initialState: { tasks: [] },
+  });
+
+  return (
+    <ul>
+      {state.tasks.map((task) => (
+        <li key={task.id}>{task.title}</li>
+      ))}
+    </ul>
+  );
+}
 ```
 
 The interactables scope and its persistence adapter go in `AuiConfig`:
 
 ```tsx title="app/page.tsx"
+import { AuiConfig, unstable_Interactables } from "@assistant-ui/react";
+
+const STORAGE_KEY = "interactables-example";
+
+// Module-level so the adapter identity is stable across renders.
+const persistenceAdapter = {
+  load: () => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? JSON.parse(saved) : undefined;
+  },
+  save: (state: unknown) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  },
+};
+
 const config = AuiConfig({
   unstable_interactables: unstable_Interactables({
     persistence: persistenceAdapter,
@@ -45,16 +82,38 @@ const config = AuiConfig({
 The route turns the uploaded `update_*` tools into AI SDK tools and adds a snapshot of each interactable's state to the conversation:
 
 ```ts title="app/api/chat/route.ts"
-const aiSDKTools = clientTools ? frontendTools(clientTools) : undefined;
-const result = streamText({
-  model: "openai/gpt-6-luna",
-  messages: await convertToModelMessages(
-    unstable_injectInteractableContext(messages),
-    aiSDKTools ? { tools: aiSDKTools } : {},
-  ),
-  stopWhen: stepCountIs(10),
-  ...(aiSDKTools ? { tools: aiSDKTools } : {}),
-});
+import {
+  frontendTools,
+  type FrontendTools,
+  unstable_injectInteractableContext,
+} from "@assistant-ui/ai-sdk";
+import {
+  convertToModelMessages,
+  stepCountIs,
+  streamText,
+  type UIMessage,
+} from "ai";
+
+export async function POST(req: Request) {
+  const {
+    messages,
+    tools: clientTools,
+  }: { messages: UIMessage[]; tools?: FrontendTools } = await req.json();
+
+  const tools = frontendTools(clientTools ?? {});
+  const result = streamText({
+    abortSignal: req.signal,
+    model: "openai/gpt-6-luna",
+    messages: await convertToModelMessages(
+      unstable_injectInteractableContext(messages),
+      { tools },
+    ),
+    stopWhen: stepCountIs(10),
+    tools,
+  });
+
+  return result.toUIMessageStreamResponse();
+}
 ```
 
 The [Interactables guide](/docs/tools/interactables) covers the full API.
