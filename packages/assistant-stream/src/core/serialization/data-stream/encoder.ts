@@ -24,6 +24,7 @@ export class DataStreamEncoder
   constructor() {
     super((readable) => {
       const openToolCallArgs = new Map<string, boolean>();
+      const stepToolCallIds = new Set<string>();
       const finishToolCallArgs = (
         controller: TransformStreamDefaultController<DataStreamChunk>,
         toolCallId: string,
@@ -67,6 +68,7 @@ export class DataStreamEncoder
                   value,
                 });
                 openToolCallArgs.set(part.toolCallId, false);
+                stepToolCallIds.add(part.toolCallId);
               }
               if (part.type === "source") {
                 const { type, ...value } = part;
@@ -194,6 +196,7 @@ export class DataStreamEncoder
               break;
             }
             case "step-start": {
+              stepToolCallIds.clear();
               const { type, ...value } = chunk;
               controller.enqueue({
                 type: DataStreamStreamChunkType.StartStep,
@@ -291,7 +294,9 @@ export class DataStreamEncoder
               break;
             }
             case "step-reset":
-              openToolCallArgs.clear();
+              for (const toolCallId of stepToolCallIds)
+                openToolCallArgs.delete(toolCallId);
+              stepToolCallIds.clear();
               controller.enqueue({
                 type: DataStreamStreamChunkType.Data,
                 value: [STEP_RESET_MARKER],

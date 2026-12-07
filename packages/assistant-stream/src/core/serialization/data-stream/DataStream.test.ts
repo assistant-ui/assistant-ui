@@ -213,6 +213,46 @@ describe("step-reset on the data stream", () => {
     ]);
   });
 
+  it("keeps a tool call from an earlier step when a 9: frame repeats it before the reset", async () => {
+    const chunks = await decodeLines([
+      'f:{"messageId":"s1"}',
+      'b:{"toolCallId":"call_1","toolName":"weather"}',
+      'f:{"messageId":"s2"}',
+      '9:{"toolCallId":"call_1","toolName":"weather","args":{"city":"NYC"}}',
+      '2:[{"type":"aui-step-reset"}]',
+      'a:{"toolCallId":"call_1","result":{"temp":72}}',
+    ]);
+
+    expect(chunks.find((chunk) => chunk.type === "result")).toMatchObject({
+      result: { temp: 72 },
+    });
+  });
+
+  it("keeps args open for a tool call started before the reset step", async () => {
+    const lines = await encodeChunks([
+      { type: "step-start", path: [], messageId: "s1" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "kept", toolName: "weather" },
+      },
+      { type: "step-start", path: [], messageId: "s2" },
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "retry", toolName: "weather" },
+      },
+      { type: "step-reset", path: [] },
+      { type: "text-delta", path: [0], textDelta: "{}" },
+      { type: "tool-call-args-text-finish", path: [0] },
+    ]);
+
+    expect(lines.slice(-2)).toEqual([
+      'c:{"toolCallId":"kept","argsTextDelta":"{}"}',
+      'c:{"toolCallId":"kept","argsTextDelta":"","isFinal":true}',
+    ]);
+  });
+
   it("drops late frames for a tool call the reset discarded", async () => {
     const chunks = await decodeLines([
       'f:{"messageId":"s1"}',

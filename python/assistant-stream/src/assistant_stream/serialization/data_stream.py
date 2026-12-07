@@ -78,6 +78,9 @@ class DataStreamEncoder(StreamEncoder):
             return f"a:{json.dumps(res, cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "data":
             return f"2:{json.dumps([chunk.data], cls=StateProxyJSONEncoder)}\n"
+        elif chunk.type == "step-reset":
+            # Decoders that predate the reset read this data frame as ordinary data.
+            return f"2:{json.dumps([STEP_RESET_MARKER])}\n"
         elif chunk.type == "data-part":
             return f"aui-data:{json.dumps(chunk.wire_fields(), cls=StateProxyJSONEncoder)}\n"
         elif chunk.type == "error":
@@ -163,7 +166,16 @@ class DataStreamEncoder(StreamEncoder):
             emit_empty_args_text=True,
         )
 
+        step_tool_call_ids: set[str] = set()
+        discarded_tool_call_ids: set[str] = set()
+
         async for chunk in stream:
+            if (
+                chunk.type
+                in ("tool-call-approval", "tool-result", "tool-call-delta", "tool-call-args-text-finish")
+                and chunk.tool_call_id in discarded_tool_call_ids
+            ):
+                continue
             if chunk.type in ("step-finish", "message-finish") or (
                 chunk.type == "error" and chunk.severity not in ("warning", "info")
             ):
@@ -171,11 +183,15 @@ class DataStreamEncoder(StreamEncoder):
                     yield finish
             if chunk.type == "tool-call-begin":
                 tool_call_args.begin(chunk.tool_call_id)
+                step_tool_call_ids.add(chunk.tool_call_id)
+                discarded_tool_call_ids.discard(chunk.tool_call_id)
+            elif chunk.type == "step-start":
+                step_tool_call_ids.clear()
             elif chunk.type == "step-reset":
-                # Decoders that predate the reset read this data frame as ordinary data.
-                tool_call_args.clear()
-                yield f"2:{json.dumps([STEP_RESET_MARKER])}\n"
-                continue
+                for tool_call_id in step_tool_call_ids:
+                    tool_call_args.forget(tool_call_id)
+                discarded_tool_call_ids.update(step_tool_call_ids)
+                step_tool_call_ids.clear()
             elif chunk.type == "tool-call-approval":
                 if not tool_call_args.has_begun(chunk.tool_call_id):
                     warn("unknown-tool-call-id", f"tool-call-approval for {chunk.tool_call_id}")

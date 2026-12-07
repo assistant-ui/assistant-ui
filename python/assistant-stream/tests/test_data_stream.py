@@ -11,12 +11,14 @@ from assistant_stream.assistant_stream_chunk import (
     FileChunk,
     MessageFinishChunk,
     StepFinishChunk,
+    StepResetChunk,
     StepStartChunk,
     DataPartChunk,
     TextDeltaChunk,
     ReasoningDeltaChunk,
     ReasoningPartStartChunk,
     ToolCallArgsTextFinishChunk,
+    ToolCallApprovalChunk,
     ToolCallBeginChunk,
     ToolCallDeltaChunk,
     ToolResultChunk,
@@ -705,3 +707,31 @@ def test_tool_result_rejects_malformed_model_content(part):
 def test_rejects_invalid_provider_metadata_and_data_part_name(build):
     with pytest.raises(ValueError):
         build()
+
+
+def test_data_stream_encoder_encodes_step_reset_chunk_as_marker() -> None:
+    assert DataStreamEncoder().encode_chunk(StepResetChunk()) == '2:[{"type": "aui-step-reset"}]\n'
+
+
+@pytest.mark.anyio
+async def test_step_reset_keeps_tool_calls_from_earlier_steps() -> None:
+    async def stream():
+        yield StepStartChunk(message_id="s1")
+        yield ToolCallBeginChunk(tool_call_id="kept", tool_name="search")
+        yield ToolCallArgsTextFinishChunk(tool_call_id="kept")
+        yield StepFinishChunk(finish_reason="tool-calls")
+        yield StepStartChunk(message_id="s2")
+        yield ToolCallBeginChunk(tool_call_id="retry", tool_name="search")
+        yield StepResetChunk()
+        yield ToolCallApprovalChunk(tool_call_id="kept", approval={"id": "a1"})
+        yield ToolResultChunk(tool_call_id="retry", result="stale")
+        yield ToolResultChunk(tool_call_id="kept", result="ok")
+
+    frames = [line async for line in DataStreamEncoder().encode_stream(stream())]
+
+    approvals = [
+        json.loads(line.split(":", 1)[1]) for line in frames if line.startswith("aui-tool-call-approval:")
+    ]
+    assert approvals == [{"toolCallId": "kept", "approval": {"id": "a1"}}]
+    results = [json.loads(line[2:]) for line in frames if line.startswith("a:")]
+    assert [result["toolCallId"] for result in results] == ["kept"]

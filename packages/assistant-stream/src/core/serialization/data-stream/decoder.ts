@@ -230,16 +230,19 @@ export class DataStreamDecoder extends PipeableTransformStream<
             case DataStreamStreamChunkType.ToolCall: {
               const { toolCallId, toolName } = value;
               const args = value.args ?? undefined;
+              const existing = toolCallPartRegistry.tryGet(toolCallId);
               const toolCallController =
-                toolCallPartRegistry.tryGet(toolCallId) ??
+                existing ??
                 toolCallPartRegistry.start(toolCallId, () =>
                   controller.addToolCallPart({
                     toolCallId,
                     toolName,
                   }),
                 );
-              stepToolCallIds.add(toolCallId);
-              discardedToolCallIds.delete(toolCallId);
+              if (!existing) {
+                stepToolCallIds.add(toolCallId);
+                discardedToolCallIds.delete(toolCallId);
+              }
 
               if (
                 args !== undefined &&
