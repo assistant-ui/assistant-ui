@@ -702,7 +702,7 @@ describe("useRemoteThreadListRuntime client bridge", () => {
       expect(rejected).toHaveBeenCalledTimes(1);
       expect(fulfilled).not.toHaveBeenCalled();
       expect(start).toHaveBeenCalledTimes(startsBeforeUnmount);
-      expect(manager.__internal_hasThreadRuntime("thread-b")).toBe(false);
+      expect(manager.__internal_hasThreadInstance("thread-b")).toBe(false);
     },
   );
 
