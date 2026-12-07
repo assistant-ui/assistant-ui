@@ -1,3 +1,5 @@
+import { fail } from "./output";
+
 export type Parsed = {
   positional: string[];
   flags: Map<string, string | true>;
@@ -26,7 +28,8 @@ export const parseArgs = (argv: readonly string[]): Parsed => {
 
 export const flagText = (flags: Parsed["flags"], name: string) => {
   const value = flags.get(name);
-  return typeof value === "string" ? value : undefined;
+  if (value === true) return fail(`--${name} requires a value`);
+  return value;
 };
 
 export const splitList = (value: string | undefined) =>

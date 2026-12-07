@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { connectCheckout } from "./client";
 import { initialCheckoutState, type Checkout } from "./protocol";
+import { parseArgs } from "./cli/args";
 import { testGuide } from "./tests/guide-fixture";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -200,6 +201,27 @@ describe("askSeed", () => {
     }
   };
 
+  it.each([
+    ["choices", []],
+    ["preset", []],
+    ["product", []],
+    ["only", ["--preset", "framework"]],
+    ["default", []],
+    ["step", []],
+    ["icons", ["--choices", "a,b"]],
+    ["placeholder", []],
+  ])("rejects --%s without a value", (flag, context) => {
+    const { positional, flags } = parseArgs([
+      "Pick",
+      ...context,
+      "--" + flag,
+      "--optional",
+    ]);
+    expect(withExit(() => askSeed(positional, flags))).toContain(
+      "--" + flag + " requires a value",
+    );
+  });
+
   const entryPoints = [
     {
       id: "ticket-modal",
@@ -241,7 +263,7 @@ describe("askSeed", () => {
       "JSON array",
     );
     expect(withExit(() => parse(["Where?", "--entry-points"]))).toContain(
-      "JSON array",
+      "--entry-points requires a value",
     );
     expect(withExit(() => parse(["Where?", "--entry-points", "[]"]))).toContain(
       "unique options",
