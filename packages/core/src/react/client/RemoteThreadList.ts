@@ -155,6 +155,7 @@ const useThreadListItemClient = (props: {
   isMain: boolean;
   isInitialMain: boolean;
   isRunning: boolean;
+  isOpen: boolean;
   onSwitchTo: (options?: { unarchive?: boolean }) => void;
   onRename: (title: string) => void;
   onUpdateCustom: (custom: Record<string, unknown> | undefined) => void;
@@ -173,6 +174,7 @@ const useThreadListItemClient = (props: {
     isMain,
     isInitialMain,
     isRunning,
+    isOpen,
     onSwitchTo,
     onRename,
     onUpdateCustom,
@@ -193,8 +195,9 @@ const useThreadListItemClient = (props: {
       status: data.status,
       custom: data.custom,
       isRunning,
+      isOpen,
     }),
-    [data, isRunning],
+    [data, isRunning, isOpen],
   );
   useThreadListItemSelectionEvents(data.id, isMain, isInitialMain);
 
@@ -464,6 +467,7 @@ const useRemoteThreadListView = ({
   const itemElementFor = (
     data: RemoteThreadData,
     isRunning: boolean,
+    isOpen: boolean,
     reportsSelection: boolean,
   ) =>
     ThreadListItemClient({
@@ -471,6 +475,7 @@ const useRemoteThreadListView = ({
       isMain: reportsSelection && itemMatchesId(data, listState, mainThreadId),
       isInitialMain: data.id === initialMainId,
       isRunning,
+      isOpen,
       onSwitchTo: (options) =>
         handleThreadListAction("switch", () => onSwitchTo(data.id, options)),
       onRename: (title) =>
@@ -522,7 +527,7 @@ const useRemoteThreadListView = ({
               id,
               remoteId: data.remoteId,
               // The list's own item reports selection; a body copy would repeat it.
-              item: (isRunning) => itemElementFor(data, isRunning, false),
+              item: (isRunning) => itemElementFor(data, isRunning, true, false),
               thread: wrapped,
               onAutomaticTitle,
             })
@@ -572,6 +577,7 @@ const useRemoteThreadListView = ({
             ? (bodyStateOf(data.id)?.isRunning ?? false)
             : itemMatchesId(data, listState, mainThreadId) &&
                 mainThreadClient.state.isRunning,
+          bodyIndexOf(data.id) !== -1,
           true,
         ),
       ),

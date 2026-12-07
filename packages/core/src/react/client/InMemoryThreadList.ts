@@ -48,6 +48,7 @@ const useThreadListItemClient = (props: {
   isMain: boolean;
   isInitialMain: boolean;
   isRunning: boolean;
+  isOpen: boolean;
   onSwitchTo: () => void;
   onRename: (title: string) => void;
   onUpdateCustom: (custom: Record<string, unknown> | undefined) => void;
@@ -60,6 +61,7 @@ const useThreadListItemClient = (props: {
     isMain,
     isInitialMain,
     isRunning,
+    isOpen,
     onSwitchTo,
     onRename,
     onUpdateCustom,
@@ -76,8 +78,9 @@ const useThreadListItemClient = (props: {
       status: data.status,
       custom: data.custom,
       isRunning,
+      isOpen,
     }),
-    [data.id, data.title, data.status, data.custom, isRunning],
+    [data.id, data.title, data.status, data.custom, isRunning, isOpen],
   );
   useThreadListItemSelectionEvents(data.id, isMain, isInitialMain);
 
@@ -289,6 +292,7 @@ const useInMemoryThreadList = (
           isMain: t.id === mainThreadId,
           isInitialMain: t.id === INITIAL_THREAD_ID,
           isRunning: t.id === mainThreadId && mainThreadClient.state.isRunning,
+          isOpen: t.id === mainThreadId,
           onSwitchTo: () => handleSwitchToThread(t.id),
           onRename: (title) => handleRename(t.id, title),
           onUpdateCustom: (custom) => handleUpdateCustom(t.id, custom),

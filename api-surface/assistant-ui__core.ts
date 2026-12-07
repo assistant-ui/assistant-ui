@@ -5284,6 +5284,7 @@ declare const ThreadListItemRuntimeProvider: FC<PropsWithChildren<{
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isOpen: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -5302,6 +5303,7 @@ type ThreadListItemState = {
   readonly status: ThreadListItemStatus;
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning: boolean;
+  readonly isOpen: boolean;
 };
 
 type ThreadListItemState$1 = ThreadListItemRuntimeState;
@@ -5448,7 +5450,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isOpen" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);

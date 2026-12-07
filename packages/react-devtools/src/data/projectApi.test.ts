@@ -1,8 +1,10 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import {
-  type AssistantRuntime,
+  type AssistantClient,
+  AssistantRuntimeProvider,
   type ThreadMessage,
+  useAui,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import { describe, expect, it } from "vitest";
@@ -217,6 +219,7 @@ describe("projectApi", () => {
         getState: () => ({
           threadIds: ["__proto__"],
           archivedThreadIds: [],
+          threadItems: [{ id: "__proto__", isOpen: true }],
         }),
         __internal_getAssistantRuntime: () => ({
           threads: {
@@ -251,11 +254,15 @@ describe("projectApi", () => {
   });
 });
 
-// An external store runtime lists both threads and mounts only the open one.
-const externalStoreRuntime = () => {
-  let runtime: AssistantRuntime | undefined;
+// The client of an external store runtime that lists both threads and mounts only the open one.
+const externalStoreClient = () => {
+  let aui: AssistantClient | undefined;
   const Capture = () => {
-    runtime = useExternalStoreRuntime<ThreadMessage>({
+    aui = useAui();
+    return null;
+  };
+  const App = () => {
+    const runtime = useExternalStoreRuntime<ThreadMessage>({
       messages: [],
       onNew: async () => {},
       adapters: {
@@ -268,27 +275,27 @@ const externalStoreRuntime = () => {
         },
       },
     });
-    return null;
+    return createElement(
+      AssistantRuntimeProvider,
+      { runtime },
+      createElement(Capture),
+    );
   };
-  renderToString(createElement(Capture));
-  return runtime!;
+  renderToString(createElement(App));
+  return aui!;
 };
 
 describe("projectApi thread snapshots", () => {
   it("shows a listed thread that is not open as not loaded", () => {
-    const runtime = externalStoreRuntime();
-    const threads = Object.assign(
-      () => ({
-        getState: () => runtime.threads.getState(),
-        __internal_getAssistantRuntime: () => runtime,
-      }),
-      { source: "root", query: {} },
-    );
+    const aui = externalStoreClient();
+    expect(
+      aui.threads.getState().threadItems.map(({ id, isOpen }) => [id, isOpen]),
+    ).toEqual([
+      ["open", true],
+      ["unopened", false],
+    ]);
 
-    const { threadSnapshots } = projectApi(1, {
-      api: { threads },
-      logs: [],
-    } as unknown as Parameters<typeof projectApi>[1]);
+    const { threadSnapshots } = projectApi(1, { api: aui, logs: [] });
 
     expect(Object.keys(threadSnapshots ?? {})).toEqual(["open"]);
     const main = parseThreadPreview(threadSnapshots?.["open"]) ?? undefined;
@@ -300,5 +307,46 @@ describe("projectApi thread snapshots", () => {
         snapshots: threadSnapshots,
       }),
     ).toBe("unloaded");
+  });
+
+  it("skips a thread whose item is not open, without asking for its runtime", () => {
+    const requested: string[] = [];
+    const threads = scope(
+      "root",
+      {},
+      {
+        getState: () => ({
+          threadIds: ["open", "unopened"],
+          archivedThreadIds: [],
+          threadItems: [
+            { id: "open", isOpen: true },
+            { id: "unopened", isOpen: false },
+          ],
+        }),
+        __internal_getAssistantRuntime: () => ({
+          threads: {
+            getById: (threadId: string) => {
+              requested.push(threadId);
+              return {
+                getState: () => ({
+                  messages: [],
+                  suggestions: [],
+                  capabilities: {},
+                }),
+                composer: { getState: () => ({ text: "" }) },
+              };
+            },
+          },
+        }),
+      },
+    );
+
+    const { threadSnapshots } = projectApi(1, {
+      api: { threads },
+      logs: [],
+    } as unknown as Parameters<typeof projectApi>[1]);
+
+    expect(requested).toEqual(["open"]);
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(["open"]);
   });
 });

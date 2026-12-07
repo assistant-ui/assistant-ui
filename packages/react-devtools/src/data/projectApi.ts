@@ -1,4 +1,4 @@
-import { INTERNAL, type AssistantClient } from "@assistant-ui/react";
+import type { AssistantClient } from "@assistant-ui/react";
 import { isRecord, isStringArray } from "../utils/common";
 import {
   sanitizeAndRedact,
@@ -58,17 +58,16 @@ type ThreadsClientMethods = {
           capabilities: unknown;
         };
         composer: { getState: () => unknown };
-        __internal_threadBinding?: { getState: () => unknown };
       };
     };
   };
 };
 
 /**
- * Reads cached thread states for every id in the thread list. Only threads whose
- * runtime has mounted (visited in the app) return data. A listed thread without a
- * runtime resolves to the empty thread and is omitted, so DevTools shows it as
- * not loaded and still lists it from `state.threads.threadItems`.
+ * Reads cached thread states for every open thread in the thread list, the ones
+ * whose `state.threads.threadItems` entry has `isOpen`. A listed thread that is
+ * not open is omitted, so DevTools shows it as not loaded and still lists it
+ * from `state.threads.threadItems`.
  */
 const collectThreadSnapshots = (
   entry: DevToolsApiEntry,
@@ -90,21 +89,22 @@ const collectThreadSnapshots = (
   const assistantRuntime = threadsClient.__internal_getAssistantRuntime?.();
   if (!assistantRuntime) return undefined;
 
+  const openThreadIds = new Set<unknown>();
+  if (Array.isArray(threadsState.threadItems)) {
+    for (const item of threadsState.threadItems) {
+      if (isRecord(item) && item.isOpen === true) openThreadIds.add(item.id);
+    }
+  }
   const threadIds = [
     ...isStringArray(threadsState.threadIds),
     ...isStringArray(threadsState.archivedThreadIds),
-  ];
+  ].filter((threadId) => openThreadIds.has(threadId));
   if (threadIds.length === 0) return undefined;
 
   const snapshots: Record<string, unknown> = Object.create(null);
   for (const threadId of threadIds) {
     try {
       const threadRuntime = assistantRuntime.threads.getById(threadId);
-      if (
-        threadRuntime.__internal_threadBinding?.getState() ===
-        INTERNAL.EMPTY_THREAD_CORE
-      )
-        continue;
       const threadState = threadRuntime.getState();
       snapshots[threadId] = sanitizeForMessage({
         messages: threadState.messages,

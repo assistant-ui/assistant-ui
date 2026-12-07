@@ -264,6 +264,25 @@ describe("InMemoryThreadList selection events", () => {
     });
   });
 
+  it("reports only the selected thread as open", async () => {
+    const { getAui } = setup();
+    await act(async () => {});
+    const openIds = () =>
+      getAui()
+        .threads.getState()
+        .threadItems.filter((item) => item.isOpen)
+        .map((item) => item.id);
+    expect(openIds()).toEqual(["main"]);
+
+    await act(async () => {
+      getAui().threads.switchToNewThread();
+    });
+    await act(async () => {});
+
+    const newThreadId = getAui().threads.getState().mainThreadId;
+    expect(openIds()).toEqual([newThreadId]);
+  });
+
   it("ignores switches to an unknown thread id", async () => {
     const { getAui, onSwitchToThread, selectionChanged } = setup();
     await act(async () => {});

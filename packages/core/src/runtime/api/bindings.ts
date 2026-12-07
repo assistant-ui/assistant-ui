@@ -42,6 +42,12 @@ export type ThreadListItemRuntimeState = {
    * after the user switches to another thread.
    */
   readonly isRunning: boolean;
+  /**
+   * Whether this thread has a runtime: the main thread once it mounts, and
+   * every thread a thread list keeps mounted in the background. A listed thread
+   * that is not open resolves to the empty thread until you switch to it.
+   */
+  readonly isOpen: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
