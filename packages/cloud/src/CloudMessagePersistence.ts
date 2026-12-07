@@ -65,8 +65,11 @@ type FailedAppend = {
  * only after six hours without a beat, or when a newer run opens the
  * thread's lease; readers show a run as stale once it has gone `staleAfter`
  * without a beat, and a late run keeps writing its own message until then. A
- * lease that is lost (ended elsewhere, superseded or refused) is final: the
- * message gets no further writes from this persistence.
+ * run a newer one superseded stops beating but still writes its own reply
+ * with its lease, and the server keeps that reply as a branch beside the
+ * newer run's. A lease that is lost (refused by a write, or unknown to the
+ * server) is final: the message gets no further writes from this
+ * persistence.
  */
 export class CloudMessagePersistence {
   private idMapping = new Map<string, string | Promise<string>>();
@@ -431,7 +434,7 @@ export class CloudMessagePersistence {
     this.leases.rename(from, to);
   }
 
-  /** Whether a run lease this persistence opened for the message is still held. */
+  /** Whether the message's run still writes as the holder of the lease this persistence opened for it, also after a newer run superseded it. */
   hasOpenRun(messageId: string): boolean {
     return this.leases.hasOpenRun(messageId);
   }

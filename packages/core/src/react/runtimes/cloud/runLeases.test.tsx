@@ -416,7 +416,7 @@ describe("cloud run leases", () => {
     ]);
   });
 
-  it("stores nothing for a run whose lease a newer run superseded", async () => {
+  it("stores the reply of a run a newer run superseded, without beating, ending or opening a run", async () => {
     const { cloud, messages, threadRuns } = makeCloud();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     threadRuns.open.mockResolvedValue({ ...lease, heartbeat_interval_ms: 10 });
@@ -440,10 +440,46 @@ describe("cloud run leases", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(createCalls(messages)).toHaveLength(1);
-    expect(messages.update).not.toHaveBeenCalled();
+    const creates = createCalls(messages);
+    expect(creates).toHaveLength(2);
+    expect(creates[1]).toMatchObject({
+      lease_id: "lease_1",
+      content: { role: "assistant", content: [{ type: "text", text: "hi" }] },
+    });
     expect(threadRuns.end).not.toHaveBeenCalled();
+    expect(threadRuns.open).toHaveBeenCalledTimes(1);
     expect(threadRuns.heartbeat).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads a superseded reply as an earlier branch of the newer run's reply, which stays current", async () => {
+    // The server dates a superseded run's reply when it was superseded, so it lists before the newer run's.
+    const reply = (id: string, text: string): CloudMessage => ({
+      ...replyRow([{ type: "text", text }]),
+      id,
+      content: {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        status: { type: "complete", reason: "stop" },
+      },
+    });
+    const { cloud, threadRuns } = makeCloud([
+      reply("msg_3", "newer"),
+      reply("msg_2", "superseded"),
+      userRow,
+    ]);
+    const { getRuntime, getAui, hooks } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    await waitFor(() =>
+      expect(getAui().thread.getState().messages).toHaveLength(2),
+    );
+
+    const current = getAui().thread.message({ index: 1 }).getState();
+    expect(current.id).toBe("msg_3");
+    expect(current.branchCount).toBe(2);
+    expect(current.branchNumber).toBe(2);
+    expect(getAui().thread.getState().isRunning).toBe(false);
+    expect(hooks.runState).toBeUndefined();
+    expect(threadRuns.open).not.toHaveBeenCalled();
   });
 
   it("keeps a held run open when the page hides or unloads", async () => {

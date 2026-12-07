@@ -11,12 +11,15 @@ type OpenRun = {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Set when the run's final write failed: the lease stays open for a retry but no longer beats, so readers see it go stale. */
   quiet: boolean;
+  /** Set when a newer run took the thread's lease: the run no longer beats, and its writes still carry the lease, so the server keeps its reply as a branch. */
+  superseded: boolean;
 };
 
 /**
- * A message's run lease as this persistence knows it: held, ended by our own
- * final write, or lost (ended elsewhere or refused). A lost run's message gets no
- * further writes; an ended one only plain writes.
+ * A message's run lease as this persistence knows it: held (also once a
+ * newer run superseded it), ended by our own final write, or lost (refused).
+ * A lost run's message gets no further writes; an ended one only plain
+ * writes.
  */
 type Run = OpenRun | "ended" | "lost";
 
@@ -217,6 +220,8 @@ export class RunLeaseManager {
       return;
     }
     if (held) this.closeRun(messageId, "ended");
+    // The newer run's open already ended a superseded lease.
+    if (open.superseded) return;
     await this.getCloud()
       .threads.runs.end(open.threadId, open.leaseId, { reason: phase })
       .catch((error: unknown) => {
@@ -289,13 +294,14 @@ export class RunLeaseManager {
       intervalMs: lease.heartbeat_interval_ms,
       timer: undefined,
       quiet: false,
+      superseded: false,
     });
     this.scheduleHeartbeat(messageId);
   }
 
   private scheduleHeartbeat(messageId: string) {
     const open = this.runs.get(messageId);
-    if (!isOpen(open) || open.quiet) return;
+    if (!isOpen(open) || open.quiet || open.superseded) return;
     if (open.timer !== undefined) clearTimeout(open.timer);
     open.timer = setTimeout(() => {
       open.timer = undefined;
@@ -313,7 +319,12 @@ export class RunLeaseManager {
       open.intervalMs = response.heartbeat_interval_ms;
     } catch (error) {
       if (this.runs.get(messageId) !== open) return;
-      // An ended lease, or one the server does not know, is final; a network error is retried on the next beat.
+      // A newer run superseded the lease: the run stops beating and still stores its reply.
+      if (lostLeaseCode(error) === "run_ended") {
+        open.superseded = true;
+        return;
+      }
+      // Any other refusal, or a lease the server does not know, is final; a network error is retried on the next beat.
       if (
         error instanceof CloudAPIError &&
         (error.status === 409 || error.status === 404)

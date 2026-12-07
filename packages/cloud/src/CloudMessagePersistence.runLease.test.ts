@@ -489,7 +489,7 @@ describe("CloudMessagePersistence run leases", () => {
     ).rejects.toThrow("down");
   });
 
-  it("stops heartbeating when the server no longer knows the run", async () => {
+  it("stops heartbeating when a newer run supersedes the run, or the server no longer knows it", async () => {
     const { cloud, runs } = createCloud();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     runs.heartbeat.mockRejectedValueOnce(
@@ -506,7 +506,10 @@ describe("CloudMessagePersistence run leases", () => {
     );
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(persistence.hasOpenRun("local-a")).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+    // A superseded run still writes its reply.
+    expect(persistence.hasOpenRun("local-a")).toBe(true);
 
     const gone = new CloudMessagePersistence(cloud);
     runs.heartbeat.mockRejectedValueOnce(
