@@ -15,7 +15,7 @@ import { Composer, EditComposer } from "./composer";
 import { ConversationBudget } from "./conversation-budget";
 import { Greeting } from "./greeting";
 import dynamic from "@/lib/dynamic";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { guardLazy } from "@/lib/lazy-component";
 import { FollowUps, Suggestions } from "./suggestions";
 
 // The message renderers load with the first message. Until then each message
@@ -43,30 +43,17 @@ function AssistantMessageLoading() {
   );
 }
 
-const LazyAssistantMessage = dynamic(
-  () => import("./messages").then((module) => module.AssistantMessage),
-  { loading: AssistantMessageLoading },
+const AssistantMessage = guardLazy(
+  dynamic(
+    () => import("./messages").then((module) => module.AssistantMessage),
+    { loading: AssistantMessageLoading },
+  ),
 );
-const LazyUserMessage = dynamic(
-  () => import("./messages").then((module) => module.UserMessage),
-  { loading: UserMessageLoading },
+const UserMessage = guardLazy(
+  dynamic(() => import("./messages").then((module) => module.UserMessage), {
+    loading: UserMessageLoading,
+  }),
 );
-
-function AssistantMessage() {
-  return (
-    <FallbackBoundary fallback={null}>
-      <LazyAssistantMessage />
-    </FallbackBoundary>
-  );
-}
-
-function UserMessage() {
-  return (
-    <FallbackBoundary fallback={null}>
-      <LazyUserMessage />
-    </FallbackBoundary>
-  );
-}
 
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&

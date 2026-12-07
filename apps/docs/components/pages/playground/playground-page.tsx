@@ -47,35 +47,20 @@ import {
   type ViewportPreset,
 } from "@/lib/playground-url-state";
 import { isAiPlaygroundEnabled } from "@/lib/feature-flags";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { guardLazy } from "@/lib/lazy-component";
+import { ChunkFailed } from "@/components/shared/chunk-failed";
 import { PlaygroundRuntimeProvider } from "@/runtimes/playground";
 
 // The AI Builder loads through lib/dynamic, which suspends it inside its own
-// boundary. Its error boundary keeps a chunk that fails to load from taking
-// down the page.
+// boundary; guardLazy shows ChunkFailed if its chunk fails to load.
 const XuluxApp = isAiPlaygroundEnabled
-  ? dynamic(() =>
-      import("@/components/xulux/XuluxApp").then((mod) => mod.XuluxApp),
+  ? guardLazy(
+      dynamic(() =>
+        import("@/components/xulux/XuluxApp").then((mod) => mod.XuluxApp),
+      ),
+      () => <ChunkFailed label="AI Builder" />,
     )
   : null;
-
-function XuluxAppFailed() {
-  return (
-    <div
-      role="status"
-      className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm"
-    >
-      AI Builder could not load.
-      <button
-        type="button"
-        className="text-foreground underline underline-offset-4"
-        onClick={() => window.location.reload()}
-      >
-        Reload page
-      </button>
-    </div>
-  );
-}
 
 const VIEWPORT_PRESETS = {
   desktop: { width: "100%" as const, label: "Desktop", icon: Monitor },
@@ -479,9 +464,7 @@ export default function PlaygroundPage() {
             )}
             aria-hidden={mode !== "agent"}
           >
-            <FallbackBoundary fallback={<XuluxAppFailed />}>
-              <XuluxApp active={mode === "agent"} />
-            </FallbackBoundary>
+            <XuluxApp active={mode === "agent"} />
           </div>
         )}
         {visitedModes.builder && (

@@ -1,8 +1,8 @@
 "use generative";
 
 import { cn } from "@/lib/utils";
-import { lazy, Suspense } from "react";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { Suspense } from "react";
+import { lazyComponent } from "@/lib/lazy-component";
 import type {
   TemperatureUnit,
   WeatherWidgetPayload,
@@ -148,10 +148,10 @@ const markdownBase = defaultGenerativeUILibrary.Markdown!;
 // The weather card's effect compositor is ~30 kB gzipped and only renders after
 // a `get_weather` call, so it loads on demand. The placeholder keeps the card's
 // 4:3 box so the message doesn't jump when it arrives.
-const WeatherWidget = lazy(() =>
-  import("@/components/tool-ui/weather-widget/runtime").then((mod) => ({
-    default: mod.WeatherWidget,
-  })),
+const WeatherWidget = lazyComponent(() =>
+  import("@/components/tool-ui/weather-widget/runtime").then(
+    (mod) => mod.WeatherWidget,
+  ),
 );
 
 const WeatherWidgetPlaceholder = () => (
@@ -336,11 +336,9 @@ const WeatherCard = ({
 
   return (
     <div className="mt-2 mb-2 flex max-w-sm flex-col">
-      <FallbackBoundary fallback={null}>
-        <Suspense fallback={<WeatherWidgetPlaceholder />}>
-          <WeatherWidget {...widget} />
-        </Suspense>
-      </FallbackBoundary>
+      <Suspense fallback={<WeatherWidgetPlaceholder />}>
+        <WeatherWidget {...widget} />
+      </Suspense>
       <p className="text-muted-foreground/70 mt-1.5 text-center font-mono text-xs">
         present({generativeUIToJSX(generativeNode)})
       </p>

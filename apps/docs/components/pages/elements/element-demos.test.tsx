@@ -4,16 +4,12 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as generativeDemos from "@/components/demo/elements/generative-demos";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
-import {
-  ELEMENT_DEMOS,
-  ElementDemo,
-  generativeDemoName,
-} from "./element-demos";
+import { ELEMENT_DEMOS, generativeDemoName } from "./element-demos";
 import { ELEMENTS } from "./registry";
 
 // The chunk behind the catalog's `logos` demo fails to load. lib/dynamic is
-// React.lazy underneath, so the failure throws and only ElementDemo's
-// FallbackBoundary keeps it from crashing the render.
+// React.lazy underneath, so the failure throws and only the demo's guardLazy
+// boundary keeps it from crashing the render.
 vi.mock("@/components/demo/elements/aui/logos", () => {
   throw new Error("chunk failed to load");
 });
@@ -49,16 +45,17 @@ describe("element demos", () => {
   });
 });
 
-describe("ElementDemo", () => {
-  it("leaves the page up when its demo's chunk fails to load", async () => {
+describe("ELEMENT_DEMOS", () => {
+  it("leaves the page up wherever a demo whose chunk fails to load renders", async () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     onTestFinished(() => consoleError.mockRestore());
+    const Logos = ELEMENT_DEMOS.logos!;
 
     render(
       <main>
-        <ElementDemo demo="logos" />
+        <Logos />
         <p>The rest of the page</p>
       </main>,
     );

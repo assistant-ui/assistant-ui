@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
 import { cn } from "@/lib/utils";
 import { SCENES } from "./hero-scenes";
 
@@ -64,12 +63,10 @@ export function HeroDemos({
         tabIndex={0}
         className="bg-foreground/[0.035] dark:bg-foreground/[0.05] rounded-document focus-visible:ring-ring/50 relative h-[26rem] w-full overflow-hidden outline-none focus-visible:ring-2 motion-reduce:[&_.animate-in]:animate-none"
       >
-        <FallbackBoundary key={`${scene.id}-${run}`} fallback={null}>
-          {/* lib/dynamic suspends a loading scene inside its own boundary; this one also holds a scene that suspends some other way, so a tab never suspends the whole page. */}
-          <Suspense fallback={null}>
-            <scene.Component />
-          </Suspense>
-        </FallbackBoundary>
+        {/* lib/dynamic suspends a loading scene inside its own boundary; this one also holds a scene that suspends some other way, so a tab never suspends the whole page. */}
+        <Suspense key={`${scene.id}-${run}`} fallback={null}>
+          <scene.Component />
+        </Suspense>
       </div>
 
       <div
