@@ -236,7 +236,7 @@ describe("RemoteThreadListRuntimeThreads", () => {
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     expect(threads.getState().mainThreadId).toBe(seededId);
     expect(
-      setup.clientCore.hookManager.__internal_hasThreadRuntime(seededId),
+      setup.clientCore.hookManager.__internal_hasThreadInstance(seededId),
     ).toBe(false);
     releaseList();
     await vi.waitFor(() =>
@@ -263,7 +263,7 @@ describe("RemoteThreadListRuntimeThreads", () => {
     const hosted = threads
       .thread("main")
       .__internal_getRuntime?.() as ThreadRuntimeImpl;
-    expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
+    expect(setup.clientCore.hookManager.__internal_hasThreadInstance(id)).toBe(
       true,
     );
     expect(setup.clientCore.hookManager.getThreadRuntimeCore(id)).toBe(core);
@@ -289,17 +289,17 @@ describe("RemoteThreadListRuntimeThreads", () => {
         captured.runtime.thread as ThreadRuntimeImpl
       ).__internal_threadBinding.getState();
       const disposed = captureThreadRuntimeDisposal(core);
-      expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
-        true,
-      );
+      expect(
+        setup.clientCore.hookManager.__internal_hasThreadInstance(id),
+      ).toBe(true);
       expect(disposed.aborted).toBe(false);
       return { id, captured, disposed };
     });
     setup.handle.destroy();
     for (const { id, captured, disposed } of captures) {
-      expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
-        false,
-      );
+      expect(
+        setup.clientCore.hookManager.__internal_hasThreadInstance(id),
+      ).toBe(false);
       expect(captured.signal?.aborted).toBe(true);
       expect(disposed.aborted).toBe(true);
     }
