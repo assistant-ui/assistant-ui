@@ -295,8 +295,9 @@ describe("ComposerAttachmentByIndexProvider", () => {
     // `clearAttachments` is async, but `setAttachments([])` runs synchronously
     // before its first await; awaiting the whole call would let expiry fire first.
     expect(composer.getState().attachments).toHaveLength(2);
+    let clearing!: Promise<void>;
     act(() => {
-      void composer.clearAttachments().catch(() => {});
+      clearing = composer.clearAttachments();
     });
 
     expect(getByTestId("name").textContent).toBe("y.png");
@@ -304,6 +305,7 @@ describe("ComposerAttachmentByIndexProvider", () => {
 
     await act(flushExpiry);
     expect(reports()).toHaveLength(1);
+    await clearing;
   });
 
   it("throws for a composer index that was never in bounds", () => {
