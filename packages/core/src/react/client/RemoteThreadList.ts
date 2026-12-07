@@ -1976,11 +1976,11 @@ const useRemoteThreadList = (
         try {
           await ensureNotMain(threadId);
         } catch (error) {
-          // The new thread stays mounted, including a thread that became it
-          // again while main moved off it.
-          if (threadId === store.value.newThreadId) return;
-          throw error;
+          if (threadId !== store.value.newThreadId) throw error;
         }
+        // The new thread stays mounted, including a thread whose failed first
+        // save made it the new thread again while main moved off it.
+        if (threadId === store.value.newThreadId) return;
       } while (isSameThread(store.value, threadId, session.mainThreadId));
       lifetimes.release(threadId);
       session.startedIds.delete(threadId);

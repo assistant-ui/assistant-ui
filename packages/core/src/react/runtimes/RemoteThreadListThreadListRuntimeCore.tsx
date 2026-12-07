@@ -1760,19 +1760,11 @@ export class RemoteThreadListThreadListRuntimeCore
     const adapterGeneration = this._adapterGeneration;
     const data = this.getItemById(threadIdOrRemoteId);
     if (!data) throw threadNotFoundError(threadIdOrRemoteId, "detaching it");
-    // The new thread stays mounted, including a thread that becomes it again
-    // while main moves off it.
-    if (data.id === this.newThreadId) return;
     if (data.status !== "regular" && data.status !== "archived")
       throw threadStatusError(threadIdOrRemoteId, data.status, "be detached");
 
     do {
-      try {
-        await this._ensureThreadIsNotMain(data.id);
-      } catch (error) {
-        if (data.id === this.newThreadId) return;
-        throw error;
-      }
+      await this._ensureThreadIsNotMain(data.id);
     } while (data.id === this._mainThreadId);
     this._requireAdapterGeneration(adapterGeneration);
     this._runningThreads.delete(data.id);

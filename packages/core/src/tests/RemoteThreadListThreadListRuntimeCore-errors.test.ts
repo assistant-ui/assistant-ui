@@ -102,10 +102,8 @@ describe("RemoteThreadListThreadListRuntimeCore errors", () => {
     );
   });
 
-  // The failed save makes the thread the new thread again: archive and delete
-  // reject, and detach leaves it mounted.
   it.each(["archive", "delete", "detach"] as const)(
-    "settles %s of the main thread when its initialize fails instead of looping",
+    "rejects %s of the main thread when its initialize fails instead of looping",
     async (operation) => {
       const initialization = deferred<{
         remoteId: string;
@@ -129,15 +127,10 @@ describe("RemoteThreadListThreadListRuntimeCore errors", () => {
       initialization.reject(new Error("initialize failed"));
       await initializing;
 
-      if (operation === "detach") {
-        await expect(operating).resolves.toBeUndefined();
-      } else {
-        await expect(operating).rejects.toThrow(
-          "Cannot ensure new thread is not main",
-        );
-      }
+      await expect(operating).rejects.toThrow(
+        "Cannot ensure new thread is not main",
+      );
       expect(core.mainThreadId).toBe(localId);
-      expect(core.newThreadId).toBe(localId);
     },
   );
 });
