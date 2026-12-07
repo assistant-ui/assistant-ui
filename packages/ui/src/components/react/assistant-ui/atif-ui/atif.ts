@@ -877,6 +877,66 @@ export function atifActionSummary(action: Action): string | undefined {
     | undefined;
 }
 
+/** What an action did, as a reader names it: see `atifActionLabel`. */
+export interface AtifActionLabel {
+  /** The tool's name. */
+  name: string;
+  /** The agent's own words for the call, when it gave them. */
+  description?: string;
+  /** Its command, path, query or URL; a path relative to the working directory. */
+  subject?: string;
+  /** For a file write: the lines it added and deleted, as `+12 −3`. */
+  change?: string;
+}
+
+/**
+ * Names an action for a reader. Agents often say why they call a tool (Claude
+ * Code's `description` argument), and that is the clearest name a row can
+ * have; the subject is what it ran or touched, with a path under `cwd`
+ * written from there.
+ */
+export function atifActionLabel(action: Action, cwd?: string): AtifActionLabel {
+  const summary = atifActionSummary(action);
+  const subject =
+    summary !== undefined && cwd && summary.startsWith(`${cwd}/`)
+      ? summary.slice(cwd.length + 1)
+      : summary;
+  const description = action.arguments?.["description"];
+  const write = action.canonical?.file_write;
+  const change = [
+    write?.lines_added ? `+${write.lines_added}` : undefined,
+    write?.lines_deleted ? `−${write.lines_deleted}` : undefined,
+  ].filter((side) => side !== undefined);
+  return {
+    name: action.name ?? action.type ?? "action",
+    ...(typeof description === "string" && description.trim() !== ""
+      ? { description: description.trim() }
+      : {}),
+    ...(subject !== undefined && subject !== "" && subject !== description
+      ? { subject }
+      : {}),
+    ...(change.length > 0 ? { change: change.join(" ") } : {}),
+  };
+}
+
+/** An action's label on one line: its description, else its tool and subject. */
+export const atifActionTitle = ({
+  name,
+  description,
+  subject,
+  change,
+}: AtifActionLabel) =>
+  [
+    description ?? [name, subject?.split("\n", 1)[0]].filter(Boolean).join(" "),
+    change,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** The working directory a trajectory ran in, when it says. */
+export const atifCwd = (entry: TrajectoryWithSteps) =>
+  entry.trajectory.environments?.find((env) => env.cwd !== undefined)?.cwd;
+
 /** A cost in US dollars as the elements print it: `$1.50`, or `<$0.01`. */
 /** Tokens in and out as the blocks print them, leaving out a side the trace does not report. */
 export function atifTokenSides(

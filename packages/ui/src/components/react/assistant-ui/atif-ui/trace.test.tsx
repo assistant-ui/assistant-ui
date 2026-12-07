@@ -118,7 +118,7 @@ const open = (name: RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AtifTrace", () => {
-  it("renders the turns in order, with a failed command marked failed", () => {
+  it("renders the turns in order, each call with its command and first lines of output, a failed one marked failed", () => {
     render(<AtifTrace document={session} />);
     const text = document.body.textContent ?? "";
 
@@ -128,18 +128,85 @@ describe("AtifTrace", () => {
     expect(text.indexOf("Running the tests.")).toBeLessThan(
       text.indexOf("The cookie expired."),
     );
-    expect(
-      screen.getByRole("button", { name: /Bash\s*pnpm test/ }),
-    ).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Failed" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Bash\s*exit 1/ })).toBeTruthy();
+    expect(screen.getByText("$ pnpm test")).toBeTruthy();
+    expect(screen.getByText("line 2")).toBeTruthy();
+    expect(screen.queryByText("line 3")).toBeNull();
   });
 
-  it("keeps a signature-only thinking block closed until it is opened", () => {
-    render(<AtifTrace document={session} />);
+  it("names a call by the agent's own words for it, else by its tool and subject, with a write's lines", () => {
+    render(
+      <AtifTrace
+        document={doc([
+          "root",
+          { environments: [{ cwd: "/repo" }] },
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              actions: [
+                {
+                  action_id: "bash",
+                  name: "Bash",
+                  arguments: { command: "pnpm i", description: "Install" },
+                  canonical: { shell_command: { command: "pnpm i" } },
+                },
+                {
+                  action_id: "edit",
+                  name: "Edit",
+                  canonical: {
+                    file_write: {
+                      path: "/repo/src/app.tsx",
+                      lines_added: 12,
+                      lines_deleted: 3,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
 
+    expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
+    expect(screen.getByText("$ pnpm i")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Edit src/app.tsx +12 −3" }),
+    ).toBeTruthy();
+  });
+
+  it("shows nothing for thinking it can't read, and the start of thinking it can, whole once opened", () => {
+    const { rerender } = render(<AtifTrace document={session} />);
     expect(screen.queryByText("sig-abc")).toBeNull();
-    open(/Redacted thinking/);
-    expect(screen.getByText("sig-abc")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thinking/ })).toBeNull();
+
+    rerender(
+      <AtifTrace
+        document={doc([
+          "root",
+          {},
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              content: [
+                {
+                  type: "reasoning",
+                  reasoning: { text: "Maybe the cookie.", signature: "s" },
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
+    const thinking = screen.getByRole("button", { name: "Thinking" });
+    expect(thinking.querySelector(".line-clamp-2")?.textContent).toBe(
+      "Maybe the cookie.",
+    );
+    fireEvent.click(thinking);
+    expect(thinking.querySelector(".line-clamp-2")).toBeNull();
   });
 
   it("lays out a shell command with formatCommand and collapses long output", () => {
@@ -149,13 +216,26 @@ describe("AtifTrace", () => {
         formatCommand={(command) => `folded: ${command}`}
       />,
     );
-    open(/Bash\s*pnpm test/);
+    open(/^Bash/);
 
     expect(screen.getByText("folded: pnpm test")).toBeTruthy();
     expect(screen.getByText(/Output, exit 1/)).toBeTruthy();
     expect(screen.queryByText(/line 30/)).toBeNull();
     open(/Show all 30 lines/);
     expect(screen.getByText(/line 30/)).toBeTruthy();
+  });
+
+  it("draws what was said with renderText", () => {
+    render(
+      <AtifTrace
+        document={session}
+        renderText={(text) => <em data-testid="said">{text}</em>}
+      />,
+    );
+
+    expect(
+      screen.getAllByTestId("said").map((node) => node.textContent),
+    ).toContain("The cookie expired.");
   });
 
   it("nests a subagent under the action that spawned it, not as a root", () => {

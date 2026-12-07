@@ -9,25 +9,15 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  CollapsibleRoot as Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../elements/collapsible-root";
-import {
-  ReasoningContent,
-  ReasoningRoot,
-  ReasoningText,
-  ReasoningTrigger,
-} from "../elements/reasoning";
-import { collapsePanel, field, ghostButton, mono } from "../elements/surfaces";
+import { field, ghostButton, mono } from "../elements/surfaces";
 import {
   ATIF_REASON_LABEL,
   atifActionFailed,
   atifActionKey,
-  atifActionSummary,
+  atifActionLabel,
+  atifCwd,
   atifDuration,
   atifLineage,
   atifTokenSides,
@@ -48,6 +38,7 @@ import { formatTokenCount } from "../utils/tokens";
 interface TraceContextValue {
   lineage: AtifLineage;
   formatCommand: (command: string) => string;
+  renderText: ((text: string) => ReactNode) | undefined;
 }
 
 const TraceContext = createContext<TraceContextValue | null>(null);
@@ -69,6 +60,7 @@ const identity = (command: string) => command;
 export function AtifTrace({
   document,
   formatCommand = identity,
+  renderText,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
@@ -78,18 +70,23 @@ export function AtifTrace({
    * breaks. Agents write long one-liners; a formatter can break them up.
    */
   formatCommand?: (command: string) => string;
+  /**
+   * Draws what the person and the agent said, which is usually Markdown.
+   * Without it, the text shows as written, line breaks kept.
+   */
+  renderText?: (text: string) => ReactNode;
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);
   const context = useMemo(
-    () => ({ lineage, formatCommand }),
-    [lineage, formatCommand],
+    () => ({ lineage, formatCommand, renderText }),
+    [lineage, formatCommand, renderText],
   );
 
   return (
     <TraceContext.Provider value={context}>
       <div
         data-slot="atif-trace"
-        className={cn("flex w-full flex-col gap-8", className)}
+        className={cn("flex w-full flex-col gap-6", className)}
         {...props}
       >
         {lineage.roots.length === 0 ? (
@@ -126,9 +123,9 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
   }
 
   return (
-    <ol className="flex min-w-0 flex-col gap-5">
+    <ol className="flex min-w-0 flex-col gap-1.5">
       {steps.map((step, index) => (
-        <li key={step.step_id ?? `i${index}`} className="flex flex-col gap-3">
+        <li key={step.step_id ?? `i${index}`} className="flex flex-col gap-1.5">
           <StepView entry={entry} step={step} />
           {step.step_id === undefined
             ? null
@@ -138,7 +135,7 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
         </li>
       ))}
       {trailing.length > 0 ? (
-        <li className="flex flex-col gap-3">
+        <li className="flex flex-col gap-1.5">
           {trailing.map((child) => (
             <Branch key={child.trajectory_id} entry={child} />
           ))}
@@ -163,10 +160,17 @@ function Branch({ entry }: { entry: TrajectoryWithSteps }) {
     duration === undefined ? undefined : formatDuration(duration),
   ].filter((fact) => fact !== undefined);
 
+  const [open, setOpen] = useState(false);
+
   return (
-    <Collapsible data-slot="atif-trace-branch" className="ms-1.5">
-      <CollapsibleTrigger className={triggerClass}>
-        <Chevron />
+    <div data-slot="atif-trace-branch" className="ms-1.5 flex min-w-0 flex-col">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="text-muted-foreground hover:text-foreground/90 focus-visible:ring-foreground/20 flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-start text-[13px] transition-colors outline-none focus-visible:ring-1"
+      >
+        <Chevron open={open} />
         <span className="text-foreground/90 shrink-0 font-medium">
           {(reason && ATIF_REASON_LABEL[reason]) ?? "Branch"}
         </span>
@@ -174,53 +178,67 @@ function Branch({ entry }: { entry: TrajectoryWithSteps }) {
         <span className={cn(mono, "text-muted-foreground ms-auto shrink-0")}>
           {facts.join(" · ")}
         </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
-        <div className="border-border/70 mt-2 border-s ps-4">
+      </button>
+      {open ? (
+        <div className="border-border/70 mt-1 border-s ps-4">
           <Thread entry={entry} />
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      ) : null}
+    </div>
   );
 }
 
-const triggerClass =
-  "group/trigger text-muted-foreground hover:text-foreground/90 flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-[13px] text-start transition-colors outline-none focus-visible:ring-1 focus-visible:ring-foreground/20";
-
-function Chevron() {
+/** The disclosure mark of a row that opens: pointing down once open. */
+function Chevron({ open }: { open: boolean }) {
   return (
     <ChevronRightIcon
       aria-hidden
-      className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
+      className={cn(
+        "text-muted-foreground size-3 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+        open && "rotate-90",
+      )}
     />
   );
 }
 
 function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
   const agent = entry.trajectory.agent;
-  const label =
-    step.source === "user"
-      ? "User"
-      : step.source === "system"
-        ? "System"
-        : (step.agent_name ?? agent?.name ?? "Agent");
   const duration = atifDuration(step.start_time, step.end_time);
   const metrics = step.metrics;
-  const meta = [
+  const otherModel =
     step.model?.name !== undefined && step.model.name !== agent?.model?.name
       ? step.model.name
-      : undefined,
+      : undefined;
+  const oddStop =
+    step.stop_reason !== undefined &&
+    step.stop_reason !== "completed" &&
+    step.stop_reason !== "tools"
+      ? step.stop_reason
+      : undefined;
+  // The model call's own facts. An agent step's actions say what it did, so
+  // these go to its first action's duration as a hint, and show on their own
+  // only when something about the call stands out.
+  const facts = [
+    otherModel,
     atifTokenSides(metrics?.input_tokens, metrics?.output_tokens),
     metrics?.cost_usd === undefined
       ? undefined
       : formatCostUsd(metrics.cost_usd),
     duration ? formatDuration(duration) : undefined,
-    step.stop_reason !== undefined &&
-    step.stop_reason !== "completed" &&
-    step.stop_reason !== "tools"
-      ? step.stop_reason
-      : undefined,
+    oddStop,
   ].filter((fact) => fact !== undefined);
+  const label =
+    step.source === "user"
+      ? "User"
+      : step.source === "system"
+        ? "System"
+        : otherModel !== undefined || oddStop !== undefined
+          ? (step.agent_name ?? agent?.name ?? "Agent")
+          : undefined;
+  const hint =
+    step.source === "agent" && facts.length > 0
+      ? `Model call: ${facts.join(" · ")}`
+      : undefined;
 
   const actions = new Map(
     (step.actions ?? []).map((action) => [action.action_id, action]),
@@ -231,7 +249,14 @@ function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
       const action = actions.get(part.action_id);
       if (!action || placed.has(part.action_id)) return null;
       placed.add(part.action_id);
-      return <ActionView key={`a${index}`} entry={entry} action={action} />;
+      return (
+        <ActionView
+          key={`a${index}`}
+          entry={entry}
+          action={action}
+          hint={placed.size === 1 ? hint : undefined}
+        />
+      );
     }
     return (
       <Part
@@ -243,8 +268,14 @@ function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
   });
   for (const action of step.actions ?? []) {
     if (!placed.has(action.action_id)) {
+      placed.add(action.action_id);
       parts.push(
-        <ActionView key={action.action_id} entry={entry} action={action} />,
+        <ActionView
+          key={action.action_id}
+          entry={entry}
+          action={action}
+          hint={placed.size === 1 ? hint : undefined}
+        />,
       );
     }
   }
@@ -253,18 +284,23 @@ function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
     <div
       data-slot="atif-trace-step"
       data-source={step.source}
-      className="flex min-w-0 flex-col gap-2"
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5",
+        step.source !== "agent" && "pb-1",
+      )}
     >
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span className="text-foreground/90 text-[13px] font-medium">
-          {label}
-        </span>
-        {meta.length > 0 ? (
-          <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-            {meta.join(" · ")}
+      {label !== undefined ? (
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 pt-2">
+          <span className="text-foreground/90 text-[13px] font-medium">
+            {label}
           </span>
-        ) : null}
-      </div>
+          {facts.length > 0 ? (
+            <span className={cn(mono, "text-muted-foreground tabular-nums")}>
+              {facts.join(" · ")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {step.compaction ? (
         <div className={cn(mono, "text-muted-foreground")}>
           Context compacted
@@ -300,14 +336,19 @@ function Part({
   part: OutputContentPart;
   tone: "plain" | "muted";
 }) {
+  const { renderText } = useTrace();
   if (part.reasoning) return <Thinking reasoning={part.reasoning} />;
   const body =
     part.text !== undefined ? (
       tone === "muted" ? (
         <LongText text={part.text} tone="muted" />
+      ) : part.text.trim() === "" ? null : renderText ? (
+        <div className="text-foreground min-w-0 pt-1.5 text-sm leading-relaxed break-words">
+          {renderText(part.text.trim())}
+        </div>
       ) : (
-        <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {part.text}
+        <p className="text-foreground pt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {part.text.trim()}
         </p>
       )
     ) : part.data !== undefined ? (
@@ -333,167 +374,230 @@ function Part({
   );
 }
 
+/**
+ * What the model thought, as an excerpt that opens in place. Thinking the
+ * provider redacted (no text, or only a signature) has nothing to read and
+ * shows nothing.
+ */
 function Thinking({ reasoning }: { reasoning: AtifReasoning }) {
-  const label =
-    reasoning.text === undefined
-      ? "Redacted thinking"
-      : reasoning.summarized
-        ? "Thinking summary"
-        : "Thinking";
+  const [open, setOpen] = useState(false);
+  const text = reasoning.text?.trim();
+  if (!text) return null;
   return (
-    <ReasoningRoot variant="ghost" className="mb-0">
-      <ReasoningTrigger label={label} />
-      <ReasoningContent>
-        <ReasoningText>
-          {reasoning.text ? (
-            <p className="break-words whitespace-pre-wrap">{reasoning.text}</p>
-          ) : null}
-          {reasoning.signature ? (
-            <p className={cn(mono, "flex min-w-0 gap-1.5")}>
-              <span className="shrink-0">signature</span>
-              <span className="text-muted-foreground/70 min-w-0 truncate">
-                {reasoning.signature}
-              </span>
-            </p>
-          ) : null}
-        </ReasoningText>
-      </ReasoningContent>
-    </ReasoningRoot>
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={reasoning.summarized ? "Thinking summary" : "Thinking"}
+      onClick={() => setOpen((value) => !value)}
+      className="text-muted-foreground hover:text-foreground/80 focus-visible:ring-foreground/20 rounded-md text-start text-[13px] leading-relaxed italic transition-colors outline-none focus-visible:ring-1"
+    >
+      <span
+        className={cn(
+          "block break-words whitespace-pre-wrap",
+          !open && "line-clamp-2",
+        )}
+      >
+        {text}
+      </span>
+    </button>
   );
 }
 
+const PREVIEW_OUTPUT_LINES = 2;
+
+const textOf = (parts: readonly OutputContentPart[] | undefined) =>
+  (parts ?? [])
+    .map((part) => part.text)
+    .filter((text) => text !== undefined)
+    .map(stripAnsi)
+    .join("\n");
+
+/**
+ * A tool call: what it did on one line (the agent's own description of it,
+ * else its tool and subject), and under it its command on one line and the
+ * first lines of what it answered. Opened, the whole call (a command laid
+ * out by `formatCommand`) and its whole output.
+ */
 function ActionView({
   entry,
   action,
+  hint,
 }: {
   entry: TrajectoryWithSteps;
   action: Action;
+  /** The facts of the model call that made this call, shown on hover. */
+  hint?: string | undefined;
 }) {
   const { lineage, formatCommand } = useTrace();
+  const [open, setOpen] = useState(false);
   const shell = action.canonical?.shell_command;
   const diff = action.canonical?.file_write?.diff;
   const failed = atifActionFailed(action);
-  const finished =
-    failed || action.end_time !== undefined || (action.output ?? []).length > 0;
   const duration = atifDuration(action.start_time, action.end_time);
-  const summary = atifActionSummary(action);
+  const label = atifActionLabel(action, atifCwd(entry));
   const children =
     lineage.byAction.get(
       atifActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
 
+  const command = shell ? formatCommand(shell.command) : undefined;
+  // Under a description, what it ran; under a tool's name, its subject is
+  // already on the line.
+  const ran =
+    command ?? (label.description !== undefined ? label.subject : undefined);
+  const output = textOf(action.output);
+  const outputLines = (output || action.error?.message || "")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  const exit = shell?.exit_code;
+  const args = Object.entries(action.arguments ?? {}).filter(
+    ([key]) => key !== "description",
+  );
+
   return (
     <div
       data-slot="atif-trace-action"
-      data-status={failed ? "failed" : finished ? "done" : "pending"}
-      className="flex min-w-0 flex-col gap-2"
+      data-status={
+        failed
+          ? "failed"
+          : action.end_time !== undefined || outputLines.length > 0
+            ? "done"
+            : "pending"
+      }
+      className="flex min-w-0 flex-col"
     >
-      <Collapsible>
-        <CollapsibleTrigger className={triggerClass}>
-          <Chevron />
-          <span className="text-foreground/90 shrink-0 font-medium">
-            {action.name ?? action.type ?? "action"}
-          </span>
-          {summary !== undefined ? (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="hover:bg-foreground/[0.03] focus-visible:ring-foreground/20 -mx-1.5 flex min-w-0 items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-start text-[13px] transition-colors outline-none focus-visible:ring-1"
+      >
+        <span className="translate-y-0.5">
+          <Chevron open={open} />
+        </span>
+        <span className="min-w-0 flex-1 break-words">
+          {label.description !== undefined ? (
+            <span className="text-foreground/90">{label.description}</span>
+          ) : (
+            <>
+              <span className="text-foreground/90 font-medium">
+                {label.name}
+              </span>
+              {label.subject !== undefined && command === undefined
+                ? " "
+                : null}
+              {label.subject !== undefined && command === undefined ? (
+                <span className={cn(mono, "text-muted-foreground break-all")}>
+                  {label.subject.split("\n", 1)[0]}
+                </span>
+              ) : null}
+            </>
+          )}
+          {label.change !== undefined ? " " : null}
+          {label.change !== undefined ? (
             <span
               className={cn(
                 mono,
-                "bg-foreground/[0.06] text-foreground/70 min-w-0 truncate rounded-md px-1.5 py-0.5",
+                "text-emerald-700 tabular-nums dark:text-emerald-400",
               )}
             >
-              {summary}
+              {label.change}
             </span>
           ) : null}
-          <span className="ms-auto flex shrink-0 items-center gap-1.5">
-            {duration !== undefined ? (
-              <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-                {formatDuration(duration)}
-              </span>
-            ) : null}
-            {failed ? (
-              <XIcon
-                role="img"
-                aria-label="Failed"
-                className="size-3.5 text-red-500"
-              />
-            ) : finished ? (
-              <CheckIcon
-                role="img"
-                aria-label="Done"
-                className="size-3.5 text-emerald-500"
-              />
-            ) : null}
+        </span>
+        {failed ? (
+          <span className="shrink-0 text-xs text-red-600 dark:text-red-400">
+            {exit !== undefined && exit !== 0 ? `exit ${exit}` : "failed"}
           </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
-          <div
-            className={cn(
-              field,
-              "mt-1.5 flex min-w-0 flex-col gap-3 rounded-xl px-3.5 py-3",
-            )}
+        ) : null}
+        {duration !== undefined ? (
+          <span
+            title={hint}
+            className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}
           >
-            {shell ? (
-              <Section
-                label={shell.cwd ? `Command in ${shell.cwd}` : "Command"}
-              >
-                <pre className="text-foreground/90 font-mono text-xs break-words whitespace-pre-wrap">
-                  {formatCommand(shell.command)}
-                </pre>
-              </Section>
-            ) : diff !== undefined ? (
-              <Section label="Diff">
-                <LongText text={diff} />
-              </Section>
-            ) : action.arguments !== undefined ? (
-              <Section label="Arguments">
-                <LongText text={JSON.stringify(action.arguments, null, 2)} />
-              </Section>
-            ) : null}
-            {(action.output ?? []).length > 0 ? (
-              <Section
-                label={
-                  shell?.exit_code !== undefined
-                    ? `Output, exit ${shell.exit_code}`
-                    : "Output"
-                }
-              >
-                {(action.output ?? []).map((part, index) =>
-                  part.text !== undefined ? (
-                    <div key={index}>
-                      <LongText text={stripAnsi(part.text)} />
-                      <Truncation fields={part.truncated_fields} />
-                    </div>
-                  ) : (
-                    <Part key={index} part={part} tone="plain" />
-                  ),
-                )}
-              </Section>
-            ) : null}
-            {action.error?.message ? (
-              <ErrorText>{action.error.message}</ErrorText>
-            ) : null}
-            {action.approval ? (
-              <p className={cn(mono, "text-muted-foreground")}>
-                {action.approval.decision} by {action.approval.authority}
-                {action.approval.reason ? `: ${action.approval.reason}` : ""}
-              </p>
-            ) : null}
-            <Truncation fields={action.truncated_fields} />
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+            {formatDuration(duration)}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="border-border/70 ms-[5px] flex min-w-0 flex-col gap-2 border-s ps-3 pt-1 pb-2">
+          {command !== undefined ? (
+            <pre className="text-foreground/90 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+              {command}
+            </pre>
+          ) : diff !== undefined ? (
+            <LongText text={diff} />
+          ) : (
+            args.map(([key, value]) => (
+              <div key={key} className="flex min-w-0 flex-col gap-0.5">
+                <span className={cn(mono, "text-muted-foreground")}>{key}</span>
+                <LongText
+                  text={
+                    typeof value === "string"
+                      ? value
+                      : JSON.stringify(value, null, 2)
+                  }
+                />
+              </div>
+            ))
+          )}
+          {output ? (
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className={cn(mono, "text-muted-foreground")}>
+                {exit !== undefined ? `Output, exit ${exit}` : "Output"}
+              </span>
+              <LongText text={output} tone="muted" />
+              {(action.output ?? []).map((part, index) => (
+                <Truncation key={index} fields={part.truncated_fields} />
+              ))}
+            </div>
+          ) : null}
+          {(action.output ?? [])
+            .filter((part) => part.text === undefined)
+            .map((part, index) => (
+              <Part key={index} part={part} tone="plain" />
+            ))}
+          {action.error?.message ? (
+            <ErrorText>{action.error.message}</ErrorText>
+          ) : null}
+          {action.approval ? (
+            <p className={cn(mono, "text-muted-foreground")}>
+              {action.approval.decision} by {action.approval.authority}
+              {action.approval.reason ? `: ${action.approval.reason}` : ""}
+            </p>
+          ) : null}
+          <Truncation fields={action.truncated_fields} />
+        </div>
+      ) : ran !== undefined || outputLines.length > 0 ? (
+        <div
+          aria-hidden
+          onClick={() => setOpen(true)}
+          className="border-border/70 ms-[5px] flex min-w-0 cursor-pointer flex-col border-s ps-3 pb-1 font-mono text-[11px] leading-[1.6]"
+        >
+          {ran !== undefined ? (
+            <span className="text-foreground/75 truncate whitespace-pre">
+              {command !== undefined ? "$ " : ""}
+              {(shell?.command ?? ran).replace(/\s*\n\s*/g, " ")}
+            </span>
+          ) : null}
+          {outputLines.slice(0, PREVIEW_OUTPUT_LINES).map((line, index) => (
+            <span
+              key={`o${index}`}
+              className={cn(
+                "truncate whitespace-pre",
+                failed
+                  ? "text-red-600/80 dark:text-red-400/80"
+                  : "text-muted-foreground",
+              )}
+            >
+              {line}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {children.map((child) => (
         <Branch key={child.trajectory_id} entry={child} />
       ))}
-    </div>
-  );
-}
-
-function Section({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <p className={cn(mono, "text-muted-foreground")}>{label}</p>
-      {children}
     </div>
   );
 }
