@@ -680,6 +680,47 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     expect(inner.utterance.cancel).toHaveBeenCalledOnce();
   });
 
+  it("keeps the replacement when the replaced utterance stops speech while cancelling", () => {
+    const first = createUtterance();
+    const second = createUtterance();
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    first.utterance.cancel = vi.fn(() => thread.stopSpeaking());
+    speak
+      .mockImplementationOnce(() => first.utterance)
+      .mockImplementationOnce(() => second.utterance);
+
+    thread.speak("first");
+    expect(() => thread.speak("second")).not.toThrow();
+
+    expect(first.utterance.cancel).toHaveBeenCalledOnce();
+    expect(thread.speech?.messageId).toBe("second");
+    expect(second.utterance.cancel).not.toHaveBeenCalled();
+  });
+
+  it("never subscribes to an outer utterance a reentrant request superseded", () => {
+    const outer = createUtterance();
+    const inner = createUtterance();
+    const subscribe = vi.fn(outer.utterance.subscribe);
+    outer.utterance.subscribe = subscribe;
+    const speak = vi.fn();
+    const thread = createThread({ speak });
+    const seen: (string | undefined)[] = [];
+    thread.subscribe(() => seen.push(thread.speech?.messageId));
+    speak
+      .mockImplementationOnce(() => {
+        thread.speak("second");
+        return outer.utterance;
+      })
+      .mockImplementationOnce(() => inner.utterance);
+
+    thread.speak("first");
+
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(seen).not.toContain("first");
+    expect(thread.speech?.messageId).toBe("second");
+  });
+
   it("lets a reentrant stop supersede pending speech", () => {
     const outer = createUtterance();
     const speak = vi.fn();
@@ -691,44 +732,6 @@ describe("BaseThreadRuntimeCore speech lifecycle", () => {
     });
 
     thread.speak("first");
-
-    expect(speak).toHaveBeenCalledOnce();
-    expect(outer.utterance.cancel).toHaveBeenCalledOnce();
-    expect(thread.speech).toBeUndefined();
-  });
-
-  it("lets message stop supersede its own pending speech", () => {
-    const outer = createUtterance();
-    const speak = vi.fn();
-    const thread = createThread({ speak });
-    const firstMessage = createMessageRuntime(thread, "first");
-    const secondMessage = createMessageRuntime(thread, "second");
-    speak.mockImplementationOnce(() => {
-      secondMessage.speak();
-      secondMessage.stopSpeaking();
-      return outer.utterance;
-    });
-
-    firstMessage.speak();
-
-    expect(speak).toHaveBeenCalledOnce();
-    expect(outer.utterance.cancel).toHaveBeenCalledOnce();
-    expect(thread.speech).toBeUndefined();
-  });
-
-  it("lets the starting message stop while a replacement is pending", () => {
-    const outer = createUtterance();
-    const speak = vi.fn();
-    const thread = createThread({ speak });
-    const firstMessage = createMessageRuntime(thread, "first");
-    const secondMessage = createMessageRuntime(thread, "second");
-    speak.mockImplementationOnce(() => {
-      secondMessage.speak();
-      firstMessage.stopSpeaking();
-      return outer.utterance;
-    });
-
-    firstMessage.speak();
 
     expect(speak).toHaveBeenCalledOnce();
     expect(outer.utterance.cancel).toHaveBeenCalledOnce();

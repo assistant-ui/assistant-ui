@@ -1131,7 +1131,7 @@ declare abstract class BaseThreadRuntimeCore extends BaseSubscribable implements
   submitFeedback(_param1: SubmitFeedbackOptions): void;
   speech: SpeechState | undefined;
   speak(messageId: string): void;
-  stopSpeaking(messageId?: string): void;
+  stopSpeaking(): void;
   get voice(): VoiceSessionState | undefined;
   set voice(value: VoiceSessionState | undefined);
   getVoiceVolume: () => number;
@@ -3934,7 +3934,7 @@ declare class ReadonlyThreadRuntimeCore extends InertThreadRuntimeCore {
   respondToToolApproval(): Promise<void>;
   unstable_recordToolInteraction(_options: Unstable_RecordToolInteractionOptions): Promise<void>;
   speak(): void;
-  stopSpeaking(_messageId?: string): void;
+  stopSpeaking(): void;
   connectVoice(): void;
   disconnectVoice(): void;
   muteVoice(): void;
@@ -4086,7 +4086,7 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
     unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
     speak: (messageId: string) => void;
-    stopSpeaking: (messageId?: string) => void;
+    stopSpeaking: () => void;
     connectVoice: () => void;
     disconnectVoice: () => void;
     muteVoice: () => void;
@@ -4146,7 +4146,7 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
     unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
     speak: (messageId: string) => void;
-    stopSpeaking: (messageId?: string) => void;
+    stopSpeaking: () => void;
     connectVoice: () => void;
     disconnectVoice: () => void;
     muteVoice: () => void;
@@ -4206,7 +4206,7 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
     unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
     speak: (messageId: string) => void;
-    stopSpeaking: (messageId?: string) => void;
+    stopSpeaking: () => void;
     connectVoice: () => void;
     disconnectVoice: () => void;
     muteVoice: () => void;
@@ -4349,7 +4349,7 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
     respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
     unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
     speak: (messageId: string) => void;
-    stopSpeaking: (messageId?: string) => void;
+    stopSpeaking: () => void;
     connectVoice: () => void;
     disconnectVoice: () => void;
     muteVoice: () => void;
@@ -4409,7 +4409,7 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
     respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
     unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
     speak: (messageId: string) => void;
-    stopSpeaking: (messageId?: string) => void;
+    stopSpeaking: () => void;
     connectVoice: () => void;
     disconnectVoice: () => void;
     muteVoice: () => void;
@@ -5775,7 +5775,7 @@ type ThreadRuntimeCore = Readonly<{
   respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
   unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
   speak: (messageId: string) => void;
-  stopSpeaking: (messageId?: string) => void;
+  stopSpeaking: () => void;
   connectVoice: () => void;
   disconnectVoice: () => void;
   muteVoice: () => void;
@@ -5868,7 +5868,7 @@ declare class ThreadRuntimeImpl implements ThreadRuntime {
       respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
       unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
       speak: (messageId: string) => void;
-      stopSpeaking: (messageId?: string) => void;
+      stopSpeaking: () => void;
       connectVoice: () => void;
       disconnectVoice: () => void;
       muteVoice: () => void;

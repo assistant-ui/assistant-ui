@@ -4217,7 +4217,7 @@ type ThreadRuntimeCore = Readonly<{
   respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
   unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
   speak: (messageId: string) => void;
-  stopSpeaking: (messageId?: string) => void;
+  stopSpeaking: () => void;
   connectVoice: () => void;
   disconnectVoice: () => void;
   muteVoice: () => void;
@@ -4310,7 +4310,7 @@ declare class ThreadRuntimeImpl implements ThreadRuntime {
       respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
       unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
       speak: (messageId: string) => void;
-      stopSpeaking: (messageId?: string) => void;
+      stopSpeaking: () => void;
       connectVoice: () => void;
       disconnectVoice: () => void;
       muteVoice: () => void;

@@ -205,7 +205,12 @@ export class MessageRuntimeImpl implements MessageRuntime {
 
   public stopSpeaking() {
     const state = this._core.getState();
-    this._threadBinding.getState().stopSpeaking(state.id);
+    const thread = this._threadBinding.getState();
+    if (thread.speech?.messageId === state.id) {
+      this._threadBinding.getState().stopSpeaking();
+    } else {
+      throw new Error("Message is not being spoken");
+    }
   }
 
   public submitFeedback({

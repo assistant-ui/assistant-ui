@@ -12,20 +12,15 @@ type SpeechSessionHost = {
 };
 
 type PendingSpeechRequest =
-  | {
-      type: "speak";
-      adapter: SpeechSynthesisAdapter;
-      message: ThreadMessage;
-    }
+  | { type: "speak"; adapter: SpeechSynthesisAdapter; message: ThreadMessage }
   | { type: "stop" };
-
-type RollbackNotification = { notified: boolean };
 
 export class SpeechSessionController {
   private session: { messageId: string; cancel: () => void } | undefined;
   private replacing = false;
-  private starting = false;
-  private startingMessageId: string | undefined;
+  // While an adapter is creating an utterance, a nested speak or stop is held
+  // and applied after it returns, so the latest request wins.
+  private creatingMessageId: string | undefined;
   private pending: PendingSpeechRequest | undefined;
 
   private readonly host: SpeechSessionHost;
@@ -36,19 +31,41 @@ export class SpeechSessionController {
 
   private notify = () => this.host.notify(this.host.state.speech);
 
+  private notifyRollback() {
+    try {
+      this.notify();
+    } catch (notificationError) {
+      console.error(
+        "[assistant-ui] Speech rollback notification threw",
+        notificationError,
+      );
+    }
+  }
+
+  private runPending() {
+    const pending = this.pending;
+    this.pending = undefined;
+    if (pending?.type !== "speak") return;
+    try {
+      this.speak(pending.adapter, pending.message);
+    } catch (error) {
+      console.error("[assistant-ui] Deferred speech request threw", error);
+    }
+  }
+
   public get cancel() {
     return this.session?.cancel;
   }
 
   public stop(messageId?: string) {
-    if (this.starting) {
-      if (
-        messageId !== undefined &&
-        messageId !== this.startingMessageId &&
-        (this.pending?.type !== "speak" ||
-          this.pending.message.id !== messageId)
-      )
-        return false;
+    // The utterance being replaced is already on its way out.
+    if (this.replacing) return true;
+    if (this.creatingMessageId !== undefined) {
+      const target =
+        this.pending?.type === "speak"
+          ? this.pending.message.id
+          : this.creatingMessageId;
+      if (messageId !== undefined && messageId !== target) return false;
       this.pending = { type: "stop" };
       return true;
     }
@@ -64,40 +81,17 @@ export class SpeechSessionController {
     return true;
   }
 
-  private flushPending(rollback: RollbackNotification) {
-    const pending = this.pending;
-    this.pending = undefined;
-    if (pending?.type === "speak") {
-      this.start(pending.adapter, pending.message, rollback);
-    } else if (pending?.type === "stop") {
-      this.stop();
-    }
-  }
-
   public speak(adapter: SpeechSynthesisAdapter, message: ThreadMessage) {
-    this.start(adapter, message, { notified: false });
-  }
-
-  private start(
-    adapter: SpeechSynthesisAdapter,
-    message: ThreadMessage,
-    rollback: RollbackNotification,
-  ) {
     // A speak from inside the replaced utterance's cancel is superseded by
     // this one, which would otherwise leave it playing untracked.
     if (this.replacing) return;
-    if (this.starting) {
+    if (this.creatingMessageId !== undefined) {
       this.pending = { type: "speak", adapter, message };
       return;
     }
-
     const previous = this.session;
-    let createdSession = false;
-    let terminalNotified = false;
-    this.starting = true;
-    this.startingMessageId = message.id;
+    let utterance: SpeechSynthesisAdapter.Utterance;
     try {
-      let utterance: SpeechSynthesisAdapter.Utterance;
       if (previous) {
         this.replacing = true;
         try {
@@ -107,100 +101,82 @@ export class SpeechSessionController {
           this.replacing = false;
         }
       }
-      utterance = adapter.speak(getThreadMessageText(message));
-
-      let unsubscribe: Unsubscribe | undefined;
-      const clear = () => {
-        this.session = undefined;
-        this.host.state.speech = undefined;
-        const cleanup = unsubscribe;
-        unsubscribe = undefined;
-        cleanup?.();
-      };
-      const cancel = () => {
-        if (this.session !== session) return;
-        try {
-          clear();
-        } finally {
-          utterance.cancel();
-        }
-      };
-      const session = { messageId: message.id, cancel };
-      const update = () => {
-        if (this.session !== session) return;
-        if (utterance.status.type === "ended") {
-          terminalNotified = true;
-          notifySubscribers([clear, this.notify]);
-        } else {
-          this.host.state.speech = {
-            messageId: message.id,
-            status: utterance.status,
-          };
-          this.notify();
-        }
-      };
-
-      this.session = session;
-      createdSession = true;
+      this.creatingMessageId = message.id;
       try {
-        unsubscribe = utterance.subscribe(update);
-        if (this.session !== session) {
-          unsubscribe();
-        } else {
-          update();
-        }
-      } catch (error) {
-        if (this.session === session) {
-          try {
-            cancel();
-          } catch (cleanupError) {
-            console.error(
-              "[assistant-ui] Speech rollback cleanup threw",
-              cleanupError,
-            );
-          }
-        }
-        throw error;
+        utterance = adapter.speak(getThreadMessageText(message));
+      } finally {
+        this.creatingMessageId = undefined;
       }
     } catch (error) {
-      this.starting = false;
-      this.startingMessageId = undefined;
+      this.runPending();
+      if (previous && !this.session) this.notifyRollback();
+      throw error;
+    }
+
+    if (this.pending) {
       try {
-        this.flushPending(rollback);
-      } catch (deferredError) {
+        utterance.cancel();
+      } catch (cancelError) {
         console.error(
-          "[assistant-ui] Deferred speech request threw",
-          deferredError,
+          "[assistant-ui] Superseded speech cancel threw",
+          cancelError,
         );
       }
-      if (
-        (previous || createdSession) &&
-        !this.session &&
-        !terminalNotified &&
-        !rollback.notified
-      ) {
-        rollback.notified = true;
+      this.runPending();
+      if (previous && !this.session) this.notifyRollback();
+      return;
+    }
+
+    let unsubscribe: Unsubscribe | undefined;
+    const clear = () => {
+      this.session = undefined;
+      this.host.state.speech = undefined;
+      const cleanup = unsubscribe;
+      unsubscribe = undefined;
+      cleanup?.();
+    };
+    const cancel = () => {
+      if (this.session !== session) return;
+      try {
+        clear();
+      } finally {
+        utterance.cancel();
+      }
+    };
+    const session = { messageId: message.id, cancel };
+    const update = () => {
+      if (this.session !== session) return;
+      if (utterance.status.type === "ended") {
+        notifySubscribers([clear, this.notify]);
+      } else {
+        this.host.state.speech = {
+          messageId: message.id,
+          status: utterance.status,
+        };
+        this.notify();
+      }
+    };
+
+    this.session = session;
+    try {
+      unsubscribe = utterance.subscribe(update);
+      if (this.session !== session) {
+        unsubscribe();
+        return;
+      }
+      update();
+    } catch (error) {
+      if (this.session === session) {
         try {
-          this.notify();
-        } catch (notificationError) {
+          notifySubscribers([cancel, this.notify]);
+        } catch (cleanupError) {
           console.error(
-            "[assistant-ui] Speech rollback notification threw",
-            notificationError,
+            "[assistant-ui] Speech rollback cleanup threw",
+            cleanupError,
           );
         }
       }
       throw error;
-    }
-
-    this.starting = false;
-    this.startingMessageId = undefined;
-    try {
-      this.flushPending(rollback);
-    } catch (deferredError) {
-      console.error(
-        "[assistant-ui] Deferred speech request threw",
-        deferredError,
-      );
     }
   }
 }
