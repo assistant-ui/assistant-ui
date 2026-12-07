@@ -68,6 +68,8 @@ export type RoutePath =
   | "/traction"
   | "/tw-shimmer"
   | "/tw-shimmer/spread-test"
+  | `/ui/${string}`
+  | `/ui/${string}/${string}`
   | "/variants"
   | "/variants-demo"
   | `/view/${string}`
@@ -125,6 +127,8 @@ export type RoutePattern =
   | "/traction"
   | "/tw-shimmer"
   | "/tw-shimmer/spread-test"
+  | "/ui/[lib]"
+  | "/ui/[lib]/[slug]"
   | "/variants"
   | "/variants-demo"
   | "/view/[...name]"
@@ -185,6 +189,8 @@ export type RouteModulePattern =
   | "/traction"
   | "/tw-shimmer"
   | "/tw-shimmer/spread-test"
+  | "/ui/[lib]"
+  | "/ui/[lib]/[slug]"
   | "/variants"
   | "/variants-demo"
   | "/view/[...name]"

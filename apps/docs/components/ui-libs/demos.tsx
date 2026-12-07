@@ -6,8 +6,7 @@ import { guardLazy } from "@/lib/lazy-component";
 import type { UiLibId } from "@/lib/ui-libs";
 
 // Every UI library's demos, by library and slug. Each loads on its own, so a
-// gallery bundles only the demos it shows, and each is guarded so one whose
-// chunk fails to load renders nothing instead of taking down the page.
+// gallery bundles only the demos it shows.
 const DEMOS: Record<UiLibId, Record<string, ComponentType>> = {
   "atif-ui": {
     trace: guardLazy(
