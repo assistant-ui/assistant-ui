@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { atifModels, atifTotals, parseAtif } from "./atif";
+import {
+  atifActionLabel,
+  atifActionTitle,
+  atifModels,
+  atifTotals,
+  parseAtif,
+} from "./atif";
 
 const ndjson = (...rows: unknown[]) =>
   rows.map((row) => JSON.stringify(row)).join("\n");
@@ -289,5 +295,43 @@ describe("atifModels", () => {
         ),
       ),
     ).toEqual(["opus", "haiku"]);
+  });
+});
+
+describe("atifActionLabel", () => {
+  it("names a call by the agent's words for it, else its tool and subject, a path from the working directory", () => {
+    const bash = atifActionLabel({
+      action_id: "a",
+      name: "Bash",
+      arguments: { command: "pnpm i", description: "Install deps" },
+      canonical: { shell_command: { command: "pnpm i" } },
+    });
+    expect(bash).toEqual({
+      name: "Bash",
+      description: "Install deps",
+      subject: "pnpm i",
+    });
+    expect(atifActionTitle(bash)).toBe("Install deps");
+
+    const write = atifActionLabel(
+      {
+        action_id: "b",
+        name: "Write",
+        canonical: {
+          file_write: { path: "/repo/src/a.ts", lines_added: 4 },
+        },
+      },
+      "/repo",
+    );
+    expect(atifActionTitle(write)).toBe("Write src/a.ts +4");
+
+    // A description that is also the call's only text is said once.
+    expect(
+      atifActionLabel({
+        action_id: "c",
+        name: "Task",
+        arguments: { description: "Look around" },
+      }),
+    ).toEqual({ name: "Task", description: "Look around" });
   });
 });

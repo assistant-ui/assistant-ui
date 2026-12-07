@@ -24,12 +24,19 @@ const at = (seconds: number) =>
 
 const rows = (document: AtifTrajectoriesDocument) =>
   atifSpans(document).spans.map(
-    ({ name, depth, startMs, durationMs, estimated }) =>
-      [name, depth, startMs, durationMs, estimated ?? false] as const,
+    ({ name, depth, startMs, durationMs, estimated, leadMs }) =>
+      [
+        name,
+        depth,
+        startMs,
+        durationMs,
+        estimated ?? false,
+        leadMs ?? 0,
+      ] as const,
   );
 
 describe("atifSpans", () => {
-  it("puts turns on top, calls inside them, and a subagent under the call that spawned it", () => {
+  it("puts turns on top named by their message, each tool call inside led by its model call, and a subagent under the call that spawned it", () => {
     const document = doc(
       [
         "root",
@@ -50,6 +57,7 @@ describe("atifSpans", () => {
               {
                 action_id: "task",
                 name: "Task",
+                arguments: { description: "Look around", prompt: "Find it" },
                 start_time: at(3),
                 end_time: at(9),
                 canonical: { subagent: { trajectory_id: "sub" } },
@@ -80,18 +88,17 @@ describe("atifSpans", () => {
     );
 
     expect(rows(document)).toEqual([
-      ["Turn 1", 0, 0, 9_000, false],
-      ["opus", 1, 1_000, 2_000, false],
-      ["Task", 1, 3_000, 6_000, false],
-      ["Explore", 2, 4_000, 4_000, false],
-      ["haiku", 3, 4_000, 1_000, false],
-      ["Turn 2", 0, 10_000, 2_000, false],
-      ["opus", 1, 11_000, 1_000, false],
+      ["Fix it", 0, 0, 9_000, false, 0],
+      ["Look around", 1, 1_000, 8_000, false, 2_000],
+      ["Explore", 2, 4_000, 4_000, false, 0],
+      ["haiku", 3, 4_000, 1_000, false, 0],
+      ["Turn 2", 0, 10_000, 2_000, false, 0],
+      ["opus", 1, 11_000, 1_000, false, 0],
     ]);
     expect(atifSpans(document).totalMs).toBe(12_000);
   });
 
-  it("closes a span that only recorded its start at the next event, marked estimated", () => {
+  it("closes a span that only recorded its start at the next event, marked estimated, with no row for a lone turn", () => {
     expect(
       rows(
         doc([
@@ -111,10 +118,8 @@ describe("atifSpans", () => {
         ]),
       ),
     ).toEqual([
-      ["Turn 1", 0, 0, 5_000, true],
-      ["gemini", 1, 0, 2_000, true],
-      ["run_command", 1, 2_000, 3_000, true],
-      ["gemini", 1, 5_000, 0, true],
+      ["run_command", 0, 0, 5_000, true, 2_000],
+      ["gemini", 0, 5_000, 0, true, 0],
     ]);
   });
 
@@ -184,14 +189,16 @@ describe("atifSpans", () => {
     const spans = rows(parsed);
 
     expect(spans.filter(([name]) => name === "Fork")).toEqual([
-      ["Fork", 1, 5_000, 1_000, false],
+      ["Fork", 0, 5_000, 1_000, false, 0],
     ]);
     // The fork's copy of the user step draws nothing; its own call does.
-    expect(spans.filter(([, depth]) => depth === 2)).toHaveLength(1);
-    // The root's model call ends 1s after it starts.
+    expect(spans.filter(([, depth]) => depth === 1)).toEqual([
+      ["Forked answer.", 1, 5_000, 1_000, false, 0],
+    ]);
+    // The root's model call, named by what it said, ends 1s after it starts.
     expect(
-      spans.find(([name, depth]) => depth === 1 && name !== "Fork"),
-    ).toEqual(["model call", 1, 1_000, 1_000, false]);
+      spans.find(([name, depth]) => depth === 0 && name !== "Fork"),
+    ).toEqual(["First answer.", 0, 1_000, 1_000, false, 0]);
   });
 
   it("has nothing to draw for a trace without timestamps", () => {
@@ -236,7 +243,9 @@ describe("AtifWaterfall", () => {
         ])}
       />,
     );
-    const bash = screen.getByText("Bash", { selector: "span" }).parentElement!;
+    const bash = screen.getByText("Bash pnpm test", {
+      selector: "span",
+    }).parentElement!;
 
     expect(bash.tabIndex).toBe(0);
     expect(bash.getAttribute("aria-describedby")).toBeTruthy();
@@ -246,7 +255,7 @@ describe("AtifWaterfall", () => {
     ).toContain("pnpm test");
     expect(
       bash.querySelector('[role="img"]')?.getAttribute("aria-label"),
-    ).toContain("end estimated");
+    ).toContain("1000ms of it before its own work, end estimated");
     expect(document.body.textContent).toContain("48.2k in · 950 out");
   });
 });
