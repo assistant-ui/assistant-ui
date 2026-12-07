@@ -1869,7 +1869,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.detach();
   });
 
-  it("drops a pending append when import re-imports the exported repository during deferred initialization", async () => {
+  it("continues a pending append when import puts its message back unchanged", async () => {
     let resolveInitialization!: () => void;
     const initialization = new Promise<void>((resolve) => {
       resolveInitialization = resolve;
@@ -1908,11 +1908,10 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
-    expect(run).not.toHaveBeenCalled();
-    expect(runStart).not.toHaveBeenCalled();
-    expect(runEnd).not.toHaveBeenCalled();
-    expect(appendHistory).not.toHaveBeenCalled();
-    expect(thread.messages).toEqual([optimistic]);
+    expect(run).toHaveBeenCalledOnce();
+    expect(runStart).toHaveBeenCalledOnce();
+    expect(appendHistory.mock.calls[0]?.[0].message.id).toBe(optimistic.id);
+    expect(thread.messages[0]).toBe(optimistic);
     thread.detach();
   });
 
@@ -1965,7 +1964,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.detach();
   });
 
-  it("silently drops a rejected pending append after import", async () => {
+  it("rolls back and restores the draft when initialization rejects after an unchanged import", async () => {
     let rejectInitialization!: (error: unknown) => void;
     const initialization = new Promise<void>((_, reject) => {
       rejectInitialization = reject;
@@ -2004,12 +2003,11 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.subscribe(onUpdate);
 
     rejectInitialization(new Error("initialization failed"));
-    await expect(appendPromise).resolves.toBeUndefined();
-    await flush();
+    await expect(appendPromise).rejects.toThrow();
+    await vi.waitFor(() => expect(thread.composer.text).toBe("hello"));
 
-    expect(thread.messages).toEqual([optimistic]);
-    expect(thread.composer.text).toBe("");
-    expect(onUpdate).not.toHaveBeenCalled();
+    expect(thread.messages).toEqual([]);
+    expect(onUpdate).toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(appendHistory).not.toHaveBeenCalled();
     thread.detach();

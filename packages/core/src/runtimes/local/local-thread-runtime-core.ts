@@ -536,7 +536,6 @@ export class LocalThreadRuntimeCore
 
     if (resetHistoryScope) {
       this._loadGeneration++;
-      this._importGeneration++;
       this._historyWrites.clear();
       this._deletedMessages.clear();
       this._roundtripsInFlight.clear();
@@ -692,7 +691,6 @@ export class LocalThreadRuntimeCore
   private _loadPromise: Promise<void> | undefined;
   private _loadGeneration = 0;
   private _loadImports = 0;
-  private _importGeneration = 0;
   private _loadRequested = false;
   public __internal_load() {
     this._loadRequested = true;
@@ -748,7 +746,6 @@ export class LocalThreadRuntimeCore
         );
         this._unwrittenSeedMessages.clear();
         this._loadImports++;
-        this._importGeneration++;
       }
       if (repository.messages.length > 0) {
         this.ensureInitialized();
@@ -997,8 +994,20 @@ export class LocalThreadRuntimeCore
       reason: "unknown",
     });
     this.repository.addOrUpdateMessage(message.parentId, newMessage);
-    const importGeneration = this._importGeneration;
     this._notifySubscribers();
+    // reset(), import() and a history load replace the repository without
+    // aborting the captured generation; the append continues only while its
+    // message still sits where it was added.
+    const stillPending = () => {
+      try {
+        const entry = this.repository.getMessage(newMessage.id);
+        return (
+          entry.message === newMessage && entry.parentId === message.parentId
+        );
+      } catch {
+        return false;
+      }
+    };
 
     // Initialization only gates the history write and the run; the message
     // is already on screen. A failed barrier rolls the optimistic message
@@ -1010,7 +1019,7 @@ export class LocalThreadRuntimeCore
         await initPromise;
       }
     } catch (error) {
-      if (importGeneration !== this._importGeneration) return;
+      if (!stillPending()) return;
       this._rollbackAppend(newMessage);
       if (generation.aborted) return;
       if (message.parentId !== null) this._resumeIfReady(message.parentId);
@@ -1018,11 +1027,11 @@ export class LocalThreadRuntimeCore
       notSent.cause = error;
       throw notSent;
     }
-    if (importGeneration !== this._importGeneration) return;
     if (generation.aborted) {
       this._rollbackAppend(newMessage);
       return;
     }
+    if (!stillPending()) return;
     const settledWrite = this._cancelPause(message.parentId);
     const history = this._options.adapters.history;
     const messageWrite = history
@@ -1145,7 +1154,6 @@ export class LocalThreadRuntimeCore
   public override import(data: ExportedMessageRepository) {
     const imported = withLocalPauseReasons(data);
     assertImportable(imported);
-    this._importGeneration++;
     this._roundtripsInFlight.clear();
     this._followedDuringRun.clear();
     this._unwrittenMessages.clear();
