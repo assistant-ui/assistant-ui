@@ -1964,6 +1964,141 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.detach();
   });
 
+  it("sends a pending append under its new parent when that parent is deleted during initialization", async () => {
+    const initialization = Promise.withResolvers<void>();
+    const run = vi.fn(async () => ({ content: [] }));
+    const appended: ExportedMessageRepositoryItem[] = [];
+    const thread = createThread(
+      { run },
+      {
+        initialMessages: [
+          { id: "u0", role: "user", content: "first" },
+          { id: "a0", role: "assistant", content: "reply" },
+        ],
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          async append(item) {
+            appended.push(item);
+          },
+          async update() {},
+          async delete() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+
+    const appendPromise = thread.append({
+      ...userMessage("follow up"),
+      parentId: "a0",
+    });
+    await Promise.resolve();
+    const optimistic = thread.messages.at(-1)!;
+    await thread.deleteMessage("a0");
+    expect(thread.getMessageById(optimistic.id)?.parentId).toBe("u0");
+
+    initialization.resolve();
+    await appendPromise;
+    await flush();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(
+      appended.find((item) => item.message.id === optimistic.id)?.parentId,
+    ).toBe("u0");
+    thread.detach();
+  });
+
+  describe("when the parent is deleted and the repository is imported during initialization", () => {
+    const setup = () => {
+      const initialization = Promise.withResolvers<void>();
+      const run = vi.fn(async () => ({ content: [] }));
+      const appended: ExportedMessageRepositoryItem[] = [];
+      const thread = createThread(
+        { run },
+        {
+          initialMessages: [
+            { id: "u0", role: "user", content: "first" },
+            { id: "a0", role: "assistant", content: "reply" },
+          ],
+          history: {
+            async load() {
+              return { messages: [] };
+            },
+            async append(item) {
+              appended.push(item);
+            },
+            async update() {},
+            async delete() {},
+          },
+        },
+      );
+      thread.__internal_setGetInitializePromise(() => initialization.promise);
+      const appendPromise = thread.append({
+        ...userMessage("follow up"),
+        parentId: "a0",
+      });
+      return { initialization, run, appended, thread, appendPromise };
+    };
+
+    it.each([
+      ["delete, then an unchanged import", ["delete", "import"]],
+      ["an unchanged import, then delete", ["import", "delete"]],
+    ] as const)("sends under the new parent after %s", async (_, steps) => {
+      const { initialization, run, appended, thread, appendPromise } = setup();
+      await Promise.resolve();
+      const optimistic = thread.messages.at(-1)!;
+      for (const step of steps) {
+        if (step === "delete") await thread.deleteMessage("a0");
+        else thread.import(thread.export());
+      }
+      expect(thread.getMessageById(optimistic.id)?.parentId).toBe("u0");
+
+      initialization.resolve();
+      await appendPromise;
+      await flush();
+
+      expect(run).toHaveBeenCalledOnce();
+      expect(
+        appended.find((item) => item.message.id === optimistic.id)?.parentId,
+      ).toBe("u0");
+      thread.detach();
+    });
+
+    it("stays dropped when an import re-parents the message and its new parent is deleted", async () => {
+      const { initialization, run, appended, thread, appendPromise } = setup();
+      await Promise.resolve();
+      const optimistic = thread.messages.at(-1)!;
+      const exported = thread.export();
+      thread.import({
+        messages: [
+          ...exported.messages.filter(
+            (item) => item.message.id !== optimistic.id,
+          ),
+          {
+            parentId: "a0",
+            message: ExportedMessageRepository.fromArray([
+              { id: "kept", role: "assistant", content: "kept" },
+            ]).messages[0]!.message,
+          },
+          { parentId: "kept", message: optimistic },
+        ],
+      });
+      await thread.deleteMessage("kept");
+      expect(thread.getMessageById(optimistic.id)?.parentId).toBe("a0");
+
+      initialization.resolve();
+      await expect(appendPromise).resolves.toBeUndefined();
+      await flush();
+
+      expect(run).not.toHaveBeenCalled();
+      expect(appended.some((item) => item.message.id === optimistic.id)).toBe(
+        false,
+      );
+      thread.detach();
+    });
+  });
+
   it("rolls back and restores the draft when initialization rejects after an unchanged import", async () => {
     let rejectInitialization!: (error: unknown) => void;
     const initialization = new Promise<void>((_, reject) => {
