@@ -1146,6 +1146,7 @@ const atifUiRegistryItems: RegistryItem[] = [
     files: [atifUiFile("waterfall.tsx")],
     registryDependencies: [
       "https://r.assistant-ui.com/elements-trace-waterfall.json",
+      "https://r.assistant-ui.com/elements-surfaces.json",
       "https://r.assistant-ui.com/elements-tokens.json",
       "https://r.assistant-ui.com/elements-duration.json",
       "https://r.assistant-ui.com/atif-ui-core.json",

@@ -101,9 +101,14 @@ export function AtifTrace({
   );
 }
 
+/** Steps a thread draws at first and adds on each "Show more". */
+const STEP_PAGE = 100;
+
 function Thread({ entry }: { entry: TrajectoryWithSteps }) {
   const { lineage } = useTrace();
+  const [shown, setShown] = useState(STEP_PAGE);
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
+  const more = steps.length - shown;
   const children = lineage.byTrajectory.get(entry.trajectory_id) ?? [];
   const stepIds = new Set(steps.map((step) => step.step_id));
   const after = (stepId: number | undefined) =>
@@ -124,7 +129,7 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
 
   return (
     <ol className="flex min-w-0 flex-col gap-1.5">
-      {steps.map((step, index) => (
+      {steps.slice(0, shown).map((step, index) => (
         <li key={step.step_id ?? `i${index}`} className="flex flex-col gap-1.5">
           <StepView entry={entry} step={step} />
           {step.step_id === undefined
@@ -134,7 +139,17 @@ function Thread({ entry }: { entry: TrajectoryWithSteps }) {
               ))}
         </li>
       ))}
-      {trailing.length > 0 ? (
+      {more > 0 ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setShown((value) => value + STEP_PAGE)}
+            className={cn(ghostButton, "h-7 px-2 text-xs")}
+          >
+            {`Show ${Math.min(more, STEP_PAGE)} more of ${steps.length} steps`}
+          </button>
+        </li>
+      ) : trailing.length > 0 ? (
         <li className="flex flex-col gap-1.5">
           {trailing.map((child) => (
             <Branch key={child.trajectory_id} entry={child} />

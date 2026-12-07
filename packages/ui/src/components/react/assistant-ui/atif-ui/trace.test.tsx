@@ -354,4 +354,36 @@ describe("AtifTrace", () => {
 
     expect(document.body.textContent).toContain("from a");
   });
+
+  it("draws a long thread a page of steps at a time, and the branches after it once every step is shown", () => {
+    const PAGE = 100;
+    const count = PAGE * 2 + 5;
+    render(
+      <AtifTrace
+        document={doc(
+          [
+            "root",
+            {},
+            Array.from({ length: count }, (_, index) => ({
+              step_id: index + 1,
+              source: "agent",
+              content: [{ type: "text", text: `Step ${index + 1}.` }],
+            })),
+          ],
+          ["late", { parent_trajectory_id: "root", parent_reason: "fork" }, []],
+        )}
+      />,
+    );
+    const said = () =>
+      (document.body.textContent ?? "").match(/Step \d+\./g)?.length;
+
+    expect(said()).toBe(PAGE);
+    expect(screen.queryByText("Fork")).toBeNull();
+    fireEvent.click(screen.getByText(`Show ${PAGE} more of ${count} steps`));
+    expect(said()).toBe(PAGE * 2);
+    fireEvent.click(screen.getByText(`Show 5 more of ${count} steps`));
+    expect(said()).toBe(count);
+    expect(screen.queryByText(/more of/)).toBeNull();
+    expect(screen.getByText("Fork")).toBeTruthy();
+  });
 });
