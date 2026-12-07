@@ -62,7 +62,7 @@ export type ThreadListItemRuntime = {
    */
   unmount(): Promise<void>;
   /** @deprecated Use `unmount()`. */
-  detach(): Promise<void>;
+  detach(): void;
 
   subscribe(callback: () => void): Unsubscribe;
 
@@ -210,8 +210,8 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
   }
 
   /** @deprecated Use `unmount()`. */
-  public detach(): Promise<void> {
-    return this.unmount();
+  public detach(): void {
+    void this.unmount();
   }
 
   public __internal_getRuntime(): ThreadListItemRuntime {

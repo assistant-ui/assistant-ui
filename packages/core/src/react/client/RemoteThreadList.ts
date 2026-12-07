@@ -1416,17 +1416,20 @@ const useRemoteThreadList = (
 
   // A switch can land on the thread before the caller resumes, so callers
   // that act on the thread afterwards repeat this until it is still not main
-  // in their own continuation. Resolves false for the new thread, which no
-  // switch can move main off.
-  const moveMainOff = useCallback(
-    async (threadId: string): Promise<boolean> => {
-      if (threadId === store.value.newThreadId) return false;
+  // in their own continuation.
+  const ensureNotMain = useCallback(
+    async (threadId: string) => {
+      if (threadId === store.value.newThreadId) {
+        throw new Error("Cannot ensure new thread is not main");
+      }
       let lastAwaitedTask: Promise<void> | undefined;
       while (isSameThread(store.value, threadId, session.mainThreadId)) {
         // Rechecked each pass: the draft can become the new thread again
         // mid-loop when its failed first save rolls it back, and switching to
         // a new thread then re-adopts it, so no switch can move main off it.
-        if (threadId === store.value.newThreadId) return false;
+        if (threadId === store.value.newThreadId) {
+          throw new Error("Cannot ensure new thread is not main");
+        }
         let switchTask = session.switchTask;
         const startedFallback = !switchTask || switchTask === lastAwaitedTask;
         if (startedFallback) {
@@ -1441,18 +1444,8 @@ const useRemoteThreadList = (
           }
         }
       }
-      return true;
     },
     [session, store, switchToNewThread],
-  );
-
-  const ensureNotMain = useCallback(
-    async (threadId: string) => {
-      if (!(await moveMainOff(threadId))) {
-        throw new Error("Cannot ensure new thread is not main");
-      }
-    },
-    [moveMainOff],
   );
 
   // Replaying an operation keyed by a listed duplicate can land on the thread
@@ -1979,15 +1972,21 @@ const useRemoteThreadList = (
 
   const detach = useCallback(
     async (threadId: string) => {
-      // The new thread stays mounted.
       do {
-        if (!(await moveMainOff(threadId))) return;
+        try {
+          await ensureNotMain(threadId);
+        } catch (error) {
+          // The new thread stays mounted, including a thread that became it
+          // again while main moved off it.
+          if (threadId === store.value.newThreadId) return;
+          throw error;
+        }
       } while (isSameThread(store.value, threadId, session.mainThreadId));
       lifetimes.release(threadId);
       session.startedIds.delete(threadId);
       setStartedIds((prev) => prev.filter((id) => id !== threadId));
     },
-    [moveMainOff, lifetimes, session, store],
+    [ensureNotMain, lifetimes, session, store],
   );
 
   const { mainThreadClient, itemOrder, threadListItems, bodyMethodsOf } =
