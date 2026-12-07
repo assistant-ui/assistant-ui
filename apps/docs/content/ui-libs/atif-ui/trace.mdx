@@ -56,6 +56,7 @@ export function Trace({ jsonl }: { jsonl: string }) {
       </div>
       <div data-slot="atif-trace-branch">{/* a retry, rewind, or fork from this step */}</div>
     </li>
+    <li><button>{/* "Show 100 more of 3172 steps", while steps are hidden */}</button></li>
   </ol>
 </div>
 ```
@@ -64,7 +65,7 @@ Each step renders its `content` parts in the order the agent produced them, and 
 
 An action is a row named by what it did: the agent's own description of the call when it gave one (Claude Code's `description` argument), else its tool and its subject, from `canonical`: the shell command, the file path, the search query, the URL, or the subagent's name. Without `canonical`, the first string argument stands in, and a path under the trajectory's `environments[].cwd` is written from there. A `file_write` with `lines_added` or `lines_deleted` adds them, as `+12 −3`. Under the row, closed, sit the command on one line and the first two lines of output. Opening the row shows the command laid out by `formatCommand`, the diff for a `file_write` that carries one, and each argument otherwise, then the whole output, any error message, and the approval. An action is marked failed when `errored` or `error` is set or its shell exit code is not zero. Output, system text, and data longer than 12 lines or 2,000 characters show their start and a "Show all" button, and ANSI color codes are stripped from output. A `truncated_fields` entry adds a line naming the field and its original size.
 
-Trajectories nest by their lineage. A subagent sits under the action that spawned it, found through `canonical.subagent.trajectory_id` or the child's `parent_action_id`. Any other child (a retry, rewind, fork, candidate, or compaction) sits after the step named by its `parent_step_id`, or at the end of its parent when that step is absent. A trajectory whose parent is not in the document becomes a root of its own. Each branch is a closed row with its reason, name, status, step count, and duration.
+Trajectories nest by their lineage. A subagent sits under the action that spawned it, found through `canonical.subagent.trajectory_id` or the child's `parent_action_id`. Any other child (a retry, rewind, fork, candidate, or compaction) sits after the step named by its `parent_step_id`, or at the end of its parent when that step is absent. A trajectory whose parent is not in the document becomes a root of its own. Each branch is a closed row with its reason, name, status, step count, and duration. A thread draws its first 100 steps, and a button under them adds 100 more at a time; the branches that follow its last step show once every step does.
 
 ## Examples
 
