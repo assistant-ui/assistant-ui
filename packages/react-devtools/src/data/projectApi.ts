@@ -64,9 +64,9 @@ type ThreadsClientMethods = {
 };
 
 /**
- * Reads cached thread states for every id in the thread list. Only threads whose
- * runtime has been mounted (visited in the app) return data; unvisited threads
- * are omitted so DevTools can still list them from `state.threads.threadItems`.
+ * Reads cached thread states for every id in the thread list. A thread whose
+ * runtime has mounted (visited in the app) returns its data; a listed thread
+ * without a runtime returns the empty thread's: no messages and `isLoading` true.
  */
 const collectThreadSnapshots = (
   entry: DevToolsApiEntry,
@@ -109,7 +109,7 @@ const collectThreadSnapshots = (
         composer: threadRuntime.composer.getState(),
       });
     } catch {
-      // Thread runtime not mounted yet (never opened in the app).
+      // An id the thread list does not know, such as a thread removed since `state` was read: getById throws `Thread "…" not found.`
     }
   }
 

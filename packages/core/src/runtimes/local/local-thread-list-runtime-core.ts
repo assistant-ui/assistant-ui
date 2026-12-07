@@ -74,7 +74,7 @@ export class LocalThreadListRuntimeCore
         isMain: true,
       };
     }
-    throw new Error("Method not implemented");
+    return undefined;
   }
 
   public async switchToThread(): Promise<void> {
