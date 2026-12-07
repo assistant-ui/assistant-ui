@@ -267,12 +267,16 @@ Allow specific HTML tags in markdown content:
 ```tsx
 <StreamdownTextPrimitive
   allowedTags={{
-    div: ["class", "id"],
-    span: ["class", "style"],
-    iframe: ["src", "width", "height"],
+    mention: ["user_id"],
   }}
 />
 ```
+
+With this, `<mention user_id="123">@ada</mention>` in model output keeps the tag and its `user_id` attribute.
+
+<Callout type="warn">
+  The `security` prefix and protocol lists apply only to `href` on `a` and `src` on `img`, so they never restrict a tag you allow here. Never allow a tag that loads content, such as `iframe`, `object`, or `embed`, or an attribute such as `style`. Model output could then load any web page inside the message, or cover your app.
+</Callout>
 
 ### Security Configuration
 
