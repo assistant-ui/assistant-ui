@@ -105,3 +105,6 @@ packages/cli/templates/cloud-harness/
 
 # Variants agent mailbox (packages/variants)
 .variants/
+
+# appOS builds of examples (`pnpm build:appos`)
+.next-appos/

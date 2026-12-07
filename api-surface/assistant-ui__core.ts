@@ -2201,7 +2201,6 @@ declare class ExternalStoreThreadListRuntimeCore extends BaseSubscribable implem
   switchToNewThread(): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom(threadId: string, custom: Record<string, unknown> | undefined): Promise<void>;
-  unmount(): Promise<void>;
   detach(): Promise<void>;
   archive(threadId: string): Promise<void>;
   unarchive(threadId: string): Promise<void>;
@@ -2783,7 +2782,6 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
   switchToNewThread(): Promise<void>;
   rename(): Promise<void>;
   archive(): Promise<void>;
-  unmount(): Promise<void>;
   detach(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
@@ -4308,7 +4306,7 @@ type RemoteThreadListProps = {
   backgroundThreads?: boolean | undefined;
   __internal_initialThreadIdSeed?: string | undefined;
   __internal_ensureThread?: ((item: ThreadListItemCoreState) => Promise<void>) | undefined;
-  __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_isThreadRuntimeAttached?: ((threadId: string) => boolean) | undefined;
   __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
@@ -5396,7 +5394,6 @@ type ThreadListRuntimeCore = {
   reload?(): Promise<void>;
   reloadMainThread?(): Promise<void>;
   loadMore?(): Promise<void>;
-  unmount?(threadId: string): Promise<void>;
   detach(threadId: string): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom?(threadId: string, custom: Record<string, unknown> | undefined): Promise<void>;

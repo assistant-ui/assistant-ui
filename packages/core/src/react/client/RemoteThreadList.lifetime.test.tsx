@@ -66,7 +66,7 @@ const mount = (
     threadId?: string;
     reopenControlledThreadOnAdapterChange?: boolean;
     ensureThread?: RemoteThreadListProps["__internal_ensureThread"];
-    isThreadAttached?: RemoteThreadListProps["__internal_isThreadAttached"];
+    isThreadAttached?: RemoteThreadListProps["__internal_isThreadRuntimeAttached"];
     onSwitchToThread?: RemoteThreadListProps["onSwitchToThread"];
     preserveDraftOnAdapterChange?: boolean;
   } = {},
@@ -84,7 +84,7 @@ const mount = (
           __internal_reopenControlledThreadOnAdapterChange:
             options.reopenControlledThreadOnAdapterChange,
           __internal_ensureThread: options.ensureThread,
-          __internal_isThreadAttached: options.isThreadAttached,
+          __internal_isThreadRuntimeAttached: options.isThreadAttached,
           onSwitchToThread: options.onSwitchToThread,
           __internal_preserveDraftOnAdapterChange:
             options.preserveDraftOnAdapterChange,
