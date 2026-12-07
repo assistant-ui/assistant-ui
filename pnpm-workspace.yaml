@@ -58,6 +58,8 @@ update:
     - string-width
     # jsdom 31 serializes CSS unlike browsers.
     - jsdom
+    # vercel releases after the CLI's public source (65.4.0 in vercel/vercel) carry no provenance or gitHead, so the trust check in the update-deps skill cannot pass them.
+    - vercel
 
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
