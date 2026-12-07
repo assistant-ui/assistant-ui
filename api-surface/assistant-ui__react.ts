@@ -5086,6 +5086,7 @@ type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
+  findThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;

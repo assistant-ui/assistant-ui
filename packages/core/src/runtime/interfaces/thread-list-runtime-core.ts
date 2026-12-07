@@ -44,6 +44,8 @@ export type ThreadListRuntimeCore = {
 
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
   getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
+  /** The thread's runtime, or undefined for an unknown thread or one without a runtime. */
+  findThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
 
   /**
    * Whether the thread currently has a run in progress, including a run on a

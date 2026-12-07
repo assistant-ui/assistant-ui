@@ -1,0 +1,5 @@
+---
+"@assistant-ui/core": patch
+---
+
+A thread runtime from `threads.getById(id)` keeps the runtime it had once its thread is detached. Detaching stops the thread's runtime and keeps it in the list. With a remote thread list adapter that sets `unstable_Provider`, anything still subscribed to the handle then threw `Runtime for thread "…" not found while getting its runtime.` on the next change to the list, such as a run starting on another thread. Without `unstable_Provider`, the handle switched to an empty thread, and the Assistant Cloud run tracker read an empty branch and settled its run before its effect cleaned up. A handle now keeps its last runtime whenever its thread has none, as it already does when its thread leaves the list, and the run tracker reads through one handle for its whole life. A fresh `getById` for a listed thread that has no runtime still resolves to an empty thread without `unstable_Provider` and throws with it. Thread list cores gain `findThreadRuntimeCore(id)`, which returns the thread's runtime, or undefined for an unknown thread or one without a runtime.

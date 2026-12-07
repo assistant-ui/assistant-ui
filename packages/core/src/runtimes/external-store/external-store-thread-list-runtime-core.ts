@@ -90,6 +90,10 @@ export class ExternalStoreThreadListRuntimeCore
     throw new Error("Method not implemented.");
   }
 
+  public findThreadRuntimeCore(): undefined {
+    return undefined;
+  }
+
   public getItemById(threadId: string) {
     return Object.hasOwn(this._threadData, threadId)
       ? this._threadData[threadId]

@@ -281,17 +281,21 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
   }
 
   public getById(threadId: string) {
+    let resolved = false;
     return new this._runtimeFactory(
       new NestedSubscriptionSubject({
         path: {
           ref: `threads[threadId=${JSON.stringify(threadId)}]`,
           threadSelector: { type: "threadId", threadId },
         },
-        // A thread that left the list keeps the runtime it had, as its item does.
-        getState: () =>
-          this._core.getItemById(threadId) === undefined
-            ? SKIP_UPDATE
-            : this._core.getThreadRuntimeCore(threadId),
+        // Once resolved, a handle keeps the runtime it had while its thread has none, as when it is detached or leaves the list.
+        getState: () => {
+          const runtime = this._core.findThreadRuntimeCore(threadId);
+          if (runtime === undefined && resolved) return SKIP_UPDATE;
+          const state = runtime ?? this._core.getThreadRuntimeCore(threadId);
+          resolved = true;
+          return state;
+        },
         subscribe: (callback) => this._core.subscribe(callback),
       }),
       this._createItemStateBinding(threadId),

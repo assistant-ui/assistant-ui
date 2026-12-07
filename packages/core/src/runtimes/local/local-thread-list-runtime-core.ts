@@ -59,6 +59,10 @@ export class LocalThreadListRuntimeCore
     throw new Error("Method not implemented.");
   }
 
+  public findThreadRuntimeCore(): undefined {
+    return undefined;
+  }
+
   public getLoadThreadsPromise(): Promise<void> {
     return Promise.resolve();
   }

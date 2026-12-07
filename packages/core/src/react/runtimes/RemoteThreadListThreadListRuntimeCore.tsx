@@ -805,6 +805,13 @@ export class RemoteThreadListThreadListRuntimeCore
     return result;
   }
 
+  public findThreadRuntimeCore(
+    threadIdOrRemoteId: string,
+  ): ThreadRuntimeCore | undefined {
+    const data = this.getItemById(threadIdOrRemoteId);
+    return data && this._hookManager.getThreadRuntimeCore(data.id);
+  }
+
   /** @deprecated Experimental since 2026-08-03. Not scheduled for removal; the API may change in any release. */
   public unstable_isThreadRunning(threadIdOrRemoteId: string) {
     const data = this.getItemById(threadIdOrRemoteId);
