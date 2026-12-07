@@ -6,7 +6,6 @@ on:
     types: [opened, labeled, synchronize, reopened, ready_for_review]
     paths:
       - "packages/**"
-      - "oss/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "turbo.json"
@@ -59,7 +58,7 @@ jobs:
           restore-keys: turbo-coverage-${{ runner.os }}-1-
 
       - name: Build packages
-        run: pnpm turbo build --filter="./packages/*" --filter="./oss/*"
+        run: pnpm turbo build --filter="./packages/*"
 
       - name: Publish PR previews
-        run: pnpm exec pkg-pr-new publish --comment=update --packageManager=pnpm "./packages/*" "./oss/*"
+        run: pnpm exec pkg-pr-new publish --comment=update --packageManager=pnpm "./packages/*"

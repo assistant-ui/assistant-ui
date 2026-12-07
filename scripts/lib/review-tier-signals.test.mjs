@@ -183,23 +183,22 @@ test("the configured behavior change label gives T3", () => {
   );
 });
 
-for (const path of [
-  "packages/widget/package.json",
-  "oss/widget/package.json",
-]) {
-  test(`an added ${path} gives T3`, () => {
-    const result = computeTier(
-      input({ files: [file(path, { status: "added" })] }),
-      policy,
-    );
-    assert.equal(result.tier, 3);
-    assert.ok(
-      result.reasons.some(
-        (reason) => reason.code === "new-package" && reason.detail === path,
-      ),
-    );
-  });
-}
+test("an added package manifest gives T3", () => {
+  const result = computeTier(
+    input({
+      files: [file("packages/widget/package.json", { status: "added" })],
+    }),
+    policy,
+  );
+  assert.equal(result.tier, 3);
+  assert.ok(
+    result.reasons.some(
+      (reason) =>
+        reason.code === "new-package" &&
+        reason.detail === "packages/widget/package.json",
+    ),
+  );
+});
 
 test("a package manifest renamed from another directory introduces a package", () => {
   const result = computeTier(
@@ -605,6 +604,7 @@ for (const [path, patch] of [
   ["packages/react/src/index.test.ts", "+// @deprecated"],
   ["packages/react/src/__tests__/fixture.ts", "+// @deprecated"],
   ["apps/web/index.ts", "+// @deprecated"],
+  ["packages/AGENTS.md", "+Mark old APIs `@deprecated`."],
   ["packages/react/src/index.ts", "-// @deprecated"],
   ["packages/react/src/index.ts", " // @deprecated"],
   ["packages/react/src/index.ts", "+++ b/@deprecated"],

@@ -46,11 +46,11 @@
     "access": "public",
     "provenance": true
   },
-  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/oss/cmdfold#readme",
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/cmdfold#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/assistant-ui/assistant-ui.git",
-    "directory": "oss/cmdfold"
+    "directory": "packages/cmdfold"
   },
   "bugs": {
     "url": "https://github.com/assistant-ui/assistant-ui/issues"
