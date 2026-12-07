@@ -2,7 +2,6 @@ import { useCallback } from "react";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { threadResumeDisabled } from "../../store/primitive-predicates";
 import { reportRunFailure } from "../../utils/report-run-failure";
-import { useThreadReplyState } from "./useThreadReplyState";
 
 /**
  * Answers the thread's last message, the user's, whose run was interrupted
@@ -11,9 +10,7 @@ import { useThreadReplyState } from "./useThreadReplyState";
  */
 export const useThreadResume = () => {
   const aui = useAui();
-  const replyState = useThreadReplyState();
-  const disabled =
-    useAuiState(threadResumeDisabled) || replyState !== "interrupted";
+  const disabled = useAuiState(threadResumeDisabled);
 
   const resume = useCallback(() => {
     const thread = aui.thread();

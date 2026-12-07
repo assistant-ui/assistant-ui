@@ -71,6 +71,41 @@ describe("ExternalThread send policy", () => {
   });
 });
 
+describe("ExternalThread run state", () => {
+  it.each([
+    ["while it runs", [message], true, "in-progress"],
+    [
+      "for an empty reply whose run went stale",
+      [
+        {
+          ...message,
+          content: [],
+          status: {
+            type: "incomplete",
+            reason: "error",
+            error: { code: "run_stale" },
+          },
+        },
+      ],
+      false,
+      "interrupted",
+    ],
+    ["for a settled reply", [message], false, undefined],
+  ] as const)(
+    "reads the reply's run state %s",
+    (_label, messages, isRunning, runState) => {
+      const root = createTapRoot(function ExternalThreadRoot() {
+        return useResource(ExternalThread({ messages, isRunning }));
+      });
+      try {
+        expect(root.getValue().getState().runState).toBe(runState);
+      } finally {
+        root.unmount();
+      }
+    },
+  );
+});
+
 describe("ExternalThread interaction recording", () => {
   it("keeps a part client with its id when parts swap", () => {
     const initial: ExternalThreadMessage = {

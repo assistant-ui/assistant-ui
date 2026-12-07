@@ -37,4 +37,3 @@ export {
 } from "./primitive-predicates";
 export { isDevelopment } from "./env";
 export { useThreadSelectionEvents } from "./clients/thread-selection-events";
-export { setThreadReplyState, threadReplyScopeOf } from "./thread-reply-state";

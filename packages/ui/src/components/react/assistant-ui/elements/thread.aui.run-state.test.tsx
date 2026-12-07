@@ -10,13 +10,9 @@ import {
 import {
   AssistantRuntimeProvider,
   type ThreadMessageLike,
-  useAui,
   useExternalStoreRuntime,
 } from "@assistant-ui/react";
-import {
-  setThreadReplyState,
-  threadReplyScopeOf,
-} from "@assistant-ui/core/store/internal";
+import type { ThreadRuntimeImpl } from "@assistant-ui/core/internal";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
@@ -60,7 +56,7 @@ function RunStateThread({
   );
 }
 
-type ReplyState = Parameters<typeof setThreadReplyState>[2];
+type ReplyState = "in-progress" | "interrupted" | undefined;
 
 function UnansweredThread({
   onReload,
@@ -75,17 +71,14 @@ function UnansweredThread({
     onNew: async () => {},
     onReload,
   });
-  const ReadId = () => {
-    const aui = useAui();
-    const id = aui.threadListItem.getState().id;
-    onReplyState((state) =>
-      setThreadReplyState(threadReplyScopeOf(aui), id, state),
-    );
-    return null;
-  };
+  // Stands in for a history adapter that tracks runs in other tabs.
+  onReplyState((state) =>
+    (runtime.thread as ThreadRuntimeImpl).__internal_threadBinding
+      .getState()
+      .__internal_setReplyRunState?.(state),
+  );
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ReadId />
       <Thread autoFocus={false} />
     </AssistantRuntimeProvider>
   );
