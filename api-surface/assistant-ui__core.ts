@@ -3934,7 +3934,7 @@ declare class ReadonlyThreadRuntimeCore extends InertThreadRuntimeCore {
   respondToToolApproval(): Promise<void>;
   unstable_recordToolInteraction(_options: Unstable_RecordToolInteractionOptions): Promise<void>;
   speak(): void;
-  stopSpeaking(messageId?: string): void;
+  stopSpeaking(_messageId?: string): void;
   connectVoice(): void;
   disconnectVoice(): void;
   muteVoice(): void;
