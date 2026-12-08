@@ -4,7 +4,7 @@ import type { ClientOutput } from "@assistant-ui/store";
 import type { ThreadListItemRuntime } from "../../runtime/api/thread-list-item-runtime";
 import { useThreadListItemSelectionEvents } from "../clients/thread-selection-events";
 import { useSubscribable } from "./useSubscribable";
-import { handleThreadListAction } from "./handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 const useThreadListItemClient = ({
   runtime,

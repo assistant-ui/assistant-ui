@@ -3,6 +3,7 @@ import type { SubscribableWithState } from "../../subscribable/subscribable";
 import type { ThreadListItemRuntimePath } from "./paths";
 import type { ThreadListRuntimeCoreBinding } from "./thread-list-runtime";
 import { notifyEventListeners } from "../../utils/notify-event-listeners";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 export type ThreadListItemEventPayload = {
   /**
@@ -211,7 +212,7 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
 
   /** @deprecated Use `unmount()`. */
   public detach(): void {
-    void this.unmount();
+    void handleThreadListAction("detach", () => this.unmount());
   }
 
   public __internal_getRuntime(): ThreadListItemRuntime {
