@@ -4,11 +4,7 @@ import { useState } from "react";
 import { LauncherBubble } from "@/components/assistant-ui/elements/launcher-bubble";
 import { useStoryPhases } from "@/components/demo/hooks/use-demo";
 
-const PROMPTS = [
-  "How do I add a thread list?",
-  "What changed in 0.14?",
-  "Show me an external store example",
-];
+const PROMPTS = ["How do I add a thread list?"];
 
 const PHASES = [1200, 0] as const;
 

@@ -31,14 +31,6 @@ const MODELS: readonly PickableModel[] = [
     price: "$0.80/M",
     capabilities: ["tools"],
   },
-  {
-    id: "local",
-    name: "Qwen3 32B",
-    family: "Local",
-    context: "128k",
-    price: "free",
-    capabilities: ["tools"],
-  },
 ];
 
 export function ModelPickerDemo() {

@@ -4,16 +4,12 @@ import { GenerativeMarkdown } from "@/components/assistant-ui/elements/generativ
 
 const VALUE = `### Release checklist
 
-The build passed on **all three** platforms. Before tagging:
-
 1. Bump the version in \`package.json\`
-2. Update the changelog
-3. Run the smoke tests
+2. Update the **changelog**
 
 | Platform | Status |
 | --- | --- |
 | macOS | Passed |
-| Linux | Passed |
 | Windows | Passed |`;
 
 export function GenerativeMarkdownDemo() {

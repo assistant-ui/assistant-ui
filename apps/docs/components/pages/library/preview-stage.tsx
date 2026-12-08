@@ -106,7 +106,7 @@ export const menuItem =
 const dots =
   "bg-[radial-gradient(color-mix(in_oklab,var(--foreground)_16%,transparent)_1px,transparent_1px)] [background-size:20px_20px]";
 
-function withState(path: string, stateKey: string) {
+export function withState(path: string, stateKey: string) {
   return stateKey === DEFAULT_STATE_KEY
     ? path
     : `${path}?${new URLSearchParams({ [STATE_PARAM]: stateKey })}`;
@@ -249,13 +249,16 @@ const modeOf = (demo: string): Mode =>
           : "standalone";
 
 /** One set of choices as a labelled row of tabs. */
-function ChoiceTabs({
+export function ChoiceTabs({
   label,
+  hideLabel = false,
   value,
   options,
   onChange,
 }: {
   label: string;
+  /** Whether the label is read out only, for a row whose place says what it picks. */
+  hideLabel?: boolean;
   value: string;
   options: readonly { key: string; label: string }[];
   onChange: (key: string) => void;
@@ -266,12 +269,14 @@ function ChoiceTabs({
       aria-label={label}
       className="flex flex-wrap items-center gap-0.5"
     >
-      <span
-        aria-hidden
-        className="text-muted-foreground/70 shrink-0 ps-1.5 pe-1 text-xs"
-      >
-        {label}
-      </span>
+      {!hideLabel && (
+        <span
+          aria-hidden
+          className="text-muted-foreground/70 shrink-0 ps-1.5 pe-1 text-xs"
+        >
+          {label}
+        </span>
+      )}
       {options.map((option) => {
         const selected = option.key === value;
         return (
@@ -296,7 +301,7 @@ function ChoiceTabs({
 }
 
 /** The states of the element a demo belongs to, loaded once the stage mounts. */
-function useElementStates(slug: string | undefined) {
+export function useElementStates(slug: string | undefined) {
   const [loaded, setLoaded] = useState<{
     slug: string;
     states: LibraryStates | undefined;
@@ -317,6 +322,106 @@ function useElementStates(slug: string | undefined) {
   }, [slug]);
 
   return loaded && loaded.slug === slug ? loaded.states : undefined;
+}
+
+/** A demo's modes, looks and states as rows of tabs along an edge of its frame; nothing when there is one of each. */
+export function DemoChoices({
+  examples,
+  example,
+  onExample,
+  states,
+  stateKey,
+  onState,
+  block,
+  onLook,
+  className,
+}: {
+  examples: readonly PreviewExample[];
+  example: PreviewExample;
+  onExample: (name: string) => void;
+  states: LibraryStates | readonly LibraryStates[number][] | undefined;
+  stateKey: string;
+  onState: (key: string) => void;
+  /** A block or wired demo's looks, which it switches itself, in place of states. */
+  block:
+    | {
+        looks: readonly { key: string; label: string }[];
+        look: { key: string };
+      }
+    | null
+    | undefined;
+  onLook: (key: string) => void;
+  className?: string;
+}) {
+  const mode = modeOf(example.name);
+  const modes = MODE_ORDER.filter((key) =>
+    examples.some((entry) => modeOf(entry.name) === key),
+  );
+  const modeExamples = examples.filter((entry) => modeOf(entry.name) === mode);
+  const looksRow = block
+    ? block.looks.length > 1 && (
+        <ChoiceTabs
+          label="Look"
+          value={block.look.key}
+          options={block.looks}
+          onChange={onLook}
+        />
+      )
+    : modeExamples.length > 1 && (
+        <ChoiceTabs
+          label="Look"
+          value={example.name}
+          options={modeExamples.map((entry) => ({
+            key: entry.name,
+            label: entry.label ?? entry.name,
+          }))}
+          onChange={onExample}
+        />
+      );
+  const rows = [
+    modes.length > 1 && (
+      <ChoiceTabs
+        label={
+          modes.every((key) => FLAVORS.includes(key)) ? "Built on" : "Mode"
+        }
+        value={mode}
+        options={modes.map((key) => ({ key, label: MODE_LABELS[key] }))}
+        onChange={(key) => {
+          const inMode = examples.filter((entry) => modeOf(entry.name) === key);
+          // A flavor keeps the look on show when the other flavor has it too.
+          const same = inMode.find(
+            (entry) =>
+              entry.name.replace(/^[^/]+\//, "") ===
+              example.name.replace(/^[^/]+\//, ""),
+          );
+          const next = (FLAVORS.includes(key) && same) || inMode[0];
+          if (next) onExample(next.name);
+        }}
+      />
+    ),
+    looksRow,
+    states && states.length > 1 && (
+      <ChoiceTabs
+        label="State"
+        value={stateKey}
+        options={states}
+        onChange={onState}
+      />
+    ),
+  ].filter(Boolean);
+  if (rows.length === 0) return null;
+  return (
+    <div
+      className={cn(
+        "border-foreground/10 flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-1.5 py-1.5",
+        className,
+      )}
+    >
+      {rows.map((row, index) => (
+        <Fragment key={index}>{row}</Fragment>
+      ))}
+    </div>
+  );
 }
 
 const subscribe = () => () => {};
@@ -478,63 +583,18 @@ export function PreviewStage({
     setViewport(next >= max ? "100%" : `${Math.round(next)}px`);
   };
 
-  const looksRow = block
-    ? block.looks.length > 1 && (
-        <ChoiceTabs
-          label="Look"
-          value={block.look.key}
-          options={block.looks}
-          onChange={setChosenLook}
-        />
-      )
-    : modeExamples.length > 1 && (
-        <ChoiceTabs
-          label="Look"
-          value={example.name}
-          options={modeExamples.map((entry) => ({
-            key: entry.name,
-            label: entry.label ?? entry.name,
-          }))}
-          onChange={setExampleName}
-        />
-      );
-  const rows = [
-    modes.length > 1 && (
-      <ChoiceTabs
-        label={
-          modes.every((key) => FLAVORS.includes(key)) ? "Built on" : "Mode"
-        }
-        value={mode}
-        options={modes.map((key) => ({ key, label: MODE_LABELS[key] }))}
-        onChange={(key) => {
-          const inMode = examples.filter((entry) => modeOf(entry.name) === key);
-          // A flavor keeps the look on show when the other flavor has it too.
-          const same = inMode.find(
-            (entry) =>
-              entry.name.replace(/^[^/]+\//, "") ===
-              example.name.replace(/^[^/]+\//, ""),
-          );
-          const next = (FLAVORS.includes(key) && same) || inMode[0];
-          if (next) setExampleName(next.name);
-        }}
-      />
-    ),
-    looksRow,
-    states && states.length > 1 && (
-      <ChoiceTabs
-        label="State"
-        value={stateKey}
-        options={states}
-        onChange={setChosenState}
-      />
-    ),
-  ].filter(Boolean);
-  const choices = rows.length > 0 && (
-    <div className="border-foreground/10 flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-1.5 py-1.5">
-      {rows.map((row, index) => (
-        <Fragment key={index}>{row}</Fragment>
-      ))}
-    </div>
+  const choices = (
+    <DemoChoices
+      examples={examples}
+      example={example}
+      onExample={setExampleName}
+      states={states}
+      stateKey={stateKey}
+      onState={setChosenState}
+      block={block}
+      onLook={setChosenLook}
+      className="border-t"
+    />
   );
 
   const playback = (

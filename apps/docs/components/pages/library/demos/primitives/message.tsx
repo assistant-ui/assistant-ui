@@ -19,16 +19,12 @@ import {
   paper,
 } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-import {
-  DRAFT_ANSWER,
-  DRAFT_QUESTION,
-  DemoRuntimeProvider,
-} from "./demo-runtime";
+import { DemoRuntimeProvider } from "./demo-runtime";
 
 const messages: readonly ThreadMessageLike[] = [
   {
     role: "user",
-    content: DRAFT_QUESTION,
+    content: "Why does my draft disappear?",
     attachments: [
       {
         id: "composer-file",
@@ -40,7 +36,11 @@ const messages: readonly ThreadMessageLike[] = [
       },
     ],
   },
-  { role: "assistant", content: DRAFT_ANSWER },
+  {
+    role: "assistant",
+    content:
+      "Switching threads unmounts the composer. Save the text and restore it on open.",
+  },
 ];
 
 const sendButton = cn(
@@ -57,7 +57,7 @@ const timeFormat = new Intl.DateTimeFormat("en", {
 export function PrimitiveMessageDemo() {
   return (
     <DemoRuntimeProvider messages={messages}>
-      <ThreadPrimitive.Root className="flex w-full max-w-lg flex-col gap-5">
+      <ThreadPrimitive.Root className="flex w-full max-w-lg flex-col gap-3">
         <ThreadPrimitive.Messages>
           {({ message }) =>
             message.role === "user" ? <UserMessage /> : <AssistantMessage />

@@ -89,28 +89,30 @@ const sendButton = cn(
 export function PrimitiveThreadListDemo() {
   return (
     <DemoThreadListRuntimeProvider threads={threads}>
-      <div className="flex h-[28rem] w-full max-w-3xl flex-col gap-4 sm:flex-row sm:gap-6">
-        <ThreadListPrimitive.Root className="flex max-h-44 shrink-0 flex-col gap-1 sm:max-h-none sm:w-56">
-          <ThreadListPrimitive.New
-            className={cn(
-              row,
-              "text-foreground focus-visible:ring-foreground/20 gap-2 px-2.5 outline-hidden focus-visible:ring-1",
-            )}
-          >
-            <PlusIcon className="size-3.5" />
-            New chat
-          </ThreadListPrimitive.New>
-          <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs">
-            Recent
-          </p>
-          <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-            <ThreadListPrimitive.Items>
-              {() => <ThreadListItem />}
-            </ThreadListPrimitive.Items>
-          </div>
-        </ThreadListPrimitive.Root>
-        <div className="bg-border/60 hidden w-px shrink-0 sm:block" />
-        <Thread />
+      <div className="@container h-[28rem] max-h-full w-full max-w-3xl">
+        <div className="flex h-full flex-col gap-4 @xs:flex-row @xl:gap-6">
+          <ThreadListPrimitive.Root className="flex max-h-44 shrink-0 flex-col gap-1 @xs:max-h-none @xs:w-36 @xl:w-56">
+            <ThreadListPrimitive.New
+              className={cn(
+                row,
+                "text-foreground focus-visible:ring-foreground/20 gap-2 px-2.5 outline-hidden focus-visible:ring-1",
+              )}
+            >
+              <PlusIcon className="size-3.5" />
+              New chat
+            </ThreadListPrimitive.New>
+            <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs">
+              Recent
+            </p>
+            <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+              <ThreadListPrimitive.Items>
+                {() => <ThreadListItem />}
+              </ThreadListPrimitive.Items>
+            </div>
+          </ThreadListPrimitive.Root>
+          <div className="bg-border/60 hidden w-px shrink-0 @xs:block" />
+          <Thread />
+        </div>
       </div>
     </DemoThreadListRuntimeProvider>
   );

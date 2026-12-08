@@ -10,23 +10,18 @@ import {
 const HUNKS: readonly DiffHunk[] = [
   {
     id: "h1",
-    range: "@@ -12,6 +12,7",
+    range: "@@ -12,1 +12,1",
     decision: "pending",
     lines: [
-      { kind: "context", text: "  const composer = useComposer();" },
       { kind: "removed", text: '  const [draft, setDraft] = useState("");' },
       { kind: "added", text: "  const draft = useDraft(threadId);" },
     ],
   },
   {
     id: "h2",
-    range: "@@ -31,4 +32,5",
+    range: "@@ -31,0 +31,1",
     decision: "pending",
-    lines: [
-      { kind: "context", text: "  useEffect(() => {" },
-      { kind: "added", text: "    if (!threadId) return;" },
-      { kind: "context", text: "    hydrate(draft);" },
-    ],
+    lines: [{ kind: "added", text: "    if (!threadId) return;" }],
   },
 ];
 

@@ -10,7 +10,7 @@ const PROMPTS: readonly SavedPrompt[] = [
   {
     id: "1",
     name: "Review this PR",
-    body: "Review {branch} against the repo conventions. Judge whether it should exist before checking correctness.",
+    body: "Review {branch} against the repo conventions.",
     variables: ["branch"],
   },
   {

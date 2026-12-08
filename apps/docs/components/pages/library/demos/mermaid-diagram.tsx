@@ -8,7 +8,6 @@ const CODE = `sequenceDiagram
     participant T as search_docs
     U->>A: How do I persist drafts?
     A->>T: query "draft persistence"
-    T-->>A: 3 matches
     A-->>U: Use the thread list adapter`;
 
 export function MermaidDiagramDemo() {

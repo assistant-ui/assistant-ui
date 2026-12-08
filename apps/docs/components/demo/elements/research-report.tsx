@@ -14,23 +14,25 @@ export const HEADINGS = [
 ] as const;
 
 export const PREVIEWS = [
-  "Drafts moved from parent state into a per-thread slot owned by the composer.",
-  "Anyone mirroring the draft in their own useState reads a value that never updates.",
-  "Replace the mirror with useDraft(threadId) and delete the hydrate effect.",
+  "Drafts moved into a per-thread composer slot.",
+  "Anyone mirroring the draft in useState.",
+  "Swap the mirror for useDraft(threadId).",
 ] as const;
 
-const PHASES = [1100, 1100, 1100, 0] as const;
+const PHASES = [1100, 1100, 0] as const;
 
 export function ResearchReportDemo() {
   const { phase } = useStoryPhases(PHASES);
 
-  const sections: ReportSection[] = HEADINGS.map((heading, i) => ({
-    id: heading,
-    heading,
-    state: i < phase ? "done" : i === phase ? "writing" : "pending",
-    sources: i < phase ? 4 - i : 0,
-    ...(i < phase && PREVIEWS[i] ? { preview: PREVIEWS[i] } : {}),
-  }));
+  const sections: ReportSection[] = HEADINGS.slice(0, PHASES.length).map(
+    (heading, i) => ({
+      id: heading,
+      heading,
+      state: i < phase ? "done" : i === phase ? "writing" : "pending",
+      sources: i < phase ? 4 - i : 0,
+      ...(i < phase && PREVIEWS[i] ? { preview: PREVIEWS[i] } : {}),
+    }),
+  );
 
   return (
     <ResearchReport

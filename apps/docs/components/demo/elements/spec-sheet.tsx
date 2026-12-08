@@ -10,12 +10,11 @@ const ROWS: readonly SpecRow[] = [
   { label: "context", value: "1,000,000 tokens" },
   { label: "input", value: "$4.00 / M" },
   { label: "output", value: "$20.00 / M" },
-  { label: "vision", value: "yes" },
   { label: "knowledge", value: "May 2026" },
   { label: "best for", value: "Long agentic runs", emphasis: true },
 ];
 
-const PHASES = [260, 260, 260, 260, 260, 0] as const;
+const PHASES = [260, 260, 260, 260, 0] as const;
 
 export function SpecSheetDemo() {
   const { phase } = useStoryPhases(PHASES);

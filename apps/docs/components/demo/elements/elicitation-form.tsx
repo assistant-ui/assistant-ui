@@ -9,13 +9,6 @@ import {
 
 const INITIAL_FIELDS: readonly ElicitationField[] = [
   {
-    name: "repo",
-    label: "Repository",
-    value: "assistant-ui/assistant-ui",
-    kind: "text",
-    required: true,
-  },
-  {
     name: "visibility",
     label: "Visibility",
     value: "Private",
@@ -38,7 +31,7 @@ export function ElicitationFormDemo() {
   return (
     <ElicitationForm
       server="github-mcp"
-      message="Confirm where the release notes should be published before the tool runs."
+      message="Choose how the release notes are published."
       fields={fields}
       state={state}
       onFieldChange={(name, value) =>

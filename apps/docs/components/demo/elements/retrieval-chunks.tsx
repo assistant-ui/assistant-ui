@@ -12,25 +12,18 @@ const CHUNKS: readonly RetrievalChunk[] = [
     source: "migration-0.14.md",
     locator: "§ 2",
     score: 0.91,
-    text: "The composer owns its draft from 0.14 onward. Parent state that mirrored the draft is no longer read and should be removed.",
+    text: "The composer owns its draft from 0.14 onward.",
   },
   {
     id: "c2",
     source: "composer.tsx",
     locator: "L12–31",
     score: 0.84,
-    text: "useDraft(threadId) subscribes to the per-thread draft slot and clears it when the thread changes.",
-  },
-  {
-    id: "c3",
-    source: "CHANGELOG.md",
-    locator: "0.14.0",
-    score: 0.62,
-    text: "fix(react-lexical): clear stale drafts on thread switch.",
+    text: "useDraft(threadId) reads the thread's draft slot.",
   },
 ];
 
-const PHASES = [1400, 700, 700, 0] as const;
+const PHASES = [1400, 700, 0] as const;
 
 export function RetrievalChunksDemo() {
   const { phase } = useStoryPhases(PHASES);

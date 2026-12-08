@@ -70,6 +70,15 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
   "radix/sidebar": radixUiDemo((m) => m.SidebarDemo),
   "radix/tooltip": radixUiDemo((m) => m.TooltipDemo),
   "radix/resizable": radixUiDemo((m) => m.ResizableDemo),
+  "github-icon": guardLazy(
+    dynamic(() => import("./demos/icons").then((m) => m.GitHubIconDemo)),
+  ),
+  "discord-icon": guardLazy(
+    dynamic(() => import("./demos/icons").then((m) => m.DiscordIconDemo)),
+  ),
+  "grok-icon": guardLazy(
+    dynamic(() => import("./demos/icons").then((m) => m.GrokIconDemo)),
+  ),
   select: guardLazy(
     dynamic(() =>
       import("@/components/pages/docs/samples/select").then(

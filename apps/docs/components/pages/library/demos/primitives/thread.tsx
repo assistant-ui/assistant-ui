@@ -43,7 +43,7 @@ const sendButton = cn(
 export function PrimitiveThreadDemo() {
   return (
     <DemoRuntimeProvider messages={messages}>
-      <ThreadPrimitive.Root className="flex h-[28rem] w-full max-w-lg flex-col">
+      <ThreadPrimitive.Root className="flex h-[28rem] max-h-full w-full max-w-lg flex-col">
         <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 pt-2">
           <AuiIf condition={(s) => s.thread.isEmpty}>
             <p className="text-muted-foreground m-auto text-sm">

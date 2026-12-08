@@ -54,10 +54,6 @@ export function shadcnCommand(source: InstallSource, manager: PackageManager) {
     : null;
 }
 
-export function runtimeCommand(manager: PackageManager) {
-  return `${RUNNERS[manager]} assistant-ui@latest init`;
-}
-
 /** The docs keep the reader's package manager under the same key. */
 const STORAGE_KEY = "package-manager";
 const CHANGE_EVENT = `command-tabs:${STORAGE_KEY}`;

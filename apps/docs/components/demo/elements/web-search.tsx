@@ -30,12 +30,14 @@ export function WebSearchDemo() {
   const searching = phase < RESULTS.length + 1;
 
   return (
-    <WebSearch
-      query={QUERY}
-      results={RESULTS}
-      visibleResults={visibleResults}
-      searching={searching}
-      cycle={0}
-    />
+    <div className="w-full max-w-sm px-2.5">
+      <WebSearch
+        query={QUERY}
+        results={RESULTS}
+        visibleResults={visibleResults}
+        searching={searching}
+        cycle={0}
+      />
+    </div>
   );
 }

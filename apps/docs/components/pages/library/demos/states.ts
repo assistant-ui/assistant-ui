@@ -17,27 +17,34 @@ export type LibraryState = {
 
 export type LibraryStates = readonly [LibraryState, ...LibraryState[]];
 
+/** Elements that show only their default, each with why it has nothing more. */
+const DEFAULT_ONLY: ReadonlySet<string> = new Set([
+  // The loader takes a label, a tick and a shape: it has no state but running.
+  "loading-state",
+  // The timer is a choice of the author, so it is a variant.
+  "thinking-indicator",
+  "typing-indicator",
+  "day-separator",
+  "speaker-identity",
+  "draft-restore",
+  "scroll-anchor",
+  // A URL, a provider ID or an audio file is what the author passes, not a condition of the card.
+  "file",
+  // Markdown, diagram and map are kinds of node the model sends, not conditions.
+  "generative-ui",
+  // Size, labels and tint are looks, so they are variants.
+  "logos",
+  "mcp-config",
+]);
+
 /**
  * The states the Library decides itself, so each one follows the variant on
  * show. An element with nothing to show beyond its variants has only its default.
  */
 const LIBRARY_STATES: Record<string, () => Promise<LibraryStates>> = {
-  // The loader takes a label, a tick and a shape: it has no state but running.
-  "loading-state": async () => ONLY_DEFAULT,
-  // The timer is a choice of the author, so it is a variant.
-  "thinking-indicator": async () => ONLY_DEFAULT,
-  "typing-indicator": async () => ONLY_DEFAULT,
-  "day-separator": async () => ONLY_DEFAULT,
-  "speaker-identity": async () => ONLY_DEFAULT,
-  "draft-restore": async () => ONLY_DEFAULT,
-  "scroll-anchor": async () => ONLY_DEFAULT,
-  // A URL, a provider ID or an audio file is what the author passes, not a condition of the card.
-  file: async () => ONLY_DEFAULT,
-  // Markdown, diagram and map are kinds of node the model sends, not conditions.
-  "generative-ui": async () => ONLY_DEFAULT,
-  // Size, labels and tint are looks, so they are variants.
-  logos: async () => ONLY_DEFAULT,
-  "mcp-config": async () => ONLY_DEFAULT,
+  ...Object.fromEntries(
+    [...DEFAULT_ONLY].map((slug) => [slug, async () => ONLY_DEFAULT]),
+  ),
   "message-pair": () => import("./states/message-pair").then((m) => m.states),
   "terminal-block": () =>
     import("./states/terminal-block").then((m) => m.states),
@@ -214,6 +221,13 @@ const LIBRARY_STATES: Record<string, () => Promise<LibraryStates>> = {
 };
 
 /** The states of the element `slug`: the Library's own, else the fixed fixtures /elements shows. */
+/** Whether an element has states beyond its default, read without drawing them, as the server reads its client fixtures. */
+export function hasLibraryStates(slug: string): boolean {
+  return DEFAULT_ONLY.has(slug)
+    ? false
+    : slug in LIBRARY_STATES || slug in ELEMENT_STATES;
+}
+
 export async function loadLibraryStates(
   slug: string,
 ): Promise<LibraryStates | undefined> {

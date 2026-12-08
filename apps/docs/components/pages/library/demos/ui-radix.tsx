@@ -373,7 +373,7 @@ export function SidebarDemo() {
   const [active, setActive] = useState<string>(THREADS[0].title);
 
   return (
-    <SidebarProvider className="h-72 min-h-0 w-64 overflow-hidden rounded-xl border">
+    <SidebarProvider className="h-60 min-h-0 w-64 overflow-hidden rounded-xl border">
       <Sidebar collapsible="none" className="w-full">
         <SidebarHeader>
           <SidebarMenu>

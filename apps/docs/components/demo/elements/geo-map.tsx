@@ -47,11 +47,11 @@ export function GeoMapDemo() {
 
   return (
     <GeoMap
-      places={PLACES}
+      places={PLACES.slice(0, 2)}
       routes={ROUTES}
       selectedId={selectedId}
       onSelect={setSelectedId}
-      height={170}
+      height={116}
     />
   );
 }

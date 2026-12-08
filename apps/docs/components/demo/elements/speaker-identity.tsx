@@ -17,14 +17,14 @@ const TURNS: readonly SpeakerTurn[] = [
     kind: "agent",
     name: "Maintainer",
     detail: "opus",
-    text: "Splitting this: one worker reads the converter, one reads the tests.",
+    text: "One worker reads the converter, one the tests.",
   },
   {
     id: "3",
     kind: "subagent",
     name: "reader",
     detail: "haiku",
-    text: "convertMessages returns early when parts is empty.",
+    text: "convertMessages skips empty parts.",
   },
   {
     id: "4",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LibraryDemo } from "@/components/pages/library/library-demo";
 import { CheckIcon, LoaderIcon, XIcon } from "lucide-react";
 import { VIEWPORTS } from "@/components/pages/library/preview-stage";
 import { cn } from "@/lib/utils";
@@ -13,12 +14,164 @@ const VIEW_WIDTHS: Record<string, number> = {
   Mobile: 375,
 };
 
+/** A Library card's size at a 1280px window, the box its demo plays in on a section page. */
+export const DEMO_CARD = { width: 400, height: 300 };
+
+/** How many grid columns a Library card spans. */
+export type CardSpan = 1 | 2 | 3;
+
+/** Each card's size at a 1280px window, by the columns it spans. */
+export const DEMO_CARDS: Record<CardSpan, { width: number; height: number }> = {
+  1: DEMO_CARD,
+  2: { width: 824, height: DEMO_CARD.height },
+  3: { width: 1248, height: 420 },
+};
+
+type View = { label: string; width: number; height: number };
+
+/** The page widths a demo is measured at in a frame, each only for spilling past the side. */
+const PAGE_VIEWS: readonly View[] = VIEWPORTS.map((view) => ({
+  label: view.label,
+  width: VIEW_WIDTHS[view.label] ?? 1280,
+  height: 640,
+}));
+
+/** The demo card, measured in the page itself: a demo sized to the window would fit any frame. */
+const CARD_VIEW: View = { label: "Demo card", ...DEMO_CARD };
+
+export const VIEWS: readonly View[] = [...PAGE_VIEWS, CARD_VIEW];
+
 const SETTLE_MS = 1200;
+
+/** How many times the card stage reads a demo that keeps changing size before it reports the last reading. */
+const MAX_READS = 4;
 
 /** How long the page has to itself before the three measuring frames load. */
 const START_MS = 1500;
 
-export type ViewResult = { label: string; width: number; overflow: number };
+export type ViewResult = {
+  label: string;
+  width: number;
+  height: number;
+  /** How far it spills, or -1 while measuring. */
+  overflow: number;
+};
+
+/** The stage's flex items, looking through `display: contents` wrappers. */
+const flexItems = (parent: Element): Element[] =>
+  [...parent.children].flatMap((child) =>
+    getComputedStyle(child).display === "contents" ? flexItems(child) : [child],
+  );
+
+/**
+ * How far the demo's own boxes reach past the stage across and down. The
+ * stage centers them, so they spill on both sides, and its scroll size only
+ * sees the half past the end.
+ */
+function centeredExcess(stage: Element) {
+  const items = flexItems(stage).map((item) => item.getBoundingClientRect());
+  if (items.length === 0) return [0, 0];
+  const box = stage.getBoundingClientRect();
+  const span = (start: number[], end: number[], size: number) =>
+    Math.floor(Math.max(...end) - Math.min(...start) - size);
+  return [
+    span(
+      items.map((rect) => rect.left),
+      items.map((rect) => rect.right),
+      box.width,
+    ),
+    span(
+      items.map((rect) => rect.top),
+      items.map((rect) => rect.bottom),
+      box.height,
+    ),
+  ];
+}
+
+/**
+ * The stage a Library card plays its demo on. Once the demo settles it reports
+ * how far the demo spills out of the stage, across or down.
+ */
+export function DemoCardStage({
+  demo,
+  card = DEMO_CARD,
+  onMeasure,
+  children,
+}: {
+  demo: string;
+  /** The card's size, border included. */
+  card?: { width: number; height: number };
+  /** Left out when the stage shows a look or state other than the one the check measures. */
+  onMeasure?: (result: ViewResult) => void;
+  /** What plays in place of the demo, such as one of its states. */
+  children?: React.ReactNode;
+}) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const report = useRef(onMeasure);
+  useEffect(() => {
+    report.current = onMeasure;
+  });
+  const measuring = onMeasure !== undefined;
+
+  useEffect(() => {
+    if (!measuring) return;
+    let last = -1;
+    let reads = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    // A demo still loading draws a placeholder, so the stage waits for two readings that agree.
+    const read = () => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const overflow = Math.max(
+        0,
+        stage.scrollWidth - stage.clientWidth,
+        stage.scrollHeight - stage.clientHeight,
+        ...centeredExcess(stage),
+      );
+      reads += 1;
+      if (overflow === last || reads === MAX_READS)
+        report.current?.({ label: CARD_VIEW.label, ...card, overflow });
+      else {
+        last = overflow;
+        timer = setTimeout(read, SETTLE_MS);
+      }
+    };
+    timer = setTimeout(read, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [demo, measuring, card.width, card.height]);
+
+  return (
+    <div
+      ref={stageRef}
+      className="flex h-full min-h-0 w-full items-center justify-center"
+    >
+      {children ?? <LibraryDemo demo={demo} />}
+    </div>
+  );
+}
+
+/** The card's box, border and padding included, out of sight for measuring a demo away from the grid. */
+export function DemoCardProbe({
+  demo,
+  span = 1,
+  onMeasure,
+}: {
+  demo: string;
+  span?: CardSpan;
+  onMeasure: (result: ViewResult) => void;
+}) {
+  const card = DEMO_CARDS[span];
+  return (
+    <div aria-hidden inert className={viewHost}>
+      <div
+        style={card}
+        className="flex items-center justify-center overflow-hidden border p-6"
+      >
+        <DemoCardStage demo={demo} card={card} onMeasure={onMeasure} />
+      </div>
+    </div>
+  );
+}
 
 /**
  * Draws the demo at each width off screen and measures how far it spills past
@@ -35,18 +188,16 @@ export function useViewResults(src: string | null) {
     const host = hostRef.current;
     if (!host || !src) return;
     let current = true;
-    let frames: { label: string; width: number; frame: HTMLIFrameElement }[] =
-      [];
+    let frames: { view: View; frame: HTMLIFrameElement }[] = [];
     const start = setTimeout(() => {
-      frames = VIEWPORTS.map((view) => {
-        const width = VIEW_WIDTHS[view.label] ?? 1280;
+      frames = PAGE_VIEWS.map((view) => {
         const frame = document.createElement("iframe");
         frame.src = src;
         frame.title = `${view.label} check`;
         frame.tabIndex = -1;
-        frame.style.cssText = `width:${width}px;height:640px;border:0;`;
+        frame.style.cssText = `width:${view.width}px;height:${view.height}px;border:0;`;
         host.append(frame);
-        return { label: view.label, width, frame };
+        return { view, frame };
       });
       const measure = (frame: HTMLIFrameElement) => {
         const root = frame.contentDocument?.documentElement;
@@ -67,9 +218,10 @@ export function useViewResults(src: string | null) {
         if (!current) return;
         setResults({
           src,
-          views: frames.map(({ label, width, frame }) => ({
-            label,
-            width,
+          views: frames.map(({ view, frame }) => ({
+            label: view.label,
+            width: view.width,
+            height: view.height,
             overflow: measure(frame),
           })),
         });
@@ -90,18 +242,19 @@ export function useViewResults(src: string | null) {
 export const viewHost =
   "pointer-events-none fixed top-0 -left-[200vw] h-0 overflow-hidden opacity-0";
 
-/** How many checks pass, of how many are known so far. */
 export function countChecks(
   views: readonly ViewResult[] | null,
   checks: readonly CheckGroup[],
+  viewTotal = VIEWS.length,
 ) {
   const items = checks.flatMap((group) => group.items);
+  const measured = views?.filter((view) => view.overflow >= 0) ?? [];
   return {
     passed:
-      (views?.filter((view) => view.overflow === 0).length ?? 0) +
+      measured.filter((view) => view.overflow === 0).length +
       items.filter((item) => item.found.length === 0).length,
-    total: VIEWPORTS.length + items.length,
-    measuring: views === null,
+    total: viewTotal + items.length,
+    measuring: measured.length < viewTotal,
   };
 }
 
@@ -230,27 +383,30 @@ export function ChecksPanel({
   views,
   checks,
 }: {
-  /** What `useViewResults` measured, or null while it measures. */
+  /** What has been measured so far, or null while it measures. */
   views: readonly ViewResult[] | null;
   checks: readonly CheckGroup[];
 }) {
+  const rows = VIEWS.map(
+    (view) =>
+      views?.find((result) => result.label === view.label) ?? {
+        label: view.label,
+        width: view.width,
+        height: view.height,
+        overflow: -1,
+      },
+  );
+  const measured = rows.every((view) => view.overflow >= 0);
   return (
     <>
       <Group
         label="Views"
         passed={
-          views ? views.filter((view) => view.overflow === 0).length : null
+          measured ? rows.filter((view) => view.overflow === 0).length : null
         }
-        total={VIEWPORTS.length}
+        total={VIEWS.length}
       >
-        {(
-          views ??
-          VIEWPORTS.map((view) => ({
-            label: view.label,
-            width: VIEW_WIDTHS[view.label] ?? 0,
-            overflow: -1,
-          }))
-        ).map((view) => (
+        {rows.map((view) => (
           <Row
             key={view.label}
             state={
@@ -262,11 +418,17 @@ export function ChecksPanel({
             }
             label={view.label}
             detail={
-              view.overflow < 0
-                ? `Measuring at ${view.width}px.`
-                : view.overflow === 0
-                  ? `Fits ${view.width}px without spilling past the side.`
-                  : `Spills ${view.overflow}px past the side at ${view.width}px.`
+              view.label === CARD_VIEW.label
+                ? view.overflow < 0
+                  ? `Measuring in the ${view.width} × ${view.height} card.`
+                  : view.overflow === 0
+                    ? `Fits the ${view.width} × ${view.height} Library card without spilling.`
+                    : `Spills ${view.overflow}px out of the ${view.width} × ${view.height} Library card.`
+                : view.overflow < 0
+                  ? `Measuring at ${view.width}px.`
+                  : view.overflow === 0
+                    ? `Fits ${view.width}px without spilling past the side.`
+                    : `Spills ${view.overflow}px past the side at ${view.width}px.`
             }
           />
         ))}

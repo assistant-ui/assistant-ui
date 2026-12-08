@@ -57,33 +57,28 @@ export function PrimitiveSuggestionDemo() {
       replies={reply}
       suggestions={suggestions}
     >
-      <ThreadPrimitive.Root className="flex w-full max-w-lg flex-col gap-4">
+      <ThreadPrimitive.Root className="flex max-h-full w-full max-w-lg flex-col gap-4">
         <AuiIf condition={(s) => s.thread.isEmpty}>
-          <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground px-1 text-xs">
-              Start with a question
-            </p>
-            <div className="flex flex-col gap-1.5">
-              <ThreadPrimitive.Suggestions>
-                {() => (
-                  <SuggestionPrimitive.Trigger
-                    send
-                    className={cn(
-                      fieldInteractive,
-                      pressable,
-                      "focus-visible:ring-foreground/20 flex flex-col items-start gap-0.5 rounded-xl px-3.5 py-2.5 text-start outline-hidden focus-visible:ring-1",
-                    )}
-                  >
-                    <SuggestionPrimitive.Title className="text-sm font-medium" />
-                    <SuggestionPrimitive.Description className="text-muted-foreground text-xs" />
-                  </SuggestionPrimitive.Trigger>
-                )}
-              </ThreadPrimitive.Suggestions>
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <ThreadPrimitive.Suggestions>
+              {() => (
+                <SuggestionPrimitive.Trigger
+                  send
+                  className={cn(
+                    fieldInteractive,
+                    pressable,
+                    "focus-visible:ring-foreground/20 flex flex-col items-start gap-0.5 rounded-xl px-3.5 py-2 text-start outline-hidden focus-visible:ring-1",
+                  )}
+                >
+                  <SuggestionPrimitive.Title className="text-sm font-medium" />
+                  <SuggestionPrimitive.Description className="text-muted-foreground text-xs" />
+                </SuggestionPrimitive.Trigger>
+              )}
+            </ThreadPrimitive.Suggestions>
           </div>
         </AuiIf>
         <AuiIf condition={(s) => !s.thread.isEmpty}>
-          <ThreadPrimitive.Viewport className="flex max-h-72 flex-col gap-5 overflow-y-auto">
+          <ThreadPrimitive.Viewport className="flex max-h-72 min-h-0 flex-col gap-5 overflow-y-auto">
             <ThreadPrimitive.Messages>
               {({ message }) =>
                 message.role === "user" ? <UserMessage /> : <AssistantMessage />

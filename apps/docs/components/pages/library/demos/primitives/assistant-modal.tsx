@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import {
   AssistantModalPrimitive,
   AuiIf,
@@ -32,9 +32,14 @@ const sendButton = cn(
 );
 
 export function PrimitiveAssistantModalDemo() {
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+
   return (
     <DemoRuntimeProvider>
-      <div className="flex h-[30rem] w-full max-w-lg items-end justify-end">
+      <div
+        ref={setFrame}
+        className="[container-type:size] flex h-[30rem] max-h-full w-full max-w-lg items-end justify-end"
+      >
         <AssistantModalPrimitive.Root defaultOpen>
           <AssistantModalPrimitive.Anchor className="size-11">
             <AssistantModalPrimitive.Trigger asChild>
@@ -45,9 +50,10 @@ export function PrimitiveAssistantModalDemo() {
             side="top"
             align="end"
             sideOffset={12}
+            portalProps={{ container: frame }}
             className={cn(
               floating,
-              "z-50 flex h-[24rem] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl shadow-lg outline-hidden",
+              "z-50 flex h-[min(24rem,calc(100cqh-3.5rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl shadow-lg outline-hidden",
               "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 motion-reduce:animate-none",
             )}
           >

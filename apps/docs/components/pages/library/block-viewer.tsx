@@ -40,8 +40,10 @@ import {
   ChecksPanel,
   ChecksRing,
   countChecks,
+  DemoCardProbe,
   useViewResults,
   viewHost,
+  type CardSpan,
   type ViewResult,
 } from "@/components/pages/library/checks/checks-panel";
 import { RelatedList } from "@/components/pages/library/related-list";
@@ -64,6 +66,8 @@ export type BlockViewerExample = PreviewExample;
 
 export type BlockViewerItem = {
   item: RegistryItemWithFiles;
+  /** Whether the demo's Library card spans its row, which the card check measures. */
+  cardSpan?: CardSpan;
   /** Each build the item installs as. Empty when no command installs it. */
   builds: readonly InstallBuild[];
   /** A page elsewhere on the site that says more about the item. */
@@ -154,9 +158,17 @@ function BlockViewerProvider({
   const [chosenFile, setChosenFile] = useState<string | null>(null);
   const href = usePathname();
   const example = examples[0];
-  const { hostRef, views } = useViewResults(
-    current.checks?.length && example ? `/view/${example.name}` : null,
+  const checked = !!current.checks?.length && !!example;
+  const { hostRef, views: pageViews } = useViewResults(
+    checked ? `/view/${example.name}` : null,
   );
+  const [card, setCard] = useState<{
+    demo: string;
+    result: ViewResult;
+  } | null>(null);
+  const cardResult =
+    example && card?.demo === example.name ? card.result : null;
+  const views = [...(pageViews ?? []), ...(cardResult ? [cardResult] : [])];
 
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
@@ -202,6 +214,13 @@ function BlockViewerProvider({
       >
         {children}
         <div ref={hostRef} aria-hidden className={viewHost} />
+        {checked && (
+          <DemoCardProbe
+            demo={example.name}
+            span={current.cardSpan ?? 1}
+            onMeasure={(result) => setCard({ demo: example.name, result })}
+          />
+        )}
       </div>
     </BlockViewerContext.Provider>
   );

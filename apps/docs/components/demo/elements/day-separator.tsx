@@ -18,7 +18,7 @@ const MESSAGES: readonly DatedMessage[] = [
     day: "Yesterday",
     time: "16:04",
     role: "assistant",
-    text: "It's persisted per thread, so the slot is read back on mount.",
+    text: "It's saved per thread and restored on mount.",
   },
   {
     id: "3",

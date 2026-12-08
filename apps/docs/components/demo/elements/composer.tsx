@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  BookOpenIcon,
-  GitBranchIcon,
-  SearchIcon,
-  SparklesIcon,
-} from "lucide-react";
+import { BookOpenIcon, GitBranchIcon, SearchIcon } from "lucide-react";
 import {
   Composer,
   ComposerActions,
@@ -39,7 +34,6 @@ const COMMANDS: ComposerCommand[] = [
   { name: "review", description: "Review the current diff", icon: SearchIcon },
   { name: "explain", description: "Explain the selection", icon: BookOpenIcon },
   { name: "branch", description: "Start a new branch", icon: GitBranchIcon },
-  { name: "improve", description: "Suggest improvements", icon: SparklesIcon },
 ];
 
 const PEOPLE: ComposerPerson[] = [
@@ -61,7 +55,7 @@ export function ComposerDemo() {
   const [value, setValue] = useState("");
   const [model, setModel] = useState("Fable 5.1");
   const [modelOpen, setModelOpen] = useState(false);
-  const [removed, setRemoved] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>(["screenshot.png"]);
   const [voice, setVoice] = useState<"idle" | "recording" | "transcribing">(
     "idle",
   );
@@ -85,7 +79,7 @@ export function ComposerDemo() {
 
   return (
     <div className="flex w-full max-w-lg flex-col">
-      <div aria-hidden className="h-40" />
+      <div aria-hidden className="h-34" />
       <Composer>
         <ComposerMenu open={slashMatches.length > 0}>
           {slashMatches.map((command, i) => (

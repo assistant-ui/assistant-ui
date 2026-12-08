@@ -32,7 +32,6 @@ export function MathBlockDemo() {
     },
     {
       expression: <>p′(x) = p(x)·(1 − p(x))</>,
-      note: "its derivative",
     },
     {
       expression: (

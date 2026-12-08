@@ -9,12 +9,12 @@ const TURNS: readonly SharedTurn[] = [
   {
     id: "1",
     role: "user",
-    text: "Why did the draft survive the thread switch?",
+    text: "Why did my draft survive a switch?",
   },
   {
     id: "2",
     role: "assistant",
-    text: "The composer read a slot keyed by the old thread. Clearing it on switch fixes it at the source.",
+    text: "The composer read a slot keyed by the old thread. Clearing it on switch fixes it.",
   },
 ];
 

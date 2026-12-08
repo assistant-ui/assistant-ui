@@ -8,8 +8,6 @@ import {
 
 const SKILLS: readonly AgentSkill[] = [
   { name: "triage", description: "Read an issue and label it" },
-  { name: "repro", description: "Build a minimal reproduction" },
-  { name: "patch", description: "Open a PR with the fix" },
 ];
 
 export function AgentCardDemo() {
@@ -18,7 +16,7 @@ export function AgentCardDemo() {
   return (
     <AgentCard
       name="Maintainer"
-      description="Works through the issue queue: reproduces the report, writes the fix, and opens the PR."
+      description="Works the issue queue from report to merged fix."
       provider="assistant-ui"
       version="1.4.0"
       model="opus"

@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { LibrarySidebar } from "@/components/pages/library/library-sidebar";
+import {
+  LibrarySearchProvider,
+  LibrarySidebar,
+} from "@/components/pages/library/library-sidebar";
+import { libraryItemChecks } from "@/components/pages/library/block-display";
+import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
+import { sidebarFacets } from "@/components/pages/library/sidebar-facets";
 import { PageFrame } from "@/components/shared/page-frame";
 import {
   getLibraryCategories,
@@ -20,29 +26,38 @@ export default async function LibrarySectionLayout(props: {
   const section = getLibrarySection(slug);
   if (!section) notFound();
 
-  const categories = (await getLibraryCategories(section.slug)).map(
-    (category) => ({
+  const categories = await Promise.all(
+    (await getLibraryCategories(section.slug)).map(async (category) => ({
       name: category.name,
       ...(category.parent ? { parent: category.parent } : {}),
-      components: category.items.map((item) => ({
-        slug: item.slug,
-        title: item.title,
-        theme: item.theme,
-        installable: item.command !== null,
-      })),
-    }),
+      components: await Promise.all(
+        category.items.map(async (item) => ({
+          slug: item.slug,
+          title: item.title,
+          theme: item.theme,
+          installable: item.command !== null,
+          ...(await sidebarFacets(
+            item,
+            await libraryInstallBuilds(item),
+            await libraryItemChecks(item),
+          )),
+        })),
+      ),
+    })),
   );
 
   return (
     <PageFrame pad="sub" className="pt-6 pb-0 md:pt-8">
-      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12">
-        <LibrarySidebar
-          label={section.name}
-          basePath={`/library/${section.slug}`}
-          categories={categories}
-        />
-        <div className="min-w-0">{props.children}</div>
-      </div>
+      <LibrarySearchProvider>
+        <div className="lg:has-[>aside]:grid lg:has-[>aside]:grid-cols-[13rem_minmax(0,1fr)] lg:has-[>aside]:gap-12">
+          <LibrarySidebar
+            label={section.name}
+            basePath={`/library/${section.slug}`}
+            categories={categories}
+          />
+          <div className="min-w-0">{props.children}</div>
+        </div>
+      </LibrarySearchProvider>
     </PageFrame>
   );
 }

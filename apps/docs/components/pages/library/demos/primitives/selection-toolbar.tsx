@@ -39,13 +39,13 @@ export function PrimitiveSelectionToolbarDemo() {
         {
           role: "assistant",
           content:
-            "Switching threads unmounts the composer, and its text goes with it. Save the draft to session storage under the thread id, then read it back when the composer mounts again.",
+            "Switching threads unmounts the composer, and its text goes with it. Save the draft under the thread id and read it back on mount.",
         },
       ]}
       replies={replies}
     >
-      <ThreadPrimitive.Root className="flex w-full max-w-lg flex-col gap-4">
-        <ThreadPrimitive.Viewport className="flex max-h-80 flex-col gap-5 overflow-y-auto">
+      <ThreadPrimitive.Root className="flex max-h-full w-full max-w-lg flex-col gap-4">
+        <ThreadPrimitive.Viewport className="flex max-h-80 min-h-0 flex-col gap-5 overflow-y-auto">
           <ThreadPrimitive.Messages>
             {({ message }) =>
               message.role === "user" ? <UserMessage /> : <AssistantMessage />

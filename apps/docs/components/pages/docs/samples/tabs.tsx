@@ -8,7 +8,7 @@ import { SampleFrame } from "@/components/pages/docs/samples/sample-frame";
 export function TabsSample() {
   return (
     <SampleFrame className="flex h-auto items-center justify-center p-6">
-      <Tabs defaultValue="account" className="w-[400px]">
+      <Tabs defaultValue="account" className="w-full max-w-[400px]">
         <TabsList>
           <TabsTrigger value="account">Account</TabsTrigger>
           <TabsTrigger value="password">Password</TabsTrigger>

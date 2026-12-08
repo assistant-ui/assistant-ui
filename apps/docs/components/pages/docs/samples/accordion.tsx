@@ -13,7 +13,7 @@ import { SampleFrame } from "@/components/pages/docs/samples/sample-frame";
 export function AccordionSample() {
   return (
     <SampleFrame className="flex h-auto items-center justify-center p-6">
-      <Accordion defaultValue={["item-1"]} className="w-[400px]">
+      <Accordion defaultValue={["item-1"]} className="w-full max-w-[400px]">
         <AccordionItem value="item-1">
           <AccordionTrigger>Is it accessible?</AccordionTrigger>
           <AccordionContent>

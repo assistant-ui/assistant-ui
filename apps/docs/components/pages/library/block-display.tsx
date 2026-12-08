@@ -4,6 +4,7 @@ import {
   checkElementPlatforms,
   checkElementSource,
   installRegistry,
+  type CheckGroup,
 } from "@/components/pages/library/checks/element-checks";
 import { registry as publishedItems } from "../../../../registry/src/registry";
 import { getWiredDemo } from "@/components/pages/library/wired/wired";
@@ -16,10 +17,42 @@ import {
   getLibraryItemFiles,
   getNativeElementSource,
   getWiredFiles,
+  cardSpan,
   type LibraryItem,
 } from "@/lib/registry";
 
 const REGISTRY = installRegistry(publishedItems);
+
+/** What the viewer checks in an element's own files; empty for any other item. */
+export async function libraryItemChecks(
+  item: LibraryItem,
+  own: { files: readonly { target: string; content: string }[] } | null = null,
+): Promise<CheckGroup[]> {
+  if (item.category !== "elements") return [];
+  const files = (own ?? (await getLibraryItemFiles(item)))?.files ?? [];
+  if (files.length === 0) return [];
+  return [
+    ...checkElementSource(files.map((file) => file.content).join("\n")),
+    checkElementInstall(
+      {
+        ...REGISTRY.get(item.name),
+        name: item.name,
+        files: files.map((file) => ({
+          path: file.target,
+          content: file.content,
+        })),
+      },
+      REGISTRY,
+    ),
+    checkElementPlatforms({
+      source: files[0]!.content,
+      native: await getNativeElementSource(files[0]!.target),
+    }),
+    checkElementDemos({
+      wired: getWiredDemo(item.name) !== undefined,
+    }),
+  ];
+}
 
 export async function BlockDisplay({
   item,
@@ -41,6 +74,8 @@ export async function BlockDisplay({
     item.category === "elements"
       ? { ...own, files: [...own.files, ...(await getWiredFiles(item.name))] }
       : own;
+
+  const checks = await libraryItemChecks(item, own);
 
   const rendered =
     item.section === "skills" || item.section === "packages"
@@ -66,33 +101,8 @@ export async function BlockDisplay({
         }),
         ...(rendered ? { rendered } : {}),
         ...(item.related ? { related: item.related } : {}),
-        ...(item.category === "elements" && own.files.length > 0
-          ? {
-              checks: [
-                ...checkElementSource(
-                  own.files.map((file) => file.content).join("\n"),
-                ),
-                checkElementInstall(
-                  {
-                    ...REGISTRY.get(item.name),
-                    name: item.name,
-                    files: own.files.map((file) => ({
-                      path: file.target,
-                      content: file.content,
-                    })),
-                  },
-                  REGISTRY,
-                ),
-                checkElementPlatforms({
-                  source: own.files[0]!.content,
-                  native: await getNativeElementSource(own.files[0]!.target),
-                }),
-                checkElementDemos({
-                  wired: getWiredDemo(item.name) !== undefined,
-                }),
-              ],
-            }
-          : {}),
+        ...(checks.length > 0 ? { checks } : {}),
+        cardSpan: cardSpan(item.examples[0]?.name),
       }}
     />
   );

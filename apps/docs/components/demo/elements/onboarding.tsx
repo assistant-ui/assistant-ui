@@ -9,18 +9,18 @@ import {
 const STEPS: readonly OnboardingStep[] = [
   {
     title: "Ask about your own code",
-    body: "It reads the repo you point it at, so questions can be specific rather than general.",
-    example: "Why does the composer re-render on every keystroke?",
+    body: "It reads the repo you point it at, so questions can be specific.",
+    example: "Why does the composer re-render?",
   },
   {
     title: "Let it do the work",
-    body: "It can edit files and run your test command, and it shows you the diff before anything lands.",
-    example: "Fix the failing converter test and add a regression case.",
+    body: "It edits files and runs your tests, and shows the diff before anything lands.",
+    example: "Fix the failing converter test.",
   },
   {
     title: "Keep it honest",
-    body: "Every tool call is visible, and anything with side effects waits for you to approve it.",
-    example: "Run the full suite and summarize what broke.",
+    body: "Every tool call is visible, and side effects wait for your approval.",
+    example: "Run the suite and say what broke.",
   },
 ];
 

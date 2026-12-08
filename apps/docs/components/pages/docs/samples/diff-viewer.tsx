@@ -7,17 +7,12 @@ import { cn } from "@/lib/utils";
 
 const SAMPLE_PATCH = `--- a/example.ts
 +++ b/example.ts
-@@ -1,5 +1,7 @@
+@@ -1,3 +1,3 @@
 -function greet(name) {
 -  console.log("Hello, " + name);
 +function greet(name: string): void {
 +  console.log(\`Hello, \${name}!\`);
- }
-
--greet("World");
-+// Call the function
-+greet("World");
-+greet("TypeScript");`;
+ }`;
 
 const SMALL_PATCH = `--- a/example.ts
 +++ b/example.ts

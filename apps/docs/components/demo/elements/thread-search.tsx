@@ -20,18 +20,6 @@ const THREADS: readonly SearchableThread[] = [
     group: "Today",
     preview: "Guard added, tests green",
   },
-  {
-    id: "3",
-    title: "Elements gap analysis",
-    group: "Yesterday",
-    preview: "63 candidates, graded",
-  },
-  {
-    id: "4",
-    title: "Queue ordering trap",
-    group: "Earlier",
-    preview: "Direct enqueue overtakes buffered",
-  },
 ];
 
 export function ThreadSearchDemo() {

@@ -11,10 +11,10 @@ import { SampleFrame } from "@/components/pages/docs/samples/sample-frame";
 
 export function DotMatrixSample() {
   return (
-    <SampleFrame className="grid h-auto grid-cols-3 gap-x-4 gap-y-8 p-10 sm:grid-cols-5">
+    <SampleFrame className="grid h-auto grid-cols-[repeat(4,5rem)] justify-center gap-2 py-2">
       {dotMatrixStates.map((state) => (
-        <div key={state} className="flex flex-col items-center gap-3">
-          <DotMatrix state={state} className="size-8" />
+        <div key={state} className="flex flex-col items-center gap-1">
+          <DotMatrix state={state} className="size-5" />
           <span className="text-muted-foreground font-mono text-xs">
             {state}
           </span>

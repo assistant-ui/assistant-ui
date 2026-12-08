@@ -21,6 +21,7 @@ import {
   themeCss,
   themeDemoKey,
 } from "@/components/pages/library/themes/themes";
+import type { CardSpan } from "@/components/pages/library/checks/checks-panel";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
@@ -114,6 +115,7 @@ const REGISTRY_CATEGORIES = [
   { name: "UI", slug: "ui" },
   { name: "Kit", slug: "kit" },
   { name: "Primitives", slug: "primitives" },
+  { name: "Icons", slug: "icons" },
   { name: "Hooks", slug: "hooks" },
   { name: "Helpers", slug: "helpers" },
 ] as const;
@@ -321,6 +323,54 @@ const DEPENDENTS = new Map<string, string[]>();
 for (const item of publishedItems)
   for (const name of dependenciesOf(item))
     DEPENDENTS.set(name, [...(DEPENDENTS.get(name) ?? []), item.name]);
+
+/** The brand icons the kit ships beside its components; the registry publishes none of them as an item of its own. */
+const KIT_ICONS = [
+  { file: "github", title: "GitHub Icon", mark: "The GitHub mark" },
+  { file: "discord", title: "Discord Icon", mark: "The Discord mark" },
+  { file: "grok", title: "Grok Icon", mark: "The Grok wordmark" },
+] as const;
+
+function iconItems(): LibraryItem[] {
+  return KIT_ICONS.map((icon) => ({
+    name: `${icon.file}-icon`,
+    slug: `${icon.file}-icon`,
+    title: icon.title,
+    description: `${icon.mark}, drawn in the current text color.`,
+    category: "icons",
+    theme: null,
+    section: "components",
+    command: null,
+    examples: itemDemos(`${icon.file}-icon`),
+  }));
+}
+
+async function getIconFiles(
+  item: LibraryItem,
+): Promise<RegistryItemWithFiles | null> {
+  const icon = KIT_ICONS.find((entry) => `${entry.file}-icon` === item.name);
+  if (!icon) return null;
+  return {
+    name: item.name,
+    title: item.title,
+    files: [
+      {
+        target: `components/icons/${icon.file}.tsx`,
+        content: await readRepoFile(
+          "..",
+          "..",
+          "packages",
+          "ui",
+          "src",
+          "components",
+          "react",
+          "icons",
+          `${icon.file}.tsx`,
+        ),
+      },
+    ],
+  };
+}
 
 /** The shadcn/ui components the elements install, each with the elements that use it. */
 function shadcnItems(): LibraryItem[] {
@@ -734,6 +784,7 @@ export async function getLibraryItems(
         : item;
     }),
     ...shadcnItems(),
+    ...iconItems(),
     ...primitiveItems().map((primitive) => {
       const usedIn = publishedLinks(users.get(primitive.title) ?? []);
       return usedIn.length > 0
@@ -897,6 +948,22 @@ export async function getLibraryDemoItems(): Promise<LibraryItem[]> {
   ].filter((item) => item.examples.length > 0);
 }
 
+/** Demos whose Library card spans more columns than /elements gives them: each is bigger than a card. */
+const LIBRARY_CARD_SPANS: Record<string, CardSpan> = {
+  "voice-conversation": 3,
+  "settings-panel": 3,
+  "scroll-anchor": 3,
+  "elements-surfaces": 2,
+};
+
+/** How many grid columns a demo's Library card spans; a wide /elements demo takes the row. */
+export function cardSpan(name: string | undefined): CardSpan {
+  if (!name) return 1;
+  return (
+    LIBRARY_CARD_SPANS[name] ?? (ELEMENT_DEMO_META.get(name)?.wide ? 3 : 1)
+  );
+}
+
 /** Every preview a Library page frames. */
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
   const items = await getLibraryDemoItems();
@@ -988,6 +1055,7 @@ export async function getLibraryItemFiles(
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
+  if (item.category === "icons") return getIconFiles(item);
   if (item.category === STYLES_CATEGORY.slug) return getStyleFiles(item.name);
   if (SHADCN_UI.includes(item.name)) return getKitUiFiles(item.name);
   if (item.section !== "skills") return getRegistryItem(item.name);

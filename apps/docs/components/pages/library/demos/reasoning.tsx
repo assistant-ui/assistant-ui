@@ -15,21 +15,16 @@ export function ReasoningDemo() {
         <ReasoningContent>
           <ReasoningText>
             <p>
-              The user wants to know why the build got slower after the upgrade.
-              The timing log shows the type check step went from 12s to 41s.
-            </p>
-            <p>
-              The new version enables project references, so every package is
-              checked again on each run. Turning on incremental builds should
-              bring it back down.
+              The type check went from 12s to 41s after the upgrade. Project
+              references now check every package on each run, so incremental
+              builds should fix it.
             </p>
           </ReasoningText>
         </ReasoningContent>
       </ReasoningRoot>
       <p>
-        The slowdown comes from the type check. Set{" "}
-        <code>incremental: true</code> in the root tsconfig and the step drops
-        back to about 12 seconds.
+        Set <code>incremental: true</code> in the root tsconfig and the type
+        check drops back to about 12 seconds.
       </p>
     </div>
   );

@@ -47,5 +47,5 @@ const IMAGES: readonly GalleryImage[] = [
 ];
 
 export function ImageGalleryDemo() {
-  return <ImageGallery images={IMAGES} maxVisible={3} />;
+  return <ImageGallery images={IMAGES} maxVisible={2} />;
 }

@@ -40,6 +40,9 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
   skeleton: [{ key: "base/skeleton" }],
   textarea: [{ key: "base/textarea" }],
   tooltip: [{ key: "base/tooltip" }, { key: "radix/tooltip" }],
+  "github-icon": [{ key: "github-icon" }],
+  "discord-icon": [{ key: "discord-icon" }],
+  "grok-icon": [{ key: "grok-icon" }],
   select: [
     { key: "select", label: "Default" },
     { key: "select/groups", label: "Groups" },

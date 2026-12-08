@@ -44,7 +44,6 @@ const MODELS = [
     latency: 820,
     weekly: 2.4,
   },
-  { name: "GPT-5", context: 400_000, input: 5, latency: 690, weekly: -1.2 },
   {
     name: "Haiku 4.5",
     context: 200_000,
