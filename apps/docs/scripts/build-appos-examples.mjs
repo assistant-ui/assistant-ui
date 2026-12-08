@@ -9,27 +9,21 @@
 // (never alongside this one, in the same `.next`) and Vercel installs them
 // with the docs.
 //
-// --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ while nothing it is built from is newer
-// (appos-example-inputs.mts).
+// generated/appos-examples.json maps each example to its bundle and what it
+// was built from: the Turbo hash of the example's build and the version of
+// @assistant-ui/appos that packed it. --if-missing (docs dev): keep an
+// example's bundle that is still in public/appos/ while both are the same.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire, findPackageJSON } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { pack } from "@assistant-ui/appos/pack";
 import { getAppOSExamples } from "../lib/examples.ts";
-import { newestInput } from "./appos-example-inputs.mts";
+import { buildHashes, builtFrom } from "./appos-example-hashes.mts";
 
 const docs = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(docs, "../..");
@@ -42,19 +36,25 @@ const ifMissing = process.argv.includes("--if-missing");
 /** Every example whose page runs it as an appOS app: its folder under examples/. */
 const names = getAppOSExamples();
 
+const manifestFile = join(docs, "generated/appos-examples.json");
+
 await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
-/** The example's bundle in public/appos/, if it is newer than its inputs. */
-async function builtBefore(name) {
-  const file = existing.find(
-    (file) => file.startsWith(`${name}.`) && file.endsWith(".wbn"),
-  );
-  if (!file) return undefined;
-  const { mtimeMs } = await stat(join(publicDir, file));
-  return mtimeMs >= (await newestInput(join(repo, "examples", name)))
-    ? file
-    : undefined;
-}
+const { version } = JSON.parse(
+  await readFile(
+    findPackageJSON("@assistant-ui/appos", import.meta.url),
+    "utf8",
+  ),
+);
+const turboHashes = await buildHashes(repo, names);
+const hashes = Object.fromEntries(
+  names.map((name) => [name, `${turboHashes[name]} appos@${version}`]),
+);
+const previous = ifMissing
+  ? await readFile(manifestFile, "utf8")
+      .then(JSON.parse)
+      .catch(() => ({}))
+  : {};
 
 /** Builds one example with the adapter and returns its bundle's public filename. */
 async function build(name) {
@@ -90,20 +90,22 @@ const workers = Array.from(
   { length: Math.max(1, Math.floor(availableParallelism() / 4)) },
   async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
-      const reuse = ifMissing ? await builtBefore(name) : undefined;
-      manifest[name] = `/appos/${reuse ?? (await build(name))}`;
+      const file =
+        builtFrom(previous[name], hashes[name], existing) ??
+        (await build(name));
+      manifest[name] = { src: `/appos/${file}`, hash: hashes[name] };
     }
   },
 );
 await Promise.all(workers);
 
-const kept = new Set(Object.values(manifest).map((src) => src.slice(7)));
+const kept = new Set(Object.values(manifest).map(({ src }) => src.slice(7)));
 for (const file of existing) {
   if (file.endsWith(".wbn") && !kept.has(file)) await rm(join(publicDir, file));
 }
 
 await mkdir(join(docs, "generated"), { recursive: true });
 await writeFile(
-  join(docs, "generated/appos-examples.json"),
+  manifestFile,
   `${JSON.stringify(Object.fromEntries(names.map((n) => [n, manifest[n]])), null, 2)}\n`,
 );
