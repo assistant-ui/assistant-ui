@@ -1,25 +1,49 @@
+import { execFile } from "node:child_process";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
 
-const skipped = new Set(["node_modules", ".next"]);
+const newest = (times: number[]) => times.reduce((a, b) => Math.max(a, b), 0);
 
 /**
  * The newest modification time of the files and folders inside `dir`. A
- * folder's changes when a file in it is added, removed or renamed. `dir`'s own
- * is left out: creating its node_modules/ or .next/ changes it.
+ * folder's changes when a file in it is added, removed or renamed.
  */
 async function newestFile(dir: string): Promise<number> {
-  let newest = 0;
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (skipped.has(entry.name)) continue;
-    const path = join(dir, entry.name);
-    newest = Math.max(
-      newest,
-      (await stat(path)).mtimeMs,
-      entry.isDirectory() ? await newestFile(path) : 0,
-    );
+  const entries = await readdir(dir, { recursive: true });
+  return newest(
+    await Promise.all(
+      entries.map(async (entry) => (await stat(join(dir, entry))).mtimeMs),
+    ),
+  );
+}
+
+/**
+ * The newest modification time of the source files inside `dir`, the ones git
+ * tracks or doesn't ignore, and of the folders holding them. `dir`'s own is
+ * left out, since creating its node_modules/ or .next/ changes it, so a file
+ * removed from the top of `dir` goes unseen.
+ */
+async function newestSource(dir: string): Promise<number> {
+  const { stdout } = await promisify(execFile)(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { cwd: dir, maxBuffer: 64 * 1024 * 1024 },
+  );
+  const paths = new Set<string>();
+  for (const file of stdout.split("\0").filter(Boolean)) {
+    for (let path = file; path !== "."; path = dirname(path)) paths.add(path);
   }
-  return newest;
+  return newest(
+    await Promise.all(
+      [...paths].map((path) =>
+        stat(join(dir, path)).then(
+          ({ mtimeMs }) => mtimeMs,
+          () => 0,
+        ),
+      ),
+    ),
+  );
 }
 
 const readJson = async (file: string) =>
@@ -63,7 +87,8 @@ async function pathImports(example: string): Promise<string[]> {
 
 /**
  * The folders of the workspace packages `dir`'s package.json depends on, and
- * of its devDependencies with `dev`.
+ * of its devDependencies with `dev`: the ones its node_modules/ links to a
+ * folder outside any node_modules/.
  */
 async function workspaceDependencies(
   dir: string,
@@ -74,16 +99,17 @@ async function workspaceDependencies(
     devDependencies?: Record<string, string>;
   };
   const dirs = await Promise.all(
-    Object.entries({
+    Object.keys({
       ...pkg.dependencies,
       ...(dev ? pkg.devDependencies : {}),
-    })
-      .filter(([, range]) => range.startsWith("workspace:"))
-      .map(([dep]) =>
-        realpath(join(dir, "node_modules", dep)).catch(() => undefined),
-      ),
+    }).map((dep) =>
+      realpath(join(dir, "node_modules", dep)).catch(() => undefined),
+    ),
   );
-  return dirs.filter((depDir) => depDir !== undefined);
+  return dirs.filter(
+    (depDir) =>
+      depDir !== undefined && !depDir.split(sep).includes("node_modules"),
+  );
 }
 
 /**
@@ -96,24 +122,21 @@ async function workspaceDependencies(
  */
 export async function newestInput(folder: string): Promise<number> {
   const example = await realpath(folder);
+  const sources = new Set([example, ...(await pathImports(example))]);
   const seen = new Set<string>();
-  const visit = async (dir: string, bySource: boolean): Promise<number> => {
+  const visit = async (dir: string): Promise<number> => {
     if (seen.has(dir)) return 0;
     seen.add(dir);
     const dist = join(dir, "dist");
-    let newest = await newestFile(
-      bySource || !(await exists(dist)) ? dir : dist,
-    );
+    const hasDist = await exists(dist);
+    const times = [
+      sources.has(dir) || !hasDist ? await newestSource(dir) : 0,
+      hasDist ? await newestFile(dist) : 0,
+    ];
     for (const dep of await workspaceDependencies(dir, dir === example)) {
-      newest = Math.max(newest, await visit(dep, false));
+      times.push(await visit(dep));
     }
-    return newest;
+    return newest(times);
   };
-  // Path imports go first: a package's source holds its dist/, so a package
-  // imported both ways is counted by its source.
-  let newest = 0;
-  for (const dir of await pathImports(example)) {
-    newest = Math.max(newest, await visit(dir, true));
-  }
-  return Math.max(newest, await visit(example, true));
+  return newest(await Promise.all([...sources].map(visit)));
 }
