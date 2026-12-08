@@ -10,7 +10,8 @@
 // with the docs.
 //
 // --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ while no file in the example is newer than it.
+// public/appos/ while no file in the example is newer than it. A rebuilt
+// workspace package doesn't count: run without the flag to pick that up.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import {
@@ -44,9 +45,12 @@ await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
 const skipped = new Set(["node_modules", ".next"]);
 
-/** The newest modification time of the example's own files. */
+/**
+ * The newest modification time of the example's own files and folders. A
+ * folder's changes when a file in it is added, removed or renamed.
+ */
 async function newestSource(dir) {
-  let newest = 0;
+  let newest = (await stat(dir)).mtimeMs;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (skipped.has(entry.name)) continue;
     const path = join(dir, entry.name);
