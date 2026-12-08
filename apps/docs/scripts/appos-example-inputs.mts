@@ -43,9 +43,7 @@ async function packageOf(path: string): Promise<string> {
  * tsconfig `paths`, other than its own folder and the folders around it.
  */
 async function pathImports(example: string): Promise<string[]> {
-  const tsconfig = await readJson(join(example, "tsconfig.json")).catch(
-    () => ({}) as Record<string, unknown>,
-  );
+  const tsconfig = await readJson(join(example, "tsconfig.json"));
   const options = (tsconfig["compilerOptions"] ?? {}) as {
     baseUrl?: string;
     paths?: Record<string, string[]>;
