@@ -57,6 +57,7 @@ function workspace() {
   link("examples/app/node_modules/tw-shimmer", "packages/tw-shimmer");
   link("examples/app/node_modules/lib", "packages/lib");
   link("examples/app/node_modules/next", "packages/next");
+  write("node_modules/.pnpm/react@19.0.0/node_modules/react/package.json", {});
   write("node_modules/.pnpm/react@19.0.0/node_modules/react/index.js", "");
   link(
     "examples/app/node_modules/react",
