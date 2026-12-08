@@ -107,7 +107,7 @@ async function workspaceDependencies(
     ),
   );
   return dirs.filter(
-    (depDir) =>
+    (depDir): depDir is string =>
       depDir !== undefined && !depDir.split(sep).includes("node_modules"),
   );
 }
@@ -116,9 +116,8 @@ async function workspaceDependencies(
  * The newest modification time of what an appOS example's bundle is built
  * from: the example's own files, and each workspace package it imports,
  * transitively (the example's devDependencies too, since its build runs
- * them). A package imported by name counts by its dist/, or by its source
- * when it ships source (no dist/). A package imported by path (tsconfig
- * `paths`) counts by its source.
+ * them). A package counts by its dist/, and by its source when it has no
+ * dist/ or the example imports it by path (tsconfig `paths`).
  */
 export async function newestInput(folder: string): Promise<number> {
   const example = await realpath(folder);
