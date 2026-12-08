@@ -271,7 +271,7 @@ const KIND_OF_SECTION: Record<string, ElementKind> = {
 
 /** The kind of an element whose section says how it is fed rather than what it does, read from its name. */
 const KIND_OF_NAME: readonly (readonly [RegExp, ElementKind])[] = [
-  [/^atif-ui-|^elements-trace$/, "Agents"],
+  [/^atif-ui-/, "Agents"],
   [/thread|assistant-(modal|sidebar)|conversation-map/, "Thread"],
   [
     /voice|model-(selector|picker|selection)|composer|suggestions|context-(display|usage)/,

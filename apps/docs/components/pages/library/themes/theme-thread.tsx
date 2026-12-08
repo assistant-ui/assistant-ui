@@ -94,7 +94,7 @@ export function ThemeThread() {
   const [reaction, setReaction] = useState<Reaction>(null);
   const [copied, setCopied] = useState(false);
   const [turns, setTurns] = useState<readonly string[]>([]);
-  const ticks = useTicks(turns.length > 0, 100, turns.length);
+  const ticks = useTicks(turns.length > 0, 100, turns.length, REPLY_TENTHS);
   const running = turns.length > 0 && ticks < REPLY_TENTHS;
   const scrollerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
