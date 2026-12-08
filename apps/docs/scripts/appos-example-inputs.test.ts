@@ -58,7 +58,7 @@ function workspace() {
   link("examples/app/node_modules/lib", "packages/lib");
   link("examples/app/node_modules/next", "packages/next");
   write("node_modules/.pnpm/react@19.0.0/node_modules/react/package.json", {});
-  write("node_modules/.pnpm/react@19.0.0/node_modules/react/index.js", "");
+  write("node_modules/.pnpm/react@19.0.0/node_modules/react/dist/index.js", "");
   link(
     "examples/app/node_modules/react",
     "node_modules/.pnpm/react@19.0.0/node_modules/react",
@@ -151,7 +151,7 @@ it.each([
   ],
   [
     "an update to a registry package",
-    touch("node_modules/.pnpm/react@19.0.0/node_modules/react/index.js"),
+    touch("node_modules/.pnpm/react@19.0.0/node_modules/react/dist/index.js"),
   ],
   [
     "a Turbo log and a coverage report",
