@@ -18,7 +18,10 @@ import { AssistantRuntimeProvider } from "../AssistantRuntimeProvider";
 import { useExternalStoreRuntime } from "./useExternalStoreRuntime";
 import { useRemoteThreadListRuntime } from "./useRemoteThreadListRuntime";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const Provider = ({ children }: PropsWithChildren) => <>{children}</>;
 
@@ -168,3 +171,55 @@ it.each([true, false])(
     unsubscribe();
   },
 );
+
+// The legacy provider's core refuses to detach the new thread. The deprecated
+// detach() returns nothing, so it logs that failure like the store's actions
+// do instead of leaving it unhandled.
+it("logs a failed detach() of the new thread on the legacy provider and leaves nothing unhandled", async () => {
+  const adapter = makeAdapter({ unstable_Provider: Provider });
+  let runtime!: AssistantRuntime;
+  const App = () => {
+    runtime = useRemoteThreadListRuntime({
+      adapter,
+      runtimeHook: function useThreadRuntime() {
+        return useExternalStoreRuntime({
+          messages: [] as TestMessage[],
+          convertMessage: (message: TestMessage) => message,
+          onNew: async () => {},
+        });
+      },
+    });
+    return (
+      <AssistantRuntimeProvider runtime={runtime}>
+        {null}
+      </AssistantRuntimeProvider>
+    );
+  };
+
+  render(<App />);
+  await actSettled(() => runtime.threads.getLoadThreadsPromise());
+  const newThreadId = runtime.threads.getState().mainThreadId;
+  expect(runtime.threads.getItemById(newThreadId).getState().status).toBe(
+    "new",
+  );
+
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    act(() => runtime.threads.getItemById(newThreadId).detach());
+    // Node reports an unhandled rejection once the microtasks drain.
+    await waitFor(() => expect(error).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
+
+  expect(unhandled).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalledExactlyOnceWith(
+    "[assistant-ui] thread list detach failed:",
+    expect.objectContaining({
+      message: `Thread "${newThreadId}" has status "new", so it cannot be detached.`,
+    }),
+  );
+});
