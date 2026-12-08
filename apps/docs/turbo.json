@@ -3,11 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build:dependency",
-        "generate:type-docs",
-        "//#docs-source-inputs"
-      ],
+      "dependsOn": ["^build", "generate:type-docs", "//#docs-source-inputs"],
       "inputs": [
         "$TURBO_EXTENDS$",
         ".env*",

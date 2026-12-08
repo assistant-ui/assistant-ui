@@ -26,11 +26,11 @@ it("makes each appOS example a workspace devDependency of the docs", () => {
   }
 });
 
-// The docs tasks depend on `^build:dependency`, which is each dependency's
-// `build` (root turbo.json). An example overrides it to build only what it
-// imports: the docs build runs the example's `next build` itself, and the
-// docs' typecheck and tests never need it.
-it("keeps each appOS example's own build out of the docs tasks", () => {
+// The docs' typecheck, tests and dev depend on `^build:dependency`, which is
+// each dependency's `build` (root turbo.json). An example overrides it to
+// build only what it imports, since those tasks never use the example's own
+// `next build`.
+it("keeps each appOS example's own build out of the docs' other tasks", () => {
   for (const name of names) {
     const turbo = JSON.parse(
       readFileSync(resolve(docs, `../../examples/${name}/turbo.json`), "utf8"),

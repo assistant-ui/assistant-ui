@@ -5,14 +5,22 @@
 // templates. `next build` runs in each one with appOS's Next.js adapter set
 // through NEXT_ADAPTER_PATH (Next's default `adapterPath`), which writes the
 // app to `.next/appos/`, and the bundle is packed here. The examples are
-// workspace devDependencies of the docs, so Turbo builds what they import
-// first and Vercel installs them with the docs.
+// workspace devDependencies of the docs, so Turbo runs their own build first
+// (never alongside this one, in the same `.next`) and Vercel installs them
+// with the docs.
 //
 // --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ instead of building it again.
+// public/appos/ while no file in the example is newer than it.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,8 +42,35 @@ const names = getAppOSExamples();
 
 await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
-const builtBefore = (name) =>
-  existing.find((file) => file.startsWith(`${name}.`) && file.endsWith(".wbn"));
+const skipped = new Set(["node_modules", ".next"]);
+
+/** The newest modification time of the example's own files. */
+async function newestSource(dir) {
+  let newest = 0;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (skipped.has(entry.name)) continue;
+    const path = join(dir, entry.name);
+    newest = Math.max(
+      newest,
+      entry.isDirectory()
+        ? await newestSource(path)
+        : (await stat(path)).mtimeMs,
+    );
+  }
+  return newest;
+}
+
+/** The example's bundle in public/appos/, if it is newer than the example. */
+async function builtBefore(name) {
+  const file = existing.find(
+    (file) => file.startsWith(`${name}.`) && file.endsWith(".wbn"),
+  );
+  if (!file) return undefined;
+  const { mtimeMs } = await stat(join(publicDir, file));
+  return mtimeMs >= (await newestSource(join(repo, "examples", name)))
+    ? file
+    : undefined;
+}
 
 /** Builds one example with the adapter and returns its bundle's public filename. */
 async function build(name) {
@@ -71,7 +106,7 @@ const workers = Array.from(
   { length: Math.max(1, Math.floor(availableParallelism() / 4)) },
   async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
-      const reuse = ifMissing ? builtBefore(name) : undefined;
+      const reuse = ifMissing ? await builtBefore(name) : undefined;
       manifest[name] = `/appos/${reuse ?? (await build(name))}`;
     }
   },

@@ -15,9 +15,10 @@ import { test } from "node:test";
 // (apps/docs/scripts/build-appos-examples.mjs) and keeps them in its own
 // outputs. Each such example is a workspace devDependency of the docs, so a
 // cached docs build must miss when one of them changes, and what the example
-// imports must build first. The example's own `next build` must not run in
-// any docs task: the docs build runs it itself, and typecheck and tests don't
-// need it. This runs Turbo's planner on a three-package fixture with the
+// imports must build first. The docs build runs `next build` in the example
+// itself, in the example's `.next`, so the example's own build must finish
+// before it. The other docs tasks don't use the example's build and must not
+// run it. This runs Turbo's planner on a three-package fixture with the
 // repo's real turbo.json files.
 const repo = resolve(import.meta.dirname, "..");
 const docs = "apps/docs";
@@ -65,6 +66,7 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
     typecheck: "node -e 0",
     test: "node -e 0",
     "test:coverage": "node -e 0",
+    dev: "node -e 0",
   };
   write(`${docs}/package.json`, {
     name: docsName,
@@ -109,19 +111,24 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
     return { ...docsTask, run };
   };
 
-  for (const task of ["build", "typecheck", "test", "test:coverage"]) {
+  for (const task of ["build", "dev", "typecheck", "test", "test:coverage"]) {
     const { run } = plan(task);
     assert.ok(
       run.includes(`${libName}#build`),
       `docs ${task}: what the example imports builds first`,
     );
-    assert.ok(
-      !run.includes(`${name}#build`),
-      `docs ${task}: the example's own build doesn't run`,
+    assert.equal(
+      run.includes(`${name}#build`),
+      task === "build",
+      `docs ${task}: the example's own build runs only for the docs build`,
     );
   }
 
   const baseline = plan();
+  assert.ok(
+    baseline.dependencies.includes(`${name}#build`),
+    "the example's own build finishes before the docs build",
+  );
   assert.ok(
     baseline.outputs.includes("public/appos/**"),
     "the docs build caches the bundles it writes",

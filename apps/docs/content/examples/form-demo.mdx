@@ -78,6 +78,8 @@ export async function POST(req: Request) {
 }
 ```
 
+`"openai/gpt-6-luna"` goes through the AI SDK's default provider, the Vercel AI Gateway, so the route needs `AI_GATEWAY_API_KEY`. To call OpenAI directly with `OPENAI_API_KEY`, pass `openai("gpt-6-luna")` from `@ai-sdk/openai` instead.
+
 ### Page Component
 
 ```tsx
