@@ -46,7 +46,7 @@ export const SignupForm: FC = () => {
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
           <CheckCircle2 className="size-10 text-green-600" />
-          <p className="text-lg font-semibold">You&apos;re signed up!</p>
+          <p className="text-lg font-semibold">Example form submitted</p>
           <p className="text-muted-foreground text-sm">
             This example doesn&apos;t send the form anywhere. Connect{" "}
             <code>lib/submitSignup.ts</code> to your backend to keep the

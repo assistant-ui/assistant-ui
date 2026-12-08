@@ -35,7 +35,7 @@ npm run dev
 
 ## Submitting
 
-`lib/submitSignup.ts` sends nothing: it waits half a second and resolves, so the form shows "You're signed up!". Replace it with a call to your own backend. The example used to post the form from a server action to an endpoint set in `ASSISTANT_UI_SUBMIT_SIGNUP_ENDPOINT`. The docs run it as an appOS app, which has no server actions, so that call is gone.
+`lib/submitSignup.ts` sends nothing: it waits half a second and resolves, so the form shows "Example form submitted". Replace it with a call to your own backend. The example used to post the form from a server action to an endpoint set in `ASSISTANT_UI_SUBMIT_SIGNUP_ENDPOINT`. The docs run it as an appOS app, which has no server actions, so that call is gone.
 
 ## How the docs run it
 
