@@ -51,7 +51,9 @@ const hashes = Object.fromEntries(
   names.map((name) => [name, `${turboHashes[name]} appos@${version}`]),
 );
 const previous = ifMissing
-  ? await readFile(manifestFile, "utf8").then(JSON.parse, () => ({}))
+  ? await readFile(manifestFile, "utf8")
+      .then(JSON.parse)
+      .catch(() => ({}))
   : {};
 
 /** Builds one example with the adapter and returns its bundle's public filename. */
