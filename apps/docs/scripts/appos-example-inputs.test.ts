@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -71,35 +72,70 @@ function workspace() {
 const now = Date.now() / 1000;
 const built = now + 60;
 
-async function newestAfterTouch(file: string) {
+const later = now + 120;
+
+async function newestAfter(change: (root: string) => void) {
   const root = workspace();
   try {
     const example = join(root, "examples/app");
     expect(await newestInput(example)).toBeLessThan(built * 1000);
-    utimesSync(join(root, file), now + 120, now + 120);
+    change(root);
     return await newestInput(example);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
+const touch = (file: string) => (root: string) =>
+  utimesSync(join(root, file), later, later);
+
 it.each([
-  ["an edit to the example", "examples/app/app/page.tsx"],
+  ["an edit to the example", touch("examples/app/app/page.tsx")],
   [
     "an edit to packages/ui/src",
-    "packages/ui/src/components/react/assistant-ui/thread.tsx",
+    touch("packages/ui/src/components/react/assistant-ui/thread.tsx"),
   ],
-  ["an edit to what packages/ui imports", "packages/heat-graph/dist/index.js"],
-  ["an edit to tw-shimmer's CSS", "packages/tw-shimmer/src/index.css"],
-  ["a rebuilt dist/", "packages/lib/dist/index.js"],
-  ["a rebuilt devDependency of the example", "packages/next/dist/index.js"],
-])("rebuilds the bundle after %s", async (_, file) => {
-  expect(await newestAfterTouch(file)).toBeGreaterThan(built * 1000);
+  [
+    "an edit to what packages/ui imports",
+    touch("packages/heat-graph/dist/index.js"),
+  ],
+  ["an edit to tw-shimmer's CSS", touch("packages/tw-shimmer/src/index.css")],
+  ["a rebuilt dist/", touch("packages/lib/dist/index.js")],
+  [
+    "a rebuilt devDependency of the example",
+    touch("packages/next/dist/index.js"),
+  ],
+  [
+    "a page is removed",
+    (root: string) => {
+      rmSync(join(root, "examples/app/app/page.tsx"));
+      touch("examples/app/app")(root);
+    },
+  ],
+])("rebuilds the bundle after %s", async (_, change) => {
+  expect(await newestAfter(change)).toBeGreaterThan(built * 1000);
 });
 
 it.each([
-  ["a source edit not yet built to dist/", "packages/lib/src/index.ts"],
-  ["an edit to a dependency's devDependency", "packages/tooling/index.ts"],
-])("keeps the bundle after %s", async (_, file) => {
-  expect(await newestAfterTouch(file)).toBeLessThan(built * 1000);
+  ["a source edit not yet built to dist/", touch("packages/lib/src/index.ts")],
+  [
+    "an edit to a dependency's devDependency",
+    touch("packages/tooling/index.ts"),
+  ],
+  [
+    // A fresh install creates node_modules/ in every package's folder.
+    "a fresh install",
+    (root: string) => {
+      for (const dir of [
+        "examples/app",
+        ...readdirSync(join(root, "packages")).map((pkg) => `packages/${pkg}`),
+      ]) {
+        mkdirSync(join(root, dir, "node_modules"), { recursive: true });
+        touch(`${dir}/node_modules`)(root);
+        touch(dir)(root);
+      }
+    },
+  ],
+])("keeps the bundle after %s", async (_, change) => {
+  expect(await newestAfter(change)).toBeLessThan(built * 1000);
 });

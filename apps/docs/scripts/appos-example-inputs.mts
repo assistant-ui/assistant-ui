@@ -4,17 +4,19 @@ import { dirname, join, relative, resolve } from "node:path";
 const skipped = new Set(["node_modules", ".next"]);
 
 /**
- * The newest modification time of the files and folders under `dir`. A
- * folder's changes when a file in it is added, removed or renamed.
+ * The newest modification time of the files and folders inside `dir`. A
+ * folder's changes when a file in it is added, removed or renamed. `dir`'s own
+ * is left out: creating its node_modules/ or .next/ changes it.
  */
 async function newestFile(dir: string): Promise<number> {
-  let newest = (await stat(dir)).mtimeMs;
+  let newest = 0;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (skipped.has(entry.name)) continue;
     const path = join(dir, entry.name);
     newest = Math.max(
       newest,
-      entry.isDirectory() ? await newestFile(path) : (await stat(path)).mtimeMs,
+      (await stat(path)).mtimeMs,
+      entry.isDirectory() ? await newestFile(path) : 0,
     );
   }
   return newest;
