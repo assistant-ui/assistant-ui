@@ -86,6 +86,7 @@ const createRollingCloud = (next: (request: string) => Pod) => {
       leases.set(leaseId, { messageId: null, status: "running" });
       return { lease_id: leaseId, heartbeat_interval_ms: 20_000 };
     }),
+    // v0.2.11 and v0.2.12 answer heartbeats and ends alike (heartbeatRunLease, endRunLease).
     heartbeat: vi.fn(async (_threadId: string, leaseId: string) => {
       next("heartbeat");
       const lease = leases.get(leaseId);
@@ -242,25 +243,32 @@ describe("CloudMessagePersistence during a roll from v0.2.11 to v0.2.12", () => 
     expect(rows.size).toBe(0);
   });
 
-  it("does not write without the lease after a lease write whose outcome is unknown", async () => {
+  it("does not store a second row after a lease write whose outcome is unknown", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { cloud, messages, runs } = createRollingCloud(openOnNewWriteOnOld);
+    const creates: Pod[] = ["v0.2.12", "v0.2.11"];
+    const { cloud, messages, runs, rows } = createRollingCloud((request) =>
+      request === "create" ? creates.shift()! : "v0.2.12",
+    );
     const persistence = new CloudMessagePersistence(cloud);
-
     await persistence.beginRun("t1", "a1", null);
-    // The write may have reached a v0.2.12 pod, which bound the lease to a row.
-    messages.create.mockRejectedValueOnce(new Error("socket hang up"));
+
+    // A v0.2.12 pod stores the reply and binds the lease, but the answer is lost.
+    const create = messages.create.getMockImplementation()!;
+    messages.create.mockImplementationOnce(async (...args) => {
+      await create(...args);
+      throw new Error("socket hang up");
+    });
     await expect(
       persistence.append("t1", "a1", null, "aui/v0", partial, "running"),
     ).rejects.toThrow("socket hang up");
+    expect(rows.size).toBe(1);
 
-    await persistence.append("t1", "a1", null, "aui/v0", done, "done");
+    // Under its new id the reply has no row, and v0.2.11 refuses the lease.
+    await persistence.rename("a1", "a2");
+    await persistence.append("t1", "a2", null, "aui/v0", done, "done");
     expect(messages.create).toHaveBeenCalledTimes(2);
-    expect(messages.create).toHaveBeenLastCalledWith(
-      "t1",
-      expect.objectContaining({ lease_id: "lease_1" }),
-    );
     expect(runs.heartbeat).not.toHaveBeenCalled();
-    expect(persistence.hasOpenRun("a1")).toBe(false);
+    expect(rows.size).toBe(1);
+    expect(persistence.hasOpenRun("a2")).toBe(false);
   });
 });

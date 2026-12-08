@@ -68,8 +68,9 @@ type FailedAppend = {
  * lease that is lost (ended elsewhere, superseded or refused) is final: the
  * message gets no further writes from this persistence. While a server rolls
  * to v0.2.12, an older pod refuses writes under a lease opened on v0.2.12
- * until a v0.2.12 pod has taken one; such a write lands without the lease
- * while the lease is still running.
+ * until a v0.2.12 pod has taken one. While every write so far was refused
+ * that way, a refused write lands without the lease if the lease is still
+ * running.
  */
 export class CloudMessagePersistence {
   private idMapping = new Map<string, string | Promise<string>>();

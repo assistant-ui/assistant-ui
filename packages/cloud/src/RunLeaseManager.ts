@@ -219,7 +219,10 @@ export class RunLeaseManager {
    * after a newer run replaced the lease. v0.2.12 takes such a write or
    * answers run_ended. So after a lease_mismatch the write lands without the
    * lease if a heartbeat, which both answer alike, shows the lease still
-   * running and this run still holds it.
+   * running and this run still holds it. A pod before v0.2.12 has no write
+   * conditional on an unbound lease, so a newer run that opens between the
+   * heartbeat and the write leaves the rows as if the write had landed just
+   * before it; the run's next write is refused.
    */
   private async holderWrite<T>(
     threadId: string,
@@ -236,14 +239,15 @@ export class RunLeaseManager {
         open.unbound = false;
         throw error;
       }
-      await this.getCloud()
+      const beat = await this.getCloud()
         .threads.runs.heartbeat(threadId, open.leaseId)
-        .catch((beat: unknown) => {
-          throw beat instanceof CloudAPIError &&
-            (beat.status === 409 || beat.status === 404)
+        .catch((failure: unknown) => {
+          throw failure instanceof CloudAPIError &&
+            (failure.status === 409 || failure.status === 404)
             ? error
-            : beat;
+            : failure;
         });
+      open.intervalMs = beat.heartbeat_interval_ms;
       if (this.runs.get(messageId) !== open) throw error;
       return write(undefined);
     }
