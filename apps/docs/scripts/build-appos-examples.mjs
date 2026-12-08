@@ -10,14 +10,15 @@
 // with the docs.
 //
 // --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ while no file in the example is newer than it. A rebuilt
-// workspace package doesn't count: run without the flag to pick that up.
+// public/appos/ while nothing it is built from is newer: no file in the
+// example, and no built file (dist/) of a workspace package it imports.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -64,14 +65,36 @@ async function newestSource(dir) {
   return newest;
 }
 
-/** The example's bundle in public/appos/, if it is newer than the example. */
+/**
+ * The newest of the package's own files (for an example) or its dist/ (for a
+ * workspace package), and of the workspace packages it imports, transitively.
+ */
+async function newestInput(dir, own, seen = new Set()) {
+  seen.add(dir);
+  let newest = own
+    ? await newestSource(dir)
+    : await newestSource(join(dir, "dist")).catch(() => 0);
+  const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  for (const [dep, range] of Object.entries(deps)) {
+    if (!String(range).startsWith("workspace:")) continue;
+    const depDir = await realpath(join(dir, "node_modules", dep)).catch(
+      () => undefined,
+    );
+    if (!depDir || seen.has(depDir)) continue;
+    newest = Math.max(newest, await newestInput(depDir, false, seen));
+  }
+  return newest;
+}
+
+/** The example's bundle in public/appos/, if it is newer than its inputs. */
 async function builtBefore(name) {
   const file = existing.find(
     (file) => file.startsWith(`${name}.`) && file.endsWith(".wbn"),
   );
   if (!file) return undefined;
   const { mtimeMs } = await stat(join(publicDir, file));
-  return mtimeMs >= (await newestSource(join(repo, "examples", name)))
+  return mtimeMs >= (await newestInput(join(repo, "examples", name), true))
     ? file
     : undefined;
 }
