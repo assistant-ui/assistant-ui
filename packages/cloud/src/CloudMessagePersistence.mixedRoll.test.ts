@@ -21,7 +21,10 @@ const refuse = (status: number, code: string) =>
  * create.ts). `next` picks the pod that serves each request.
  */
 const createRollingCloud = (next: (request: string) => Pod) => {
-  const rows = new Map<string, { content: unknown; externalId?: string }>();
+  const rows = new Map<
+    string,
+    { content: unknown; externalId: string | undefined }
+  >();
   const leases = new Map<string, Lease>();
   let ids = 0;
 
@@ -47,15 +50,13 @@ const createRollingCloud = (next: (request: string) => Pod) => {
     create: vi.fn(async (_threadId: string, body: Body) => {
       const pod = next("create");
       const existing = rowOf(body.external_id);
-      if (body.lease_id !== undefined) {
-        const lease = leaseWrite(pod, body.lease_id, existing ?? null);
-        const id = existing ?? `msg_${++ids}`;
-        rows.set(id, { content: body.content, externalId: body.external_id });
-        lease.messageId = id;
-        return { message_id: id };
-      }
+      const lease =
+        body.lease_id === undefined
+          ? undefined
+          : leaseWrite(pod, body.lease_id, existing ?? null);
       const id = existing ?? `msg_${++ids}`;
       rows.set(id, { content: body.content, externalId: body.external_id });
+      if (lease) lease.messageId = id;
       return { message_id: id };
     }),
     update: vi.fn(
