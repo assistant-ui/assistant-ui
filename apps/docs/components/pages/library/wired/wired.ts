@@ -392,11 +392,6 @@ export const WIRED_DEMOS: readonly WiredDemo[] = [
     looks: [{ key: "default", label: "Default" }],
   },
   {
-    element: "elements-trace",
-    slug: "trace",
-    looks: [{ key: "default", label: "Default" }],
-  },
-  {
     element: "atif-ui-waterfall",
     slug: "atif-ui-waterfall",
     looks: [{ key: "default", label: "Default" }],

@@ -117,11 +117,6 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
   "elements-shiki-highlighter": [{ key: "elements-shiki-highlighter" }],
   "elements-model-picker": [{ key: "model-selector/static" }],
   "elements-reasoning-panel": [{ key: "reasoning/static" }],
-  "elements-trace": [
-    { key: "elements-trace", label: "Default" },
-    { key: "elements-trace/failed", label: "Failed" },
-    { key: "elements-trace/error", label: "Stack trace" },
-  ],
   // atif-ui's Waterfall, demoed on its sample traces in `demos/atif-ui.tsx`.
   "atif-ui-waterfall": [
     { key: "atif-ui-waterfall", label: "Default" },

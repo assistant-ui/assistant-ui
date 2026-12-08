@@ -9,9 +9,6 @@ export const WIRED_DEMO_COMPONENTS: Record<string, ComponentType> = {
   "wired/loading-state": guardLazy(
     dynamic(() => import("./loading-state").then((m) => m.WiredLoadingState)),
   ),
-  "wired/trace": guardLazy(
-    dynamic(() => import("./trace").then((m) => m.WiredTrace)),
-  ),
   "wired/atif-ui-waterfall": guardLazy(
     dynamic(() =>
       import("./atif-ui-waterfall").then((m) => m.WiredAtifWaterfall),
