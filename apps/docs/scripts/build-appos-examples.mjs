@@ -10,7 +10,8 @@
 // with the docs.
 //
 // --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ while nothing it is built from is newer (appos-example-inputs.mts).
+// public/appos/ while nothing it is built from is newer
+// (appos-example-inputs.mts).
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import {
