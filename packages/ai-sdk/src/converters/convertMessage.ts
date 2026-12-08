@@ -101,6 +101,25 @@ export type AISDKMessageConverterMetadata =
 function stripClosingDelimiters(json: string): string {
   let end = json.length;
   while (end > 0 && '}]"'.includes(json[end - 1]!)) end--;
+
+  // A `]` or `}` inside a string is part of the value, not a delimiter the
+  // repair added: `{"q":"a]"}` ends at the `]` of the value, so only the root
+  // brace and the closing quote are synthetic.
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const char = json[i]!;
+    if (!inString) {
+      if (char === '"') inString = true;
+      continue;
+    }
+    if (char === "\\") {
+      i++;
+    } else if (char === '"') {
+      inString = false;
+    } else if (i >= end && (char === "]" || char === "}")) {
+      end = i + 1;
+    }
+  }
   return json.slice(0, end);
 }
 

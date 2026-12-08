@@ -1084,7 +1084,45 @@ describe("AISDKMessageConverter", () => {
     expect(toolCall?.argsText).toBe('{"city":"NYC');
   });
 
-  it("strips exactly the trailing run of closing characters", () => {
+  it("keeps a closing character that belongs to a streaming value", () => {
+    const convert = (input: Record<string, unknown>) => {
+      const converted = AISDKMessageConverter.toThreadMessages([
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "tc-1",
+              state: "input-streaming",
+              input,
+            },
+          ],
+        },
+      ] as any);
+      return converted[0]?.content[0] as any;
+    };
+
+    const bracket = convert({ filter: "a]" });
+    expect(bracket.argsText).toBe('{"filter":"a]');
+    expect(Object.fromEntries(Object.entries(bracket.args))).toEqual({
+      filter: "a]",
+    });
+
+    const brace = convert({ pattern: "x}" });
+    expect(brace.argsText).toBe('{"pattern":"x}');
+    expect(Object.fromEntries(Object.entries(brace.args))).toEqual({
+      pattern: "x}",
+    });
+
+    // Only the outer closers are synthetic; the ones the value brought stay.
+    const nested = convert({ query: { input: "a]}", limit: 3 } });
+    expect(Object.fromEntries(Object.entries(nested.args))).toEqual({
+      query: { input: "a]}", limit: 3 },
+    });
+  });
+
+  it("strips closing delimiters that are not inside a string", () => {
     const convertArgsText = (text: string) => {
       stableStringifySpy.mockReturnValueOnce(text);
       const converted = AISDKMessageConverter.toThreadMessages([
@@ -1103,10 +1141,36 @@ describe("AISDKMessageConverter", () => {
       ] as any);
       return (converted[0]?.content[0] as any)?.argsText;
     };
+    // The repaired text ends at the last character of the value, so a closer
+    // inside a string is data rather than a synthetic delimiter.
+    const expected = (text: string) => {
+      let end = text.length;
+      while (end > 0 && '}]"'.includes(text[end - 1]!)) end--;
+      let inString = false;
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i]!;
+        if (!inString) {
+          if (char === '"') inString = true;
+          continue;
+        }
+        if (char === "\\") i++;
+        else if (char === '"') inString = false;
+        else if (i >= end && (char === "]" || char === "}")) end = i + 1;
+      }
+      return text.slice(0, end);
+    };
     const alphabet = ["}", "]", '"', "a", "\\", "{", "[", "\n", " ", "😀"];
     let seed = 7;
     const next = () => (seed = (seed * 48271) % 0x7fffffff);
-    const texts = ["", "}", '"]}', '{"a":"x"}', '{"a":"}}x"}', "\uD800}"];
+    const texts = [
+      "",
+      "}",
+      '"]}',
+      '{"a":"x"}',
+      '{"a":"}}x"}',
+      '{"a":"x]"}',
+      "\uD800}",
+    ];
     for (let i = 0; i < 300; i++) {
       texts.push(
         Array.from(
@@ -1117,7 +1181,7 @@ describe("AISDKMessageConverter", () => {
     }
 
     for (const text of texts) {
-      expect(convertArgsText(text)).toBe(text.replace(/[}\]"]+$/, ""));
+      expect(convertArgsText(text)).toBe(expected(text));
     }
   });
 
