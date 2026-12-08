@@ -212,6 +212,36 @@ describe("CloudMessagePersistence during a roll from v0.2.11 to v0.2.12", () => 
     expect(persistence.hasOpenRun("a1")).toBe(false);
   });
 
+  it("drops the write when the thread is switched while the lease is checked", async () => {
+    const { cloud, messages, runs, rows } =
+      createRollingCloud(openOnNewWriteOnOld);
+    const persistence = new CloudMessagePersistence(cloud);
+    await persistence.beginRun("t1", "a1", null);
+
+    let beat!: () => void;
+    runs.heartbeat.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          beat = () => resolve({ heartbeat_interval_ms: 20_000 });
+        }),
+    );
+    const append = persistence.append(
+      "t1",
+      "a1",
+      null,
+      "aui/v0",
+      partial,
+      "running",
+    );
+    await vi.waitFor(() => expect(runs.heartbeat).toHaveBeenCalled());
+    persistence.reset();
+    beat();
+    await expect(append).rejects.toThrow("The run lease was lost.");
+
+    expect(messages.create).toHaveBeenCalledTimes(1);
+    expect(rows.size).toBe(0);
+  });
+
   it("does not write without the lease after a lease write whose outcome is unknown", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { cloud, messages, runs } = createRollingCloud(openOnNewWriteOnOld);

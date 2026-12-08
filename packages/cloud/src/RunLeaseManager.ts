@@ -195,7 +195,7 @@ export class RunLeaseManager {
     write: (leaseId: string | undefined) => Promise<T>,
   ): Promise<T | undefined> {
     try {
-      return await this.holderWrite(threadId, open, write);
+      return await this.holderWrite(threadId, messageId, open, write);
     } catch (error) {
       // A reset since the write started leaves the id to whichever run holds it now.
       const held = this.runs.get(messageId) === open;
@@ -215,13 +215,15 @@ export class RunLeaseManager {
   /**
    * Writes with the lease. A server before v0.2.12 answers lease_mismatch to
    * every write under a lease that no write has bound to a message yet, as a
-   * run opened on v0.2.12 meets while the server rolls between the two.
-   * v0.2.12 answers that lease run_ended once a newer run replaced it, so
-   * after a lease_mismatch the write lands without the lease if a heartbeat
-   * shows the lease still running.
+   * run opened on v0.2.12 meets while the server rolls between the two, even
+   * after a newer run replaced the lease. v0.2.12 takes such a write or
+   * answers run_ended. So after a lease_mismatch the write lands without the
+   * lease if a heartbeat, which both answer alike, shows the lease still
+   * running and this run still holds it.
    */
   private async holderWrite<T>(
     threadId: string,
+    messageId: string,
     open: OpenRun,
     write: (leaseId: string | undefined) => Promise<T>,
   ): Promise<T> {
@@ -242,6 +244,7 @@ export class RunLeaseManager {
             ? error
             : beat;
         });
+      if (this.runs.get(messageId) !== open) throw error;
       return write(undefined);
     }
   }
