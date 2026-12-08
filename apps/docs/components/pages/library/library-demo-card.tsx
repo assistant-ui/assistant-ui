@@ -41,7 +41,7 @@ import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { Menu } from "@base-ui/react/menu";
 import { DEFAULT_STATE_KEY } from "@/components/demo/elements/states/types";
 import { BLOCK_LOOKS } from "@/components/pages/library/blocks/blocks";
-import { WIRED_LOOKS } from "@/components/pages/library/wired/wired";
+import { WIRED_LOOKS } from "@/components/pages/library/demos/wired/wired";
 import {
   capsule,
   control,
@@ -53,7 +53,8 @@ import {
   useElementStates,
   withState,
 } from "@/components/pages/library/preview-stage";
-import { WiredLookContext } from "@/components/pages/library/wired/wired-thread";
+import { WiredLookContext } from "@/components/pages/library/demos/wired/wired-thread";
+import { PlatformBadge } from "@/components/pages/library/platform-badge";
 import { useSavedItems } from "@/components/pages/library/saved-items";
 import { cn } from "@/lib/utils";
 
@@ -185,6 +186,7 @@ export function LibraryDemoCard({
   demo,
   examples,
   span,
+  platforms,
   builds,
   checks,
 }: {
@@ -197,6 +199,8 @@ export function LibraryDemoCard({
   examples: readonly CardExample[];
   /** Whether the card spans its row, for a demo taller than a card. */
   span: CardSpan;
+  /** The platforms the item ships on, each drawn as a badge. */
+  platforms: readonly string[];
   /** Each build the item installs as; empty when no command installs it. */
   builds: readonly InstallBuild[];
   /** What the viewer checks in the item's files; empty for items it does not check. */
@@ -353,6 +357,9 @@ export function LibraryDemoCard({
             {title}
           </h3>
         </Link>
+        {platforms.map((platform) => (
+          <PlatformBadge key={platform} platform={platform} />
+        ))}
         <CardChecks title={title} demo={demo} card={card} checks={checks} />
         <CardMore
           title={title}

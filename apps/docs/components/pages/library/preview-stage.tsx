@@ -35,7 +35,7 @@ import {
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { DEFAULT_STATE_KEY } from "@/components/demo/elements/states/types";
 import { BLOCK_LOOKS } from "@/components/pages/library/blocks/blocks";
-import { WIRED_LOOKS } from "@/components/pages/library/wired/wired";
+import { WIRED_LOOKS } from "@/components/pages/library/demos/wired/wired";
 import {
   loadLibraryStates,
   type LibraryStates,

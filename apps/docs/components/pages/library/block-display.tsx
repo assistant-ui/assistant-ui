@@ -7,8 +7,9 @@ import {
   type CheckGroup,
 } from "@/components/pages/library/checks/element-checks";
 import { registry as publishedItems } from "../../../../registry/src/registry";
-import { getWiredDemo } from "@/components/pages/library/wired/wired";
+import { getWiredDemo } from "@/components/pages/library/demos/wired/wired";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
+import { libraryItemCss } from "@/components/pages/library/item-extras";
 import { BlockViewer } from "@/components/pages/library/block-viewer";
 import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
 import type { ReactNode } from "react";
@@ -16,6 +17,7 @@ import {
   createFileTreeForRegistryItemFiles,
   getLibraryItemFiles,
   getNativeElementSource,
+  getDemoFiles,
   getWiredFiles,
   cardSpan,
   type LibraryItem,
@@ -69,10 +71,15 @@ export async function BlockDisplay({
 }) {
   const own = await getLibraryItemFiles(item);
   if (!own) return null;
-  // The checks read the element's own files; the Code tab adds its wired demo's.
+  // The checks read the item's own files; the Code tab adds its demo and its wired demo.
+  const demoFiles = await getDemoFiles(item);
+  const extraFiles = [
+    ...demoFiles,
+    ...(item.category === "elements" ? await getWiredFiles(item.name) : []),
+  ];
   const files =
-    item.category === "elements"
-      ? { ...own, files: [...own.files, ...(await getWiredFiles(item.name))] }
+    extraFiles.length > 0
+      ? { ...own, files: [...own.files, ...extraFiles] }
       : own;
 
   const checks = await libraryItemChecks(item, own);
@@ -100,6 +107,7 @@ export async function BlockDisplay({
           foldersFirst: item.section === "examples",
         }),
         ...(rendered ? { rendered } : {}),
+        css: await libraryItemCss(item),
         ...(item.related ? { related: item.related } : {}),
         ...(checks.length > 0 ? { checks } : {}),
         cardSpan: cardSpan(item.examples[0]?.name),

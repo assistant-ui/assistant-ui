@@ -14,7 +14,7 @@ import {
   WIRED_DEMOS,
   WIRED_THREAD_FILE,
   wiredDemoKey,
-} from "@/components/pages/library/wired/wired";
+} from "@/components/pages/library/demos/wired/wired";
 import {
   CUSTOM_THEME_KEY,
   LIBRARY_THEMES,
@@ -1077,15 +1077,16 @@ export async function getLibraryItemFiles(
   };
 }
 
-type CssTree = { [key: string]: string | CssTree };
+export type CssTree = { [key: string]: string | CssTree };
 
-const cssText = (tree: CssTree, depth = 0): string =>
+export const cssText = (tree: CssTree, depth = 0): string =>
   Object.entries(tree)
     .map(([key, value]) => {
       const pad = "  ".repeat(depth);
-      return typeof value === "string"
-        ? `${pad}${key}: ${value};`
-        : `${pad}${key} {\n${cssText(value, depth + 1)}\n${pad}}`;
+      if (typeof value === "string") return `${pad}${key}: ${value};`;
+      // An at-rule with no body, such as an @import or @custom-variant, ends at its semicolon.
+      if (Object.keys(value).length === 0) return `${pad}${key};`;
+      return `${pad}${key} {\n${cssText(value, depth + 1)}\n${pad}}`;
     })
     .join("\n");
 
@@ -1173,16 +1174,44 @@ export async function getWiredFiles(element: string): Promise<RegistryFile[]> {
   if (!demo) return [];
   return Promise.all(
     [`${demo.slug}.tsx`, WIRED_THREAD_FILE].map(async (file) => ({
-      target: `wired/${file}`,
+      target: `demos/wired/${file}`,
       content: await readRepoFile(
         "components",
         "pages",
         "library",
+        "demos",
         "wired",
         file,
       ),
     })),
   );
+}
+
+/** The item's demo file from the Library's demos folder, named by its element's slug, and the list that names its demos; nothing when it has none there. */
+export async function getDemoFiles(item: LibraryItem): Promise<RegistryFile[]> {
+  "use cache";
+  cacheLife("max");
+
+  const slug =
+    ELEMENT_SECTIONS.flatMap((section) => section.elements).find(
+      (element) => elementRegistryName(element) === item.name,
+    )?.slug ?? item.slug;
+  const read = (file: string) =>
+    readRepoFile("components", "pages", "library", "demos", "elements", file);
+  try {
+    return [
+      {
+        target: `demos/elements/${slug}.tsx`,
+        content: await read(`${slug}.tsx`),
+      },
+      {
+        target: "demos/elements/_registry.ts",
+        content: await read("_registry.ts"),
+      },
+    ];
+  } catch {
+    return [];
+  }
 }
 
 /** The source of an element's React Native twin, or null when the kit has none under that file name. */

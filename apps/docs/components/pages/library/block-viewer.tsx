@@ -55,7 +55,7 @@ import { cn } from "@/lib/utils";
 const viewTab =
   "text-muted-foreground hover:text-foreground/70 data-active:bg-background data-active:text-foreground/90! dark:text-muted-foreground dark:hover:text-foreground/70 dark:data-active:bg-background h-7 rounded-[var(--lib-press,9999px)] border-0 px-3 text-xs transition-[background-color,color,scale] duration-150 active:scale-[0.97]";
 
-type View = "preview" | "code" | "related" | "checks";
+type View = "preview" | "code" | "css" | "related" | "checks";
 
 export type RelatedGroup = {
   label: string;
@@ -74,6 +74,8 @@ export type BlockViewerItem = {
   link?: { label: string; href: string };
   /** Each file drawn as a page, by its target. Shown in place of a demo. */
   rendered?: Record<string, ReactNode>;
+  /** The CSS the item adds to a project, shown under a tab of its own. */
+  css?: string | null;
   /** What the item uses and where it is used, shown under a tab of its own. */
   related?: readonly RelatedGroup[];
   /** What the element's source passes and fails, shown under a tab of its own. */
@@ -89,6 +91,7 @@ type BlockViewerContext = {
   rendered: Record<string, ReactNode> | null;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
+  css: string | null;
   related: readonly RelatedGroup[];
   checks: readonly CheckGroup[];
   /** How the demo fits each width, or null while it is measured. */
@@ -186,6 +189,7 @@ function BlockViewerProvider({
         },
         link: current.link ?? null,
         rendered: current.rendered ?? null,
+        css: current.css ?? null,
         related: current.related ?? [],
         checks: current.checks ?? [],
         views,
@@ -243,6 +247,7 @@ function BlockViewerToolbar({
     viewport,
     setViewport,
     setActionsSlot,
+    css,
     related,
     item,
     checks,
@@ -270,6 +275,11 @@ function BlockViewerToolbar({
           {item.files.length > 0 && (
             <TabsTrigger value="code" className={viewTab}>
               Code
+            </TabsTrigger>
+          )}
+          {css && (
+            <TabsTrigger value="css" className={viewTab}>
+              CSS
             </TabsTrigger>
           )}
           {related.length > 0 && (
@@ -343,7 +353,7 @@ function BlockViewerRendered() {
   const { activeFile, rendered } = useBlockViewer();
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -368,7 +378,7 @@ function BlockViewerView() {
       viewport={viewport}
       onViewportChange={setViewport}
       actionsSlot={actionsSlot}
-      className="h-[min(70vh,560px)] group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
+      className="h-[min(70vh,560px)] group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
     />
   );
 }
@@ -394,7 +404,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -575,6 +585,47 @@ function BlockViewerChecks() {
   );
 }
 
+/** The CSS the item adds to a project, with a button that copies it. */
+function BlockViewerCss() {
+  const { css, view } = useBlockViewer();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    copiedDuration: 2000,
+  });
+  if (view !== "css" || !css) return null;
+
+  return (
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border md:me-3 md:h-(--height)">
+      <div className="border-foreground/10 flex h-12 shrink-0 items-center gap-2 border-b ps-4 pe-2.5">
+        <span className="text-foreground/80 min-w-0 flex-1 truncate text-sm font-medium">
+          Added to your stylesheet
+        </span>
+        <TooltipIconButton
+          tooltip={isCopied ? "Copied" : "Copy CSS"}
+          onClick={() => copyToClipboard(css)}
+          className={control}
+        >
+          {isCopied ? <CheckIcon /> : <CopyIcon />}
+        </TooltipIconButton>
+      </div>
+      <CodeBlock
+        className="my-0 min-w-0 flex-1 rounded-none border-0 bg-transparent dark:bg-transparent [&>button]:hidden"
+        lineNumbers
+        viewportClassName="h-[min(60vh,560px)] overflow-y-auto md:h-[calc(var(--height)-3rem)]"
+      >
+        <DeferredHighlight
+          language="css"
+          theme={{ light: "github-light", dark: "github-dark" }}
+          className="code-cascade"
+          addDefaultStyles={false}
+          showLanguage={false}
+        >
+          {css}
+        </DeferredHighlight>
+      </CodeBlock>
+    </div>
+  );
+}
+
 /** What the item uses and where it is used, each a link to its page. */
 function BlockViewerRelated() {
   const { related, view } = useBlockViewer();
@@ -604,6 +655,7 @@ export function BlockViewer({
       <BlockViewerToolbar pager={pager} pagerSide={pagerSide} />
       <BlockViewerView />
       <BlockViewerCode />
+      <BlockViewerCss />
       <BlockViewerRelated />
       <BlockViewerChecks />
     </BlockViewerProvider>

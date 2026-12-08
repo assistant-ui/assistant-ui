@@ -18,6 +18,8 @@ export type LibraryGridItem = SidebarItem & {
   examples: readonly { name: string; label: string | null }[];
   /** Whether the item's card spans its row. */
   span: CardSpan;
+  /** The platforms the item ships on. */
+  platforms: readonly string[];
   /** Each build the item installs as; empty when no command installs it. */
   builds: readonly InstallBuild[];
   /** What the viewer checks in the item's files; empty for items it does not check. */
@@ -78,6 +80,7 @@ export function LibraryDemoGrid({
                       demo={item.demo}
                       examples={item.examples}
                       span={item.span}
+                      platforms={item.platforms}
                       builds={item.builds}
                       checks={item.checks}
                     />

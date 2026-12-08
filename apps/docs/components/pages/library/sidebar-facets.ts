@@ -3,7 +3,8 @@ import type { CheckGroup } from "@/components/pages/library/checks/element-check
 import { hasLibraryStates } from "@/components/pages/library/demos/states";
 import type { InstallBuild } from "@/components/pages/library/install";
 import type { SidebarItem } from "@/components/pages/library/library-sidebar";
-import { WIRED_LOOKS } from "@/components/pages/library/wired/wired";
+import { WIRED_LOOKS } from "@/components/pages/library/demos/wired/wired";
+import { libraryItemPlatforms } from "@/components/pages/library/item-extras";
 import { getLibraryItemUpdatedAt, type LibraryItem } from "@/lib/registry";
 
 const isWired = (name: string) => name.startsWith("wired/");
@@ -38,12 +39,18 @@ export async function sidebarFacets(
   Required<
     Pick<
       SidebarItem,
-      "demoKinds" | "buildKinds" | "usedIn" | "checkResults" | "updatedAt"
+      | "demoKinds"
+      | "platforms"
+      | "buildKinds"
+      | "usedIn"
+      | "checkResults"
+      | "updatedAt"
     >
   >
 > {
   return {
     demoKinds: await demoKinds(item),
+    platforms: await libraryItemPlatforms(item),
     buildKinds: builds
       .filter((build) => build.key !== "item")
       .map((build) => build.label),

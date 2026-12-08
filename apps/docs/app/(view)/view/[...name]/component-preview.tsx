@@ -17,7 +17,7 @@ import {
   PREVIEW_MESSAGE,
   type PreviewMessage,
 } from "@/components/pages/library/preview-message";
-import { WiredLookContext } from "@/components/pages/library/wired/wired-thread";
+import { WiredLookContext } from "@/components/pages/library/demos/wired/wired-thread";
 import { ThemeStyle } from "@/components/pages/library/themes/theme-style";
 import { LibraryDemo } from "@/components/pages/library/library-demo";
 import { TooltipProvider } from "@/components/ui/tooltip";

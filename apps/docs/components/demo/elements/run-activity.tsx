@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -25,7 +25,6 @@ import {
   formatElapsed,
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
-import { useStoryPhases } from "@/components/demo/hooks/use-demo";
 
 export type ActivityRun = {
   id: string;
@@ -270,84 +269,4 @@ export function ActivityRunExample({
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
   );
-}
-
-const PARTS: ActivityRun["parts"] = [
-  {
-    id: "commentary-1",
-    kind: "commentary",
-    label: "Inspecting the files",
-    part: { type: "text", text: "I’ll inspect the files." },
-  },
-  {
-    id: "read-1",
-    kind: "tool",
-    label: "Reading thread.tsx",
-    part: {
-      type: "tool-call",
-      toolCallId: "read-1",
-      toolName: "read_file",
-      args: { path: "thread.tsx" },
-      argsText: '{"path":"thread.tsx"}',
-      result: "Read thread.tsx",
-    },
-  },
-  {
-    id: "commentary-2",
-    kind: "commentary",
-    label: "Checking the fix",
-    part: { type: "text", text: "I found the issue; checking the fix." },
-  },
-  {
-    id: "test-1",
-    kind: "tool",
-    label: "Running the tests",
-    part: {
-      type: "tool-call",
-      toolCallId: "test-1",
-      toolName: "run_command",
-      args: { command: "pnpm test" },
-      argsText: '{"command":"pnpm test"}',
-      result: "All tests passed.",
-    },
-  },
-  {
-    id: "answer-1",
-    kind: "answer",
-    label: "",
-    part: { type: "text", text: "The fix is ready. The tests pass." },
-  },
-];
-
-const PHASES = [1200, 1200, 1200, 1200, 0] as const;
-const DEMO_CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
-
-export function RunActivityDemo() {
-  const { phase, running } = useStoryPhases(PHASES);
-  const [timing, setTiming] = useState<ActivityRun["timing"]>();
-  useLayoutEffect(() => {
-    // The clock is read after mount because a prerender may not read it.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTiming((current) => {
-      if (running) return current ?? { startedAt: Date.now() };
-      if (current === undefined || current.completedAt !== undefined) {
-        return current;
-      }
-      return { ...current, completedAt: Date.now() };
-    });
-  }, [running]);
-  const complete = phase === PHASES.length - 1;
-  const run: ActivityRun = {
-    id: "demo-run",
-    createdAt: DEMO_CREATED_AT,
-    status: complete
-      ? { type: "complete", reason: "stop" }
-      : running
-        ? { type: "running" }
-        : { type: "incomplete", reason: "cancelled" },
-    timing,
-    parts: PARTS.slice(0, phase + 1),
-  };
-
-  return <ActivityRunExample run={run} />;
 }

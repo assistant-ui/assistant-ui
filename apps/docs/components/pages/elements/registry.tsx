@@ -1,3 +1,4 @@
+import { looksOf } from "@/components/pages/library/demos/elements/_registry";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 
 // Metadata only. Each demo loads from `element-demos.ts` by slug, so client
@@ -41,11 +42,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "A pixel matrix that keeps time while the model has nothing to show yet.",
         file: "loading-state.tsx",
-        variants: [
-          { key: "dots", label: "Dots" },
-          { key: "squares", label: "Squares" },
-          { key: "rounded", label: "Rounded" },
-        ],
+        variants: looksOf("loading-state"),
       },
       {
         slug: "thinking-indicator",
@@ -68,10 +65,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "The classic three dots, tuned to read as presence rather than noise.",
         file: "typing-indicator.tsx",
-        variants: [
-          { key: "bubble", label: "Bubble" },
-          { key: "bare", label: "Bare" },
-        ],
+        variants: looksOf("typing-indicator"),
       },
       {
         slug: "reasoning-effort",
@@ -100,10 +94,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "A user bubble and a streaming assistant reply, with actions that appear on hover.",
         file: "message-pair.tsx",
-        variants: [
-          { key: "bubble", label: "Bubble" },
-          { key: "flat", label: "Flat" },
-        ],
+        variants: looksOf("message-pair"),
       },
       {
         slug: "message-branches",
@@ -225,11 +216,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "Command output that streams line by line and ends with an exit status.",
         file: "terminal-block.tsx",
-        variants: [
-          { key: "paper", label: "Paper" },
-          { key: "ink", label: "Ink" },
-          { key: "failed", label: "Failed" },
-        ],
+        variants: looksOf("terminal-block"),
       },
       {
         slug: "code-diff",
@@ -327,10 +314,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "A returned URL unfurled into a card with enough context to decide whether to open it.",
         file: "link-preview.tsx",
-        variants: [
-          { key: "card", label: "Card" },
-          { key: "compact", label: "Compact" },
-        ],
+        variants: looksOf("link-preview"),
       },
       {
         slug: "image-generation",
@@ -418,11 +402,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "Area, line, and bars, with points landing one at a time as the series streams in.",
         file: "chart.tsx",
-        variants: [
-          { key: "area", label: "Area" },
-          { key: "line", label: "Line" },
-          { key: "bars", label: "Bars" },
-        ],
+        variants: looksOf("chart"),
       },
       {
         slug: "media-player",
@@ -431,10 +411,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "Audio and video a tool returned, played inline without leaving the thread.",
         file: "media-player.tsx",
-        variants: [
-          { key: "audio", label: "Audio" },
-          { key: "video", label: "Video" },
-        ],
+        variants: looksOf("media-player"),
       },
       {
         slug: "web-preview",
@@ -556,10 +533,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "Human in the loop: the agent asks before it runs anything with side effects.",
         file: "approval-card.tsx",
-        variants: [
-          { key: "command", label: "Command" },
-          { key: "destructive", label: "Destructive" },
-        ],
+        variants: looksOf("approval-card"),
       },
       {
         slug: "option-list",
@@ -568,10 +542,7 @@ export const ELEMENT_SECTIONS: ElementSection[] = [
         description:
           "The agent asks a question with a few answers; the pick returns to it and stays as a receipt.",
         file: "option-list.tsx",
-        variants: [
-          { key: "single", label: "Single" },
-          { key: "multiple", label: "Multiple" },
-        ],
+        variants: looksOf("option-list"),
       },
       {
         slug: "question-flow",

@@ -44,6 +44,8 @@ export type SidebarItem = {
   installable?: boolean;
   /** The kinds of demo it shows, such as Variants, States, Looks and Wired. */
   demoKinds?: readonly string[];
+  /** The platforms it ships on, such as Web and React Native. */
+  platforms?: readonly string[];
   /** The builds it installs as, such as Runtime and Standalone. */
   buildKinds?: readonly string[];
   /** Whether other items are built with it. */
@@ -90,6 +92,7 @@ type Filters = {
   passes: readonly string[];
   fails: readonly string[];
   demoKinds: readonly string[];
+  platforms: readonly string[];
   builds: readonly string[];
   usedIn: boolean;
   saved: boolean;
@@ -103,6 +106,7 @@ const NO_FILTERS: Filters = {
   passes: [],
   fails: [],
   demoKinds: [],
+  platforms: [],
   builds: [],
   usedIn: false,
   saved: false,
@@ -114,6 +118,7 @@ const activeCount = (filters: Filters) =>
   filters.passes.length +
   filters.fails.length +
   filters.demoKinds.length +
+  filters.platforms.length +
   filters.builds.length +
   (filters.install === "any" ? 0 : 1) +
   (filters.checks === "any" ? 0 : 1) +
@@ -225,6 +230,9 @@ export function useLibraryMatches<
     filters.passes.every((id) => hasCheck(component, id, true)) &&
     filters.fails.every((id) => hasCheck(component, id, false)) &&
     filters.demoKinds.every((kind) => component.demoKinds?.includes(kind)) &&
+    filters.platforms.every((platform) =>
+      component.platforms?.includes(platform),
+    ) &&
     filters.builds.every((build) => component.buildKinds?.includes(build)) &&
     (!filters.usedIn || component.usedIn === true) &&
     (!filters.saved || savedHrefs.has(href(component.slug)));
@@ -505,6 +513,7 @@ function FilterMenu({
   ];
   const demoKinds = unique(items.flatMap((item) => item.demoKinds ?? []));
   const builds = unique(items.flatMap((item) => item.buildKinds ?? []));
+  const platforms = unique(items.flatMap((item) => item.platforms ?? []));
 
   return (
     <Menu.Root>
@@ -572,6 +581,14 @@ function FilterMenu({
             options={demoKinds}
             value={filters.demoKinds}
             onChange={(value) => set({ demoKinds: value })}
+          />
+        )}
+        {platforms.length > 1 && (
+          <CheckList
+            label="Platforms"
+            options={platforms}
+            value={filters.platforms}
+            onChange={(value) => set({ platforms: value })}
           />
         )}
         {builds.length > 0 && (

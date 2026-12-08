@@ -5,7 +5,7 @@ import {
   ELEMENTS,
   elementRegistryName,
 } from "@/components/pages/elements/registry";
-import { getWiredDemo } from "@/components/pages/library/wired/wired";
+import { getWiredDemo } from "@/components/pages/library/demos/wired/wired";
 import { registry as publishedItems } from "../../../../../registry/src/registry";
 import {
   checkElementDemos,

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { ThemeActions } from "@/components/pages/library/themes/theme-actions";
 import { LibraryPager } from "@/components/pages/library/library-pager";
+import { libraryItemPlatforms } from "@/components/pages/library/item-extras";
+import { PlatformBadge } from "@/components/pages/library/platform-badge";
 import { UpdatedBadge } from "@/components/pages/library/updated-badge";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
@@ -48,6 +50,7 @@ export default async function LibraryComponentPage(props: {
 
   const categories = await getLibraryCategories(component.section);
   const updatedAt = await getLibraryItemUpdatedAt(component.name);
+  const platforms = await libraryItemPlatforms(component);
   const itemHref = (item: { section: string; slug: string }) =>
     `/library/${item.section}/${item.slug}`;
 
@@ -59,6 +62,9 @@ export default async function LibraryComponentPage(props: {
             <h1 className="font-display tracking-section text-2xl font-[550]">
               {component.title}
             </h1>
+            {platforms.map((platform) => (
+              <PlatformBadge key={platform} platform={platform} />
+            ))}
             {updatedAt && <UpdatedBadge time={updatedAt} />}
           </div>
           <LibraryPager

@@ -5,7 +5,7 @@ import type { ComponentType } from "react";
 import type { ElementStates } from "@/components/demo/elements/states/types";
 import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { BLOCK_DEMOS } from "./blocks/block-demos";
-import { WIRED_DEMO_COMPONENTS } from "./wired/wired-demos";
+import { WIRED_DEMO_COMPONENTS } from "./demos/wired/wired-demos";
 import { THEME_DEMOS } from "./themes/theme-demos";
 import { guardLazy } from "@/lib/lazy-component";
 

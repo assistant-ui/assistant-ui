@@ -6,6 +6,7 @@ import { act, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ONLY_STATE_SLUGS, ELEMENT_STATES } from "./index";
+import { ELEMENT_DEMO_ENTRIES } from "@/components/pages/library/demos/elements/_registry";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 import { GENERATIVE_STATES } from "./generative";
 import { DEFAULT_STATE_KEY, type ElementStates } from "./types";
@@ -59,6 +60,12 @@ const stateFiles = readdirSync(dir)
 const loaded = (await Promise.all(
   stateFiles.map((file) => import(`./${file.replace(/\.tsx?$/, "")}.tsx`)),
 )) as { states: ElementStates }[];
+const listed = await Promise.all(
+  ELEMENT_DEMO_ENTRIES.map(
+    async ({ slug }) =>
+      [slug, (await ELEMENT_STATES[slug]!()) as ElementStates] as const,
+  ),
+);
 
 describe("element states", () => {
   it("defines states for every catalog element", () => {
@@ -117,6 +124,7 @@ describe("element states", () => {
   );
   for (const [slug, states] of [
     ...fromFiles,
+    ...listed,
     ...Object.entries(GENERATIVE_STATES),
   ]) {
     describe(slug, () => {

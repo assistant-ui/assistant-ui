@@ -20,11 +20,11 @@ import {
 import {
   ActivityRunExample,
   ActivityRunMessage,
-  RunActivityDemo,
   activityStatus,
   convertActivityMessage,
   type ActivityRun,
 } from "./run-activity";
+import { RunActivityLive } from "../../pages/library/demos/elements/run-activity";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -723,7 +723,7 @@ describe("run activity external-store recipe", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
     render(
       <DemoStage>
-        <RunActivityDemo />
+        <RunActivityLive />
       </DemoStage>,
     );
     await act(async () => {
