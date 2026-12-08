@@ -1,32 +1,69 @@
 import { execFile } from "node:child_process";
-import { join } from "node:path";
+import { hash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { findPackageJSON } from "node:module";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 
 /** An example's bundle in public/appos/ and a hash of what it was built from. */
 export type AppOSExampleBuild = { src: string; hash: string };
 
+async function turbo(repo: string, args: string[]): Promise<string> {
+  const { stdout } = await promisify(execFile)(
+    join(repo, "node_modules/.bin/turbo"),
+    args,
+    { cwd: repo, maxBuffer: 64 * 1024 * 1024 },
+  ).catch((error) => {
+    throw new Error(
+      `turbo ${args.join(" ")} failed: ${error.message}\n${error.stdout ?? ""}${error.stderr ?? ""}`,
+      { cause: error },
+    );
+  });
+  return stdout;
+}
+
 /**
- * Turbo's hash of each example's `build` task. It covers the example's files,
- * the workspace packages it depends on (and theirs, transitively), its
- * registry packages in the lockfile and the env its build reads.
+ * What each example's bundle is built from, one string per example:
+ * - Turbo's hash of the example's `build` task. It covers the example's files,
+ *   the workspace packages it depends on (and theirs, transitively), its
+ *   registry packages in the lockfile and the env its build reads. The bundle
+ *   is built from those packages' dist/, which the hash leaves out, so Turbo
+ *   builds them first: it rebuilds or restores each dist/ that doesn't match
+ *   its package's sources.
+ * - The version of @assistant-ui/appos, whose adapter and pack make the bundle.
+ * - A hash of `builder`, the script that runs them.
  */
 export async function buildHashes(
   repo: string,
   names: string[],
+  builder: string,
 ): Promise<Record<string, string>> {
-  const { stdout } = await promisify(execFile)(
-    join(repo, "node_modules/.bin/turbo"),
-    ["run", "build", ...names.map((name) => `--filter=${name}`), "--dry=json"],
-    { cwd: repo, maxBuffer: 64 * 1024 * 1024 },
-  );
-  const { tasks } = JSON.parse(stdout) as {
-    tasks: { taskId: string; hash: string }[];
-  };
+  await turbo(repo, [
+    "run",
+    "build",
+    ...names.map((name) => `--filter=${name}^...`),
+    "--output-logs=errors-only",
+  ]);
+  const { tasks } = JSON.parse(
+    await turbo(repo, [
+      "run",
+      "build",
+      ...names.map((name) => `--filter=${name}`),
+      "--dry=json",
+    ]),
+  ) as { tasks: { taskId: string; hash: string }[] };
+  const { version } = JSON.parse(
+    await readFile(
+      findPackageJSON("@assistant-ui/appos", import.meta.url)!,
+      "utf8",
+    ),
+  ) as { version: string };
+  const script = `${basename(builder)}@${hash("sha256", await readFile(builder)).slice(0, 16)}`;
   return Object.fromEntries(
     names.map((name) => {
       const task = tasks.find(({ taskId }) => taskId === `${name}#build`);
       if (!task) throw new Error(`turbo has no build task for ${name}`);
-      return [name, task.hash];
+      return [name, `${task.hash} appos@${version} ${script}`];
     }),
   );
 }
