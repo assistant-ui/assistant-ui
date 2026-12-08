@@ -52,10 +52,11 @@ export async function turboHashes(
 /**
  * What each example's bundle is built from, one string per example:
  * - Its Turbo hash (turboHashes). The bundle is built from the dist/ of the
- *   workspace packages the example depends on, which the hash leaves out.
- *   With `ifMissing` (docs dev, which builds no dist/), Turbo builds them
- *   first: it rebuilds or restores each dist/ that doesn't match its
- *   package's sources. The docs build runs after Turbo has built them.
+ *   workspace packages the example depends on, which the hash leaves out, so
+ *   Turbo builds them first: it rebuilds or restores each dist/ that doesn't
+ *   match its package's sources. A full build (no `ifMissing`) that Turbo
+ *   runs skips this: `env.TURBO_HASH` is set, and docs#build runs after
+ *   Turbo has built them.
  * - The version of @assistant-ui/appos, whose adapter and pack make the bundle.
  * - A hash of `builder`, the script that runs them, and of this file.
  */
@@ -63,9 +64,12 @@ export async function buildHashes(
   repo: string,
   names: string[],
   builder: string,
-  ifMissing: boolean,
+  {
+    ifMissing,
+    env,
+  }: { ifMissing: boolean; env: Record<string, string | undefined> },
 ): Promise<Record<string, string>> {
-  if (ifMissing) {
+  if (ifMissing || !env["TURBO_HASH"]) {
     await turbo(repo, [
       "run",
       "build",

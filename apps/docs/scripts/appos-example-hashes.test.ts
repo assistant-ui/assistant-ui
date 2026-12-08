@@ -108,21 +108,30 @@ async function withRepo(
   }
 }
 
+const turboTask = { TURBO_HASH: "0123456789abcdef" };
+
 it.each([
+  ["docs dev rebuilds a dependency's stale dist/", true, turboTask, 1],
   [
-    "docs dev builds a dependency's dist/ from its current sources first",
-    true,
+    "a docs build outside Turbo (`cd apps/docs && pnpm build`) rebuilds it",
+    false,
+    {},
     1,
   ],
-  ["the docs build leaves dist/ to Turbo's own build", false, 0],
+  [
+    "a docs build that Turbo runs leaves it to Turbo's ^build",
+    false,
+    turboTask,
+    0,
+  ],
 ])(
   "%s",
-  async (_, ifMissing, built) => {
+  async (_, ifMissing, env, built) => {
     await withRepo(async ({ fixture, builder, lib }) => {
-      // dist/ built before lib's last edit: `cd apps/docs && pnpm dev` builds no dist/.
+      // dist/ older than lib's sources, whose src/ has v = 1.
       await mkdir(join(lib, "dist"));
       await writeFile(join(lib, "dist/index.js"), "export const v = 0;\n");
-      await buildHashes(fixture, ["app"], builder, ifMissing);
+      await buildHashes(fixture, ["app"], builder, { ifMissing, env });
       expect(await readFile(join(lib, "dist/index.js"), "utf8")).toBe(
         `export const v = ${built};\n`,
       );
@@ -131,14 +140,18 @@ it.each([
   30_000,
 );
 
+const inTurbo = { ifMissing: false, env: turboTask };
+
 it("changes when the builder script changes", async () => {
   await withRepo(async ({ fixture, builder }) => {
-    const before = await buildHashes(fixture, ["app"], builder, false);
+    const before = await buildHashes(fixture, ["app"], builder, inTurbo);
     expect(before.app).toMatch(/^[0-9a-f]{16} appos@\S+ scripts@[0-9a-f]{16}$/);
-    expect(await buildHashes(fixture, ["app"], builder, false)).toEqual(before);
-    await appendFile(builder, "// edited\n");
-    expect((await buildHashes(fixture, ["app"], builder, false)).app).not.toBe(
-      before.app,
+    expect(await buildHashes(fixture, ["app"], builder, inTurbo)).toEqual(
+      before,
     );
+    await appendFile(builder, "// edited\n");
+    expect(
+      (await buildHashes(fixture, ["app"], builder, inTurbo)).app,
+    ).not.toBe(before.app);
   });
 }, 30_000);
