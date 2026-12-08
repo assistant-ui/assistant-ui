@@ -13,8 +13,8 @@ export function getAppOSExampleSrc(name: string): string | undefined {
         join(process.cwd(), "generated/appos-examples.json"),
         "utf8",
       ),
-    ) as Record<string, string>;
-    return manifest[name];
+    ) as Record<string, { src: string }>;
+    return manifest[name]?.src;
   } catch {
     return undefined;
   }
