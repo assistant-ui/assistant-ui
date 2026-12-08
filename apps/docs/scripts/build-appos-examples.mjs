@@ -9,14 +9,14 @@
 // (never alongside this one, in the same `.next`) and Vercel installs them
 // with the docs.
 //
-// generated/appos-examples.json maps each example to its bundle and the Turbo
-// hash of the example's build it was built from. --if-missing (docs dev):
-// keep an example's bundle that is still in public/appos/ while that hash is
-// the same.
+// generated/appos-examples.json maps each example to its bundle and what it
+// was built from: the Turbo hash of the example's build and the version of
+// @assistant-ui/appos that packed it. --if-missing (docs dev): keep an
+// example's bundle that is still in public/appos/ while both are the same.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,16 @@ const manifestFile = join(docs, "generated/appos-examples.json");
 
 await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
-const hashes = await buildHashes(repo, names);
+const { version } = JSON.parse(
+  await readFile(
+    findPackageJSON("@assistant-ui/appos", import.meta.url),
+    "utf8",
+  ),
+);
+const turboHashes = await buildHashes(repo, names);
+const hashes = Object.fromEntries(
+  names.map((name) => [name, `${turboHashes[name]} appos@${version}`]),
+);
 const previous = ifMissing
   ? await readFile(manifestFile, "utf8").then(JSON.parse, () => ({}))
   : {};

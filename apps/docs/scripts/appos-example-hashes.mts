@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-/** An example's bundle in public/appos/ and the Turbo hash it was built from. */
+/** An example's bundle in public/appos/ and a hash of what it was built from. */
 export type AppOSExampleBuild = { src: string; hash: string };
 
 /**
