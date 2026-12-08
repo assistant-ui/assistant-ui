@@ -50,7 +50,6 @@ function workspace() {
   const tsconfig = JSON.parse(
     readFileSync(join(repo, "examples/with-artifacts/tsconfig.json"), "utf8"),
   );
-  tsconfig.compilerOptions.paths["kit/*"] = ["../../packages/kit/src/*"];
   write("examples/app/tsconfig.json", tsconfig);
   write("examples/app/app/page.tsx", "export default function Page() {}\n");
   write("examples/app/app/layout.tsx", "");
@@ -64,14 +63,13 @@ function workspace() {
     "node_modules/.pnpm/react@19.0.0/node_modules/react",
   );
   write("packages/ui/package.json", {
-    dependencies: { "heat-graph": "workspace:*", kit: "workspace:*" },
+    dependencies: { "heat-graph": "workspace:*" },
   });
-  link("packages/ui/node_modules/kit", "packages/kit");
   write("packages/ui/src/components/react/assistant-ui/thread.tsx", "");
   link("packages/ui/node_modules/heat-graph", "packages/heat-graph");
   write("packages/tw-shimmer/package.json", {});
   write("packages/tw-shimmer/src/index.css", "");
-  for (const pkg of ["lib", "heat-graph", "next", "core", "kit"]) {
+  for (const pkg of ["lib", "heat-graph", "next", "core"]) {
     write(`packages/${pkg}/package.json`, {});
     write(`packages/${pkg}/src/index.ts`, "");
     write(`packages/${pkg}/dist/index.js`, "");
@@ -81,6 +79,7 @@ function workspace() {
     devDependencies: { tooling: "workspace:*" },
   });
   link("packages/lib/node_modules/core", "packages/core");
+  write("packages/lib/styles/dot.css", "");
   link("packages/lib/node_modules/tooling", "packages/tooling");
   write("packages/tooling/package.json", {});
   write("packages/tooling/index.ts", "");
@@ -128,9 +127,10 @@ it.each([
     "an edit to a package linked by a version range",
     touch("packages/core/dist/index.js"),
   ],
+  ["a source edit to a package with dist/", touch("packages/lib/src/index.ts")],
   [
-    "a source edit to a package imported by path and by name",
-    touch("packages/kit/src/index.ts"),
+    "an edit to a file a package exports outside dist/",
+    touch("packages/lib/styles/dot.css"),
   ],
   [
     "a page is removed",
@@ -144,7 +144,6 @@ it.each([
 });
 
 it.each([
-  ["a source edit not yet built to dist/", touch("packages/lib/src/index.ts")],
   [
     "an edit to a dependency's devDependency",
     touch("packages/tooling/index.ts"),

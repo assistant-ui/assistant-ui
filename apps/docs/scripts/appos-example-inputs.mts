@@ -114,28 +114,27 @@ async function workspaceDependencies(
 
 /**
  * The newest modification time of what an appOS example's bundle is built
- * from: the example's own files, and each workspace package it imports,
- * transitively (the example's devDependencies too, since its build runs
- * them). A package counts by its dist/, and by its source when it has no
- * dist/ or the example imports it by path (tsconfig `paths`).
+ * from: the example and each workspace package it imports, by name or by path
+ * (tsconfig `paths`), transitively (the example's devDependencies too, since
+ * its build runs them). Each counts by its source and its dist/.
  */
 export async function newestInput(folder: string): Promise<number> {
   const example = await realpath(folder);
-  const sources = new Set([example, ...(await pathImports(example))]);
   const seen = new Set<string>();
   const visit = async (dir: string): Promise<number> => {
     if (seen.has(dir)) return 0;
     seen.add(dir);
     const dist = join(dir, "dist");
-    const hasDist = await exists(dist);
     const times = [
-      sources.has(dir) || !hasDist ? await newestSource(dir) : 0,
-      hasDist ? await newestFile(dist) : 0,
+      await newestSource(dir),
+      (await exists(dist)) ? await newestFile(dist) : 0,
     ];
     for (const dep of await workspaceDependencies(dir, dir === example)) {
       times.push(await visit(dep));
     }
     return newest(times);
   };
-  return newest(await Promise.all([...sources].map(visit)));
+  return newest(
+    await Promise.all([example, ...(await pathImports(example))].map(visit)),
+  );
 }
