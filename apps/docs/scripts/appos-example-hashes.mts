@@ -33,15 +33,16 @@ export async function buildHashes(
 
 /**
  * The public/appos/ file of a bundle built before from `hash`, if it is still
- * there.
+ * there. `previous` is the example's entry in the last manifest, whatever its
+ * shape.
  */
 export function builtFrom(
-  previous: AppOSExampleBuild | undefined,
+  previous: unknown,
   hash: string,
   files: string[],
 ): string | undefined {
-  const file = previous?.src.replace(/^\/appos\//, "");
-  return previous?.hash === hash && file && files.includes(file)
-    ? file
-    : undefined;
+  const { src, hash: builtHash } = (previous ??
+    {}) as Partial<AppOSExampleBuild>;
+  if (builtHash !== hash) return undefined;
+  return files.find((file) => src === `/appos/${file}`);
 }

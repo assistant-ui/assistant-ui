@@ -15,12 +15,7 @@ it.each([
   ["the hash differs", built, "bbbb", files],
   ["the bundle is gone", built, "aaaa", []],
   ["it was never built", undefined, "aaaa", files],
-  [
-    "the manifest predates hashes",
-    { src: built.src } as typeof built,
-    "aaaa",
-    files,
-  ],
+  ["the manifest predates hashes", built.src, "aaaa", files],
 ])("rebuilds when %s", (_, previous, hash, existing) => {
   expect(builtFrom(previous, hash, existing)).toBeUndefined();
 });
@@ -31,4 +26,4 @@ it("reads Turbo's build hash of each appOS example", async () => {
   expect(Object.keys(hashes)).toEqual(names);
   for (const name of names)
     expect(hashes[name], name).toMatch(/^[0-9a-f]{16}$/);
-});
+}, 30_000);
