@@ -1,4 +1,3 @@
-import { createOpenAI } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { convertToModelMessages, streamText } from "ai";
 
@@ -21,11 +20,6 @@ function isAllowedRequestContext(req: Request) {
 
 export const maxDuration = 30;
 
-const openai = createOpenAI({
-  ...(process.env.OPENAI_BASE_URL && { baseURL: process.env.OPENAI_BASE_URL }),
-  ...(process.env.OPENAI_API_KEY && { apiKey: process.env.OPENAI_API_KEY }),
-});
-
 export async function POST(req: Request) {
   if (!isAllowedRequestContext(req)) {
     return Response.json(
@@ -39,7 +33,9 @@ export async function POST(req: Request) {
   const aiSDKTools = { ...frontendTools(tools ?? {}) };
   const result = streamText({
     abortSignal: req.signal,
-    model: openai("gpt-6-luna"),
+    // A plain model string: the AI SDK's default provider resolves it (the
+    // Vercel AI Gateway, or appOS's AI when the docs run the app).
+    model: "openai/gpt-6-luna",
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     system,
     tools: aiSDKTools,

@@ -882,6 +882,18 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+      with-article-assistant:
+        specifier: workspace:*
+        version: link:../../examples/with-article-assistant
+      with-artifacts:
+        specifier: workspace:*
+        version: link:../../examples/with-artifacts
+      with-interactables:
+        specifier: workspace:*
+        version: link:../../examples/with-interactables
+      with-react-hook-form:
+        specifier: workspace:*
+        version: link:../../examples/with-react-hook-form
 
   apps/registry:
     dependencies:
@@ -1861,9 +1873,6 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@types/react@19.3.3)(immer@11.2.14)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
-      '@assistant-ui/appos':
-        specifier: ^0.0.2
-        version: 0.0.2(react@19.3.1)
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../../packages/x-buildutils
@@ -1925,9 +1934,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@assistant-ui/appos':
-        specifier: ^0.0.2
-        version: 0.0.2(react@19.3.1)
       '@assistant-ui/next':
         specifier: workspace:*
         version: link:../../packages/next
@@ -3175,9 +3181,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@assistant-ui/appos':
-        specifier: ^0.0.2
-        version: 0.0.2(react@19.3.1)
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../../packages/x-buildutils
@@ -3916,9 +3919,6 @@ importers:
 
   examples/with-react-hook-form:
     dependencies:
-      '@ai-sdk/openai':
-        specifier: ^4.0.127
-        version: 4.0.127(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk

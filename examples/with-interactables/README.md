@@ -44,4 +44,4 @@ Open [http://localhost:3000](http://localhost:3000) to see the example.
 
 ## How the docs run it
 
-The [Interactables example page](https://www.assistant-ui.com/examples/interactables) runs this same app as an appOS app. `pnpm build:appos` builds it with the Next.js adapter from `@assistant-ui/appos/next` and packs it into `.next-appos/example.wbn`. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
+The [Interactables example page](https://www.assistant-ui.com/examples/interactables) runs this same app as an appOS app. The docs build runs `next build` here with appOS's Next.js adapter set through `NEXT_ADAPTER_PATH`, and packs the result. The only file here for the docs is `turbo.json`: it keeps this app's own build out of the docs' typecheck, tests and dev, which don't use it. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
