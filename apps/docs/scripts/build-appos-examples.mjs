@@ -12,8 +12,9 @@
 // generated/appos-examples.json maps each example to its bundle and what it
 // was built from (buildHashes in appos-example-hashes.mts): the Turbo hash of
 // the example's build, the version of @assistant-ui/appos that packed it and
-// this script's text. --if-missing (docs dev): keep an example's bundle that
-// is still in public/appos/ while all three are the same.
+// the text of this script and of appos-example-hashes.mts. --if-missing (docs
+// dev): keep an example's bundle that is still in public/appos/ while all
+// three are the same.
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";

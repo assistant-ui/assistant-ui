@@ -11,7 +11,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { getAppOSExamples } from "../lib/examples";
-import { buildHashes, builtFrom } from "./appos-example-hashes.mts";
+import {
+  buildHashes,
+  builtFrom,
+  turboHashes,
+} from "./appos-example-hashes.mts";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const built = { src: "/appos/app.0123456789ab.wbn", hash: "aaaa" };
@@ -30,19 +34,13 @@ it.each([
   expect(builtFrom(previous, hash, existing)).toBeUndefined();
 });
 
-it("reads the build hash of each appOS example", async () => {
+it("reads Turbo's build hash of each appOS example", async () => {
   const names = getAppOSExamples();
-  const hashes = await buildHashes(
-    repo,
-    names,
-    join(import.meta.dirname, "build-appos-examples.mjs"),
-  );
+  const hashes = await turboHashes(repo, names);
   expect(Object.keys(hashes)).toEqual(names);
   for (const name of names)
-    expect(hashes[name], name).toMatch(
-      /^[0-9a-f]{16} appos@\S+ build-appos-examples\.mjs@[0-9a-f]{16}$/,
-    );
-}, 60_000);
+    expect(hashes[name], name).toMatch(/^[0-9a-f]{16}$/);
+}, 30_000);
 
 /**
  * Runs `test` on a Turbo repo whose `app` builds from the dist/ of its
@@ -125,6 +123,7 @@ it("builds a dependency's dist/ from its current sources first", async () => {
 it("changes when the builder script changes", async () => {
   await withRepo(async ({ fixture, builder }) => {
     const before = await buildHashes(fixture, ["app"], builder);
+    expect(before.app).toMatch(/^[0-9a-f]{16} appos@\S+ scripts@[0-9a-f]{16}$/);
     expect(await buildHashes(fixture, ["app"], builder)).toEqual(before);
     await appendFile(builder, "// edited\n");
     expect((await buildHashes(fixture, ["app"], builder)).app).not.toBe(

@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
-import { basename, join } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 /** An example's bundle in public/appos/ and a hash of what it was built from. */
@@ -23,15 +24,39 @@ async function turbo(repo: string, args: string[]): Promise<string> {
 }
 
 /**
+ * Turbo's hash of each example's `build` task. It covers the example's files,
+ * the workspace packages it depends on (and theirs, transitively), its
+ * registry packages in the lockfile and the env its build reads.
+ */
+export async function turboHashes(
+  repo: string,
+  names: string[],
+): Promise<Record<string, string>> {
+  const { tasks } = JSON.parse(
+    await turbo(repo, [
+      "run",
+      "build",
+      ...names.map((name) => `--filter=${name}`),
+      "--dry=json",
+    ]),
+  ) as { tasks: { taskId: string; hash: string }[] };
+  return Object.fromEntries(
+    names.map((name) => {
+      const task = tasks.find(({ taskId }) => taskId === `${name}#build`);
+      if (!task) throw new Error(`turbo has no build task for ${name}`);
+      return [name, task.hash];
+    }),
+  );
+}
+
+/**
  * What each example's bundle is built from, one string per example:
- * - Turbo's hash of the example's `build` task. It covers the example's files,
- *   the workspace packages it depends on (and theirs, transitively), its
- *   registry packages in the lockfile and the env its build reads. The bundle
- *   is built from those packages' dist/, which the hash leaves out, so Turbo
- *   builds them first: it rebuilds or restores each dist/ that doesn't match
- *   its package's sources.
+ * - Its Turbo hash (turboHashes). The bundle is built from the dist/ of the
+ *   workspace packages the example depends on, which the hash leaves out, so
+ *   Turbo builds them first: it rebuilds or restores each dist/ that doesn't
+ *   match its package's sources.
  * - The version of @assistant-ui/appos, whose adapter and pack make the bundle.
- * - A hash of `builder`, the script that runs them.
+ * - A hash of `builder`, the script that runs them, and of this file.
  */
 export async function buildHashes(
   repo: string,
@@ -44,27 +69,26 @@ export async function buildHashes(
     ...names.map((name) => `--filter=${name}^...`),
     "--output-logs=errors-only",
   ]);
-  const { tasks } = JSON.parse(
-    await turbo(repo, [
-      "run",
-      "build",
-      ...names.map((name) => `--filter=${name}`),
-      "--dry=json",
-    ]),
-  ) as { tasks: { taskId: string; hash: string }[] };
+  const hashes = await turboHashes(repo, names);
   const { version } = JSON.parse(
     await readFile(
       findPackageJSON("@assistant-ui/appos", import.meta.url)!,
       "utf8",
     ),
   ) as { version: string };
-  const script = `${basename(builder)}@${hash("sha256", await readFile(builder)).slice(0, 16)}`;
+  const scripts = hash(
+    "sha256",
+    Buffer.concat(
+      await Promise.all(
+        [builder, fileURLToPath(import.meta.url)].map((file) => readFile(file)),
+      ),
+    ),
+  ).slice(0, 16);
   return Object.fromEntries(
-    names.map((name) => {
-      const task = tasks.find(({ taskId }) => taskId === `${name}#build`);
-      if (!task) throw new Error(`turbo has no build task for ${name}`);
-      return [name, `${task.hash} appos@${version} ${script}`];
-    }),
+    names.map((name) => [
+      name,
+      `${hashes[name]} appos@${version} scripts@${scripts}`,
+    ]),
   );
 }
 
