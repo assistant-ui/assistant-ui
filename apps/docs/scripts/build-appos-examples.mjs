@@ -42,7 +42,12 @@ const manifestFile = join(docs, "generated/appos-examples.json");
 
 await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
-const hashes = await buildHashes(repo, names, fileURLToPath(import.meta.url));
+const hashes = await buildHashes(
+  repo,
+  names,
+  fileURLToPath(import.meta.url),
+  ifMissing,
+);
 const previous = ifMissing
   ? await readFile(manifestFile, "utf8")
       .then(JSON.parse)

@@ -108,25 +108,36 @@ async function withRepo(
   }
 }
 
-it("builds a dependency's dist/ from its current sources first", async () => {
-  await withRepo(async ({ fixture, builder, lib }) => {
-    // dist/ built before lib's last edit: `cd apps/docs && pnpm dev` builds no dist/.
-    await mkdir(join(lib, "dist"));
-    await writeFile(join(lib, "dist/index.js"), "export const v = 0;\n");
-    await buildHashes(fixture, ["app"], builder);
-    expect(await readFile(join(lib, "dist/index.js"), "utf8")).toBe(
-      "export const v = 1;\n",
-    );
-  });
-}, 30_000);
+it.each([
+  [
+    "docs dev builds a dependency's dist/ from its current sources first",
+    true,
+    1,
+  ],
+  ["the docs build leaves dist/ to Turbo's own build", false, 0],
+])(
+  "%s",
+  async (_, ifMissing, built) => {
+    await withRepo(async ({ fixture, builder, lib }) => {
+      // dist/ built before lib's last edit: `cd apps/docs && pnpm dev` builds no dist/.
+      await mkdir(join(lib, "dist"));
+      await writeFile(join(lib, "dist/index.js"), "export const v = 0;\n");
+      await buildHashes(fixture, ["app"], builder, ifMissing);
+      expect(await readFile(join(lib, "dist/index.js"), "utf8")).toBe(
+        `export const v = ${built};\n`,
+      );
+    });
+  },
+  30_000,
+);
 
 it("changes when the builder script changes", async () => {
   await withRepo(async ({ fixture, builder }) => {
-    const before = await buildHashes(fixture, ["app"], builder);
+    const before = await buildHashes(fixture, ["app"], builder, false);
     expect(before.app).toMatch(/^[0-9a-f]{16} appos@\S+ scripts@[0-9a-f]{16}$/);
-    expect(await buildHashes(fixture, ["app"], builder)).toEqual(before);
+    expect(await buildHashes(fixture, ["app"], builder, false)).toEqual(before);
     await appendFile(builder, "// edited\n");
-    expect((await buildHashes(fixture, ["app"], builder)).app).not.toBe(
+    expect((await buildHashes(fixture, ["app"], builder, false)).app).not.toBe(
       before.app,
     );
   });

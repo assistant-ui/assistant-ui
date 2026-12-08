@@ -52,9 +52,10 @@ export async function turboHashes(
 /**
  * What each example's bundle is built from, one string per example:
  * - Its Turbo hash (turboHashes). The bundle is built from the dist/ of the
- *   workspace packages the example depends on, which the hash leaves out, so
- *   Turbo builds them first: it rebuilds or restores each dist/ that doesn't
- *   match its package's sources.
+ *   workspace packages the example depends on, which the hash leaves out.
+ *   With `ifMissing` (docs dev, which builds no dist/), Turbo builds them
+ *   first: it rebuilds or restores each dist/ that doesn't match its
+ *   package's sources. The docs build runs after Turbo has built them.
  * - The version of @assistant-ui/appos, whose adapter and pack make the bundle.
  * - A hash of `builder`, the script that runs them, and of this file.
  */
@@ -62,13 +63,16 @@ export async function buildHashes(
   repo: string,
   names: string[],
   builder: string,
+  ifMissing: boolean,
 ): Promise<Record<string, string>> {
-  await turbo(repo, [
-    "run",
-    "build",
-    ...names.map((name) => `--filter=${name}^...`),
-    "--output-logs=errors-only",
-  ]);
+  if (ifMissing) {
+    await turbo(repo, [
+      "run",
+      "build",
+      ...names.map((name) => `--filter=${name}^...`),
+      "--output-logs=errors-only",
+    ]);
+  }
   const hashes = await turboHashes(repo, names);
   const { version } = JSON.parse(
     await readFile(
