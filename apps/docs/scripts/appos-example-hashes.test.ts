@@ -112,15 +112,12 @@ async function withRepo(
 
 it("builds a dependency's dist/ from its current sources first", async () => {
   await withRepo(async ({ fixture, builder, lib }) => {
+    // dist/ built before lib's last edit: `cd apps/docs && pnpm dev` builds no dist/.
+    await mkdir(join(lib, "dist"));
+    await writeFile(join(lib, "dist/index.js"), "export const v = 0;\n");
     await buildHashes(fixture, ["app"], builder);
     expect(await readFile(join(lib, "dist/index.js"), "utf8")).toBe(
       "export const v = 1;\n",
-    );
-    // An edit with dist/ not rebuilt, as in `cd apps/docs && pnpm dev`.
-    await writeFile(join(lib, "src/index.js"), "export const v = 2;\n");
-    await buildHashes(fixture, ["app"], builder);
-    expect(await readFile(join(lib, "dist/index.js"), "utf8")).toBe(
-      "export const v = 2;\n",
     );
   });
 }, 30_000);
