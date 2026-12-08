@@ -10,15 +10,14 @@
 // with the docs.
 //
 // --if-missing (docs dev): keep an example's bundle that is already in
-// public/appos/ while nothing it is built from is newer: no file in the
-// example, and no built file (dist/) of a workspace package it imports.
+// public/appos/ while nothing it is built from is newer
+// (appos-example-inputs.mts).
 import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import {
   mkdir,
   readdir,
   readFile,
-  realpath,
   rm,
   stat,
   writeFile,
@@ -30,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { pack } from "@assistant-ui/appos/pack";
 import { getAppOSExamples } from "../lib/examples.ts";
+import { newestInput } from "./appos-example-inputs.mts";
 
 const docs = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(docs, "../..");
@@ -44,49 +44,6 @@ const names = getAppOSExamples();
 
 await mkdir(publicDir, { recursive: true });
 const existing = await readdir(publicDir);
-const skipped = new Set(["node_modules", ".next"]);
-
-/**
- * The newest modification time of the example's own files and folders. A
- * folder's changes when a file in it is added, removed or renamed.
- */
-async function newestSource(dir) {
-  let newest = (await stat(dir)).mtimeMs;
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (skipped.has(entry.name)) continue;
-    const path = join(dir, entry.name);
-    newest = Math.max(
-      newest,
-      entry.isDirectory()
-        ? await newestSource(path)
-        : (await stat(path)).mtimeMs,
-    );
-  }
-  return newest;
-}
-
-/**
- * The newest of the package's own files (for an example) or its dist/ (for a
- * workspace package), and of the workspace packages it imports, transitively.
- */
-async function newestInput(dir, own, seen = new Set()) {
-  seen.add(dir);
-  let newest = own
-    ? await newestSource(dir)
-    : await newestSource(join(dir, "dist")).catch(() => 0);
-  const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  for (const [dep, range] of Object.entries(deps)) {
-    if (!String(range).startsWith("workspace:")) continue;
-    const depDir = await realpath(join(dir, "node_modules", dep)).catch(
-      () => undefined,
-    );
-    if (!depDir || seen.has(depDir)) continue;
-    newest = Math.max(newest, await newestInput(depDir, false, seen));
-  }
-  return newest;
-}
-
 /** The example's bundle in public/appos/, if it is newer than its inputs. */
 async function builtBefore(name) {
   const file = existing.find(
@@ -94,7 +51,7 @@ async function builtBefore(name) {
   );
   if (!file) return undefined;
   const { mtimeMs } = await stat(join(publicDir, file));
-  return mtimeMs >= (await newestInput(join(repo, "examples", name), true))
+  return mtimeMs >= (await newestInput(join(repo, "examples", name)))
     ? file
     : undefined;
 }
