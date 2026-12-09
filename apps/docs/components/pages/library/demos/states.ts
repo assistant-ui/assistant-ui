@@ -86,42 +86,6 @@ const LIBRARY_STATES: Record<string, () => Promise<LibraryStates>> = {
     import("./states/model-selector").then((m) => m.states),
   "tooltip-icon-button": () =>
     import("./states/tooltip-icon-button").then((m) => m.states),
-  composer: () => import("./states/composer").then((m) => m.states),
-  "composer-slash-commands": () =>
-    import("./states/composer-slash-commands").then((m) => m.states),
-  "composer-mentions": () =>
-    import("./states/composer-mentions").then((m) => m.states),
-  "composer-attachments": () =>
-    import("./states/composer-attachments").then((m) => m.states),
-  "composer-model-picker": () =>
-    import("./states/composer-model-picker").then((m) => m.states),
-  "composer-voice": () =>
-    import("./states/composer-voice").then((m) => m.states),
-  "composer-context": () =>
-    import("./states/composer-context").then((m) => m.states),
-  "context-breakdown": () =>
-    import("./states/context-breakdown").then((m) => m.states),
-  "prompt-library": () =>
-    import("./states/prompt-library").then((m) => m.states),
-  "command-palette": () =>
-    import("./states/command-palette").then((m) => m.states),
-  "chat-panel": () => import("./states/chat-panel").then((m) => m.states),
-  "empty-state": () => import("./states/empty-state").then((m) => m.states),
-  "canvas-split": () => import("./states/canvas-split").then((m) => m.states),
-  "connection-state": () =>
-    import("./states/connection-state").then((m) => m.states),
-  "shared-conversation": () =>
-    import("./states/shared-conversation").then((m) => m.states),
-  "conversation-search": () =>
-    import("./states/conversation-search").then((m) => m.states),
-  "thread-search": () => import("./states/thread-search").then((m) => m.states),
-  "launcher-bubble": () =>
-    import("./states/launcher-bubble").then((m) => m.states),
-  "settings-panel": () =>
-    import("./states/settings-panel").then((m) => m.states),
-  onboarding: () => import("./states/onboarding").then((m) => m.states),
-  "mobile-composer": () =>
-    import("./states/mobile-composer").then((m) => m.states),
   thread: () => import("./states/thread").then((m) => m.states),
   "assistant-modal": () =>
     import("./states/assistant-modal").then((m) => m.states),

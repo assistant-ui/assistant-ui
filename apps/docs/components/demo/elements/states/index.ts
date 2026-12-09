@@ -21,55 +21,26 @@ const HANDWRITTEN_STATES: Record<string, StatesLoader> = {
   "assistant-sidebar": () =>
     import("./assistant-sidebar").then((m) => m.states),
   attachment: () => import("./attachment").then((m) => m.states),
-  "canvas-split": () => import("./canvas-split").then((m) => m.states),
-  "chat-panel": () => import("./chat-panel").then((m) => m.states),
-  "command-palette": () => import("./command-palette").then((m) => m.states),
-  "composer-attachments": () =>
-    import("./composer-attachments").then((m) => m.states),
-  "composer-context": () => import("./composer-context").then((m) => m.states),
-  "composer-mentions": () =>
-    import("./composer-mentions").then((m) => m.states),
-  "composer-model-picker": () =>
-    import("./composer-model-picker").then((m) => m.states),
-  "composer-slash-commands": () =>
-    import("./composer-slash-commands").then((m) => m.states),
   "composer-trigger-popover": () =>
     import("./composer-trigger-popover").then((m) => m.states),
-  "composer-voice": () => import("./composer-voice").then((m) => m.states),
-  composer: () => import("./composer").then((m) => m.states),
-  "connection-state": () => import("./connection-state").then((m) => m.states),
-  "context-breakdown": () =>
-    import("./context-breakdown").then((m) => m.states),
   "context-display": () => import("./context-display").then((m) => m.states),
   "conversation-map": () => import("./conversation-map").then((m) => m.states),
-  "conversation-search": () =>
-    import("./conversation-search").then((m) => m.states),
   "directive-text": () => import("./directive-text").then((m) => m.states),
-  "draft-restore": () => import("./draft-restore").then((m) => m.states),
-  "empty-state": () => import("./empty-state").then((m) => m.states),
   file: () => import("./file").then((m) => m.states),
   "follow-up-suggestions": () =>
     import("./follow-up-suggestions").then((m) => m.states),
   "generative-ui": () => import("./generative-ui").then((m) => m.states),
   "heat-graph": () => import("./heat-graph").then((m) => m.states),
   image: () => import("./image").then((m) => m.states),
-  "launcher-bubble": () => import("./launcher-bubble").then((m) => m.states),
   logos: () => import("./logos").then((m) => m.states),
   "markdown-text": () => import("./markdown-text").then((m) => m.states),
   "mcp-config": () => import("./mcp-config").then((m) => m.states),
   "mermaid-diagram": () => import("./mermaid-diagram").then((m) => m.states),
   "message-timing": () => import("./message-timing").then((m) => m.states),
-  "mobile-composer": () => import("./mobile-composer").then((m) => m.states),
   "model-selector": () => import("./model-selector").then((m) => m.states),
-  onboarding: () => import("./onboarding").then((m) => m.states),
   orb: () => import("./orb").then((m) => m.states),
-  "prompt-library": () => import("./prompt-library").then((m) => m.states),
   quote: () => import("./quote").then((m) => m.states),
   reasoning: () => import("./reasoning").then((m) => m.states),
-  "scroll-anchor": () => import("./scroll-anchor").then((m) => m.states),
-  "settings-panel": () => import("./settings-panel").then((m) => m.states),
-  "shared-conversation": () =>
-    import("./shared-conversation").then((m) => m.states),
   "shiki-highlighter": () =>
     import("./shiki-highlighter").then((m) => m.states),
   sources: () => import("./sources").then((m) => m.states),
@@ -78,7 +49,6 @@ const HANDWRITTEN_STATES: Record<string, StatesLoader> = {
   "thread-list-sidebar": () =>
     import("./thread-list-sidebar").then((m) => m.states),
   "thread-list": () => import("./thread-list").then((m) => m.states),
-  "thread-search": () => import("./thread-search").then((m) => m.states),
   thread: () => import("./thread").then((m) => m.states),
   "tool-fallback": () => import("./tool-fallback").then((m) => m.states),
   "tool-group": () => import("./tool-group").then((m) => m.states),

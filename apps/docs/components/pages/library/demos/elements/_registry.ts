@@ -2846,6 +2846,743 @@ export const ELEMENT_DEMO_ENTRIES: readonly ElementDemos[] = [
       demo: "WiredReadAloud",
     },
   }),
+  element({
+    slug: "canvas-split",
+    load: () => import("./canvas-split"),
+    looks: [{ key: "default", label: "Default", demo: "CanvasSplitLive" }],
+    states: [
+      {
+        key: "empty",
+        label: "Empty",
+        note: "The canvas has opened but nothing is written yet.",
+        demo: "CanvasSplitEmpty",
+      },
+      {
+        key: "streaming",
+        label: "Writing",
+        note: "The document is partway written and still unsaved.",
+        demo: "CanvasSplitWriting",
+      },
+      {
+        key: "success",
+        label: "Saved",
+        note: "Writing finished and the version is saved.",
+        demo: "CanvasSplitSaved",
+      },
+      {
+        key: "disabled",
+        label: "Read only",
+        note: "Without copy or close handlers both header buttons are disabled.",
+        demo: "CanvasSplitReadOnly",
+      },
+      {
+        key: "long-content",
+        label: "Long document",
+        note: "A long title truncates and a long body scrolls inside the canvas.",
+        demo: "CanvasSplitLongDocument",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/canvas-split"),
+      demo: "WiredCanvasSplit",
+    },
+  }),
+  element({
+    slug: "chat-panel",
+    load: () => import("./chat-panel"),
+    looks: [{ key: "default", label: "Default", demo: "ChatPanelLive" }],
+    states: [
+      {
+        key: "empty",
+        label: "Empty",
+        note: "A new panel with no messages yet.",
+        demo: "ChatPanelEmpty",
+      },
+      {
+        key: "pending",
+        label: "Waiting",
+        note: "The question is sent and the reply has not started.",
+        demo: "ChatPanelWaiting",
+      },
+      {
+        key: "streaming",
+        label: "Streaming",
+        note: "The reply is partway through streaming in.",
+        demo: "ChatPanelStreaming",
+      },
+      {
+        key: "disabled",
+        label: "Disabled",
+        note: "Without a send handler the send button is disabled.",
+        demo: "ChatPanelDisabled",
+      },
+      {
+        key: "overflow",
+        label: "Long thread",
+        note: "More messages than fit, so the list scrolls above the composer.",
+        demo: "ChatPanelLongThread",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/chat-panel"),
+      demo: "WiredChatPanel",
+    },
+  }),
+  element({
+    slug: "command-palette",
+    load: () => import("./command-palette"),
+    looks: [{ key: "default", label: "Default", demo: "CommandPaletteLive" }],
+    states: [
+      {
+        key: "filtered",
+        label: "Filtered",
+        note: "A query keeps only matching commands, still grouped.",
+        demo: "CommandPaletteFiltered",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "Nothing matches the query, so the list says so.",
+        demo: "CommandPaletteNoMatches",
+      },
+      {
+        key: "long-content",
+        label: "Long list",
+        note: "More commands than fit scroll inside the list, and long labels truncate.",
+        demo: "CommandPaletteLongList",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/command-palette"),
+      demo: "WiredCommandPalette",
+    },
+  }),
+  element({
+    slug: "composer",
+    load: () => import("./composer"),
+    looks: [{ key: "default", label: "Default", demo: "ComposerLive" }],
+    states: [
+      {
+        key: "empty",
+        label: "Empty",
+        note: "Nothing typed or attached, so send stays muted.",
+        demo: "ComposerEmpty",
+      },
+      {
+        key: "ready",
+        label: "Ready",
+        note: "Text and a file are staged and send is live.",
+        demo: "ComposerReady",
+      },
+      {
+        key: "streaming",
+        label: "Streaming",
+        note: "A reply is generating, so send turns into stop.",
+        demo: "ComposerStreaming",
+      },
+      {
+        key: "disabled",
+        label: "No uploads",
+        note: "Without an attach handler the plus button is disabled.",
+        demo: "ComposerNoUploads",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/composer"),
+      demo: "WiredComposer",
+    },
+  }),
+  element({
+    slug: "composer-attachments",
+    load: () => import("./composer-attachments"),
+    looks: [
+      { key: "default", label: "Default", demo: "ComposerAttachmentsLive" },
+    ],
+    states: [
+      {
+        key: "uploading",
+        label: "Uploading",
+        note: "Files still uploading show a spinner and a progress bar.",
+        demo: "ComposerAttachmentsUploading",
+      },
+      {
+        key: "error",
+        label: "Failed",
+        note: "A failed upload shows its error next to a file that made it.",
+        demo: "ComposerAttachmentsFailed",
+      },
+      {
+        key: "many-files",
+        label: "Many files",
+        note: "More files than fit on one row wrap onto the next.",
+        demo: "ComposerAttachmentsManyFiles",
+      },
+      {
+        key: "long-content",
+        label: "Long name",
+        note: "A long file name truncates inside its chip.",
+        demo: "ComposerAttachmentsLongName",
+      },
+    ],
+  }),
+  element({
+    slug: "composer-context",
+    load: () => import("./composer-context"),
+    looks: [{ key: "default", label: "Default", demo: "ComposerContextLive" }],
+    states: [
+      {
+        key: "empty",
+        label: "Fresh thread",
+        note: "Only the system prompt and tools take space, so the ring is nearly empty.",
+        demo: "ComposerContextFreshThread",
+      },
+      {
+        key: "warning",
+        label: "Near limit",
+        note: "Past 85 percent of the window the ring turns red.",
+        demo: "ComposerContextNearLimit",
+      },
+      {
+        key: "full",
+        label: "Full",
+        note: "Usage passed the window, so the ring stays closed and red.",
+        demo: "ComposerContextFull",
+      },
+    ],
+  }),
+  element({
+    slug: "composer-mentions",
+    load: () => import("./composer-mentions"),
+    looks: [{ key: "default", label: "Default", demo: "ComposerMentionsLive" }],
+    states: [
+      {
+        key: "filtered",
+        label: "Filtered",
+        note: "Letters after the @ narrow the list to matching names.",
+        demo: "ComposerMentionsFiltered",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "Nobody matches the name, so the menu hides.",
+        demo: "ComposerMentionsNoMatches",
+      },
+      {
+        key: "long-content",
+        label: "Long names",
+        note: "Long names truncate and keep the role tag visible.",
+        demo: "ComposerMentionsLongNames",
+      },
+    ],
+  }),
+  element({
+    slug: "composer-model-picker",
+    load: () => import("./composer-model-picker"),
+    looks: [
+      { key: "default", label: "Default", demo: "ComposerModelPickerLive" },
+    ],
+    states: [
+      {
+        key: "closed",
+        label: "Closed",
+        note: "The picker rests as a quiet label in the rail.",
+        demo: "ComposerModelPickerClosed",
+      },
+      {
+        key: "long-content",
+        label: "Long names",
+        note: "A longer list with a long model name selected.",
+        demo: "ComposerModelPickerLongNames",
+      },
+    ],
+  }),
+  element({
+    slug: "composer-slash-commands",
+    load: () => import("./composer-slash-commands"),
+    looks: [
+      { key: "default", label: "Default", demo: "ComposerSlashCommandsLive" },
+    ],
+    states: [
+      {
+        key: "filtered",
+        label: "Filtered",
+        note: "Typing after the slash narrows the menu to one command.",
+        demo: "ComposerSlashCommandsFiltered",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "No command starts with the query, so the menu hides.",
+        demo: "ComposerSlashCommandsNoMatches",
+      },
+      {
+        key: "long-content",
+        label: "Long text",
+        note: "Long descriptions truncate inside the menu width.",
+        demo: "ComposerSlashCommandsLongText",
+      },
+    ],
+  }),
+  element({
+    slug: "composer-voice",
+    load: () => import("./composer-voice"),
+    looks: [{ key: "default", label: "Default", demo: "ComposerVoiceLive" }],
+    states: [
+      {
+        key: "recording",
+        label: "Recording",
+        note: "The mic is live and shows the elapsed recording time.",
+        demo: "ComposerVoiceRecording",
+      },
+      {
+        key: "transcribing",
+        label: "Transcribing",
+        note: "Recording stopped and the audio is turning into text.",
+        demo: "ComposerVoiceTranscribing",
+      },
+      {
+        key: "success",
+        label: "Transcribed",
+        note: "The transcript landed in the input, ready to edit or send.",
+        demo: "ComposerVoiceTranscribed",
+      },
+    ],
+  }),
+  element({
+    slug: "connection-state",
+    load: () => import("./connection-state"),
+    looks: [{ key: "default", label: "Default", demo: "ConnectionStateLive" }],
+    states: [
+      {
+        key: "error",
+        label: "Dropped",
+        note: "The connection dropped while the run continues on the server.",
+        demo: "ConnectionStateDropped",
+      },
+      {
+        key: "pending",
+        label: "Reconnecting",
+        note: "A retry is in progress, on its third attempt.",
+        demo: "ConnectionStateReconnecting",
+      },
+      {
+        key: "success",
+        label: "Resumed",
+        note: "The stream picked back up with the tokens it missed.",
+        demo: "ConnectionStateResumed",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/connection-state"),
+      demo: "WiredConnectionState",
+    },
+  }),
+  element({
+    slug: "context-breakdown",
+    load: () => import("./context-breakdown"),
+    looks: [{ key: "default", label: "Default", demo: "ContextBreakdownLive" }],
+    states: [
+      {
+        key: "empty",
+        label: "Fresh thread",
+        note: "Before the first message only the prompt and tools use space.",
+        demo: "ContextBreakdownFreshThread",
+      },
+      {
+        key: "warning",
+        label: "Near limit",
+        note: "Past 85 percent of the window the total turns amber.",
+        demo: "ContextBreakdownNearLimit",
+      },
+      {
+        key: "overflow",
+        label: "Over limit",
+        note: "Usage passed the window, so headroom reads zero.",
+        demo: "ContextBreakdownOverLimit",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/context-breakdown"),
+      demo: "WiredContextBreakdown",
+    },
+  }),
+  element({
+    slug: "conversation-search",
+    load: () => import("./conversation-search"),
+    looks: [
+      { key: "default", label: "Default", demo: "ConversationSearchLive" },
+    ],
+    states: [
+      {
+        key: "empty",
+        label: "Empty",
+        note: "Nothing typed yet, so there are no hits or markers.",
+        demo: "ConversationSearchEmpty",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "The query matches nothing in the conversation.",
+        demo: "ConversationSearchNoMatches",
+      },
+      {
+        key: "last-match",
+        label: "Last match",
+        note: "Stepped to the final hit, near the bottom of the conversation.",
+        demo: "ConversationSearchLastMatch",
+      },
+      {
+        key: "no-stepper",
+        label: "No stepper",
+        note: "Without a step handler the previous and next buttons are hidden.",
+        demo: "ConversationSearchNoStepper",
+      },
+      {
+        key: "long-content",
+        label: "Many hits",
+        note: "Many hits and a long excerpt around the active match.",
+        demo: "ConversationSearchManyHits",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/conversation-search"),
+      demo: "WiredConversationSearch",
+    },
+  }),
+  element({
+    slug: "draft-restore",
+    load: () => import("./draft-restore"),
+    looks: [{ key: "default", label: "Default", demo: "DraftRestoreLive" }],
+    states: [
+      {
+        key: "long-content",
+        label: "Long draft",
+        note: "A draft longer than the card truncates to one line.",
+        demo: "DraftRestoreLongDraft",
+      },
+      {
+        key: "multi-line",
+        label: "Multi line",
+        note: "A draft with line breaks collapses into a single preview line.",
+        demo: "DraftRestoreMultiLine",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/draft-restore"),
+      demo: "WiredDraftRestore",
+    },
+  }),
+  element({
+    slug: "empty-state",
+    load: () => import("./empty-state"),
+    looks: [{ key: "default", label: "Default", demo: "EmptyStateLive" }],
+    states: [
+      {
+        key: "no-suggestions",
+        label: "No suggestions",
+        note: "Only the greeting and composer, with no starter prompts.",
+        demo: "EmptyStateNoSuggestions",
+      },
+      {
+        key: "disabled",
+        label: "Disabled",
+        note: "Without a send handler the send button is disabled.",
+        demo: "EmptyStateDisabled",
+      },
+      {
+        key: "many-suggestions",
+        label: "Many prompts",
+        note: "Longer and more numerous suggestions wrap onto several rows.",
+        demo: "EmptyStateManyPrompts",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/empty-state"),
+      demo: "WiredEmptyState",
+    },
+  }),
+  element({
+    slug: "launcher-bubble",
+    load: () => import("./launcher-bubble"),
+    looks: [{ key: "default", label: "Default", demo: "LauncherBubbleLive" }],
+    states: [
+      {
+        key: "closed",
+        label: "Closed",
+        note: "Collapsed to the bubble with nothing unread.",
+        demo: "LauncherBubbleClosed",
+      },
+      {
+        key: "unread",
+        label: "Unread",
+        note: "Collapsed with a badge counting unread replies.",
+        demo: "LauncherBubbleUnread",
+      },
+      {
+        key: "open",
+        label: "Open",
+        note: "Expanded with starter prompts and a start button.",
+        demo: "LauncherBubbleOpen",
+      },
+      {
+        key: "no-prompts",
+        label: "No prompts",
+        note: "Expanded with only the greeting and the start button.",
+        demo: "LauncherBubbleNoPrompts",
+      },
+      {
+        key: "read-only",
+        label: "Read only",
+        note: "Without handlers the prompts are static and the start button is gone.",
+        demo: "LauncherBubbleReadOnly",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/launcher-bubble"),
+      demo: "WiredLauncherBubble",
+    },
+  }),
+  element({
+    slug: "mobile-composer",
+    load: () => import("./mobile-composer"),
+    looks: [{ key: "default", label: "Default", demo: "MobileComposerLive" }],
+    states: [
+      {
+        key: "keyboard-open",
+        label: "Focused",
+        note: "Focused with the keyboard up, so the quick actions hide.",
+        demo: "MobileComposerFocused",
+      },
+      {
+        key: "typed",
+        label: "Ready",
+        note: "Text is entered, so the mic hides and send is enabled.",
+        demo: "MobileComposerReady",
+      },
+      {
+        key: "running",
+        label: "Running",
+        note: "A reply is generating, so the send button becomes stop.",
+        demo: "MobileComposerRunning",
+      },
+      {
+        key: "disabled",
+        label: "Disabled",
+        note: "Without handlers the attach button dims, quick actions stop responding, and the send button is gone.",
+        demo: "MobileComposerDisabled",
+      },
+      {
+        key: "long-content",
+        label: "Long input",
+        note: "Many quick actions scroll sideways and long text stays on one line.",
+        demo: "MobileComposerLongInput",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/mobile-composer"),
+      demo: "WiredMobileComposer",
+    },
+  }),
+  element({
+    slug: "onboarding",
+    load: () => import("./onboarding"),
+    looks: [{ key: "default", label: "Default", demo: "OnboardingLive" }],
+    states: [
+      {
+        key: "middle-step",
+        label: "Middle step",
+        note: "Partway through the tour, with the dots showing progress.",
+        demo: "OnboardingMiddleStep",
+      },
+      {
+        key: "last-step",
+        label: "Last step",
+        note: "On the final step the next button becomes Start.",
+        demo: "OnboardingLastStep",
+      },
+      {
+        key: "single-step",
+        label: "Single step",
+        note: "A one-step tour opens straight on Start.",
+        demo: "OnboardingSingleStep",
+      },
+      {
+        key: "long-content",
+        label: "Long step",
+        note: "A long body and example wrap inside the card.",
+        demo: "OnboardingLongStep",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/onboarding"),
+      demo: "WiredOnboarding",
+    },
+  }),
+  element({
+    slug: "prompt-library",
+    load: () => import("./prompt-library"),
+    looks: [{ key: "default", label: "Default", demo: "PromptLibraryLive" }],
+    states: [
+      {
+        key: "filtered",
+        label: "Filtered",
+        note: "A query narrows the list and previews the selected match.",
+        demo: "PromptLibraryFiltered",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "No saved prompt matches the search.",
+        demo: "PromptLibraryNoMatches",
+      },
+      {
+        key: "no-selection",
+        label: "No selection",
+        note: "The selected prompt was filtered out, so no preview shows.",
+        demo: "PromptLibraryNoSelection",
+      },
+      {
+        key: "long-content",
+        label: "Long prompt",
+        note: "A long name truncates and a long body wraps with many variables.",
+        demo: "PromptLibraryLongPrompt",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/prompt-library"),
+      demo: "WiredPromptLibrary",
+    },
+  }),
+  element({
+    slug: "scroll-anchor",
+    load: () => import("./scroll-anchor"),
+    looks: [{ key: "default", label: "Default", demo: "ScrollAnchorLive" }],
+    states: [
+      {
+        key: "short",
+        label: "Short thread",
+        note: "Fewer messages than the viewport holds, so nothing scrolls.",
+        demo: "ScrollAnchorShortThread",
+      },
+      {
+        key: "long-content",
+        label: "Long messages",
+        note: "Messages taller than the viewport overflow under the top fade.",
+        demo: "ScrollAnchorLongMessages",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/scroll-anchor"),
+      demo: "WiredScrollAnchor",
+    },
+  }),
+  element({
+    slug: "settings-panel",
+    load: () => import("./settings-panel"),
+    looks: [{ key: "default", label: "Default", demo: "SettingsPanelLive" }],
+    states: [
+      {
+        key: "read-only",
+        label: "Read only",
+        note: "Without change handlers the model and switches are static.",
+        demo: "SettingsPanelReadOnly",
+      },
+      {
+        key: "empty",
+        label: "Blank prompt",
+        note: "No system prompt and every toggle off.",
+        demo: "SettingsPanelBlankPrompt",
+      },
+      {
+        key: "out-of-range",
+        label: "Clamped",
+        note: "A temperature above the range is clamped to 2.0.",
+        demo: "SettingsPanelClamped",
+      },
+      {
+        key: "long-content",
+        label: "Long prompt",
+        note: "A system prompt longer than three rows and long toggle text.",
+        demo: "SettingsPanelLongPrompt",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/settings-panel"),
+      demo: "WiredSettingsPanel",
+    },
+  }),
+  element({
+    slug: "shared-conversation",
+    load: () => import("./shared-conversation"),
+    looks: [
+      { key: "default", label: "Default", demo: "SharedConversationLive" },
+    ],
+    states: [
+      {
+        key: "empty",
+        label: "Empty",
+        note: "A shared link whose conversation has no messages.",
+        demo: "SharedConversationEmpty",
+      },
+      {
+        key: "single-turn",
+        label: "No reply",
+        note: "The link was shared before the assistant replied.",
+        demo: "SharedConversationNoReply",
+      },
+      {
+        key: "long-content",
+        label: "Long thread",
+        note: "A long title and several long turns inside the same width.",
+        demo: "SharedConversationLongThread",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/shared-conversation"),
+      demo: "WiredSharedConversation",
+    },
+  }),
+  element({
+    slug: "thread-search",
+    load: () => import("./thread-search"),
+    looks: [{ key: "default", label: "Default", demo: "ThreadSearchLive" }],
+    states: [
+      {
+        key: "filtered",
+        label: "Filtered",
+        note: "A query narrows the list to the threads that mention it.",
+        demo: "ThreadSearchFiltered",
+      },
+      {
+        key: "no-matches",
+        label: "No matches",
+        note: "The query matches no thread title or preview.",
+        demo: "ThreadSearchNoMatches",
+      },
+      {
+        key: "empty",
+        label: "Empty",
+        note: "The user has no threads yet.",
+        demo: "ThreadSearchEmpty",
+      },
+      {
+        key: "read-only",
+        label: "Read only",
+        note: "Without a select handler rows render as static options.",
+        demo: "ThreadSearchReadOnly",
+      },
+      {
+        key: "long-content",
+        label: "Long titles",
+        note: "Long titles and previews truncate to one line each.",
+        demo: "ThreadSearchLongTitles",
+      },
+    ],
+    wired: {
+      load: () => import("../wired/thread-search"),
+      demo: "WiredThreadSearch",
+    },
+  }),
 ];
 
 export function getElementDemos(slug: string): ElementDemos | undefined {

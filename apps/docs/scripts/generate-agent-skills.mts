@@ -7,7 +7,8 @@ const REPO = "assistant-ui/skills";
 // repo chose rather than whatever the upstream branch holds at build time.
 // Bump it by PR and regenerate the snapshot in the same change; `--latest`
 // rewrites this line to the newest upstream commit before generating.
-let COMMIT = "5823f991af77df7b89d4540d1e35ce36775b5aba";
+const COMMIT = "5823f991af77df7b89d4540d1e35ce36775b5aba";
+let commit = COMMIT;
 const SKILLS_DIR = "assistant-ui/skills";
 const API_BASE = `https://api.github.com/repos/${REPO}`;
 const rawSkillUrl = (commit: string, name: string) =>
@@ -73,21 +74,21 @@ async function lastCommit(folder: string, from?: string) {
 
 async function pinLatestCommit() {
   const { sha } = await lastCommit(SKILLS_DIR);
-  if (sha === COMMIT) return;
+  if (sha === commit) return;
   const script = fileURLToPath(import.meta.url);
   const source = await fs.readFile(script, "utf8");
   await fs.writeFile(
     script,
-    source.replace(`let COMMIT = "${COMMIT}"`, `let COMMIT = "${sha}"`),
+    source.replace(`const COMMIT = "${COMMIT}"`, `const COMMIT = "${sha}"`),
   );
-  COMMIT = sha;
+  commit = sha;
 }
 
 /** The skill folders, and every file in them besides SKILL.md. */
 async function listSkillTree() {
   const tree = JSON.parse(
     await fetchText(
-      `${API_BASE}/git/trees/${COMMIT}?recursive=1`,
+      `${API_BASE}/git/trees/${commit}?recursive=1`,
       githubHeaders(),
     ),
   ) as { tree: { path: string; type: string }[] };
@@ -167,16 +168,16 @@ async function main() {
   if (process.argv.includes("--latest")) await pinLatestCommit();
   const tree = await listSkillTree();
   const skills = await Promise.all(
-    tree.names.map((name) => fetchSkill(name, COMMIT)),
+    tree.names.map((name) => fetchSkill(name, commit)),
   );
   const references: Record<string, { path: string; content: string }[]> = {};
   for (const entry of tree.references) {
     const content = await fetchText(
-      `https://raw.githubusercontent.com/${REPO}/${COMMIT}/${entry.path}`,
+      `https://raw.githubusercontent.com/${REPO}/${commit}/${entry.path}`,
     );
     (references[entry.skill] ??= []).push({ path: entry.file, content });
   }
-  const source = `${REPO}@${COMMIT}`;
+  const source = `${REPO}@${commit}`;
   await fs.writeFile(
     OUTPUT_PATH,
     `${JSON.stringify({ source, fetchedAt: new Date().toISOString(), skills }, null, 2)}\n`,
@@ -186,7 +187,7 @@ async function main() {
     `${JSON.stringify({ source, references }, null, 2)}\n`,
   );
   console.log(
-    `Wrote ${skills.length} agent skills and ${tree.references.length} reference files from ${REPO}@${COMMIT.slice(0, 7)} to ${path.relative(process.cwd(), OUTPUT_PATH)} and ${path.relative(process.cwd(), REFERENCES_OUTPUT_PATH)}`,
+    `Wrote ${skills.length} agent skills and ${tree.references.length} reference files from ${REPO}@${commit.slice(0, 7)} to ${path.relative(process.cwd(), OUTPUT_PATH)} and ${path.relative(process.cwd(), REFERENCES_OUTPUT_PATH)}`,
   );
 }
 

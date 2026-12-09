@@ -11,7 +11,7 @@ import {
 import Link from "next/link";
 import { ApprovalCardDemo } from "@/components/demo/elements/approval-card";
 import { ChartDemo } from "@/components/demo/elements/chart";
-import { ComposerVoiceDemo } from "@/components/demo/elements/composer-voice";
+import { ComposerVoiceLive } from "@/components/pages/library/demos/elements/composer-voice";
 import { MessageAttachmentDemo } from "@/components/demo/elements/message-attachment";
 import { MessageBranchesDemo } from "@/components/demo/elements/message-branches";
 import { ReasoningPanelDemo } from "@/components/demo/elements/reasoning-panel";
@@ -66,7 +66,7 @@ const ACTS: {
   {
     label: "Voice",
     docs: "/docs/guides/voice",
-    Component: ComposerVoiceDemo,
+    Component: ComposerVoiceLive,
     maxWidth: "34rem",
   },
   {

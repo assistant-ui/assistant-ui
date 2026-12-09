@@ -6,7 +6,7 @@ import { LibraryPager } from "@/components/pages/library/library-pager";
 import { libraryItemPlatforms } from "@/components/pages/library/item-extras";
 import { PlatformBadge } from "@/components/pages/library/platform-badge";
 import { UpdatedBadge } from "@/components/pages/library/updated-badge";
-import { getSkill } from "@/lib/agent-skills";
+import { getSkillUpdatedAt } from "@/lib/agent-skills";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
 import {
@@ -52,7 +52,7 @@ export default async function LibraryComponentPage(props: {
   const categories = await getLibraryCategories(component.section);
   const updatedAt =
     component.section === "skills"
-      ? (getSkill(component.name)?.updatedAt ?? null)
+      ? getSkillUpdatedAt(component.name)
       : await getLibraryItemUpdatedAt(component.name);
   const platforms = await libraryItemPlatforms(component);
   // A skill has no demo, so what a title's badges say goes under its frame, where a demo has its caption.
