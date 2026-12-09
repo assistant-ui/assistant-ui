@@ -220,7 +220,7 @@ type ComponentDefinition = {
   events?: readonly string[];
 };
 
-type Condition = boolean | readonly Condition[] | {
+type Condition$1 = boolean | readonly Condition$1[] | {
   readonly [key: string]: unknown;
 };
 
@@ -917,7 +917,7 @@ type SpecElement = {
   props?: Record<string, unknown>;
   children?: string[];
   slots?: Record<string, string[]>;
-  visible?: Condition;
+  visible?: Condition$1;
   repeat?: {
     path: string;
     key?: string;
@@ -2033,7 +2033,7 @@ declare function resolveSpec(spec: Spec, options?: ResolveSpecOptions): Resolved
 declare function specGuidanceModule(catalog: Catalog, options?: Omit<SpecPromptOptions, "mode">): GuidanceModule;
 
 declare namespace entry_spec_exports {
-  export { ActionBinding, ActionDefinition, ActionHandler, ActionSource, Catalog, CatalogDefinition, ComponentDefinition, Condition, CreateSpecStreamOptions, JsonSchema, JsonSchemaType, PatchOperation, PropsSchema, ResolveSpecOptions, ResolvedAction, ResolvedElement, Spec, SpecElement, SpecIssue, SpecIssueCode, SpecPromptOptions, SpecStateStore, SpecStateWrite, SpecStream, SpecStreamError, SpecStreamMode, SpecStreamResult, SpecStreamUpdate, SpecValidation, StandardSchemaLike, StateListener, StateStoreOptions, ValidateSpecOptions, applyPatch, createSpecStream, createStateStore, defineCatalog, emptySpec, formatSpecIssues, parseSpecStream, resolveSpec, validateSpec };
+  export { ActionBinding, ActionDefinition, ActionHandler, ActionSource, Catalog, CatalogDefinition, ComponentDefinition, Condition$1 as Condition, CreateSpecStreamOptions, JsonSchema, JsonSchemaType, PatchOperation, PropsSchema, ResolveSpecOptions, ResolvedAction, ResolvedElement, Spec, SpecElement, SpecIssue, SpecIssueCode, SpecPromptOptions, SpecStateStore, SpecStateWrite, SpecStream, SpecStreamError, SpecStreamMode, SpecStreamResult, SpecStreamUpdate, SpecValidation, StandardSchemaLike, StateListener, StateStoreOptions, ValidateSpecOptions, applyPatch, createSpecStream, createStateStore, defineCatalog, emptySpec, formatSpecIssues, parseSpecStream, resolveSpec, validateSpec };
 }
 
 declare function toAISDKTools<T extends Record<string, AnyTool>, Schema>(tools: T, sdk: {
