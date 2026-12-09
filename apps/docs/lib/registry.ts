@@ -463,8 +463,8 @@ const references: Record<string, { path: string; content: string }[]> =
 
 const SKILL_CATEGORIES = [
   {
-    name: "Get started",
-    slug: "skills-get-started",
+    name: "Start",
+    slug: "skills-start",
     skills: ["assistant-ui", "setup", "update"],
   },
   {
@@ -484,9 +484,14 @@ const SKILL_CATEGORIES = [
     skills: ["ink", "react-native"],
   },
   {
-    name: "Runtime and backend",
-    slug: "skills-runtime-and-backend",
-    skills: ["runtime", "streaming", "tools", "cloud", "observability"],
+    name: "Runtime",
+    slug: "skills-runtime",
+    skills: ["runtime", "tools"],
+  },
+  {
+    name: "Backend",
+    slug: "skills-backend",
+    skills: ["streaming", "cloud", "observability"],
   },
   {
     name: "Integrations",
