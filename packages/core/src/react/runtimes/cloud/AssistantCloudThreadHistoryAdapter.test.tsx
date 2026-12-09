@@ -1018,6 +1018,60 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
     expect(cloud.runs.report).not.toHaveBeenCalled();
   });
 
+  it("opens a formatted thread on the message a fresh run answers, over a newer superseded reply", async () => {
+    mocks.aui = mocks.makeClient("thread-1");
+    const cloud = makeCloud();
+    const row = (id: string, parent_id: string | null) => ({
+      id,
+      parent_id,
+      height: 0,
+      created_at: new Date(0),
+      updated_at: new Date(0),
+      format: "test",
+      content: { id: `local-${id}` },
+    });
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "msg_user",
+      last_heartbeat_ms_ago: 1_000,
+    };
+    vi.mocked(cloud.threads.messages.list).mockResolvedValue({
+      messages: [row("msg_superseded", "msg_user"), row("msg_user", null)],
+      run,
+    } as never);
+    const { result } = renderHook(() =>
+      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
+    );
+    assertDefined(result.current.withFormat);
+    const formatted = result.current.withFormat<
+      { id: string },
+      Record<string, unknown>
+    >({
+      format: "test",
+      encode: ({ message }) => message,
+      decode: ({ parent_id, content }) => ({
+        parentId: parent_id,
+        message: content as { id: string },
+      }),
+      getId: (message) => message.id,
+    });
+
+    const loaded = await formatted.load();
+    expect(loaded.headId).toBe("local-msg_user");
+    expect(loaded.messages.map((item) => item.message.id)).toEqual([
+      "local-msg_user",
+      "local-msg_superseded",
+    ]);
+
+    // Once the run is no longer listed, the newest row is the head again.
+    vi.mocked(cloud.threads.messages.list).mockResolvedValue({
+      messages: [row("msg_superseded", "msg_user"), row("msg_user", null)],
+      run: null,
+    } as never);
+    expect((await formatted.load()).headId).toBeUndefined();
+  });
+
   it("resolves formatted persistence against the current threadListItem", async () => {
     mocks.aui = mocks.makeClient("thread-1");
     const cloud = makeCloud();

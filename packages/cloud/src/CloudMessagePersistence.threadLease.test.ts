@@ -114,7 +114,7 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(persistence.hasOpenRun("a1")).toBe(false);
   });
 
-  it("drops the reply when a newer run superseded the lease before the first write", async () => {
+  it("drops the reply when the server refuses the run's first write as ended", async () => {
     const { cloud, messages, runs } = createCloud();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     messages.create.mockRejectedValue(apiError(409, "run_ended"));
@@ -128,6 +128,53 @@ describe("CloudMessagePersistence thread leases", () => {
     await persistence.append("t1", "a1", null, "aui/v0", done, "done");
     expect(messages.create).toHaveBeenCalledTimes(1);
     expect(runs.end).not.toHaveBeenCalled();
+  });
+
+  it("keeps a superseded run's stored reply: it stops beating, and its final write lands with the lease", async () => {
+    const { cloud, messages, runs } = createCloud();
+    runs.heartbeat.mockRejectedValue(apiError(409, "run_ended"));
+    const persistence = new CloudMessagePersistence(cloud);
+    persistence.record("u1", "msg_u1");
+    await persistence.beginRun("t1", "a1", "u1");
+    await persistence.append("t1", "a1", "u1", "aui/v0", partial, "running");
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+    expect(persistence.hasOpenRun("a1")).toBe(true);
+
+    await persistence.update("t1", "a1", "aui/v0", partial, "running");
+    await persistence.update("t1", "a1", "aui/v0", done, "done");
+    expect(messages.update).toHaveBeenLastCalledWith("t1", "msg_a", {
+      content: done,
+      lease_id: "lease_1",
+    });
+    expect(persistence.hasOpenRun("a1")).toBe(false);
+    // The newer run's open already ended the lease, and nothing opens another.
+    expect(runs.end).not.toHaveBeenCalled();
+    expect(runs.open).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores the reply of a run superseded before its first write, with its lease and parent", async () => {
+    const { cloud, messages, runs } = createCloud();
+    runs.heartbeat.mockRejectedValue(apiError(409, "run_ended"));
+    const persistence = new CloudMessagePersistence(cloud);
+    persistence.record("u1", "msg_u1");
+    await persistence.beginRun("t1", "a1", "u1");
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await persistence.append("t1", "a1", "u1", "aui/v0", done, "done");
+    expect(messages.create).toHaveBeenCalledExactlyOnceWith("t1", {
+      parent_id: "msg_u1",
+      external_id: "a1",
+      format: "aui/v0",
+      content: done,
+      lease_id: "lease_1",
+    });
+    expect(await persistence.getRemoteId("a1")).toBe("msg_a");
+    expect(runs.end).not.toHaveBeenCalled();
+    expect(runs.open).toHaveBeenCalledTimes(1);
   });
 
   it("records the thread's run from the first page of a load", async () => {
