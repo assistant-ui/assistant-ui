@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { libraryItemChecks } from "@/components/pages/library/block-display";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { LibraryDemoGrid } from "@/components/pages/library/library-demo-grid";
 import {
@@ -8,6 +7,7 @@ import {
   LibrarySearchField,
 } from "@/components/pages/library/library-sidebar";
 import { SkillsSource } from "@/components/pages/library/skills-fetch";
+import { libraryItemConnected } from "@/components/pages/library/item-extras";
 import { sidebarFacets } from "@/components/pages/library/sidebar-facets";
 import { getSkillsSnapshot } from "@/lib/agent-skills";
 import { createOgMetadata } from "@/lib/og";
@@ -53,7 +53,6 @@ export default async function LibrarySectionPage(props: {
       components: await Promise.all(
         category.items.map(async (item) => {
           const builds = await libraryInstallBuilds(item);
-          const checks = await libraryItemChecks(item);
           return {
             slug: item.slug,
             title: item.title,
@@ -64,7 +63,7 @@ export default async function LibrarySectionPage(props: {
             examples: item.examples,
             span: cardSpan(item.examples[0]?.name),
             builds: item.examples.length > 0 || item.glyph ? builds : [],
-            checks: item.examples.length > 0 ? checks : [],
+            connected: libraryItemConnected(item),
             ...(item.glyph ? { glyph: item.glyph } : {}),
             ...(item.section === "skills"
               ? {
@@ -72,7 +71,7 @@ export default async function LibrarySectionPage(props: {
                   full: `/view/skills/${item.slug}`,
                 }
               : {}),
-            ...(await sidebarFacets(item, builds, checks)),
+            ...(await sidebarFacets(item, builds)),
           };
         }),
       ),

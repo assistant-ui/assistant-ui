@@ -1,11 +1,10 @@
 "use client";
 
-import type { CardSpan } from "@/components/pages/library/checks/checks-panel";
+import type { CardSpan } from "@/components/pages/library/demo-card-stage";
 import Link from "next/link";
 import { LibraryDemoCard } from "@/components/pages/library/library-demo-card";
 import { RowMore } from "@/components/pages/library/install-menu";
 import type { InstallBuild } from "@/components/pages/library/install";
-import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
 import { SaveButton } from "@/components/pages/library/preview-stage";
 import { NavGlyph } from "@/components/shared/nav-glyph";
 import type { NavGlyphKind } from "@/lib/constants";
@@ -23,12 +22,10 @@ export type LibraryGridItem = SidebarItem & {
   examples: readonly { name: string; label: string | null }[];
   /** Whether the item's card spans its row. */
   span: CardSpan;
-  /** The platforms the item ships on. */
-  platforms: readonly string[];
+  /** Whether the item reads the assistant-ui runtime itself. */
+  connected: boolean;
   /** Each build the item installs as; empty when no command installs it. */
   builds: readonly InstallBuild[];
-  /** What the viewer checks in the item's files; empty for items it does not check. */
-  checks: readonly CheckGroup[];
   /** The drawing its row shows when it has no demo. */
   glyph?: NavGlyphKind;
   /** Where its files download as a zip. */
@@ -91,9 +88,8 @@ export function LibraryDemoGrid({
                       demo={item.demo}
                       examples={item.examples}
                       span={item.span}
-                      platforms={item.platforms}
+                      connected={item.connected}
                       builds={item.builds}
-                      checks={item.checks}
                     />
                   ) : null,
                 )}

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { ThemeActions } from "@/components/pages/library/themes/theme-actions";
 import { LibraryPager } from "@/components/pages/library/library-pager";
-import { libraryItemPlatforms } from "@/components/pages/library/item-extras";
-import { PlatformBadge } from "@/components/pages/library/platform-badge";
+import { libraryItemConnected } from "@/components/pages/library/item-extras";
+import { ConnectedBadge } from "@/components/pages/library/connected-badge";
 import { UpdatedBadge } from "@/components/pages/library/updated-badge";
 import { getSkillUpdatedAt } from "@/lib/agent-skills";
 import { createOgMetadata } from "@/lib/og";
@@ -14,6 +14,7 @@ import {
   getLibraryItem,
   getLibraryItemUpdatedAt,
   getLibraryItems,
+  getMergedLibraryItem,
   LIBRARY_SECTIONS,
 } from "@/lib/registry";
 
@@ -48,13 +49,14 @@ export default async function LibraryComponentPage(props: {
   const { section, name } = await props.params;
   const component = await getLibraryItem(section, name);
   if (!component) notFound();
+  const merged = await getMergedLibraryItem(component);
+  if (merged) redirect(`/library/${merged.section}/${merged.slug}`);
 
   const categories = await getLibraryCategories(component.section);
   const updatedAt =
     component.section === "skills"
       ? getSkillUpdatedAt(component.name)
       : await getLibraryItemUpdatedAt(component.name);
-  const platforms = await libraryItemPlatforms(component);
   // A skill has no demo, so what a title's badges say goes under its frame, where a demo has its caption.
   const captioned = component.section === "skills";
   const group = categories.find(
@@ -71,10 +73,7 @@ export default async function LibraryComponentPage(props: {
             <h1 className="font-display tracking-section text-2xl font-[550]">
               {component.title}
             </h1>
-            {!captioned &&
-              platforms.map((platform) => (
-                <PlatformBadge key={platform} platform={platform} />
-              ))}
+            {libraryItemConnected(component) && <ConnectedBadge />}
             {!captioned && updatedAt && <UpdatedBadge time={updatedAt} />}
           </div>
           <LibraryPager
@@ -109,9 +108,6 @@ export default async function LibraryComponentPage(props: {
         {captioned && (
           <p className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {group && <span>{group}</span>}
-            {platforms.map((platform) => (
-              <PlatformBadge key={platform} platform={platform} />
-            ))}
             {group && updatedAt && <span aria-hidden>·</span>}
             {updatedAt && <UpdatedBadge time={updatedAt} plain />}
           </p>

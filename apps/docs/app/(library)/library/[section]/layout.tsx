@@ -4,7 +4,6 @@ import {
   LibrarySearchProvider,
   LibrarySidebar,
 } from "@/components/pages/library/library-sidebar";
-import { libraryItemChecks } from "@/components/pages/library/block-display";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { sidebarFacets } from "@/components/pages/library/sidebar-facets";
 import { PageFrame } from "@/components/shared/page-frame";
@@ -36,11 +35,7 @@ export default async function LibrarySectionLayout(props: {
           title: item.title,
           theme: item.theme,
           installable: item.command !== null,
-          ...(await sidebarFacets(
-            item,
-            await libraryInstallBuilds(item),
-            await libraryItemChecks(item),
-          )),
+          ...(await sidebarFacets(item, await libraryInstallBuilds(item))),
         })),
       ),
     })),

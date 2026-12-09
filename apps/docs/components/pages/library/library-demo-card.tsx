@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Popover } from "@base-ui/react/popover";
 import {
   BookmarkIcon,
   CheckIcon,
@@ -12,7 +11,6 @@ import {
   RotateCwIcon,
 } from "lucide-react";
 import {
-  floating,
   iconSwap,
   iconSwapIn,
   iconSwapOut,
@@ -20,18 +18,10 @@ import {
 import { DemoStageContext } from "@/components/demo/elements/demo-stage";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
-  ChecksPanel,
-  ChecksRing,
-  countChecks,
   DemoCardStage,
   DEMO_CARDS,
   type CardSpan,
-  useViewResults,
-  VIEWS,
-  viewHost,
-  type ViewResult,
-} from "@/components/pages/library/checks/checks-panel";
-import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
+} from "@/components/pages/library/demo-card-stage";
 import type { InstallBuild } from "@/components/pages/library/install";
 import {
   InstallItems,
@@ -54,76 +44,9 @@ import {
   withState,
 } from "@/components/pages/library/preview-stage";
 import { WiredLookContext } from "@/components/pages/library/demos/wired/wired-thread";
-import { PlatformBadge } from "@/components/pages/library/platform-badge";
+import { ConnectedBadge } from "@/components/pages/library/connected-badge";
 import { useSavedItems } from "@/components/pages/library/saved-items";
 import { cn } from "@/lib/utils";
-
-/**
- * The item's checks behind a ring that fills as they pass. The card measures
- * its own demo; the page views load once the list is first opened.
- */
-function CardChecks({
-  title,
-  demo,
-  card,
-  checks,
-}: {
-  title: string;
-  demo: string;
-  card: ViewResult | null;
-  checks: readonly CheckGroup[];
-}) {
-  const [asked, setAsked] = useState(false);
-  const { hostRef, views: pageViews } = useViewResults(
-    asked ? `/view/${demo}` : null,
-  );
-  const views = [...(pageViews ?? []), ...(card ? [card] : [])];
-  const count = countChecks(views, checks, asked ? VIEWS.length : 1);
-  const summary = count.measuring
-    ? `Checks: ${count.passed} of ${count.total} pass so far`
-    : `Checks: ${count.passed} of ${count.total} pass`;
-
-  return (
-    <>
-      <Popover.Root onOpenChange={(open) => open && setAsked(true)}>
-        <Popover.Trigger
-          render={
-            <TooltipIconButton
-              tooltip={summary}
-              side="top"
-              className="ms-auto rounded-[var(--lib-press,9999px)] opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 motion-reduce:transition-none"
-            />
-          }
-        >
-          <ChecksRing {...count} />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner
-            side="bottom"
-            align="end"
-            sideOffset={8}
-            collisionPadding={8}
-            className="z-50 outline-none"
-          >
-            <Popover.Popup
-              className={cn(
-                floating,
-                "text-popover-foreground flex max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] origin-(--transform-origin) flex-col gap-4 overflow-y-auto rounded-[var(--lib-float,18px)] p-4 outline-none",
-                "transition-[opacity,scale] duration-150 data-ending-style:scale-[0.96] data-ending-style:opacity-0 data-starting-style:scale-[0.96] data-starting-style:opacity-0 motion-reduce:transition-none",
-              )}
-            >
-              <Popover.Title className="text-xs font-medium">
-                {title} checks
-              </Popover.Title>
-              <ChecksPanel views={views} checks={checks} />
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-      <div ref={hostRef} aria-hidden className={viewHost} />
-    </>
-  );
-}
 
 type CardExample = { name: string; label: string | null };
 
@@ -186,9 +109,8 @@ export function LibraryDemoCard({
   demo,
   examples,
   span,
-  platforms,
+  connected,
   builds,
-  checks,
 }: {
   href: string;
   title: string;
@@ -199,16 +121,13 @@ export function LibraryDemoCard({
   examples: readonly CardExample[];
   /** Whether the card spans its row, for a demo taller than a card. */
   span: CardSpan;
-  /** The platforms the item ships on, each drawn as a badge. */
-  platforms: readonly string[];
+  /** Whether the item reads the assistant-ui runtime itself. */
+  connected: boolean;
   /** Each build the item installs as; empty when no command installs it. */
   builds: readonly InstallBuild[];
-  /** What the viewer checks in the item's files; empty for items it does not check. */
-  checks: readonly CheckGroup[];
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
-  const [card, setCard] = useState<ViewResult | null>(null);
   const size = DEMO_CARDS[span];
   const [exampleName, setExampleName] = useState(demo);
   const [chosenState, setChosenState] = useState<string>(DEFAULT_STATE_KEY);
@@ -283,12 +202,7 @@ export function LibraryDemoCard({
           <DemoStageContext.Provider value={stage}>
             <WiredLookContext.Provider value={block?.look.key}>
               {shown ? (
-                <DemoCardStage
-                  key={epoch}
-                  demo={demo}
-                  card={size}
-                  onMeasure={setCard}
-                />
+                <DemoCardStage key={epoch} demo={demo} />
               ) : (
                 <DemoCardStage key={epoch} demo={example.name}>
                   {Fixture ? <Fixture variant={variant} /> : undefined}
@@ -357,10 +271,8 @@ export function LibraryDemoCard({
             {title}
           </h3>
         </Link>
-        {platforms.map((platform) => (
-          <PlatformBadge key={platform} platform={platform} />
-        ))}
-        <CardChecks title={title} demo={demo} card={card} checks={checks} />
+        {connected && <ConnectedBadge />}
+        <span className="ms-auto" />
         <CardMore
           title={title}
           build={builds[0]}

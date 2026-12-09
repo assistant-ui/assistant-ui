@@ -21,7 +21,7 @@ import {
   themeCss,
   themeDemoKey,
 } from "@/components/pages/library/themes/themes";
-import type { CardSpan } from "@/components/pages/library/checks/checks-panel";
+import type { CardSpan } from "@/components/pages/library/demo-card-stage";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
@@ -977,9 +977,11 @@ export async function getLibraryCategories(
     const index = item.theme ? themes.indexOf(item.theme) : -1;
     return index === -1 ? themes.length : index;
   };
-  const items = (await getLibraryItems(section)).sort(
-    (a, b) => themeOrder(a) - themeOrder(b),
-  );
+  const all = await getLibraryItems(section);
+  const names = new Set(all.map((item) => item.name));
+  const items = all
+    .filter((item) => !names.has(RUNTIME_TWINS.get(item.name) ?? ""))
+    .sort((a, b) => themeOrder(a) - themeOrder(b));
   return [
     ...REGISTRY_CATEGORIES,
     BLOCKS_CATEGORY,
@@ -1005,6 +1007,30 @@ export async function getLibraryCategories(
       }));
     })
     .filter((category) => category.items.length > 0);
+}
+
+/** Each standalone build's registry item, with the runtime item of the same element. */
+const RUNTIME_TWINS = new Map(
+  ELEMENT_SECTIONS.flatMap((section) => section.elements).flatMap((element) =>
+    element.standaloneItem &&
+    element.standaloneItem !== elementRegistryName(element)
+      ? [[element.standaloneItem, elementRegistryName(element)] as const]
+      : [],
+  ),
+);
+
+/**
+ * The item a standalone build is listed under: the runtime item of the same
+ * element, whose page installs either build. Undefined for any other item.
+ */
+export async function getMergedLibraryItem(
+  item: LibraryItem,
+): Promise<LibraryItem | undefined> {
+  const twin = RUNTIME_TWINS.get(item.name);
+  if (!twin) return undefined;
+  return (await getLibraryItems(item.section)).find(
+    (entry) => entry.name === twin,
+  );
 }
 
 /** Every Library item that has demos. */

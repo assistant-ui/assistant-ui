@@ -96,7 +96,7 @@ export const capsule = cn(
 
 /** Hides a control of the preview while the viewer shows code. */
 const codeHidden =
-  "group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden group-data-[view=checks]/block-view-wrapper:hidden";
+  "group-data-[view=code]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden";
 
 const divider = "bg-foreground/10 mx-0.5 h-4 w-px shrink-0";
 

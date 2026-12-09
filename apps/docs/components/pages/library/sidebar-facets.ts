@@ -1,5 +1,4 @@
 import { BLOCK_LOOKS } from "@/components/pages/library/blocks/blocks";
-import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
 import { hasLibraryStates } from "@/components/pages/library/demos/states";
 import type { InstallBuild } from "@/components/pages/library/install";
 import type { SidebarItem } from "@/components/pages/library/library-sidebar";
@@ -34,17 +33,11 @@ async function demoKinds(item: LibraryItem): Promise<string[]> {
 export async function sidebarFacets(
   item: LibraryItem,
   builds: readonly InstallBuild[],
-  checks: readonly CheckGroup[],
 ): Promise<
   Required<
     Pick<
       SidebarItem,
-      | "demoKinds"
-      | "platforms"
-      | "buildKinds"
-      | "usedIn"
-      | "checkResults"
-      | "updatedAt"
+      "demoKinds" | "platforms" | "buildKinds" | "usedIn" | "updatedAt"
     >
   >
 > {
@@ -55,16 +48,6 @@ export async function sidebarFacets(
       .filter((build) => build.key !== "item")
       .map((build) => build.label),
     usedIn: (item.related ?? []).some((group) => group.label === "Used in"),
-    checkResults:
-      checks.length > 0
-        ? checks.flatMap((group) =>
-            group.items.map((check) => ({
-              group: group.label,
-              label: check.label,
-              pass: check.found.length === 0,
-            })),
-          )
-        : null,
     updatedAt: await getLibraryItemUpdatedAt(item.name),
   };
 }

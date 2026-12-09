@@ -37,19 +37,8 @@ import {
   VIEWPORTS,
 } from "@/components/pages/library/preview-stage";
 import type { InstallBuild } from "@/components/pages/library/install";
-import {
-  ChecksPanel,
-  ChecksRing,
-  countChecks,
-  DemoCardProbe,
-  useViewResults,
-  viewHost,
-  type CardSpan,
-  type ViewResult,
-} from "@/components/pages/library/checks/checks-panel";
 import { RenderedFiles } from "@/components/pages/library/rendered-files";
 import { RelatedList } from "@/components/pages/library/related-list";
-import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
 import { InstallMenu } from "@/components/pages/library/install-menu";
 import type { FileTree, RegistryItemWithFiles } from "@/lib/registry";
 import { cn } from "@/lib/utils";
@@ -57,7 +46,7 @@ import { cn } from "@/lib/utils";
 const viewTab =
   "text-muted-foreground hover:text-foreground/70 data-active:bg-background data-active:text-foreground/90! dark:text-muted-foreground dark:hover:text-foreground/70 dark:data-active:bg-background h-7 rounded-[var(--lib-press,9999px)] border-0 px-3 text-xs transition-[background-color,color,scale] duration-150 active:scale-[0.97]";
 
-type View = "preview" | "demo" | "code" | "css" | "related" | "checks";
+type View = "preview" | "demo" | "code" | "css" | "related";
 
 export type RelatedGroup = {
   label: string;
@@ -68,8 +57,6 @@ export type BlockViewerExample = PreviewExample;
 
 export type BlockViewerItem = {
   item: RegistryItemWithFiles;
-  /** Whether the demo's Library card spans its row, which the card check measures. */
-  cardSpan?: CardSpan;
   /** Each build the item installs as. Empty when no command installs it. */
   builds: readonly InstallBuild[];
   /** A page elsewhere on the site that says more about the item. */
@@ -84,8 +71,6 @@ export type BlockViewerItem = {
   css?: string | null;
   /** What the item uses and where it is used, shown under a tab of its own. */
   related?: readonly RelatedGroup[];
-  /** What the element's source passes and fails, shown under a tab of its own. */
-  checks?: readonly CheckGroup[];
   tree: FileTree[];
 };
 
@@ -101,9 +86,6 @@ type BlockViewerContext = {
   examples: readonly BlockViewerExample[];
   css: string | null;
   related: readonly RelatedGroup[];
-  checks: readonly CheckGroup[];
-  /** How the demo fits each width, or null while it is measured. */
-  views: readonly ViewResult[] | null;
   view: View;
   setView: (view: View) => void;
   /** The preview frame's width. */
@@ -168,19 +150,6 @@ function BlockViewerProvider({
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [chosenFile, setChosenFile] = useState<string | null>(null);
   const href = usePathname();
-  const example = examples[0];
-  const checked = !!current.checks?.length && !!example;
-  const { hostRef, views: pageViews } = useViewResults(
-    checked ? `/view/${example.name}` : null,
-  );
-  const [card, setCard] = useState<{
-    demo: string;
-    result: ViewResult;
-  } | null>(null);
-  const cardResult =
-    example && card?.demo === example.name ? card.result : null;
-  const views = [...(pageViews ?? []), ...(cardResult ? [cardResult] : [])];
-
   const activeFile =
     current.item.files.find((file) => file.target === chosenFile)?.target ??
     current.item.files[0]?.target ??
@@ -201,8 +170,6 @@ function BlockViewerProvider({
         demo: current.demo ?? null,
         css: current.css ?? null,
         related: current.related ?? [],
-        checks: current.checks ?? [],
-        views,
         tree: current.tree,
         examples,
         view,
@@ -227,14 +194,6 @@ function BlockViewerProvider({
         }
       >
         {children}
-        <div ref={hostRef} aria-hidden className={viewHost} />
-        {checked && (
-          <DemoCardProbe
-            demo={example.name}
-            span={current.cardSpan ?? 1}
-            onMeasure={(result) => setCard({ demo: example.name, result })}
-          />
-        )}
       </div>
     </BlockViewerContext.Provider>
   );
@@ -262,11 +221,8 @@ function BlockViewerToolbar({
     css,
     related,
     item,
-    checks,
-    views,
   } = useBlockViewer();
   const hasPreview = examples.length > 0;
-  const count = countChecks(views, checks);
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2 md:pe-3">
@@ -302,16 +258,6 @@ function BlockViewerToolbar({
           {related.length > 0 && (
             <TabsTrigger value="related" className={viewTab}>
               Related
-            </TabsTrigger>
-          )}
-          {checks.length > 0 && (
-            <TabsTrigger
-              value="checks"
-              aria-label={`Checks: ${count.passed} of ${count.total} pass${count.measuring ? ", still measuring" : ""}`}
-              className={cn(viewTab, "gap-1.5 ps-2 tabular-nums")}
-            >
-              <ChecksRing {...count} />
-              {count.passed}/{count.total}
             </TabsTrigger>
           )}
         </TabsList>
@@ -396,7 +342,7 @@ function BlockViewerRendered() {
       rendered={rendered}
       activeFile={activeFile}
       onActiveFile={setActiveFile}
-      className="group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
+      className="group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
     />
   );
 }
@@ -426,7 +372,7 @@ function BlockViewerView() {
       viewport={viewport}
       onViewportChange={setViewport}
       actionsSlot={actionsSlot}
-      className="h-[min(70vh,560px)] group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
+      className="h-[min(70vh,560px)] group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
     />
   );
 }
@@ -452,7 +398,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -621,17 +567,6 @@ function Tree({ item, depth }: { item: FileTree; depth: number }) {
   );
 }
 
-function BlockViewerChecks() {
-  const { checks, views, view } = useBlockViewer();
-  if (view !== "checks") return null;
-
-  return (
-    <div className="border-foreground/10 bg-background flex flex-col gap-8 overflow-y-auto rounded-[var(--lib-frame,12px)] border p-6 md:me-3 md:h-(--height)">
-      <ChecksPanel views={views} checks={checks} />
-    </div>
-  );
-}
-
 /** The CSS the item adds to a project, with a button that copies it. */
 function BlockViewerCss() {
   const { css, view } = useBlockViewer();
@@ -705,7 +640,6 @@ export function BlockViewer({
       <BlockViewerCode />
       <BlockViewerCss />
       <BlockViewerRelated />
-      <BlockViewerChecks />
     </BlockViewerProvider>
   );
 }

@@ -35,8 +35,6 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-export type SidebarCheck = { group: string; label: string; pass: boolean };
-
 export type SidebarItem = {
   slug: string;
   title: string;
@@ -50,8 +48,6 @@ export type SidebarItem = {
   buildKinds?: readonly string[];
   /** Whether other items are built with it. */
   usedIn?: boolean;
-  /** Each check of its files, or null when nothing checks them. */
-  checkResults?: readonly SidebarCheck[] | null;
   /** When its source last changed, as an ISO time, or null when the history cannot say. */
   updatedAt?: string | null;
 };
@@ -63,16 +59,13 @@ export type LibrarySidebarCategory = {
 };
 
 type Install = "any" | "command" | "none";
-type ChecksStatus = "any" | "pass" | "fail" | "none";
 
 export type Sort =
   | "category"
   | "name"
   | "name-desc"
   | "updated"
-  | "updated-oldest"
-  | "checks"
-  | "checks-fewest";
+  | "updated-oldest";
 
 const SORTS: readonly (readonly [Sort, string])[] = [
   ["category", "Category"],
@@ -80,17 +73,12 @@ const SORTS: readonly (readonly [Sort, string])[] = [
   ["name-desc", "Name, Z to A"],
   ["updated", "Recently updated"],
   ["updated-oldest", "Least recently updated"],
-  ["checks", "Most checks passing"],
-  ["checks-fewest", "Fewest checks passing"],
 ];
 
 type Filters = {
   groups: readonly string[];
   themes: readonly string[];
   install: Install;
-  checks: ChecksStatus;
-  passes: readonly string[];
-  fails: readonly string[];
   demoKinds: readonly string[];
   platforms: readonly string[];
   builds: readonly string[];
@@ -102,9 +90,6 @@ const NO_FILTERS: Filters = {
   groups: [],
   themes: [],
   install: "any",
-  checks: "any",
-  passes: [],
-  fails: [],
   demoKinds: [],
   platforms: [],
   builds: [],
@@ -115,37 +100,12 @@ const NO_FILTERS: Filters = {
 const activeCount = (filters: Filters) =>
   filters.groups.length +
   filters.themes.length +
-  filters.passes.length +
-  filters.fails.length +
   filters.demoKinds.length +
   filters.platforms.length +
   filters.builds.length +
   (filters.install === "any" ? 0 : 1) +
-  (filters.checks === "any" ? 0 : 1) +
   (filters.usedIn ? 1 : 0) +
   (filters.saved ? 1 : 0);
-
-const checkId = (check: { group: string; label: string }) =>
-  `${check.group}: ${check.label}`;
-
-const checksOf = (item: SidebarItem): Exclude<ChecksStatus, "any"> =>
-  !item.checkResults
-    ? "none"
-    : item.checkResults.every((check) => check.pass)
-      ? "pass"
-      : "fail";
-
-const hasCheck = (item: SidebarItem, id: string, pass: boolean) =>
-  item.checkResults?.some(
-    (check) => checkId(check) === id && check.pass === pass,
-  ) === true;
-
-/** The share of an item's checks that pass, or -1 when nothing checks it, so unchecked items sort last. */
-const passRate = (item: SidebarItem) =>
-  item.checkResults && item.checkResults.length > 0
-    ? item.checkResults.filter((check) => check.pass).length /
-      item.checkResults.length
-    : -1;
 
 const SORTERS: Record<
   Exclude<Sort, "category">,
@@ -156,9 +116,6 @@ const SORTERS: Record<
   updated: (a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
   "updated-oldest": (a, b) =>
     (a.updatedAt ?? "\uffff").localeCompare(b.updatedAt ?? "\uffff"),
-  checks: (a, b) => passRate(b) - passRate(a),
-  "checks-fewest": (a, b) =>
-    (passRate(a) < 0 ? 2 : passRate(a)) - (passRate(b) < 0 ? 2 : passRate(b)),
 };
 
 type LibrarySearch = {
@@ -226,9 +183,6 @@ export function useLibraryMatches<
       (!!component.theme && filters.themes.includes(component.theme))) &&
     (filters.install === "any" ||
       (filters.install === "command") === (component.installable === true)) &&
-    (filters.checks === "any" || checksOf(component) === filters.checks) &&
-    filters.passes.every((id) => hasCheck(component, id, true)) &&
-    filters.fails.every((id) => hasCheck(component, id, false)) &&
     filters.demoKinds.every((kind) => component.demoKinds?.includes(kind)) &&
     filters.platforms.every((platform) =>
       component.platforms?.includes(platform),
@@ -351,53 +305,6 @@ function CheckList({
     </Submenu>
   );
 }
-
-/** Each check an item can pass or fail, listed under its check group. */
-function ChecksList({
-  label,
-  checks,
-  value,
-  onChange,
-}: {
-  label: string;
-  checks: readonly { group: string; label: string }[];
-  value: readonly string[];
-  onChange: (value: readonly string[]) => void;
-}) {
-  const groups = unique(checks.map((check) => check.group));
-  return (
-    <Submenu label={label} count={value.length}>
-      {groups.map((group, index) => (
-        <Menu.Group key={group}>
-          {index > 0 && (
-            <Menu.Separator className="bg-foreground/10 mx-2 my-1 h-px" />
-          )}
-          <Menu.GroupLabel className="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">
-            {group}
-          </Menu.GroupLabel>
-          {checks
-            .filter((check) => check.group === group)
-            .map((check) => {
-              const id = checkId(check);
-              return (
-                <Menu.CheckboxItem
-                  key={id}
-                  checked={value.includes(id)}
-                  onCheckedChange={() => onChange(toggle(value, id))}
-                  closeOnClick={false}
-                  className={menuItem}
-                >
-                  {check.label}
-                  <Indicator />
-                </Menu.CheckboxItem>
-              );
-            })}
-        </Menu.Group>
-      ))}
-    </Submenu>
-  );
-}
-
 function RadioList<Value extends string>({
   label,
   options,
@@ -504,13 +411,6 @@ function FilterMenu({
   const set = (patch: Partial<Filters>) =>
     onFiltersChange({ ...filters, ...patch });
   const themes = unique(items.map((item) => item.theme));
-  const allChecks = [
-    ...new Map(
-      items
-        .flatMap((item) => item.checkResults ?? [])
-        .map((check) => [checkId(check), check] as const),
-    ).values(),
-  ];
   const demoKinds = unique(items.flatMap((item) => item.demoKinds ?? []));
   const builds = unique(items.flatMap((item) => item.buildKinds ?? []));
   const platforms = unique(items.flatMap((item) => item.platforms ?? []));
@@ -544,35 +444,6 @@ function FilterMenu({
             options={themes}
             value={filters.themes}
             onChange={(value) => set({ themes: value })}
-          />
-        )}
-        {varies(items, checksOf) && (
-          <RadioList
-            label="Checks"
-            options={[
-              ["any", "Any"],
-              ["pass", "All pass"],
-              ["fail", "Some fail"],
-              ["none", "No checks"],
-            ]}
-            value={filters.checks}
-            onChange={(checks) => set({ checks })}
-          />
-        )}
-        {allChecks.length > 0 && (
-          <ChecksList
-            label="Passes"
-            checks={allChecks}
-            value={filters.passes}
-            onChange={(value) => set({ passes: value })}
-          />
-        )}
-        {allChecks.length > 0 && (
-          <ChecksList
-            label="Fails"
-            checks={allChecks}
-            value={filters.fails}
-            onChange={(value) => set({ fails: value })}
           />
         )}
         {demoKinds.length > 1 && (

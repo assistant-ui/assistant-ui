@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { registry } from "../../../../registry/src/registry";
+import { ELEMENT_INDEX } from "@/lib/catalog/element-index";
 import {
   cssText,
   getLibraryItemFiles,
@@ -46,6 +47,17 @@ export async function libraryItemPlatforms(
       : []),
     ...(uiSource("vue", "assistant-ui", `${base}.vue`) ? ["Vue"] : []),
   ];
+}
+
+/** Whether a component reads the assistant-ui runtime itself, where the others take props. */
+export function libraryItemConnected(item: LibraryItem) {
+  return (
+    item.section === "components" &&
+    ELEMENT_INDEX.some(
+      ([, , registryItem, runtimeWired]) =>
+        runtimeWired && registryItem === item.name,
+    )
+  );
 }
 
 /** The CSS an item adds to a project: its registry entry's variables and rules, then any stylesheet it installs. */
