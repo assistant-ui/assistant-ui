@@ -70,6 +70,7 @@ export class TimeBudgetedBash extends Bash {
   private spentMs = 0;
   private running = 0;
   private busySince = 0;
+  private exhausted = false;
   private readonly budgetMs: number;
 
   constructor(options: BashOptions, budgetMs: number) {
@@ -82,7 +83,7 @@ export class TimeBudgetedBash extends Bash {
     if (this.running === 0) this.busySince = now;
     const deadline = this.busySince + this.budgetMs - this.spentMs;
     const budget =
-      deadline > now
+      !this.exhausted && deadline > now
         ? AbortSignal.timeout(Math.ceil(deadline - now))
         : AbortSignal.abort();
     const signal = options.signal
@@ -93,6 +94,9 @@ export class TimeBudgetedBash extends Bash {
       return await super.exec(commandLine, { ...options, signal });
     } finally {
       this.running -= 1;
+      // Timers can fire just before performance.now() reaches the deadline,
+      // so the deadline firing, not the measured time, ends the budget.
+      if (budget.aborted) this.exhausted = true;
       if (this.running === 0)
         this.spentMs += performance.now() - this.busySince;
     }
