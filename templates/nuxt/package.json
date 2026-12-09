@@ -11,25 +11,25 @@
     "typecheck": "nuxi typecheck"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.127",
+    "@ai-sdk/openai": "^4.0.130",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/core": "workspace:*",
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
     "@assistant-ui/vue": "workspace:*",
-    "@lucide/vue": "^1.85.0",
-    "ai": "^7.0.187",
+    "@lucide/vue": "^1.88.0",
+    "ai": "^7.1.1",
     "markdown-it": "^15.0.3",
     "nuxt": "^4.7.1",
     "react": "^19.3.1",
     "reka-ui": "^2.12.0",
-    "vue": "^3.5.46"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.0"
   }
 }
