@@ -52,12 +52,9 @@ const workspaceOverrides: Record<string, { vite: false }> = {
 };
 
 const packageWorkspaces = Object.fromEntries(
-  ["packages", "oss"]
-    .flatMap((root) =>
-      readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => `${root}/${entry.name}`),
-    )
+  readdirSync("packages", { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `packages/${entry.name}`)
     .filter((dir) => existsSync(`${dir}/package.json`))
     .map((dir) => {
       const pkg = JSON.parse(readFileSync(`${dir}/package.json`, "utf8"));

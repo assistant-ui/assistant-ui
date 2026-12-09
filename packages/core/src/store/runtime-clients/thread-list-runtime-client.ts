@@ -14,7 +14,7 @@ import { useAfterStateCommit } from "./useAfterStateCommit";
 import { ThreadListItemClient } from "./thread-list-item-runtime-client";
 import { ThreadClient } from "./thread-runtime-client";
 import type { ThreadsState } from "../scopes/threads";
-import { handleThreadListAction } from "./handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 const useThreadListItemClientById = ({
   runtime,

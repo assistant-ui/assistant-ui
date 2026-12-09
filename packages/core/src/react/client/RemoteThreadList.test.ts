@@ -412,7 +412,7 @@ describe("RemoteThreadList", () => {
           backgroundThreads: true,
           thread: (threadId) => StubThread({ threadId }) as never,
           __internal_ensureThread: async () => {},
-          __internal_isThreadAttached: () => true,
+          __internal_isThreadRuntimeAttached: () => true,
         }),
       }),
     );

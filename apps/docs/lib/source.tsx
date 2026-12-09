@@ -10,8 +10,10 @@ import {
   elements as elementsMdx,
   blog as blogPosts,
   careers as careersCollection,
+  uiLibs as uiLibPages,
 } from "../.source/content";
 import { DOCS_SITES, type DocsSiteId } from "./docs-sites";
+import { UI_LIBS, type UiLibId } from "./ui-libs";
 
 /**
  * Propagates `platforms` from meta.json / page frontmatter onto the page tree
@@ -51,7 +53,7 @@ export const source = loader({
 
 function siteSource<F extends { path: string }>(
   all: { files: F[] },
-  id: DocsSiteId,
+  id: string,
 ): { files: F[] } {
   const prefix = `${id}/`;
   return {
@@ -110,6 +112,18 @@ export const elementsDocs = loader({
 });
 
 export type ElementsDocsPage = InferPageType<typeof elementsDocs>;
+
+function createUiLibLoader(id: UiLibId) {
+  return loader({
+    baseUrl: `/ui/${id}`,
+    source: siteSource(uiLibPages, id),
+  });
+}
+
+/** Each UI library's pages, from content/ui-libs/<id>. */
+export const uiLibDocs = Object.fromEntries(
+  UI_LIBS.map((lib) => [lib.id, createUiLibLoader(lib.id)]),
+) as Record<UiLibId, ReturnType<typeof createUiLibLoader>>;
 
 export const design = loader({
   baseUrl: "/design",

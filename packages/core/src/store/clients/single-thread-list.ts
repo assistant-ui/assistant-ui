@@ -22,6 +22,7 @@ const useSingleThreadListItem = ({
       status: "regular",
       custom,
       isRunning,
+      isMounted: true,
     }),
     switchTo: () => {},
     rename: () => {},
@@ -31,6 +32,7 @@ const useSingleThreadListItem = ({
     delete: () => {},
     generateTitle: () => {},
     initialize: async () => ({ remoteId: THREAD_ID, externalId: undefined }),
+    unmount: () => {},
     detach: () => {},
   };
 };

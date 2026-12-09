@@ -56,7 +56,6 @@ The form tools run in the browser, so `sendAutomaticallyWhen` sends their result
 
 ```ts
 // app/api/chat/route.ts
-import { openai } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { convertToModelMessages, streamText } from "ai";
 
@@ -69,7 +68,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     abortSignal: req.signal,
-    model: openai("gpt-6-luna"),
+    model: "openai/gpt-6-luna",
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     system,
     tools: aiSDKTools,
@@ -78,6 +77,8 @@ export async function POST(req: Request) {
   return result.toUIMessageStreamResponse();
 }
 ```
+
+`"openai/gpt-6-luna"` goes through the AI SDK's default provider, the Vercel AI Gateway, so running the example on its own needs `AI_GATEWAY_API_KEY`. On this page, the embedded example sends its model calls through the docs' gateway and holds no key. To call OpenAI directly with `OPENAI_API_KEY`, pass `openai("gpt-6-luna")` from `@ai-sdk/openai` instead.
 
 ### Page Component
 

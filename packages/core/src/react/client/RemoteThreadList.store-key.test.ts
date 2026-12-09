@@ -162,7 +162,8 @@ const setup = (options: {
               __internal_ensureThread: (async (item: { id: string }) => {
                 attached.add(item.id);
               }) as never,
-              __internal_isThreadAttached: (id: string) => attached.has(id),
+              __internal_isThreadRuntimeAttached: (id: string) =>
+                attached.has(id),
               __internal_preserveDraftOnAdapterChange: true,
               __internal_reopenControlledThreadOnAdapterChange: true,
             }
