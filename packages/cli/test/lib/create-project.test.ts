@@ -39,6 +39,7 @@ vi.mock("detect-package-manager", () => ({
 import { downloadTemplate } from "giget";
 import {
   dlxCommand,
+  SHADCN_PACKAGE,
   type PackageManagerName,
 } from "../../src/lib/utils/package-manager";
 
@@ -773,7 +774,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCalls = mocks.spawn.mock.calls.filter(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.24.1") &&
+          args.includes(SHADCN_PACKAGE) &&
           args.includes("add"),
       );
       expect(addCalls).toHaveLength(1);
@@ -809,7 +810,7 @@ describe("transformProject — hasLocalComponents: false", () => {
       const addCall = mocks.spawn.mock.calls.find(
         ([cmd, args]) =>
           cmd === TEST_DLX_CMD &&
-          args.includes("shadcn@4.24.1") &&
+          args.includes(SHADCN_PACKAGE) &&
           args.includes("add"),
       );
       const args = addCall![1] as string[];
@@ -837,7 +838,7 @@ describe("transformProject — hasLocalComponents: false", () => {
         hasLocalComponents: false,
       });
 
-      expect(result.registryInstallCommand).toContain("shadcn@4.24.1 add");
+      expect(result.registryInstallCommand).toContain(`${SHADCN_PACKAGE} add`);
       expect(result.registryInstallCommand).toContain(
         "https://r.assistant-ui.com/utils.json",
       );
@@ -911,7 +912,7 @@ describe("installShadcnRegistry behavior", () => {
     });
 
     expect(result.registryInstallFailure?.retryCommand).toContain(
-      "shadcn@4.24.1",
+      SHADCN_PACKAGE,
     );
     expect(result.registryInstallFailure?.retryCommand).not.toMatch(/--yes$/);
   });
