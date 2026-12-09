@@ -354,7 +354,7 @@ interface ComponentNode extends Record<string, unknown> {
   } | A2uiTemplateChildren;
 }
 
-type Condition = boolean | readonly Condition[] | {
+type Condition$1 = boolean | readonly Condition$1[] | {
   readonly [key: string]: unknown;
 };
 
@@ -1011,7 +1011,7 @@ type SpecElement = {
   props?: Record<string, unknown>;
   children?: string[];
   slots?: Record<string, string[]>;
-  visible?: Condition;
+  visible?: Condition$1;
   repeat?: {
     path: string;
     key?: string;

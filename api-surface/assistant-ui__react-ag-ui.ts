@@ -1,4 +1,4 @@
-import { AbstractAgent, ContentPart, Context, Message } from "@ag-ui/client";
+import { AbstractAgent, ContentPart, Context, Message as Message$1 } from "@ag-ui/client";
 
 import { StandardSchemaV1 } from "@standard-schema/spec";
 
@@ -1809,7 +1809,7 @@ type UseAgUiRuntimeOptions = ExternalStoreSharedOptions & {
   joinStrategy?: JoinStrategy;
   joinAdjacentAssistantMessages?: boolean;
   getRunContext?: ((input: {
-    messages: readonly Message[];
+    messages: readonly Message$1[];
     runConfig: RunConfig | undefined;
   }) => readonly Context[]) | undefined;
   resumeTranscript?: AgUiResumeTranscript | undefined;
