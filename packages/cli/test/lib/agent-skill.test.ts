@@ -49,6 +49,12 @@ describe("resolveSkillsInstall", () => {
   });
 });
 
+describe("SKILLS_CLI_PACKAGE", () => {
+  it("pins the skills CLI to an exact version", () => {
+    expect(SKILLS_CLI_PACKAGE).toMatch(/^skills@\d+\.\d+\.\d+$/);
+  });
+});
+
 describe("buildSkillsAddCommand", () => {
   it("delegates to the skills CLI via the package manager's dlx runner", () => {
     expect(buildSkillsAddCommand("pnpm", { stdinIsTTY: true })).toEqual([
