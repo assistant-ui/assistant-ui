@@ -11,6 +11,8 @@ import { getWiredDemo } from "@/components/pages/library/demos/wired/wired";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { libraryItemCss } from "@/components/pages/library/item-extras";
 import { BlockViewer } from "@/components/pages/library/block-viewer";
+import { SKILL_DEMOS } from "@/components/pages/library/demos/skills/_registry";
+import { SkillDemo } from "@/components/pages/library/demos/skills/skill-demo";
 import { Markdown } from "@/components/pages/library/markdown";
 import type { ReactNode } from "react";
 import {
@@ -94,6 +96,9 @@ export async function BlockDisplay({
         )
       : undefined;
 
+  const skillPrompts =
+    item.section === "skills" ? SKILL_DEMOS[item.name] : undefined;
+
   return (
     <BlockViewer
       examples={item.examples}
@@ -109,6 +114,17 @@ export async function BlockDisplay({
         ...(rendered ? { rendered } : {}),
         ...(item.section === "skills"
           ? { fullHref: `/view/skills/${item.slug}` }
+          : {}),
+        ...(skillPrompts
+          ? {
+              demo: (
+                <SkillDemo
+                  skill={item.name}
+                  description={item.description}
+                  prompts={skillPrompts}
+                />
+              ),
+            }
           : {}),
         css: await libraryItemCss(item),
         ...(item.related ? { related: item.related } : {}),

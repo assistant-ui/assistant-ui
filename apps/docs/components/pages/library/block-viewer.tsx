@@ -57,7 +57,7 @@ import { cn } from "@/lib/utils";
 const viewTab =
   "text-muted-foreground hover:text-foreground/70 data-active:bg-background data-active:text-foreground/90! dark:text-muted-foreground dark:hover:text-foreground/70 dark:data-active:bg-background h-7 rounded-[var(--lib-press,9999px)] border-0 px-3 text-xs transition-[background-color,color,scale] duration-150 active:scale-[0.97]";
 
-type View = "preview" | "code" | "css" | "related" | "checks";
+type View = "preview" | "demo" | "code" | "css" | "related" | "checks";
 
 export type RelatedGroup = {
   label: string;
@@ -78,6 +78,8 @@ export type BlockViewerItem = {
   rendered?: Record<string, ReactNode>;
   /** Where the rendered files fill the window. */
   fullHref?: string;
+  /** A demo of an item whose preview is its rendered files, shown under a tab of its own. */
+  demo?: ReactNode;
   /** The CSS the item adds to a project, shown under a tab of its own. */
   css?: string | null;
   /** What the item uses and where it is used, shown under a tab of its own. */
@@ -94,6 +96,7 @@ type BlockViewerContext = {
   link: { label: string; href: string } | null;
   rendered: Record<string, ReactNode> | null;
   fullHref: string | null;
+  demo: ReactNode;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
   css: string | null;
@@ -195,6 +198,7 @@ function BlockViewerProvider({
         link: current.link ?? null,
         rendered: current.rendered ?? null,
         fullHref: current.fullHref ?? null,
+        demo: current.demo ?? null,
         css: current.css ?? null,
         related: current.related ?? [],
         checks: current.checks ?? [],
@@ -248,6 +252,7 @@ function BlockViewerToolbar({
     link,
     rendered,
     fullHref,
+    demo,
     examples,
     view,
     setView,
@@ -279,6 +284,11 @@ function BlockViewerToolbar({
           >
             Preview
           </TabsTrigger>
+          {demo && (
+            <TabsTrigger value="demo" className={viewTab}>
+              Demo
+            </TabsTrigger>
+          )}
           {item.files.length > 0 && (
             <TabsTrigger value="code" className={viewTab}>
               Code
@@ -386,8 +396,19 @@ function BlockViewerRendered() {
       rendered={rendered}
       activeFile={activeFile}
       onActiveFile={setActiveFile}
-      className="group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
+      className="group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
     />
+  );
+}
+
+function BlockViewerDemo() {
+  const { demo, view } = useBlockViewer();
+  if (!demo || view !== "demo") return null;
+
+  return (
+    <div className="border-foreground/10 bg-background h-[min(70vh,560px)] overflow-hidden rounded-[var(--lib-frame,12px)] border p-4 md:me-3 md:h-(--height)">
+      {demo}
+    </div>
   );
 }
 
@@ -431,7 +452,7 @@ function BlockViewerCode() {
   );
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
+    <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=demo]/block-view-wrapper:hidden group-data-[view=preview]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
       <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
         <BlockViewerFileTree />
       </div>
@@ -680,6 +701,7 @@ export function BlockViewer({
     <BlockViewerProvider examples={examples} item={item}>
       <BlockViewerToolbar pager={pager} pagerSide={pagerSide} />
       <BlockViewerView />
+      <BlockViewerDemo />
       <BlockViewerCode />
       <BlockViewerCss />
       <BlockViewerRelated />
