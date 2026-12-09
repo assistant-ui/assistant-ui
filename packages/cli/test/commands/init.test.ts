@@ -31,8 +31,8 @@ describe("init command", () => {
       overwrite: false,
     });
 
-    expect(plan.initArgs).toEqual(["shadcn@4.23.1", "init"]);
-    expect(plan.addArgs).toEqual(["shadcn@4.23.1", "add"]);
+    expect(plan.initArgs).toEqual(["shadcn@4.24.1", "init"]);
+    expect(plan.addArgs).toEqual(["shadcn@4.24.1", "add"]);
   });
 
   it("uses non-interactive init+add flow when --yes is passed and config is missing", () => {
@@ -42,13 +42,13 @@ describe("init command", () => {
     });
 
     expect(plan.initArgs).toEqual([
-      "shadcn@4.23.1",
+      "shadcn@4.24.1",
       "init",
       "--defaults",
       "--yes",
     ]);
     expect(plan.addArgs).toEqual([
-      "shadcn@4.23.1",
+      "shadcn@4.24.1",
       "add",
       "--yes",
       "--overwrite",

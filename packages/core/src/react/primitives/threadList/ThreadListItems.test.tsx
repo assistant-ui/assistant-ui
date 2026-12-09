@@ -58,6 +58,7 @@ const threadItem = (id: string, title: string): ThreadListItemState => ({
   title,
   status: "regular",
   isRunning: false,
+  isMounted: false,
 });
 
 const StatefulThreadItem = ({

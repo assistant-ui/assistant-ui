@@ -25,6 +25,7 @@ const threadListItem: ThreadListItemRuntimeState = {
   externalId: undefined,
   isMain: true,
   isRunning: false,
+  isMounted: true,
   status: "regular",
 };
 

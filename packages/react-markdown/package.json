@@ -62,7 +62,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@radix-ui/react-primitive": "^2.2.0",
+    "@radix-ui/react-primitive": "^2.2.1",
     "@types/hast": "^3.0.5",
     "classnames": "^2.5.1",
     "micromark-util-html-tag-name": "^2.0.1",

@@ -3,7 +3,24 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { cacheLife } from "next/cache";
-import { registry as publishedItems } from "../../registry/src/registry";
+import { registry } from "../../registry/src/registry";
+import {
+  blockDemoKey,
+  blockRegistryName,
+  LIBRARY_BLOCKS,
+} from "@/components/pages/library/blocks/blocks";
+import {
+  getWiredDemo,
+  WIRED_DEMOS,
+  WIRED_THREAD_FILE,
+  wiredDemoKey,
+} from "@/components/pages/library/wired/wired";
+import {
+  CUSTOM_THEME_KEY,
+  LIBRARY_THEMES,
+  themeCss,
+  themeDemoKey,
+} from "@/components/pages/library/themes/themes";
 import { LIBRARY_ITEM_DEMOS } from "@/components/pages/library/library-demos";
 import {
   ELEMENT_SECTIONS,
@@ -46,6 +63,8 @@ export type LibraryItem = {
   command: string | null;
   /** A page elsewhere on the site that says more about the item. */
   link?: { label: string; href: string };
+  /** What the item connects to, in labelled groups: the items it is built with, the blocks it is used in. */
+  related?: { label: string; items: { title: string; href: string }[] }[];
   /** The item's demos, the first being the one a page opens on. */
   examples: { name: string; label: string | null }[];
 };
@@ -53,6 +72,8 @@ export type LibraryItem = {
 export type LibraryCategory = {
   name: string;
   slug: string;
+  /** The heading a run of groups sits under, such as Elements over its kinds. */
+  parent?: string;
   items: LibraryItem[];
 };
 
@@ -68,11 +89,18 @@ export type LibraryDemo = {
 /** The Library's tabs. Support files nobody previews sit under Utilities. */
 export const LIBRARY_SECTIONS = [
   { slug: "components", name: "Components" },
+  { slug: "blocks", name: "Blocks" },
+  { slug: "themes", name: "Themes" },
   { slug: "examples", name: "Examples" },
   { slug: "packages", name: "Packages" },
   { slug: "utilities", name: "Utilities" },
   { slug: "skills", name: "Skills" },
 ] as const;
+
+/** The tabs the header shows: a section with nothing in it yet stays out. */
+export const LIBRARY_TABS = LIBRARY_SECTIONS.filter(
+  (section) => section.slug !== "blocks" || LIBRARY_BLOCKS.length > 0,
+);
 
 export type LibrarySectionSlug = (typeof LIBRARY_SECTIONS)[number]["slug"];
 
@@ -84,14 +112,18 @@ export function getLibrarySection(slug: string) {
 const REGISTRY_CATEGORIES = [
   { name: "Elements", slug: "elements" },
   { name: "UI", slug: "ui" },
+  { name: "Kit", slug: "kit" },
   { name: "Primitives", slug: "primitives" },
-  { name: "Pages and backends", slug: "pages-and-backends" },
-  { name: "Styles", slug: "styles" },
   { name: "Hooks", slug: "hooks" },
   { name: "Helpers", slug: "helpers" },
 ] as const;
 
-const UTILITY_CATEGORIES: readonly string[] = ["styles", "hooks", "helpers"];
+/** Published items the Library leaves out: atif-ui's Trace and Trace header, whose place the elements' Trace takes. */
+const LEFT_OUT = new Set(["atif-ui-trace", "atif-ui-trace-header"]);
+
+const publishedItems = registry.filter((item) => !LEFT_OUT.has(item.name));
+
+const UTILITY_CATEGORIES: readonly string[] = ["hooks", "helpers"];
 
 type PublishedItem = (typeof publishedItems)[number];
 
@@ -147,21 +179,200 @@ function itemDemos(name: string): LibraryItem["examples"] {
   }));
 }
 
+/** The registry items an item installs with, by name. */
+const dependenciesOf = (item: PublishedItem) =>
+  (item.registryDependencies ?? []).map(
+    (entry) => /([^/]+)\.json$/.exec(entry)?.[1] ?? entry,
+  );
+
+const isElement = (item: PublishedItem) =>
+  item.type !== "registry:ui" &&
+  (item.files ?? []).some((file) => file.path.includes("/assistant-ui/"));
+
+/** The UI components the elements are built on: the registry's own and the shadcn/ui ones they install. */
+const ELEMENT_UI = new Set(
+  publishedItems
+    .filter(isElement)
+    .flatMap(dependenciesOf)
+    .filter((name) => {
+      const item = publishedItems.find((entry) => entry.name === name);
+      return item ? item.type === "registry:ui" : !name.includes("/");
+    }),
+);
+
+/** The shadcn/ui components among them, which the registry installs but does not publish. */
+const SHADCN_UI = [...ELEMENT_UI]
+  .filter((name) => !publishedItems.some((entry) => entry.name === name))
+  .sort();
+
 function categoryOf(item: PublishedItem): string {
-  if (item.type === "registry:ui") return "ui";
+  if (item.type === "registry:ui")
+    return ELEMENT_UI.has(item.name) ? "ui" : "kit";
   if (item.type === "registry:hook") return "hooks";
   if (item.type === "registry:style") return "styles";
   if (item.type === "registry:lib") return "helpers";
   const files = item.files ?? [];
   if (files.every((file) => file.path.includes("/utils/"))) return "helpers";
+  // An item with nothing to render is logic the components share, however its folder is named.
+  if (
+    files.length > 0 &&
+    files.every(
+      (file) =>
+        file.path.includes("/assistant-ui/") && !file.path.endsWith(".tsx"),
+    )
+  )
+    return "helpers";
   return files.some((file) => file.path.includes("/assistant-ui/"))
     ? "elements"
     : "pages-and-backends";
 }
 
+const titleOfName = (name: string) =>
+  name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ");
+
+/** The registry's style items sit with the themes: both are CSS a project adds to its stylesheet. */
+const STYLES_CATEGORY = { name: "Styles", slug: "styles" } as const;
+
+/** Registry items that install a whole page or API route: something to start from, so they sit with the examples. */
+const PAGES_CATEGORY = {
+  name: "Pages and backends",
+  slug: "pages-and-backends",
+} as const;
+
+/** The kinds the elements are listed by, in order. */
+const ELEMENT_KINDS = [
+  "Messages",
+  "Tools",
+  "Knowledge",
+  "Generative",
+  "Agents",
+  "Composer",
+  "Thread",
+  "Shared",
+] as const;
+
+type ElementKind = (typeof ELEMENT_KINDS)[number];
+
+/** The kind each /elements section falls under. */
+const KIND_OF_SECTION: Record<string, ElementKind> = {
+  Reasoning: "Messages",
+  Messages: "Messages",
+  "Tool use": "Tools",
+  Knowledge: "Knowledge",
+  "Structured output": "Generative",
+  Renderers: "Generative",
+  Generative: "Generative",
+  Agents: "Agents",
+  Observability: "Agents",
+  Composer: "Composer",
+  Voice: "Composer",
+  Thread: "Thread",
+};
+
+/** The kind of an element whose section says how it is fed rather than what it does, read from its name. */
+const KIND_OF_NAME: readonly (readonly [RegExp, ElementKind])[] = [
+  [/^atif-ui-/, "Agents"],
+  [/thread|assistant-(modal|sidebar)|conversation-map/, "Thread"],
+  [
+    /voice|model-(selector|picker|selection)|composer|suggestions|context-(display|usage)/,
+    "Composer",
+  ],
+  [/tool|mcp/, "Tools"],
+  [/sources/, "Knowledge"],
+  [/generative|markdown|mermaid|shiki|syntax/, "Generative"],
+  [/reasoning|message|attachment|quote|image|file|directive/, "Messages"],
+];
+
+const elementKind = (item: LibraryItem): ElementKind =>
+  (item.theme ? KIND_OF_SECTION[item.theme] : undefined) ??
+  KIND_OF_NAME.find(([pattern]) => pattern.test(item.name))?.[1] ??
+  "Shared";
+
+const sectionOf = (category: string) =>
+  category === STYLES_CATEGORY.slug
+    ? "themes"
+    : category === PAGES_CATEGORY.slug
+      ? "examples"
+      : UTILITY_CATEGORIES.includes(category)
+        ? "utilities"
+        : "components";
+
+/** The Library pages of the registry items named, skipping names it has no page for. */
+function publishedLinks(names: readonly string[]) {
+  return names.flatMap((name) => {
+    const item = publishedItems.find((entry) => entry.name === name);
+    if (!item && SHADCN_UI.includes(name))
+      return [
+        { title: titleOfName(name), href: `/library/components/${name}` },
+      ];
+    return item
+      ? [
+          {
+            title: item.title ?? item.name,
+            href: `/library/${sectionOf(categoryOf(item))}/${item.name.replaceAll("/", "-")}`,
+          },
+        ]
+      : [];
+  });
+}
+
+/** The names of the registry items that install with each item. */
+const DEPENDENTS = new Map<string, string[]>();
+for (const item of publishedItems)
+  for (const name of dependenciesOf(item))
+    DEPENDENTS.set(name, [...(DEPENDENTS.get(name) ?? []), item.name]);
+
+/** The shadcn/ui components the elements install, each with the elements that use it. */
+function shadcnItems(): LibraryItem[] {
+  return SHADCN_UI.map((name) => {
+    const users = publishedLinks(DEPENDENTS.get(name) ?? []);
+    return {
+      name,
+      slug: name,
+      title: titleOfName(name),
+      description: `The shadcn/ui ${titleOfName(name).toLowerCase()} the elements are built on.`,
+      category: "ui",
+      theme: null,
+      section: "components",
+      command: `npx shadcn@latest add ${name}`,
+      ...(users.length > 0
+        ? { related: [{ label: "Used in", items: users }] }
+        : {}),
+      examples: itemDemos(name),
+    };
+  });
+}
+
 function toLibraryItem(item: PublishedItem): LibraryItem {
-  const examples = itemDemos(item.name);
+  const alone = itemDemos(item.name);
+  const demo = getWiredDemo(item.name);
+  const wired = demo ? [{ name: wiredDemoKey(demo.slug), label: "Wired" }] : [];
+  const examples =
+    wired.length > 0
+      ? [
+          ...alone.map((demo) => ({
+            ...demo,
+            label: demo.label ?? "Element",
+          })),
+          ...wired,
+        ]
+      : alone;
   const category = categoryOf(item);
+  const related = [
+    { label: "Uses", items: publishedLinks(dependenciesOf(item)) },
+    {
+      label: "Used in",
+      items: [
+        ...LIBRARY_BLOCKS.filter((block) =>
+          block.elements.includes(item.name),
+        ).map((block) => ({
+          title: block.title,
+          href: `/library/blocks/${block.slug}`,
+        })),
+        ...publishedLinks(DEPENDENTS.get(item.name) ?? []),
+      ],
+    },
+  ].filter((group) => group.items.length > 0);
 
   return {
     name: item.name,
@@ -170,10 +381,28 @@ function toLibraryItem(item: PublishedItem): LibraryItem {
     description: item.description ?? "",
     category,
     theme: ELEMENT_DEMO_META.get(examples[0]?.name ?? "")?.section ?? null,
-    section: UTILITY_CATEGORIES.includes(category) ? "utilities" : "components",
+    section: sectionOf(category),
     command: `npx assistant-ui@latest add ${item.name}`,
+    ...(related.length > 0 ? { related } : {}),
     examples,
   };
+}
+
+const BLOCKS_CATEGORY = { name: "Blocks", slug: "blocks" } as const;
+
+function blockItems(): LibraryItem[] {
+  return LIBRARY_BLOCKS.map((block) => ({
+    name: blockRegistryName(block.slug),
+    slug: block.slug,
+    title: block.title,
+    description: block.description,
+    category: BLOCKS_CATEGORY.slug,
+    theme: null,
+    section: "blocks",
+    command: `npx assistant-ui@latest add ${blockRegistryName(block.slug)}`,
+    related: [{ label: "Uses", items: publishedLinks(block.elements) }],
+    examples: [{ name: blockDemoKey(block.slug), label: null }],
+  }));
 }
 
 const references: Record<string, { path: string; content: string }[]> =
@@ -235,9 +464,60 @@ function skillItems(): LibraryItem[] {
   }));
 }
 
+const THEMES_CATEGORY = { name: "Themes", slug: "themes" } as const;
+
+function themeItems(): LibraryItem[] {
+  return [
+    ...LIBRARY_THEMES,
+    {
+      key: CUSTOM_THEME_KEY,
+      name: "Your theme",
+      description:
+        "Your own theme: start from another, change its colours, shape, spacing and type, and every preview wears it.",
+    },
+  ].map((theme) => ({
+    name: theme.key,
+    slug: theme.key,
+    title: theme.name,
+    description: theme.description,
+    category: THEMES_CATEGORY.slug,
+    theme: null,
+    section: "themes",
+    command: null,
+    examples: [{ name: themeDemoKey(theme.key), label: null }],
+  }));
+}
+
+const WIRED_CATEGORY = "wired";
+
+/** Each wired demo as an example of its own: the element at work in a thread, with a link back to it. */
+function wiredItems(): LibraryItem[] {
+  return WIRED_DEMOS.flatMap((demo) => {
+    const element = publishedItems.find((item) => item.name === demo.element);
+    if (!element) return [];
+    const title = element.title ?? element.name;
+    return [
+      {
+        name: demo.element,
+        slug: `wired-${demo.slug}`,
+        title,
+        description: `${title} at work in a thread.`,
+        category: WIRED_CATEGORY,
+        theme: null,
+        section: "examples" as const,
+        command: null,
+        related: [{ label: "Uses", items: publishedLinks([demo.element]) }],
+        examples: [{ name: wiredDemoKey(demo.slug), label: null }],
+      },
+    ];
+  });
+}
+
 const STARTER_CATEGORIES = [
   { name: "Templates", slug: "templates" },
+  PAGES_CATEGORY,
   { name: "Examples", slug: "example-apps" },
+  { name: "Wired", slug: WIRED_CATEGORY },
 ] as const;
 
 type Starter = {
@@ -418,12 +698,85 @@ function packageItems(): LibraryItem[] {
 export async function getLibraryItems(
   section: LibrarySectionSlug,
 ): Promise<LibraryItem[]> {
-  if (section === "examples") return (await getStarters()).map(starterItem);
+  if (section === "blocks") return blockItems();
+  if (section === "themes")
+    return [
+      ...themeItems(),
+      ...publishedItems
+        .map(toLibraryItem)
+        .filter((item) => item.section === "themes"),
+    ];
+  if (section === "examples")
+    return [
+      ...(await getStarters()).map(starterItem),
+      ...getPageItems(),
+      ...wiredItems(),
+    ];
   if (section === "packages") return packageItems();
   if (section === "skills") return skillItems();
-  return [...publishedItems.map(toLibraryItem), ...primitiveItems()].filter(
-    (item) => item.section === section,
+  const users = await getPrimitiveUsers();
+  return [
+    ...publishedItems.map(toLibraryItem).map((item) => {
+      const primitives = primitiveItems()
+        .filter((primitive) => users.get(primitive.title)?.includes(item.name))
+        .map((primitive) => ({
+          title: primitive.title,
+          href: `/library/components/${primitive.slug}`,
+        }));
+      return primitives.length > 0
+        ? {
+            ...item,
+            related: [
+              ...(item.related ?? []),
+              { label: "Primitives", items: primitives },
+            ],
+          }
+        : item;
+    }),
+    ...shadcnItems(),
+    ...primitiveItems().map((primitive) => {
+      const usedIn = publishedLinks(users.get(primitive.title) ?? []);
+      return usedIn.length > 0
+        ? { ...primitive, related: [{ label: "Used in", items: usedIn }] }
+        : primitive;
+    }),
+  ].filter((item) => item.section === section);
+}
+
+/** The registry items that install a page or a backend, which the Examples tab lists. */
+export function getPageItems(): LibraryItem[] {
+  return publishedItems
+    .map(toLibraryItem)
+    .filter((item) => item.category === PAGES_CATEGORY.slug);
+}
+
+/** The registry items whose source uses each primitive, by the primitive's name. */
+async function getPrimitiveUsers(): Promise<Map<string, string[]>> {
+  "use cache";
+  cacheLife("max");
+
+  const users = new Map<string, string[]>();
+  await Promise.all(
+    publishedItems.map(async (item) => {
+      const sources = await Promise.all(
+        (item.files ?? []).map((file) =>
+          "sourcePath" in file && typeof file.sourcePath === "string"
+            ? readRepoFile("..", "registry", file.sourcePath).catch(() => "")
+            : "",
+        ),
+      );
+      const names = new Set(
+        sources.flatMap((source) =>
+          [...source.matchAll(/\b([A-Z]\w*)Primitive\b/g)].map(
+            (match) => match[1]!,
+          ),
+        ),
+      );
+      for (const name of names)
+        users.set(name, [...(users.get(name) ?? []), item.name]);
+    }),
   );
+  return users;
 }
 
 export async function getLibraryItem(
@@ -433,6 +786,66 @@ export async function getLibraryItem(
   const tab = getLibrarySection(section);
   if (!tab) return undefined;
   return (await getLibraryItems(tab.slug)).find((item) => item.slug === slug);
+}
+
+/**
+ * When each repository file last changed, newest commit first. Empty in a
+ * shallow clone, whose oldest commit would otherwise date every file it holds.
+ */
+async function getFileUpdatedTimes(): Promise<Map<string, string>> {
+  "use cache";
+  cacheLife("max");
+
+  const git = (args: string[]) =>
+    execFileAsync("git", args, {
+      cwd: repoRoot(),
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).then(({ stdout }) => stdout.trim());
+  const times = new Map<string, string>();
+  try {
+    if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
+      return times;
+    const log = await git([
+      "log",
+      "--format=%x00%cI",
+      "--name-only",
+      "--",
+      "packages/ui/src",
+    ]);
+    for (const commit of log.split("\0")) {
+      const [time, ...files] = commit.trim().split("\n");
+      if (!time) continue;
+      for (const file of files)
+        if (file && !times.has(file)) times.set(file, time);
+    }
+  } catch {
+    // Without git history the pages show no date.
+  }
+  return times;
+}
+
+/** When a registry item's source files last changed, as an ISO time, or null when the history cannot say. */
+export async function getLibraryItemUpdatedAt(
+  name: string,
+): Promise<string | null> {
+  const item = publishedItems.find((entry) => entry.name === name);
+  const times = await getFileUpdatedTimes();
+  const updated = (item?.files ?? [])
+    .flatMap((file) =>
+      "sourcePath" in file && typeof file.sourcePath === "string"
+        ? [
+            times.get(
+              path.posix.normalize(
+                path.posix.join("apps/registry", file.sourcePath),
+              ),
+            ),
+          ]
+        : [],
+    )
+    .filter((time) => time !== undefined)
+    .sort((a, b) => Date.parse(b) - Date.parse(a));
+  return updated[0] ?? null;
 }
 
 export async function getLibraryCategories(
@@ -448,24 +861,45 @@ export async function getLibraryCategories(
   );
   return [
     ...REGISTRY_CATEGORIES,
+    BLOCKS_CATEGORY,
+    THEMES_CATEGORY,
+    STYLES_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
     SKILLS_CATEGORY,
   ]
-    .map((category) => ({
-      name: category.name,
-      slug: category.slug,
-      items: items.filter((item) => item.category === category.slug),
-    }))
+    .flatMap((category): LibraryCategory[] => {
+      const inCategory = items.filter(
+        (item) => item.category === category.slug,
+      );
+      if (category.slug !== "elements")
+        return [
+          { name: category.name, slug: category.slug, items: inCategory },
+        ];
+      return ELEMENT_KINDS.map((kind) => ({
+        name: kind,
+        slug: `elements-${kind.toLowerCase()}`,
+        parent: category.name,
+        items: inCategory.filter((item) => elementKind(item) === kind),
+      }));
+    })
     .filter((category) => category.items.length > 0);
+}
+
+/** Every Library item that has demos. */
+export async function getLibraryDemoItems(): Promise<LibraryItem[]> {
+  return [
+    ...(await getLibraryItems("components")),
+    ...(await getLibraryItems("utilities")),
+    ...(await getLibraryItems("blocks")),
+    ...(await getLibraryItems("themes")),
+    ...getPageItems(),
+  ].filter((item) => item.examples.length > 0);
 }
 
 /** Every preview a Library page frames. */
 export async function getLibraryDemos(): Promise<LibraryDemo[]> {
-  const items = [
-    ...(await getLibraryItems("components")),
-    ...(await getLibraryItems("utilities")),
-  ];
+  const items = await getLibraryDemoItems();
   const names = new Set(
     items.flatMap((item) => item.examples.map((example) => example.name)),
   );
@@ -532,9 +966,30 @@ export async function getSetupSteps(): Promise<{
 export async function getLibraryItemFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles | null> {
+  if (item.section === "blocks") return getBlockFiles(item);
+  if (item.category === THEMES_CATEGORY.slug) {
+    const theme = LIBRARY_THEMES.find((entry) => entry.key === item.slug);
+    // The reader's own theme lives in their browser, so its page has no file to show.
+    return {
+      name: item.slug,
+      title: item.title,
+      files: theme
+        ? [{ target: "theme.css", content: themeCss(theme).trimEnd() }]
+        : [],
+    };
+  }
+  if (item.category === WIRED_CATEGORY)
+    return {
+      name: item.slug,
+      title: item.title,
+      files: await getWiredFiles(item.name),
+    };
+  if (item.category === PAGES_CATEGORY.slug) return getRegistryItem(item.name);
   if (item.section === "examples") return getStarterFiles(item.name);
   if (item.section === "packages") return getPackageFiles(item.name);
   if (item.category === "primitives") return getPrimitiveFiles(item);
+  if (item.category === STYLES_CATEGORY.slug) return getStyleFiles(item.name);
+  if (SHADCN_UI.includes(item.name)) return getKitUiFiles(item.name);
   if (item.section !== "skills") return getRegistryItem(item.name);
 
   const skill = getSkill(item.name);
@@ -554,6 +1009,84 @@ export async function getLibraryItemFiles(
   };
 }
 
+type CssTree = { [key: string]: string | CssTree };
+
+const cssText = (tree: CssTree, depth = 0): string =>
+  Object.entries(tree)
+    .map(([key, value]) => {
+      const pad = "  ".repeat(depth);
+      return typeof value === "string"
+        ? `${pad}${key}: ${value};`
+        : `${pad}${key} {\n${cssText(value, depth + 1)}\n${pad}}`;
+    })
+    .join("\n");
+
+/** A registry style item as the CSS it adds to a project's stylesheet. */
+function getStyleFiles(name: string): RegistryItemWithFiles | null {
+  const item = publishedItems.find((entry) => entry.name === name);
+  if (!item) return null;
+  const { cssVars, css } = item as {
+    cssVars?: { theme?: CssTree; light?: CssTree; dark?: CssTree };
+    css?: CssTree;
+  };
+  const blocks = [
+    cssVars?.theme && cssText({ "@theme inline": cssVars.theme }),
+    cssVars?.light && cssText({ ":root": cssVars.light }),
+    cssVars?.dark && cssText({ ".dark": cssVars.dark }),
+    css && cssText(css),
+  ].filter(Boolean);
+  return {
+    name,
+    ...(item.title ? { title: item.title } : {}),
+    files: [{ target: `${name}.css`, content: blocks.join("\n\n") }],
+  };
+}
+
+/** A shadcn/ui component as the kit ships it. */
+async function getKitUiFiles(
+  name: string,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const flavors = (
+    await Promise.all(
+      (["base", "radix"] as const).map(async (flavor) => {
+        try {
+          return {
+            flavor,
+            content: await readRepoFile(
+              "..",
+              "..",
+              "packages",
+              "ui",
+              "src",
+              "components",
+              "react",
+              "ui",
+              flavor,
+              `${name}.tsx`,
+            ),
+          };
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((entry) => entry !== null);
+  if (flavors.length === 0) return null;
+  return {
+    name,
+    files: flavors.map((entry) => ({
+      target:
+        flavors.length > 1
+          ? `${entry.flavor === "base" ? "base-ui" : "radix"}/components/ui/${name}.tsx`
+          : `components/ui/${name}.tsx`,
+      content: entry.content,
+    })),
+  };
+}
+
 async function readRepoFile(...segments: string[]) {
   // Routes that read these files list them in `outputFileTracingIncludes`.
   const content = await fs.readFile(
@@ -561,6 +1094,79 @@ async function readRepoFile(...segments: string[]) {
     "utf8",
   );
   return content.trimEnd();
+}
+
+/** The source of an element's wired demo and the thread it is built on, or nothing when it has none. */
+export async function getWiredFiles(element: string): Promise<RegistryFile[]> {
+  "use cache";
+  cacheLife("max");
+
+  const demo = getWiredDemo(element);
+  if (!demo) return [];
+  return Promise.all(
+    [`${demo.slug}.tsx`, WIRED_THREAD_FILE].map(async (file) => ({
+      target: `wired/${file}`,
+      content: await readRepoFile(
+        "components",
+        "pages",
+        "library",
+        "wired",
+        file,
+      ),
+    })),
+  );
+}
+
+/** The source of an element's React Native twin, or null when the kit has none under that file name. */
+export async function getNativeElementSource(
+  file: string,
+): Promise<string | null> {
+  "use cache";
+  cacheLife("max");
+
+  try {
+    return await readRepoFile(
+      "..",
+      "..",
+      "packages",
+      "ui",
+      "src",
+      "components",
+      "react-native",
+      "assistant-ui",
+      "elements",
+      path.basename(file),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** A block's source, read from the Library's blocks folder. */
+async function getBlockFiles(
+  item: LibraryItem,
+): Promise<RegistryItemWithFiles | null> {
+  "use cache";
+  cacheLife("max");
+
+  const block = LIBRARY_BLOCKS.find((entry) => entry.slug === item.slug);
+  if (!block) return null;
+  return {
+    name: block.slug,
+    title: block.title,
+    files: await Promise.all(
+      block.files.map(async (file) => ({
+        target: file,
+        content: await readRepoFile(
+          "components",
+          "pages",
+          "library",
+          "blocks",
+          file,
+        ),
+      })),
+    ),
+  };
 }
 
 /** A package's README, read from its folder. */
@@ -589,29 +1195,26 @@ async function getPackageFiles(
   };
 }
 
-/** A primitive's docs sample, which is how it is used. */
+/** A primitive's Library demo and the demo runtime it runs on, which is how it is used. */
 async function getPrimitiveFiles(
   item: LibraryItem,
 ): Promise<RegistryItemWithFiles> {
   "use cache";
   cacheLife("max");
 
-  const sample = `${item.name.replace(/^primitive-/, "")}-primitive.tsx`;
+  const read = (file: string) =>
+    readRepoFile("components", "pages", "library", "demos", "primitives", file);
+  const demo = `${item.name.replace(/^primitive-/, "")}.tsx`;
   return {
     name: item.name,
     title: item.title,
     files:
       item.examples.length > 0
         ? [
+            { target: demo, content: await read(demo) },
             {
-              target: sample,
-              content: await readRepoFile(
-                "components",
-                "pages",
-                "docs",
-                "samples",
-                sample,
-              ),
+              target: "demo-runtime.tsx",
+              content: await read("demo-runtime.tsx"),
             },
           ]
         : [],

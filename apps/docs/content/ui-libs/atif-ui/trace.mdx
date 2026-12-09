@@ -1,0 +1,132 @@
+---
+title: "Trace"
+description: "Any agent's recorded run, turn by turn, with its tool calls and subagents."
+---
+
+AtifTrace renders a run recorded in ATIF v2.0, the Agent Trajectory Interchange Format: the user's and the system's turns, the agent's text and thinking, every tool call with its arguments and output, and the subagents, retries, and forks that branched off the run. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
+
+It installs without the other atif-ui blocks, [Trace header](/ui/atif-ui/trace-header) and [Waterfall](/ui/atif-ui/waterfall). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
+
+ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `atif-ui/atif.ts` follow its revision of December 5, 2026 (commit `67d6cac`), which the top of the file names.
+
+## Getting started
+
+<Steps>
+  <Step>
+
+### Parse the document and render it
+
+```tsx title="app/trace.tsx"
+"use client";
+
+import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
+
+export function Trace({ jsonl }: { jsonl: string }) {
+  return <AtifTrace document={parseAtif(jsonl)} />;
+}
+```
+
+`parseAtif` reads a `"trajectories"` document (`.atif.jsonl`) by the RFC's reader rules. Line 1 must be the `meta` row, and any `ATIF-v2.x` version is accepted. Unknown row types are skipped, unknown fields stay on the parsed objects, and steps may arrive interleaved. A last line cut short mid-write is dropped. It throws on an `"events"` stream (`.atif-e.jsonl`), which has to be consolidated into trajectories first, and on anything that is not ATIF v2. Decompress a `.zst` or `.gz` file before passing its text.
+
+  </Step>
+  <Step>
+
+### Or pass the parsed form
+
+`document` is the RFC's in-memory `AtifTrajectoriesDocument`: `{ meta, sessions?, trajectories: [{ trajectory_id, trajectory, steps }] }`. A server that already holds that shape can send it as JSON, and the page passes it in without parsing NDJSON.
+
+  </Step>
+</Steps>
+
+## Anatomy
+
+```tsx
+<div data-slot="atif-trace">
+  <ol>{/* one thread per root trajectory */}
+    <li>
+      <div data-slot="atif-trace-step" data-source="user | agent | system">
+        <div>{/* "User", "System", or the agent's name, then model, tokens, cost, duration */}</div>
+        {/* content parts in order: text, thinking, data, media, and actions */}
+        <div data-slot="atif-trace-action" data-status="done | failed | pending">
+          {/* a closed row: name, summary, duration, status mark */}
+          {/* opened: command or arguments or diff, output, error, approval */}
+          <div data-slot="atif-trace-branch">{/* a subagent it spawned */}</div>
+        </div>
+      </div>
+      <div data-slot="atif-trace-branch">{/* a retry, rewind, or fork from this step */}</div>
+    </li>
+    <li><button>{/* "Show 100 more of 3172 steps", while steps are hidden */}</button></li>
+  </ol>
+</div>
+```
+
+Each step renders its `content` parts in the order the agent produced them, and an `action` part renders the matching entry of `actions` in its place, so the calls an agent makes sit under the text where it says why. Actions no part points at follow the content. User and system steps carry a label; an agent step carries one only when its model differs from the trajectory's or it stopped for a reason other than finishing or calling tools, and its model call's tokens, cost, and duration show on hover over its first action's duration. Thinking with text shows its first two lines, and opens whole on a click; thinking the provider redacted (no text, or only a signature) has nothing to read and shows nothing.
+
+An action is a row named by what it did: the agent's own description of the call when it gave one (Claude Code's `description` argument), else its tool and its subject, from `canonical`: the shell command, the file path, the search query, the URL, or the subagent's name. Without `canonical`, the first string argument stands in, and a path under the trajectory's `environments[].cwd` is written from there. A `file_write` with `lines_added` or `lines_deleted` adds them, as `+12 −3`. Under the row, closed, sit the command on one line and the first two lines of output. Opening the row shows the command laid out by `formatCommand`, the diff for a `file_write` that carries one, and each argument otherwise, then the whole output, any error message, and the approval. An action is marked failed when `errored` or `error` is set or its shell exit code is not zero. Output, system text, and data longer than 12 lines or 2,000 characters show their start and a "Show all" button, and ANSI color codes are stripped from output. A `truncated_fields` entry adds a line naming the field and its original size.
+
+Trajectories nest by their lineage. A subagent sits under the action that spawned it, found through `canonical.subagent.trajectory_id` or the child's `parent_action_id`. Any other child (a retry, rewind, fork, candidate, or compaction) sits after the step named by its `parent_step_id`, or at the end of its parent when that step is absent. A trajectory whose parent is not in the document becomes a root of its own. Each branch is a closed row with its reason, name, status, step count, and duration. A thread draws its first 100 steps, and a button under them adds 100 more at a time; the branches that follow its last step show once every step does.
+
+## Examples
+
+### Lay out shell commands
+
+Agents write shell commands as long one-liners. `formatCommand` receives each `canonical.shell_command.command` before it is shown, in a block that keeps line breaks, so a formatter can break the command into lines.
+
+```tsx
+import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
+import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/atif-ui/atif";
+
+export function Trace({ trace }: { trace: AtifTrajectoriesDocument }) {
+  return (
+    <AtifTrace
+      document={trace}
+      formatCommand={(command: string) => command.replaceAll(" && ", " &&\n  ")}
+    />
+  );
+}
+```
+
+### Render what was said as Markdown
+
+What the person and the agent say is usually Markdown. Without `renderText` it shows as written, line breaks kept; pass a renderer to draw it.
+
+```tsx
+import ReactMarkdown from "react-markdown";
+import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
+import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/atif-ui/atif";
+
+export function Trace({ trace }: { trace: AtifTrajectoriesDocument }) {
+  return (
+    <AtifTrace
+      document={trace}
+      renderText={(text: string) => <ReactMarkdown>{text}</ReactMarkdown>}
+    />
+  );
+}
+```
+
+## API reference
+
+### AtifTrace
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `document` | `AtifTrajectoriesDocument` | required | The parsed trace. |
+| `formatCommand` | `(command: string) => string` | identity | Lays out each shell command before it is shown. |
+| `renderText` | `(text: string) => ReactNode` | | Draws what the person and the agent said; plain text when not given. |
+| `className` | `string` | | Merged onto the root. |
+
+All other `div` props are forwarded to the root.
+
+### atif-ui core (`atif.ts`)
+
+| Export | Description |
+|--------|-------------|
+| `parseAtif(text)` | Reads a `.atif.jsonl` text into an `AtifTrajectoriesDocument`. |
+| `atifLineage(document)` | Where each trajectory sits: the roots, the children each action spawned, and every other child by parent. |
+| `atifTotals(document)` | The run's `FinalMetrics`; see [Trace header](/ui/atif-ui/trace-header). |
+| `atifModels(document)` | Every model name in the document, each once. |
+| `atifActionSummary(action)`, `atifActionFailed(action)`, `atifStepFailed(step)`, `atifTrajectoryName(entry)` | The one-line summary, failure checks, and names the atif-ui blocks share. |
+| `atifTime(timestamp)`, `atifDuration(start, end)` | Milliseconds from RFC 3339 timestamps, or `undefined`. |
+| Types | `AtifTrajectoriesDocument`, `Trajectory`, `Step`, `ContentPart`, `Action`, `CanonicalAction`, `StepMetrics`, `FinalMetrics`, and the rest of the RFC's trajectories schema. |

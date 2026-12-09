@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { flushTapSync, resource } from "@assistant-ui/tap";
 import { AuiConfig, createAssistantClient } from "@assistant-ui/store/client";
-import * as threadListActions from "../../store/runtime-clients/handle-thread-list-action";
+import * as threadListActions from "../../utils/handle-thread-list-action";
 import type { RemoteThreadListAdapter } from "../../runtimes/remote-thread-list/types";
 import { RemoteThreadList } from "./RemoteThreadList";
 

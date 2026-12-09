@@ -7,7 +7,7 @@ import {
 } from "@/components/assistant-ui/elements/reasoning-panel";
 import { useStoryPhases } from "@/components/demo/hooks/use-demo";
 
-const STEPS: ReasoningStep[] = [
+export const STEPS: ReasoningStep[] = [
   {
     title: "Reading the request",
     body: "The user wants drafts restored per thread, so the composer state has to move out of component state.",
