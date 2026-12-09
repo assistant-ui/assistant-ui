@@ -16,6 +16,7 @@ import {
   buildSkillsAddCommand,
   ensureSkillsPlugin,
   skillsPluginDir,
+  SKILLS_CLI_PACKAGE,
   SKILLS_COMMIT,
   SKILLS_PACKAGE,
   SKILLS_PLUGIN_SOURCE,
@@ -52,19 +53,19 @@ describe("buildSkillsAddCommand", () => {
   it("delegates to the skills CLI via the package manager's dlx runner", () => {
     expect(buildSkillsAddCommand("pnpm", { stdinIsTTY: true })).toEqual([
       "pnpm",
-      ["dlx", "skills@1.10.1", "add", SKILLS_PACKAGE],
+      ["dlx", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE],
     ]);
     expect(buildSkillsAddCommand("yarn", { stdinIsTTY: true })).toEqual([
       "yarn",
-      ["dlx", "skills@1.10.1", "add", SKILLS_PACKAGE],
+      ["dlx", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE],
     ]);
     expect(buildSkillsAddCommand("bun", { stdinIsTTY: true })).toEqual([
       "bunx",
-      ["skills@1.10.1", "add", SKILLS_PACKAGE],
+      [SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE],
     ]);
     expect(buildSkillsAddCommand("npm", { stdinIsTTY: true })).toEqual([
       "npx",
-      ["--yes", "skills@1.10.1", "add", SKILLS_PACKAGE],
+      ["--yes", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE],
     ]);
   });
 
@@ -76,20 +77,20 @@ describe("buildSkillsAddCommand", () => {
   it("appends the skills CLI's --yes for every package manager when non-TTY", () => {
     expect(buildSkillsAddCommand("pnpm", { stdinIsTTY: false })).toEqual([
       "pnpm",
-      ["dlx", "skills@1.10.1", "add", SKILLS_PACKAGE, "--yes"],
+      ["dlx", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE, "--yes"],
     ]);
     expect(buildSkillsAddCommand("yarn", { stdinIsTTY: false })).toEqual([
       "yarn",
-      ["dlx", "skills@1.10.1", "add", SKILLS_PACKAGE, "--yes"],
+      ["dlx", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE, "--yes"],
     ]);
     expect(buildSkillsAddCommand("bun", { stdinIsTTY: false })).toEqual([
       "bunx",
-      ["skills@1.10.1", "add", SKILLS_PACKAGE, "--yes"],
+      [SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE, "--yes"],
     ]);
     // npm carries npx's own --yes (auto-confirm the package download) plus the skills CLI's --yes
     expect(buildSkillsAddCommand("npm", { stdinIsTTY: false })).toEqual([
       "npx",
-      ["--yes", "skills@1.10.1", "add", SKILLS_PACKAGE, "--yes"],
+      ["--yes", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE, "--yes"],
     ]);
   });
 });
