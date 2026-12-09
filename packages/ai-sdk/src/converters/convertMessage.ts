@@ -113,7 +113,11 @@ function stripClosingDelimiters(json: string): string {
       continue;
     }
     if (char === "\\") {
-      i++;
+      // An escaped character past the trimmed run belongs to the value too:
+      // `{"q":"say \"hi\""}` keeps its `\"` and only loses the synthetic quote
+      // and brace. The backslash itself can never sit past `end`, since the
+      // trimmed run holds nothing but `}`, `]` and `"`.
+      if (++i >= end) end = i + 1;
     } else if (char === '"') {
       inString = false;
     } else if (i >= end && (char === "]" || char === "}")) {

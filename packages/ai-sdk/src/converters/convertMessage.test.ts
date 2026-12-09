@@ -1120,6 +1120,20 @@ describe("AISDKMessageConverter", () => {
     expect(Object.fromEntries(Object.entries(nested.args))).toEqual({
       query: { input: "a]}", limit: 3 },
     });
+
+    // A value ending in an escaped quote keeps that quote; only the synthetic
+    // closing quote and the root brace come off.
+    const escapedQuote = convert({ q: 'say "hi"' });
+    expect(escapedQuote.argsText).toBe('{"q":"say \\"hi\\"');
+    expect(Object.fromEntries(Object.entries(escapedQuote.args))).toEqual({
+      q: 'say "hi"',
+    });
+
+    const escapedBracket = convert({ q: '\\"]' });
+    expect(escapedBracket.argsText).toBe('{"q":"\\\\\\"]');
+    expect(Object.fromEntries(Object.entries(escapedBracket.args))).toEqual({
+      q: '\\"]',
+    });
   });
 
   it("strips closing delimiters that are not inside a string", () => {
@@ -1141,24 +1155,28 @@ describe("AISDKMessageConverter", () => {
       ] as any);
       return (converted[0]?.content[0] as any)?.argsText;
     };
-    // The repaired text ends at the last character of the value, so a closer
-    // inside a string is data rather than a synthetic delimiter.
-    const expected = (text: string) => {
-      let end = text.length;
-      while (end > 0 && '}]"'.includes(text[end - 1]!)) end--;
-      let inString = false;
-      for (let i = 0; i < text.length; i++) {
-        const char = text[i]!;
-        if (!inString) {
-          if (char === '"') inString = true;
-          continue;
-        }
-        if (char === "\\") i++;
-        else if (char === '"') inString = false;
-        else if (i >= end && (char === "]" || char === "}")) end = i + 1;
-      }
-      return text.slice(0, end);
-    };
+    // Literal expectations, so a bug in the scanner cannot be reproduced by
+    // the test agreeing with the code.
+    const cases: [string, string][] = [
+      ["", ""],
+      ["}", ""],
+      ['{"a":"x"}', '{"a":"x'],
+      ['{"a":"}}x"}', '{"a":"}}x'],
+      ['{"a":"x]"}', '{"a":"x]'],
+      ['{"a":["x]"]}', '{"a":["x]'],
+      ['{"a":"]","b":"]"}', '{"a":"]","b":"]'],
+      ['{"a":"x\\""}', '{"a":"x\\"'],
+      ['{"a":"\\"]"}', '{"a":"\\"]'],
+      ['{"a":"x\\\\"}', '{"a":"x\\\\'],
+      ['{"q":"say \\"hi\\""}', '{"q":"say \\"hi\\"'],
+    ];
+    for (const [text, want] of cases) {
+      expect(convertArgsText(text)).toBe(want);
+    }
+
+    // The random corpus only asserts properties the implementation cannot
+    // satisfy by matching itself: the result is a prefix of the input, and it
+    // never strips past the naive trailing run.
     const alphabet = ["}", "]", '"', "a", "\\", "{", "[", "\n", " ", "😀"];
     let seed = 7;
     const next = () => (seed = (seed * 48271) % 0x7fffffff);
@@ -1181,7 +1199,12 @@ describe("AISDKMessageConverter", () => {
     }
 
     for (const text of texts) {
-      expect(convertArgsText(text)).toBe(expected(text));
+      const out = convertArgsText(text) as string;
+      expect(text.startsWith(out)).toBe(true);
+      let trimmed = text.length;
+      while (trimmed > 0 && '}]"'.includes(text[trimmed - 1]!)) trimmed--;
+      expect(out.length).toBeGreaterThanOrEqual(trimmed);
+      expect(out.length).toBeLessThanOrEqual(text.length);
     }
   });
 
