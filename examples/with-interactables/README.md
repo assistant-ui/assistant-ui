@@ -21,9 +21,9 @@ Demonstrates **interactable components**: persistent UI components whose state c
 # Install dependencies (from monorepo root)
 pnpm install
 
-# Set your OpenAI API key
+# Set your Vercel AI Gateway key
 cp .env.example .env.local
-# Edit .env.local and add your OPENAI_API_KEY
+# Edit .env.local and add your AI_GATEWAY_API_KEY
 
 # Run the development server
 pnpm --filter with-interactables dev
@@ -41,3 +41,7 @@ Open [http://localhost:3000](http://localhost:3000) to see the example.
 - **Selection as state**: focused UI state lives in the interactable's normal schema (`selectedId`), not in a separate manage tool
 - **Route wiring**: `app/api/chat/route.ts` turns the uploaded `update_*` tools into AI SDK tools with `frontendTools`, and adds state snapshots with `unstable_injectInteractableContext`
 - **`sendAutomaticallyWhen`**: auto-sends follow-up messages when tool calls complete
+
+## How the docs run it
+
+The [Interactables example page](https://www.assistant-ui.com/examples/interactables) runs this same app as an appOS app. The docs build runs `next build` here with appOS's Next.js adapter set through `NEXT_ADAPTER_PATH`, and packs the result. The only file here for the docs is `turbo.json`: it keeps this app's own build out of the docs' typecheck, tests and dev, which don't use it. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.

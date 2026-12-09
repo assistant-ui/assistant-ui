@@ -15,10 +15,8 @@ import {
   ThreadListItemRuntimeImpl,
   type ThreadListItemRuntime,
 } from "../../runtime/api/thread-list-item-runtime";
-import {
-  SKIP_UPDATE,
-  ShallowMemoizeSubject,
-} from "../../subscribable/subscribable";
+import { getThreadListItemState } from "../../runtime/api/thread-list-runtime";
+import { ShallowMemoizeSubject } from "../../subscribable/subscribable";
 import {
   useRuntimeAdaptersProvider,
   type RuntimeAdapters,
@@ -166,22 +164,7 @@ const useRemoteThreadResource = ({
             ref: `threadItems[threadId=${threadId}]`,
             threadSelector: { type: "threadId", threadId },
           },
-          getState: () => {
-            const data = parentList.getItemById(threadId);
-            if (!data) return SKIP_UPDATE;
-            return {
-              id: data.id,
-              remoteId: data.remoteId,
-              externalId: data.externalId,
-              title: data.title,
-              lastMessageAt: data.lastMessageAt,
-              custom: data.custom,
-              status: data.status,
-              isMain: data.id === parentList.mainThreadId,
-              isRunning:
-                parentList.unstable_isThreadRunning?.(data.id) ?? false,
-            };
-          },
+          getState: () => getThreadListItemState(parentList, threadId),
           subscribe: (callback) => parentList.subscribe(callback),
         }),
         parentList,

@@ -7,7 +7,7 @@ import {
   type GeoMapRoute,
 } from "@/components/assistant-ui/elements/geo-map";
 
-const PLACES: readonly GeoMapPlace[] = [
+export const PLACES: readonly GeoMapPlace[] = [
   {
     id: "library",
     lat: 1.2966,

@@ -1,6 +1,6 @@
 import "@standard-schema/spec";
 
-import { Element } from "hast";
+import { Element as Element$1 } from "hast";
 
 import "json-schema";
 
@@ -112,11 +112,11 @@ type ClientScopes = {
 };
 
 type CodeComponent = ComponentType<ComponentPropsWithoutRef<"code"> & {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
 }>;
 
 type CodeHeaderProps = {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
   language: string | undefined;
   code: string;
 };
@@ -186,11 +186,11 @@ type PluginConfig = {
 };
 
 type PreComponent = ComponentType<ComponentPropsWithoutRef<"pre"> & {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
 }>;
 
 type PreOverrideProps = ComponentPropsWithoutRef<"pre"> & {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
 };
 
 type RemendConfig = {
@@ -305,7 +305,7 @@ type StreamdownTextPrimitiveProps = Omit<StreamdownProps$1, "BlockComponent" | "
 };
 
 type SyntaxHighlighterProps = {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
   components: {
     Pre: PreComponent;
     Code: CodeComponent;

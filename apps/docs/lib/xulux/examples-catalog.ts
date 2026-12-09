@@ -34,7 +34,6 @@ const CATEGORIES: XuluxTemplateCategory[] = [
 // and template-friendly tech labels.
 const PREVIEW_COMPONENT_SLUGS = new Set([
   "ai-sdk",
-  "artifacts",
   "chatgpt",
   "claude",
   "gemini",
@@ -94,6 +93,11 @@ const TECH_BY_SLUG: Record<string, XuluxTemplate["tech"]> = {
     runtime: "Local runtime",
     frontendPattern: "Chat clone",
   },
+  interactables: {
+    framework: "Next.js",
+    runtime: "AI SDK",
+    frontendPattern: "Interactables",
+  },
   mem0: {
     framework: "React",
     runtime: "Mem0",
@@ -137,6 +141,7 @@ function categoryForSlug(slug: string): XuluxTemplateCategory {
       "artifacts",
       "form-demo",
       "generative-ui",
+      "interactables",
       "modal",
     ].includes(slug)
   ) {
@@ -155,6 +160,7 @@ function tagsForSlug(slug: string, item: ExampleItem): string[] {
   if (slug === "artifacts") tags.add("Artifacts");
   if (slug === "form-demo") tags.add("Forms");
   if (slug === "generative-ui") tags.add("Generative UI");
+  if (slug === "interactables") tags.add("Interactables");
   if (slug === "modal" || slug === "article-assistant") tags.add("Modal");
   if (item.title.toLowerCase().includes("clone")) tags.add("Clone");
   tags.add("Example");
@@ -172,6 +178,11 @@ function sourcePathFromGithubLink(
   return repoPath.replace(/^blob\/main\//, "").replace(/^tree\/main\//, "");
 }
 
+/** Its own component, or its appOS app. */
+function hasLivePreview(slug: string, item: ExampleItem): boolean {
+  return item.appos != null || PREVIEW_COMPONENT_SLUGS.has(slug);
+}
+
 function getExamplePageData(slug: string) {
   return examples.getPage([slug]);
 }
@@ -186,7 +197,7 @@ export function getXuluxExamplePreview(slug: string) {
     title: item.title,
     description: item.description,
     screenshotUrl: item.image,
-    hasComponentPreview: PREVIEW_COMPONENT_SLUGS.has(slug),
+    hasComponentPreview: hasLivePreview(slug, item),
   };
 }
 
@@ -199,7 +210,7 @@ export function getXuluxExamplesCatalog(): XuluxTemplateCatalog {
     if (!page) return [];
 
     const category = categoryForSlug(slug);
-    const hasComponentPreview = PREVIEW_COMPONENT_SLUGS.has(slug);
+    const hasComponentPreview = hasLivePreview(slug, item);
     return {
       id: slug,
       title: page.data.title ?? item.title,

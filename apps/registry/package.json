@@ -10,10 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "radix-ui": "^1.8.1"
+    "radix-ui": "^1.8.2"
   },
   "devDependencies": {
-    "@ai-sdk/openai": "^4.0.127",
+    "@ai-sdk/openai": "^4.0.130",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/eve": "workspace:*",
     "@assistant-ui/react": "workspace:*",
@@ -26,15 +26,15 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/react-syntax-highlighter": "^15.5.13",
-    "@vue/compiler-sfc": "^3.5.46",
-    "ai": "^7.0.187",
+    "@vue/compiler-sfc": "^3.5.47",
+    "ai": "^7.1.1",
     "assistant-stream": "workspace:*",
     "assistant-ui": "workspace:*",
     "class-variance-authority": "^0.7.1",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.88.0",
     "postcss": "^8.5.34",
     "react": "^19.3.1",
-    "react-resizable-panels": "^4.27.0",
+    "react-resizable-panels": "^4.27.1",
     "react-shiki": "^0.11.3",
     "react-syntax-highlighter": "^16.1.2",
     "remark-gfm": "^4.0.1",
