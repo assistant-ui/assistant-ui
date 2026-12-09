@@ -3,8 +3,13 @@
 import type { CardSpan } from "@/components/pages/library/checks/checks-panel";
 import Link from "next/link";
 import { LibraryDemoCard } from "@/components/pages/library/library-demo-card";
+import { RowMore } from "@/components/pages/library/install-menu";
 import type { InstallBuild } from "@/components/pages/library/install";
 import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
+import { SaveButton } from "@/components/pages/library/preview-stage";
+import { NavGlyph } from "@/components/shared/nav-glyph";
+import type { NavGlyphKind } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import {
   type SidebarItem,
   useLibraryMatches,
@@ -24,6 +29,12 @@ export type LibraryGridItem = SidebarItem & {
   builds: readonly InstallBuild[];
   /** What the viewer checks in the item's files; empty for items it does not check. */
   checks: readonly CheckGroup[];
+  /** The drawing its row shows when it has no demo. */
+  glyph?: NavGlyphKind;
+  /** Where its files download as a zip. */
+  zip?: string;
+  /** Where its files fill the window. */
+  full?: string;
 };
 
 export type LibraryGridCategory = {
@@ -89,20 +100,63 @@ export function LibraryDemoGrid({
               </div>
             )}
             {without.length > 0 && (
-              <ul className="-mx-3 mt-1 grid gap-x-2 sm:grid-cols-2 xl:grid-cols-3">
+              <ul
+                className={cn(
+                  "-mx-3 mt-1 grid gap-x-2 sm:grid-cols-2",
+                  without.some((item) => item.glyph) || "xl:grid-cols-3",
+                )}
+              >
                 {without.map((item) => (
                   <li key={item.slug}>
-                    <Link
-                      href={href(item.slug)}
-                      className="hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-full flex-col gap-0.5 rounded-[var(--lib-field,12px)] px-3 py-2.5 transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
-                    >
-                      <span className="text-[13px] font-medium">
-                        {item.title}
-                      </span>
-                      <span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
-                        {item.description}
-                      </span>
-                    </Link>
+                    {item.glyph ? (
+                      <div
+                        data-nav-glyph-motion
+                        className="group/navlink hover:bg-foreground/[0.04] flex items-center gap-0.5 rounded-[var(--lib-field,12px)] pe-2 transition-colors motion-reduce:transition-none"
+                      >
+                        <Link
+                          href={href(item.slug)}
+                          className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-3 rounded-[var(--lib-field,12px)] py-2.5 ps-3 outline-none focus-visible:ring-1"
+                        >
+                          <NavGlyph kind={item.glyph} />
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate text-[13px] font-medium">
+                              {item.title}
+                            </span>
+                            <span className="text-muted-foreground truncate text-xs leading-relaxed">
+                              {item.description}
+                            </span>
+                          </span>
+                        </Link>
+                        <RowMore
+                          title={item.title}
+                          build={item.builds[0]}
+                          zip={item.zip}
+                          fullHref={item.full}
+                        />
+                        <span className="text-muted-foreground flex shrink-0 opacity-0 transition-opacity group-hover/navlink:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100 motion-reduce:transition-none">
+                          <SaveButton
+                            item={{
+                              title: item.title,
+                              href: href(item.slug),
+                              builds: item.builds,
+                            }}
+                            side="bottom"
+                          />
+                        </span>
+                      </div>
+                    ) : (
+                      <Link
+                        href={href(item.slug)}
+                        className="hover:bg-foreground/[0.04] focus-visible:ring-ring/50 flex h-full flex-col gap-0.5 rounded-[var(--lib-field,12px)] px-3 py-2.5 transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
+                      >
+                        <span className="text-[13px] font-medium">
+                          {item.title}
+                        </span>
+                        <span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
+                          {item.description}
+                        </span>
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -11,7 +11,7 @@ import { getWiredDemo } from "@/components/pages/library/demos/wired/wired";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
 import { libraryItemCss } from "@/components/pages/library/item-extras";
 import { BlockViewer } from "@/components/pages/library/block-viewer";
-import { MarkdownPreview } from "@/components/pages/library/markdown-preview";
+import { Markdown } from "@/components/pages/library/markdown";
 import type { ReactNode } from "react";
 import {
   createFileTreeForRegistryItemFiles,
@@ -89,7 +89,7 @@ export async function BlockDisplay({
       ? Object.fromEntries(
           files.files.map((file) => [
             file.target,
-            <MarkdownPreview key={file.target}>{file.content}</MarkdownPreview>,
+            <Markdown key={file.target}>{file.content}</Markdown>,
           ]),
         )
       : undefined;
@@ -107,6 +107,9 @@ export async function BlockDisplay({
           foldersFirst: item.section === "examples",
         }),
         ...(rendered ? { rendered } : {}),
+        ...(item.section === "skills"
+          ? { fullHref: `/view/skills/${item.slug}` }
+          : {}),
         css: await libraryItemCss(item),
         ...(item.related ? { related: item.related } : {}),
         ...(checks.length > 0 ? { checks } : {}),

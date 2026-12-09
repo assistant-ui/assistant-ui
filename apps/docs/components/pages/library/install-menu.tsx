@@ -5,6 +5,9 @@ import {
   BotIcon,
   CheckIcon,
   ChevronRightIcon,
+  EllipsisIcon,
+  FolderDownIcon,
+  FullscreenIcon,
   TerminalIcon,
 } from "lucide-react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
@@ -137,6 +140,66 @@ export function InstallMenu({
             <InstallItems build={build} onCopy={copyToClipboard} />
           </MenuPopup>
         )}
+      </Menu.Root>
+      <span className="sr-only" aria-live="polite">
+        {isCopied ? "Copied" : ""}
+      </span>
+    </>
+  );
+}
+
+/** A list row's other actions behind a menu: the install command, the agent prompt and the files as a zip. */
+export function RowMore({
+  title,
+  build,
+  zip,
+  fullHref,
+}: {
+  title: string;
+  build: InstallBuild | undefined;
+  zip: string | undefined;
+  fullHref: string | undefined;
+}) {
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    copiedDuration: 2000,
+  });
+  if (!build && zip === undefined) return null;
+
+  return (
+    <>
+      <Menu.Root>
+        <Menu.Trigger
+          render={
+            <TooltipIconButton
+              tooltip={`More for ${title}`}
+              side="top"
+              className="shrink-0 rounded-[var(--lib-press,9999px)] opacity-0 transition-opacity group-hover/navlink:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 motion-reduce:transition-none"
+            />
+          }
+        >
+          {isCopied ? <CheckIcon /> : <EllipsisIcon />}
+        </Menu.Trigger>
+        <MenuPopup side="bottom" align="end" className="min-w-44">
+          {build && <InstallItems build={build} onCopy={copyToClipboard} />}
+          {build && zip !== undefined && (
+            <Menu.Separator className={separator} />
+          )}
+          {zip !== undefined && (
+            <Menu.Item className={menuItem} render={<a href={zip} download />}>
+              <FolderDownIcon />
+              Download zip
+            </Menu.Item>
+          )}
+          {fullHref !== undefined && (
+            <Menu.Item
+              className={menuItem}
+              render={<a href={fullHref} target="_blank" rel="noreferrer" />}
+            >
+              <FullscreenIcon />
+              Open in a new tab
+            </Menu.Item>
+          )}
+        </MenuPopup>
       </Menu.Root>
       <span className="sr-only" aria-live="polite">
         {isCopied ? "Copied" : ""}

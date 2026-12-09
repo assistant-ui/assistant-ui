@@ -6,6 +6,7 @@ import { LibraryPager } from "@/components/pages/library/library-pager";
 import { libraryItemPlatforms } from "@/components/pages/library/item-extras";
 import { PlatformBadge } from "@/components/pages/library/platform-badge";
 import { UpdatedBadge } from "@/components/pages/library/updated-badge";
+import { getSkill } from "@/lib/agent-skills";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
 import {
@@ -49,8 +50,16 @@ export default async function LibraryComponentPage(props: {
   if (!component) notFound();
 
   const categories = await getLibraryCategories(component.section);
-  const updatedAt = await getLibraryItemUpdatedAt(component.name);
+  const updatedAt =
+    component.section === "skills"
+      ? (getSkill(component.name)?.updatedAt ?? null)
+      : await getLibraryItemUpdatedAt(component.name);
   const platforms = await libraryItemPlatforms(component);
+  // A skill has no demo, so what a title's badges say goes under its frame, where a demo has its caption.
+  const captioned = component.section === "skills";
+  const group = categories.find(
+    (category) => category.slug === component.category,
+  )?.name;
   const itemHref = (item: { section: string; slug: string }) =>
     `/library/${item.section}/${item.slug}`;
 
@@ -62,10 +71,11 @@ export default async function LibraryComponentPage(props: {
             <h1 className="font-display tracking-section text-2xl font-[550]">
               {component.title}
             </h1>
-            {platforms.map((platform) => (
-              <PlatformBadge key={platform} platform={platform} />
-            ))}
-            {updatedAt && <UpdatedBadge time={updatedAt} />}
+            {!captioned &&
+              platforms.map((platform) => (
+                <PlatformBadge key={platform} platform={platform} />
+              ))}
+            {!captioned && updatedAt && <UpdatedBadge time={updatedAt} />}
           </div>
           <LibraryPager
             href={itemHref(component)}
@@ -91,9 +101,21 @@ export default async function LibraryComponentPage(props: {
           "mt-5",
           // The offset also clears ThemeActions (mt-4 h-7) under the viewer.
           component.category === "themes" && "[--viewer-offset:21.75rem]",
+          // The offset also clears the caption under the frame.
+          captioned && "[--viewer-offset:20.75rem]",
         )}
       >
         <BlockDisplay item={component} />
+        {captioned && (
+          <p className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            {group && <span>{group}</span>}
+            {platforms.map((platform) => (
+              <PlatformBadge key={platform} platform={platform} />
+            ))}
+            {group && updatedAt && <span aria-hidden>·</span>}
+            {updatedAt && <UpdatedBadge time={updatedAt} plain />}
+          </p>
+        )}
       </div>
       {component.category === "themes" && (
         <ThemeActions theme={component.slug} />

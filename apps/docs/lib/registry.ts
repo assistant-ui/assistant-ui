@@ -29,6 +29,7 @@ import {
 } from "@/components/pages/elements/registry";
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
+import type { NavGlyphKind } from "./constants";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
 import { source } from "./source";
 
@@ -68,6 +69,8 @@ export type LibraryItem = {
   related?: { label: string; items: { title: string; href: string }[] }[];
   /** The item's demos, the first being the one a page opens on. */
   examples: { name: string; label: string | null }[];
+  /** The drawing a list row shows beside an item that has no demo. */
+  glyph?: NavGlyphKind;
 };
 
 export type LibraryCategory = {
@@ -458,7 +461,48 @@ function blockItems(): LibraryItem[] {
 const references: Record<string, { path: string; content: string }[]> =
   skillReferences.references;
 
-const SKILLS_CATEGORY = { name: "Skills", slug: "skills" } as const;
+const SKILL_CATEGORIES = [
+  {
+    name: "Get started",
+    slug: "skills-get-started",
+    skills: ["assistant-ui", "setup", "update"],
+  },
+  {
+    name: "Interface",
+    slug: "skills-interface",
+    skills: [
+      "elements",
+      "primitives",
+      "thread-list",
+      "markdown",
+      "generative-ui",
+    ],
+  },
+  {
+    name: "Platforms",
+    slug: "skills-platforms",
+    skills: ["ink", "react-native"],
+  },
+  {
+    name: "Runtime and backend",
+    slug: "skills-runtime-and-backend",
+    skills: ["runtime", "streaming", "tools", "cloud", "observability"],
+  },
+  {
+    name: "Integrations",
+    slug: "skills-integrations",
+    skills: ["copilots", "react-mcp"],
+  },
+] as const;
+
+/** A skill no category lists yet goes in the first. */
+function skillCategory(name: string): string {
+  return (
+    SKILL_CATEGORIES.find((category) =>
+      (category.skills as readonly string[]).includes(name),
+    ) ?? SKILL_CATEGORIES[0]
+  ).slug;
+}
 
 /** One plain sentence per skill. A skill's own description is written for an agent to route on. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
@@ -493,6 +537,26 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
     "Upgrades an existing app to the current assistant-ui and AI SDK versions.",
 };
 
+const SKILL_GLYPHS: Record<string, NavGlyphKind> = {
+  "assistant-ui": "brand",
+  cloud: "cloud",
+  copilots: "frame",
+  elements: "elements",
+  "generative-ui": "showcase",
+  ink: "ink",
+  markdown: "blog",
+  observability: "o11y",
+  primitives: "design",
+  "react-mcp": "examples",
+  "react-native": "native",
+  runtime: "status",
+  setup: "packages",
+  streaming: "shimmer",
+  "thread-list": "changelog",
+  tools: "oss",
+  update: "traction",
+};
+
 /** Used for a skill that has no line in `SKILL_DESCRIPTIONS` yet. */
 function firstSentence(text: string) {
   const end = text.search(/\.\s/);
@@ -506,11 +570,12 @@ function skillItems(): LibraryItem[] {
     title: skill.name,
     description:
       SKILL_DESCRIPTIONS[skill.name] ?? firstSentence(skill.description),
-    category: SKILLS_CATEGORY.slug,
+    category: skillCategory(skill.name),
     theme: null,
     section: "skills",
     command: `npx skills add assistant-ui/skills --skill ${skill.name}`,
     examples: [],
+    glyph: SKILL_GLYPHS[skill.name] ?? "react",
   }));
 }
 
@@ -917,7 +982,7 @@ export async function getLibraryCategories(
     STYLES_CATEGORY,
     ...STARTER_CATEGORIES,
     PACKAGES_CATEGORY,
-    SKILLS_CATEGORY,
+    ...SKILL_CATEGORIES,
   ]
     .flatMap((category): LibraryCategory[] => {
       const inCategory = items.filter(

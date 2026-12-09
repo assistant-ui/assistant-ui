@@ -18,6 +18,7 @@ import {
   DownloadIcon,
   FileIcon,
   FolderDownIcon,
+  FullscreenIcon,
   FolderIcon,
 } from "lucide-react";
 import { field } from "@/components/assistant-ui/elements/surfaces";
@@ -46,6 +47,7 @@ import {
   type CardSpan,
   type ViewResult,
 } from "@/components/pages/library/checks/checks-panel";
+import { RenderedFiles } from "@/components/pages/library/rendered-files";
 import { RelatedList } from "@/components/pages/library/related-list";
 import type { CheckGroup } from "@/components/pages/library/checks/element-checks";
 import { InstallMenu } from "@/components/pages/library/install-menu";
@@ -74,6 +76,8 @@ export type BlockViewerItem = {
   link?: { label: string; href: string };
   /** Each file drawn as a page, by its target. Shown in place of a demo. */
   rendered?: Record<string, ReactNode>;
+  /** Where the rendered files fill the window. */
+  fullHref?: string;
   /** The CSS the item adds to a project, shown under a tab of its own. */
   css?: string | null;
   /** What the item uses and where it is used, shown under a tab of its own. */
@@ -89,6 +93,7 @@ type BlockViewerContext = {
   preview: PreviewItem;
   link: { label: string; href: string } | null;
   rendered: Record<string, ReactNode> | null;
+  fullHref: string | null;
   tree: FileTree[];
   examples: readonly BlockViewerExample[];
   css: string | null;
@@ -189,6 +194,7 @@ function BlockViewerProvider({
         },
         link: current.link ?? null,
         rendered: current.rendered ?? null,
+        fullHref: current.fullHref ?? null,
         css: current.css ?? null,
         related: current.related ?? [],
         checks: current.checks ?? [],
@@ -241,6 +247,7 @@ function BlockViewerToolbar({
     preview,
     link,
     rendered,
+    fullHref,
     examples,
     view,
     setView,
@@ -338,6 +345,27 @@ function BlockViewerToolbar({
               <ArrowUpRightIcon />
             </TooltipIconButton>
           )}
+          {fullHref && view === "preview" && (
+            <TooltipIconButton
+              tooltip="Open in a new tab"
+              side="bottom"
+              nativeButton={false}
+              render={<a href={fullHref} target="_blank" rel="noreferrer" />}
+              className={control}
+            >
+              <FullscreenIcon />
+            </TooltipIconButton>
+          )}
+          {rendered && item.files.length > 0 && (
+            <TooltipIconButton
+              tooltip="Download zip"
+              side="bottom"
+              onClick={() => downloadZip(item)}
+              className={control}
+            >
+              <FolderDownIcon />
+            </TooltipIconButton>
+          )}
           {(preview.builds.length > 0 || !hasPreview) && (
             <InstallMenu item={preview} />
           )}
@@ -350,17 +378,16 @@ function BlockViewerToolbar({
 }
 
 function BlockViewerRendered() {
-  const { activeFile, rendered } = useBlockViewer();
+  const { activeFile, setActiveFile, rendered } = useBlockViewer();
+  if (!rendered) return null;
 
   return (
-    <div className="border-foreground/10 bg-background flex flex-col overflow-hidden rounded-[var(--lib-frame,12px)] border group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height) md:flex-row">
-      <div className="border-foreground/10 flex min-w-0 flex-col border-b md:w-72 md:shrink-0 md:border-e md:border-b-0">
-        <BlockViewerFileTree />
-      </div>
-      <div className="min-w-0 flex-1 overflow-y-auto p-6 md:p-8">
-        {activeFile ? rendered?.[activeFile] : null}
-      </div>
-    </div>
+    <RenderedFiles
+      rendered={rendered}
+      activeFile={activeFile}
+      onActiveFile={setActiveFile}
+      className="group-data-[view=checks]/block-view-wrapper:hidden group-data-[view=code]/block-view-wrapper:hidden group-data-[view=css]/block-view-wrapper:hidden group-data-[view=related]/block-view-wrapper:hidden md:me-3 md:h-(--height)"
+    />
   );
 }
 
@@ -467,6 +494,19 @@ function BlockViewerCode() {
   );
 }
 
+async function downloadZip(item: RegistryItemWithFiles) {
+  const { strToU8, zipSync } = await import("fflate");
+  saveFile(
+    `${item.name.replaceAll("/", "-")}.zip`,
+    zipSync(
+      Object.fromEntries(
+        item.files.map((file) => [file.target, strToU8(file.content)]),
+      ),
+    ),
+    "application/zip",
+  );
+}
+
 function BlockViewerFileTree() {
   const { tree, item } = useBlockViewer();
 
@@ -477,21 +517,7 @@ function BlockViewerFileTree() {
         {item.files.length > 0 && (
           <TooltipIconButton
             tooltip="Download zip"
-            onClick={async () => {
-              const { strToU8, zipSync } = await import("fflate");
-              saveFile(
-                `${item.name.replaceAll("/", "-")}.zip`,
-                zipSync(
-                  Object.fromEntries(
-                    item.files.map((file) => [
-                      file.target,
-                      strToU8(file.content),
-                    ]),
-                  ),
-                ),
-                "application/zip",
-              );
-            }}
+            onClick={() => downloadZip(item)}
             className={control}
           >
             <FolderDownIcon />

@@ -5,9 +5,20 @@ export type AgentSkill = {
   description: string;
   frontmatter?: Record<string, string>;
   content: string;
+  /** When the skill last changed in its source repository. */
+  updatedAt?: string;
 };
 
-const { skills } = generated as { skills: AgentSkill[] };
+const { skills, source, fetchedAt } = generated as {
+  skills: AgentSkill[];
+  source: string;
+  fetchedAt?: string;
+};
+
+/** Where the skills were read from and when: the `owner/repo@commit` pinned, and the time of the read. */
+export function getSkillsSnapshot() {
+  return { source, fetchedAt: fetchedAt ?? null };
+}
 
 export function getSkills(): AgentSkill[] {
   return skills;

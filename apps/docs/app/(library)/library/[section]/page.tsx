@@ -7,7 +7,9 @@ import {
   LibraryGroupToggles,
   LibrarySearchField,
 } from "@/components/pages/library/library-sidebar";
+import { SkillsSource } from "@/components/pages/library/skills-fetch";
 import { sidebarFacets } from "@/components/pages/library/sidebar-facets";
+import { getSkillsSnapshot } from "@/lib/agent-skills";
 import { createOgMetadata } from "@/lib/og";
 import {
   getLibraryCategories,
@@ -42,6 +44,7 @@ export default async function LibrarySectionPage(props: {
   );
 
   const basePath = `/library/${section.slug}`;
+  const snapshot = getSkillsSnapshot();
   const grid = await Promise.all(
     categories.map(async (category) => ({
       slug: category.slug,
@@ -60,8 +63,15 @@ export default async function LibrarySectionPage(props: {
             demo: item.examples[0]?.name ?? null,
             examples: item.examples,
             span: cardSpan(item.examples[0]?.name),
-            builds: item.examples.length > 0 ? builds : [],
+            builds: item.examples.length > 0 || item.glyph ? builds : [],
             checks: item.examples.length > 0 ? checks : [],
+            ...(item.glyph ? { glyph: item.glyph } : {}),
+            ...(item.section === "skills"
+              ? {
+                  zip: `${basePath}/${item.slug}/zip`,
+                  full: `/view/skills/${item.slug}`,
+                }
+              : {}),
             ...(await sidebarFacets(item, builds, checks)),
           };
         }),
@@ -81,11 +91,20 @@ export default async function LibrarySectionPage(props: {
             {categories.length === 1 ? "group" : "groups"}.
           </p>
         </div>
-        <LibrarySearchField
-          categories={grid}
-          basePath={basePath}
-          className="w-full sm:w-72"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <LibrarySearchField
+            categories={grid}
+            basePath={basePath}
+            className="w-full sm:w-72"
+          />
+          {section.slug === "skills" && snapshot.fetchedAt && (
+            <SkillsSource
+              fetchedAt={snapshot.fetchedAt}
+              source={snapshot.source}
+              refresh={process.env.NODE_ENV === "development"}
+            />
+          )}
+        </div>
       </header>
       <LibraryGroupToggles categories={grid} className="mt-6" />
       <LibraryDemoGrid categories={grid} basePath={basePath} />

@@ -177,6 +177,7 @@ export function ChoiceMenu({
   onChange,
   side = "top",
   align = "center",
+  placeholder,
 }: {
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
@@ -184,14 +185,23 @@ export function ChoiceMenu({
   value: string;
   options: readonly { key: string; label: string }[];
   onChange: (key: string) => void;
+  /** What the button reads while the value is none of the options; the button is then marked once one is chosen. */
+  placeholder?: string;
 }) {
+  const chosen = options.find((option) => option.key === value);
   return (
     <Menu.Root>
       <Menu.Trigger
         aria-label={label}
-        className="hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 flex h-8 shrink-0 items-center gap-1 rounded-[var(--lib-press,9999px)] ps-3 pe-2.5 text-xs font-medium outline-none select-none focus-visible:ring-2"
+        className={cn(
+          "hover:bg-foreground/[0.06] data-popup-open:bg-foreground/[0.06] focus-visible:ring-ring/50 flex h-8 shrink-0 items-center gap-1 rounded-[var(--lib-press,9999px)] ps-3 pe-2.5 text-xs font-medium outline-none select-none focus-visible:ring-2",
+          placeholder !== undefined &&
+            (chosen
+              ? "bg-foreground/[0.06] h-7"
+              : "text-muted-foreground hover:text-foreground h-7"),
+        )}
       >
-        {options.find((option) => option.key === value)?.label}
+        {chosen?.label ?? placeholder}
         <ChevronDownIcon aria-hidden className="text-muted-foreground size-3" />
       </Menu.Trigger>
       <MenuPopup side={side} align={align}>

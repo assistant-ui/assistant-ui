@@ -1,11 +1,13 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const REPO = "assistant-ui/skills";
 // The published skills are reviewed content, so the source is a commit this
 // repo chose rather than whatever the upstream branch holds at build time.
-// Bump it by PR and regenerate the snapshot in the same change.
-const COMMIT = "5823f991af77df7b89d4540d1e35ce36775b5aba";
+// Bump it by PR and regenerate the snapshot in the same change; `--latest`
+// rewrites this line to the newest upstream commit before generating.
+let COMMIT = "5823f991af77df7b89d4540d1e35ce36775b5aba";
 const SKILLS_DIR = "assistant-ui/skills";
 const API_BASE = `https://api.github.com/repos/${REPO}`;
 const rawSkillUrl = (commit: string, name: string) =>
@@ -29,6 +31,8 @@ type GeneratedSkill = {
   description: string;
   frontmatter: Record<string, string>;
   content: string;
+  /** When the skill's folder last changed upstream, as of the pinned commit. */
+  updatedAt: string;
 };
 
 function githubHeaders(): Record<string, string> {
@@ -52,6 +56,31 @@ async function fetchText(url: string, headers?: Record<string, string>) {
     throw new Error(`${url} responded ${response.status}`);
   }
   return response.text();
+}
+
+type GitHubCommit = { sha: string; commit: { committer: { date: string } } };
+
+/** The newest commit that touched `folder`, looking back from `from`. */
+async function lastCommit(folder: string, from?: string) {
+  const query = new URLSearchParams({ path: folder, per_page: "1" });
+  if (from) query.set("sha", from);
+  const [commit] = JSON.parse(
+    await fetchText(`${API_BASE}/commits?${query}`, githubHeaders()),
+  ) as GitHubCommit[];
+  if (!commit) throw new Error(`no commit touches ${folder} in ${REPO}`);
+  return commit;
+}
+
+async function pinLatestCommit() {
+  const { sha } = await lastCommit(SKILLS_DIR);
+  if (sha === COMMIT) return;
+  const script = fileURLToPath(import.meta.url);
+  const source = await fs.readFile(script, "utf8");
+  await fs.writeFile(
+    script,
+    source.replace(`let COMMIT = "${COMMIT}"`, `let COMMIT = "${sha}"`),
+  );
+  COMMIT = sha;
 }
 
 /** The skill folders, and every file in them besides SKILL.md. */
@@ -124,15 +153,18 @@ async function fetchSkill(
   if (!description) {
     throw new Error(`${name}/SKILL.md has no description`);
   }
+  const updated = await lastCommit(`${SKILLS_DIR}/${name}`, commit);
   return {
     name,
     description: absolutizeRelativeLinks(description, name, commit),
     frontmatter,
     content: absolutizeRelativeLinks(body, name, commit),
+    updatedAt: updated.commit.committer.date,
   };
 }
 
 async function main() {
+  if (process.argv.includes("--latest")) await pinLatestCommit();
   const tree = await listSkillTree();
   const skills = await Promise.all(
     tree.names.map((name) => fetchSkill(name, COMMIT)),
@@ -147,7 +179,7 @@ async function main() {
   const source = `${REPO}@${COMMIT}`;
   await fs.writeFile(
     OUTPUT_PATH,
-    `${JSON.stringify({ source, skills }, null, 2)}\n`,
+    `${JSON.stringify({ source, fetchedAt: new Date().toISOString(), skills }, null, 2)}\n`,
   );
   await fs.writeFile(
     REFERENCES_OUTPUT_PATH,
