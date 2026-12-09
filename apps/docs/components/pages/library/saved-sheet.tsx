@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { XIcon } from "lucide-react";
+import { BookmarkIcon, XIcon } from "lucide-react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { kindOf } from "@/components/pages/library/related-list";
 import {
@@ -23,10 +23,21 @@ export function SavedSheet() {
 
   return (
     <Sheet>
-      <SheetTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-7 items-center gap-1.5 rounded-[var(--lib-press,9999px)] px-2 text-sm transition-colors outline-none focus-visible:ring-1">
-        Saved
+      <SheetTrigger
+        render={
+          <TooltipIconButton
+            tooltip={items.length > 0 ? `Saved, ${items.length}` : "Saved"}
+            side="bottom"
+            className="text-muted-foreground hover:text-foreground relative size-7 rounded-[var(--lib-press,9999px)]"
+          />
+        }
+      >
+        <BookmarkIcon />
         {items.length > 0 && (
-          <span className="text-foreground text-xs tabular-nums">
+          <span
+            aria-hidden
+            className="bg-foreground text-background absolute -end-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full px-1 text-[10px] leading-none font-medium tabular-nums"
+          >
             {items.length}
           </span>
         )}

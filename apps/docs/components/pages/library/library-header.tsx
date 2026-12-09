@@ -2,10 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { McpDialog } from "@/components/pages/library/mcp-dialog";
 import { SavedSheet } from "@/components/pages/library/saved-sheet";
 import { DesignMenu } from "@/components/pages/library/library-design";
-import { ThemeMenu } from "@/components/pages/library/themes/theme-menu";
 import { SetupDialog } from "@/components/pages/library/setup-dialog";
 import { HeaderBrandLink } from "@/components/shared/header-brand-link";
 import {
@@ -76,9 +74,7 @@ export function LibraryHeader({
 
         <div className="flex items-center gap-1 sm:gap-2">
           <SetupDialog providers={setup.providers} page={setup.page} />
-          <McpDialog />
           <DesignMenu />
-          <ThemeMenu />
           <SavedSheet />
         </div>
       </div>
