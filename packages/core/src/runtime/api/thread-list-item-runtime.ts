@@ -3,6 +3,7 @@ import type { SubscribableWithState } from "../../subscribable/subscribable";
 import type { ThreadListItemRuntimePath } from "./paths";
 import type { ThreadListRuntimeCoreBinding } from "./thread-list-runtime";
 import { notifyEventListeners } from "../../utils/notify-event-listeners";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 export type ThreadListItemEventPayload = {
   /**
@@ -49,6 +50,19 @@ export type ThreadListItemRuntime = {
   unarchive(): Promise<void>;
   delete(): Promise<void>;
 
+  /**
+   * Stops this thread's runtime and keeps it listed. A `threads.getById(id)`
+   * handle made after that resolves to the empty thread until you switch to
+   * the thread again; a handle that already resolved keeps the runtime it had.
+   * On a thread list that mounts several threads (`useLocalRuntime`,
+   * `useRemoteThreadListRuntime`, `RemoteThreadList`, and `AISDKThreads` with
+   * `cloud`), unmounting the main thread first switches to a new thread, and
+   * the new thread stays mounted. A thread list that keeps only its main
+   * thread mounted (`useExternalStoreRuntime`, a single thread such as
+   * `AISDKChat`, and `AISDKThreads` without `cloud`) does nothing here.
+   */
+  unmount(): Promise<void>;
+  /** @deprecated Use `unmount()`. */
   detach(): void;
 
   subscribe(callback: () => void): Unsubscribe;
@@ -96,6 +110,7 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
     this.subscribe = this.subscribe.bind(this);
     this.unstable_on = this.unstable_on.bind(this);
     this.getState = this.getState.bind(this);
+    this.unmount = this.unmount.bind(this);
     this.detach = this.detach.bind(this);
   }
 
@@ -189,10 +204,15 @@ export class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
     return this._core.subscribe(callback);
   }
 
-  public detach(): void {
+  public unmount(): Promise<void> {
     const state = this._core.getState();
 
-    this._threadListBinding.detach(state.id);
+    return this._threadListBinding.detach(state.id);
+  }
+
+  /** @deprecated Use `unmount()`. */
+  public detach(): void {
+    void handleThreadListAction("detach", () => this.unmount());
   }
 
   public __internal_getRuntime(): ThreadListItemRuntime {

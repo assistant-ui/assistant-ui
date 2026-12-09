@@ -37,7 +37,7 @@ import {
   useIsServerRender,
 } from "@assistant-ui/store/internal";
 import { isDevelopment } from "../../store/internal";
-import { handleThreadListAction } from "../../store/runtime-clients/handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 class RemoteThreadListRuntimeCore
   extends BaseAssistantRuntimeCore
@@ -221,7 +221,7 @@ const useClientRemoteThreadListRuntime = (
       target === undefined ||
       target.status === "archived" ||
       target.id === binding.core.threads.mainThreadId ||
-      !binding.core.threads.__internal_isThreadAttached(target.id)
+      !binding.core.threads.__internal_isThreadRuntimeAttached(target.id)
     )
       return;
     const actions = binding.handle

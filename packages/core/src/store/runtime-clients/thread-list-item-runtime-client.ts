@@ -4,7 +4,7 @@ import type { ClientOutput } from "@assistant-ui/store";
 import type { ThreadListItemRuntime } from "../../runtime/api/thread-list-item-runtime";
 import { useThreadListItemSelectionEvents } from "../clients/thread-selection-events";
 import { useSubscribable } from "./useSubscribable";
-import { handleThreadListAction } from "./handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 const useThreadListItemClient = ({
   runtime,
@@ -44,7 +44,12 @@ const useThreadListItemClient = ({
         runtime.generateTitle(options),
       ),
     initialize: runtime.initialize,
-    detach: runtime.detach,
+    unmount: () => handleThreadListAction("unmount", () => runtime.unmount()),
+    // Deprecated and typed void: it keeps returning nothing, so a caller's
+    // act(() => item.detach()) stays synchronous.
+    detach: () => {
+      void handleThreadListAction("detach", () => runtime.unmount());
+    },
     __internal_getRuntime: () => runtime,
   };
 };

@@ -4,11 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
 import { createGitHubClient } from "./lib/review-github-client.mjs";
-import {
-  PACKAGE_ROOTS,
-  packageManifestFiles,
-  readJson,
-} from "./lib/workspace.mjs";
+import { packageManifestFiles, readJson } from "./lib/workspace.mjs";
 
 // changesets/action@v2.1.2 pins the tags and releases it creates to the run's
 // GITHUB_SHA (pushTag uses context.sha, createRelease sets no
@@ -370,9 +366,7 @@ if (isExecutedAsMain(import.meta.url, process.argv[1])) {
     const publishCheckoutSha =
       (process.env.PUBLISH_CHECKOUT_SHA ?? "").trim() || null;
     const result = await createReleaseTags({
-      packages: PACKAGE_ROOTS.filter((root) => fs.existsSync(root)).flatMap(
-        (root) => readPublishablePackages(path.resolve(root)),
-      ),
+      packages: readPublishablePackages(path.resolve("packages")),
       releaseSha,
       publishedPackages,
       publishCheckoutSha,

@@ -290,11 +290,11 @@ function InteractablesExample() {
 
   return (
     <AuiProvider extends={aui} config={config}>
-      <main className="flex h-full min-h-0">
-        <div className="min-w-0 flex-1">
+      <main className="flex h-full min-h-0 flex-col md:flex-row">
+        <div className="min-h-0 min-w-0 flex-1">
           <Thread />
         </div>
-        <div className="flex w-80 flex-col border-l">
+        <div className="flex h-72 shrink-0 flex-col border-t md:h-auto md:w-80 md:border-t-0 md:border-l">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <NotesPanel />
           </div>

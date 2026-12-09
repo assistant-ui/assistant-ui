@@ -38,6 +38,7 @@ const READONLY_THREAD_LIST_ITEM = Object.freeze({
   externalId: undefined,
   isMain: true,
   isRunning: false,
+  isMounted: true,
   status: "regular" as const,
   title: undefined,
 });
