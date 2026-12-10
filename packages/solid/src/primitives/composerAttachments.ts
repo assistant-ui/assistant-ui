@@ -129,6 +129,7 @@ export const ComposerPrimitiveAttachmentDropzone = (
 ): JSX.Element => {
   const rest = omit(
     props,
+    "ref",
     "disabled",
     "oncapture:dragenter",
     "oncapture:dragover",
@@ -187,6 +188,8 @@ export const ComposerPrimitiveAttachmentDropzone = (
         aui.composer.addAttachment(file).catch(() => {});
     },
   };
+  const listenerController = new AbortController();
+  onCleanup(() => listenerController.abort());
   return createComponent(
     Dynamic,
     merge(rest, {
@@ -208,7 +211,7 @@ export const ComposerPrimitiveAttachmentDropzone = (
             element.addEventListener(
               type,
               (event) => flush(() => handlers[type](event as Drag)),
-              true,
+              { capture: true, signal: listenerController.signal },
             );
           }
         },

@@ -81,7 +81,10 @@ export const AuiProvider = (props: AuiProviderProps): JSX.Element => {
             runWithOwner(configScope, () =>
               createRoot(
                 (dispose) => {
-                  createEffect(() => props.config, listener, { defer: true });
+                  createEffect(() => props.config, listener, {
+                    defer: true,
+                    transparent: true,
+                  });
                   return dispose;
                 },
                 { transparent: true },

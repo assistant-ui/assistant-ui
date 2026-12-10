@@ -28,8 +28,11 @@ export const ComposerPrimitiveInput = (
 
   return createComponent(
     Dynamic,
-    merge({ name: "input" }, rest, {
+    merge(rest, {
       component: "textarea",
+      get name() {
+        return rest.name ?? "input";
+      },
       get value() {
         return text();
       },

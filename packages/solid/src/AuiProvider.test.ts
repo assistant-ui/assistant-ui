@@ -3,12 +3,15 @@ import {
   flush,
   createComponent,
   createSignal,
+  createUniqueId,
   onCleanup,
   onSettled,
   type Accessor,
 } from "solid-js";
+import { hydrate } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { AuiProvider } from "./AuiProvider";
+import { AuiContext, defaultContext } from "./context";
 import { useAui } from "./useAui";
 import { useAuiEvent } from "./useAuiEvent";
 import { useAuiState } from "./useAuiState";
@@ -264,5 +267,71 @@ describe("AuiProvider", () => {
     );
 
     unmount();
+  });
+
+  it("does not shift sibling hydration IDs or warn on nested providers", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const prevHy = (globalThis as Record<string, unknown>)._$HY;
+    onTestFinished(() => {
+      warnSpy.mockRestore();
+      if (prevHy === undefined) {
+        delete (globalThis as Record<string, unknown>)._$HY;
+      } else {
+        (globalThis as Record<string, unknown>)._$HY = prevHy;
+      }
+    });
+
+    const run = (withProvider: boolean) => {
+      (globalThis as Record<string, unknown>)._$HY = {
+        events: [],
+        completed: new WeakSet(),
+        r: {},
+      };
+      const container = document.createElement("div");
+      document.body.append(container);
+      let afterTop!: string;
+      let afterNested!: string;
+      const dispose = hydrate(() => {
+        const Nested = () => {
+          const parent = useAui();
+          return withProvider
+            ? providerWith(
+                AuiConfig({ message: MessageClient({ id: "m1" }) } as never),
+                () => null,
+                { extends: parent },
+              )
+            : createComponent(AuiContext, {
+                value: defaultContext,
+                children: null,
+              });
+        };
+        const top = withProvider
+          ? providerWith(AuiConfig({ thread: ThreadClient() } as never), () => {
+              const nested = createComponent(Nested, {});
+              afterNested = createUniqueId();
+              return nested;
+            })
+          : createComponent(AuiContext, {
+              value: defaultContext,
+              get children() {
+                const nested = createComponent(Nested, {});
+                afterNested = createUniqueId();
+                return nested;
+              },
+            });
+        afterTop = createUniqueId();
+        return top;
+      }, container);
+      dispose();
+      container.remove();
+      return { afterTop, afterNested };
+    };
+
+    const baseline = run(false);
+    const actual = run(true);
+    expect(actual).toEqual(baseline);
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("RUN_WITH_ANCESTOR_OWNER"),
+    );
   });
 });

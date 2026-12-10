@@ -353,4 +353,10 @@ describe("ComposerPrimitiveInput", () => {
       await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
     },
   );
+
+  it("falls back to the default name when name is explicitly undefined", () => {
+    const { runtime } = createTestRuntime();
+    const textarea = mountInput(runtime, { name: undefined });
+    expect(textarea.getAttribute("name")).toBe("input");
+  });
 });

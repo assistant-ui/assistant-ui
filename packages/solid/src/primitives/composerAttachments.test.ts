@@ -719,4 +719,14 @@ describe("ComposerPrimitiveAttachmentDropzone", () => {
       expect(dz.textContent).toBe("Updated");
     },
   );
+
+  it("removes native drag listeners when unmounted", async () => {
+    const { dz, unmount, added } = mountDropzone();
+    unmount();
+    const dropEvent = drag("drop", [file("late.txt")]);
+    dz.dispatchEvent(dropEvent);
+    await Promise.resolve();
+    expect(dropEvent.defaultPrevented).toBe(false);
+    expect(added).toEqual([]);
+  });
 });

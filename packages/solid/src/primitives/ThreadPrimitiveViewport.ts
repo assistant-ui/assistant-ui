@@ -6,6 +6,7 @@ import {
   onCleanup,
   onSettled,
   omit,
+  untrack,
 } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
 import type {} from "@assistant-ui/core/store";
@@ -38,12 +39,14 @@ export const ThreadPrimitiveViewport = (
   let div!: HTMLDivElement;
   const [isAtBottom, setIsAtBottom] = createSignal(true);
   const autoScroll = createThreadViewportAutoScroll({
-    getOptions: () => ({
-      autoScroll: props.autoScroll ?? true,
-      scrollToBottomOnInitialize: props.scrollToBottomOnInitialize ?? true,
-      scrollToBottomOnRunStart: props.scrollToBottomOnRunStart ?? true,
-      scrollToBottomOnThreadSwitch: props.scrollToBottomOnThreadSwitch ?? true,
-    }),
+    getOptions: () =>
+      untrack(() => ({
+        autoScroll: props.autoScroll ?? true,
+        scrollToBottomOnInitialize: props.scrollToBottomOnInitialize ?? true,
+        scrollToBottomOnRunStart: props.scrollToBottomOnRunStart ?? true,
+        scrollToBottomOnThreadSwitch:
+          props.scrollToBottomOnThreadSwitch ?? true,
+      })),
     onAtBottomChange: setIsAtBottom,
   });
 
