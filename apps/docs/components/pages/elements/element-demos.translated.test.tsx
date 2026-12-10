@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   Activity,
   createElement,
@@ -166,4 +166,25 @@ describe("element demos under page translation", () => {
       ).toBe("");
     },
   );
+});
+
+describe("controls under page translation", () => {
+  it("read-aloud's speed button shows each new rate", () => {
+    const Demo = ELEMENT_DEMOS["read-aloud"]!;
+    const stale = translation.staleWrites;
+    stale.length = 0;
+    const view = render(<Demo />);
+    const speed = () => view.getByRole("button", { name: /^Playback speed/ });
+
+    for (const rate of ["1.25", "1.5", "2", "1"]) {
+      translation.translate(view.container);
+      act(() => {
+        fireEvent.click(speed());
+      });
+      expect(speed().textContent).toBe(`${rate}×`);
+    }
+    expect(stale.join("\n"), "text updated where the translation hid it").toBe(
+      "",
+    );
+  });
 });

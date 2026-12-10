@@ -263,7 +263,7 @@ export function ComposerCommandItem({
   return (
     <ComposerMenuItem active={active} {...props}>
       <command.icon className="text-muted-foreground size-3.5 shrink-0" />
-      <span className="font-medium">/{command.name}</span>
+      <span className="font-medium">{`/${command.name}`}</span>
       <span className="text-muted-foreground flex-1 truncate text-start text-xs">
         {command.description}
       </span>
