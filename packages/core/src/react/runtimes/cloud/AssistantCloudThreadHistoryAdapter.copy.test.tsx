@@ -165,6 +165,76 @@ describe("Assistant Cloud backend transcript copy", () => {
     ]);
   });
 
+  it("skips and then closes on refusals from an assistant-cloud 0.2 client's own CloudAPIError", async () => {
+    class OtherCopyCloudAPIError extends Error {
+      readonly status: number;
+
+      constructor(message: string, status: number) {
+        super(message);
+        this.status = status;
+        this.name = "CloudAPIError";
+      }
+    }
+    makeClient();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const list = vi.fn().mockResolvedValue({ messages: [row("a", "cloud-a")] });
+    const create = vi.fn(
+      async (
+        _threadId: string,
+        body: { external_id: string; parent_external_id?: string },
+      ) => {
+        if (body.external_id === "b") {
+          throw new OtherCopyCloudAPIError(
+            "Content exceeds the maximum length",
+            400,
+          );
+        }
+        if (body.external_id === "d") {
+          throw new OtherCopyCloudAPIError("Thread not found", 404);
+        }
+        return { message_id: `cloud-${body.external_id}` };
+      },
+    );
+    const cloud = {
+      telemetry: { enabled: true },
+      threads: {
+        messages: {
+          list,
+          create,
+          update: vi.fn(),
+          delete: vi.fn(),
+          feedback: vi.fn(),
+        },
+      },
+      runs: { report: vi.fn() },
+      events: { track: vi.fn() },
+    } as unknown as AssistantCloud;
+    const { result } = renderHook(() =>
+      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
+    );
+    const branch = [message("a"), message("b"), message("c"), message("d")];
+
+    await result.current.unstable_copy!(branch, ["b", "c"]);
+    await result.current.unstable_copy!(branch, ["d"]);
+    await result.current.unstable_copy!(branch, ["d"]);
+
+    expect(
+      create.mock.calls.map(([, body]) => [
+        body.external_id,
+        body.parent_external_id,
+      ]),
+    ).toEqual([
+      ["b", "a"],
+      ["c", "a"],
+      ["d", "c"],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls.map(([text]) => text)).toEqual([
+      "[assistant-ui] The cloud refused the copy of message b; the dashboard shows the conversation without it.",
+      "[assistant-ui] The cloud refused copies to thread cloud-thread; the dashboard shows the conversation as far as it was copied.",
+    ]);
+  });
+
   it("backfills missing ancestors, skips stored messages, and maps feedback", async () => {
     makeClient();
     const { cloud, list, create, feedback } = makeCloud();

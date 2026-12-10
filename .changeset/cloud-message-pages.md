@@ -4,4 +4,4 @@
 "assistant-ui": patch
 ---
 
-Add `threads.messages.listPages` to page through a thread's messages, and use it for both message persistence and Assistant Cloud branch copies. `assistant-ui agent` installs the agent skills that document it.
+Add `threads.messages.listPages` to page through a thread's messages. Message persistence and Assistant Cloud branch copies page with the same loop, `listThreadMessagePages`. `assistant-ui agent` installs the agent skills that document it.

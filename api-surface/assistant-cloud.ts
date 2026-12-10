@@ -496,6 +496,7 @@ declare class CloudAPIError extends Error {
   readonly code?: string;
   readonly details?: Record<string, unknown>;
   constructor(message: string, status: number, code?: string, details?: Record<string, unknown>);
+  static [Symbol.hasInstance](value: unknown): value is CloudAPIError;
 }
 
 declare class CloudEngagementReporter {
