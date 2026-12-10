@@ -112,7 +112,7 @@ export async function collectEvidence(
   const { name, version } = parseSpec(spec);
   const manifest = await getJson(
     fetchImpl,
-    `https://registry.npmjs.org/${name.replace("/", "%2F")}/${encodeURIComponent(version)}`,
+    `https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/${encodeURIComponent(version)}`,
   );
   if (!manifest) throw new Error(`${spec} is not on the npm registry.`);
   const repo = githubRepo(manifest.repository);
