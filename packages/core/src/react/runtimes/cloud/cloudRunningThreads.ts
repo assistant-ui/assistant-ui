@@ -1,0 +1,153 @@
+import {
+  type AssistantCloud,
+  DEFAULT_RUN_STALE_AFTER_MS,
+} from "assistant-cloud";
+import type { RemoteThreadListRunningStore } from "../../../runtimes/remote-thread-list/types";
+
+export type CloudThread = Awaited<ReturnType<AssistantCloud["threads"]["get"]>>;
+
+const EMPTY: ReadonlySet<string> = new Set();
+const POLL_PAGE_SIZE = 20;
+const POLL_RUNNING_MS = 3_000;
+const POLL_IDLE_MS = 15_000;
+// How long after a run was seen starting the list is read at the running pace, so a thread left mid-run shows as running at once.
+const POKE_WINDOW_MS = 30_000;
+
+export type CloudRunningThreads = RemoteThreadListRunningStore & {
+  /** Records the run state of threads a list or fetch returned. */
+  record(threads: readonly CloudThread[]): void;
+  /** Reads the list soon and at the running pace for a while: a run was seen starting. */
+  poke(): void;
+};
+
+/**
+ * The cloud threads whose run lease is fresh, for a backend that holds the
+ * leases (`unstable_serverRuns`). While a thread list is mounted it re-reads
+ * the newest threads, every 3 s while one runs and every 15 s otherwise, and
+ * not while the page is hidden. A server that reports no `run` on its
+ * threads (before v0.2.13) is not polled.
+ */
+const createCloudRunningThreads = (
+  cloud: AssistantCloud,
+  getOptions: () => { enabled: boolean; staleAfter: number | undefined },
+): CloudRunningThreads => {
+  let running = EMPTY;
+  let supported = true;
+  let fastUntil = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let polling = false;
+  const listeners = new Set<() => void>();
+
+  const set = (next: Set<string>) => {
+    if (next.size === running.size && [...next].every((id) => running.has(id)))
+      return;
+    const started = running.size === 0;
+    running = next;
+    // The first running thread moves the next read up to the running pace.
+    if (started && !polling) schedule();
+    for (const listener of listeners) listener();
+  };
+
+  const record = (threads: readonly CloudThread[]) => {
+    if (!getOptions().enabled) return;
+    const staleAfter = getOptions().staleAfter ?? DEFAULT_RUN_STALE_AFTER_MS;
+    const next = new Set(running);
+    for (const thread of threads) {
+      if (thread.run === undefined) {
+        supported = false;
+        continue;
+      }
+      if (thread.run && thread.run.last_heartbeat_ms_ago < staleAfter)
+        next.add(thread.id);
+      else next.delete(thread.id);
+    }
+    set(next);
+  };
+
+  const poll = async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    const { threads } = await cloud.threads.list({ limit: POLL_PAGE_SIZE });
+    record(threads);
+    // A running thread that fell off the first page is read by itself until its run ends.
+    const listed = new Set(threads.map((thread) => thread.id));
+    const unlisted = [...running].filter((id) => !listed.has(id));
+    const fetched = await Promise.all(
+      unlisted.map((id) => cloud.threads.get(id).catch(() => undefined)),
+    );
+    const gone = unlisted.filter((_, index) => fetched[index] === undefined);
+    record(fetched.filter((thread) => thread !== undefined));
+    if (gone.length > 0) {
+      const next = new Set(running);
+      for (const id of gone) next.delete(id);
+      set(next);
+    }
+  };
+
+  function schedule(delay?: number) {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    if (listeners.size === 0 || !supported || !getOptions().enabled) return;
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        if (polling || !supported || !getOptions().enabled) return;
+        polling = true;
+        void poll()
+          .catch(() => undefined)
+          .finally(() => {
+            polling = false;
+            schedule();
+          });
+      },
+      delay ??
+        (running.size > 0 || Date.now() < fastUntil
+          ? POLL_RUNNING_MS
+          : POLL_IDLE_MS),
+    );
+  }
+
+  return {
+    getSnapshot: () => running,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      if (listeners.size === 1) schedule();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) schedule();
+      };
+    },
+    record,
+    poke: () => {
+      if (!getOptions().enabled) return;
+      fastUntil = Date.now() + POKE_WINDOW_MS;
+      if (!polling) schedule(POLL_RUNNING_MS);
+    },
+  };
+};
+
+const stores = new WeakMap<AssistantCloud, CloudRunningThreads>();
+const optionGetters = new WeakMap<
+  AssistantCloud,
+  () => { enabled: boolean; staleAfter: number | undefined }
+>();
+
+/** The running-threads store of a cloud; `getOptions` of the latest adapter built on it wins. */
+export const cloudRunningThreadsOf = (
+  cloud: AssistantCloud,
+  getOptions?: () => { enabled: boolean; staleAfter: number | undefined },
+): CloudRunningThreads => {
+  if (getOptions) optionGetters.set(cloud, getOptions);
+  let store = stores.get(cloud);
+  if (!store) {
+    store = createCloudRunningThreads(
+      cloud,
+      () =>
+        optionGetters.get(cloud)?.() ?? {
+          enabled: false,
+          staleAfter: undefined,
+        },
+    );
+    stores.set(cloud, store);
+  }
+  return store;
+};

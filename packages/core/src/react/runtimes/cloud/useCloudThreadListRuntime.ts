@@ -15,6 +15,9 @@ type CloudThreadListAdapter = {
 
   runtimeHook: () => AssistantRuntime;
 
+  /** @deprecated Experimental since 2026-12-10. Not scheduled for removal; the API may change in any release. */
+  unstable_serverRuns?: boolean | undefined;
+
   create?(threadId: string): Promise<ThreadData>;
   delete?(threadId: string): Promise<void>;
 };

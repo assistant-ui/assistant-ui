@@ -1,0 +1,451 @@
+"""Assistant Cloud run leases held by the server that runs the agent.
+
+A durable run lives in the server process, not in a browser tab. With
+`DurableAGUI(cloud=AssistantCloudRuns(...))` the server opens the Cloud
+thread's run lease for each run, heartbeats it, stores the reply under it
+while the run streams and ends it when the run settles. No tab owns the run:
+every tab reads the reply from Cloud or follows the run's stream.
+
+The browser stores the user's message, as it does without a durable server.
+The run answers the last message of its input, which Cloud knows by the
+message's id as its `external_id`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import inspect
+import json
+import logging
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from ag_ui.core import RunAgentInput
+
+from assistant_stream.ag_ui_messages import AgUiMessageFolder, RunEndReason
+from starlette.requests import Request
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_CLOUD_BASE_URL = "https://backend.assistant-api.com"
+DEFAULT_CHECKPOINT_INTERVAL = 5.0
+DEFAULT_OPEN_TIMEOUT = 10.0
+DEFAULT_HEARTBEAT_INTERVAL = 20.0
+_OPEN_RETRY_INTERVAL = 0.25
+_OPEN_GRACE_AFTER_END = 2.0
+_MAX_EXTERNAL_ID = 255
+_REQUEST_TIMEOUT = 10.0
+_USER_AGENT = "assistant-stream-python"
+
+
+
+@dataclass(frozen=True)
+class CloudUser:
+    """The Assistant Cloud end user and workspace a run's thread belongs to."""
+
+    user_id: str
+    workspace_id: str
+
+
+CloudUserResolver = Callable[[Request], "CloudUser | None | Awaitable[CloudUser | None]"]
+"""Returns who a request's run writes to Cloud as, or None to store nothing."""
+CloudSend = Callable[
+    [str, str, Mapping[str, str], Any], Awaitable["tuple[int, Any]"]
+]
+"""Sends one Cloud request (method, URL, headers, JSON body or None) and
+returns the status and the decoded JSON body, or the text when it is not
+JSON."""
+CloudHeadersResolver = Callable[
+    [Request], "Mapping[str, str] | None | Awaitable[Mapping[str, str] | None]"
+]
+"""Returns the headers that authenticate a request's Cloud calls, or None to
+store nothing."""
+
+
+class _CloudError(Exception):
+    def __init__(self, status: int, error: str) -> None:
+        super().__init__(f"Assistant Cloud answered {status}: {error}")
+        self.status = status
+        self.error = error
+
+
+def _send_blocking(
+    method: str, url: str, headers: Mapping[str, str], body: Any
+) -> tuple[int, Any]:
+    request = urllib.request.Request(
+        url,
+        method=method,
+        headers={"User-Agent": _USER_AGENT, **headers},
+        data=None if body is None else json.dumps(body).encode(),
+    )
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=_REQUEST_TIMEOUT) as response:
+            status, raw = response.status, response.read()
+    except urllib.error.HTTPError as error:
+        status, raw = error.code, error.read()
+    text = raw.decode("utf-8", "replace")
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        return status, text
+
+
+async def _send(
+    method: str, url: str, headers: Mapping[str, str], body: Any
+) -> tuple[int, Any]:
+    # The standard library keeps the package free of an HTTP dependency; a run makes a request every few seconds at most.
+    return await asyncio.to_thread(_send_blocking, method, url, headers, body)
+
+
+def _external_id(value: str) -> str:
+    if 1 <= len(value) <= _MAX_EXTERNAL_ID:
+        return value
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+class AssistantCloudRuns:
+    """Holds Assistant Cloud run leases for a `DurableAGUI` server's runs.
+
+    Args:
+        api_key: A project API key. Server-side only.
+        user: Returns the `CloudUser` (end user and workspace) of a request,
+            or None to store nothing for it (sync or async). Take both from
+            your own authentication, never from the request body. They must
+            be the user and workspace the browser reads the thread as.
+        headers: Instead of `api_key` and `user`: returns the headers that
+            authenticate a request's Cloud calls, or None to store nothing.
+            The credentials must outlive the run.
+        base_url: The Cloud API, without `/v1`. The hosted API by default.
+        send: Sends one Cloud request, in place of the standard library's
+            HTTP client: an async function of the method, URL, headers and
+            JSON body that returns the status and the decoded body.
+        checkpoint_interval: Seconds between writes of a reply that changed.
+        open_timeout: How long to wait for the browser to store the thread
+            and the message a run answers. A run whose message never shows
+            up stores nothing in Cloud.
+
+    The Cloud thread is the one whose `external_id` is the AG-UI thread id.
+    Needs Assistant Cloud v0.2.12 or newer. A Cloud failure is logged and
+    never fails the run.
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        user: CloudUserResolver | None = None,
+        headers: CloudHeadersResolver | None = None,
+        base_url: str = DEFAULT_CLOUD_BASE_URL,
+        send: CloudSend | None = None,
+        checkpoint_interval: float = DEFAULT_CHECKPOINT_INTERVAL,
+        open_timeout: float = DEFAULT_OPEN_TIMEOUT,
+    ) -> None:
+        if headers is None and (api_key is None or user is None):
+            raise ValueError("pass api_key and user, or headers")
+        if headers is not None and (api_key is not None or user is not None):
+            raise ValueError("pass api_key and user, or headers, not both")
+        if checkpoint_interval <= 0 or open_timeout < 0:
+            raise ValueError("checkpoint_interval and open_timeout must be positive")
+        self._api_key = api_key
+        self._user = user
+        self._headers = headers
+        self._base_url = base_url.rstrip("/") + "/v1"
+        self._send = send or _send
+        self._checkpoint_interval = checkpoint_interval
+        self._open_timeout = open_timeout
+
+    async def _request_headers(self, request: Request) -> dict[str, str] | None:
+        if self._headers is not None:
+            headers = self._headers(request)
+            if inspect.isawaitable(headers):
+                headers = await headers
+            return None if headers is None else dict(headers)
+        assert self._user is not None
+        user = self._user(request)
+        if inspect.isawaitable(user):
+            user = await user
+        if user is None:
+            return None
+        return {
+            "Authorization": f"Bearer {self._api_key}",
+            "Aui-User-Id": user.user_id,
+            "Aui-Workspace-Id": user.workspace_id,
+        }
+
+    async def begin(
+        self, request: Request, run_input: RunAgentInput
+    ) -> CloudRun | None:
+        """The Cloud side of one run, or None when the run stores nothing:
+        the request has no Cloud identity, or its input does not end with a
+        message Cloud can know by id.
+        """
+        headers = await self._request_headers(request)
+        if headers is None:
+            return None
+        parent = run_input.messages[-1] if run_input.messages else None
+        parent_id = getattr(parent, "id", None)
+        # Only a user's message is stored under its own id by the browser.
+        if getattr(parent, "role", None) != "user" or not parent_id:
+            return None
+        if len(parent_id) > _MAX_EXTERNAL_ID:
+            return None
+        return CloudRun(
+            self,
+            headers,
+            thread_external_id=run_input.thread_id,
+            parent_external_id=parent_id,
+            reply_external_id=_external_id(run_input.run_id),
+        )
+
+    async def _call(
+        self,
+        headers: Mapping[str, str],
+        method: str,
+        path: str,
+        *,
+        body: Any = None,
+        params: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        url = self._base_url + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        if body is None and method == "POST":
+            body = {}
+        status, data = await self._send(method, url, headers, body)
+        if status >= 400:
+            error = (
+                data.get("error") or data.get("message")
+                if isinstance(data, dict)
+                else data
+            )
+            raise _CloudError(status, str(error))
+        return data if isinstance(data, dict) else {}
+
+
+class CloudRun:
+    """One run's Cloud lease and reply. `follow` folds the run's events;
+    `finish` stores the settled reply and ends the lease. Every Cloud call
+    happens in one background task, in order.
+    """
+
+    def __init__(
+        self,
+        cloud: AssistantCloudRuns,
+        headers: Mapping[str, str],
+        *,
+        thread_external_id: str,
+        parent_external_id: str,
+        reply_external_id: str,
+    ) -> None:
+        self._cloud = cloud
+        self._headers = headers
+        self._thread_external_id = thread_external_id
+        self._parent_external_id = parent_external_id
+        self._reply_external_id = reply_external_id
+        self._reply = AgUiMessageFolder()
+        self._reason: RunEndReason | None = None
+        self._wake = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self._thread_id: str | None = None
+        self._lease_id: str | None = None
+        self._message_id: str | None = None
+        self._heartbeat_interval = DEFAULT_HEARTBEAT_INTERVAL
+        self._written_version = -1
+        self._signalled = False
+        self._finished_at: float | None = None
+        self._last_contact = 0.0
+        self._last_write = 0.0
+
+    def start(self) -> None:
+        """Opens the lease in the background; the run does not wait for it."""
+        if self._task is None:
+            self._task = asyncio.create_task(self._work())
+
+    async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
+        """Passes the run's events through, folding each into the reply."""
+        async for event in events:
+            try:
+                self._reply.add(event)
+            except Exception:
+                logger.warning("could not fold an event into the reply", exc_info=True)
+            if not self._signalled and not self._reply.empty:
+                # The first content is stored at once, so the reply's row exists early.
+                self._signalled = True
+                self._wake.set()
+            yield event
+
+    async def finish(self, reason: RunEndReason) -> None:
+        """Stores the settled reply and ends the lease. Returns once Cloud
+        has both, or the attempt failed.
+        """
+        if self._reason is not None:
+            return
+        self._reason = "error" if self._reply.error and reason == "done" else reason
+        self._finished_at = time.monotonic()
+        self._wake.set()
+        task = self._task
+        if task is None:
+            return
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("Assistant Cloud run did not settle", exc_info=True)
+
+    async def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        data = await self._cloud._call(self._headers, method, path, **kwargs)
+        self._last_contact = time.monotonic()
+        return data
+
+    async def _open(self) -> bool:
+        """Finds the thread and opens its lease, waiting for the browser to
+        store the thread and the message the run answers.
+        """
+        deadline = time.monotonic() + self._cloud._open_timeout
+        while True:
+            try:
+                if self._thread_id is None:
+                    listed = await self._call(
+                        "GET",
+                        "/threads",
+                        params={"external_id": self._thread_external_id, "limit": "1"},
+                    )
+                    threads = listed.get("threads") or []
+                    if threads:
+                        self._thread_id = str(threads[0]["id"])
+                if self._thread_id is not None:
+                    opened = await self._call(
+                        "POST",
+                        f"/threads/{self._thread_id}/runs",
+                        body={"parent_external_id": self._parent_external_id},
+                    )
+                    self._lease_id = str(opened["lease_id"])
+                    interval = opened.get("heartbeat_interval_ms")
+                    if isinstance(interval, (int, float)) and interval > 0:
+                        self._heartbeat_interval = interval / 1000
+                    return True
+            except _CloudError as error:
+                # 400: the message is not stored yet. Anything else will not get better by waiting.
+                if error.status != 400:
+                    raise
+            now = time.monotonic()
+            # A run that already ended waits a little longer for its message, then gives up.
+            if now >= deadline or (
+                self._finished_at is not None
+                and now >= self._finished_at + _OPEN_GRACE_AFTER_END
+            ):
+                return False
+            await asyncio.sleep(_OPEN_RETRY_INTERVAL)
+
+    async def _write(self) -> None:
+        version = self._reply.version
+        content = self._reply.message(self._reason)
+        if self._message_id is None:
+            stored = await self._call(
+                "POST",
+                f"/threads/{self._thread_id}/messages",
+                body={
+                    "parent_id": None,
+                    "parent_external_id": self._parent_external_id,
+                    "external_id": self._reply_external_id,
+                    "format": "aui/v0",
+                    "content": content,
+                    "lease_id": self._lease_id,
+                },
+            )
+            self._message_id = str(stored["message_id"])
+        else:
+            await self._call(
+                "PUT",
+                f"/threads/{self._thread_id}/messages/{self._message_id}",
+                body={"content": content, "lease_id": self._lease_id},
+            )
+        self._written_version = version
+        self._last_write = time.monotonic()
+
+    async def _pause(self, timeout: float) -> None:
+        self._wake.clear()
+        if self._reason is not None:
+            return
+        try:
+            await asyncio.wait_for(self._wake.wait(), timeout=max(timeout, 0.01))
+        except asyncio.TimeoutError:
+            pass
+
+    async def _work(self) -> None:
+        try:
+            if not await self._open():
+                logger.warning(
+                    "Assistant Cloud has no thread %r with message %r; "
+                    "the run's reply is not stored there",
+                    self._thread_external_id,
+                    self._parent_external_id,
+                )
+                return
+        except Exception:
+            logger.warning("could not open the Assistant Cloud run", exc_info=True)
+            return
+        checkpoint = self._cloud._checkpoint_interval
+        failures = 0
+        while self._reason is None:
+            now = time.monotonic()
+            first = self._written_version == -1
+            dirty = (
+                self._reply.version != self._written_version and not self._reply.empty
+            )
+            write_at = (
+                None if not dirty else now if first else self._last_write + checkpoint
+            )
+            beat_at = self._last_contact + self._heartbeat_interval
+            if (write_at is None or write_at > now) and beat_at > now:
+                # A reply with nothing new to store is looked at again at the next checkpoint.
+                await self._pause(min(write_at or now + checkpoint, beat_at) - now)
+                continue
+            try:
+                if write_at is not None and write_at <= now:
+                    await self._write()
+                else:
+                    await self._call(
+                        "POST",
+                        f"/threads/{self._thread_id}/runs/{self._lease_id}/heartbeat",
+                    )
+                failures = 0
+            except Exception as error:
+                if isinstance(error, _CloudError) and error.status == 409:
+                    # A newer run took the thread's lease, or it was ended: this run writes no more.
+                    logger.info("Assistant Cloud run lease is gone: %s", error.error)
+                    return
+                failures += 1
+                logger.warning("Assistant Cloud write failed", exc_info=True)
+                # The run goes on; the next write is tried after a pause.
+                await self._pause(min(checkpoint, float(failures)))
+        await self._settle()
+
+    async def _settle(self) -> None:
+        reason: RunEndReason = self._reason or "error"
+        try:
+            if not self._reply.empty or self._message_id is not None:
+                await self._write()
+        except _CloudError as error:
+            if error.status == 409:
+                return
+            logger.warning("could not store the settled reply", exc_info=True)
+        except Exception:
+            logger.warning("could not store the settled reply", exc_info=True)
+        try:
+            await self._call(
+                "POST",
+                f"/threads/{self._thread_id}/runs/{self._lease_id}/end",
+                body={"reason": reason},
+            )
+        except Exception:
+            logger.warning("could not end the Assistant Cloud run", exc_info=True)

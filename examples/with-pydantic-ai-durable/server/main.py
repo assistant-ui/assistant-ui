@@ -5,6 +5,8 @@
 OPENAI_API_KEY   use OpenAI; without it a demo model streams a slow canned answer
 REDIS_URL        keep run streams in Redis (needed with more than one worker)
 DATABASE_URL     keep threads in Postgres (postgresql://...); SQLite otherwise
+ASSISTANT_API_KEY   hold each run's Assistant Cloud lease and store its reply there
+ASSISTANT_BASE_URL  the Assistant Cloud API, when it is not the hosted one
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from assistant_stream.pydantic_ai import (
+    AssistantCloudRuns,
+    CloudUser,
     DurableAGUI,
     PostgresThreadStore,
     SqliteThreadStore,
@@ -29,6 +33,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
 from origin_guard import AgentOriginGuard
 
 cors_origins = [
@@ -73,6 +78,31 @@ def build_streams(redis):
     return create_resumable_stream_context(store=store, ttl_ms=60 * 60 * 1000)
 
 
+def demo_user(request: Request) -> str | None:
+    """The browser's random id stands in for a signed-in user, which suits a
+    local prototype only. In production, read the user from your own session.
+    """
+    return request.headers.get("x-user-id")
+
+
+def cloud_user(request: Request) -> CloudUser | None:
+    user = demo_user(request)
+    # The token route mints browser tokens for the same user and workspace.
+    return CloudUser(user_id=user, workspace_id=user) if user else None
+
+
+def build_cloud() -> AssistantCloudRuns | None:
+    api_key = os.environ.get("ASSISTANT_API_KEY")
+    if not api_key:
+        return None
+    base_url = os.environ.get("ASSISTANT_BASE_URL")
+    return AssistantCloudRuns(
+        api_key=api_key,
+        user=cloud_user,
+        **({"base_url": base_url} if base_url else {}),
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: Starlette):
     database_url = os.environ.get("DATABASE_URL")
@@ -84,8 +114,14 @@ async def lifespan(app: Starlette):
         from redis.asyncio import Redis
 
         redis = Redis.from_url(redis_url)
+    cloud = build_cloud()
     app.state.durable = DurableAGUI(
-        build_agent(), threads=threads, streams=build_streams(redis)
+        build_agent(),
+        threads=threads,
+        streams=build_streams(redis),
+        # With Assistant Cloud, threads belong to the user who sends them.
+        owner=demo_user if cloud else None,
+        cloud=cloud,
     )
     app.router.routes.extend(app.state.durable.routes())
     try:

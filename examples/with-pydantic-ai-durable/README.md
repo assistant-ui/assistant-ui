@@ -43,11 +43,18 @@ On the client, `DurableHttpAgent` (`lib/durable-agent.ts`) implements AG-UI's `c
 
 ## With Assistant Cloud
 
-Set `NEXT_PUBLIC_ASSISTANT_BASE_URL` in `.env.local` to an Assistant Cloud frontend API URL. Assistant Cloud then keeps the thread list and the messages, and the server keeps the runs (`app/CloudRuntimeProvider.tsx`). Each cloud thread's external id is the durable server's thread id.
+Set `NEXT_PUBLIC_ASSISTANT_BASE_URL` (the project's frontend API URL) and `ASSISTANT_API_KEY` (a project API key) in `.env.local`, and start the server with the same `ASSISTANT_API_KEY`. For a self-hosted Assistant Cloud, also set `ASSISTANT_BASE_URL` to its API on both sides. Assistant Cloud then keeps the thread list and the messages (`app/CloudRuntimeProvider.tsx`). Each cloud thread's external id is the durable server's thread id.
 
-`lib/cloud-durable.ts` wraps the Cloud history: a thread opened mid-run rejoins the run in place of the stored partial reply, and a run that finished with no tab open has its answer stored. A second tab leaves the reply to the tab writing it, and rejoins through `resumeRun` once that tab's run lease goes stale.
+The server holds each run's Cloud lease and stores the reply (`DurableAGUI(cloud=AssistantCloudRuns(...))` in `server/main.py`), and the thread list sets `unstable_serverRuns`, so no tab owns a run:
 
-Cloud access here is anonymous, which suits a local prototype only. In production, sign users in, pass the same identity to the durable server in the agent's `headers`, and scope threads with `DurableAGUI`'s `owner`.
+- A thread opened or reloaded mid-answer follows the run at once, from the server's stream.
+- Two tabs on one thread both follow it, and one reply is stored.
+- A run nobody watches is stored all the same.
+- The thread list shows a spinner on running threads that are not open (needs Assistant Cloud v0.2.13 or newer).
+
+`lib/cloud-durable.ts` reads the thread from the durable server before each load, so Stop can name the run.
+
+A random id kept in the browser stands in for the signed-in user: `app/api/assistant-token/route.ts` mints the browser's Cloud token for it, and the server reads it from the `X-User-Id` header. That suits a local prototype only. In production, take the user from your own session in both places.
 
 ## Tests
 
@@ -58,8 +65,8 @@ pnpm test:e2e
 cd server && uv run --locked python -m unittest
 ```
 
-`test` and `test:coverage` run the unit and in-memory Cloud suites. `test:e2e` starts the real Python server with its demo model and requires uv and Python 3.11+. It fails when uv is missing. The last command runs the server's Python unit tests. From the repository root, first build the workspace dependencies with `pnpm turbo build --filter='with-pydantic-ai-durable^...'`.
+`test` and `test:coverage` run the unit suite. `test:e2e` starts the real Python server with its demo model, also against an in-memory Assistant Cloud (reload mid-answer, two tabs, Stop, the thread list), and requires uv and Python 3.11+. It fails when uv is missing. The last command runs the server's Python unit tests. From the repository root, first build the workspace dependencies with `pnpm turbo build --filter='with-pydantic-ai-durable^...'`.
 
-The normal coverage workflow runs the unit and Cloud suites. The Durable Example Tests workflow provisions Python 3.12 and uv, installs the locked server dependencies, and runs the server unit tests and the server-backed suite on changes to the example, its workspace dependencies, `python/assistant-stream`, or the root install files (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json`).
+The normal coverage workflow runs the unit suite. The Durable Example Tests workflow provisions Python 3.12 and uv, installs the locked server dependencies, and runs the server unit tests and the server-backed suite on changes to the example, its workspace dependencies, `python/assistant-stream`, or the root install files (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json`).
 
 The adapter's own tests (disconnect, reopen, cancel, owners) live in `python/assistant-stream/tests/test_pydantic_ai_durable.py` and also run against Postgres and Redis when `DATABASE_URL` and `REDIS_URL` are set.

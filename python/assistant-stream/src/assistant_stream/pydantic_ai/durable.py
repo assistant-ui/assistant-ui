@@ -42,6 +42,11 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from starlette.types import Send
 
+from assistant_stream.pydantic_ai.cloud import (
+    AssistantCloudRuns,
+    CloudRun,
+    RunEndReason,
+)
 from assistant_stream.pydantic_ai.threads import (
     InMemoryThreadStore,
     ThreadRecord,
@@ -157,6 +162,10 @@ class DurableAGUI(Generic[AgentDepsT]):
             record for a cancel requested on another worker, or for a newer
             run that replaced it. None turns the check off, and cancel then
             reaches only this process.
+        cloud: An `AssistantCloudRuns`. Each run then holds its Assistant
+            Cloud thread's run lease and stores its reply there, so no
+            browser tab owns the run. The reply and the end of the lease
+            reach Cloud before the thread reads as not running.
     """
 
     def __init__(
@@ -172,6 +181,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         run_context: RunContextFactory | None = None,
         keepalive_interval: float | None = None,
         cancel_poll_interval: float | None = DEFAULT_CANCEL_POLL_INTERVAL,
+        cloud: AssistantCloudRuns | None = None,
     ) -> None:
         if adapter_factory is not None and adapter_options is not None:
             raise ValueError("pass adapter_factory or adapter_options, not both")
@@ -190,6 +200,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         self._cancel_poll_interval = _interval(
             "cancel_poll_interval", cancel_poll_interval
         )
+        self._cloud = cloud
         self._tokens: dict[str, CancellationToken] = {}
 
     async def start_run(self, request: Request) -> Response:
@@ -238,6 +249,14 @@ class DurableAGUI(Generic[AgentDepsT]):
             else {}
         )
         input_messages = _dump(run_input.messages)
+        cloud_run: CloudRun | None = None
+        if self._cloud is not None:
+            try:
+                cloud_run = await self._cloud.begin(request, run_input)
+            except Exception:
+                logger.warning(
+                    "Assistant Cloud run not set up for %s", stream_id, exc_info=True
+                )
         token = CancellationToken()
         ready: asyncio.Future[asyncio.Task[bool] | None] = (
             asyncio.get_running_loop().create_future()
@@ -265,9 +284,21 @@ class DurableAGUI(Generic[AgentDepsT]):
             if wait_until is not None:
                 wait_until(task)
 
-        async def settle(new_messages: Sequence[ModelMessage]) -> None:
+        async def settle(
+            new_messages: Sequence[ModelMessage], reason: RunEndReason
+        ) -> None:
             nonlocal settled
             settled = True
+            if cloud_run is not None:
+                # Cloud has the reply before the thread reads as not running.
+                try:
+                    await cloud_run.finish(reason)
+                except Exception:
+                    logger.warning(
+                        "Assistant Cloud run not settled for %s",
+                        stream_id,
+                        exc_info=True,
+                    )
             await self.threads.put_if_current(
                 thread_id,
                 ThreadRecord(
@@ -281,10 +312,10 @@ class DurableAGUI(Generic[AgentDepsT]):
             )
 
         async def on_complete(result: Any) -> None:
-            await settle(result.new_messages())
+            await settle(result.new_messages(), "done")
 
         async def on_cancel(cancelled: Any) -> None:
-            await settle(cancelled.new_messages())
+            await settle(cancelled.new_messages(), "cancelled")
 
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on
@@ -344,12 +375,15 @@ class DurableAGUI(Generic[AgentDepsT]):
                         on_cancel=on_cancel,
                         **run_kwargs,
                     )
+                    if cloud_run is not None:
+                        cloud_run.start()
+                        events = cloud_run.follow(events)
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
                 self._tokens.pop(stream_id, None)
                 if claimed and not settled:
-                    await settle([])
+                    await settle([], "cancelled" if token.cancelled else "error")
 
         try:
             body = await replace(
@@ -404,7 +438,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                             if previous is not None and previous.stream_id:
                                 self._cancel_local(previous.stream_id)
                             if producer_stopped():
-                                await settle([])
+                                await settle([], "error")
                             return True
                     return False
 

@@ -133,7 +133,7 @@ const decodeCloudMessageRun = (
   };
 };
 
-const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
+export const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
   if (value === null || value === undefined) return null;
   const run = readCloudRecord(value, "run");
   return {

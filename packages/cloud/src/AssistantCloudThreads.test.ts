@@ -106,6 +106,28 @@ describe("AssistantCloudThreads responses", () => {
     });
   });
 
+  it("decodes a thread's running lease, and leaves it out for a server that sends none", async () => {
+    const { threads, makeRequest } = createCloudThreads();
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "msg_1",
+      last_heartbeat_ms_ago: 1200,
+    };
+    makeRequest.mockResolvedValueOnce({
+      threads: [
+        { ...threadResponse, run },
+        { ...threadResponse, id: "thread-2", run: null },
+        { ...threadResponse, id: "thread-3" },
+      ],
+    });
+
+    const listed = (await threads.list()).threads;
+    expect(listed[0]!.run).toEqual(run);
+    expect(listed[1]!.run).toBeNull();
+    expect("run" in listed[2]!).toBe(false);
+  });
+
   it("unwraps and decodes a single thread response", async () => {
     const { threads, makeRequest } = createCloudThreads();
     makeRequest.mockResolvedValue({ thread: threadResponse });

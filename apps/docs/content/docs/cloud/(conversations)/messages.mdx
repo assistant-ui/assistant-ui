@@ -58,6 +58,8 @@ The server ends a run only after six hours without a heartbeat. Other tabs read 
 const adapter = useCloudThreadListAdapter({ cloud, staleAfter: 60_000 });
 ```
 
+When a backend that outlives the tab runs the agent, that backend holds the lease and stores the reply, and the tab opens none: set `unstable_serverRuns` on the thread list. A thread opened mid-run then loads without the stored partial reply and with `unstable_resume`, so the runtime follows the run from the backend's stream, and the thread list reports the thread as running while its lease is fresh. [Durable threads](/docs/runtimes/ag-ui/durable-threads#with-assistant-cloud) shows the setup.
+
 `s.thread.runState` says where the reply to the thread's last message stands. It reads `"in-progress"` while this tab runs it, as `s.thread.isRunning` does, and also while another tab or session drives it; `isRunning` stays false then, since this tab cannot stop that run. What a thread shows depends on whether the run stored a reply yet:
 
 | Thread | Shows |

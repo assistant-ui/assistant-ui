@@ -28,6 +28,16 @@ export type RemoteThreadMetadata = {
   readonly custom?: Record<string, unknown> | undefined;
 };
 
+/**
+ * The remote ids of the threads a backend reports as running, whether or
+ * not this session has them mounted. `getSnapshot` returns the same set
+ * until it changes.
+ */
+export type RemoteThreadListRunningStore = {
+  getSnapshot(): ReadonlySet<string>;
+  subscribe(listener: () => void): () => void;
+};
+
 export type RemoteThreadListResponse = {
   threads: RemoteThreadMetadata[];
   nextCursor?: string | undefined;
@@ -137,6 +147,16 @@ export type RemoteThreadListAdapter = {
    * @deprecated Experimental since 2026-08-18. Not scheduled for removal; the API may change in any release.
    */
   unstable_useAdapters?: (() => RuntimeAdapters | null | undefined) | undefined;
+
+  /**
+   * Threads the backend runs outside this session. The `RemoteThreadList`
+   * client subscribes while it is mounted and reports a listed thread as
+   * `isRunning` while its remote id is in the set, also when the thread is
+   * not mounted.
+   *
+   * @deprecated Experimental since 2026-12-10. Not scheduled for removal; the API may change in any release.
+   */
+  unstable_runningThreads?: RemoteThreadListRunningStore | undefined;
 };
 
 export type RemoteThreadListOptions = {

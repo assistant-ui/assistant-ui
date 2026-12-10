@@ -41,19 +41,29 @@ import {
 import { FormattedCloudHistory } from "./FormattedCloudHistory";
 import { createCloudBranchCopy } from "./copyCloudBranch";
 import { runPhaseOf, runStatusOf } from "./cloudRunStatus";
+import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
 export const DEFAULT_CLOUD_SCOPE = Symbol("assistant-ui:cloud-default-scope");
 
 // Kept per persistence so they share the id mapping's lifetime: ids whose stored aui/v0 entry is settled, and ids whose run a write has reported.
 const runLedgers = new WeakMap<
   CloudMessagePersistence,
-  { settled: Set<string>; reported: Set<string> }
+  {
+    settled: Set<string>;
+    reported: Set<string>;
+    /** Cloud ids of the rows this session shows: the ones a load returned and the ones it adopted. */
+    shown: Set<string>;
+  }
 >();
 
 const runLedgerOf = (persistence: CloudMessagePersistence) => {
   let ledger = runLedgers.get(persistence);
   if (!ledger) {
-    ledger = { settled: new Set<string>(), reported: new Set<string>() };
+    ledger = {
+      settled: new Set<string>(),
+      reported: new Set<string>(),
+      shown: new Set<string>(),
+    };
     runLedgers.set(persistence, ledger);
   }
   return ledger;
@@ -61,6 +71,14 @@ const runLedgerOf = (persistence: CloudMessagePersistence) => {
 
 // A run another session drives is the newest message of its branch, so it sits on the first page.
 export const RUN_STATE_PAGE_SIZE = 20;
+
+// How long after each miss a settled reply looks again for the row its server stored; after the last one the session stores the reply itself.
+const ADOPT_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000];
+
+const storedRoleOf = (content: unknown) =>
+  typeof content === "object" && content !== null
+    ? (content as { role?: unknown }).role
+    : undefined;
 
 /**
  * How the run tracker stores a thread's running assistant message: as an
@@ -106,13 +124,21 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     | undefined;
   /** Set once a runtime reads or writes this thread as `aui/v0` rows. */
   public servesThreadMessages = false;
+  private readonly getServerRuns: () => boolean;
+
+  /** Whether the backend holds this thread's run leases and stores its replies (`unstable_serverRuns`). */
+  public get serverRuns(): boolean {
+    return this.getServerRuns();
+  }
 
   constructor(
     cloudRef: RefObject<AssistantCloud>,
     getAui: () => AssistantClient,
     scopeRef: RefObject<unknown>,
     getStaleAfter: () => number | undefined = () => undefined,
+    getServerRuns: () => boolean = () => false,
   ) {
+    this.getServerRuns = getServerRuns;
     this.historyScope = new CloudHistoryScope(
       cloudRef,
       getAui,
@@ -120,6 +146,11 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       getStaleAfter,
     );
     this.copy = createCloudBranchCopy(this.historyScope);
+  }
+
+  /** A run started in this session: the thread list reads the backend's run state soon. */
+  public noteServerRun(): void {
+    cloudRunningThreadsOf(this.historyScope.cloud).poke();
   }
 
   public getCloud(): AssistantCloud {
@@ -268,6 +299,13 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     const context = this.historyScope.capture(threadListItem);
     const { remoteId } = await threadListItem.initialize();
     this.historyScope.assertCurrent(context);
+    if (
+      this.serverRuns &&
+      message.role === "assistant" &&
+      !context.persistence.isPersisted(message.id) &&
+      (await this.adoptServerReply(context, remoteId, parentId, message.id))
+    )
+      return;
     const run = runPhaseOf(message, context.persistence);
     await this._writeMessage(context, remoteId, message, (encoded) =>
       context.persistence.append(
@@ -279,6 +317,49 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
         run,
       ),
     );
+  }
+
+  /**
+   * Maps a settled reply to the row the backend stored for it, so the reply
+   * is not stored twice: the row the thread's run is bound to, or once that
+   * run ended the newest reply under the same parent that this session does
+   * not show yet. False when no such row shows up, so the caller stores the
+   * reply itself.
+   */
+  private async adoptServerReply(
+    context: CloudScopeContext,
+    remoteThreadId: string,
+    parentId: string | null,
+    messageId: string,
+  ): Promise<boolean> {
+    const parentRemoteId = parentId
+      ? await context.persistence.getRemoteId(parentId).catch(() => undefined)
+      : null;
+    if (parentRemoteId === undefined) return false;
+    const { shown } = runLedgerOf(context.persistence);
+    for (const delay of [0, ...ADOPT_RETRY_DELAYS_MS]) {
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      this.historyScope.assertCurrent(context);
+      const { messages, run } = await context.cloud.threads.messages.list(
+        remoteThreadId,
+        { limit: RUN_STATE_PAGE_SIZE },
+      );
+      this.historyScope.assertCurrent(context);
+      const answering = run && run.parent_id === parentRemoteId;
+      const rowId = answering
+        ? run.message_id
+        : messages.find(
+            (row) =>
+              row.parent_id === parentRemoteId &&
+              storedRoleOf(row.content) === "assistant" &&
+              !shown.has(row.id),
+          )?.id;
+      if (!rowId) continue;
+      context.persistence.record(messageId, rowId);
+      shown.add(rowId);
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -494,10 +575,23 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       )
       .reverse();
 
+    // A run the backend drives is followed from its stream: its stored partial reply is left out, and the runtime resumes from the message the run answers.
+    const serverRun = this.serverRuns
+      ? context.persistence.threadRunOf(remoteId)?.run
+      : undefined;
+    const resumed =
+      serverRun &&
+      rows.some((row) => row.id === serverRun.parent_id) &&
+      context.persistence.runStateOf(serverRun)?.status === "in-progress"
+        ? serverRun
+        : undefined;
+
     const loaded: ExportedMessageRepositoryItem[] = [];
     const loadedIds = new Set<string>();
-    const { settled } = runLedgerOf(context.persistence);
+    const { settled, shown } = runLedgerOf(context.persistence);
+    shown.clear();
     for (const row of rows) {
+      if (resumed && row.id === resumed.message_id) continue;
       const decoded = auiV0DecodeSafely(row);
       if (!decoded) continue;
       const status =
@@ -512,10 +606,17 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
         : decoded;
       if (item.parentId && !loadedIds.has(item.parentId)) continue;
       loadedIds.add(item.message.id);
+      shown.add(row.id);
       if (isSettledMessage(item.message)) settled.add(item.message.id);
       loaded.push(item);
     }
 
+    if (resumed?.parent_id && loadedIds.has(resumed.parent_id))
+      return {
+        headId: resumed.parent_id,
+        messages: loaded,
+        unstable_resume: true,
+      };
     return { messages: loaded };
   }
 
@@ -628,6 +729,7 @@ export function useScopedAssistantCloudThreadHistoryAdapter(
   cloudRef: RefObject<AssistantCloud>,
   scopeRef: RefObject<unknown>,
   getStaleAfter?: () => number | undefined,
+  getServerRuns?: () => boolean,
 ): ThreadHistoryAdapter & { readonly feedback: FeedbackAdapter } {
   const aui = useAui();
   // Not useEffectEvent: history adapter methods run during render (SSR load).
@@ -642,6 +744,7 @@ export function useScopedAssistantCloudThreadHistoryAdapter(
         () => auiRef.current,
         scopeRef,
         getStaleAfter,
+        getServerRuns,
       ),
   );
   useAssistantCloudEngagementEvents(adapter, aui);

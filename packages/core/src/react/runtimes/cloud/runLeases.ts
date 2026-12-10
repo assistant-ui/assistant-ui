@@ -105,6 +105,7 @@ export const useCloudRunLeases = (
       | undefined;
     let polledUpdatedAt: number | undefined;
     let disposed = false;
+    let sawServerRun = false;
 
     const read = async () => {
       if (disposed || thread.getState().isRunning) return;
@@ -246,6 +247,13 @@ export const useCloudRunLeases = (
         poll = undefined;
       }
       updateReplyState(writer, branch);
+      // The backend holds the lease and stores the reply.
+      if (adapter.serverRuns) {
+        const { isRunning } = thread.getState();
+        if (isRunning && !sawServerRun) adapter.noteServerRun();
+        sawServerRun = isRunning;
+        return;
+      }
       const parent = branch.at(-2);
       if (tracked && tracked.messageId !== head?.id) {
         const from = tracked.messageId;

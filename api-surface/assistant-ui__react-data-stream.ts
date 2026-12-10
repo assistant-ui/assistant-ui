@@ -672,6 +672,7 @@ type CloudThread = {
   updated_at: Date;
   workspace_id: string;
   is_archived: boolean;
+  run?: CloudThreadRun | null;
 };
 
 type CloudThreadRun = {
