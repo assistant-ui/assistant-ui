@@ -10,16 +10,16 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary"
   },
   "dependencies": {
-    "@assistant-ui/tap": "^0.9.27",
+    "@assistant-ui/tap": "^0.9.28",
     "@statewire/cloudflare": "^0.9.0",
     "setup-agent": "workspace:*",
     "statewire": "^0.33.0"
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@cloudflare/workers-types": "^5.20261201.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.171.0"
   }
 }

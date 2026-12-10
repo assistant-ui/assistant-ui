@@ -6,7 +6,6 @@ export const PACKAGE_BUILD_INPUTS = [
   ".github/workflows",
   "api-surface",
   "packages",
-  "oss",
   "scripts",
   "package.json",
   "pnpm-lock.yaml",

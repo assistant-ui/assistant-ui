@@ -6,11 +6,11 @@ type ThreadListCollection = {
 };
 
 export const ThreadListCollectionContext =
-  createContext<ThreadListCollection>();
+  createContext<ThreadListCollection | null>(null);
 
 export const ThreadListItemFocusContext = createContext<{
   trigger: HTMLButtonElement | null;
-}>();
+} | null>(null);
 
 export const createThreadListCollection = (): ThreadListCollection => {
   const triggers = new Map<symbol, HTMLButtonElement>();

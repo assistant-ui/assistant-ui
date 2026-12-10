@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import type {
   AssistantClient,
   AssistantState,
@@ -19,12 +19,12 @@ import { callEventHandler } from "./callEventHandler";
 export const ThreadListPrimitiveLoadMore = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   const disabled = useAuiState(threadListLoadMoreDisabled);
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -36,7 +36,7 @@ export const ThreadListPrimitiveLoadMore = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         void aui.threads.loadMore();
       },
@@ -50,12 +50,12 @@ const threadListItemAction =
     isDisabled: (state: AssistantState) => boolean = () => false,
   ) =>
   (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element => {
-    const [local, rest] = splitProps(props, ["onClick"]);
+    const rest = omit(props, "onClick");
     const aui = useAui();
     const disabled = useAuiState(isDisabled);
     return createComponent(
       Dynamic,
-      mergeProps(rest, {
+      merge(rest, {
         component: "button",
         type: "button" as const,
         get disabled() {
@@ -67,7 +67,7 @@ const threadListItemAction =
             target: Element;
           },
         ) => {
-          callEventHandler(local.onClick, event);
+          callEventHandler(props.onClick, event);
           if (event.defaultPrevented || disabled() || rest.disabled) return;
           action(aui);
         },

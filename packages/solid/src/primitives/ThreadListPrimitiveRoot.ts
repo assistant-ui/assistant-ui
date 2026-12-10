@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import {
   createThreadListCollection,
   ThreadListCollectionContext,
@@ -9,12 +9,11 @@ import {
 export const ThreadListPrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [, rest] = splitProps(props, []);
   const collection = createThreadListCollection();
-  return createComponent(ThreadListCollectionContext.Provider, {
+  return createComponent(ThreadListCollectionContext, {
     value: collection,
     get children() {
-      return createComponent(Dynamic, mergeProps(rest, { component: "div" }));
+      return createComponent(Dynamic, merge(props, { component: "div" }));
     },
   });
 };

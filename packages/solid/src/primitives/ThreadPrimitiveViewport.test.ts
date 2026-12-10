@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createSignal,
   For,
   type Component,
-  type JSX,
 } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type {
@@ -20,7 +19,7 @@ import {
 } from "@assistant-ui/core/internal";
 import { AuiProvider } from "../AuiProvider";
 import { useAuiState } from "../useAuiState";
-import { flushEvents } from "../testUtils";
+import { flushSync, flushEvents } from "../testUtils";
 import { ThreadPrimitiveViewport } from "./ThreadPrimitiveViewport";
 import { ThreadPrimitiveViewportFooter } from "./ThreadPrimitiveViewportFooter";
 
@@ -112,7 +111,7 @@ const installGeometry = (div: HTMLElement, initialTop = 0) => {
 
 const Rows = (props: { disclosure?: boolean }) => {
   const messages = useAuiState((s) => s.thread.messages);
-  return createComponent(For<ReturnType<typeof messages>, JSX.Element>, {
+  return For<ReturnType<typeof messages>, JSX.Element>({
     get each() {
       return messages();
     },
@@ -178,10 +177,10 @@ describe("ThreadPrimitiveViewport", () => {
     const div = el.querySelector<HTMLDivElement>("div.viewport")!;
     expect(ref).toHaveBeenCalledWith(div);
     expect(div.querySelector("p.content")!.textContent).toBe("hello");
-    setText("updated");
+    flush(() => setText("updated"));
     expect(div.getAttribute("aria-label")).toBe("updated");
     expect(div.querySelector("p.content")!.textContent).toBe("updated");
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "hi" }] }),
     );
     expect(div.hasAttribute("autoScroll")).toBe(false);
@@ -199,7 +198,7 @@ describe("ThreadPrimitiveViewport", () => {
     const { el } = mountChat(runtime, View);
     const div = el.querySelector<HTMLElement>("div.viewport")!;
     const geometry = installGeometry(div);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "one" }] }),
     );
     await flushFrame();
@@ -208,7 +207,7 @@ describe("ThreadPrimitiveViewport", () => {
     const callsWhilePinned = geometry.scrollTo.mock.calls.length;
 
     geometry.setScrollHeight(600);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "assistant", content: [{ type: "text", text: "two" }] }),
     );
     await flushFrame();
@@ -223,7 +222,7 @@ describe("ThreadPrimitiveViewport", () => {
     div.dispatchEvent(new Event("scroll"));
     const callsAfterUnpin = geometry.scrollTo.mock.calls.length;
     geometry.setScrollHeight(700);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "three" }] }),
     );
     await flushFrame();
@@ -244,7 +243,7 @@ describe("ThreadPrimitiveViewport", () => {
     const { el } = mountChat(runtime, View);
     const div = el.querySelector<HTMLElement>("div.viewport")!;
     const geometry = installGeometry(div, 400);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "assistant", content: [{ type: "text", text: "one" }] }),
     );
     await flushFrame();
@@ -283,13 +282,13 @@ describe("ThreadPrimitiveViewport", () => {
     const { scrollTo } = installGeometry(
       el.querySelector<HTMLElement>("div.viewport")!,
     );
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "one" }] }),
     );
     await flushFrame();
     expect(el.querySelectorAll("p")).toHaveLength(1);
     expect(scrollTo).not.toHaveBeenCalled();
-    flushTapSync(() => setRunning(true));
+    flushSync(() => setRunning(true));
     await flushFrame();
     expect(scrollTo).not.toHaveBeenCalled();
   });
@@ -315,7 +314,7 @@ describe("ThreadPrimitiveViewport", () => {
       const { scrollTo } = installGeometry(
         el.querySelector<HTMLElement>("div.viewport")!,
       );
-      flushTapSync(() => setRunning(true));
+      flushSync(() => setRunning(true));
       await flushFrame();
       expect(scrollTo.mock.calls).toEqual(
         enabled ? [[{ top: 500, behavior: "auto" }]] : [],
@@ -371,13 +370,13 @@ describe("ThreadPrimitiveViewport", () => {
     const { el } = mountChat(runtime, View);
     const div = el.querySelector<HTMLElement>("div.viewport")!;
     const geometry = installGeometry(div);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "one" }] }),
     );
     await flushFrame();
     expect(geometry.scrollTo).not.toHaveBeenCalled();
 
-    setInitialize(true);
+    flush(() => setInitialize(true));
     await flushFrame();
     expect(geometry.scrollTo).toHaveBeenCalledWith({
       top: 500,
@@ -385,7 +384,7 @@ describe("ThreadPrimitiveViewport", () => {
     });
     geometry.scrollTo.mockClear();
     geometry.setScrollHeight(600);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "assistant", content: [{ type: "text", text: "two" }] }),
     );
     await flushFrame();
@@ -393,9 +392,9 @@ describe("ThreadPrimitiveViewport", () => {
 
     geometry.setScrollTop(500);
     div.dispatchEvent(new Event("scroll"));
-    setAutoScroll(true);
+    flush(() => setAutoScroll(true));
     geometry.setScrollHeight(700);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "three" }] }),
     );
     await flushFrame();
@@ -412,7 +411,7 @@ describe("ThreadPrimitiveViewport", () => {
     const { el, unmount } = mountChat(runtime, View);
     const div = el.querySelector<HTMLElement>("div.viewport")!;
     const geometry = installGeometry(div);
-    flushTapSync(() =>
+    flushSync(() =>
       append({ role: "user", content: [{ type: "text", text: "one" }] }),
     );
     unmount();
@@ -420,7 +419,7 @@ describe("ThreadPrimitiveViewport", () => {
     geometry.setScrollHeight(600);
     div.append(document.createElement("p"));
     div.dispatchEvent(new Event("scroll"));
-    flushTapSync(() => setRunning(true));
+    flushSync(() => setRunning(true));
     await flushFrame();
     expect(geometry.scrollTo).not.toHaveBeenCalled();
   });
@@ -489,7 +488,7 @@ describe("ThreadPrimitiveViewport thread switching", () => {
       );
       await flushFrame();
       expect(scrollTo).not.toHaveBeenCalled();
-      flushTapSync(() => runtime.threads.switchToThread("t2"));
+      flushSync(() => runtime.threads.switchToThread("t2"));
       await flushFrame();
       expect(scrollTo.mock.calls).toEqual(
         enabled ? [[{ top: 500, behavior: "instant" }]] : [],

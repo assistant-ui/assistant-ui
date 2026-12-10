@@ -84,7 +84,7 @@ describe("readThemeTokens", () => {
     const el = element({});
     el.style.fontFamily = '"Public Sans", "Public Sans Fallback"';
     const font = readThemeTokens(el).variables["--font-sans"];
-    expect(font).toMatch(/^"Public Sans", "Public Sans Fallback", /);
+    expect(font).toMatch(/^"?Public Sans"?, "?Public Sans Fallback"?, /);
     expect(font).toMatch(/, sans-serif$/);
   });
 

@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { Dynamic, render } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ThreadMessageLike } from "@assistant-ui/core";
@@ -83,7 +83,7 @@ describe("PartByIndexProvider shrink races", () => {
     const { el } = mount(runtime);
     expect(el.textContent).toBe("hello");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setContent([]));
+    flushSync(() => setContent([]));
     expect(error).not.toHaveBeenCalled();
     expect(el.textContent).toBe("hello");
     await Promise.resolve();
@@ -98,10 +98,10 @@ describe("PartByIndexProvider shrink races", () => {
     const { runtime, setContent } = createTestRuntime();
     const { el } = mount(runtime);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setContent([]));
-    flushTapSync(() => setContent(text("restored")));
+    flushSync(() => setContent([]));
+    flushSync(() => setContent(text("restored")));
     expect(el.textContent).toBe("restored");
-    flushTapSync(() => setContent([]));
+    flushSync(() => setContent([]));
     expect(error).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(error).toHaveBeenCalledTimes(1);
@@ -110,7 +110,7 @@ describe("PartByIndexProvider shrink races", () => {
         "PartByIndexProvider: index 0 is still out of bounds",
       ),
     );
-    flushTapSync(() => setContent(text("again")));
+    flushSync(() => setContent(text("again")));
     expect(el.textContent).toBe("again");
     await Promise.resolve();
     expect(error).toHaveBeenCalledTimes(1);
@@ -120,12 +120,12 @@ describe("PartByIndexProvider shrink races", () => {
     const { runtime, setContent } = createTestRuntime();
     const { el } = mount(runtime);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setContent([]));
-    flushTapSync(() => setContent(text("restored")));
+    flushSync(() => setContent([]));
+    flushSync(() => setContent(text("restored")));
     await Promise.resolve();
     expect(el.textContent).toBe("restored");
     expect(error).not.toHaveBeenCalled();
-    flushTapSync(() => setContent([]));
+    flushSync(() => setContent([]));
     expect(error).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(error).toHaveBeenCalledWith(
@@ -143,7 +143,7 @@ describe("PartByIndexProvider shrink races", () => {
 
   it("updates its live index and does not report the previous index", async () => {
     const { runtime, setContent } = createTestRuntime();
-    flushTapSync(() =>
+    flushSync(() =>
       setContent([
         { type: "text", text: "first" },
         { type: "reasoning", text: "thinking" },
@@ -153,8 +153,8 @@ describe("PartByIndexProvider shrink races", () => {
     const { el } = mount(runtime, index);
     expect(el.textContent).toBe("reasoning");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setContent(text("first")));
-    setIndex(0);
+    flushSync(() => setContent(text("first")));
+    flush(() => setIndex(0));
     await vi.waitFor(() => expect(el.textContent).toBe("first"));
     expect(error).not.toHaveBeenCalled();
   });

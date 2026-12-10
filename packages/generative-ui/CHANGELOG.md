@@ -1,5 +1,14 @@
 # @assistant-ui/generative-ui
 
+## 0.0.14
+
+### Patch Changes
+
+- [#11180](https://github.com/assistant-ui/assistant-ui/pull/11180) [`4b25e17`](https://github.com/assistant-ui/assistant-ui/commit/4b25e17b213e0c0810f25e0ada5f47432a5abec0) - The Vue DatePicker no longer throws on a keydown event that carries no key, which Chrome fires when autofill picks a saved value. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`a991d26`](https://github.com/assistant-ui/assistant-ui/commit/a991d26da9eb76d5e0aa3447dc91ea478fc46937), [`d100669`](https://github.com/assistant-ui/assistant-ui/commit/d1006697e3dcea18a4757fa08923f99558a426ce), [`a7dbb80`](https://github.com/assistant-ui/assistant-ui/commit/a7dbb800ca9b676325161196627cdb9317f16746), [`ad3398f`](https://github.com/assistant-ui/assistant-ui/commit/ad3398f172d3e4ac7ca683c6d5b78c112c0729af), [`4e44e77`](https://github.com/assistant-ui/assistant-ui/commit/4e44e77052573415c6887f6e208893aa0a5dea17), [`b2c76f7`](https://github.com/assistant-ui/assistant-ui/commit/b2c76f70eb60751adc528564da219ddfa05c20ba), [`355ddda`](https://github.com/assistant-ui/assistant-ui/commit/355ddda88168c73bf230d600cfd9f05a7e00d289), [`8dae77b`](https://github.com/assistant-ui/assistant-ui/commit/8dae77b53ae97acebf9110b6c492a9b131ab7faa), [`4dffb96`](https://github.com/assistant-ui/assistant-ui/commit/4dffb962dbd5c4f79cfb8f6c110d5d8da41a281c)]:
+  - assistant-stream@0.3.60
+  - generative-frame@0.0.13
+
 ## 0.0.13
 
 ### Patch Changes

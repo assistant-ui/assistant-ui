@@ -1,5 +1,25 @@
 # setup-agent
 
+## 0.2.4
+
+### Patch Changes
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11009](https://github.com/assistant-ui/assistant-ui/pull/11009) [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11135](https://github.com/assistant-ui/assistant-ui/pull/11135) [`8e63aaa`](https://github.com/assistant-ui/assistant-ui/commit/8e63aaa8a8fe5b1b55eb0b51f0a37aea2501696a) - The setup-agent CLI is split into argument, help, security, agent launch, session, wait, output, ask, env and dispatch modules behind the same `setup-agent/cli` exports. ([@okisdev](https://github.com/okisdev))
+
+- [#11122](https://github.com/assistant-ui/assistant-ui/pull/11122) [`ebf65e5`](https://github.com/assistant-ui/assistant-ui/commit/ebf65e5fd1c87ba7696d3a5583028a1815610237) - The CLI and the setup app share setup-agent's checkout client, catalog parsing, endpoint defaults, setup prompt, agent name registry, browser command and path containment helpers through an internal entry. ([@okisdev](https://github.com/okisdev))
+
+- [#11151](https://github.com/assistant-ui/assistant-ui/pull/11151) [`a38343b`](https://github.com/assistant-ui/assistant-ui/commit/a38343bda9025420a83a157d41b30bdd33820f7b) - `setup-agent env` now writes the env file through a temporary file renamed over it. A failed write no longer empties the file, and the command works on Windows, where truncating the file failed with EPERM. If the file cannot be replaced after the key was taken, the error names the temporary file that holds the new content. Every line that assigns the key gets the new value, so a later duplicate no longer shadows it. `https://[::1]` setup URLs are accepted like `http://[::1]`. ([@aravindmarri](https://github.com/aravindmarri))
+
+- [#11144](https://github.com/assistant-ui/assistant-ui/pull/11144) [`b167bed`](https://github.com/assistant-ui/assistant-ui/commit/b167bed994c014558225d81e7424a31f5c7a8191) - Report a usage error when an option that takes a value, such as `ask --choices` or `env --file`, is passed without one. ([@terminalchai](https://github.com/terminalchai))
+
+- [#10817](https://github.com/assistant-ui/assistant-ui/pull/10817) [`1503639`](https://github.com/assistant-ui/assistant-ui/commit/1503639fd82dcdf12a1aa49134201e725e1c2557) - A setup link now holds one setup: a later `checkout/create` is refused with `already-created`, so another link holder can't replace a setup's products, guides or instructions, and a product added from the browser keeps its guide only when it comes from the setup's own guide origin. `wait start` returns at once for a finished or cancelled setup, printing `{"ok":false,"status":"done"}` or `{"ok":false,"status":"cancelled"}`, and the stream (`npx setup-agent <url> stream` and `assistant-ui setup`) stops once the setup closes. ([@Yonom](https://github.com/Yonom))
+
+- [#10818](https://github.com/assistant-ui/assistant-ui/pull/10818) [`022d8f8`](https://github.com/assistant-ui/assistant-ui/commit/022d8f8972233d676ad1dd18a780b5a9c512b42b) - `npx setup-agent <url>` now talks only to the official setup server or one on this machine (`runSetupCommand` takes `servers` for a CLI that embeds setup), and `--setup-app-url` opens only the official setup page or one on this machine. `assistant-ui setup` refuses any other setup server or page before it creates a setup. A coding agent the CLI starts runs from its absolute path, skipping `PATH` entries a project could plant a binary in. ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.3
 
 ### Patch Changes

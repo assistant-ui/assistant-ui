@@ -37,7 +37,9 @@ export default defineConfig({
           environment: "jsdom",
           exclude: [...configDefaults.exclude, "src/**/*.ssr.test.ts"],
           server: {
-            deps: { inline: [/solid-js/] },
+            deps: {
+              inline: [/solid-js/, /@solidjs\/web/, /@solidjs\/signals/],
+            },
           },
         },
       },

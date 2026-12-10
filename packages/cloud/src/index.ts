@@ -1,3 +1,4 @@
+export { listThreadMessagePages } from "./AssistantCloudThreadMessages";
 export type {
   CloudMessage,
   CloudMessageRun,
@@ -6,6 +7,7 @@ export type {
   AssistantCloudThreadMessageFeedbackBody,
   AssistantCloudThreadMessageFeedbackResponse,
 } from "./AssistantCloudThreadMessages";
+export { runStaleAfterMs } from "./AssistantCloudThreadMessages";
 export type {
   AssistantCloudThreadRuns,
   AssistantCloudRunHeartbeatResponse,

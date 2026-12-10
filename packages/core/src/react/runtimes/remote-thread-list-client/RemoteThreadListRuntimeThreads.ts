@@ -89,7 +89,9 @@ const useRemoteThreadListRuntimeThreads = ({
       onThreadIdChange,
       backgroundThreads: true,
       __internal_ensureThread: clientCore.__internal_ensureThread,
-      __internal_isThreadAttached: clientCore.__internal_isThreadAttached,
+      __internal_isThreadRuntimeAttached:
+        clientCore.__internal_isThreadRuntimeAttached,
+      __internal_hasThreadRuntime: clientCore.__internal_hasThreadRuntime,
       __internal_initialThreadIdSeed: initialThreadIdSeed,
       __internal_preserveDraftOnAdapterChange: true,
       __internal_reopenControlledThreadOnAdapterChange: true,

@@ -1,13 +1,13 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createEffect,
   createSignal,
   Show,
-  type JSX,
 } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig, Derived } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { AppendMessage, ExternalStoreAdapter } from "@assistant-ui/core";
@@ -100,15 +100,15 @@ const createEditableRuntime = (supportsEdit = true, supportsReload = true) => {
     onReload,
     seed: (next: readonly DemoMessage[]) => {
       messages = next;
-      flushTapSync(sync);
+      flushSync(sync);
     },
     setRunning: (value: boolean) => {
       isRunning = value;
-      flushTapSync(sync);
+      flushSync(sync);
     },
     setDisabled: (value: boolean) => {
       isDisabled = value;
-      flushTapSync(sync);
+      flushSync(sync);
     },
   };
 };
@@ -256,7 +256,7 @@ const q = <T extends HTMLElement = HTMLElement>(
 ) => scope.querySelector<T>(selector)!;
 const input = (editor: HTMLTextAreaElement, text: string) => {
   editor.value = text;
-  flushTapSync(() =>
+  flushSync(() =>
     editor.dispatchEvent(new InputEvent("input", { bubbles: true })),
   );
 };
@@ -269,11 +269,11 @@ const clipboard = (writeText = vi.fn(async () => {})) => {
 };
 const edit = async (el: HTMLElement, text = "goodbye") => {
   const user = userItem(el);
-  flushTapSync(() => q(user, ".edit").click());
+  flushSync(() => q(user, ".edit").click());
   expect(q<HTMLTextAreaElement>(user, ".editor").value).toBe("hello");
   expect(q<HTMLButtonElement>(user, ".edit").disabled).toBe(true);
   input(q(user, ".editor"), text);
-  flushTapSync(() => q(user, ".send").click());
+  flushSync(() => q(user, ".send").click());
   await vi.waitFor(() =>
     expect(q(userItem(el), ".text").textContent).toBe(text),
   );
@@ -296,14 +296,14 @@ describe("action bar edit flow and branches", () => {
     expect(q(assistantItem(el), ".text").textContent).toBe("Echo: goodbye");
     expect(q<HTMLButtonElement>(userItem(el), ".next").disabled).toBe(true);
     expect(q<HTMLButtonElement>(userItem(el), ".prev").disabled).toBe(false);
-    flushTapSync(() => q(userItem(el), ".prev").click());
+    flushSync(() => q(userItem(el), ".prev").click());
     await vi.waitFor(() =>
       expect(q(userItem(el), ".text").textContent).toBe("hello"),
     );
     expect(q(userItem(el), ".pos").textContent).toBe("1/2");
     expect(q(assistantItem(el), ".text").textContent).toBe("Echo: hello");
     expect(q<HTMLButtonElement>(userItem(el), ".prev").disabled).toBe(true);
-    flushTapSync(() => q(userItem(el), ".next").click());
+    flushSync(() => q(userItem(el), ".next").click());
     await vi.waitFor(() =>
       expect(q(userItem(el), ".text").textContent).toBe("goodbye"),
     );
@@ -320,7 +320,7 @@ describe("action bar edit flow and branches", () => {
     const previous = q<HTMLButtonElement>(userItem(el), ".prev");
     expect(previous.disabled).toBe(true);
     previous.disabled = false;
-    flushTapSync(() => previous.click());
+    flushSync(() => previous.click());
     expect(q(userItem(el), ".text").textContent).toBe("goodbye");
     setRunning(false);
     expect(previous.disabled).toBe(false);
@@ -331,10 +331,10 @@ describe("action bar edit flow and branches", () => {
     seed([conversation[0]!]);
     const { el } = mountChat(runtime);
     const user = userItem(el);
-    flushTapSync(() => q(user, ".edit").click());
+    flushSync(() => q(user, ".edit").click());
     expect(q<HTMLTextAreaElement>(user, ".editor").value).toBe("hello");
     input(q(user, ".editor"), "discard me");
-    flushTapSync(() => q(user, ".cancel").click());
+    flushSync(() => q(user, ".cancel").click());
     expect(q<HTMLTextAreaElement>(user, ".editor").value).toBe("");
     expect(q<HTMLButtonElement>(user, ".edit").disabled).toBe(false);
     expect(q<HTMLButtonElement>(user, ".send").disabled).toBe(true);
@@ -349,11 +349,11 @@ describe("action bar edit flow and branches", () => {
     const userReload = q<HTMLButtonElement>(userItem(el), ".reload");
     expect(userReload.disabled).toBe(true);
     userReload.disabled = false;
-    flushTapSync(() => userReload.click());
+    flushSync(() => userReload.click());
     expect(onReload).not.toHaveBeenCalled();
     const reload = q<HTMLButtonElement>(assistantItem(el), ".reload");
     expect(reload.disabled).toBe(false);
-    flushTapSync(() => reload.click());
+    flushSync(() => reload.click());
     await vi.waitFor(() =>
       expect(q(assistantItem(el), ".text").textContent).toBe(
         "Echo: hello (again)",
@@ -388,12 +388,14 @@ describe("ActionBarPrimitiveCopy", () => {
 
     writes[1]!.resolve();
     await Promise.resolve();
+    flush();
     expect(copy.hasAttribute("data-copied")).toBe(true);
-    vi.advanceTimersByTime(200);
+    flush(() => vi.advanceTimersByTime(200));
 
     writes[0]!.resolve();
     await Promise.resolve();
-    vi.advanceTimersByTime(100);
+    flush();
+    flush(() => vi.advanceTimersByTime(100));
 
     expect(copy.hasAttribute("data-copied")).toBe(false);
   });
@@ -455,11 +457,12 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     copy.click();
     await Promise.resolve();
+    flush();
     expect(copy.hasAttribute("data-copied")).toBe(true);
     seed([{ id: "older", role: "user", text: "earlier question" }, original]);
     expect(q(userItem(el), ".copy")).toBe(copy);
     expect(copy.hasAttribute("data-copied")).toBe(false);
-    vi.advanceTimersByTime(300);
+    flush(() => vi.advanceTimersByTime(300));
     seed([original]);
     expect(q(assistantItem(el), ".copy")).toBe(copy);
     expect(copy.hasAttribute("data-copied")).toBe(false);
@@ -478,6 +481,7 @@ describe("ActionBarPrimitiveCopy", () => {
       const copy = q<HTMLButtonElement>(assistantItem(el), ".copy");
       expect(() => copy.click()).not.toThrow();
       await Promise.resolve();
+      flush();
       expect(copy.hasAttribute("data-copied")).toBe(false);
       expect(q(assistantItem(el), ".probe").textContent).toBe("false");
     },
@@ -493,12 +497,13 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     copy.click();
     await Promise.resolve();
+    flush();
     expect(writeText).toHaveBeenCalledWith("Echo: hello");
     expect(q(assistantItem(el), ".probe").textContent).toBe("true");
     expect(copy.getAttribute("data-copied")).toBe("");
-    vi.advanceTimersByTime(299);
+    flush(() => vi.advanceTimersByTime(299));
     expect(copy.hasAttribute("data-copied")).toBe(true);
-    vi.advanceTimersByTime(1);
+    flush(() => vi.advanceTimersByTime(1));
     expect(q(assistantItem(el), ".probe").textContent).toBe("false");
     expect(copy.hasAttribute("data-copied")).toBe(false);
   });
@@ -509,14 +514,16 @@ describe("ActionBarPrimitiveCopy", () => {
     seed([conversation[0]!]);
     const { el } = mountChat(runtime);
     const user = userItem(el);
-    flushTapSync(() => q(user, ".edit").click());
+    flushSync(() => q(user, ".edit").click());
     input(q(user, ".editor"), "edited draft");
     q(user, ".copy").click();
     await Promise.resolve();
+    flush();
     expect(writeText).toHaveBeenCalledExactlyOnceWith("edited draft");
     input(q(user, ".editor"), "");
     q(user, ".copy").click();
     await Promise.resolve();
+    flush();
     expect(writeText).toHaveBeenCalledOnce();
   });
 
@@ -558,14 +565,16 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     copy.click();
     await Promise.resolve();
-    vi.advanceTimersByTime(299);
+    flush();
+    flush(() => vi.advanceTimersByTime(299));
     expect(copy.hasAttribute("data-copied")).toBe(true);
-    setDuration(100);
+    flush(() => setDuration(100));
     copy.click();
     await Promise.resolve();
-    vi.advanceTimersByTime(1);
+    flush();
+    flush(() => vi.advanceTimersByTime(1));
     expect(copy.hasAttribute("data-copied")).toBe(true);
-    vi.advanceTimersByTime(99);
+    flush(() => vi.advanceTimersByTime(99));
     expect(copy.hasAttribute("data-copied")).toBe(false);
   });
 
@@ -581,7 +590,7 @@ describe("ActionBarPrimitiveCopy", () => {
     let copied!: () => boolean;
     const { el } = mountChat(runtime, FirstMessage, () => {
       copied = useAuiState((s) => s.message.isCopied);
-      return createComponent(Show, {
+      return Show({
         keyed: true,
         get when() {
           return visible();
@@ -592,7 +601,7 @@ describe("ActionBarPrimitiveCopy", () => {
       });
     });
     q(el, "button").click();
-    setVisible(false);
+    flush(() => setVisible(false));
     resolveWrite();
     await write;
     expect(copied()).toBe(false);
@@ -610,9 +619,10 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     copy.click();
     await Promise.resolve();
-    vi.advanceTimersByTime(2999);
+    flush();
+    flush(() => vi.advanceTimersByTime(2999));
     expect(copy.hasAttribute("data-copied")).toBe(true);
-    vi.advanceTimersByTime(1);
+    flush(() => vi.advanceTimersByTime(1));
     expect(copy.hasAttribute("data-copied")).toBe(false);
   });
 
@@ -624,10 +634,10 @@ describe("ActionBarPrimitiveCopy", () => {
     let copied!: () => boolean;
     const { el } = mountChat(runtime, FirstMessage, () => {
       copied = useAuiState((s) => s.message.isCopied);
-      createEffect(() => {
-        if (copied()) setVisible(false);
+      createEffect(copied, (value) => {
+        if (value) setVisible(false);
       });
-      return createComponent(Show, {
+      return Show({
         keyed: true,
         get when() {
           return visible();
@@ -640,6 +650,7 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     q(el, "button").click();
     await Promise.resolve();
+    flush();
     expect(el.querySelector("button")).toBeNull();
     expect(copied()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
@@ -653,7 +664,7 @@ describe("ActionBarPrimitiveCopy", () => {
     let copied!: () => boolean;
     const { el } = mountChat(runtime, FirstMessage, () => {
       copied = useAuiState((s) => s.message.isCopied);
-      return createComponent(Show, {
+      return Show({
         keyed: true,
         get when() {
           return visible();
@@ -666,9 +677,10 @@ describe("ActionBarPrimitiveCopy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     q(el, "button").click();
     await Promise.resolve();
+    flush();
     expect(copied()).toBe(true);
     expect(vi.getTimerCount()).toBe(1);
-    setVisible(false);
+    flush(() => setVisible(false));
     expect(copied()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -705,7 +717,7 @@ describe("action bar button contracts", () => {
       expect(button.className).toBe("action");
       expect(button.textContent).toBe("Action");
       expect(ref.mock.calls[0]![0]).toBe(button);
-      setLabel("Updated action");
+      flush(() => setLabel("Updated action"));
       expect(button.textContent).toBe("Updated action");
       expect(button.getAttribute("aria-label")).toBe("Updated action");
     },
@@ -730,13 +742,13 @@ describe("action bar button contracts", () => {
       const button = q<HTMLButtonElement>(el, "button");
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(editing()).toBe(false);
       expect(onReload).not.toHaveBeenCalled();
       expect(writeText).not.toHaveBeenCalled();
-      setDisabled(false);
+      flush(() => setDisabled(false));
       expect(button.disabled).toBe(false);
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       await vi.waitFor(() => {
         expect(editing()).toBe(Component === ActionBarPrimitiveEdit);
         expect(onReload).toHaveBeenCalledTimes(
@@ -778,13 +790,13 @@ describe("action bar button contracts", () => {
         });
       });
       const button = q<HTMLButtonElement>(el, "button");
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(handler).toHaveBeenCalledOnce();
       expect(editing()).toBe(false);
       expect(onReload).not.toHaveBeenCalled();
       expect(writeText).not.toHaveBeenCalled();
-      setVeto(false);
-      flushTapSync(() => button.click());
+      flush(() => setVeto(false));
+      flushSync(() => button.click());
       await vi.waitFor(() => {
         expect(editing()).toBe(Component === ActionBarPrimitiveEdit);
         expect(onReload).toHaveBeenCalledTimes(
@@ -823,7 +835,7 @@ describe("action bar button contracts", () => {
           },
         });
       });
-      flushTapSync(() => q(el, "span").click());
+      flushSync(() => q(el, "span").click());
       expect(order).toEqual(["child", "caller:prevented"]);
       expect(editing()).toBe(false);
       expect(onReload).not.toHaveBeenCalled();
@@ -836,25 +848,25 @@ describe("action bar button contracts", () => {
       createEditableRuntime();
     seed(conversation);
     const { el } = mountChat(runtime);
-    setDisabled(true);
+    flush(() => setDisabled(true));
     const editButton = q<HTMLButtonElement>(userItem(el), ".edit");
     const reload = q<HTMLButtonElement>(assistantItem(el), ".reload");
     expect(editButton.disabled).toBe(true);
     expect(reload.disabled).toBe(true);
     editButton.disabled = reload.disabled = false;
-    flushTapSync(() => {
+    flushSync(() => {
       editButton.click();
       reload.click();
     });
     expect(q<HTMLTextAreaElement>(userItem(el), ".editor").value).toBe("");
     expect(onReload).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(editButton.disabled).toBe(false);
     expect(reload.disabled).toBe(false);
     setRunning(true);
     expect(reload.disabled).toBe(true);
     reload.disabled = false;
-    flushTapSync(() => reload.click());
+    flushSync(() => reload.click());
     expect(onReload).not.toHaveBeenCalled();
     setRunning(false);
     expect(reload.disabled).toBe(false);
@@ -879,7 +891,7 @@ describe("action bar button contracts", () => {
     for (const button of el.querySelectorAll("button")) {
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
     }
     expect(onEdit).not.toHaveBeenCalled();
     expect(onReload).not.toHaveBeenCalled();

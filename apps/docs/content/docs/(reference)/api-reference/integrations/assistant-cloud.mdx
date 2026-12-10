@@ -3,7 +3,7 @@ title: assistant-cloud
 description: The assistant-cloud client for threads, messages, runs, events, scores and files, with the reporters, persistence and run report helpers an integration is built from.
 ---
 
-import { assistantCloud_AssistantCloud, assistantCloud_AssistantCloudEvents, assistantCloud_AssistantCloudScores, assistantCloud_AssistantCloudThreadRuns, assistantCloud_CloudAPIError, assistantCloud_CloudEngagementReporter, assistantCloud_CloudMessagePersistence, assistantCloud_CloudResponseError, assistantCloud_CloudRunReporter, assistantCloud_createRunReport, assistantCloud_createRunTelemetryToolCall, assistantCloud_deriveRunOutcome, assistantCloud_describeRunError, assistantCloud_extractRunTelemetryModelId, assistantCloud_generateThreadTitle, assistantCloud_normalizeRunTelemetryUsage, assistantCloud_truncateRunTelemetryText, assistantCloud_wrapSamplingHandler } from "@/generated/integrationTypeDocs";
+import { assistantCloud_AssistantCloud, assistantCloud_AssistantCloudEvents, assistantCloud_AssistantCloudScores, assistantCloud_AssistantCloudThreadRuns, assistantCloud_CloudAPIError, assistantCloud_CloudEngagementReporter, assistantCloud_CloudMessagePersistence, assistantCloud_CloudResponseError, assistantCloud_CloudRunReporter, assistantCloud_createRunReport, assistantCloud_createRunTelemetryToolCall, assistantCloud_deriveRunOutcome, assistantCloud_describeRunError, assistantCloud_extractRunTelemetryModelId, assistantCloud_generateThreadTitle, assistantCloud_listThreadMessagePages, assistantCloud_normalizeRunTelemetryUsage, assistantCloud_truncateRunTelemetryText, assistantCloud_wrapSamplingHandler } from "@/generated/integrationTypeDocs";
 
 {/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}
 {/* Do not edit manually. */}
@@ -105,7 +105,11 @@ only after six hours without a beat, or when a newer run opens the
 thread's lease; readers show a run as stale once it has gone `staleAfter`
 without a beat, and a late run keeps writing its own message until then. A
 lease that is lost (ended elsewhere, superseded or refused) is final: the
-message gets no further writes from this persistence.
+message gets no further writes from this persistence. While a server rolls
+to v0.2.12, an older pod refuses writes under a lease opened on v0.2.12
+until a v0.2.12 pod has taken one. While every write so far was refused
+that way, a refused write lands without the lease if the lease is still
+running.
 
 <ParametersTable {...assistantCloud_CloudMessagePersistence} />
 
@@ -203,6 +207,12 @@ only channel one arrives on.
 
 <ParametersTable {...assistantCloud_generateThreadTitle} />
 
+### listThreadMessagePages
+
+Pages through a thread's messages in server order, calling only the client's `list`.
+
+<ParametersTable {...assistantCloud_listThreadMessagePages} />
+
 ### normalizeRunTelemetryUsage
 
 Resolves the token counts a provider reports under any of the names the AI
@@ -218,6 +228,16 @@ The refresh token of the anonymous identity this browser holds for `baseUrl`, or
 
 ```ts
 const readAnonymousRefreshToken: (baseUrl: string) => string | null;
+```
+
+### runStaleAfterMs
+
+How long a run may go quiet before a reader shows it as stale: `staleAfter`,
+or two and a half beats when the server reports a longer interval, so one
+missed beat never reads as a dead holder.
+
+```ts
+const runStaleAfterMs: (staleAfter: number, heartbeatIntervalMs: number | undefined) => number;
 ```
 
 ### truncateRunTelemetryText

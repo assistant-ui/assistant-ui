@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -147,7 +147,7 @@ describe("attachment display primitives", () => {
     expect(root.tagName).toBe("DIV");
     expect(ref.mock.calls[0]?.[0]).toBe(root);
     expect(root.textContent).toBe("customcustom");
-    setLabel("updated");
+    flush(() => setLabel("updated"));
     expect(root.textContent).toBe("updatedupdated");
     expect(root.getAttribute("aria-label")).toBe("updated");
   });
@@ -220,12 +220,12 @@ describe("AttachmentPrimitiveRemove", () => {
       button.disabled = false;
       button.click();
       expect(runtime.thread.composer.getState().attachments).toHaveLength(1);
-      setDisabled(false);
+      flush(() => setDisabled(false));
       button.click();
       expect(handler).toHaveBeenCalledTimes(2);
       expect(runtime.thread.composer.getState().attachments).toHaveLength(1);
-      setVeto(false);
-      flushTapSync(() => button.click());
+      flush(() => setVeto(false));
+      flushSync(() => button.click());
       await vi.waitFor(() =>
         expect(runtime.thread.composer.getState().attachments).toHaveLength(0),
       );

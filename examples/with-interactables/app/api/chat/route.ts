@@ -1,4 +1,3 @@
-import { openai } from "@ai-sdk/openai";
 import { streamText, convertToModelMessages, stepCountIs } from "ai";
 import type { UIMessage } from "ai";
 import {
@@ -52,7 +51,9 @@ export async function POST(req: Request) {
 
   const result = streamText({
     abortSignal: req.signal,
-    model: openai("gpt-6-luna"),
+    // A plain model string: the AI SDK's default provider resolves it (the
+    // Vercel AI Gateway, or appOS's AI when the docs run the app).
+    model: "openai/gpt-6-luna",
     messages: modelMessages,
     stopWhen: stepCountIs(10),
     ...(system ? { system } : {}),

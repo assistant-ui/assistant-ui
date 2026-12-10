@@ -11,6 +11,7 @@ import {
 import { useAssistantClientDestroySignal } from "@assistant-ui/store/internal";
 import type { AssistantRuntime } from "../../../runtime/api/assistant-runtime";
 import type { ThreadRuntimeImpl } from "../../../runtime/api/thread-runtime";
+import { ThreadListRuntimeImpl } from "../../../runtime/api/thread-list-runtime";
 import { captureThreadRuntimeDisposal } from "../../../runtime/utils/thread-runtime-lifecycle";
 import { CompositeContextProvider } from "../../../utils/composite-context-provider";
 import { InMemoryThreadListAdapter } from "../../../runtimes/remote-thread-list/adapter/in-memory";
@@ -235,7 +236,7 @@ describe("RemoteThreadListRuntimeThreads", () => {
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     expect(threads.getState().mainThreadId).toBe(seededId);
     expect(
-      setup.clientCore.hookManager.__internal_hasThreadRuntime(seededId),
+      setup.clientCore.hookManager.__internal_hasThreadInstance(seededId),
     ).toBe(false);
     releaseList();
     await vi.waitFor(() =>
@@ -262,7 +263,7 @@ describe("RemoteThreadListRuntimeThreads", () => {
     const hosted = threads
       .thread("main")
       .__internal_getRuntime?.() as ThreadRuntimeImpl;
-    expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
+    expect(setup.clientCore.hookManager.__internal_hasThreadInstance(id)).toBe(
       true,
     );
     expect(setup.clientCore.hookManager.getThreadRuntimeCore(id)).toBe(core);
@@ -288,17 +289,17 @@ describe("RemoteThreadListRuntimeThreads", () => {
         captured.runtime.thread as ThreadRuntimeImpl
       ).__internal_threadBinding.getState();
       const disposed = captureThreadRuntimeDisposal(core);
-      expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
-        true,
-      );
+      expect(
+        setup.clientCore.hookManager.__internal_hasThreadInstance(id),
+      ).toBe(true);
       expect(disposed.aborted).toBe(false);
       return { id, captured, disposed };
     });
     setup.handle.destroy();
     for (const { id, captured, disposed } of captures) {
-      expect(setup.clientCore.hookManager.__internal_hasThreadRuntime(id)).toBe(
-        false,
-      );
+      expect(
+        setup.clientCore.hookManager.__internal_hasThreadInstance(id),
+      ).toBe(false);
       expect(captured.signal?.aborted).toBe(true);
       expect(disposed.aborted).toBe(true);
     }
@@ -365,5 +366,100 @@ describe("RemoteThreadListRuntimeThreads", () => {
     expect(captured.signal?.aborted).toBe(true);
     expect(disposed.aborted).toBe(true);
     setup.handle.destroy();
+  });
+
+  it("reports isMounted the same in the store and the runtime while a thread mounts and unmounts", async () => {
+    const adapter = new InMemoryThreadListAdapter();
+    adapter.register("one");
+    const setup = mount({ adapter });
+    const threads = setup.handle.getClient().threads;
+    await actSettled(() => threads.getLoadThreadsPromise());
+    const itemRuntime = new ThreadListRuntimeImpl(setup.clientCore).getItemById(
+      "one",
+    );
+    // Each read: [the store's item, the runtime's item, whether the hook
+    // manager has a runtime for the thread].
+    const reads: [boolean, boolean, boolean][] = [];
+    const read = () => {
+      const item = threads
+        .getState()
+        .threadItems.find((entry) => entry.id === "one");
+      if (!item) return;
+      reads.push([
+        item.isMounted,
+        itemRuntime.getState().isMounted,
+        setup.clientCore.hookManager.getThreadRuntimeCore("one") !== undefined,
+      ]);
+    };
+    const unsubscribes = [
+      setup.handle.subscribe(read),
+      setup.clientCore.subscribe(read),
+      setup.clientCore.hookManager.subscribe(read),
+    ];
+    try {
+      read();
+      await actSettled(() => setup.clientCore.switchToThread("one"));
+      await vi.waitFor(() => expect(reads.at(-1)).toEqual([true, true, true]));
+      await actSettled(() => setup.clientCore.switchToNewThread());
+      await actSettled(() => setup.clientCore.detach("one"));
+      await vi.waitFor(() => expect(reads.at(-1)?.[0]).toBe(false));
+      read();
+    } finally {
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      act(() => setup.handle.destroy());
+    }
+
+    expect(reads[0]).toEqual([false, false, false]);
+    expect(reads.at(-1)).toEqual([false, false, false]);
+    // The hosted runtime publishes before the store renders the thread's body
+    // as mounted, and stops before the store renders it unmounted. Through
+    // both windows the store's item and the runtime's item read the same.
+    expect(reads.some(([store, , hasRuntime]) => !store && hasRuntime)).toBe(
+      true,
+    );
+    expect(reads.some(([store, , hasRuntime]) => store && !hasRuntime)).toBe(
+      true,
+    );
+    for (const [store, runtime] of reads) expect(runtime).toBe(store);
+  });
+
+  it("reports a body whose hosted runtime has not started as not mounted, in the store and the runtime", async () => {
+    const adapter = new InMemoryThreadListAdapter();
+    adapter.register("requested");
+    let releaseList!: () => void;
+    const listGate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    const originalList = adapter.list.bind(adapter);
+    vi.spyOn(adapter, "list").mockImplementation(async () => {
+      await listGate;
+      return originalList();
+    });
+    const setup = mount({ adapter, initialThreadId: "requested" });
+    const seededId = `${LOCAL_THREAD_ID_PREFIX}bridge`;
+    const threads = setup.handle.getClient().threads;
+    const listRuntime = new ThreadListRuntimeImpl(setup.clientCore);
+    const mounted = (id: string) => [
+      threads.getState().threadItems.find((item) => item.id === id)?.isMounted,
+      listRuntime.getItemById(id).getState().isMounted,
+    ];
+    try {
+      // The seeded draft has its body in the store while its runtime waits
+      // for the initial switch.
+      await vi.waitFor(() =>
+        expect(threads.__internal_getThreadBody?.(seededId)).toBeDefined(),
+      );
+      expect(
+        setup.clientCore.hookManager.getThreadRuntimeCore(seededId),
+      ).toBeUndefined();
+      expect(mounted(seededId)).toEqual([false, false]);
+
+      releaseList();
+      await vi.waitFor(() =>
+        expect(mounted("requested")).toEqual([true, true]),
+      );
+    } finally {
+      act(() => setup.handle.destroy());
+    }
   });
 });

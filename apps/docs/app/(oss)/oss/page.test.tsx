@@ -49,5 +49,6 @@ describe("OssPage", () => {
     ).toBeNull();
     link("tw-shimmer on website", "/tw-shimmer");
     link("react-o11y on website", "/react-o11y");
+    link("atif-ui on website", "/ui/atif-ui");
   });
 });

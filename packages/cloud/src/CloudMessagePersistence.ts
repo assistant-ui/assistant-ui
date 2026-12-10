@@ -2,6 +2,7 @@ import type { ReadonlyJSONObject } from "assistant-stream/utils";
 import type { AssistantCloud } from "./AssistantCloud";
 import {
   listThreadMessagePages,
+  runStaleAfterMs,
   type CloudMessage,
   type CloudMessageRun,
   type CloudThreadRun,
@@ -20,7 +21,9 @@ export type CloudMessagePersistenceOptions = {
   /**
    * Milliseconds without a heartbeat after which a running lease reads as
    * stale, which is what a run whose tab went away looks like. Default
-   * 30 000. The server ends a run only after six hours without a beat: a
+   * 30 000. A server that reports its heartbeat interval raises this to two
+   * and a half intervals, so one missed beat never reads as stale. The
+   * server ends a run only after six hours without a beat: a
    * late run that beats again before then reads as running again, and its
    * writes still land.
    */
@@ -66,7 +69,11 @@ type FailedAppend = {
  * thread's lease; readers show a run as stale once it has gone `staleAfter`
  * without a beat, and a late run keeps writing its own message until then. A
  * lease that is lost (ended elsewhere, superseded or refused) is final: the
- * message gets no further writes from this persistence.
+ * message gets no further writes from this persistence. While a server rolls
+ * to v0.2.12, an older pod refuses writes under a lease opened on v0.2.12
+ * until a v0.2.12 pod has taken one. While every write so far was refused
+ * that way, a refused write lands without the lease if the lease is still
+ * running.
  */
 export class CloudMessagePersistence {
   private idMapping = new Map<string, string | Promise<string>>();
@@ -81,6 +88,8 @@ export class CloudMessagePersistence {
   private deleting = new Map<string, Set<Promise<boolean>>>();
   private getCloud: () => AssistantCloud;
   private staleAfter: number;
+  /** The heartbeat interval the server last reported on a thread's run. */
+  private heartbeatInterval: number | undefined;
 
   constructor(cloud: AssistantCloud, options?: CloudMessagePersistenceOptions);
   constructor(
@@ -110,9 +119,10 @@ export class CloudMessagePersistence {
   ): CloudRunState | undefined {
     if (run?.status !== "running") return undefined;
     const quietMs = run.last_heartbeat_ms_ago + sinceReadMs;
-    return quietMs >= this.staleAfter
+    const staleAfter = runStaleAfterMs(this.staleAfter, this.heartbeatInterval);
+    return quietMs >= staleAfter
       ? { status: "stale" }
-      : { status: "in-progress", staleInMs: this.staleAfter - quietMs };
+      : { status: "in-progress", staleInMs: staleAfter - quietMs };
   }
 
   /**
@@ -145,6 +155,8 @@ export class CloudMessagePersistence {
     readAt = Date.now(),
   ): void {
     this.threadRuns.set(threadId, { run, readAt });
+    if (run?.heartbeat_interval_ms)
+      this.heartbeatInterval = run.heartbeat_interval_ms;
   }
 
   /**
@@ -596,6 +608,7 @@ export class CloudMessagePersistence {
     this.idMapping = new Map();
     this.failedAppends = new Map();
     this.threadRuns = new Map();
+    this.heartbeatInterval = undefined;
     this.pendingWrites = new Map();
     this.waiters = new Map();
     this.deleting = new Map();

@@ -10,11 +10,7 @@ export default function Message() {
   return (
     <li
       data-role={role()}
-      class="flex min-w-0 flex-col gap-1"
-      classList={{
-        "items-end": role() === "user",
-        "items-start": role() !== "user",
-      }}
+      class={`flex min-w-0 flex-col gap-1 ${role() === "user" ? "items-end" : "items-start"}`}
     >
       <MessagePrimitiveRoot
         class={`min-w-0 wrap-break-word ${

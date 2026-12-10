@@ -95,8 +95,19 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
     }
   };
 
-  public __internal_isThreadAttached = (threadId: string) =>
+  public __internal_isThreadRuntimeAttached = (threadId: string) =>
     this.hookManager.__internal_isThreadRuntimeAttached(threadId);
+
+  public __internal_hasThreadRuntime = (threadId: string) =>
+    this.hookManager.getThreadRuntimeCore(threadId) !== undefined;
+
+  // The store's item decides, so the runtime's item state and the store's
+  // read the same at every moment. A thread whose ensureThread is still
+  // pending has no store item yet, and is not mounted.
+  public __internal_isThreadMounted(threadId: string) {
+    const item = this.getItemById(threadId);
+    return item !== undefined && "isMounted" in item && item.isMounted === true;
+  }
 
   public __internal_dispose() {
     this.hookManager.__internal_dispose();
@@ -172,7 +183,11 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
   public unstable_isThreadRunning(threadIdOrRemoteId: string) {
     const item = this.getItemById(threadIdOrRemoteId);
     if (!item) return false;
-    return this.hookManager.__internal_isThreadRunning(item.id);
+    // The list item also reads as running while the backend reports a run this session has not mounted.
+    return (
+      this.hookManager.__internal_isThreadRunning(item.id) ||
+      (item as { isRunning?: boolean }).isRunning === true
+    );
   }
 
   /** @deprecated Experimental since 2026-09-01. Not scheduled for removal; the API may change in any release. */
