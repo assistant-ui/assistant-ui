@@ -770,6 +770,7 @@ type ComposerTextOrigin = "external" | "recall" | "reset" | "return" | "send" | 
 
 type ConvertEveMessagesOptions = {
   readonly isRunning?: boolean | undefined;
+  readonly activeTurnId?: string | undefined;
   readonly error?: unknown;
   readonly getCreatedAt?: ((message: EveMessage) => Date) | undefined;
   readonly events?: readonly SessionStreamEvent[] | undefined;
@@ -913,7 +914,7 @@ type EveMessageContent = string | ({
   readonly filename?: string;
 })[];
 
-type EveRuntimeExtras = Pick<UseEveAgentReturn, "error" | "events" | "session"> & {
+type EveRuntimeExtras = Pick<UseEveAgentReturn, "error" | "events" | "respond" | "send" | "session" | "view"> & {
   readonly reset: UseEveAgentReturn["newSession"];
 };
 
@@ -2303,7 +2304,7 @@ declare global {
 }
 
 declare namespace entry_root_exports {
-  export { ConvertEveMessagesOptions, EveAuthorizationData, EveMessageContent, EveRuntimeExtras, UseEveAgentRuntimeOptions, convertEveMessage, convertEveMessages, getEveMessageContent, toEveInputResponse, useEveAgentRuntime, useEveError, useEveEvents, useEveReset, useEveSession };
+  export { ConvertEveMessagesOptions, EveAuthorizationData, EveMessageContent, EveRuntimeExtras, UseEveAgentRuntimeOptions, convertEveMessage, convertEveMessages, getEveMessageContent, toEveInputResponse, useEveAgentRuntime, useEveError, useEveEvents, useEveReset, useEveRespond, useEveSend, useEveSession, useEveView };
 }
 
 declare const toEveInputResponse: (response: RespondToToolApprovalOptions, inputRequest?: Interaction["request"]) => Answer;
@@ -2316,6 +2317,12 @@ declare const useEveEvents: () => EveRuntimeExtras["events"];
 
 declare const useEveReset: () => () => void;
 
+declare const useEveRespond: () => EveRuntimeExtras["respond"];
+
+declare const useEveSend: () => EveRuntimeExtras["send"];
+
 declare const useEveSession: () => EveRuntimeExtras["session"] | undefined;
+
+declare const useEveView: () => EveRuntimeExtras["view"] | undefined;
 
 export { entry_root_exports as entry_root };

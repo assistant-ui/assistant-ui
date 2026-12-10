@@ -19,13 +19,24 @@ vi.mock("@assistant-ui/store", async (importOriginal) => ({
 }));
 
 import { eveExtras, type EveRuntimeExtras } from "./eveExtras";
-import { useEveError, useEveEvents, useEveReset, useEveSession } from "./hooks";
+import {
+  useEveError,
+  useEveEvents,
+  useEveReset,
+  useEveRespond,
+  useEveSend,
+  useEveSession,
+  useEveView,
+} from "./hooks";
 
 const provideExtras = (over: Partial<EveRuntimeExtras>) =>
   eveExtras.provide({
     error: undefined,
     events: [],
     session: {} as EveRuntimeExtras["session"],
+    view: {} as EveRuntimeExtras["view"],
+    respond: vi.fn() as unknown as EveRuntimeExtras["respond"],
+    send: vi.fn() as unknown as EveRuntimeExtras["send"],
     reset: () => {},
     ...over,
   });
@@ -60,6 +71,40 @@ describe("Eve accessor hooks", () => {
     expect(renderHook(() => useEveEvents()).result.current).toBe(events);
   });
 
+  it("reads the current Eve session view from the runtime extras", () => {
+    const view = { turn: "active" } as unknown as EveRuntimeExtras["view"];
+    extrasRef.current = provideExtras({ view });
+
+    expect(renderHook(() => useEveView()).result.current).toBe(view);
+  });
+
+  it("forwards native turn policy options through useEveSend", async () => {
+    const send = vi.fn();
+    extrasRef.current = provideExtras({
+      send: send as unknown as EveRuntimeExtras["send"],
+    });
+
+    await renderHook(() => useEveSend()).result.current("follow-up", {
+      turnPolicy: "queue",
+    });
+
+    expect(send).toHaveBeenCalledWith("follow-up", { turnPolicy: "queue" });
+  });
+
+  it("forwards answers through useEveRespond", async () => {
+    const respond = vi.fn();
+    extrasRef.current = provideExtras({
+      respond: respond as unknown as EveRuntimeExtras["respond"],
+    });
+    const answers = [{ interactionId: "req_1", text: "answer" }] as Parameters<
+      EveRuntimeExtras["respond"]
+    >[0];
+
+    await renderHook(() => useEveRespond()).result.current(answers);
+
+    expect(respond).toHaveBeenCalledWith(answers);
+  });
+
   it("reads reset from the runtime extras", () => {
     const reset = vi.fn();
     extrasRef.current = provideExtras({ reset });
@@ -78,7 +123,15 @@ describe("Eve accessor hooks", () => {
     expect(renderHook(() => useEveEvents()).result.current).toBe(events);
     expect(Object.isFrozen(events)).toBe(true);
 
+    expect(renderHook(() => useEveView()).result.current).toBeUndefined();
+
     const reset = renderHook(() => useEveReset()).result.current;
     expect(() => reset()).toThrow("useEveAgentRuntime");
+
+    const send = renderHook(() => useEveSend()).result.current;
+    expect(() => send("follow-up")).toThrow("useEveAgentRuntime");
+
+    const respond = renderHook(() => useEveRespond()).result.current;
+    expect(() => respond([])).toThrow("useEveAgentRuntime");
   });
 });

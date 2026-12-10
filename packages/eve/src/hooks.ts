@@ -26,6 +26,22 @@ export const useEveSession = (): EveRuntimeExtras["session"] | undefined =>
 export const useEveEvents = (): EveRuntimeExtras["events"] =>
   eveExtras.useExtras((e) => e.events, EMPTY_EVENTS);
 
+/** Read Eve's current session view. */
+export const useEveView = (): EveRuntimeExtras["view"] | undefined =>
+  eveExtras.useExtras((e) => e.view, undefined);
+
+/** Submit answers through Eve's native interaction API. */
+export const useEveRespond = (): EveRuntimeExtras["respond"] => {
+  const aui = useAui();
+  return (...args) => eveExtras.get(aui).respond(...args);
+};
+
+/** Send a message through Eve's native API, including its `turnPolicy` options. */
+export const useEveSend = (): EveRuntimeExtras["send"] => {
+  const aui = useAui();
+  return (...args) => eveExtras.get(aui).send(...args);
+};
+
 /**
  * Returns a function that starts a new Eve session: it stops reading the
  * current session and clears its events and messages, without cancelling a

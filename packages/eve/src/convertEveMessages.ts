@@ -68,6 +68,8 @@ export type ConvertEveMessagesOptions = {
    * terminal status.
    */
   readonly isRunning?: boolean | undefined;
+  /** The current Eve turn, used to keep its streaming reply running after queued messages append. */
+  readonly activeTurnId?: string | undefined;
   /**
    * The Eve session error, mapped onto the assistant message it interrupted.
    */
@@ -97,6 +99,10 @@ const toMessageStatus = (
   if (interrupted) return interrupted;
 
   const isLast = index === messages.length - 1;
+  const isActiveStreamingReply =
+    message.metadata?.status === "streaming" &&
+    options.activeTurnId !== undefined &&
+    message.metadata.turnId === options.activeTurnId;
   const interactions = message.parts.flatMap((part) =>
     part.type === "interaction"
       ? [part]
@@ -132,7 +138,7 @@ const toMessageStatus = (
     return { type: "incomplete", reason: "error" };
   }
 
-  if (isLast && options.isRunning === true) {
+  if (options.isRunning === true && (isLast || isActiveStreamingReply)) {
     return ASSISTANT_RUNNING_STATUS;
   }
   if (message.metadata?.status === "streaming") {

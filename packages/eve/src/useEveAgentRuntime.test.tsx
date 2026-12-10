@@ -364,6 +364,57 @@ describe("useEveAgentRuntime status forwarding", () => {
       type: "running",
     });
   });
+
+  it("keeps the active streaming reply running after a queued user message", () => {
+    const view = foldEvents(
+      emptySessionView(),
+      createEveEvents([
+        {
+          at: "2026-01-02T10:00:00.000Z",
+          event: {
+            type: "turn.started",
+            data: {
+              turnId: "t1",
+              cause: { deliveryId: "d1" },
+              follows: null,
+            },
+          },
+        },
+      ]),
+    );
+    expect(activeTurn(view)?.turnId).toBe("t1");
+    mockUseEveAgent.mockReturnValue(
+      createAgent({
+        status: "busy",
+        view,
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            metadata: { turnId: "t1" },
+            parts: [{ type: "text", text: "First question" }],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { turnId: "t1", status: "streaming" },
+            parts: [{ type: "text", text: "Still answering" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            parts: [{ type: "text", text: "Follow-up" }],
+          },
+        ],
+      }) as never,
+    );
+
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    expect(
+      result.current.thread.getMessageById("a1").getState().status,
+    ).toEqual({ type: "running" });
+  });
 });
 
 describe("useEveAgentRuntime tool approval responses", () => {
@@ -390,6 +441,60 @@ describe("useEveAgentRuntime tool approval responses", () => {
               status: "open",
               request: {
                 prompt: "What should the subject line be?",
+                kind: "question",
+                display: "text",
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const multiRequestData: MessageFixture = {
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool",
+            state: "approval",
+            callId: "call_1",
+            stepIndex: 0,
+            kind: "tool",
+            name: "ask_question",
+            label: "ask_question",
+            input: {},
+            interaction: {
+              interactionId: "req_1",
+              turnId: "t1",
+              stepIndex: 0,
+              status: "open",
+              request: {
+                prompt: "First question",
+                kind: "question",
+                display: "text",
+              },
+            },
+          },
+          {
+            type: "tool",
+            state: "approval",
+            callId: "call_2",
+            stepIndex: 0,
+            kind: "tool",
+            name: "ask_question",
+            label: "ask_question",
+            input: {},
+            interaction: {
+              interactionId: "req_2",
+              turnId: "t1",
+              stepIndex: 0,
+              status: "open",
+              request: {
+                prompt: "Second question",
                 kind: "question",
                 display: "text",
               },
@@ -523,6 +628,52 @@ describe("useEveAgentRuntime tool approval responses", () => {
     expect(agent.respond).toHaveBeenCalledWith([
       { interactionId: "req_1", text: "Quarterly results" },
     ]);
+  });
+
+  it("dispatches answers to sibling interactions before the first delivery settles", async () => {
+    let resolveFirst!: () => void;
+    let resolveSecond!: () => void;
+    const first = new Promise<void>((resolve) => (resolveFirst = resolve));
+    const second = new Promise<void>((resolve) => (resolveSecond = resolve));
+    const respond = vi
+      .fn()
+      .mockImplementationOnce(() => first)
+      .mockImplementationOnce(() => second);
+    const agent = createAgent({
+      messages: multiRequestData.messages,
+      respond,
+    });
+    mockUseEveAgent.mockReturnValue(agent as never);
+
+    const { result } = renderHook(() => useEveAgentRuntime());
+    const answer = (callId: string, text: string) =>
+      result.current.thread
+        .getMessageById("a1")
+        .getMessagePartByToolCallId(callId)
+        .respondToToolApproval({ approved: true, reason: text });
+    let answers: (Promise<unknown> | void)[] = [];
+
+    try {
+      await act(async () => {
+        answers = [
+          answer("call_1", "First answer"),
+          answer("call_2", "Second answer"),
+        ];
+      });
+      await waitFor(() => expect(agent.respond).toHaveBeenCalledTimes(2));
+      expect(agent.respond).toHaveBeenNthCalledWith(1, [
+        { interactionId: "req_1", text: "First answer" },
+      ]);
+      expect(agent.respond).toHaveBeenNthCalledWith(2, [
+        { interactionId: "req_2", text: "Second answer" },
+      ]);
+    } finally {
+      resolveFirst();
+      resolveSecond();
+      await Promise.allSettled(
+        answers.map((answer) => Promise.resolve(answer)),
+      );
+    }
   });
 
   it("submits an approval using the interaction's option id", async () => {
@@ -961,19 +1112,26 @@ describe("useEveAgentRuntime staged messages", () => {
 });
 
 describe("useEveAgentRuntime extras wiring", () => {
-  it("provides error, events, and session through the runtime extras", () => {
+  it("provides Eve state and native operations through the runtime extras", () => {
     const error = new Error("boom");
     const events = [{ type: "session.started" }];
     const session = { sessionId: "s1" };
-    mockUseEveAgent.mockReturnValue(
-      createAgent({ status: "idle", error, events, session }) as never,
-    );
+    const view = emptySessionView();
+    const agent = createAgent({ status: "idle", error, events, session, view });
+    mockUseEveAgent.mockReturnValue(agent as never);
 
     const { result } = renderHook(() => useEveAgentRuntime());
 
     expect(
       eveExtras.tryGet(result.current.thread.getState().extras),
-    ).toMatchObject({ error, events, session });
+    ).toMatchObject({
+      error,
+      events,
+      session,
+      view,
+      respond: agent.respond,
+      send: agent.send,
+    });
   });
 
   it("discards staged inputs when reset is invoked", async () => {

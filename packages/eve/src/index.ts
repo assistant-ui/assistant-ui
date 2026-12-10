@@ -13,5 +13,13 @@ export type {
 } from "./convertEveMessages";
 export { useEveAgentRuntime } from "./useEveAgentRuntime";
 export type { UseEveAgentRuntimeOptions } from "./useEveAgentRuntime";
-export { useEveError, useEveEvents, useEveReset, useEveSession } from "./hooks";
+export {
+  useEveError,
+  useEveEvents,
+  useEveReset,
+  useEveRespond,
+  useEveSend,
+  useEveSession,
+  useEveView,
+} from "./hooks";
 export type { EveRuntimeExtras } from "./eveExtras";
