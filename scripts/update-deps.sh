@@ -34,10 +34,11 @@ report_trust_downgrade() {
   trust_downgraded || return 0
   echo "" >&2
   echo "pnpm refused a release that lost the trusted publishing or provenance an earlier" >&2
-  echo "release had. Check the release named above on the registry, add its exact" >&2
-  echo "name@version to trustPolicyExclude in pnpm-workspace.yaml, restore the manifests" >&2
-  echo "and lockfile, and rerun with \`bash scripts/update-deps.sh\`: \`pnpm deps:update\`" >&2
-  echo "first installs the old lockfile, which prunes the new entry." >&2
+  echo "release had. Check the release named above against the update-deps skill's trust" >&2
+  echo "rule; if it passes, add its exact name@version to trustPolicyExclude in" >&2
+  echo "pnpm-workspace.yaml, restore the manifests and lockfile, and rerun with" >&2
+  echo "\`bash scripts/update-deps.sh\`: \`pnpm deps:update\` first installs the old lockfile," >&2
+  echo "which prunes the new entry. A release that fails the rule is held instead." >&2
   return 0
 }
 

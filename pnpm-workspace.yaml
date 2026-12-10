@@ -55,7 +55,7 @@ update:
     # cross-spawn 8 and string-width 9 require Node 22, while setup-agent and Ink 6 support Node 20.
     - cross-spawn
     - string-width
-    # vercel releases after the CLI's public source (65.4.0 in vercel/vercel) have no provenance and no public tag for a gitHead, so they fail the update-deps skill's trust check.
+    # vercel releases from 58.5.1 on have no provenance, no gitHead and no public tag, so they fail the update-deps skill's trust check.
     - vercel
 
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
