@@ -50,7 +50,10 @@ The server holds each run's Cloud lease and stores the reply (`DurableAGUI(cloud
 - A thread opened or reloaded mid-answer follows the run at once, from the server's stream.
 - Two tabs on one thread both follow it, and one reply is stored.
 - A run nobody watches is stored all the same.
-- The thread list shows a spinner on running threads that are not open (needs Assistant Cloud v0.2.13 or newer).
+- A run that continues after a tool result is stored the same way, and a reply Cloud could not take is stored again once Cloud answers.
+- The thread list shows a spinner on running threads that are not open.
+
+This needs Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the spinner.
 
 `lib/cloud-durable.ts` reads the thread from the durable server before each load, so Stop can name the run.
 

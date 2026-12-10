@@ -38,6 +38,8 @@ DEFAULT_CLOUD_BASE_URL = "https://backend.assistant-api.com"
 DEFAULT_CHECKPOINT_INTERVAL = 5.0
 DEFAULT_OPEN_TIMEOUT = 10.0
 DEFAULT_SETTLE_TIMEOUT = 5.0
+DEFAULT_RETRY_FOR = 300.0
+_MAX_RETRY_DELAY = 30.0
 DEFAULT_HEARTBEAT_INTERVAL = 20.0
 _OPEN_RETRY_INTERVAL = 0.25
 _OPEN_GRACE_AFTER_END = 2.0
@@ -120,6 +122,15 @@ async def _send(
     )
 
 
+def _parent_reference(message_id: str) -> dict[str, str]:
+    """How a write names the message with this client id. A message loaded
+    from Cloud has its Cloud id; any other was stored under its own id as
+    `external_id`.
+    """
+    key = "parent_id" if message_id.startswith("msg_") else "parent_external_id"
+    return {key: message_id}
+
+
 def _external_id(value: str) -> str:
     if 1 <= len(value) <= _MAX_EXTERNAL_ID:
         return value
@@ -149,6 +160,8 @@ class AssistantCloudRuns:
         settle_timeout: How long the end of a run waits for Cloud to store
             the settled reply and end the lease. Past it the run finishes
             for its clients, and Cloud is written in the background.
+        retry_for: How long after a run ends its settled reply and the end
+            of its lease are retried while Cloud fails.
 
     The Cloud thread is the one whose `external_id` is the AG-UI thread id.
     Needs Assistant Cloud v0.2.12 or newer. A Cloud failure is logged and
@@ -166,14 +179,16 @@ class AssistantCloudRuns:
         checkpoint_interval: float = DEFAULT_CHECKPOINT_INTERVAL,
         open_timeout: float = DEFAULT_OPEN_TIMEOUT,
         settle_timeout: float = DEFAULT_SETTLE_TIMEOUT,
+        retry_for: float = DEFAULT_RETRY_FOR,
     ) -> None:
         if headers is None and (api_key is None or user is None):
             raise ValueError("pass api_key and user, or headers")
         if headers is not None and (api_key is not None or user is not None):
             raise ValueError("pass api_key and user, or headers, not both")
-        if checkpoint_interval <= 0 or open_timeout < 0 or settle_timeout < 0:
+        if checkpoint_interval <= 0 or min(open_timeout, settle_timeout, retry_for) < 0:
             raise ValueError(
-                "checkpoint_interval, open_timeout and settle_timeout must be positive"
+                "checkpoint_interval, open_timeout, settle_timeout and retry_for "
+                "must be positive"
             )
         self._api_key = api_key
         self._user = user
@@ -183,6 +198,7 @@ class AssistantCloudRuns:
         self._checkpoint_interval = checkpoint_interval
         self._open_timeout = open_timeout
         self._settle_timeout = settle_timeout
+        self._retry_for = retry_for
 
     async def _request_headers(self, request: Request) -> dict[str, str] | None:
         if self._headers is not None:
@@ -206,25 +222,29 @@ class AssistantCloudRuns:
         self, request: Request, run_input: RunAgentInput
     ) -> CloudRun | None:
         """The Cloud side of one run, or None when the run stores nothing:
-        the request has no Cloud identity, or its input does not end with a
-        message Cloud can know by id.
+        the request has no Cloud identity, or its input holds no message
+        Cloud can know by id.
         """
         headers = await self._request_headers(request)
         if headers is None:
             return None
-        parent = run_input.messages[-1] if run_input.messages else None
-        parent_id = getattr(parent, "id", None)
-        # Only a user's message is stored under its own id by the browser.
-        if getattr(parent, "role", None) != "user" or not parent_id:
-            return None
-        if len(parent_id) > _MAX_EXTERNAL_ID:
+        # The reply's parent is the last user or assistant message of the input: tool results that follow belong to that assistant message.
+        parent_id = next(
+            (
+                getattr(message, "id", None)
+                for message in reversed(run_input.messages or [])
+                if getattr(message, "role", None) in ("user", "assistant")
+            ),
+            None,
+        )
+        if not parent_id or len(parent_id) > _MAX_EXTERNAL_ID:
             return None
         return CloudRun(
             self,
             headers,
             thread_external_id=run_input.thread_id,
-            parent_external_id=parent_id,
-            reply_external_id=_external_id(run_input.run_id),
+            parent=_parent_reference(parent_id),
+            run_id=run_input.run_id,
         )
 
     async def _call(
@@ -264,14 +284,14 @@ class CloudRun:
         headers: Mapping[str, str],
         *,
         thread_external_id: str,
-        parent_external_id: str,
-        reply_external_id: str,
+        parent: Mapping[str, str],
+        run_id: str,
     ) -> None:
         self._cloud = cloud
         self._headers = headers
         self._thread_external_id = thread_external_id
-        self._parent_external_id = parent_external_id
-        self._reply_external_id = reply_external_id
+        self._parent = dict(parent)
+        self._run_id = run_id
         self._reply = AgUiMessageFolder()
         self._reason: RunEndReason | None = None
         self._wake = asyncio.Event()
@@ -298,7 +318,7 @@ class CloudRun:
                 self._reply.add(event)
             except Exception:
                 logger.warning("could not fold an event into the reply", exc_info=True)
-            if not self._signalled and not self._reply.empty:
+            if not self._signalled and self._reply.message_id is not None:
                 # The first content is stored at once, so the reply's row exists early.
                 self._signalled = True
                 self._wake.set()
@@ -348,8 +368,11 @@ class CloudRun:
         """Finds the thread and opens its lease, waiting for the browser to
         store the thread and the message the run answers.
         """
-        deadline = time.monotonic() + self._cloud._open_timeout
+        started = time.monotonic()
+        delay = _OPEN_RETRY_INTERVAL
         while True:
+            # Missing: the browser has not stored the thread or the message yet.
+            missing = True
             try:
                 if self._thread_id is None:
                     listed = await self._call(
@@ -362,25 +385,33 @@ class CloudRun:
                         self._thread_id = str(threads[0]["id"])
                 if self._thread_id is not None:
                     opened = await self._call(
-                        "POST",
-                        f"/threads/{self._thread_id}/runs",
-                        body={"parent_external_id": self._parent_external_id},
+                        "POST", f"/threads/{self._thread_id}/runs", body=self._parent
                     )
                     self._lease_id = str(opened["lease_id"])
                     self._follow_interval(opened)
                     return True
-            except _CloudError as error:
-                # 400: the message is not stored yet. Anything else will not get better by waiting.
-                if error.status != 400:
+            except Exception as error:
+                status = error.status if isinstance(error, _CloudError) else None
+                if status in (401, 403, 404):
                     raise
+                if status != 400:
+                    # Cloud is failing: it is tried again for as long as the reply could still be stored.
+                    missing = False
+                    logger.warning("could not open the Assistant Cloud run: %s", error)
             now = time.monotonic()
-            # A run that already ended waits a little longer for its message, then gives up.
-            if now >= deadline or (
-                self._finished_at is not None
-                and now >= self._finished_at + _OPEN_GRACE_AFTER_END
-            ):
-                return False
-            await asyncio.sleep(_OPEN_RETRY_INTERVAL)
+            ended = self._finished_at
+            if missing:
+                # A run that already ended waits a little longer for its message, then gives up.
+                if now >= started + self._cloud._open_timeout or (
+                    ended is not None and now >= ended + _OPEN_GRACE_AFTER_END
+                ):
+                    return False
+                delay = _OPEN_RETRY_INTERVAL
+            else:
+                if ended is not None and now >= ended + self._cloud._retry_for:
+                    return False
+                delay = min(delay * 2, _MAX_RETRY_DELAY)
+            await asyncio.sleep(delay)
 
     async def _write(self) -> None:
         version = self._reply.version
@@ -391,8 +422,11 @@ class CloudRun:
                 f"/threads/{self._thread_id}/messages",
                 body={
                     "parent_id": None,
-                    "parent_external_id": self._parent_external_id,
-                    "external_id": self._reply_external_id,
+                    **self._parent,
+                    # The id the run gave its first message: a tab that stores the reply uses the same, so Cloud keeps one row.
+                    "external_id": _external_id(
+                        self._reply.message_id or self._run_id
+                    ),
                     "format": "aui/v0",
                     "content": content,
                     "lease_id": self._lease_id,
@@ -424,7 +458,7 @@ class CloudRun:
                     "Assistant Cloud has no thread %r with message %r; "
                     "the run's reply is not stored there",
                     self._thread_external_id,
-                    self._parent_external_id,
+                    next(iter(self._parent.values())),
                 )
                 return
         except Exception:
@@ -435,8 +469,10 @@ class CloudRun:
         while self._reason is None:
             now = time.monotonic()
             first = self._written_version == -1
+            # The first write waits for the id the reply is stored under.
             dirty = (
-                self._reply.version != self._written_version and not self._reply.empty
+                self._reply.version != self._written_version
+                and self._reply.message_id is not None
             )
             write_at = (
                 None if not dirty else now if first else self._last_write + checkpoint
@@ -468,21 +504,31 @@ class CloudRun:
         await self._settle()
 
     async def _settle(self) -> None:
+        """Stores the settled reply and ends the lease, again while Cloud
+        fails: nobody else stores the reply when no tab is open.
+        """
         reason: RunEndReason = self._reason or "error"
-        try:
-            if not self._reply.empty or self._message_id is not None:
-                await self._write()
-        except _CloudError as error:
-            if error.status == 409:
+        deadline = time.monotonic() + self._cloud._retry_for
+        delay = 1.0
+        stored = self._reply.empty and self._message_id is None
+        while True:
+            try:
+                if not stored:
+                    await self._write()
+                    stored = True
+                await self._call(
+                    "POST",
+                    f"/threads/{self._thread_id}/runs/{self._lease_id}/end",
+                    body={"reason": reason},
+                )
                 return
-            logger.warning("could not store the settled reply", exc_info=True)
-        except Exception:
-            logger.warning("could not store the settled reply", exc_info=True)
-        try:
-            await self._call(
-                "POST",
-                f"/threads/{self._thread_id}/runs/{self._lease_id}/end",
-                body={"reason": reason},
-            )
-        except Exception:
-            logger.warning("could not end the Assistant Cloud run", exc_info=True)
+            except Exception as error:
+                if isinstance(error, _CloudError) and error.status == 409:
+                    # A newer run took the thread's lease: the reply is no longer this run's to write.
+                    return
+                logger.warning("could not settle the Assistant Cloud run: %s", error)
+            if time.monotonic() + delay > deadline:
+                logger.warning("gave up storing the run's reply in Assistant Cloud")
+                return
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, _MAX_RETRY_DELAY)

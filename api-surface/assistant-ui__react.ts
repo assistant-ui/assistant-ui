@@ -1539,6 +1539,10 @@ type CloudRunLease = {
   heartbeat_interval_ms: number;
 };
 
+type CloudServerRuns = boolean | {
+  replyId?: (message: ThreadMessage) => string | undefined;
+} | undefined;
+
 type CloudThread = {
   title: string;
   last_message_at: Date;
@@ -1557,7 +1561,7 @@ type CloudThreadListAdapter = {
   cloud: AssistantCloud;
   scopeId?: string | undefined;
   runtimeHook: () => AssistantRuntime;
-  unstable_serverRuns?: boolean | undefined;
+  unstable_serverRuns?: CloudServerRuns;
   create?(threadId: string): Promise<ThreadData>;
   delete?(threadId: string): Promise<void>;
 };
@@ -1569,7 +1573,7 @@ type CloudThreadListAdapterOptions = {
   create?: ((threadId: string) => Promise<ThreadData$1>) | undefined;
   delete?: ((threadId: string) => Promise<void>) | undefined;
   staleAfter?: number | undefined;
-  unstable_serverRuns?: boolean | undefined;
+  unstable_serverRuns?: CloudServerRuns;
   upsert?: boolean | undefined;
 };
 
@@ -1578,6 +1582,7 @@ type CloudThreadRun = {
   message_id: string | null;
   parent_id: string | null;
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 type CompleteAttachment = BaseAttachment & {

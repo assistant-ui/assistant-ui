@@ -35,7 +35,7 @@ export const useCloudThreadListAdapter = (
           cloudRef,
           scopeRef,
           () => adapterRef.current.staleAfter,
-          () => adapterRef.current.unstable_serverRuns === true,
+          () => adapterRef.current.unstable_serverRuns,
         );
       },
   );

@@ -52,13 +52,13 @@ A run lives in the tab that streams it. When a run starts, the cloud adapter ope
 
 A thread has one running lease at a time, and the newest run wins: starting a run ends the thread's other running lease, and the older tab stops writing its reply.
 
-The server ends a run only after six hours without a heartbeat. Other tabs read how long ago its last heartbeat was, and treat a run that went `staleAfter` without one (30 seconds by default) as interrupted. That is what a run whose tab closed or lost its connection looks like.
+The server ends a run only after six hours without a heartbeat. Other tabs read how long ago its last heartbeat was, and treat a run that went `staleAfter` without one (30 seconds by default) as interrupted. When the server reports the run's heartbeat interval (Assistant Cloud v0.2.13 or newer), the run reads as interrupted only after two and a half intervals if that is longer, 50 seconds with the default interval, so one missed heartbeat does not interrupt it. That is what a run whose tab closed or lost its connection looks like.
 
 ```tsx
 const adapter = useCloudThreadListAdapter({ cloud, staleAfter: 60_000 });
 ```
 
-When a backend that outlives the tab runs the agent, that backend holds the lease and stores the reply, and the tab opens none: set `unstable_serverRuns` on the thread list. A thread opened mid-run then loads without the stored partial reply and with `unstable_resume`, so the runtime follows the run from the backend's stream, and the thread list reports the thread as running while its lease is fresh. [Durable threads](/docs/runtimes/ag-ui/durable-threads#with-assistant-cloud) shows the setup.
+When a backend that outlives the tab runs the agent, that backend holds the lease and stores the reply, and the tab opens none: set `unstable_serverRuns` on the thread list. A thread opened mid-run then loads without the stored partial reply and with `unstable_resume`, so the runtime follows the run from the backend's stream, and the thread list reports the thread as running while its lease is fresh. This needs Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the list. [Durable threads](/docs/runtimes/ag-ui/durable-threads#with-assistant-cloud) shows the setup.
 
 `s.thread.runState` says where the reply to the thread's last message stands. It reads `"in-progress"` while this tab runs it, as `s.thread.isRunning` does, and also while another tab or session drives it; `isRunning` stays false then, since this tab cannot stop that run. What a thread shows depends on whether the run stored a reply yet:
 

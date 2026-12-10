@@ -1,6 +1,7 @@
 "use client";
 
 import type { AssistantCloud } from "assistant-cloud";
+import type { CloudServerRuns } from "./AssistantCloudThreadHistoryAdapter";
 import type { AssistantRuntime } from "../../../runtime/api/assistant-runtime";
 import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
 import { useCloudThreadListAdapter } from "./useCloudThreadListAdapter";
@@ -16,7 +17,7 @@ type CloudThreadListAdapter = {
   runtimeHook: () => AssistantRuntime;
 
   /** @deprecated Experimental since 2026-12-10. Not scheduled for removal; the API may change in any release. */
-  unstable_serverRuns?: boolean | undefined;
+  unstable_serverRuns?: CloudServerRuns;
 
   create?(threadId: string): Promise<ThreadData>;
   delete?(threadId: string): Promise<void>;

@@ -20,7 +20,7 @@ import {
 } from "@assistant-ui/react";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { withDurableRuns } from "./cloud-durable";
+import { durableServerRuns, withDurableRuns } from "./cloud-durable";
 import { DurableHttpAgent } from "./durable-agent";
 import { startFakeCloud, type FakeCloud } from "./testing/fake-cloud";
 
@@ -113,6 +113,7 @@ const openTab = async (): Promise<Tab> => {
     );
     return useAgUiRuntime({
       agent,
+      joinStrategy: "concat-content",
       ...(history ? { adapters: { history } } : undefined),
     });
   };
@@ -120,7 +121,7 @@ const openTab = async (): Promise<Tab> => {
     runtime = useCloudThreadListRuntime({
       cloud: client,
       runtimeHook: useDurableThreadRuntime,
-      unstable_serverRuns: true,
+      unstable_serverRuns: durableServerRuns,
       create: async (threadId) => ({ externalId: threadId }),
     });
     return (

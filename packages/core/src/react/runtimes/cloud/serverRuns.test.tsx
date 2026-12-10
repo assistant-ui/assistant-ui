@@ -4,7 +4,10 @@ import { renderHook } from "@testing-library/react";
 import type { AssistantCloud } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadMessage } from "../../../types/message";
-import { useScopedAssistantCloudThreadHistoryAdapter } from "./AssistantCloudThreadHistoryAdapter";
+import {
+  type CloudServerRuns,
+  useScopedAssistantCloudThreadHistoryAdapter,
+} from "./AssistantCloudThreadHistoryAdapter";
 import { auiV0Encode } from "./auiV0";
 import { cloudRunningThreadsOf, type CloudThread } from "./cloudRunningThreads";
 import { createCloudThreadListAdapter } from "./createCloudThreadListAdapter";
@@ -119,7 +122,7 @@ const makeCloud = (store: {
     runs: { report: vi.fn(async () => undefined) },
   }) as unknown as AssistantCloud;
 
-const mount = (cloud: AssistantCloud, serverRuns = true) => {
+const mount = (cloud: AssistantCloud, serverRuns: CloudServerRuns = true) => {
   const cloudRef = { current: cloud };
   // A scope of its own, so tests do not share the thread's id mapping.
   const scopeRef = { current: Symbol("scope") };
@@ -188,91 +191,123 @@ describe("cloud history with unstable_serverRuns", () => {
     });
   });
 
-  it("maps a settled reply to the row the run is bound to instead of storing it", async () => {
-    const store = {
-      rows: [user, partial],
-      run: freshRun("msg_a1") as Run | null,
-    };
-    const cloud = makeCloud(store);
-    const history = mount(cloud);
+  const replyId = (m: ThreadMessage) =>
+    (m.metadata.custom as { wireId?: string }).wireId;
+  const reply = (status?: ThreadMessage["status"]) =>
+    ({
+      ...message("local-reply", "assistant", "whole"),
+      ...(status ? { status } : undefined),
+      metadata: {
+        ...message("local-reply", "assistant", "whole").metadata,
+        custom: { wireId: "wire-1" },
+      },
+    }) as ThreadMessage;
+  const stored = (text: string, running: boolean) =>
+    ({
+      ...row("msg_a1", "msg_u1", "assistant", text, 1),
+      external_id: "wire-1",
+      content: {
+        ...auiV0Encode(message("msg_a1", "assistant", text)),
+        ...(running ? { status: { type: "running" } } : undefined),
+      },
+    }) as ReturnType<typeof row>;
+
+  it("takes the row the backend settled under the reply's id, and stores nothing", async () => {
+    const cloud = makeCloud({
+      rows: [user, stored("whole", false)],
+      run: null,
+    });
+    const history = mount(cloud, { replyId });
     await history.load();
 
-    await history.append({
-      parentId: "msg_u1",
-      message: message("local-reply", "assistant", "whole"),
-    });
+    await history.append({ parentId: "msg_u1", message: reply() });
     expect(cloud.threads.messages.create).not.toHaveBeenCalled();
-    expect(cloud.threads.messages.update).not.toHaveBeenCalled();
 
     // The next message chains under the backend's row.
     await history.append({
       parentId: "local-reply",
       message: message("local-u2", "user", "again"),
     });
-    expect(cloud.threads.messages.create).toHaveBeenCalledTimes(1);
     expect(
       vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
     ).toMatchObject({ parent_id: "msg_a1", external_id: "local-u2" });
   });
 
-  it("after the run ended, adopts the newest reply under the parent that it does not show yet", async () => {
-    const older = row("msg_a0", "msg_u1", "assistant", "first answer", 1);
-    const store = { rows: [user, older], run: null as Run | null };
-    const cloud = makeCloud(store);
-    const history = mount(cloud);
-    // The older reply is on screen; the backend then stores a regenerated one.
-    await history.load();
-    store.rows.push(row("msg_a2", "msg_u1", "assistant", "second answer", 1));
-
-    await history.append({
-      parentId: "msg_u1",
-      message: message("local-reply", "assistant", "second answer"),
-    });
-    expect(cloud.threads.messages.create).not.toHaveBeenCalled();
-    await history.append({
-      parentId: "local-reply",
-      message: message("local-u2", "user", "again"),
-    });
-    expect(
-      vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
-    ).toMatchObject({ parent_id: "msg_a2" });
-  });
-
-  it("waits for a run that has not stored its reply yet", async () => {
-    vi.useFakeTimers();
-    const store = { rows: [user], run: freshRun(null) as Run | null };
-    const cloud = makeCloud(store);
-    const history = mount(cloud);
+  it("stores the whole reply over a row the backend left running", async () => {
+    // The backend's last write failed: its row is truncated and still reads as running.
+    const cloud = makeCloud({ rows: [user, stored("half", true)], run: null });
+    const history = mount(cloud, { replyId });
     await history.load();
 
-    const appended = history.append({
-      parentId: "msg_u1",
-      message: message("local-reply", "assistant", "whole"),
-    });
-    await vi.advanceTimersByTimeAsync(100);
-    store.rows.push(partial);
-    store.run = null;
-    await vi.advanceTimersByTimeAsync(300);
-    await appended;
-    expect(cloud.threads.messages.create).not.toHaveBeenCalled();
-  });
-
-  it("stores the reply itself when the backend stored none", async () => {
-    vi.useFakeTimers();
-    const cloud = makeCloud({ rows: [user], run: null });
-    const history = mount(cloud);
-    await history.load();
-
-    const appended = history.append({
-      parentId: "msg_u1",
-      message: message("local-reply", "assistant", "whole"),
-    });
-    await vi.advanceTimersByTimeAsync(10_000);
-    await appended;
+    await history.append({ parentId: "msg_u1", message: reply() });
     expect(cloud.threads.messages.create).toHaveBeenCalledTimes(1);
     expect(
       vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
-    ).toMatchObject({ parent_id: "msg_u1", external_id: "local-reply" });
+    ).toMatchObject({
+      parent_id: "msg_u1",
+      external_id: "wire-1",
+      content: { content: [{ type: "text", text: "whole" }] },
+    });
+  });
+
+  it("leaves a row the backend still writes alone when this session saw less of the run", async () => {
+    const cloud = makeCloud({
+      rows: [user, stored("half", true)],
+      run: freshRun("msg_a1"),
+    });
+    const history = mount(cloud, { replyId });
+    await history.load();
+    // The connection was cut: the tab's reply is incomplete, the run goes on.
+    await history.append({
+      parentId: "msg_u1",
+      message: reply({ type: "incomplete", reason: "error" }),
+    });
+    expect(cloud.threads.messages.create).not.toHaveBeenCalled();
+  });
+
+  it("stores a complete reply over a running row even while its lease is fresh", async () => {
+    // The run is over, so the backend's row should be settled: its final write is failing.
+    const cloud = makeCloud({
+      rows: [user, stored("half", true)],
+      run: freshRun("msg_a1"),
+    });
+    const history = mount(cloud, { replyId });
+    await history.load();
+    await history.append({ parentId: "msg_u1", message: reply() });
+    expect(cloud.threads.messages.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores a reply the backend stored nothing of under the id the backend would use", async () => {
+    const cloud = makeCloud({ rows: [user], run: null });
+    const history = mount(cloud, { replyId });
+    await history.load();
+
+    await history.append({ parentId: "msg_u1", message: reply() });
+    // Cloud keeps one row per external id, so a late write of the backend lands on this row.
+    expect(
+      vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
+    ).toMatchObject({ parent_id: "msg_u1", external_id: "wire-1" });
+  });
+
+  it("uses the message's own id without a replyId", async () => {
+    const cloud = makeCloud({ rows: [user], run: null });
+    const history = mount(cloud);
+    await history.load();
+    await history.append({ parentId: "msg_u1", message: reply() });
+    expect(
+      vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
+    ).toMatchObject({ external_id: "local-reply" });
+  });
+
+  it("leaves a reply that is still running to the backend", async () => {
+    const cloud = makeCloud({ rows: [user], run: freshRun(null) });
+    const history = mount(cloud, { replyId });
+    await history.append({
+      parentId: "msg_u1",
+      message: reply({ type: "running" }),
+    });
+    expect(cloud.threads.messages.list).not.toHaveBeenCalled();
+    expect(cloud.threads.messages.create).not.toHaveBeenCalled();
   });
 
   it("stores the user's messages as before", async () => {
@@ -322,6 +357,22 @@ describe("cloud running threads", () => {
         thread("t1", running),
         thread("t2", null),
         thread("t3", { ...running, last_heartbeat_ms_ago: 60_000 }),
+      ],
+    };
+    const adapter = createCloudThreadListAdapter({
+      cloud: makeListCloud(threads),
+      unstable_serverRuns: true,
+    });
+    await adapter.list();
+    expect([...adapter.unstable_runningThreads!.getSnapshot()]).toEqual(["t1"]);
+  });
+
+  it("keeps a thread that missed one beat as running when the server reports its interval", async () => {
+    const quiet = { ...running, last_heartbeat_ms_ago: 35_000 };
+    const threads = {
+      current: [
+        thread("t1", { ...quiet, heartbeat_interval_ms: 20_000 } as Run),
+        thread("t2", quiet),
       ],
     };
     const adapter = createCloudThreadListAdapter({

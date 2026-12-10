@@ -6,6 +6,7 @@ export type {
   AssistantCloudThreadMessageFeedbackBody,
   AssistantCloudThreadMessageFeedbackResponse,
 } from "./AssistantCloudThreadMessages";
+export { runStaleAfterMs } from "./AssistantCloudThreadMessages";
 export type {
   AssistantCloudThreadRuns,
   AssistantCloudRunHeartbeatResponse,

@@ -2,6 +2,7 @@ import type { ReadonlyJSONObject } from "assistant-stream/utils";
 import type { AssistantCloud } from "./AssistantCloud";
 import {
   listThreadMessagePages,
+  runStaleAfterMs,
   type CloudMessage,
   type CloudMessageRun,
   type CloudThreadRun,
@@ -85,6 +86,8 @@ export class CloudMessagePersistence {
   private deleting = new Map<string, Set<Promise<boolean>>>();
   private getCloud: () => AssistantCloud;
   private staleAfter: number;
+  /** The heartbeat interval the server last reported on a thread's run. */
+  private heartbeatInterval: number | undefined;
 
   constructor(cloud: AssistantCloud, options?: CloudMessagePersistenceOptions);
   constructor(
@@ -114,9 +117,10 @@ export class CloudMessagePersistence {
   ): CloudRunState | undefined {
     if (run?.status !== "running") return undefined;
     const quietMs = run.last_heartbeat_ms_ago + sinceReadMs;
-    return quietMs >= this.staleAfter
+    const staleAfter = runStaleAfterMs(this.staleAfter, this.heartbeatInterval);
+    return quietMs >= staleAfter
       ? { status: "stale" }
-      : { status: "in-progress", staleInMs: this.staleAfter - quietMs };
+      : { status: "in-progress", staleInMs: staleAfter - quietMs };
   }
 
   /**
@@ -149,6 +153,8 @@ export class CloudMessagePersistence {
     readAt = Date.now(),
   ): void {
     this.threadRuns.set(threadId, { run, readAt });
+    if (run?.heartbeat_interval_ms)
+      this.heartbeatInterval = run.heartbeat_interval_ms;
   }
 
   /**

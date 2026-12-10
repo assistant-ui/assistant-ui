@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AssistantCloudAPI } from "./AssistantCloudAPI";
 import { AssistantCloudThreads } from "./AssistantCloudThreads";
+import { runStaleAfterMs } from "./AssistantCloudThreadMessages";
 
 const createCloudThreads = () => {
   const makeRequest = vi.fn();
@@ -113,6 +114,7 @@ describe("AssistantCloudThreads responses", () => {
       message_id: null,
       parent_id: "msg_1",
       last_heartbeat_ms_ago: 1200,
+      heartbeat_interval_ms: 20_000,
     };
     makeRequest.mockResolvedValueOnce({
       threads: [
@@ -159,5 +161,13 @@ describe("AssistantCloudThreads responses", () => {
     await expect(threads.get("thread-1")).rejects.toThrow(
       'Invalid Assistant Cloud response for "thread.updated_at": expected a canonical ISO timestamp',
     );
+  });
+});
+
+describe("runStaleAfterMs", () => {
+  it("waits two and a half reported beats when that is longer than staleAfter", () => {
+    expect(runStaleAfterMs(30_000, undefined)).toBe(30_000);
+    expect(runStaleAfterMs(30_000, 20_000)).toBe(50_000);
+    expect(runStaleAfterMs(120_000, 20_000)).toBe(120_000);
   });
 });

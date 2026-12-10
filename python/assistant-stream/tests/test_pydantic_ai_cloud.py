@@ -89,6 +89,13 @@ class FakeCloud:
         (lease,) = self.leases.values()
         return lease
 
+    def _parent(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        if body.get("parent_id"):
+            return next(
+                (row for row in self.rows if row["id"] == body["parent_id"]), None
+            )
+        return self._row(body.get("parent_external_id"))
+
     def _row(self, external_id: str | None) -> dict[str, Any] | None:
         return next(
             (row for row in self.rows if row["external_id"] == external_id), None
@@ -117,7 +124,7 @@ class FakeCloud:
                     ]
                 }
         if method == "POST" and parts[2:] == ["runs"]:
-            parent = self._row(body.get("parent_external_id"))
+            parent = self._parent(body)
             if parent is None:
                 return 400, {
                         "error": "Parent message with external_id not found in thread"
@@ -160,7 +167,7 @@ class FakeCloud:
             row = {
                 "id": f"msg_{len(self.rows) + 1}",
                 "external_id": body["external_id"],
-                "parent_id": self._row(body["parent_external_id"])["id"],
+                "parent_id": self._parent(body)["id"],
                 "content": body["content"],
                 "format": body["format"],
                 "writes": 1,
@@ -215,13 +222,17 @@ def _durable(cloud: FakeCloud, **options: Any):
 
 
 async def _start(
-    durable: DurableAGUI, *, user: str | None = "user-1", run_id: str = "run-1"
+    durable: DurableAGUI,
+    *,
+    user: str | None = "user-1",
+    run_id: str = "run-1",
+    messages: list[dict[str, Any]] | None = None,
 ):
     run_input = {
         "threadId": "durable-1",
         "runId": run_id,
         "state": {},
-        "messages": [{"id": "u1", "role": "user", "content": "Hi"}],
+        "messages": messages or [{"id": "u1", "role": "user", "content": "Hi"}],
         "tools": [],
         "context": [],
         "forwardedProps": {},
@@ -274,7 +285,8 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
         # The reply is stored as soon as it has content, under the server's lease.
         await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
         reply = cloud.reply
-        assert reply["external_id"] == "run-1"
+        # Stored under the id the run gave its message, which a tab that follows the run also knows.
+        assert reply["external_id"] not in ("run-1", None)
         assert reply["parent_id"] == "msg_1"
         assert reply["format"] == "aui/v0"
         assert reply["content"]["status"] == {"type": "running"}
@@ -383,10 +395,10 @@ def test_a_failing_cloud_never_fails_the_run() -> None:
         cloud = FakeCloud()
         cloud.add_user_message()
         cloud.fail = 503
-        model, durable, finished = _durable(cloud)
+        model, durable, finished = _durable(cloud, settle_timeout=0.05)
         model.gate.set()
         await _start(durable)
-        await finished.wait()
+        await asyncio.wait_for(finished.wait(), timeout=3)
 
         thread = await durable.get_thread("durable-1")
         assert thread["running"] is False
@@ -591,3 +603,106 @@ def test_a_slow_cloud_does_not_hold_the_default_thread_pool() -> None:
         server.shutdown()
         server.server_close()
     assert not name.startswith("assistant-cloud")
+
+
+def test_a_run_that_continues_after_a_tool_result_answers_the_assistant_message() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        cloud.rows.append(
+            {
+                "id": "msg_2",
+                "external_id": "a1",
+                "parent_id": "msg_1",
+                "content": {"role": "user", "content": []},
+            }
+        )
+        model, durable, finished = _durable(cloud)
+        model.gate.set()
+        await _start(
+            durable,
+            messages=[
+                {"id": "u1", "role": "user", "content": "Hi"},
+                {
+                    "id": "a1",
+                    "role": "assistant",
+                    "toolCalls": [
+                        {
+                            "id": "call-1",
+                            "type": "function",
+                            "function": {"name": "pick", "arguments": "{}"},
+                        }
+                    ],
+                },
+                {"id": "t1", "role": "tool", "toolCallId": "call-1", "content": "ok"},
+            ],
+        )
+        await finished.wait()
+        assert cloud.lease["parent_id"] == "msg_2"
+        assert cloud.lease["reason"] == "done"
+        assert cloud.rows[-1]["parent_id"] == "msg_2"
+        assert _text(cloud.rows[-1]) == "".join(WORDS)
+
+    _run(scenario)
+
+
+def test_a_message_loaded_from_cloud_is_named_by_its_cloud_id() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message(external_id="another-id")
+        model, durable, finished = _durable(cloud)
+        model.gate.set()
+        await _start(
+            durable, messages=[{"id": "msg_1", "role": "user", "content": "Hi"}]
+        )
+        await finished.wait()
+        assert cloud.lease["parent_id"] == "msg_1"
+        assert _text(cloud.reply) == "".join(WORDS)
+
+    _run(scenario)
+
+
+def test_a_settled_reply_is_stored_again_until_cloud_takes_it() -> None:
+    """A failed final write must not leave a truncated reply: nobody else
+    stores it when no tab is open."""
+
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(
+            cloud, settle_timeout=0.05, checkpoint_interval=0.02
+        )
+        await _start(durable)
+        await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+
+        cloud.fail = 503
+        model.gate.set()
+        await finished.wait()
+        assert _text(cloud.reply) == "".join(WORDS[:GATE_AFTER])
+        assert cloud.lease["status"] == "running"
+
+        cloud.fail = None
+        await _until(lambda: cloud.lease["status"] == "ended", timeout=10)
+        assert cloud.lease["reason"] == "done"
+        assert _text(cloud.reply) == "".join(WORDS)
+        assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "stop"}
+
+    _run(scenario)
+
+
+def test_a_run_started_while_cloud_fails_is_stored_once_cloud_answers() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        cloud.fail = 503
+        model, durable, finished = _durable(cloud, settle_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        assert cloud.reply is None
+
+        cloud.fail = None
+        await _until(lambda: bool(cloud.leases) and cloud.lease["status"] == "ended")
+        assert _text(cloud.reply) == "".join(WORDS)
+
+    _run(scenario)

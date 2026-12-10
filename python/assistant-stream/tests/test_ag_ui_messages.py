@@ -170,3 +170,25 @@ def test_event_objects_are_read_by_attribute() -> None:
         {"type": "text", "text": "hi"},
         {"type": "tool-call", "toolCallId": "t1", "toolName": "now", "args": {}},
     ]
+
+
+def test_the_reply_is_known_by_the_id_of_the_runs_first_message() -> None:
+    folder = AgUiMessageFolder()
+    assert folder.message_id is None
+    # Reasoning has an id of its own, which a client does not adopt.
+    folder.add({"type": "REASONING_MESSAGE_CONTENT", "messageId": "r1", "delta": "hm"})
+    assert folder.message_id is None
+    folder.add(
+        {
+            "type": "TOOL_CALL_START",
+            "toolCallId": "c1",
+            "toolCallName": "pick",
+            "parentMessageId": "m1",
+        }
+    )
+    folder.add({"type": "TEXT_MESSAGE_START", "messageId": "m2"})
+    assert folder.message_id == "m1"
+
+    text_first = AgUiMessageFolder()
+    text_first.add({"type": "TEXT_MESSAGE_CONTENT", "messageId": "m2", "delta": "a"})
+    assert text_first.message_id == "m2"

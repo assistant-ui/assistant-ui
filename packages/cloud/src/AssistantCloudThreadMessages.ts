@@ -45,7 +45,19 @@ export type CloudThreadRun = {
   parent_id: string | null;
   /** Time since the lease's last heartbeat or write, measured by the server when it listed the thread. */
   last_heartbeat_ms_ago: number;
+  /** How often the holder beats. Absent from Assistant Cloud before v0.2.13. */
+  heartbeat_interval_ms?: number | undefined;
 };
+
+/**
+ * How long a run may go quiet before a reader shows it as stale: `staleAfter`,
+ * or two and a half beats when the server reports a longer interval, so one
+ * missed beat never reads as a dead holder.
+ */
+export const runStaleAfterMs = (
+  staleAfter: number,
+  heartbeatIntervalMs: number | undefined,
+): number => Math.max(staleAfter, (heartbeatIntervalMs ?? 0) * 2.5);
 
 /** A run lease the server granted. */
 export type CloudRunLease = {
@@ -144,6 +156,10 @@ export const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
       run.last_heartbeat_ms_ago,
       "run.last_heartbeat_ms_ago",
     ),
+    ...(typeof run.heartbeat_interval_ms === "number" &&
+    run.heartbeat_interval_ms > 0
+      ? { heartbeat_interval_ms: run.heartbeat_interval_ms }
+      : undefined),
   };
 };
 

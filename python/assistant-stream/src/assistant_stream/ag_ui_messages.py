@@ -17,6 +17,7 @@ _WIRE_NAMES = {
     "message_id": "messageId",
     "tool_call_id": "toolCallId",
     "tool_call_name": "toolCallName",
+    "parent_message_id": "parentMessageId",
     "subagent_run_id": "subagentRunId",
 }
 
@@ -49,7 +50,9 @@ class AgUiMessageFolder:
         folder.message("done")  # the settled message
 
     `version` goes up whenever the message changes, so a writer can tell
-    whether there is anything new to store.
+    whether there is anything new to store. `message_id` is the id the run
+    gave its first message: a client that follows the run knows the reply by
+    the same id.
     """
 
     def __init__(self) -> None:
@@ -58,6 +61,7 @@ class AgUiMessageFolder:
         self._tools: dict[str, dict[str, Any]] = {}
         self._args: dict[str, str] = {}
         self.error: str | None = None
+        self.message_id: str | None = None
         self.version = 0
 
     @property
@@ -105,6 +109,8 @@ class AgUiMessageFolder:
             message_id = _field(event, "message_id")
             if not message_id:
                 return
+            if self.message_id is None and kind.startswith("TEXT_"):
+                self.message_id = message_id
             part = self._text_part(
                 "text" if kind.startswith("TEXT_") else "reasoning", message_id
             )
@@ -116,6 +122,8 @@ class AgUiMessageFolder:
             tool_call_id = _field(event, "tool_call_id")
             if not tool_call_id:
                 return
+            if self.message_id is None and kind == "TOOL_CALL_START":
+                self.message_id = _field(event, "parent_message_id") or None
             self._tool_part(tool_call_id, _field(event, "tool_call_name"))
             delta = _field(event, "delta")
             if delta:

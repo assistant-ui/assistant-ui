@@ -10,7 +10,7 @@ import {
 } from "@assistant-ui/react";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { DurableHttpAgent } from "@/lib/durable-agent";
-import { withDurableRuns } from "@/lib/cloud-durable";
+import { durableServerRuns, withDurableRuns } from "@/lib/cloud-durable";
 
 const baseUrl =
   process.env["NEXT_PUBLIC_DURABLE_AGENT_URL"] ?? "http://localhost:8000";
@@ -62,6 +62,8 @@ function useDurableThreadRuntime() {
   );
   return useAgUiRuntime({
     agent,
+    // The server stores one message per run, so the tab shows one too.
+    joinStrategy: "concat-content",
     ...(history ? { adapters: { history } } : undefined),
   });
 }
@@ -78,7 +80,7 @@ export function CloudRuntimeProvider({
   const runtime = useCloudThreadListRuntime({
     cloud,
     runtimeHook: useDurableThreadRuntime,
-    unstable_serverRuns: true,
+    unstable_serverRuns: durableServerRuns,
     create: async (threadId) => ({ externalId: threadId }),
   });
   return (

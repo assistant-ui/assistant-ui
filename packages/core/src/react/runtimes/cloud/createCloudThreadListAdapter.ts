@@ -16,6 +16,7 @@ import { InMemoryThreadListAdapter } from "../../../runtimes/remote-thread-list/
 import {
   DEFAULT_CLOUD_SCOPE,
   useScopedAssistantCloudThreadHistoryAdapter,
+  type CloudServerRuns,
 } from "./AssistantCloudThreadHistoryAdapter";
 import { createScopedCloudFileAttachmentAdapter } from "./CloudFileAttachmentAdapter";
 import { isRecord } from "../../../utils/json/is-json";
@@ -58,13 +59,14 @@ export type CloudThreadListAdapterOptions = {
    * then opens no run lease and stores no reply: it stores the user's
    * messages, and a thread opened mid-run leaves out the stored partial reply
    * and loads with `unstable_resume`, so the runtime follows the run from the
-   * backend's stream. A settled reply is mapped to the row the backend
-   * stored; when none shows up, this client stores it. The thread runtime
-   * must be able to resume a run.
+   * backend's stream. A settled reply is stored only when the backend has
+   * not settled it, under `replyId(message)` (the message's id by default),
+   * which must be the `external_id` the backend stores the reply under. The
+   * thread runtime must be able to resume a run.
    *
    * @deprecated Experimental since 2026-12-10. Not scheduled for removal; the API may change in any release.
    */
-  unstable_serverRuns?: boolean | undefined;
+  unstable_serverRuns?: CloudServerRuns;
   /** Creates each cloud thread with `upsert`, so a retried create reuses the thread that already has the external id `create` returned; set it when that id names exactly one conversation. */
   upsert?: boolean | undefined;
 };
@@ -110,7 +112,7 @@ export const useCloudRuntimeAdapters = (
   cloudRef: RefObject<AssistantCloud>,
   scopeRef: CommittedScopeRef,
   getStaleAfter?: () => number | undefined,
-  getServerRuns?: () => boolean,
+  getServerRuns?: () => CloudServerRuns,
 ): RuntimeAdapters => {
   const history = useScopedAssistantCloudThreadHistoryAdapter(
     cloudRef,
@@ -211,12 +213,12 @@ export const createCloudThreadListAdapter = (
       cloudRef,
       scopeRef,
       () => getOptions().staleAfter,
-      () => getOptions().unstable_serverRuns === true,
+      () => getOptions().unstable_serverRuns,
     );
   };
 
   const runningThreads = cloudRunningThreadsOf(cloud, () => ({
-    enabled: getOptions().unstable_serverRuns === true,
+    enabled: !!getOptions().unstable_serverRuns,
     staleAfter: getOptions().staleAfter,
   }));
 

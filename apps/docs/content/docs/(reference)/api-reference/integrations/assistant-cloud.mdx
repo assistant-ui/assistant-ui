@@ -224,6 +224,16 @@ The refresh token of the anonymous identity this browser holds for `baseUrl`, or
 const readAnonymousRefreshToken: (baseUrl: string) => string | null;
 ```
 
+### runStaleAfterMs
+
+How long a run may go quiet before a reader shows it as stale: `staleAfter`,
+or two and a half beats when the server reports a longer interval, so one
+missed beat never reads as a dead holder.
+
+```ts
+const runStaleAfterMs: (staleAfter: number, heartbeatIntervalMs: number | undefined) => number;
+```
+
 ### truncateRunTelemetryText
 
 Clamps a string to the size the runs endpoint accepts for a single span

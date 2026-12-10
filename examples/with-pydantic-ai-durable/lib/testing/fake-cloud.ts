@@ -60,6 +60,7 @@ export const startFakeCloud = async () => {
           message_id: lease.messageId,
           parent_id: lease.parentId,
           last_heartbeat_ms_ago: Date.now() - lease.beatAt,
+          heartbeat_interval_ms: 20_000,
         }
       : null;
   };

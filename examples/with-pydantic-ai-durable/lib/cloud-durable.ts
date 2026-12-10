@@ -1,7 +1,22 @@
 import type {
   ExportedMessageRepository,
   ThreadHistoryAdapter,
+  ThreadMessage,
 } from "@assistant-ui/react";
+
+/**
+ * `unstable_serverRuns` for a durable AG-UI server. The server stores a
+ * run's reply under the id the run gave its first message. The tab that
+ * started the run keeps that id next to the message, and a tab that joined
+ * the run uses it as the message's id.
+ */
+export const durableServerRuns = {
+  replyId: (message: ThreadMessage) => {
+    const id = (message.metadata.custom["agui"] as { messageId?: unknown })
+      ?.messageId;
+    return typeof id === "string" ? id : undefined;
+  },
+};
 
 /** What the durable server reports for a thread (`GET /threads/{id}`). */
 type DurableSource = {

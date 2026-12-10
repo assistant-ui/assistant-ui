@@ -1,6 +1,7 @@
 import {
   type AssistantCloud,
   DEFAULT_RUN_STALE_AFTER_MS,
+  runStaleAfterMs,
 } from "assistant-cloud";
 import type { RemoteThreadListRunningStore } from "../../../runtimes/remote-thread-list/types";
 
@@ -59,7 +60,11 @@ const createCloudRunningThreads = (
         supported = false;
         continue;
       }
-      if (thread.run && thread.run.last_heartbeat_ms_ago < staleAfter)
+      if (
+        thread.run &&
+        thread.run.last_heartbeat_ms_ago <
+          runStaleAfterMs(staleAfter, thread.run.heartbeat_interval_ms)
+      )
         next.add(thread.id);
       else next.delete(thread.id);
     }

@@ -178,6 +178,10 @@ Keep one agent instance and set its `threadId` when switching threads, because t
 
 ## With Assistant Cloud
 
+<Callout type="info">
+  The server-held run lease needs Assistant Cloud v0.2.12 or newer, and the running state in the thread list needs v0.2.13 or newer. On v0.2.11 or older, upgrade Assistant Cloud first.
+</Callout>
+
 Assistant Cloud can keep the thread list and the messages while the durable server runs the agent. The run lives on the server, so the server also holds the thread's [run lease](/docs/cloud/messages#interrupted-runs) and stores the reply. No browser tab owns a run. A tab that opens a thread mid-answer follows the run from the server's stream, and the thread list shows which threads are running.
 
 ### Server
@@ -204,18 +208,18 @@ The user and workspace must be the ones the browser reads the thread as, so take
 For each run, the server:
 
 1. Finds the Cloud thread whose `external_id` is the AG-UI thread id.
-2. Opens the thread's run lease for the last message of the run's input, which the browser stored under its id. It waits up to `open_timeout` (10 seconds) for that message.
+2. Opens the thread's run lease for the message the run answers: the last user or assistant message of the run's input, which is stored under its id. It waits up to `open_timeout` (10 seconds) for the browser to store that message.
 3. Heartbeats the lease on the interval Cloud sets.
-4. Stores the reply under the lease as an `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles.
+4. Stores the reply under the lease as one `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles. Its `external_id` is the id the run gave its first message, which the tabs that follow the run also know.
 5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running. The end of the run waits up to `settle_timeout` (5 seconds) for that. Past it, the run finishes for its clients and Cloud is written in the background.
 
-A Cloud failure is logged and never fails the run. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store. A run whose input does not end with a user's message, such as one that continues after a frontend tool result, holds no lease, and the tab stores its reply. This needs Assistant Cloud v0.2.12 or newer.
+A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` (5 minutes) after the run ends. So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
 
 `assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message with text, reasoning and tool calls with their results. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 
 ### Frontend
 
-Set `unstable_serverRuns` on the Cloud thread list and make the AG-UI runtime its `runtimeHook`. Copy `lib/cloud-durable.ts` from the example next to `lib/durable-agent.ts`.
+Set `unstable_serverRuns` on the Cloud thread list and make the AG-UI runtime its `runtimeHook`, with `joinStrategy: "concat-content"`: the server stores one message per run, so the tab shows one too. Copy `lib/cloud-durable.ts` from the example next to `lib/durable-agent.ts`.
 
 ```tsx title="app/CloudRuntimeProvider.tsx"
 "use client";
@@ -230,7 +234,7 @@ import {
 } from "@assistant-ui/react";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { DurableHttpAgent } from "@/lib/durable-agent";
-import { withDurableRuns } from "@/lib/cloud-durable";
+import { durableServerRuns, withDurableRuns } from "@/lib/cloud-durable";
 
 const baseUrl = "https://api.example.com";
 const cloud = new AssistantCloud({
@@ -254,6 +258,7 @@ function useDurableThreadRuntime() {
   );
   return useAgUiRuntime({
     agent,
+    joinStrategy: "concat-content",
     ...(history ? { adapters: { history } } : undefined),
   });
 }
@@ -262,7 +267,7 @@ export function CloudRuntimeProvider({ children }: { children: ReactNode }) {
   const runtime = useCloudThreadListRuntime({
     cloud,
     runtimeHook: useDurableThreadRuntime,
-    unstable_serverRuns: true,
+    unstable_serverRuns: durableServerRuns,
     create: async (threadId) => ({ externalId: threadId }),
   });
   return (
@@ -275,17 +280,17 @@ export function CloudRuntimeProvider({ children }: { children: ReactNode }) {
 
 `create` saves the thread's first id as the cloud thread's `external_id`, so the agent sends the same thread id to the durable server before and after a reload, and the server finds the Cloud thread by it.
 
-With `unstable_serverRuns`, the tab opens no run lease, sends no heartbeat and stores no checkpoint. It stores the user's messages. When a run settles, it maps its reply to the row the server stored, so later messages chain under that row and feedback reaches it. If the server stored none, the tab stores the reply itself.
+With `unstable_serverRuns`, the tab opens no run lease, sends no heartbeat and stores no checkpoint. It stores the user's messages. When a run settles, the tab looks up the reply's row by `durableServerRuns.replyId(message)`, the id the server stored it under. A row the server settled is used as it is, so later messages chain under it and feedback reaches it. If the server stored none, or left the row unfinished after a run the tab saw complete, the tab stores the reply under that same id. Cloud keeps one message per id, so the reply is one row whoever writes it, in any order.
 
 `withDurableRuns(history, agent)` reads the thread from the durable server before each load. That gives the agent the id of the run that Stop cancels, and a run the server reports before Cloud shows its lease is followed all the same.
 
 | When | What happens |
 | --- | --- |
 | A thread opens or the page reloads mid-answer | The Cloud history leaves out the stored partial reply and loads with `unstable_resume`. The runtime rejoins through `connect()`, which replays the run from its first frame and follows it live. Nothing is deleted. |
-| Two tabs have the thread open | Both follow the same stream. Neither stores the reply, so Cloud keeps one. |
+| Two tabs have the thread open | Both follow the same stream. The server stores the reply, and Cloud keeps one. |
 | Every tab closes | The server keeps writing the reply and ends the lease when the run settles. |
 | Stop, from any tab | The server cancels the run, stores the partial reply and ends the lease as `cancelled`. |
-| The server process dies | The heartbeats stop. After `staleAfter` (30 seconds) the reply reads as interrupted, and Regenerate answers again. |
+| The server process dies | The heartbeats stop. After two and a half heartbeat intervals (50 seconds) the reply reads as interrupted, and Regenerate answers again. |
 
 The thread list reports a thread as running (`s.threadListItem.isRunning`) while its lease is fresh, whether or not the thread is open in this tab. While the list is mounted and the page is visible, it reads the newest threads again every 3 seconds while one runs and every 15 seconds otherwise. This needs Assistant Cloud v0.2.13 or newer, which reports `run` on its threads. Against an older server no such state shows, and everything else works.
 
