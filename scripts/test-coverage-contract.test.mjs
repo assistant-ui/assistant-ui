@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverageShards } from "./coverage-shards.mjs";
+import { coverageShardCount, coverageShards } from "./coverage-shards.mjs";
 import { readWorkspaceManifestEntries } from "./lib/workspace.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -498,9 +498,14 @@ const jobSteps = (job) =>
       .map((step) => [step.split("\n")[0], step]),
   );
 
-test("pull requests split coverage once from main's restored caches, and both shards run that split", () => {
+test("pull requests split coverage once from main's restored caches, and every shard runs that split", () => {
   const plan = jobSteps("plan");
   const shards = jobSteps("shards");
+  const shardIndexes = Array.from({ length: coverageShardCount }, (_, i) => i);
+  assert.match(
+    coverageWorkflow,
+    new RegExp(`\\n {8}shard: \\[${shardIndexes.join(", ")}\\]\\n`),
+  );
   const save = shards.get("Save the Turbo cache for pull requests");
   assert(save);
   assert.match(save, /if: github\.event_name == 'push' && !cancelled\(\)\n/);
@@ -520,7 +525,7 @@ test("pull requests split coverage once from main's restored caches, and both sh
     [shards, "github.event_name == 'pull_request'", "Build packages"],
   ]) {
     const names = [...steps.keys()];
-    for (const shard of [0, 1]) {
+    for (const shard of shardIndexes) {
       const name = `Restore main's coverage Turbo cache, shard ${shard}`;
       const restore = steps.get(name);
       assert(restore, name);
@@ -629,11 +634,17 @@ test("the required coverage check fails unless the planned split ran every cover
       env: { ...process.env, SHARDS: JSON.stringify(shards) },
       stdio: "pipe",
     });
-  const [first, second] = coverageShards(root);
-  assert.doesNotThrow(execute([first, second]));
-  assert.throws(execute([first.slice(1), second]), /missing/);
-  assert.throws(execute([first, [...second, first[0]]]), /duplicated/);
-  assert.throws(execute([[...first, ...second], []]), /non-empty/);
+  const [first, ...rest] = coverageShards(root);
+  assert.doesNotThrow(execute([first, ...rest]));
+  assert.throws(execute([first.slice(1), ...rest]), /missing/);
+  assert.throws(
+    execute([first, ...rest.slice(0, -1), [...rest.at(-1), first[0]]]),
+    /duplicated/,
+  );
+  assert.throws(
+    execute([[first, ...rest].flat(), ...rest.map(() => [])]),
+    /non-empty/,
+  );
 });
 
 test(

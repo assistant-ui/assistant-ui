@@ -15,6 +15,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   cachedCoverageWorkspaces,
+  coverageShardCount,
   coverageShards,
   parseCoverageShards,
 } from "./coverage-shards.mjs";
@@ -84,7 +85,7 @@ test("balances recorded runtimes when equal file counts hide unequal work", (t) 
     ["a", "b", "c", "d"].map((name) => ({ name, tests: 1 })),
   );
   const runtimesMs = { a: 9000, b: 1000, c: 8000, d: 2000 };
-  const shards = coverageShards(root, runtimesMs);
+  const shards = coverageShards(root, runtimesMs, undefined, 2);
   assert.deepEqual(shards.flat().sort(), ["a", "b", "c", "d"]);
   assert.deepEqual(
     shards.map((names) =>
@@ -94,13 +95,38 @@ test("balances recorded runtimes when equal file counts hide unequal work", (t) 
   );
 });
 
+test("three shards balance recorded runtimes and keep a lone cache miss alone", (t) => {
+  const root = workspace(
+    t,
+    ["a", "b", "c", "d", "e", "f"].map((name) => ({ name, tests: 1 })),
+  );
+  const runtimesMs = { a: 9000, b: 8000, c: 7000, d: 1000, e: 2000, f: 3000 };
+  const shards = coverageShards(root, runtimesMs, undefined, 3);
+  assert.deepEqual(shards.flat().sort(), ["a", "b", "c", "d", "e", "f"]);
+  assert.deepEqual(
+    shards.map((names) =>
+      names.reduce((sum, name) => sum + runtimesMs[name], 0),
+    ),
+    [10000, 10000, 10000],
+  );
+  assert.deepEqual(
+    coverageShards(root, runtimesMs, new Set(["b", "c", "d", "e", "f"]), 3),
+    [["a"], ["b", "d", "f"], ["c", "e"]],
+  );
+});
+
 test("retains unmeasured workspaces with the median recorded runtime", (t) => {
   const root = workspace(t, [
     { name: "known", tests: 1 },
     { name: "new", tests: 0 },
     { name: "small", tests: 20 },
   ]);
-  const shards = coverageShards(root, { known: 9000, small: 1000 });
+  const shards = coverageShards(
+    root,
+    { known: 9000, small: 1000 },
+    undefined,
+    2,
+  );
   assert.deepEqual(shards, [["known"], ["new", "small"]]);
 });
 
@@ -110,14 +136,14 @@ test("a lone cache miss runs alone while cached workspaces replay on the other s
     ["docs", "a", "b", "c"].map((name) => ({ name, tests: 1 })),
   );
   const runtimesMs = { docs: 150000, a: 100000, b: 90000, c: 10000 };
-  assert.deepEqual(coverageShards(root, runtimesMs), [
+  assert.deepEqual(coverageShards(root, runtimesMs, undefined, 2), [
     ["docs", "c"],
     ["a", "b"],
   ]);
-  assert.deepEqual(coverageShards(root, runtimesMs, new Set(["a", "b", "c"])), [
-    ["docs"],
-    ["a", "b", "c"],
-  ]);
+  assert.deepEqual(
+    coverageShards(root, runtimesMs, new Set(["a", "b", "c"]), 2),
+    [["docs"], ["a", "b", "c"]],
+  );
 });
 
 test("cache misses the static split would pair are placed on different shards", (t) => {
@@ -126,11 +152,11 @@ test("cache misses the static split would pair are placed on different shards", 
     ["a", "b", "c", "d"].map((name) => ({ name, tests: 1 })),
   );
   const runtimesMs = { a: 100000, b: 60000, c: 50000, d: 10000 };
-  const pairedStatically = coverageShards(root, runtimesMs).find(
+  const pairedStatically = coverageShards(root, runtimesMs, undefined, 2).find(
     (names) => names.includes("b") && names.includes("c"),
   );
   assert(pairedStatically);
-  const shards = coverageShards(root, runtimesMs, new Set(["a", "d"]));
+  const shards = coverageShards(root, runtimesMs, new Set(["a", "d"]), 2);
   assert.notEqual(
     shards.findIndex((names) => names.includes("b")),
     shards.findIndex((names) => names.includes("c")),
@@ -147,6 +173,7 @@ test("a fully cached graph still gives both shards workspaces", (t) => {
     root,
     { a: 4000, b: 3000, c: 2000, d: 1000 },
     new Set(["a", "b", "c", "d"]),
+    2,
   );
   assert.deepEqual(shards, [
     ["a", "c"],
@@ -158,6 +185,7 @@ test("the CLI moves cached workspaces off the shard that runs the cache misses",
   const root = workspace(t, [
     { name: "first", tests: 1 },
     { name: "second", tests: 1 },
+    { name: "third", tests: 1 },
   ]);
   const repoRoot = fileURLToPath(new URL("../", import.meta.url));
   mkdirSync(path.join(root, "scripts"));
@@ -229,7 +257,7 @@ test("the CLI moves cached workspaces off the shard that runs the cache misses",
     cachedCoverageWorkspaces(JSON.parse(readFileSync(dryRun, "utf8"))),
     new Set(),
   );
-  assert.equal(cold, JSON.stringify([["first"], ["second"]]));
+  assert.equal(cold, JSON.stringify([["first"], ["second"], ["third"]]));
   assert.equal(
     execFileSync(
       process.execPath,
@@ -239,8 +267,8 @@ test("the CLI moves cached workspaces off the shard that runs the cache misses",
     cold,
   );
   assert.deepEqual(
-    [shard(0, cold), shard(1, cold)],
-    ["--filter=first", "--filter=second"],
+    [shard(0, cold), shard(1, cold), shard(2, cold)],
+    ["--filter=first", "--filter=second", "--filter=third"],
   );
 
   execFileSync("pnpm", ["test:coverage", "--filter=first"], options);
@@ -249,10 +277,10 @@ test("the CLI moves cached workspaces off the shard that runs the cache misses",
     cachedCoverageWorkspaces(JSON.parse(readFileSync(dryRun, "utf8"))),
     new Set(["first"]),
   );
-  assert.equal(warm, JSON.stringify([["second"], ["first"]]));
+  assert.equal(warm, JSON.stringify([["second"], ["third"], ["first"]]));
   assert.deepEqual(
-    [shard(0, warm), shard(1, warm)],
-    ["--filter=second", "--filter=first"],
+    [shard(0, warm), shard(1, warm), shard(2, warm)],
+    ["--filter=second", "--filter=third", "--filter=first"],
   );
 });
 
@@ -290,32 +318,31 @@ test("a dry run without cache status or coverage tasks fails instead of guessing
   }
 });
 
-test("a split must assign every coverage workspace to exactly one of two non-empty shards", (t) => {
+test("a split must assign every coverage workspace to exactly one of three non-empty shards", (t) => {
   const root = workspace(t, [
-    ...["a", "b", "c"].map((name) => ({ name, tests: 1 })),
+    ...["a", "b", "c", "d"].map((name) => ({ name, tests: 1 })),
     { name: "build-only", tests: 1, coverage: false },
   ]);
-  const split = JSON.stringify(coverageShards(root, { a: 3, b: 2, c: 1 }));
+  const split = JSON.stringify(
+    coverageShards(root, { a: 4, b: 3, c: 2, d: 1 }),
+  );
+  assert.deepEqual(JSON.parse(split), [["a"], ["b"], ["c", "d"]]);
   assert.deepEqual(parseCoverageShards(split, root), JSON.parse(split));
+  const shape = /3 non-empty workspace lists/;
   for (const [shards, message] of [
-    [[["a"], ["b"]], /missing: c/],
+    [[["a"], ["b"], ["c"]], /missing: d/],
+    [[["a", "b"], ["b", "c"], ["d"]], /duplicated: b/],
+    [[["a", "b"], ["c"], ["d", "build-only"]], /unknown: build-only/],
+    [[["a", "b", "c", "d"], [], []], shape],
     [
       [
         ["a", "b"],
-        ["b", "c"],
+        ["c", "d"],
       ],
-      /duplicated: b/,
+      shape,
     ],
-    [
-      [
-        ["a", "b"],
-        ["c", "build-only"],
-      ],
-      /unknown: build-only/,
-    ],
-    [[["a", "b", "c"], []], /two non-empty workspace lists/],
-    [[["a"], ["b"], ["c"]], /two non-empty workspace lists/],
-    [{ 0: ["a"], 1: ["b", "c"] }, /two non-empty workspace lists/],
+    [[["a"], ["b"], ["c"], ["d"]], shape],
+    [{ 0: ["a"], 1: ["b"], 2: ["c", "d"] }, shape],
   ]) {
     assert.throws(
       () => parseCoverageShards(JSON.stringify(shards), root),
@@ -352,7 +379,7 @@ test("the CLI emits each shard's filters from the plan, verifies the plan, and r
     });
   const split = run(["--plan"]).trim();
   assert.deepEqual(JSON.parse(split), coverageShards());
-  for (const index of [0, 1]) {
+  for (let index = 0; index < coverageShardCount; index++) {
     assert.deepEqual(
       run([String(index)], { COVERAGE_SHARDS: split })
         .trim()
@@ -361,10 +388,10 @@ test("the CLI emits each shard's filters from the plan, verifies the plan, and r
     );
   }
   assert.doesNotThrow(() => run(["--verify", split]));
-  const [first, second] = JSON.parse(split);
+  const [first, ...rest] = JSON.parse(split);
   for (const tampered of [
-    [first.slice(1), second],
-    [first, [...second, first[0]]],
+    [first.slice(1), ...rest],
+    [first, ...rest.slice(0, -1), [...rest.at(-1), first[0]]],
   ]) {
     assert.throws(
       () => run(["--verify", JSON.stringify(tampered)]),
@@ -373,7 +400,12 @@ test("the CLI emits each shard's filters from the plan, verifies the plan, and r
   }
   assert.throws(() => run(["--verify"]), /Pass the split/);
   assert.throws(() => run(["0"]), /Pass the split/);
-  assert.throws(() => run(["2"], { COVERAGE_SHARDS: split }));
+  for (const index of [String(coverageShardCount), "-1", "1.5"]) {
+    assert.throws(
+      () => run([index], { COVERAGE_SHARDS: split }),
+      new RegExp(`Expected a shard index from 0 to ${coverageShardCount - 1}`),
+    );
+  }
 
   const dir = mkdtempSync(path.join(tmpdir(), "coverage-dry-run-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -385,12 +417,14 @@ test("the CLI emits each shard's filters from the plan, verifies the plan, and r
 for (const [shard, empty] of [
   [0, false],
   [1, false],
+  [2, false],
   [1, true],
 ]) {
   test(`shard ${shard} prebuilds only its coverage and compiler prerequisites${empty ? " (empty graph)" : ""}`, (t) => {
     const root = workspace(t, [
       { name: "first", tests: 10 },
       { name: "second", tests: 9 },
+      { name: "third", tests: 8 },
       ...[
         "shared",
         "transitive",
@@ -438,6 +472,7 @@ for (const [shard, empty] of [
     for (const [name, dependency] of Object.entries({
       first: "shared",
       second: "shared",
+      third: "transitive",
       shared: "transitive",
       transitive: null,
       compiler: "compiler-runtime",
@@ -496,6 +531,7 @@ for (const [shard, empty] of [
     const built = [
       "first",
       "second",
+      "third",
       "shared",
       "transitive",
       "compiler",
@@ -508,9 +544,11 @@ for (const [shard, empty] of [
       built,
       empty
         ? []
-        : shard === 0
-          ? ["compiler", "compiler-runtime", "shared", "transitive"]
-          : ["second", "shared", "transitive"],
+        : [
+            ["compiler", "compiler-runtime", "shared", "transitive"],
+            ["second", "shared", "transitive"],
+            ["transitive"],
+          ][shard],
     );
   });
 }
