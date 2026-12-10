@@ -13,13 +13,13 @@
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/react-markdown": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "^1.170.0",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.88.0",
     "nitro": "^3.0.260429-beta",
-    "openai": "^7.67.0",
+    "openai": "^7.71.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remark-gfm": "^4.0.1",
@@ -31,8 +31,8 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   }
 }

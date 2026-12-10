@@ -1,7 +1,7 @@
 import { resource } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import type { AttachmentRuntime } from "../../runtime/api/attachment-runtime";
-import { handleRuntimeAction } from "./handle-runtime-action";
+import { handleRuntimeAction } from "../../utils/handle-runtime-action";
 import { useSubscribable } from "./useSubscribable";
 
 const useAttachmentRuntimeClient = ({

@@ -127,10 +127,7 @@ test("similarly prefixed packages do not trigger the shared-input fallback", () 
 
 test("a full run builds and generates every publishable package", () => {
   assert.deepEqual(apiSurfaceCommands([]), [
-    [
-      "pnpm",
-      ["exec", "turbo", "build", "--filter=./packages/*", "--filter=./oss/*"],
-    ],
+    ["pnpm", ["exec", "turbo", "build", "--filter=./packages/*"]],
     ["node", ["scripts/generate-api-surface.mjs"]],
   ]);
 });

@@ -3,7 +3,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { hasOption, optionArgs } from "./lib/script-options.mjs";
-import { PACKAGE_ROOTS } from "./lib/workspace.mjs";
 import { resolveApiSurfaceFilters } from "./update-api-surface.mjs";
 
 const repoRoot = process.cwd();
@@ -23,10 +22,7 @@ function run(command, args) {
 
 const buildFilterArgs = filters.length
   ? optionArgs("--filter", filters)
-  : optionArgs(
-      "--filter",
-      PACKAGE_ROOTS.map((root) => `./${root}/*`),
-    );
+  : ["--filter", "./packages/*"];
 
 if (!skipBuild) {
   run("pnpm", ["exec", "turbo", "build", "--force", ...buildFilterArgs]);

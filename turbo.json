@@ -22,9 +22,7 @@
         "!**/__tests__/**",
         "!vitest.peer-*.config.ts",
         "!$TURBO_ROOT$/packages/*/README.md",
-        "!$TURBO_ROOT$/packages/*/CHANGELOG.md",
-        "!$TURBO_ROOT$/oss/*/README.md",
-        "!$TURBO_ROOT$/oss/*/CHANGELOG.md"
+        "!$TURBO_ROOT$/packages/*/CHANGELOG.md"
       ],
       "outputs": [
         "dist/**",
@@ -45,11 +43,6 @@
         "ASSISTANT_*",
         "AUIX_*"
       ]
-    },
-    "with-article-assistant#build:appos": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next-appos/example.wbn"]
     },
     "lint": {},
     "test": {
@@ -76,6 +69,9 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md"
       ]
+    },
+    "build:dependency": {
+      "dependsOn": ["build"]
     },
     "test:peer-react18": {
       "dependsOn": ["^build", "build"],

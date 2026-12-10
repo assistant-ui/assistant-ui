@@ -24,10 +24,13 @@ export const OUTPUT_FILE_TRACING_INCLUDES: Record<string, string[]> = {
   // installed package, which ran the build out of memory.
   "/library/*/*": [
     "../../packages/ui/src/components/react/**/*.{ts,tsx}",
+    "../../packages/ui/src/components/react-native/assistant-ui/elements/*.tsx",
     "../../packages/ui/src/{hooks,lib}/*.ts",
     "../registry/{app,templates}/**/*.{ts,tsx}",
     "../../packages/*/README.md",
     "./components/pages/docs/samples/*-primitive.tsx",
+    "./components/pages/library/{blocks,wired}/*.tsx",
+    "./components/pages/library/demos/primitives/*.tsx",
     "./content/docs/*/manual-installation.mdx",
   ],
   "/api/doc/chat": REPO_SOURCE_TRACE,
