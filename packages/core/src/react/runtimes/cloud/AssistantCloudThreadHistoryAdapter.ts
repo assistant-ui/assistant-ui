@@ -357,7 +357,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       ? await context.persistence.getRemoteId(parentId).catch(() => undefined)
       : null;
     this.historyScope.assertCurrent(context);
-    if (parentRemoteId === undefined || externalId.length > 255) return false;
+    if (
+      parentRemoteId === undefined ||
+      externalId.length === 0 ||
+      externalId.length > 255
+    )
+      return false;
     // A read that fails finds no row, and the reply is stored: the write lands on the backend's row if there is one.
     const { messages, run } = await context.cloud.threads.messages
       .list(remoteThreadId, { limit: RUN_STATE_PAGE_SIZE })

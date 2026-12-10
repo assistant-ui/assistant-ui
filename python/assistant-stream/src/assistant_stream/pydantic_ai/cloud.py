@@ -422,7 +422,11 @@ class CloudRun:
                 delay = _OPEN_RETRY_INTERVAL
             else:
                 if ended is not None and now >= ended + self._cloud._retry_for:
-                    break
+                    logger.warning(
+                        "gave up opening the Assistant Cloud run; "
+                        "the run's reply is not stored there"
+                    )
+                    return False
                 delay = min(delay * 2, _MAX_RETRY_DELAY)
             await asyncio.sleep(delay)
         logger.warning(

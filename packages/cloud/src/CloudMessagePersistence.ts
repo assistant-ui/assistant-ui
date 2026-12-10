@@ -21,7 +21,9 @@ export type CloudMessagePersistenceOptions = {
   /**
    * Milliseconds without a heartbeat after which a running lease reads as
    * stale, which is what a run whose tab went away looks like. Default
-   * 30 000. The server ends a run only after six hours without a beat: a
+   * 30 000. A server that reports its heartbeat interval raises this to two
+   * and a half intervals, so one missed beat never reads as stale. The
+   * server ends a run only after six hours without a beat: a
    * late run that beats again before then reads as running again, and its
    * writes still land.
    */
@@ -606,6 +608,7 @@ export class CloudMessagePersistence {
     this.idMapping = new Map();
     this.failedAppends = new Map();
     this.threadRuns = new Map();
+    this.heartbeatInterval = undefined;
     this.pendingWrites = new Map();
     this.waiters = new Map();
     this.deleting = new Map();
