@@ -55,8 +55,6 @@ update:
     # cross-spawn 8 and string-width 9 require Node 22, while setup-agent and Ink 6 support Node 20.
     - cross-spawn
     - string-width
-    # jsdom 31 serializes CSS unlike browsers.
-    - jsdom
 
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
