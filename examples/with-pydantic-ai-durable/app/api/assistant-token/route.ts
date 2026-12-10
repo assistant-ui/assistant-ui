@@ -6,7 +6,7 @@
 // prototype only. In production, read it from your own session.
 
 const cloudUrl = (
-  process.env["ASSISTANT_BASE_URL"] ?? "https://backend.assistant-api.com"
+  process.env["ASSISTANT_BASE_URL"] || "https://backend.assistant-api.com"
 ).replace(/\/+$/, "");
 
 export async function POST(request: Request) {
@@ -33,5 +33,5 @@ export async function POST(request: Request) {
       { status: 502 },
     );
   const { token } = (await response.json()) as { token: string };
-  return Response.json({ token });
+  return Response.json({ token }, { headers: { "Cache-Control": "no-store" } });
 }

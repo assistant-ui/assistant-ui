@@ -50,14 +50,14 @@ The server holds each run's Cloud lease and stores the reply (`DurableAGUI(cloud
 - A thread opened or reloaded mid-answer follows the run at once, from the server's stream.
 - Two tabs on one thread both follow it, and one reply is stored.
 - A run nobody watches is stored all the same.
-- A run that continues after a tool result is stored the same way, and a reply Cloud could not take is stored again once Cloud answers.
+- A run that continues after a tool result is stored the same way, and a reply Cloud could not take is stored again if Cloud answers within `retry_for` (6 hours by default).
 - The thread list shows a spinner on running threads that are not open.
 
 This needs Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the spinner.
 
 `lib/cloud-durable.ts` reads the thread from the durable server before each load, so Stop can name the run.
 
-A random id kept in the browser stands in for the signed-in user: `app/api/assistant-token/route.ts` mints the browser's Cloud token for it, and the server reads it from the `X-User-Id` header. That suits a local prototype only. In production, take the user from your own session in both places.
+A random id kept in the browser stands in for the signed-in user: `app/api/assistant-token/route.ts` mints the browser's Cloud token for it, and the server reads it from the `X-User-Id` header. That suits a local prototype only: the id separates demo users and authenticates nobody, since anyone who sends it gets a token for that user. In production, take the user from your own session in both places.
 
 ## Tests
 
