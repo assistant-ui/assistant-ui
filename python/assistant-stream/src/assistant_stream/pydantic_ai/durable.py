@@ -168,8 +168,8 @@ class DurableAGUI(Generic[AgentDepsT]):
             browser tab owns the run. The reply and the end of the lease
             reach Cloud before the thread reads as not running, unless
             Cloud takes longer than `settle_timeout`; they are then
-            written in the background. Then the run is reported to
-            Cloud's runs, unless `telemetry=False`.
+            written in the background. Then a run whose Cloud thread is
+            found is reported to Cloud's runs, unless `telemetry=False`.
     """
 
     def __init__(

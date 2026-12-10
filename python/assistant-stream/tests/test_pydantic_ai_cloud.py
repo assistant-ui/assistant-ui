@@ -937,6 +937,33 @@ def test_a_run_whose_lease_never_opened_is_reported_without_a_reply() -> None:
     _run(scenario)
 
 
+def test_a_thread_stored_after_the_lease_gave_up_on_it_still_gets_the_report(
+    caplog,
+) -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        external = cloud.threads.pop("thread_1")
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, open_timeout=0.05)
+        await _start(durable)
+        await _until(lambda: "has no thread" in caplog.text)
+
+        # The browser stores the thread late, while the run still goes on.
+        cloud.threads["thread_1"] = external
+        model.gate.set()
+        await finished.wait()
+        await _until(lambda: bool(cloud.reports))
+
+        assert cloud.leases == {}
+        (report,) = cloud.reports
+        assert report["thread_id"] == "thread_1"
+        assert report["user_message_id"] == "msg_1"
+        assert "message_id" not in report
+
+    caplog.set_level(logging.WARNING, logger="assistant_stream.pydantic_ai.cloud")
+    _run(scenario)
+
+
 def test_telemetry_off_reports_nothing() -> None:
     async def scenario() -> None:
         cloud = FakeCloud()

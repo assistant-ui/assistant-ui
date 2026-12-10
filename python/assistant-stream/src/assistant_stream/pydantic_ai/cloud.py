@@ -171,9 +171,10 @@ class AssistantCloudRuns:
             for its clients, and Cloud is written in the background.
         retry_for: How long after a run ends its settled reply and the end
             of its lease are retried while Cloud fails.
-        telemetry: Whether each run is reported to Cloud's runs once it
-            settles, with its outcome, token usage, model and timings, for
-            the dashboard and usage. On by default; the report is sent once.
+        telemetry: Whether each run whose Cloud thread is found is reported
+            to Cloud's runs once it settles, with its outcome, token usage,
+            model and timings, for the dashboard and usage. On by default;
+            the report is sent once.
 
     The Cloud thread is the one whose `external_id` is the AG-UI thread id.
     Needs Assistant Cloud v0.2.12 or newer. A Cloud failure is logged and
@@ -425,14 +426,7 @@ class CloudRun:
             missing = True
             try:
                 if self._thread_id is None:
-                    listed = await self._call(
-                        "GET",
-                        "/threads",
-                        params={"external_id": self._thread_external_id, "limit": "1"},
-                    )
-                    threads = listed.get("threads") or []
-                    if threads:
-                        self._thread_id = str(threads[0]["id"])
+                    await self._find_thread()
                 if self._thread_id is not None:
                     # Cloud lets the newest open win, so a late open would end the lease of the run that replaced this one.
                     if self._is_current is not None and not await self._is_current():
@@ -477,6 +471,16 @@ class CloudRun:
             next(iter(self._parent.values())),
         )
         return False
+
+    async def _find_thread(self) -> None:
+        listed = await self._call(
+            "GET",
+            "/threads",
+            params={"external_id": self._thread_external_id, "limit": "1"},
+        )
+        threads = listed.get("threads") or []
+        if threads:
+            self._thread_id = str(threads[0]["id"])
 
     async def _write(self) -> None:
         version = self._reply.version
@@ -526,7 +530,15 @@ class CloudRun:
                 self._stored.set_result(None)
         # A run whose lease is gone or never opened still ran: it is reported once it ends.
         await self._finished.wait()
-        if self._cloud._telemetry and self._thread_id is not None:
+        if not self._cloud._telemetry:
+            return
+        if self._thread_id is None:
+            # The browser may have stored the thread after the lease stopped waiting for it.
+            try:
+                await self._find_thread()
+            except Exception as error:
+                logger.warning("could not find the run's Assistant Cloud thread: %s", error)
+        if self._thread_id is not None:
             await self._report()
 
     async def _store(self) -> None:
