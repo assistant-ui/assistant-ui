@@ -25,6 +25,7 @@ import {
   expectedPageStatus,
   MISSING_PAGE,
   UNLISTED_PAGES,
+  uncheckedPageRoutes,
 } from "./production-routes.mts";
 import {
   CODE_HIGHLIGHT_STORE,
@@ -147,6 +148,11 @@ try {
       MISSING_PAGE,
     ]),
   ];
+  const unchecked = uncheckedPageRoutes(routes, patterns);
+  if (unchecked.length > 0)
+    throw new Error(
+      `The check renders no page of ${unchecked.join(", ")}. Add one URL for each to UNLISTED_PAGES in scripts/production-routes.mts.`,
+    );
   const manifest = JSON.parse(
     await readFile(path.join(FARM_ROOT, "client/.vite/manifest.json"), "utf8"),
   ) as ViteManifest;
