@@ -1,5 +1,15 @@
 # @assistant-ui/react-streamdown
 
+## 0.3.24
+
+### Patch Changes
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11068](https://github.com/assistant-ui/assistant-ui/pull/11068) [`156b552`](https://github.com/assistant-ui/assistant-ui/commit/156b552d37a9802c939f1f480661fc16466404b8) - fix: with link safety on (the default), footnote references and other `#` links move to their target in the message instead of opening the external-link dialog and a new tab. Other links keep the dialog. ([@Kinfe123](https://github.com/Kinfe123))
+- Updated dependencies [[`8d723de`](https://github.com/assistant-ui/assistant-ui/commit/8d723defa469d079d663c59bff58bb5d703b8f82)]:
+  - @assistant-ui/react-markdown@0.14.27
+
 ## 0.3.23
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @assistant-ui/variants
 
+## 0.0.6
+
+### Patch Changes
+
+- [#11248](https://github.com/assistant-ui/assistant-ui/pull/11248) [`9649a52`](https://github.com/assistant-ui/assistant-ui/commit/9649a524f1bebca5d0b69717764674c3924bfe1d) - Treat `box-shadow: currentcolor none` as an unpainted box in `measureNodes`, matching CSS Borders 4 longhand serialization. ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.5
 
 ### Patch Changes
