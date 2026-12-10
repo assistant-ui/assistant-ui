@@ -11,6 +11,7 @@ import {
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { DurableHttpAgent } from "@/lib/durable-agent";
 import { durableServerRuns, withDurableRuns } from "@/lib/cloud-durable";
+import { createRandomId } from "@/lib/random-id";
 
 const baseUrl =
   process.env["NEXT_PUBLIC_DURABLE_AGENT_URL"] ?? "http://localhost:8000";
@@ -22,7 +23,7 @@ const demoUserId = () => {
   const key = "durable-demo-user";
   let id = window.localStorage.getItem(key);
   if (!id) {
-    id = crypto.randomUUID();
+    id = createRandomId();
     window.localStorage.setItem(key, id);
   }
   return id;
