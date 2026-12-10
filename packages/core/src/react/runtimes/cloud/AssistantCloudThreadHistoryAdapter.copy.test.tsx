@@ -135,6 +135,36 @@ describe("Assistant Cloud backend transcript copy", () => {
     ]);
   });
 
+  it("copies through an assistant-cloud 0.2 client, whose messages have no listPages", async () => {
+    makeClient();
+    const list = vi.fn().mockResolvedValue({ messages: [row("a", "cloud-a")] });
+    const create = vi.fn().mockResolvedValue({ message_id: "cloud-b" });
+    const cloud = {
+      telemetry: { enabled: true },
+      threads: {
+        messages: {
+          list,
+          create,
+          update: vi.fn(),
+          delete: vi.fn(),
+          feedback: vi.fn(),
+        },
+      },
+      runs: { report: vi.fn() },
+      events: { track: vi.fn() },
+    } as unknown as AssistantCloud;
+    const { result } = renderHook(() =>
+      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
+    );
+
+    await result.current.unstable_copy!([message("a"), message("b")], ["b"]);
+
+    expect(list).toHaveBeenCalledWith("cloud-thread", { limit: 200 });
+    expect(create.mock.calls.map(([, body]) => body)).toMatchObject([
+      { external_id: "b", parent_external_id: "a" },
+    ]);
+  });
+
   it("backfills missing ancestors, skips stored messages, and maps feedback", async () => {
     makeClient();
     const { cloud, list, create, feedback } = makeCloud();
