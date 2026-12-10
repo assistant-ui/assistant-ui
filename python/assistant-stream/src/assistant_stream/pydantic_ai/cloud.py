@@ -750,12 +750,13 @@ def run_report(
             step: dict[str, Any] = {
                 "input_tokens": usage.input_tokens,
                 "output_tokens": usage.output_tokens,
-                "reasoning_tokens": getattr(usage, "output_reasoning_tokens", 0),
+                "reasoning_tokens": usage.output_reasoning_tokens,
                 "cached_input_tokens": usage.cache_read_tokens,
             }
             # Times a response kept from an earlier run fall outside this one and are left out.
             for key, moment in (
-                ("start_ms", response.request_timestamp),
+                # Pydantic AI 2.61 records only when a response arrived, not when its request was sent.
+                ("start_ms", getattr(response, "request_timestamp", None)),
                 ("end_ms", response.timestamp),
             ):
                 ms = (

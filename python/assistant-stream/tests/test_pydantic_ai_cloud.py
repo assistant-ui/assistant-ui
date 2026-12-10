@@ -847,7 +847,8 @@ def test_a_settled_run_is_reported_with_the_ids_the_reply_was_stored_under() -> 
         (step,) = report["steps"]
         assert report["total_steps"] == 1
         assert step["input_tokens"] > 0 and step["output_tokens"] > 0
-        assert 0 <= step["start_ms"] <= step["end_ms"] <= report["duration_ms"]
+        # Pydantic AI 2.61 records no request time, so no `start_ms`.
+        assert 0 <= step.get("start_ms", 0) <= step["end_ms"] <= report["duration_ms"]
         for key in _USAGE_KEYS:
             assert report[key] == step[key]
         assert 0 <= report["first_token_ms"] <= report["duration_ms"]
