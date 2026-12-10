@@ -18,9 +18,14 @@ Returns the store from the nearest `AuiProvider`. The client is immutable: state
 ```ts
 function AuiConfig(config: AuiConfig.Input): AuiConfig;
 
-type AuiConfig.Input = {
-  [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;
-};
+declare const auiConfigBrand: unique symbol;
+type AuiConfig = AuiConfig.Input & { readonly [auiConfigBrand]: true };
+
+declare namespace AuiConfig {
+  type Input = {
+    [K in ClientNames]?: ClientElement<K> | DerivedElement<K>;
+  };
+}
 ```
 
 Builds the branded config object accepted by `AuiProvider`'s `config` prop. Raw object literals are a type error.
@@ -208,17 +213,19 @@ function useClientList<TData, TMethods extends ClientMethods>(
 Manages a dynamic list of clients with add/remove. Built on `useClientLookup`.
 
 ```ts
-type useClientList.Props<TData, TMethods> = {
-  initialValues: TData[];
-  getKey: (data: TData) => string;
-  resource: Resource<TMethods, [useClientList.ResourceProps<TData>]>;
-};
+declare namespace useClientList {
+  type Props<TData, TMethods extends ClientMethods> = {
+    initialValues: TData[];
+    getKey: (data: TData) => string;
+    resource: Resource<TMethods, [ResourceProps<TData>]>;
+  };
 
-type useClientList.ResourceProps<TData> = {
-  key: string;
-  getInitialData: () => TData;
-  remove: () => void;
-};
+  type ResourceProps<TData> = {
+    key: string;
+    getInitialData: () => TData;
+    remove: () => void;
+  };
+}
 ```
 
 `getInitialData()` is called once on mount. `remove()` removes the item from the list. Throws on duplicate key.
