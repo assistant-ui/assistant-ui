@@ -20,6 +20,32 @@ const assertEnvKey = (key: string) => {
   }
 };
 
+const TARGET_ASSIGNMENT = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
+const QUOTED_ASSIGNMENT =
+  /^[ \t]*(?:export[ \t]+)?[\w.-]+(?:[ \t]*=[ \t]*|:[ \t]+)(['"`])/;
+const TRAILING_AFTER_QUOTE = /^[ \t]*(?:#.*)?\r?$/;
+
+const findQuotedValueEnd = (lines: string[], startIndex: number): number => {
+  const startLine = lines[startIndex]!;
+  const match = QUOTED_ASSIGNMENT.exec(startLine);
+  if (!match) return -1;
+  const quote = match[1]!;
+
+  for (let i = startIndex; i < lines.length; i++) {
+    const current = lines[i]!;
+    const text = i === startIndex ? current.slice(match[0].length) : current;
+    let backslashes = 0;
+    for (let j = 0; j < text.length; j++) {
+      const char = text[j];
+      if (char === quote && backslashes % 2 === 0) {
+        return TRAILING_AFTER_QUOTE.test(text.slice(j + 1)) ? i : -1;
+      }
+      backslashes = char === "\\" ? backslashes + 1 : 0;
+    }
+  }
+  return -1;
+};
+
 /**
  * Sets `key=value` in dotenv text. Every existing line for the key is
  * replaced, because loaders read the last assignment and a stale duplicate
@@ -40,15 +66,23 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
   let found = false;
-  const next = lines.map((entry) => {
-    if (
-      /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] !== key
-    ) {
-      return entry;
+  const next: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const entry = lines[i]!;
+    const end = findQuotedValueEnd(lines, i);
+    if (TARGET_ASSIGNMENT.exec(entry)?.[1] === key) {
+      found = true;
+      next.push(line);
+      if (end > i) i = end;
+      continue;
     }
-    found = true;
-    return line;
-  });
+    if (end > i) {
+      for (let j = i; j <= end; j++) next.push(lines[j]!);
+      i = end;
+      continue;
+    }
+    next.push(entry);
+  }
   if (!found) next.push(line);
   return `${next.join("\n")}\n`;
 };
