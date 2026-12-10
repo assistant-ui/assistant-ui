@@ -1,4 +1,4 @@
-import { AssistantMessage, Event, FilePart, GlobalSession, Message, Message as Message$1, Model, OpencodeClient, OpencodeClient as OpencodeClient$1, OpencodeClientConfig, Part, Part as Part$1, PermissionRequest, PermissionRequest as PermissionRequest$1, Provider, QuestionAnswer, QuestionAnswer as QuestionAnswer$1, QuestionRequest, QuestionRequest as QuestionRequest$1, ReasoningPart, Session, Session as Session$1, SessionStatus, SessionStatus as SessionStatus$1, SnapshotPart, StepFinishPart, StepStartPart, TextPart, ToolPart, ToolState, UserMessage, createOpencodeClient } from "@opencode-ai/sdk/v2/client";
+import { AssistantMessage, Event, FilePart, GlobalSession, Message as Message$1, Message as Message$2, Model, OpencodeClient, OpencodeClient as OpencodeClient$1, OpencodeClientConfig, Part, Part as Part$1, PermissionRequest, PermissionRequest as PermissionRequest$1, Provider, QuestionAnswer, QuestionAnswer as QuestionAnswer$1, QuestionRequest, QuestionRequest as QuestionRequest$1, ReasoningPart, Session as Session$1, Session as Session$2, SessionStatus, SessionStatus as SessionStatus$1, SnapshotPart, StepFinishPart, StepStartPart, TextPart, ToolPart, ToolState, UserMessage, createOpencodeClient } from "@opencode-ai/sdk/v2/client";
 
 import { StandardSchemaV1 } from "@standard-schema/spec";
 
@@ -1404,7 +1404,7 @@ type MessageTiming = {
 };
 
 type MessageWithParts = {
-  info: Message$1;
+  info: Message$2;
   parts: Part$1[];
 };
 
@@ -1506,7 +1506,7 @@ type OpenCodeRunState = {
 type OpenCodeRuntime = AssistantRuntime;
 
 type OpenCodeRuntimeExtras = {
-  session: Session$1 | null;
+  session: Session$2 | null;
   state: OpenCodeThreadState;
   permissions: OpenCodeThreadState["interactions"]["permissions"]["pending"];
   questions: OpenCodeThreadState["interactions"]["questions"]["pending"];
@@ -1550,7 +1550,7 @@ type OpenCodeServerEvent = {
 
 type OpenCodeServerMessage = {
   id: string;
-  info: Message$1 | undefined;
+  info: Message$2 | undefined;
   parts: readonly Part$1[];
   shadowParts: readonly ThreadUserMessagePart[] | undefined;
 };
@@ -1559,14 +1559,14 @@ type OpenCodeStateEvent = {
   type: "history.loading";
 } | {
   type: "history.loaded";
-  session: Session$1 | null;
+  session: Session$2 | null;
   messages: readonly MessageWithParts[];
 } | {
   type: "history.failed";
   error: unknown;
 } | {
   type: "session.updated";
-  session: Session$1;
+  session: Session$2;
 } | {
   type: "session.status";
   status: SessionStatus$1;
@@ -1587,7 +1587,7 @@ type OpenCodeStateEvent = {
   error: unknown;
 } | {
   type: "message.updated";
-  info: Message$1;
+  info: Message$2;
 } | {
   type: "message.removed";
   messageId: string;
@@ -1679,7 +1679,7 @@ type OpenCodeThreadControllerSnapshot = OpenCodeThreadState;
 
 type OpenCodeThreadState = {
   sessionId: string;
-  session: Session$1 | null;
+  session: Session$2 | null;
   sessionStatus: SessionStatus$1 | null;
   loadState: OpenCodeLoadState;
   runState: OpenCodeRunState;
@@ -2134,6 +2134,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
+  unmount(): Promise<void>;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe;
@@ -2159,6 +2160,7 @@ type ThreadListItemRuntimePath = {
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -2209,7 +2211,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
@@ -2720,7 +2722,7 @@ declare global {
 }
 
 declare namespace entry_root_exports {
-  export { AssistantMessage, Event, FilePart, GlobalSession, Message, MessageWithParts, Model, OpenCodeAttachmentAdapter, OpenCodeAttachmentAdapterOptions, OpenCodeEventSource, OpenCodeLoadState, OpenCodePartPayload, OpenCodePermissionRequest, OpenCodePermissionResponse, OpenCodeProjectedThreadMessage, OpenCodeQuestionRequest, OpenCodeRunState, OpenCodeRuntime, OpenCodeRuntimeExtras, OpenCodeRuntimeOptions, OpenCodeServerEvent, OpenCodeServerMessage, OpenCodeStateEvent, OpenCodeThreadController, OpenCodeThreadControllerLike, OpenCodeThreadControllerSnapshot, OpenCodeThreadState, OpenCodeThreadStateSelector, OpenCodeUnhandledEvent, OpenCodeUserMessageOptions, OpencodeClient, OpencodeClientConfig, Part, PendingUserMessage, PermissionRequest, Provider, QuestionAnswer, QuestionRequest, ReasoningPart, STREAM_RECONNECTED_EVENT_TYPE, Session, SessionStatus, SnapshotPart, StepFinishPart, StepStartPart, TextPart, ToolPart, ToolState, UserMessage, createOpenCodeThreadState, createOpencodeClient, projectOpenCodeThreadMessages, reduceOpenCodeThreadState, useOpenCodePermissions, useOpenCodeQuestions, useOpenCodeRuntime, useOpenCodeRuntimeExtras, useOpenCodeSession, useOpenCodeStreamingTiming, useOpenCodeThreadState };
+  export { AssistantMessage, Event, FilePart, GlobalSession, Message$1 as Message, MessageWithParts, Model, OpenCodeAttachmentAdapter, OpenCodeAttachmentAdapterOptions, OpenCodeEventSource, OpenCodeLoadState, OpenCodePartPayload, OpenCodePermissionRequest, OpenCodePermissionResponse, OpenCodeProjectedThreadMessage, OpenCodeQuestionRequest, OpenCodeRunState, OpenCodeRuntime, OpenCodeRuntimeExtras, OpenCodeRuntimeOptions, OpenCodeServerEvent, OpenCodeServerMessage, OpenCodeStateEvent, OpenCodeThreadController, OpenCodeThreadControllerLike, OpenCodeThreadControllerSnapshot, OpenCodeThreadState, OpenCodeThreadStateSelector, OpenCodeUnhandledEvent, OpenCodeUserMessageOptions, OpencodeClient, OpencodeClientConfig, Part, PendingUserMessage, PermissionRequest, Provider, QuestionAnswer, QuestionRequest, ReasoningPart, STREAM_RECONNECTED_EVENT_TYPE, Session$1 as Session, SessionStatus, SnapshotPart, StepFinishPart, StepStartPart, TextPart, ToolPart, ToolState, UserMessage, createOpenCodeThreadState, createOpencodeClient, projectOpenCodeThreadMessages, reduceOpenCodeThreadState, useOpenCodePermissions, useOpenCodeQuestions, useOpenCodeRuntime, useOpenCodeRuntimeExtras, useOpenCodeSession, useOpenCodeStreamingTiming, useOpenCodeThreadState };
 }
 
 declare function projectOpenCodeThreadMessages(state: OpenCodeThreadState, messageTiming?: Record<string, MessageTiming>): OpenCodeProjectedThreadMessage[];

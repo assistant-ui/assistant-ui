@@ -214,7 +214,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build packages
-        run: pnpm turbo build --filter="./packages/*" --filter="./oss/*"
+        run: pnpm turbo build --filter="./packages/*"
 
       - name: Pack packages to publish
         id: pack

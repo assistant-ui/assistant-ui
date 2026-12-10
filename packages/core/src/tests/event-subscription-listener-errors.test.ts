@@ -97,6 +97,7 @@ const makeThreadHarness = (): RuntimeHarness => {
       externalId: undefined,
       isMain: true,
       isRunning: false,
+      isMounted: true,
       status: "regular",
       title: undefined,
     }),

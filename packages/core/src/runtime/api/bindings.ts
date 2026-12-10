@@ -42,6 +42,11 @@ export type ThreadListItemRuntimeState = {
    * after the user switches to another thread.
    */
   readonly isRunning: boolean;
+  /**
+   * Whether the thread list keeps this thread mounted: its messages are in
+   * memory and it can run.
+   */
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;

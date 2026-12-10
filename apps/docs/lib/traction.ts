@@ -130,6 +130,11 @@ export const PACKAGES: PackageInfo[] = [
     category: "tooling",
   },
   {
+    name: "cmdfold",
+    description: "Lays out long shell one-liners for review.",
+    category: "tooling",
+  },
+  {
     name: "@assistant-ui/x-buildutils",
     description: "Shared build utilities for the monorepo.",
     category: "tooling",

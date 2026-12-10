@@ -1,4 +1,4 @@
-import { AbstractAgent, ContentPart, Context, Message } from "@ag-ui/client";
+import { AbstractAgent, ContentPart, Context, Message as Message$1 } from "@ag-ui/client";
 
 import { StandardSchemaV1 } from "@standard-schema/spec";
 
@@ -1249,6 +1249,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
+  unmount(): Promise<void>;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe;
@@ -1274,6 +1275,7 @@ type ThreadListItemRuntimePath = {
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -1324,7 +1326,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
@@ -1807,7 +1809,7 @@ type UseAgUiRuntimeOptions = ExternalStoreSharedOptions & {
   joinStrategy?: JoinStrategy;
   joinAdjacentAssistantMessages?: boolean;
   getRunContext?: ((input: {
-    messages: readonly Message[];
+    messages: readonly Message$1[];
     runConfig: RunConfig | undefined;
   }) => readonly Context[]) | undefined;
   resumeTranscript?: AgUiResumeTranscript | undefined;
