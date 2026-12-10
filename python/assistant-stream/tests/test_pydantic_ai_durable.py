@@ -2855,3 +2855,35 @@ def test_a_client_gone_during_keepalive_closes_the_read_but_not_the_run() -> Non
         assert thread is not None and _assistant_texts(thread) == ["".join(WORDS)]
 
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+def test_a_finished_run_whose_transcript_is_not_saved_ends_with_run_error() -> None:
+    async def scenario() -> None:
+        threads = InMemoryThreadStore()
+        put_if_current = threads.put_if_current
+
+        async def failing_put(thread_id: str, record: ThreadRecord) -> bool:
+            if not record.running:
+                raise RuntimeError("store is down")
+            return await put_if_current(thread_id, record)
+
+        threads.put_if_current = failing_put  # type: ignore[method-assign]
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo):
+            yield "Done."
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)), threads=threads
+        )
+        response = await _start_run(durable, _run_input("thread", [_user("Hi")]))
+        lines = [
+            chunk.decode() if isinstance(chunk, bytes) else chunk
+            async for chunk in response.body_iterator
+        ]
+        events = list(_events("".join(lines).splitlines()))
+
+        assert [event["type"] for event in events][-1] == "RUN_ERROR"
+        assert events[-1]["message"] == "store is down"
+        assert "RUN_FINISHED" not in [event["type"] for event in events]
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
