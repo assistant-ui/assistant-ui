@@ -7,10 +7,13 @@ import type { AssistantMessage } from "../../utils/types";
 import { LineDecoderStream } from "../../utils/stream/LineDecoderStream";
 import { type DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
 import { DataStreamChunkDecoder } from "./serialization";
-import interop from "./__fixtures__/python-encoder.json";
+import interop from "../../../../../../python/assistant-stream/tests/fixtures/interop/data-stream.json";
 
 const fixture = readFileSync(
-  new URL("./__fixtures__/python-encoder.lines", import.meta.url),
+  new URL(
+    "../../../../../../python/assistant-stream/tests/fixtures/interop/data-stream.lines",
+    import.meta.url,
+  ),
 );
 const stepResetMarkerFixture = readFileSync(
   new URL("./__fixtures__/step-reset-marker.lines", import.meta.url),
