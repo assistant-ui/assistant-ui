@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder
@@ -41,7 +43,11 @@ def test_parts_keep_the_order_they_started_in() -> None:
         "role": "assistant",
         "status": {"type": "running"},
         "content": [
-            {"type": "reasoning", "text": "think"},
+            {
+                "type": "reasoning",
+                "text": "think",
+                "providerMetadata": {"agui": {"reasoningId": "r1"}},
+            },
             {"type": "text", "text": "Looking"},
             {
                 "type": "tool-call",
@@ -60,7 +66,7 @@ def test_parts_keep_the_order_they_started_in() -> None:
             "unstable_annotations": [],
             "unstable_data": [],
             "steps": [],
-            "custom": {},
+            "custom": {"agui": {"messageId": "m1"}},
         },
     }
 
@@ -221,3 +227,62 @@ def test_a_tool_result_that_is_not_json_stays_text() -> None:
     folder.add({"type": "TOOL_CALL_START", "toolCallId": "c1", "toolCallName": "t"})
     folder.add({"type": "TOOL_CALL_RESULT", "toolCallId": "c1", "content": "NaN"})
     assert folder.message("done")["content"][0]["result"] == "NaN"
+
+
+STORED_REPLY = json.loads(
+    (Path(__file__).parent / "fixtures/ag_ui_stored_reply.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+def test_the_reply_is_stored_as_a_tab_stores_it() -> None:
+    # A tab running useAgUiRuntime stores this fixture's reply for the same
+    # events (packages/react-ag-ui/src/useAgUiRuntime.cloud-run-leases.test.tsx),
+    # signed and redacted reasoning included, so a reload replays either the same.
+    message = _fold(STORED_REPLY["events"]).message("done")
+
+    assert {
+        "content": message["content"],
+        "metadata": {"custom": message["metadata"]["custom"]},
+    } == STORED_REPLY["stored"]
+
+
+def test_a_signature_lands_only_on_a_reasoning_block() -> None:
+    folder = _fold(
+        [
+            {"type": "REASONING_MESSAGE_START", "messageId": "r1"},
+            {"type": "TOOL_CALL_START", "toolCallId": "c1", "toolCallName": "t"},
+        ]
+    )
+    version = folder.version
+    for subtype, entity_id in (
+        ("tool-call", "c1"),
+        ("message", "c1"),
+        ("message", "r9"),
+    ):
+        folder.add(
+            {
+                "type": "REASONING_ENCRYPTED_VALUE",
+                "subtype": subtype,
+                "entityId": entity_id,
+                "encryptedValue": "x",
+            }
+        )
+    assert folder.version == version
+
+    # The block is still open, so it shows while the run goes on.
+    folder.add(
+        {
+            "type": "REASONING_ENCRYPTED_VALUE",
+            "subtype": "message",
+            "entityId": "r1",
+            "encryptedValue": "sig",
+        }
+    )
+    assert folder.version > version
+    assert folder.message(None)["content"][0] == {
+        "type": "reasoning",
+        "text": "",
+        "providerMetadata": {"agui": {"reasoningId": "r1", "encryptedValue": "sig"}},
+    }

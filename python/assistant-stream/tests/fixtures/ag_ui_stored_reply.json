@@ -1,0 +1,112 @@
+{
+  "description": "One run's AG-UI events, in the order Pydantic AI streams them for a model with signed thinking, and the aui/v0 reply a tab stores for them. The tab path (useAgUiRuntime with joinStrategy concat-content on Assistant Cloud) and the Python AgUiMessageFolder must both store exactly `stored`. Tested by packages/react-ag-ui/src/useAgUiRuntime.cloud-run-leases.test.tsx and tests/test_ag_ui_messages.py.",
+  "events": [
+    {"type": "RUN_STARTED", "timestamp": 1796900000000, "threadId": "thread-1", "runId": "run-1"},
+    {"type": "REASONING_START", "timestamp": 1796900000100, "messageId": "r1"},
+    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900000200, "messageId": "r1", "role": "reasoning"},
+    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900000300, "messageId": "r1", "delta": "Look it "},
+    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900000400, "messageId": "r1", "delta": "up."},
+    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900000500, "messageId": "r1"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900000600, "subtype": "message", "entityId": "r1", "encryptedValue": "{\"signature\":\"sig-r1\"}"},
+    {"type": "REASONING_END", "timestamp": 1796900000700, "messageId": "r1"},
+    {"type": "TEXT_MESSAGE_START", "timestamp": 1796900000800, "messageId": "m1", "role": "assistant"},
+    {"type": "TEXT_MESSAGE_END", "timestamp": 1796900000900, "messageId": "m1"},
+    {"type": "TOOL_CALL_START", "timestamp": 1796900001000, "toolCallId": "tc1", "toolCallName": "lookup", "parentMessageId": "m1"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900001100, "subtype": "tool-call", "entityId": "tc1", "encryptedValue": "function"},
+    {"type": "TOOL_CALL_ARGS", "timestamp": 1796900001200, "toolCallId": "tc1", "delta": "{\"q\":"},
+    {"type": "TOOL_CALL_ARGS", "timestamp": 1796900001300, "toolCallId": "tc1", "delta": "\"a\"}"},
+    {"type": "TOOL_CALL_END", "timestamp": 1796900001400, "toolCallId": "tc1"},
+    {"type": "TOOL_CALL_RESULT", "timestamp": 1796900001500, "messageId": "tool-1", "toolCallId": "tc1", "content": "found", "role": "tool"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900001600, "subtype": "message", "entityId": "tool-1", "encryptedValue": "retry"},
+    {"type": "REASONING_START", "timestamp": 1796900001700, "messageId": "r2"},
+    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900001800, "messageId": "r2", "role": "reasoning"},
+    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900001900, "messageId": "r2"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900002000, "subtype": "message", "entityId": "r2", "encryptedValue": "{\"redacted\":\"opaque-r2\"}"},
+    {"type": "REASONING_END", "timestamp": 1796900002100, "messageId": "r2"},
+    {"type": "REASONING_START", "timestamp": 1796900002200, "messageId": "r3"},
+    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900002300, "messageId": "r3", "role": "reasoning"},
+    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900002400, "messageId": "r3", "delta": "Answer now."},
+    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900002500, "messageId": "r3"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900002600, "subtype": "message", "entityId": "r3", "encryptedValue": "{\"signature\":\"sig-r3\"}"},
+    {"type": "REASONING_END", "timestamp": 1796900002700, "messageId": "r3"},
+    {"type": "REASONING_START", "timestamp": 1796900002800, "messageId": "r4"},
+    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900002900, "messageId": "r4", "role": "reasoning"},
+    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900003000, "messageId": "r4"},
+    {"type": "REASONING_END", "timestamp": 1796900003100, "messageId": "r4"},
+    {"type": "TEXT_MESSAGE_START", "timestamp": 1796900003200, "messageId": "m2", "role": "assistant"},
+    {"type": "TEXT_MESSAGE_CONTENT", "timestamp": 1796900003300, "messageId": "m2", "delta": "All set."},
+    {"type": "TEXT_MESSAGE_END", "timestamp": 1796900003400, "messageId": "m2"},
+    {"type": "REASONING_START", "timestamp": 1796900003500, "messageId": "r5"},
+    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900003600, "messageId": "r5", "role": "reasoning"},
+    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900003700, "messageId": "r5"},
+    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900003800, "subtype": "message", "entityId": "r5", "encryptedValue": "{\"redacted\":\"opaque-r5\"}"},
+    {"type": "REASONING_END", "timestamp": 1796900003900, "messageId": "r5"},
+    {"type": "RUN_FINISHED", "timestamp": 1796900004000, "threadId": "thread-1", "runId": "run-1"}
+  ],
+  "stored": {
+    "content": [
+      {
+        "type": "reasoning",
+        "text": "Look it up.",
+        "timing": {
+          "startedAt": 1796900000100,
+          "completedAt": 1796900000500
+        },
+        "providerMetadata": {
+          "agui": {
+            "reasoningId": "r1",
+            "encryptedValue": "{\"signature\":\"sig-r1\"}"
+          }
+        }
+      },
+      {
+        "type": "tool-call",
+        "toolCallId": "tc1",
+        "toolName": "lookup",
+        "parentId": "m1",
+        "result": "found",
+        "args": {
+          "q": "a"
+        }
+      },
+      {
+        "type": "reasoning",
+        "text": "Answer now.",
+        "timing": {
+          "startedAt": 1796900002200,
+          "completedAt": 1796900002500
+        },
+        "providerMetadata": {
+          "agui": {
+            "reasoningId": "r3",
+            "encryptedValue": "{\"signature\":\"sig-r3\"}"
+          }
+        }
+      },
+      {
+        "type": "text",
+        "text": "All set."
+      }
+    ],
+    "metadata": {
+      "custom": {
+        "agui": {
+          "messageId": "m1",
+          "opaqueReasoning": [
+            {
+              "id": "r2",
+              "encryptedValue": "{\"redacted\":\"opaque-r2\"}",
+              "opensStep": true,
+              "index": 2
+            },
+            {
+              "id": "r5",
+              "encryptedValue": "{\"redacted\":\"opaque-r5\"}",
+              "after": true
+            }
+          ]
+        }
+      }
+    }
+  }
+}

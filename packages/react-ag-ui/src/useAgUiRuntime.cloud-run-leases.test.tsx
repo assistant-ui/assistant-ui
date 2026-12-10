@@ -15,6 +15,7 @@ import { AssistantCloud } from "assistant-cloud";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAgUiRuntime } from "./useAgUiRuntime";
 import { agUiWireMessageId } from "./runtime/adapter/conversions";
+import storedReply from "../../../python/assistant-stream/tests/fixtures/ag_ui_stored_reply.json";
 
 // A thread switch settles once React renders the new main thread.
 const settleOutsideAct = createSettleOutsideAct(act, waitFor);
@@ -157,9 +158,41 @@ class ScriptedAgent extends HttpAgent {
   override abortRun() {}
 }
 
-const renderApp = async (
+// Replays recorded AG-UI events through the subscriber, as HttpAgent does for a streamed run.
+class ReplayAgent extends HttpAgent {
+  runs: RunAgentInput[] = [];
+  readonly events: readonly { type: string }[];
+  constructor(events: readonly { type: string }[]) {
+    super({ url: "http://agent.test" });
+    this.events = events;
+  }
+  override async runAgent(
+    parameters?: Partial<RunAgentInput>,
+    subscriber?: Subscriber,
+  ): Promise<any> {
+    this.runs.push(parameters as RunAgentInput);
+    for (const event of this.events) {
+      const name = `on${event.type
+        .toLowerCase()
+        .replace(/(^|_)(\w)/g, (_, __, c: string) => c.toUpperCase())}Event`;
+      subscriber?.[name]?.({ event });
+    }
+    return { result: undefined, newMessages: [] };
+  }
+  override abortRun() {}
+}
+
+const renderApp = async <Agent extends HttpAgent = ScriptedAgent>(
   server: ReturnType<typeof createServer>,
-  staleAfter?: number,
+  {
+    staleAfter,
+    agent = new ScriptedAgent() as HttpAgent as Agent,
+    joinStrategy,
+  }: {
+    staleAfter?: number;
+    agent?: Agent;
+    joinStrategy?: "concat-content";
+  } = {},
 ) => {
   const cloud = new AssistantCloud({
     baseUrl: "http://cloud.test",
@@ -168,7 +201,6 @@ const renderApp = async (
     workspaceId: "workspace",
     telemetry: false,
   });
-  const agent = new ScriptedAgent();
   let aui!: AssistantClient;
   let runtime!: AssistantRuntime;
   const hooks: {
@@ -189,7 +221,10 @@ const renderApp = async (
     runtime = useRemoteThreadListRuntime({
       adapter,
       runtimeHook: function RuntimeHook() {
-        return useAgUiRuntime({ agent });
+        return useAgUiRuntime({
+          agent,
+          ...(joinStrategy ? { joinStrategy } : undefined),
+        });
       },
     });
     return (
@@ -261,6 +296,25 @@ describe("useAgUiRuntime with Assistant Cloud run leases", () => {
       lease_id: "lease_1",
     });
     expect(replyCreates(server.calls)).toHaveLength(1);
+  });
+
+  it("stores the reply the durable server stores for the same events", async () => {
+    const server = createServer([]);
+    const agent = new ReplayAgent(storedReply.events);
+    const { getAui } = await renderApp(server, {
+      agent,
+      joinStrategy: "concat-content",
+    });
+    await act(async () => {
+      getAui().thread.append("hello");
+    });
+    await waitFor(() => expect(replyCreates(server.calls)).toHaveLength(1));
+    const { content, metadata } = replyCreates(server.calls)[0]!.body.content;
+    // The durable server's AgUiMessageFolder (python/assistant-stream) is held to the same fixture.
+    expect({
+      content,
+      metadata: { custom: metadata.custom },
+    }).toEqual(storedReply.stored);
   });
 
   it("resumes an interrupted thread from the user's message without a branch", async () => {
