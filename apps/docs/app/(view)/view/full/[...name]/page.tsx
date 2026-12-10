@@ -1,7 +1,7 @@
 import { LibraryDesignStyle } from "@/components/pages/library/library-design";
 import { notFound } from "@farm.js/core/navigation";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
-import { PreviewStage } from "@/components/pages/library/preview-stage";
+import { FullPreviewStage } from "@/components/pages/library/full-preview-stage";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getLibraryDemoItems, getLibraryDemos } from "@/lib/registry";
 import { routeSegments } from "@/lib/route-segments";
@@ -25,7 +25,7 @@ export default async function FullPreviewPage(props: {
   return (
     <TooltipProvider>
       <LibraryDesignStyle />
-      <PreviewStage
+      <FullPreviewStage
         full
         examples={[first, ...rest]}
         initialExample={name}

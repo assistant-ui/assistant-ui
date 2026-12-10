@@ -21,7 +21,11 @@ import {
   checkInOrder,
   productionServerCount,
 } from "./production-check-pool.mts";
-import { expectedPageStatus, MISSING_PAGE } from "./production-routes.mts";
+import {
+  expectedPageStatus,
+  MISSING_PAGE,
+  UNLISTED_PAGES,
+} from "./production-routes.mts";
 import {
   CODE_HIGHLIGHT_STORE,
   saveCodeHighlights,
@@ -139,6 +143,7 @@ try {
     ...new Set([
       ...urls,
       ...patterns.filter((route) => !route.includes("[")),
+      ...UNLISTED_PAGES,
       MISSING_PAGE,
     ]),
   ];
