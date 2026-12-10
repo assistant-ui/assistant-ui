@@ -1,112 +1,1217 @@
 {
-  "description": "One run's AG-UI events, in the order Pydantic AI streams them for a model with signed thinking, and the aui/v0 reply a tab stores for them. The tab path (useAgUiRuntime with joinStrategy concat-content on Assistant Cloud) and the Python AgUiMessageFolder must both store exactly `stored`. Tested by packages/react-ag-ui/src/useAgUiRuntime.cloud-run-leases.test.tsx and tests/test_ag_ui_messages.py.",
-  "events": [
-    {"type": "RUN_STARTED", "timestamp": 1796900000000, "threadId": "thread-1", "runId": "run-1"},
-    {"type": "REASONING_START", "timestamp": 1796900000100, "messageId": "r1"},
-    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900000200, "messageId": "r1", "role": "reasoning"},
-    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900000300, "messageId": "r1", "delta": "Look it "},
-    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900000400, "messageId": "r1", "delta": "up."},
-    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900000500, "messageId": "r1"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900000600, "subtype": "message", "entityId": "r1", "encryptedValue": "{\"signature\":\"sig-r1\"}"},
-    {"type": "REASONING_END", "timestamp": 1796900000700, "messageId": "r1"},
-    {"type": "TEXT_MESSAGE_START", "timestamp": 1796900000800, "messageId": "m1", "role": "assistant"},
-    {"type": "TEXT_MESSAGE_END", "timestamp": 1796900000900, "messageId": "m1"},
-    {"type": "TOOL_CALL_START", "timestamp": 1796900001000, "toolCallId": "tc1", "toolCallName": "lookup", "parentMessageId": "m1"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900001100, "subtype": "tool-call", "entityId": "tc1", "encryptedValue": "function"},
-    {"type": "TOOL_CALL_ARGS", "timestamp": 1796900001200, "toolCallId": "tc1", "delta": "{\"q\":"},
-    {"type": "TOOL_CALL_ARGS", "timestamp": 1796900001300, "toolCallId": "tc1", "delta": "\"a\"}"},
-    {"type": "TOOL_CALL_END", "timestamp": 1796900001400, "toolCallId": "tc1"},
-    {"type": "TOOL_CALL_RESULT", "timestamp": 1796900001500, "messageId": "tool-1", "toolCallId": "tc1", "content": "found", "role": "tool"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900001600, "subtype": "message", "entityId": "tool-1", "encryptedValue": "retry"},
-    {"type": "REASONING_START", "timestamp": 1796900001700, "messageId": "r2"},
-    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900001800, "messageId": "r2", "role": "reasoning"},
-    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900001900, "messageId": "r2"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900002000, "subtype": "message", "entityId": "r2", "encryptedValue": "{\"redacted\":\"opaque-r2\"}"},
-    {"type": "REASONING_END", "timestamp": 1796900002100, "messageId": "r2"},
-    {"type": "REASONING_START", "timestamp": 1796900002200, "messageId": "r3"},
-    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900002300, "messageId": "r3", "role": "reasoning"},
-    {"type": "REASONING_MESSAGE_CONTENT", "timestamp": 1796900002400, "messageId": "r3", "delta": "Answer now."},
-    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900002500, "messageId": "r3"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900002600, "subtype": "message", "entityId": "r3", "encryptedValue": "{\"signature\":\"sig-r3\"}"},
-    {"type": "REASONING_END", "timestamp": 1796900002700, "messageId": "r3"},
-    {"type": "REASONING_START", "timestamp": 1796900002800, "messageId": "r4"},
-    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900002900, "messageId": "r4", "role": "reasoning"},
-    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900003000, "messageId": "r4"},
-    {"type": "REASONING_END", "timestamp": 1796900003100, "messageId": "r4"},
-    {"type": "TEXT_MESSAGE_START", "timestamp": 1796900003200, "messageId": "m2", "role": "assistant"},
-    {"type": "TEXT_MESSAGE_CONTENT", "timestamp": 1796900003300, "messageId": "m2", "delta": "All set."},
-    {"type": "TEXT_MESSAGE_END", "timestamp": 1796900003400, "messageId": "m2"},
-    {"type": "REASONING_START", "timestamp": 1796900003500, "messageId": "r5"},
-    {"type": "REASONING_MESSAGE_START", "timestamp": 1796900003600, "messageId": "r5", "role": "reasoning"},
-    {"type": "REASONING_MESSAGE_END", "timestamp": 1796900003700, "messageId": "r5"},
-    {"type": "REASONING_ENCRYPTED_VALUE", "timestamp": 1796900003800, "subtype": "message", "entityId": "r5", "encryptedValue": "{\"redacted\":\"opaque-r5\"}"},
-    {"type": "REASONING_END", "timestamp": 1796900003900, "messageId": "r5"},
-    {"type": "RUN_FINISHED", "timestamp": 1796900004000, "threadId": "thread-1", "runId": "run-1"}
-  ],
-  "stored": {
-    "content": [
-      {
-        "type": "reasoning",
-        "text": "Look it up.",
-        "timing": {
-          "startedAt": 1796900000100,
-          "completedAt": 1796900000500
+  "description": "Runs of AG-UI events and the aui/v0 reply a tab stores for each: the tab path (useAgUiRuntime with joinStrategy concat-content on Assistant Cloud, packages/react-ag-ui/src/useAgUiRuntime.cloud-run-leases.test.tsx) and the durable server's AgUiMessageFolder (tests/test_ag_ui_messages.py) must both store exactly `stored`, leaving out subagent messages' createdAt. The first case is the order Pydantic AI streams a model with signed thinking in.",
+  "cases": [
+    {
+      "name": "signed and redacted reasoning",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900000000,
+          "threadId": "thread-1",
+          "runId": "run-1"
         },
-        "providerMetadata": {
-          "agui": {
-            "reasoningId": "r1",
-            "encryptedValue": "{\"signature\":\"sig-r1\"}"
-          }
-        }
-      },
-      {
-        "type": "tool-call",
-        "toolCallId": "tc1",
-        "toolName": "lookup",
-        "parentId": "m1",
-        "result": "found",
-        "args": {
-          "q": "a"
-        }
-      },
-      {
-        "type": "reasoning",
-        "text": "Answer now.",
-        "timing": {
-          "startedAt": 1796900002200,
-          "completedAt": 1796900002500
+        {
+          "type": "REASONING_START",
+          "timestamp": 1796900000100,
+          "messageId": "r1"
         },
-        "providerMetadata": {
-          "agui": {
-            "reasoningId": "r3",
-            "encryptedValue": "{\"signature\":\"sig-r3\"}"
-          }
-        }
-      },
-      {
-        "type": "text",
-        "text": "All set."
-      }
-    ],
-    "metadata": {
-      "custom": {
-        "agui": {
+        {
+          "type": "REASONING_MESSAGE_START",
+          "timestamp": 1796900000200,
+          "messageId": "r1",
+          "role": "reasoning"
+        },
+        {
+          "type": "REASONING_MESSAGE_CONTENT",
+          "timestamp": 1796900000300,
+          "messageId": "r1",
+          "delta": "Look it "
+        },
+        {
+          "type": "REASONING_MESSAGE_CONTENT",
+          "timestamp": 1796900000400,
+          "messageId": "r1",
+          "delta": "up."
+        },
+        {
+          "type": "REASONING_MESSAGE_END",
+          "timestamp": 1796900000500,
+          "messageId": "r1"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900000600,
+          "subtype": "message",
+          "entityId": "r1",
+          "encryptedValue": "{\"signature\":\"sig-r1\"}"
+        },
+        {
+          "type": "REASONING_END",
+          "timestamp": 1796900000700,
+          "messageId": "r1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900000800,
           "messageId": "m1",
-          "opaqueReasoning": [
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900000900,
+          "messageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900001000,
+          "toolCallId": "tc1",
+          "toolCallName": "lookup",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900001100,
+          "subtype": "tool-call",
+          "entityId": "tc1",
+          "encryptedValue": "function"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900001200,
+          "toolCallId": "tc1",
+          "delta": "{\"q\":"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900001300,
+          "toolCallId": "tc1",
+          "delta": "\"a\"}"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900001400,
+          "toolCallId": "tc1"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900001500,
+          "messageId": "tool-1",
+          "toolCallId": "tc1",
+          "content": "found",
+          "role": "tool"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900001600,
+          "subtype": "message",
+          "entityId": "tool-1",
+          "encryptedValue": "retry"
+        },
+        {
+          "type": "REASONING_START",
+          "timestamp": 1796900001700,
+          "messageId": "r2"
+        },
+        {
+          "type": "REASONING_MESSAGE_START",
+          "timestamp": 1796900001800,
+          "messageId": "r2",
+          "role": "reasoning"
+        },
+        {
+          "type": "REASONING_MESSAGE_END",
+          "timestamp": 1796900001900,
+          "messageId": "r2"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900002000,
+          "subtype": "message",
+          "entityId": "r2",
+          "encryptedValue": "{\"redacted\":\"opaque-r2\"}"
+        },
+        {
+          "type": "REASONING_END",
+          "timestamp": 1796900002100,
+          "messageId": "r2"
+        },
+        {
+          "type": "REASONING_START",
+          "timestamp": 1796900002200,
+          "messageId": "r3"
+        },
+        {
+          "type": "REASONING_MESSAGE_START",
+          "timestamp": 1796900002300,
+          "messageId": "r3",
+          "role": "reasoning"
+        },
+        {
+          "type": "REASONING_MESSAGE_CONTENT",
+          "timestamp": 1796900002400,
+          "messageId": "r3",
+          "delta": "Answer now."
+        },
+        {
+          "type": "REASONING_MESSAGE_END",
+          "timestamp": 1796900002500,
+          "messageId": "r3"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900002600,
+          "subtype": "message",
+          "entityId": "r3",
+          "encryptedValue": "{\"signature\":\"sig-r3\"}"
+        },
+        {
+          "type": "REASONING_END",
+          "timestamp": 1796900002700,
+          "messageId": "r3"
+        },
+        {
+          "type": "REASONING_START",
+          "timestamp": 1796900002800,
+          "messageId": "r4"
+        },
+        {
+          "type": "REASONING_MESSAGE_START",
+          "timestamp": 1796900002900,
+          "messageId": "r4",
+          "role": "reasoning"
+        },
+        {
+          "type": "REASONING_MESSAGE_END",
+          "timestamp": 1796900003000,
+          "messageId": "r4"
+        },
+        {
+          "type": "REASONING_END",
+          "timestamp": 1796900003100,
+          "messageId": "r4"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900003200,
+          "messageId": "m2",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900003300,
+          "messageId": "m2",
+          "delta": "All set."
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900003400,
+          "messageId": "m2"
+        },
+        {
+          "type": "REASONING_START",
+          "timestamp": 1796900003500,
+          "messageId": "r5"
+        },
+        {
+          "type": "REASONING_MESSAGE_START",
+          "timestamp": 1796900003600,
+          "messageId": "r5",
+          "role": "reasoning"
+        },
+        {
+          "type": "REASONING_MESSAGE_END",
+          "timestamp": 1796900003700,
+          "messageId": "r5"
+        },
+        {
+          "type": "REASONING_ENCRYPTED_VALUE",
+          "timestamp": 1796900003800,
+          "subtype": "message",
+          "entityId": "r5",
+          "encryptedValue": "{\"redacted\":\"opaque-r5\"}"
+        },
+        {
+          "type": "REASONING_END",
+          "timestamp": 1796900003900,
+          "messageId": "r5"
+        },
+        {
+          "type": "RUN_FINISHED",
+          "timestamp": 1796900004000,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "complete",
+          "reason": "unknown"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Look it up.",
+            "timing": {
+              "startedAt": 1796900000100,
+              "completedAt": 1796900000500
+            },
+            "providerMetadata": {
+              "agui": {
+                "reasoningId": "r1",
+                "encryptedValue": "{\"signature\":\"sig-r1\"}"
+              }
+            }
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc1",
+            "toolName": "lookup",
+            "args": {
+              "q": "a"
+            },
+            "result": "found",
+            "parentId": "m1"
+          },
+          {
+            "type": "reasoning",
+            "text": "Answer now.",
+            "timing": {
+              "startedAt": 1796900002200,
+              "completedAt": 1796900002500
+            },
+            "providerMetadata": {
+              "agui": {
+                "reasoningId": "r3",
+                "encryptedValue": "{\"signature\":\"sig-r3\"}"
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "All set."
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1",
+              "opaqueReasoning": [
+                {
+                  "id": "r2",
+                  "encryptedValue": "{\"redacted\":\"opaque-r2\"}",
+                  "opensStep": true,
+                  "index": 2
+                },
+                {
+                  "id": "r5",
+                  "encryptedValue": "{\"redacted\":\"opaque-r5\"}",
+                  "after": true
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tool results, custom events and activity",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900100100,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900100200,
+          "messageId": "m1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900100300,
+          "messageId": "m1",
+          "delta": "Checking."
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900100400,
+          "messageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900100500,
+          "toolCallId": "tc1",
+          "toolCallName": "lookup",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900100600,
+          "toolCallId": "tc1"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900100700,
+          "messageId": "tool-1",
+          "toolCallId": "tc1",
+          "content": "{\"n\":1}",
+          "role": "tool"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900100800,
+          "toolCallId": "tc2",
+          "toolCallName": "open",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900100900,
+          "toolCallId": "tc2",
+          "delta": "{\"q\": \"spaced\"}"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900101000,
+          "toolCallId": "tc2"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900101100,
+          "messageId": "tool-2",
+          "toolCallId": "tc2",
+          "content": [
             {
-              "id": "r2",
-              "encryptedValue": "{\"redacted\":\"opaque-r2\"}",
-              "opensStep": true,
-              "index": 2
+              "type": "text",
+              "text": "page "
             },
             {
-              "id": "r5",
-              "encryptedValue": "{\"redacted\":\"opaque-r5\"}",
-              "after": true
+              "type": "text",
+              "text": "one"
+            }
+          ],
+          "role": "tool"
+        },
+        {
+          "type": "CUSTOM",
+          "timestamp": 1796900101200,
+          "name": "progress",
+          "value": {
+            "step": 1
+          }
+        },
+        {
+          "type": "ACTIVITY_SNAPSHOT",
+          "timestamp": 1796900101300,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "content": {
+            "steps": [
+              "a"
+            ]
+          }
+        },
+        {
+          "type": "ACTIVITY_DELTA",
+          "timestamp": 1796900101400,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "patch": [
+            {
+              "op": "add",
+              "path": "/steps/-",
+              "value": "b"
             }
           ]
+        },
+        {
+          "type": "ACTIVITY_SNAPSHOT",
+          "timestamp": 1796900101500,
+          "messageId": "act-2",
+          "activityType": "mcp-apps",
+          "content": {
+            "toolCallId": "tc1",
+            "resourceUri": "ui://weather/view",
+            "serverId": "weather"
+          }
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900101600,
+          "messageId": "tool-3",
+          "toolCallId": "tc3",
+          "content": "late",
+          "role": "tool"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900101601,
+          "toolCallId": "tc4",
+          "toolCallName": "weather",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900101602,
+          "toolCallId": "tc4",
+          "delta": "{}"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900101603,
+          "toolCallId": "tc4"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900101604,
+          "messageId": "tool-4",
+          "toolCallId": "tc4",
+          "content": "20 degrees",
+          "role": "tool",
+          "structuredContent": {
+            "temp": 20
+          },
+          "_meta": {
+            "ui": {
+              "resourceUri": "ui://weather/card"
+            }
+          },
+          "isError": true,
+          "metadata": {
+            "cached": true
+          }
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900101700,
+          "messageId": "m2",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900101800,
+          "messageId": "m2",
+          "delta": "Done."
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900101900,
+          "messageId": "m2"
+        },
+        {
+          "type": "RUN_FINISHED",
+          "timestamp": 1796900102000,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "complete",
+          "reason": "unknown"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Checking."
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc1",
+            "toolName": "lookup",
+            "argsText": "",
+            "result": {
+              "n": 1
+            },
+            "mcp": {
+              "app": {
+                "resourceUri": "ui://weather/view",
+                "serverId": "weather"
+              }
+            },
+            "parentId": "m1"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc2",
+            "toolName": "open",
+            "argsText": "{\"q\": \"spaced\"}",
+            "result": [
+              {
+                "type": "text",
+                "text": "page "
+              },
+              {
+                "type": "text",
+                "text": "one"
+              }
+            ],
+            "parentId": "m1"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc4",
+            "toolName": "weather",
+            "args": {},
+            "result": "20 degrees",
+            "providerMetadata": {
+              "agui": {
+                "messageMetadata": {
+                  "cached": true
+                }
+              }
+            },
+            "parentId": "m1"
+          },
+          {
+            "type": "data",
+            "name": "progress",
+            "data": {
+              "step": 1
+            }
+          },
+          {
+            "type": "data",
+            "name": "agui-activity/plan",
+            "data": {
+              "steps": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc3",
+            "toolName": "tool",
+            "argsText": "",
+            "result": "late"
+          },
+          {
+            "type": "text",
+            "text": "Done."
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tool approval interrupt",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900102100,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900102200,
+          "messageId": "m1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900102300,
+          "messageId": "m1",
+          "delta": "May I?"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900102400,
+          "messageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900102500,
+          "toolCallId": "tc1",
+          "toolCallName": "delete_file",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900102600,
+          "toolCallId": "tc1",
+          "delta": "{\"path\":\"/tmp/a\"}"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900102700,
+          "toolCallId": "tc1"
+        },
+        {
+          "type": "RUN_FINISHED",
+          "timestamp": 1796900102800,
+          "threadId": "thread-1",
+          "runId": "run-1",
+          "outcome": {
+            "type": "interrupt",
+            "interrupts": [
+              {
+                "id": "int-1",
+                "reason": "tool_call",
+                "toolCallId": "tc1",
+                "message": "Delete /tmp/a?"
+              }
+            ]
+          }
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "requires-action",
+          "reason": "interrupt"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "May I?"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc1",
+            "toolName": "delete_file",
+            "args": {
+              "path": "/tmp/a"
+            },
+            "approval": {
+              "id": "int-1",
+              "prompt": "Delete /tmp/a?"
+            },
+            "parentId": "m1"
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1",
+              "interrupts": [
+                {
+                  "id": "int-1",
+                  "reason": "tool_call",
+                  "message": "Delete /tmp/a?",
+                  "toolCallId": "tc1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "subagent under its tool call",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900103700,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900103800,
+          "messageId": "m1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900103900,
+          "messageId": "m1",
+          "delta": "Delegating."
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900104000,
+          "messageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900104100,
+          "toolCallId": "tc1",
+          "toolCallName": "research",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900104200,
+          "toolCallId": "tc1",
+          "delta": "{\"topic\":\"x\"}"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900104300,
+          "toolCallId": "tc1"
+        },
+        {
+          "type": "SUBAGENT_STARTED",
+          "timestamp": 1796900104400,
+          "subagentRunId": "sub-1",
+          "name": "researcher",
+          "description": "Looks things up",
+          "parentToolCallId": "tc1",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900104500,
+          "messageId": "sm1",
+          "role": "assistant",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900104600,
+          "messageId": "sm1",
+          "delta": "Found it.",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900104700,
+          "messageId": "sm1",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900104800,
+          "toolCallId": "stc1",
+          "toolCallName": "search",
+          "parentMessageId": "sm1",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TOOL_CALL_ARGS",
+          "timestamp": 1796900104900,
+          "toolCallId": "stc1",
+          "delta": "{\"q\":\"x\"}",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900105000,
+          "toolCallId": "stc1",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900105100,
+          "messageId": "tool-s1",
+          "toolCallId": "stc1",
+          "content": "hit",
+          "role": "tool",
+          "subagentRunId": "sub-1"
+        },
+        {
+          "type": "SUBAGENT_FINISHED",
+          "timestamp": 1796900105200,
+          "subagentRunId": "sub-1",
+          "result": {
+            "answer": "x"
+          }
+        },
+        {
+          "type": "SUBAGENT_STARTED",
+          "timestamp": 1796900105300,
+          "subagentRunId": "sub-2",
+          "name": "orphan"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900105400,
+          "messageId": "sm2",
+          "role": "assistant",
+          "subagentRunId": "sub-2"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900105500,
+          "messageId": "sm2",
+          "delta": "Nowhere to nest.",
+          "subagentRunId": "sub-2"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900105600,
+          "messageId": "sm2",
+          "subagentRunId": "sub-2"
+        },
+        {
+          "type": "SUBAGENT_ERROR",
+          "timestamp": 1796900105601,
+          "subagentRunId": "sub-2",
+          "message": "lost",
+          "code": "E1"
+        },
+        {
+          "type": "TOOL_CALL_RESULT",
+          "timestamp": 1796900105700,
+          "messageId": "tool-1",
+          "toolCallId": "tc1",
+          "content": "x",
+          "role": "tool"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900105800,
+          "messageId": "m2",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900105900,
+          "messageId": "m2",
+          "delta": "Here it is."
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900106000,
+          "messageId": "m2"
+        },
+        {
+          "type": "RUN_FINISHED",
+          "timestamp": 1796900106100,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "complete",
+          "reason": "unknown"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Delegating."
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc1",
+            "toolName": "research",
+            "args": {
+              "topic": "x"
+            },
+            "result": "x",
+            "parentId": "m1",
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Found it."
+                  },
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "stc1",
+                    "toolName": "search",
+                    "args": {
+                      "q": "x"
+                    },
+                    "result": "hit",
+                    "parentId": "sm1"
+                  }
+                ],
+                "metadata": {
+                  "unstable_state": null,
+                  "unstable_annotations": [],
+                  "unstable_data": [],
+                  "steps": [],
+                  "custom": {
+                    "agui": {
+                      "name": "researcher",
+                      "description": "Looks things up",
+                      "result": {
+                        "answer": "x"
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "complete",
+                  "reason": "unknown"
+                },
+                "id": "sub-1"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "Nowhere to nest."
+          },
+          {
+            "type": "text",
+            "text": "Here it is."
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run error",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900106200,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900106300,
+          "messageId": "m1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900106400,
+          "messageId": "m1",
+          "delta": "Partial"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900106500,
+          "messageId": "m1"
+        },
+        {
+          "type": "RUN_ERROR",
+          "timestamp": 1796900106600,
+          "message": "model down"
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "incomplete",
+          "reason": "error",
+          "error": "model down"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Partial"
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "messages snapshot, ignored activity patches and a cancelled run",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "timestamp": 1796900200100,
+          "threadId": "thread-1",
+          "runId": "run-1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900200200,
+          "messageId": "m1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_CONTENT",
+          "timestamp": 1796900200300,
+          "messageId": "m1",
+          "delta": "Streamed"
+        },
+        {
+          "type": "TOOL_CALL_START",
+          "timestamp": 1796900200400,
+          "toolCallId": "tc1",
+          "toolCallName": "lookup",
+          "parentMessageId": "m1"
+        },
+        {
+          "type": "MESSAGES_SNAPSHOT",
+          "timestamp": 1796900200500,
+          "messages": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "hello"
+            },
+            {
+              "id": "m1",
+              "role": "assistant",
+              "content": "From the snapshot",
+              "toolCalls": [
+                {
+                  "id": "tc1",
+                  "type": "function",
+                  "function": {
+                    "name": "lookup",
+                    "arguments": "{\"q\":\"a\"}"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "m2",
+              "role": "assistant",
+              "content": "Later"
+            }
+          ]
+        },
+        {
+          "type": "TOOL_CALL_END",
+          "timestamp": 1796900200600,
+          "toolCallId": "tc1"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900200700,
+          "messageId": "m1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "timestamp": 1796900200800,
+          "messageId": "m2",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "timestamp": 1796900200900,
+          "messageId": "m2"
+        },
+        {
+          "type": "ACTIVITY_SNAPSHOT",
+          "timestamp": 1796900201000,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "content": {
+            "steps": [
+              "a"
+            ]
+          }
+        },
+        {
+          "type": "ACTIVITY_SNAPSHOT",
+          "timestamp": 1796900201100,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "content": {
+            "steps": [
+              "ignored"
+            ]
+          },
+          "replace": false
+        },
+        {
+          "type": "ACTIVITY_DELTA",
+          "timestamp": 1796900201200,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "patch": [
+            {
+              "op": "replace",
+              "path": "/missing/0",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "type": "ACTIVITY_DELTA",
+          "timestamp": 1796900201300,
+          "messageId": "act-1",
+          "activityType": "plan",
+          "patch": [
+            {
+              "op": "test",
+              "path": "/steps/0",
+              "value": "a"
+            },
+            {
+              "op": "move",
+              "from": "/steps",
+              "path": "/done"
+            }
+          ]
+        },
+        {
+          "type": "ACTIVITY_DELTA",
+          "timestamp": 1796900201400,
+          "messageId": "act-9",
+          "activityType": "plan",
+          "patch": [
+            {
+              "op": "add",
+              "path": "/x",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "type": "RUN_FINISHED",
+          "timestamp": 1796900201500,
+          "threadId": "thread-1",
+          "runId": "run-1",
+          "outcome": {
+            "type": "cancelled"
+          }
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "incomplete",
+          "reason": "cancelled"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "From the snapshot"
+          },
+          {
+            "type": "tool-call",
+            "toolCallId": "tc1",
+            "toolName": "lookup",
+            "args": {
+              "q": "a"
+            },
+            "parentId": "m1"
+          },
+          {
+            "type": "text",
+            "text": "Later"
+          },
+          {
+            "type": "data",
+            "name": "agui-activity/plan",
+            "data": {
+              "done": [
+                "a"
+              ]
+            }
+          }
+        ],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "m1"
+            }
+          }
         }
       }
     }
-  }
+  ]
 }
