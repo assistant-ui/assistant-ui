@@ -30,6 +30,7 @@ from typing import Any
 from ag_ui.core import RunAgentInput
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder, RunEndReason
+from assistant_stream.pydantic_ai.cloud_report import create_run_report
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -243,9 +244,17 @@ class AssistantCloudRuns:
             ),
             None,
         )
+        user_message_reference = next(
+            (
+                getattr(message, "id", None)
+                for message in reversed(run_input.messages or [])
+                if getattr(message, "role", None) == "user"
+            ),
+            None,
+        )
         if not parent_id or len(parent_id) > _MAX_EXTERNAL_ID:
             return None
-        return CloudRun(
+        cloud_run = CloudRun(
             self,
             headers,
             thread_external_id=run_input.thread_id,
@@ -253,6 +262,8 @@ class AssistantCloudRuns:
             run_id=run_input.run_id,
             is_current=is_current,
         )
+        cloud_run._set_user_message_reference(user_message_reference)
+        return cloud_run
 
     async def _call(
         self,
@@ -308,10 +319,16 @@ class CloudRun:
         self._thread_id: str | None = None
         self._lease_id: str | None = None
         self._message_id: str | None = None
+        self._user_message_reference: str | None = None
+        self._user_message_id: str | None = None
+        self._set_user_message_reference(next(iter(self._parent.values()), None))
         self._heartbeat_interval = DEFAULT_HEARTBEAT_INTERVAL
         self._written_version = -1
         self._signalled = False
         self._finished_at: float | None = None
+        self._started_at: float | None = None
+        self._first_token_ms: int | None = None
+        self._result: Any = None
         self._last_contact = 0.0
         self._last_write = 0.0
 
@@ -322,7 +339,13 @@ class CloudRun:
 
     async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
         """Passes the run's events through, folding each into the reply."""
+        if self._started_at is None:
+            self._started_at = time.monotonic()
         async for event in events:
+            if self._first_token_ms is None and _has_generated_content(event):
+                self._first_token_ms = round(
+                    (time.monotonic() - self._started_at) * 1000
+                )
             try:
                 self._reply.add(event)
             except Exception:
@@ -332,6 +355,15 @@ class CloudRun:
                 self._signalled = True
                 self._wake.set()
             yield event
+
+    def _set_user_message_reference(self, reference: str | None) -> None:
+        self._user_message_reference = reference
+        self._user_message_id = (
+            reference if reference and reference.startswith("msg_") else None
+        )
+
+    def _set_report_result(self, result: Any) -> None:
+        self._result = result
 
     async def finish(self, reason: RunEndReason) -> None:
         """Stores the settled reply and ends the lease. Returns once Cloud
@@ -402,6 +434,7 @@ class CloudRun:
                     )
                     self._lease_id = str(opened["lease_id"])
                     self._follow_interval(opened)
+                    await self._resolve_user_message_id()
                     return True
             except Exception as error:
                 status = error.status if isinstance(error, _CloudError) else None
@@ -436,6 +469,55 @@ class CloudRun:
             next(iter(self._parent.values())),
         )
         return False
+
+    async def _resolve_user_message_id(self) -> None:
+        reference = self._user_message_reference
+        if self._user_message_id is not None or not reference:
+            return
+        after: str | None = None
+        seen: set[str] = set()
+        while True:
+            params = {"limit": "200"}
+            if after is not None:
+                params["after"] = after
+            try:
+                listed = await self._call(
+                    "GET",
+                    f"/threads/{self._thread_id}/messages",
+                    params=params,
+                )
+            except Exception:
+                logger.warning(
+                    "could not read the Assistant Cloud run parent", exc_info=True
+                )
+                return
+            if after is None and self._parent.get("parent_external_id") == reference:
+                run = listed.get("run")
+                parent_id = run.get("parent_id") if isinstance(run, dict) else None
+                if isinstance(parent_id, str) and parent_id.startswith("msg_"):
+                    self._user_message_id = parent_id
+                    return
+
+            messages = listed.get("messages")
+            messages = messages if isinstance(messages, list) else []
+            for message in messages:
+                if not isinstance(message, dict):
+                    continue
+                external_id = message.get("external_id")
+                message_id = message.get("id")
+                if external_id == reference and isinstance(message_id, str):
+                    self._user_message_id = message_id
+                    return
+
+            has_more = listed.get("has_more")
+            if has_more is False or (has_more is None and len(messages) < 200):
+                return
+            last_id = messages[-1].get("id") if messages else None
+            next_cursor = listed.get("next_cursor") or last_id
+            if not isinstance(next_cursor, str) or next_cursor in seen:
+                return
+            seen.add(next_cursor)
+            after = next_cursor
 
     async def _write(self) -> None:
         version = self._reply.version
@@ -539,6 +621,7 @@ class CloudRun:
                     f"/threads/{self._thread_id}/runs/{self._lease_id}/end",
                     body={"reason": reason},
                 )
+                await self._report(reason)
                 return
             except Exception as error:
                 status = error.status if isinstance(error, _CloudError) else None
@@ -554,3 +637,46 @@ class CloudRun:
                 return
             await asyncio.sleep(delay)
             delay = min(delay * 2, _MAX_RETRY_DELAY)
+
+    async def _report(self, reason: RunEndReason) -> None:
+        if self._thread_id is None:
+            return
+        duration_ms = (
+            round((self._finished_at - self._started_at) * 1000)
+            if self._finished_at is not None and self._started_at is not None
+            else None
+        )
+        report = create_run_report(
+            thread_id=self._thread_id,
+            finish_reason=reason,
+            result=self._result,
+            message_id=self._message_id,
+            user_message_id=self._user_message_id,
+            duration_ms=duration_ms,
+            first_token_ms=self._first_token_ms,
+        )
+        try:
+            await self._call("POST", "/runs", body=report)
+        except Exception:
+            logger.warning("could not report the Assistant Cloud run", exc_info=True)
+
+
+def _has_generated_content(event: Any) -> bool:
+    kind = (
+        event.get("type")
+        if isinstance(event, dict)
+        else getattr(event, "type", None)
+    )
+    kind = getattr(kind, "value", kind)
+    if not isinstance(kind, str):
+        return False
+    delta = (
+        event.get("delta")
+        if isinstance(event, dict)
+        else getattr(event, "delta", None)
+    )
+    return bool(delta) and kind in {
+        "TEXT_MESSAGE_CONTENT",
+        "REASONING_MESSAGE_CONTENT",
+        "TOOL_CALL_ARGS",
+    }

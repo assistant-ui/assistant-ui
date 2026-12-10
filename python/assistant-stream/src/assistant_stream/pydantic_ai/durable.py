@@ -303,7 +303,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 wait_until(task)
 
         async def settle(
-            new_messages: Sequence[ModelMessage], reason: RunEndReason
+            new_messages: Sequence[ModelMessage],
+            reason: RunEndReason,
+            result: Any = None,
         ) -> None:
             nonlocal settled
             settled = True
@@ -311,6 +313,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                 if cloud_run is not None:
                     # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
                     try:
+                        cloud_run._set_report_result(result)
                         await cloud_run.finish(reason)
                     except Exception:
                         logger.warning(
@@ -333,10 +336,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                 )
 
         async def on_complete(result: Any) -> None:
-            await settle(result.new_messages(), "done")
+            await settle(result.new_messages(), "done", result)
 
         async def on_cancel(cancelled: Any) -> None:
-            await settle(cancelled.new_messages(), "cancelled")
+            await settle(cancelled.new_messages(), "cancelled", cancelled)
 
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on

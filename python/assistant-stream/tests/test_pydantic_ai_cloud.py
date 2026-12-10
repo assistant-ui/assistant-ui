@@ -59,6 +59,7 @@ class FakeCloud:
         self.calls: list[tuple[str, str, Any, dict[str, str]]] = []
         self.heartbeat_interval_ms = heartbeat_interval_ms
         self.fail: int | None = None
+        self.report_fail: int | None = None
         self.stall: asyncio.Event | None = None
         self.on_end: Any = None
 
@@ -115,6 +116,10 @@ class FakeCloud:
         if self.fail is not None:
             return self.fail, {"error": "unavailable"}
         parts = path.strip("/").split("/")
+        if method == "POST" and path == "/runs":
+            if self.report_fail is not None:
+                return self.report_fail, {"error": "unavailable"}
+            return 201, {"run_id": "run_1"}
         if method == "GET" and path == "/threads":
             external_id = urllib.parse.parse_qs(parsed.query)["external_id"][0]
             return 200, {
@@ -124,6 +129,42 @@ class FakeCloud:
                         if external == external_id
                     ]
                 }
+        if method == "GET" and parts[2:] == ["messages"]:
+            lease = next(
+                (lease for lease in self.leases.values() if lease["status"] == "running"),
+                None,
+            )
+            query = urllib.parse.parse_qs(parsed.query)
+            limit = int(query.get("limit", ["200"])[0])
+            rows = self.rows
+            after = query.get("after", [None])[0]
+            if after is not None:
+                index = next(
+                    (index for index, row in enumerate(rows) if row["id"] == after),
+                    None,
+                )
+                rows = rows[index + 1 :] if index is not None else []
+            page = rows[:limit]
+            return 200, {
+                "messages": [
+                    {
+                        "id": row["id"],
+                        "external_id": row["external_id"],
+                        "parent_id": row["parent_id"],
+                    }
+                    for row in page
+                ],
+                "has_more": len(rows) > limit,
+                "next_cursor": page[-1]["id"] if len(rows) > limit else None,
+                "run": None
+                if lease is None
+                else {
+                    "status": "running",
+                    "message_id": lease["message_id"],
+                    "parent_id": lease["parent_id"],
+                    "last_heartbeat_ms_ago": 0,
+                },
+            }
         if method == "POST" and parts[2:] == ["runs"]:
             parent = self._parent(body)
             if parent is None:
@@ -313,6 +354,28 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
         assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "stop"}
         assert cloud.lease["status"] == "ended"
         assert cloud.lease["reason"] == "done"
+        report_call = next(call for call in cloud.calls if call[1] == "/runs")
+        report = report_call[2]
+        assert report_call[0] == "POST"
+        assert report["thread_id"] == "thread_1"
+        assert report["status"] == "completed"
+        assert report["message_id"] == cloud.reply["id"]
+        assert report["user_message_id"] == "msg_1"
+        assert report["model_id"] == "function:function::stream"
+        assert report["total_steps"] == len(report["steps"]) == 1
+        assert report["steps"][0]["input_tokens"] > 0
+        assert report["steps"][0]["output_tokens"] > 0
+        assert report["input_tokens"] == report["steps"][0]["input_tokens"]
+        assert report["output_tokens"] == report["steps"][0]["output_tokens"]
+        assert report_call[3] == {
+            "Authorization": "Bearer key",
+            "Aui-User-Id": "user-1",
+            "Aui-Workspace-Id": "workspace",
+        }
+        assert report_call[2]["duration_ms"] >= report_call[2]["first_token_ms"] >= 0
+        assert cloud.paths().index("POST /runs") > cloud.paths().index(
+            "POST /threads/thread_1/runs/lease_1/end"
+        )
         # Cloud had the reply and the ended lease before the thread read as not running.
         assert running_at_end == [True]
         assert (await durable.get_thread("durable-1"))["running"] is False
@@ -337,6 +400,28 @@ def test_a_cancelled_run_stores_its_partial_reply_and_ends_the_lease() -> None:
             "reason": "cancelled",
         }
         assert cloud.lease["reason"] == "cancelled"
+        report = next(call[2] for call in cloud.calls if call[1] == "/runs")
+        assert report["status"] == "incomplete"
+        assert report["outcome_type"] == "aborted"
+        assert report["message_id"] == cloud.reply["id"]
+        assert report["user_message_id"] == "msg_1"
+
+    _run(scenario)
+
+
+def test_a_failed_run_report_does_not_fail_a_settled_run() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        cloud.report_fail = 503
+        model, durable, finished = _durable(cloud, checkpoint_interval=0.02)
+        model.gate.set()
+        await _start(durable)
+        await asyncio.wait_for(finished.wait(), timeout=3)
+
+        assert cloud.lease["status"] == "ended"
+        assert (await durable.get_thread("durable-1"))["running"] is False
+        assert "POST /runs" in cloud.paths()
 
     _run(scenario)
 
@@ -643,6 +728,8 @@ def test_a_run_that_continues_after_a_tool_result_answers_the_assistant_message(
         assert cloud.lease["reason"] == "done"
         assert cloud.rows[-1]["parent_id"] == "msg_2"
         assert _text(cloud.rows[-1]) == "".join(WORDS)
+        report = next(call[2] for call in cloud.calls if call[1] == "/runs")
+        assert report["user_message_id"] == "msg_1"
 
     _run(scenario)
 
