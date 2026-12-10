@@ -74,7 +74,7 @@ export function CodeRunner({
       </pre>
 
       {state !== "idle" && (
-        <div className="border-foreground/[0.07] fade-in animate-in flex flex-col border-t px-3.5 py-2.5 duration-300">
+        <div className="border-foreground/[0.07] fade-in animate-in flex flex-col border-t px-3.5 py-2.5 duration-300 motion-reduce:animate-none">
           <span className={cn(mono, "text-muted-foreground pb-1")}>output</span>
           <div className={codeScroll}>
             <div className={cn(codeSurface, "flex flex-col")}>
@@ -82,7 +82,7 @@ export function CodeRunner({
                 <span
                   key={`${i}-${line}`}
                   className={cn(
-                    "fade-in animate-in fill-mode-both font-mono text-xs leading-relaxed whitespace-pre",
+                    "fade-in animate-in fill-mode-both font-mono text-xs leading-relaxed whitespace-pre motion-reduce:animate-none",
                     state === "error"
                       ? "text-red-600 dark:text-red-400"
                       : "text-foreground/70",

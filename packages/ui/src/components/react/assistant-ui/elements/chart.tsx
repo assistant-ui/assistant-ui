@@ -142,7 +142,7 @@ export function Chart({
                 height={Math.max(1, H - PAD - top)}
                 rx="1.5"
                 className={cn(
-                  "fade-in animate-in fill-mode-both duration-300",
+                  "fade-in animate-in fill-mode-both duration-300 motion-reduce:animate-none",
                   i === lastIndex
                     ? "fill-blue-500 dark:fill-blue-400"
                     : "fill-foreground/25",

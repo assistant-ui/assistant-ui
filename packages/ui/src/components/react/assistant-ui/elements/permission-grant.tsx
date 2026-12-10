@@ -104,7 +104,7 @@ export function PermissionGrant({
               className={cn(
                 field,
                 mono,
-                "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300",
+                "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300 motion-reduce:animate-none",
               )}
             >
               pending
@@ -118,7 +118,7 @@ export function PermissionGrant({
             className={cn(
               field,
               mono,
-              "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300",
+              "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300 motion-reduce:animate-none",
             )}
           >
             {scope === "denied" ? "denied" : `granted · ${scope}`}

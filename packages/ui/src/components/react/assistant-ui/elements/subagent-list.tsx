@@ -56,7 +56,7 @@ export function SubagentList({
           >
             <div className="flex items-center gap-2">
               {done ? (
-                <CheckIcon className="fade-in zoom-in-90 animate-in size-3.5 shrink-0 text-emerald-500 duration-200" />
+                <CheckIcon className="fade-in zoom-in-90 animate-in size-3.5 shrink-0 text-emerald-500 duration-200 motion-reduce:animate-none" />
               ) : (
                 <Loader2Icon className="text-muted-foreground size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
               )}
@@ -90,7 +90,7 @@ export function SubagentList({
         <div
           className={cn(
             paper,
-            "fade-in slide-in-from-bottom-2 animate-in flex flex-col gap-2 rounded-2xl px-3.5 py-2.5 duration-300",
+            "fade-in slide-in-from-bottom-2 animate-in flex flex-col gap-2 rounded-2xl px-3.5 py-2.5 duration-300 motion-reduce:animate-none",
           )}
         >
           <div className="flex items-center gap-2">
