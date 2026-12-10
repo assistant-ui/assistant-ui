@@ -21,6 +21,8 @@ import {
   withAgUiMessageMetadata,
   withAgUiPartMessageMetadata,
   readAgUiPartMessageMetadata,
+  readAgUiToolCallEncryptedValues,
+  withAgUiToolCallEncryptedValues,
 } from "./conversion-metadata";
 import {
   type NormalizedThreadMessageLike,
@@ -63,6 +65,9 @@ export function normalizeToolCall(part: ToolCallPart): {
     typeof part.argsText === "string"
       ? part.argsText
       : JSON.stringify(part.args ?? {});
+  const { encryptedValue } = readAgUiToolCallEncryptedValues(
+    part.providerMetadata,
+  );
 
   return {
     id,
@@ -73,6 +78,7 @@ export function normalizeToolCall(part: ToolCallPart): {
         name: part.toolName ?? "tool",
         arguments: argsText,
       },
+      ...(encryptedValue !== undefined ? { encryptedValue } : {}),
     },
   };
 }
@@ -104,12 +110,16 @@ function toToolCallPart(value: unknown): ToolCallPart | null {
       : isObject(value.args) && !Array.isArray(value.args)
         ? (value.args as ReadonlyJSONObject)
         : undefined;
+  const providerMetadata = withAgUiToolCallEncryptedValues(undefined, {
+    encryptedValue: getString(value, "encryptedValue"),
+  });
   const part: ToolCallPart = {
     type: "tool-call",
     ...(toolCallId !== undefined ? { toolCallId } : {}),
     toolName,
     argsText: argsText ?? JSON.stringify(args ?? {}),
     ...(args !== undefined ? { args } : {}),
+    ...(providerMetadata ? { providerMetadata } : {}),
   };
 
   if (value.type === "tool-call") {
@@ -198,6 +208,16 @@ export function applyToolResult(
   const mcpApp =
     mcpAppUri !== undefined ? { resourceUri: mcpAppUri } : undefined;
   const messageMetadata = toAgUiWireMetadata(rawMessage.metadata);
+  const resultEncryptedValue = getString(rawMessage, "encryptedValue");
+  const providerMetadataOf = (part: ToolCallPart | undefined) => {
+    const providerMetadata = withAgUiToolCallEncryptedValues(
+      part?.providerMetadata,
+      { resultEncryptedValue },
+    );
+    return messageMetadata
+      ? withAgUiPartMessageMetadata(providerMetadata, messageMetadata)
+      : (providerMetadata ?? {});
+  };
 
   for (
     let messageIndex = converted.length - 1;
@@ -234,13 +254,8 @@ export function applyToolResult(
           ? { unstable_toolMessageId: toolMessageId }
           : {}),
         ...(mcpApp ? { mcp: { app: mcpApp } } : {}),
-        ...(messageMetadata
-          ? {
-              providerMetadata: withAgUiPartMessageMetadata(
-                (part as ToolCallPart).providerMetadata,
-                messageMetadata,
-              ),
-            }
+        ...(messageMetadata || resultEncryptedValue !== undefined
+          ? { providerMetadata: providerMetadataOf(part as ToolCallPart) }
           : {}),
       };
       const updatedContent = message.content.map((contentPart, index) =>
@@ -273,13 +288,8 @@ export function applyToolResult(
           ? { unstable_toolMessageId: toolMessageId }
           : {}),
         ...(mcpApp ? { mcp: { app: mcpApp } } : {}),
-        ...(messageMetadata
-          ? {
-              providerMetadata: withAgUiPartMessageMetadata(
-                undefined,
-                messageMetadata,
-              ),
-            }
+        ...(messageMetadata || resultEncryptedValue !== undefined
+          ? { providerMetadata: providerMetadataOf(undefined) }
           : {}),
       },
     ],
@@ -312,6 +322,9 @@ export function emitToolResult(
     resultContent = JSON.stringify(part.result);
   }
   const messageMetadata = readAgUiPartMessageMetadata(part.providerMetadata);
+  const { resultEncryptedValue } = readAgUiToolCallEncryptedValues(
+    part.providerMetadata,
+  );
 
   converted.push({
     id: part.unstable_toolMessageId ?? `${toolCallId}:tool`,
@@ -324,6 +337,9 @@ export function emitToolResult(
             ? toolContentText(resultContent)
             : resultContent,
         }
+      : {}),
+    ...(resultEncryptedValue !== undefined
+      ? { encryptedValue: resultEncryptedValue }
       : {}),
     ...(messageMetadata ? { metadata: messageMetadata } : {}),
   });

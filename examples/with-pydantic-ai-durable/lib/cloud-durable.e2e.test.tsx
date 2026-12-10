@@ -323,7 +323,7 @@ describe("Assistant Cloud with a durable server that holds the run lease", () =>
     expect(replies).toHaveLength(1);
     expect(replies[0]!.content.status).toEqual({
       type: "complete",
-      reason: "stop",
+      reason: "unknown",
     });
     expect(replies[0]!.content.content).toEqual([
       { type: "text", text: `${ANSWER} ` },

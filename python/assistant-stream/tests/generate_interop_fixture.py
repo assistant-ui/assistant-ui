@@ -10,12 +10,11 @@ from assistant_stream.serialization.assistant_transport import AssistantTranspor
 from assistant_stream.serialization.data_stream import DataStreamEncoder
 from assistant_stream.serialization.stream_encoder import StreamEncoder
 
-SERIALIZATION = (
-    Path(__file__).resolve().parents[3] / "packages/assistant-stream/src/core/serialization"
-)
+# The JS decoders' interop tests (packages/assistant-stream) read the same files.
+INTEROP = Path(__file__).resolve().parent / "fixtures/interop"
 FIXTURES = (
-    (SERIALIZATION / "assistant-transport/__fixtures__/python-encoder.sse", AssistantTransportEncoder),
-    (SERIALIZATION / "data-stream/__fixtures__/python-encoder.lines", DataStreamEncoder),
+    (INTEROP / "assistant-transport.sse", AssistantTransportEncoder),
+    (INTEROP / "data-stream.lines", DataStreamEncoder),
 )
 CHUNK_TYPES = {chunk.type: chunk for chunk in get_args(AssistantStreamChunk)}
 

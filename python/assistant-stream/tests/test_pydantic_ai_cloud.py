@@ -310,7 +310,7 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
         await finished.wait()
 
         assert _text(cloud.reply) == "".join(WORDS)
-        assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "stop"}
+        assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "unknown"}
         assert cloud.lease["status"] == "ended"
         assert cloud.lease["reason"] == "done"
         # Cloud had the reply and the ended lease before the thread read as not running.
@@ -686,7 +686,7 @@ def test_a_settled_reply_is_stored_again_until_cloud_takes_it() -> None:
         await _until(lambda: cloud.lease["status"] == "ended", timeout=10)
         assert cloud.lease["reason"] == "done"
         assert _text(cloud.reply) == "".join(WORDS)
-        assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "stop"}
+        assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "unknown"}
 
     _run(scenario)
 

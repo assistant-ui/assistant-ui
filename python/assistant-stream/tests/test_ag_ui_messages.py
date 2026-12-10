@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder
 
@@ -41,7 +45,11 @@ def test_parts_keep_the_order_they_started_in() -> None:
         "role": "assistant",
         "status": {"type": "running"},
         "content": [
-            {"type": "reasoning", "text": "think"},
+            {
+                "type": "reasoning",
+                "text": "think",
+                "providerMetadata": {"agui": {"reasoningId": "r1"}},
+            },
             {"type": "text", "text": "Looking"},
             {
                 "type": "tool-call",
@@ -60,7 +68,7 @@ def test_parts_keep_the_order_they_started_in() -> None:
             "unstable_annotations": [],
             "unstable_data": [],
             "steps": [],
-            "custom": {},
+            "custom": {"agui": {"messageId": "m1"}},
         },
     }
 
@@ -80,7 +88,7 @@ def test_the_end_reason_sets_the_status() -> None:
     folder.add({"type": "TOOL_CALL_RESULT", "toolCallId": "t1", "content": '{"n":1}'})
     folder.add({"type": "TOOL_CALL_RESULT", "toolCallId": "t2", "content": "plain"})
     done = folder.message("done")
-    assert done["status"] == {"type": "complete", "reason": "stop"}
+    assert done["status"] == {"type": "complete", "reason": "unknown"}
     assert done["content"][2]["result"] == {"n": 1}
     assert done["content"][3]["result"] == "plain"
 
@@ -124,12 +132,13 @@ def test_chunk_events_and_a_tool_call_with_no_arguments() -> None:
     )
     assert folder.message(None)["content"] == [
         {"type": "text", "text": "ab"},
-        {"type": "tool-call", "toolCallId": "t1", "toolName": "now", "args": {}},
+        # No arguments streamed: the tab stores the empty text it has.
+        {"type": "tool-call", "toolCallId": "t1", "toolName": "now", "argsText": ""},
         {"type": "text", "text": "c"},
     ]
 
 
-def test_subagent_events_are_left_out() -> None:
+def test_a_subagent_with_no_tool_call_to_nest_under_shows_in_the_reply() -> None:
     folder = _fold(
         [
             {
@@ -141,7 +150,10 @@ def test_subagent_events_are_left_out() -> None:
             {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m2", "delta": "outer"},
         ]
     )
-    assert folder.message(None)["content"] == [{"type": "text", "text": "outer"}]
+    assert folder.message(None)["content"] == [
+        {"type": "text", "text": "inner"},
+        {"type": "text", "text": "outer"},
+    ]
 
 
 class _Type(Enum):
@@ -168,7 +180,7 @@ def test_event_objects_are_read_by_attribute() -> None:
     )
     assert folder.message(None)["content"] == [
         {"type": "text", "text": "hi"},
-        {"type": "tool-call", "toolCallId": "t1", "toolName": "now", "args": {}},
+        {"type": "tool-call", "toolCallId": "t1", "toolName": "now", "argsText": ""},
     ]
 
 
@@ -221,3 +233,144 @@ def test_a_tool_result_that_is_not_json_stays_text() -> None:
     folder.add({"type": "TOOL_CALL_START", "toolCallId": "c1", "toolCallName": "t"})
     folder.add({"type": "TOOL_CALL_RESULT", "toolCallId": "c1", "content": "NaN"})
     assert folder.message("done")["content"][0]["result"] == "NaN"
+
+
+STORED_REPLY = json.loads(
+    (Path(__file__).parent / "fixtures/ag_ui_stored_reply.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+def _without_created_at(value: Any) -> Any:
+    # A subagent's message is stamped with the clock of whoever stores it.
+    if isinstance(value, list):
+        return [_without_created_at(entry) for entry in value]
+    if isinstance(value, dict):
+        return {
+            key: _without_created_at(entry)
+            for key, entry in value.items()
+            if key != "createdAt"
+        }
+    return value
+
+
+@pytest.mark.parametrize(
+    "case", STORED_REPLY["cases"], ids=[case["name"] for case in STORED_REPLY["cases"]]
+)
+def test_the_reply_is_stored_as_a_tab_stores_it(case: dict[str, Any]) -> None:
+    # A tab running useAgUiRuntime stores this reply for the same events
+    # (packages/react-ag-ui/src/useAgUiRuntime.cloud-run-leases.test.tsx), so a
+    # reload reads and replays either the same. The end reason is the one
+    # AssistantCloudRuns passes.
+    folder = _fold(case["events"])
+    message = folder.message("error" if folder.error else "done")
+
+    assert (
+        _without_created_at(
+            {
+                "status": message["status"],
+                "content": message["content"],
+                "metadata": {"custom": message["metadata"]["custom"]},
+            }
+        )
+        == case["stored"]
+    )
+
+
+def test_an_encrypted_value_lands_on_what_it_names() -> None:
+    folder = _fold(
+        [
+            {"type": "REASONING_MESSAGE_START", "messageId": "r1"},
+            {"type": "TOOL_CALL_START", "toolCallId": "c1", "toolCallName": "t"},
+        ]
+    )
+    version = folder.version
+    # A message value naming neither a reasoning block nor a tool result.
+    for entity_id in ("c1", "r9"):
+        folder.add(
+            {
+                "type": "REASONING_ENCRYPTED_VALUE",
+                "subtype": "message",
+                "entityId": entity_id,
+                "encryptedValue": "x",
+            }
+        )
+    assert folder.version == version
+
+    # The block is still open, so it shows while the run goes on.
+    folder.add(
+        {
+            "type": "REASONING_ENCRYPTED_VALUE",
+            "subtype": "message",
+            "entityId": "r1",
+            "encryptedValue": "sig",
+        }
+    )
+    assert folder.version > version
+    assert folder.message(None)["content"][0] == {
+        "type": "reasoning",
+        "text": "",
+        "providerMetadata": {"agui": {"reasoningId": "r1", "encryptedValue": "sig"}},
+    }
+
+
+def test_a_run_waiting_on_a_frontend_tool_names_the_calls_it_waits_on() -> None:
+    # The tab stores nothing until its tool answers, so the shared fixture
+    # cannot hold this case; it follows RunAggregator's RUN_FINISHED.
+    calls = [
+        {"type": "TOOL_CALL_START", "toolCallId": "t1", "toolCallName": "confirm"},
+        {"type": "TOOL_CALL_START", "toolCallId": "t2", "toolCallName": "lookup"},
+    ]
+    waiting = _fold(
+        [
+            *calls,
+            {
+                "type": "RUN_FINISHED",
+                "outcome": {"type": "success", "pendingToolCallIds": ["t1"]},
+            },
+        ]
+    ).message("done")
+    assert waiting["status"] == {"type": "requires-action", "reason": "tool-calls"}
+    assert waiting["metadata"]["custom"]["agui"] == {"pendingToolCallIds": ["t1"]}
+
+    answered = _fold(
+        [
+            *calls,
+            {"type": "TOOL_CALL_RESULT", "toolCallId": "t1", "content": "ok"},
+            {
+                "type": "RUN_FINISHED",
+                "outcome": {"type": "success", "pendingToolCallIds": ["t1"]},
+            },
+            # A cancel after the run finished keeps the finished answer.
+            {"type": "RUN_CANCELLED"},
+        ]
+    ).message("cancelled")
+    assert answered["status"] == {"type": "complete", "reason": "unknown"}
+    assert answered["metadata"]["custom"] == {}
+
+
+def test_only_tool_call_interrupts_the_tab_can_answer_become_approvals() -> None:
+    def approvals(interrupts: list[dict[str, Any]]) -> list[Any]:
+        message = _fold(
+            [
+                {"type": "TOOL_CALL_START", "toolCallId": "t1", "toolCallName": "rm"},
+                {
+                    "type": "RUN_FINISHED",
+                    "outcome": {"type": "interrupt", "interrupts": interrupts},
+                },
+            ]
+        ).message("done")
+        assert message["status"] == {"type": "requires-action", "reason": "interrupt"}
+        return [part.get("approval") for part in message["content"]]
+
+    gate = {"id": "i1", "reason": "tool_call", "toolCallId": "t1"}
+    assert approvals([gate]) == [{"id": "i1"}]
+    schema = {"type": "object", "properties": {"approved": {"type": "boolean"}}}
+    assert approvals([{**gate, "responseSchema": schema}]) == [{"id": "i1"}]
+    # Each of these is left to the app's own interrupt handling.
+    assert approvals([{**gate, "responseSchema": {"anyOf": []}}]) == [None]
+    assert approvals([{**gate, "responseSchema": False}]) == [None]
+    assert approvals([{**gate, "toolCallId": "t9"}]) == [None]
+    assert approvals([gate, {"id": "i2", "reason": "confirmation"}]) == [None]
+    assert approvals([gate, {**gate, "id": "i2"}]) == [None]

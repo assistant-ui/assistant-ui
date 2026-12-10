@@ -215,7 +215,7 @@ For each run, the server:
 
 A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` after the run ends (6 hours by default, as long as Cloud keeps a silent lease). So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
 
-`assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message with text, reasoning and tool calls with their results. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
+`assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message, the message a tab with `joinStrategy: "concat-content"` stores for the same events: text, reasoning with its signatures, tool calls with their results and approvals, custom and activity events as data parts, and each subagent's messages under the tool call that started it. A reloaded thread sends the reasoning signatures back to the model. A2UI surfaces are not stored. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 
 ### Frontend
 
