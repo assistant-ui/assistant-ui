@@ -2,7 +2,16 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { Activity, type ComponentType } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { pageTranslation } from "@/test/page-translation";
 import { ApprovalScene } from "./approval";
 import { ChatScene } from "./chat";
 import { DataScene } from "./data";
@@ -21,27 +30,8 @@ const SCENES: [string, ComponentType][] = [
 const RUN_MS = 16_000;
 const TICK_MS = 30;
 
-/**
- * Rewrites the DOM the way Chrome's and Safari's page translation do: each text
- * node is swapped for nested <font> elements holding the translation (here, the
- * text in capitals). React keeps pointing at the detached original.
- */
-function translate(root: Element) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    if (!text.data.trim() || text.parentElement?.tagName === "FONT") continue;
-    nodes.push(text);
-  }
-  for (const text of nodes) {
-    const outer = document.createElement("font");
-    const inner = document.createElement("font");
-    inner.textContent = text.data.toUpperCase();
-    outer.append(inner);
-    text.replaceWith(outer);
-  }
-}
+const translation = pageTranslation();
+const { translate } = translation;
 
 function Harness({ Scene, hidden }: { Scene: ComponentType; hidden: boolean }) {
   return (
@@ -82,9 +72,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+afterAll(() => translation.restore());
+
 describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
   it("keeps running and shows translated text after leaving and coming back", () => {
     const errors: unknown[] = [];
+    translation.staleWrites.length = 0;
     const onError = (event: ErrorEvent) => {
       errors.push(event.error);
       event.preventDefault();
@@ -126,6 +119,7 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
     }
 
     expect(errors).toEqual([]);
+    expect(translation.staleWrites).toEqual([]);
     expect(shown).toBe(expected);
   });
 });

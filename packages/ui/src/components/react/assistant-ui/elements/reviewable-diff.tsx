@@ -52,7 +52,7 @@ export function ReviewableDiff({
       <div className="flex items-center justify-between px-4 pt-3 pb-2">
         <span className="font-mono text-xs">{filename}</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {kept} of {hunks.length} kept
+          {`${kept} of ${hunks.length} kept`}
         </span>
       </div>
 
@@ -150,7 +150,7 @@ export function ReviewableDiff({
               "flex h-7 items-center rounded-full px-3 text-xs font-medium disabled:pointer-events-none disabled:opacity-30",
             )}
           >
-            Apply {kept}
+            {`Apply ${kept}`}
           </button>
         )}
       </div>
