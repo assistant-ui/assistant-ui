@@ -392,6 +392,7 @@ export type {
   RemoteThreadMetadata,
   RemoteThreadListResponse,
   RemoteThreadListPageOptions,
+  RemoteThreadListRunningStore,
 } from "./runtimes/remote-thread-list/types";
 
 export { InMemoryThreadListAdapter } from "./runtimes/remote-thread-list/adapter/in-memory";

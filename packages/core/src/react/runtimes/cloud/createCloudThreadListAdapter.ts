@@ -16,10 +16,12 @@ import { InMemoryThreadListAdapter } from "../../../runtimes/remote-thread-list/
 import {
   DEFAULT_CLOUD_SCOPE,
   useScopedAssistantCloudThreadHistoryAdapter,
+  type CloudServerRuns,
 } from "./AssistantCloudThreadHistoryAdapter";
 import { createScopedCloudFileAttachmentAdapter } from "./CloudFileAttachmentAdapter";
 import { isRecord } from "../../../utils/json/is-json";
 import { CORE_SDK } from "./sdkIdentity";
+import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
 type ThreadData = {
   externalId: string | undefined;
@@ -51,6 +53,20 @@ export type CloudThreadListAdapterOptions = {
    * then shows as in progress again.
    */
   staleAfter?: number | undefined;
+  /**
+   * Set when a backend that outlives the tab holds the run leases and stores
+   * the replies, as a durable server with a Cloud API key does. This client
+   * then opens no run lease and stores no reply: it stores the user's
+   * messages, and a thread opened mid-run leaves out the stored partial reply
+   * and loads with `unstable_resume`, so the runtime follows the run from the
+   * backend's stream. A settled reply is stored only when the backend has
+   * not settled it, under `replyId(message)` (the message's id by default),
+   * which must be the `external_id` the backend stores the reply under. The
+   * thread runtime must be able to resume a run.
+   *
+   * @deprecated Experimental since 2026-12-10. Not scheduled for removal; the API may change in any release.
+   */
+  unstable_serverRuns?: CloudServerRuns;
   /** Creates each cloud thread with `upsert`, so a retried create reuses the thread that already has the external id `create` returned; set it when that id names exactly one conversation. */
   upsert?: boolean | undefined;
 };
@@ -96,11 +112,13 @@ export const useCloudRuntimeAdapters = (
   cloudRef: RefObject<AssistantCloud>,
   scopeRef: CommittedScopeRef,
   getStaleAfter?: () => number | undefined,
+  getServerRuns?: () => CloudServerRuns,
 ): RuntimeAdapters => {
   const history = useScopedAssistantCloudThreadHistoryAdapter(
     cloudRef,
     scopeRef,
     getStaleAfter,
+    getServerRuns,
   );
   const [attachments] = useState(() =>
     createScopedCloudFileAttachmentAdapter(
@@ -195,8 +213,14 @@ export const createCloudThreadListAdapter = (
       cloudRef,
       scopeRef,
       () => getOptions().staleAfter,
+      () => getOptions().unstable_serverRuns,
     );
   };
+
+  const runningThreads = cloudRunningThreadsOf(cloud, () => ({
+    enabled: !!getOptions().unstable_serverRuns,
+    staleAfter: getOptions().staleAfter,
+  }));
 
   cloud.registerSdk?.(CORE_SDK);
   const sdk = getOptions().sdk;
@@ -235,6 +259,7 @@ export const createCloudThreadListAdapter = (
           ? archivedThreads.at(-1)?.id
           : undefined;
       const threads = [...activeThreads, ...archivedThreads];
+      runningThreads.record(threads);
       return {
         threads: threads.map((t) => ({
           status: t.is_archived ? ("archived" as const) : ("regular" as const),
@@ -308,6 +333,7 @@ export const createCloudThreadListAdapter = (
 
     fetch: async (threadId: string) => {
       const thread = await cloud.threads.get(threadId);
+      runningThreads.record([thread]);
       return {
         status: thread.is_archived
           ? ("archived" as const)
@@ -323,5 +349,6 @@ export const createCloudThreadListAdapter = (
     },
 
     unstable_useAdapters,
+    unstable_runningThreads: runningThreads,
   };
 };

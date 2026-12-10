@@ -763,6 +763,7 @@ type CloudThread = {
   updated_at: Date;
   workspace_id: string;
   is_archived: boolean;
+  run?: CloudThreadRun | null;
 };
 
 type CloudThreadRun = {
@@ -770,6 +771,7 @@ type CloudThreadRun = {
   message_id: string | null;
   parent_id: string | null;
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 type CompleteAttachment = BaseAttachment & {
