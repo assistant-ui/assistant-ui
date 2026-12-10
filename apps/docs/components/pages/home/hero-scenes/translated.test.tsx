@@ -91,23 +91,25 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
     };
     window.addEventListener("error", onError);
 
-    // One copy is translated as it runs; the other is the untranslated reference.
-    const translated = render(<Harness Scene={Scene} hidden={false} />);
-    const reference = render(<Harness Scene={Scene} hidden={false} />);
-    const shown = () => translated.container.textContent;
-    const expected = () => reference.container.textContent?.toUpperCase();
-
-    const play = () => {
-      for (let t = 0; t < RUN_MS; t += TICK_MS) {
-        act(() => {
-          vi.advanceTimersByTime(TICK_MS);
-        });
-        translate(translated.container);
-        expect(shown()).toBe(expected());
-      }
-    };
-
+    let shown: string | null = null;
+    let expected: string | undefined;
     try {
+      // One copy is translated as it runs; the other is the untranslated reference.
+      const translated = render(<Harness Scene={Scene} hidden={false} />);
+      const reference = render(<Harness Scene={Scene} hidden={false} />);
+      const readShown = () => translated.container.textContent;
+      const readExpected = () => reference.container.textContent?.toUpperCase();
+
+      const play = () => {
+        for (let t = 0; t < RUN_MS; t += TICK_MS) {
+          act(() => {
+            vi.advanceTimersByTime(TICK_MS);
+          });
+          translate(translated.container);
+          expect(readShown()).toBe(readExpected());
+        }
+      };
+
       play();
       // Leaving the page hides it; coming back shows the kept page and restarts the scene.
       for (const hidden of [true, false]) {
@@ -117,11 +119,13 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
         });
       }
       play();
+      shown = readShown();
+      expected = readExpected();
     } finally {
       window.removeEventListener("error", onError);
     }
 
     expect(errors).toEqual([]);
-    expect(shown()).toBe(expected());
+    expect(shown).toBe(expected);
   });
 });
