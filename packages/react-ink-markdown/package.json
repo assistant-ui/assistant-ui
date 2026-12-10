@@ -40,7 +40,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/core": "^0.3.40",
     "markdansi": "^0.3.9"
   },
   "peerDependencies": {

@@ -34,7 +34,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/core": "^0.3.40",
     "@assistant-ui/store": "^0.3.26",
     "@assistant-ui/tap": "^0.9.28"
   },
