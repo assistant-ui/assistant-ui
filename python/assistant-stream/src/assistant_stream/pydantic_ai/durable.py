@@ -112,6 +112,36 @@ def _dump(messages: Sequence[Message]) -> list[dict[str, Any]]:
     ]
 
 
+def _interrupts(run_finished: Any) -> list[dict[str, Any]] | None:
+    """The interrupts a RUN_FINISHED event stops the run on, as wire JSON."""
+    outcome = getattr(run_finished, "outcome", None)
+    if getattr(outcome, "type", None) != "interrupt":
+        return None
+    return [
+        interrupt.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for interrupt in outcome.interrupts
+    ] or None
+
+
+def _with_interrupts(
+    messages: list[dict[str, Any]], interrupts: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Puts a run's interrupts on its last assistant message, under
+    `metadata.custom.agui.interrupts`, where `fromAgUiMessages` restores
+    them as a pending approval.
+    """
+    if not interrupts:
+        return messages
+    for message in reversed(messages):
+        if message.get("role") == "assistant":
+            metadata = dict(message.get("metadata") or {})
+            custom = dict(metadata.get("custom") or {})
+            custom["agui"] = {**(custom.get("agui") or {}), "interrupts": interrupts}
+            message["metadata"] = {**metadata, "custom": custom}
+            break
+    return messages
+
+
 def _title(messages: Sequence[dict[str, Any]]) -> str:
     for message in messages:
         if message.get("role") == "user":
@@ -303,7 +333,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 wait_until(task)
 
         async def settle(
-            new_messages: Sequence[ModelMessage], reason: RunEndReason
+            new_messages: Sequence[ModelMessage],
+            reason: RunEndReason,
+            interrupts: list[dict[str, Any]] | None = None,
         ) -> None:
             nonlocal settled
             settled = True
@@ -324,7 +356,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                     thread_id,
                     ThreadRecord(
                         messages=input_messages
-                        + _dump(AGUIAdapter.dump_messages(new_messages)),
+                        + _with_interrupts(
+                            _dump(AGUIAdapter.dump_messages(new_messages)),
+                            interrupts,
+                        ),
                         stream_id=stream_id,
                         run_id=run_id,
                         running=False,
@@ -357,7 +392,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                     and getattr(event, "type", None) == EventType.RUN_FINISHED
                 ):
                     try:
-                        await settle(*ended)
+                        await settle(*ended, _interrupts(event))
                     except Exception as error:
                         # As Pydantic AI reports an `on_complete` that raises.
                         logger.exception("run %s not saved", stream_id)
