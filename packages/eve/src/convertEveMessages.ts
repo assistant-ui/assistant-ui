@@ -60,6 +60,17 @@ const USER_FALLBACK_STATUS = {
   reason: "unknown",
 } satisfies MessageStatus;
 
+type EveMessageConversionCacheEntry = {
+  readonly createdAtMs: number;
+  readonly status: MessageStatus;
+  readonly converted: ThreadMessage;
+};
+
+type EveMessageConversionCache = WeakMap<
+  EveMessage,
+  EveMessageConversionCacheEntry
+>;
+
 export type ConvertEveMessagesOptions = {
   /**
    * Marks the last assistant message as running while Eve has a turn in
@@ -151,6 +162,24 @@ const toMessageStatus = (
 
   return ASSISTANT_COMPLETE_STATUS;
 };
+
+const getStatusErrorField = (
+  status: MessageStatus,
+  field: "code" | "message",
+) => {
+  const error = "error" in status ? status.error : undefined;
+  if (error === null || typeof error !== "object" || Array.isArray(error))
+    return undefined;
+  return (error as Readonly<Record<string, unknown>>)[field];
+};
+
+const sameMessageStatus = (left: MessageStatus, right: MessageStatus) =>
+  left.type === right.type &&
+  ("reason" in left ? left.reason : undefined) ===
+    ("reason" in right ? right.reason : undefined) &&
+  getStatusErrorField(left, "code") === getStatusErrorField(right, "code") &&
+  getStatusErrorField(left, "message") ===
+    getStatusErrorField(right, "message");
 
 const toolApprovalOptionsFromInputRequest = (
   inputRequest: Interaction["request"] | undefined,
@@ -278,6 +307,7 @@ const convertToolPart = (
     type: "tool-call",
     toolCallId: part.callId,
     toolName: part.name,
+    ...(part.parentCallId !== undefined && { parentId: part.parentCallId }),
     ...(part.state !== "streaming" && { args: toToolCallArgs(part.input) }),
     argsText:
       part.state === "streaming"
@@ -527,8 +557,26 @@ const convertEveMessageWithInterruptions = (
   messages: readonly EveMessage[],
   options: ConvertEveMessagesOptions,
   interruptedTurns: ReadonlyMap<string, MessageStatus>,
+  cache?: EveMessageConversionCache,
 ): ThreadMessage => {
   const createdAt = options.getCreatedAt?.(message) ?? new Date();
+  const status = toMessageStatus(
+    message,
+    index,
+    messages,
+    options,
+    interruptedTurns,
+  );
+  const cached = cache?.get(message);
+  const createdAtMs = createdAt.getTime();
+  if (
+    cached &&
+    cached.createdAtMs === createdAtMs &&
+    sameMessageStatus(cached.status, status)
+  ) {
+    return cached.converted;
+  }
+
   const metadata = {
     ...(message.metadata?.optimistic && { isOptimistic: true }),
     custom: {
@@ -558,11 +606,10 @@ const convertEveMessageWithInterruptions = (
           metadata,
         };
 
-  return fromThreadMessageLike(
-    like,
-    message.id,
-    toMessageStatus(message, index, messages, options, interruptedTurns),
-  );
+  const converted = fromThreadMessageLike(like, message.id, status);
+
+  cache?.set(message, { createdAtMs, status, converted });
+  return converted;
 };
 
 export type InterruptedTurnEventCache = {
@@ -635,24 +682,32 @@ const getInterruptedTurns = (
   return interrupted;
 };
 
+const createMessageConverter =
+  (cache?: EveMessageConversionCache) =>
+  (
+    data: Pick<ConversationState, "messages">,
+    options: ConvertEveMessagesOptions = {},
+  ): ThreadMessage[] => {
+    const interruptedTurns = getInterruptedTurns(options.events);
+    return data.messages.map((message, index, messages) =>
+      convertEveMessageWithInterruptions(
+        message,
+        index,
+        messages,
+        options,
+        interruptedTurns,
+        cache,
+      ),
+    );
+  };
+
 /**
  * Converts Eve's conversation messages into assistant-ui thread messages.
  */
-export const convertEveMessages = (
-  data: Pick<ConversationState, "messages">,
-  options: ConvertEveMessagesOptions = {},
-): ThreadMessage[] => {
-  const interruptedTurns = getInterruptedTurns(options.events);
-  return data.messages.map((message, index, messages) =>
-    convertEveMessageWithInterruptions(
-      message,
-      index,
-      messages,
-      options,
-      interruptedTurns,
-    ),
-  );
-};
+export const convertEveMessages = createMessageConverter();
+
+export const createCachedEveMessageConverter = () =>
+  createMessageConverter(new WeakMap());
 
 /**
  * Structural subset of the message content Eve's `send` API accepts. The

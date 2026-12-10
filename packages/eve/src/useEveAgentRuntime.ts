@@ -37,7 +37,7 @@ import { activeTurn, idle, type JsonObject } from "eve/events";
 import type { Delivery } from "eve/sessions";
 import {
   collectInterruptedTurnEvents,
-  convertEveMessages,
+  createCachedEveMessageConverter,
   findEveInputRequest,
   getEveMessageContent,
   toEveInputResponse,
@@ -228,6 +228,10 @@ const useEveThreadRuntime = (
         }
       : {}),
   });
+  const convertCachedMessages = useMemo(
+    () => createCachedEveMessageConverter(),
+    [],
+  );
   const runtimeAdapters = useRuntimeAdapters();
   const [stagedMessages, setStagedMessages] = useState<ThreadMessage[] | null>(
     null,
@@ -270,7 +274,7 @@ const useEveThreadRuntime = (
       if (!messageIds.has(messageId)) createdAtByMessageId.delete(messageId);
     }
 
-    return convertEveMessages(
+    return convertCachedMessages(
       { messages: agent.messages },
       {
         isRunning: providerIsRunning,
@@ -296,6 +300,7 @@ const useEveThreadRuntime = (
   }, [
     agent.messages,
     agent.error,
+    convertCachedMessages,
     interruptionEvents,
     providerIsRunning,
     turnTimestamps,

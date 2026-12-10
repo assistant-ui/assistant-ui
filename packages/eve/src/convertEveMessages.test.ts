@@ -8,6 +8,7 @@ import {
 } from "eve/client";
 import {
   collectInterruptedTurnEvents,
+  createCachedEveMessageConverter,
   convertEveMessage,
   convertEveMessages,
   type InterruptedTurnEventCache,
@@ -38,6 +39,7 @@ const toolPart = (
     interaction?: Interaction;
     name?: string;
     label?: string;
+    parentCallId?: string;
   } = {},
 ): Exclude<EveToolPart, { state: "streaming" }> => ({
   type: "tool",
@@ -145,6 +147,130 @@ describe("convertEveMessages", () => {
       role: "assistant",
       content: [{ type: "text", text: "Hello" }],
       status: { type: "complete", reason: "stop" },
+    });
+  });
+
+  it("reuses unchanged message conversions when a later message changes", () => {
+    const convert = createCachedEveMessageConverter();
+    const createdAt = new Date("2026-06-17T00:00:00.000Z");
+    const unchanged = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const firstDelta = {
+      id: "a1",
+      role: "assistant",
+      parts: [{ type: "text", text: "A" }],
+    } as const satisfies MessageData["messages"][number];
+    const secondDelta = {
+      ...firstDelta,
+      parts: [{ type: "text", text: "AB" }],
+    } as const satisfies MessageData["messages"][number];
+    const options = { getCreatedAt: () => createdAt };
+
+    const first = convert({ messages: [unchanged, firstDelta] }, options);
+    const second = convert({ messages: [unchanged, secondDelta] }, options);
+
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).not.toBe(first[1]);
+  });
+
+  it("invalidates cached conversions when the message status changes", () => {
+    const convert = createCachedEveMessageConverter();
+    const message = {
+      id: "a1",
+      role: "assistant",
+      metadata: { status: "streaming" },
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const options = { getCreatedAt: () => new Date(0) };
+
+    const running = convert(
+      { messages: [message] },
+      {
+        ...options,
+        isRunning: true,
+      },
+    );
+    const cancelled = convert(
+      { messages: [message] },
+      {
+        ...options,
+        isRunning: false,
+      },
+    );
+
+    expect(cancelled[0]).not.toBe(running[0]);
+    expect(cancelled[0]?.status).toEqual({
+      type: "incomplete",
+      reason: "cancelled",
+    });
+  });
+
+  it("invalidates cached conversions when the creation time changes", () => {
+    const convert = createCachedEveMessageConverter();
+    const message = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+
+    const first = convert(
+      { messages: [message] },
+      {
+        getCreatedAt: () => new Date(0),
+      },
+    );
+    const second = convert(
+      { messages: [message] },
+      {
+        getCreatedAt: () => new Date(1),
+      },
+    );
+
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[0]?.createdAt.getTime()).toBe(1);
+  });
+
+  it("compares cached error statuses by code and message", () => {
+    const convert = createCachedEveMessageConverter();
+    const message = {
+      id: "a1",
+      role: "assistant",
+      metadata: { status: "streaming" },
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const options = (code: string, message: string) => ({
+      error: { code, message },
+      getCreatedAt: () => new Date(0),
+      isRunning: false,
+    });
+
+    const first = convert(
+      { messages: [message] },
+      options("provider", "Service unavailable"),
+    );
+    const equivalent = convert(
+      { messages: [message] },
+      options("provider", "Service unavailable"),
+    );
+    const changedCode = convert(
+      { messages: [message] },
+      options("network", "Service unavailable"),
+    );
+    const changedMessage = convert(
+      { messages: [message] },
+      options("network", "Connection lost"),
+    );
+
+    expect(equivalent[0]).toBe(first[0]);
+    expect(changedCode[0]).not.toBe(first[0]);
+    expect(changedMessage[0]).not.toBe(changedCode[0]);
+    expect(changedMessage[0]?.status).toMatchObject({
+      type: "incomplete",
+      reason: "error",
+      error: { code: "network", message: "Connection lost" },
     });
   });
 
@@ -301,6 +427,26 @@ describe("convertEveMessages", () => {
           },
         },
       ],
+    });
+  });
+
+  it("preserves parent call IDs on nested tool parts", () => {
+    const data = {
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [toolPart({ parentCallId: "call_parent_1" })],
+        },
+      ],
+    } satisfies MessageData;
+
+    const [message] = convertEveMessages(data);
+
+    expect(message?.content[0]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_1",
+      parentId: "call_parent_1",
     });
   });
 
