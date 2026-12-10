@@ -80,18 +80,25 @@ export class TimeBudgetedBash extends Bash {
   override async exec(commandLine: string, options: ExecOptions = {}) {
     const now = performance.now();
     if (this.running === 0) this.busySince = now;
-    const deadline = this.busySince + this.budgetMs - this.spentMs;
-    const budget =
-      deadline > now
-        ? AbortSignal.timeout(Math.ceil(deadline - now))
-        : AbortSignal.abort();
+    const remainingMs = this.busySince + this.budgetMs - this.spentMs - now;
+    const budget = new AbortController();
+    const spend = () =>
+      budget.abort(
+        new DOMException("The sandbox time budget is spent", "TimeoutError"),
+      );
+    // A plain timer, cleared when the command ends, so nothing outlives the
+    // command and the tests can drive the budget with fake timers.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (remainingMs > 0) timer = setTimeout(spend, Math.ceil(remainingMs));
+    else spend();
     const signal = options.signal
-      ? AbortSignal.any([options.signal, budget])
-      : budget;
+      ? AbortSignal.any([options.signal, budget.signal])
+      : budget.signal;
     this.running += 1;
     try {
       return await super.exec(commandLine, { ...options, signal });
     } finally {
+      clearTimeout(timer);
       this.running -= 1;
       if (this.running === 0)
         this.spentMs += performance.now() - this.busySince;

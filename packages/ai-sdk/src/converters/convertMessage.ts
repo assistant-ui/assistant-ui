@@ -101,6 +101,29 @@ export type AISDKMessageConverterMetadata =
 function stripClosingDelimiters(json: string): string {
   let end = json.length;
   while (end > 0 && '}]"'.includes(json[end - 1]!)) end--;
+
+  // A `]` or `}` inside a string is part of the value, not a delimiter the
+  // repair added: `{"q":"a]"}` ends at the `]` of the value, so only the root
+  // brace and the closing quote are synthetic.
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const char = json[i]!;
+    if (!inString) {
+      if (char === '"') inString = true;
+      continue;
+    }
+    if (char === "\\") {
+      // An escaped character past the trimmed run belongs to the value too:
+      // `{"q":"say \"hi\""}` keeps its `\"` and only loses the synthetic quote
+      // and brace. The backslash itself can never sit past `end`, since the
+      // trimmed run holds nothing but `}`, `]` and `"`.
+      if (++i >= end) end = i + 1;
+    } else if (char === '"') {
+      inString = false;
+    } else if (i >= end && (char === "]" || char === "}")) {
+      end = i + 1;
+    }
+  }
   return json.slice(0, end);
 }
 
