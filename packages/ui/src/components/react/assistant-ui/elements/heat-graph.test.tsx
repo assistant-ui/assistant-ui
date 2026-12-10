@@ -41,8 +41,8 @@ describe("HeatGraph", () => {
     const scroller = container.querySelector(".overflow-x-auto");
     expect(scroller).not.toBeNull();
     const months = Array.from(
-      container.querySelectorAll('span[style*="grid-column"]'),
-    );
+      container.querySelectorAll<HTMLElement>("span"),
+    ).filter((span) => span.style.gridColumn !== "");
     expect(months.length).toBeGreaterThan(1);
     for (const month of months) {
       expect(scroller?.contains(month)).toBe(true);
@@ -103,11 +103,9 @@ describe("HeatGraph", () => {
         ?.getAttribute("style")
         ?.match(/repeat\((\d+)/)?.[1],
     );
-    const columns = Array.from(
-      container.querySelectorAll('span[style*="grid-column"]'),
-      (month) =>
-        Number(month.getAttribute("style")?.match(/grid-column: (\d+)/)?.[1]),
-    );
+    const columns = Array.from(container.querySelectorAll<HTMLElement>("span"))
+      .filter((month) => month.style.gridColumn !== "")
+      .map((month) => Number(month.style.gridColumn));
     expect(totalWeeks).toBeGreaterThanOrEqual(52);
     expect(columns.length).toBeGreaterThanOrEqual(11);
     columns.forEach((column, index) => {

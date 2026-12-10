@@ -82,12 +82,18 @@ const transparent = (color: string) =>
   color === "transparent" ||
   /^rgba\([^)]*,\s*0(?:\.0*)?\)$|\/\s*0(?:\.0*)?\)$/.test(color);
 
+// CSS Borders 4 longhands serialize an unset box-shadow as "currentcolor none".
+const hasBoxShadow = (value: string) =>
+  value !== "" &&
+  value !== "none" &&
+  value.toLowerCase() !== "currentcolor none";
+
 /** Whether an element paints a box of its own, so its border box is visible. */
 const paintsBox = (element: Element, style: CSSStyleDeclaration) =>
   REPLACED.test(element.tagName) ||
   !transparent(style.backgroundColor || "transparent") ||
   (style.backgroundImage !== "" && style.backgroundImage !== "none") ||
-  (style.boxShadow !== "" && style.boxShadow !== "none") ||
+  hasBoxShadow(style.boxShadow) ||
   ["Top", "Right", "Bottom", "Left"].some(
     (side) =>
       (Number.parseFloat(
