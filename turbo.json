@@ -61,7 +61,14 @@
       "outputs": ["coverage/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CHANGELOG.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md"
+      ]
     },
     "build:dependency": {
       "dependsOn": ["build"]
