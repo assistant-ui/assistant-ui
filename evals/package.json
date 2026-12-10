@@ -20,7 +20,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "ai": "^7.0.187",
+    "ai": "^7.1.1",
     "generative-frame": "workspace:*",
     "postcss": "^8.5.34",
     "react": "^19.3.1",

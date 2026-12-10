@@ -54,21 +54,33 @@ describe("Library demos", () => {
     ).toEqual([]);
   });
 
-  it("gives a primitive a demo only with its docs page and sample", () => {
+  it("gives a primitive a demo only with its docs page and Library demo", () => {
     const missing = [...primitiveNames].flatMap((name) => {
       const slug = name.replace(/^primitive-/, "");
       return [
         `content/docs/primitives/${slug}.mdx`,
-        `components/pages/docs/samples/${slug}-primitive.tsx`,
+        `components/pages/library/demos/primitives/${slug}.tsx`,
       ].filter((file) => !existsSync(path.join(process.cwd(), file)));
     });
     expect(missing).toEqual([]);
   });
 
-  it("lists demos only for items the registry app publishes", () => {
+  it("lists demos only for items the registry app publishes or installs from the kit", () => {
     const published = new Set(publishedItems.map((item) => item.name));
+    const inKit = (name: string) =>
+      ["base", "radix"].some((flavor) =>
+        existsSync(
+          path.join(
+            process.cwd(),
+            "../../packages/ui/src/components/react/ui",
+            flavor,
+            `${name}.tsx`,
+          ),
+        ),
+      );
     const unknown = Object.keys(LIBRARY_ITEM_DEMOS).filter(
-      (name) => !published.has(name) && !primitiveNames.has(name),
+      (name) =>
+        !published.has(name) && !primitiveNames.has(name) && !inKit(name),
     );
     expect(unknown).toEqual([]);
   });

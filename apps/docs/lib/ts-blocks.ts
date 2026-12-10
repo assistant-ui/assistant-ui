@@ -717,7 +717,7 @@ export async function checkTsBlocks(
   for (const page of pages) {
     const source = read(page);
     const reference =
-      /\/api-reference\//.test(page) ||
+      /\/api-reference(\/|\.mdx$)/.test(page) ||
       source.includes(
         "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
       );
@@ -1098,7 +1098,7 @@ export async function checkTsBlocks(
     const names = new Set(
       list.flatMap((e) => {
         const m = UNRESOLVED.exec(e.text);
-        return m ? [m[2]!] : [];
+        return m && !entry.signature?.names.includes(m[2]!) ? [m[2]!] : [];
       }),
     );
     if (!names.size) continue;

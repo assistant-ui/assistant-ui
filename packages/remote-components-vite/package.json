@@ -45,7 +45,7 @@
     "@assistant-ui/remote-components-react": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@types/node": "^26.6.11",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
   "homepage": "https://www.assistant-ui.com/remote-components",
