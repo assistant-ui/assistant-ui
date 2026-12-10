@@ -4843,7 +4843,7 @@ importers:
         specifier: ^2.12.1
         version: 2.12.1(@modelcontextprotocol/server@2.4.0)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       assistant-stream:
         specifier: ^0.3.60
@@ -5125,7 +5125,7 @@ importers:
   packages/core:
     dependencies:
       assistant-cloud:
-        specifier: ^0.3.0
+        specifier: ^0.3.1
         version: link:../cloud
       assistant-stream:
         specifier: ^0.3.60
@@ -5641,7 +5641,7 @@ importers:
   packages/react:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -5650,7 +5650,7 @@ importers:
         specifier: ^0.9.28
         version: link:../tap
       assistant-cloud:
-        specifier: ^0.3.0
+        specifier: ^0.3.1
         version: link:../cloud
       assistant-stream:
         specifier: ^0.3.60
@@ -6143,7 +6143,7 @@ importers:
   packages/react-ink-markdown:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6516,7 +6516,7 @@ importers:
   packages/react-opencode:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -7004,7 +7004,7 @@ importers:
   packages/solid:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7071,7 +7071,7 @@ importers:
   packages/svelte:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7453,7 +7453,7 @@ importers:
   packages/vue:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.40
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
