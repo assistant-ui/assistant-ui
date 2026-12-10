@@ -289,6 +289,19 @@ describe("cloud history with unstable_serverRuns", () => {
     ).toMatchObject({ parent_id: "msg_u1", external_id: "wire-1" });
   });
 
+  it("stores the reply when the read of the stored rows fails", async () => {
+    const cloud = makeCloud({ rows: [user], run: null });
+    const history = mount(cloud, { replyId });
+    await history.load();
+    vi.mocked(cloud.threads.messages.list).mockRejectedValueOnce(
+      new Error("unavailable"),
+    );
+    await history.append({ parentId: "msg_u1", message: reply() });
+    expect(
+      vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
+    ).toMatchObject({ external_id: "wire-1" });
+  });
+
   it("uses the message's own id without a replyId", async () => {
     const cloud = makeCloud({ rows: [user], run: null });
     const history = mount(cloud);
@@ -381,6 +394,18 @@ describe("cloud running threads", () => {
     });
     await adapter.list();
     expect([...adapter.unstable_runningThreads!.getSnapshot()]).toEqual(["t1"]);
+  });
+
+  it("stays on when another adapter without the option is built on the same cloud", async () => {
+    const threads = { current: [thread("t1", running)] };
+    const cloud = makeListCloud(threads);
+    const adapter = createCloudThreadListAdapter({
+      cloud,
+      unstable_serverRuns: true,
+    });
+    createCloudThreadListAdapter({ cloud });
+    await adapter.list();
+    expect(adapter.unstable_runningThreads!.getSnapshot().has("t1")).toBe(true);
   });
 
   it("reports nothing without the option", async () => {

@@ -165,7 +165,9 @@ class DurableAGUI(Generic[AgentDepsT]):
         cloud: An `AssistantCloudRuns`. Each run then holds its Assistant
             Cloud thread's run lease and stores its reply there, so no
             browser tab owns the run. The reply and the end of the lease
-            reach Cloud before the thread reads as not running.
+            reach Cloud before the thread reads as not running, unless
+            Cloud takes longer than `settle_timeout`; they are then
+            written in the background.
     """
 
     def __init__(
@@ -305,27 +307,30 @@ class DurableAGUI(Generic[AgentDepsT]):
         ) -> None:
             nonlocal settled
             settled = True
-            if cloud_run is not None:
-                # Cloud has the reply before the thread reads as not running.
-                try:
-                    await cloud_run.finish(reason)
-                except Exception:
-                    logger.warning(
-                        "Assistant Cloud run not settled for %s",
-                        stream_id,
-                        exc_info=True,
-                    )
-            await self.threads.put_if_current(
-                thread_id,
-                ThreadRecord(
-                    messages=input_messages
-                    + _dump(AGUIAdapter.dump_messages(new_messages)),
-                    stream_id=stream_id,
-                    run_id=run_id,
-                    running=False,
-                    owner=owner,
-                ),
-            )
+            try:
+                if cloud_run is not None:
+                    # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
+                    try:
+                        await cloud_run.finish(reason)
+                    except Exception:
+                        logger.warning(
+                            "Assistant Cloud run not settled for %s",
+                            stream_id,
+                            exc_info=True,
+                        )
+            finally:
+                # Also when the wait on Cloud was cancelled: the transcript is saved and the thread stops reading as running.
+                await self.threads.put_if_current(
+                    thread_id,
+                    ThreadRecord(
+                        messages=input_messages
+                        + _dump(AGUIAdapter.dump_messages(new_messages)),
+                        stream_id=stream_id,
+                        run_id=run_id,
+                        running=False,
+                        owner=owner,
+                    ),
+                )
 
         async def on_complete(result: Any) -> None:
             await settle(result.new_messages(), "done")

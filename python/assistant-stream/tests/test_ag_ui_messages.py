@@ -192,3 +192,32 @@ def test_the_reply_is_known_by_the_id_of_the_runs_first_message() -> None:
     text_first = AgUiMessageFolder()
     text_first.add({"type": "TEXT_MESSAGE_CONTENT", "messageId": "m2", "delta": "a"})
     assert text_first.message_id == "m2"
+
+
+def test_chunks_that_name_no_message_or_tool_call_continue_the_last_one() -> None:
+    folder = AgUiMessageFolder()
+    folder.add({"type": "TEXT_MESSAGE_CHUNK", "messageId": "m1", "delta": "Hel"})
+    folder.add({"type": "TEXT_MESSAGE_CHUNK", "delta": "lo"})
+    folder.add(
+        {
+            "type": "TOOL_CALL_CHUNK",
+            "toolCallId": "c1",
+            "toolCallName": "pick",
+            "delta": '{"a":',
+        }
+    )
+    folder.add({"type": "TOOL_CALL_CHUNK", "delta": "1}"})
+    content = folder.message("done")["content"]
+    assert content[0] == {"type": "text", "text": "Hello"}
+    assert content[1]["args"] == {"a": 1}
+    # A chunk before any id has nothing to continue.
+    lone = AgUiMessageFolder()
+    lone.add({"type": "TEXT_MESSAGE_CHUNK", "delta": "x"})
+    assert lone.empty
+
+
+def test_a_tool_result_that_is_not_json_stays_text() -> None:
+    folder = AgUiMessageFolder()
+    folder.add({"type": "TOOL_CALL_START", "toolCallId": "c1", "toolCallName": "t"})
+    folder.add({"type": "TOOL_CALL_RESULT", "toolCallId": "c1", "content": "NaN"})
+    assert folder.message("done")["content"][0]["result"] == "NaN"

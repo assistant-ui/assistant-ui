@@ -38,7 +38,8 @@ DEFAULT_CLOUD_BASE_URL = "https://backend.assistant-api.com"
 DEFAULT_CHECKPOINT_INTERVAL = 5.0
 DEFAULT_OPEN_TIMEOUT = 10.0
 DEFAULT_SETTLE_TIMEOUT = 5.0
-DEFAULT_RETRY_FOR = 300.0
+# As long as Cloud keeps a silent lease: past it Cloud refuses the write anyway.
+DEFAULT_RETRY_FOR = 6 * 60 * 60.0
 _MAX_RETRY_DELAY = 30.0
 DEFAULT_HEARTBEAT_INTERVAL = 20.0
 _OPEN_RETRY_INTERVAL = 0.25

@@ -358,10 +358,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       : null;
     this.historyScope.assertCurrent(context);
     if (parentRemoteId === undefined || externalId.length > 255) return false;
-    const { messages, run } = await context.cloud.threads.messages.list(
-      remoteThreadId,
-      { limit: RUN_STATE_PAGE_SIZE },
-    );
+    // A read that fails finds no row, and the reply is stored: the write lands on the backend's row if there is one.
+    const { messages, run } = await context.cloud.threads.messages
+      .list(remoteThreadId, { limit: RUN_STATE_PAGE_SIZE })
+      .catch(() => ({ messages: [], run: null }));
     this.historyScope.assertCurrent(context);
     const stored = messages.find((row) => row.external_id === externalId);
     // The backend still writes the row, and this session saw less of the run than it: a cut connection or a Stop.

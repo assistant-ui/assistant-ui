@@ -1,5 +1,6 @@
 import {
   type AssistantCloud,
+  CloudAPIError,
   DEFAULT_RUN_STALE_AFTER_MS,
   runStaleAfterMs,
 } from "assistant-cloud";
@@ -39,6 +40,8 @@ const createCloudRunningThreads = (
   let fastUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let polling = false;
+  // When a run this session followed ended: a list read before that must not report its thread as running again.
+  const settledAt = new Map<string, number>();
   const listeners = new Set<() => void>();
 
   const set = (next: Set<string>) => {
@@ -61,6 +64,7 @@ const createCloudRunningThreads = (
         continue;
       }
       if (
+        Date.now() - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
         thread.run &&
         thread.run.last_heartbeat_ms_ago <
           runStaleAfterMs(staleAfter, thread.run.heartbeat_interval_ms)
@@ -79,10 +83,19 @@ const createCloudRunningThreads = (
     const listed = new Set(threads.map((thread) => thread.id));
     const unlisted = [...running].filter((id) => !listed.has(id));
     const fetched = await Promise.all(
-      unlisted.map((id) => cloud.threads.get(id).catch(() => undefined)),
+      unlisted.map((id) =>
+        cloud.threads
+          .get(id)
+          // Only a thread Cloud no longer has is gone; any other failure leaves its state as it was.
+          .catch((error) =>
+            error instanceof CloudAPIError && error.status === 404
+              ? undefined
+              : null,
+          ),
+      ),
     );
     const gone = unlisted.filter((_, index) => fetched[index] === undefined);
-    record(fetched.filter((thread) => thread !== undefined));
+    record(fetched.filter((thread) => thread != null));
     if (gone.length > 0) {
       const next = new Set(running);
       for (const id of gone) next.delete(id);
@@ -125,6 +138,7 @@ const createCloudRunningThreads = (
     },
     record,
     settled: (threadId) => {
+      settledAt.set(threadId, Date.now());
       if (!running.has(threadId)) return;
       const next = new Set(running);
       next.delete(threadId);
@@ -149,7 +163,9 @@ export const cloudRunningThreadsOf = (
   cloud: AssistantCloud,
   getOptions?: () => { enabled: boolean; staleAfter: number | undefined },
 ): CloudRunningThreads => {
-  if (getOptions) optionGetters.set(cloud, getOptions);
+  // An adapter without server runs never turns off the store of one that has them on the same cloud.
+  if (getOptions && (getOptions().enabled || !optionGetters.has(cloud)))
+    optionGetters.set(cloud, getOptions);
   let store = stores.get(cloud);
   if (!store) {
     store = createCloudRunningThreads(

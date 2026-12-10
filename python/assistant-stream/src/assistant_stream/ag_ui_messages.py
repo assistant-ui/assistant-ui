@@ -33,9 +33,14 @@ def _json_or_text(value: Any) -> Any:
     if not isinstance(value, str):
         return value
     try:
-        return json.loads(value)
+        # NaN and Infinity are not JSON; a client's parser refuses them too.
+        return json.loads(value, parse_constant=_not_json)
     except ValueError:
         return value
+
+
+def _not_json(constant: str) -> Any:
+    raise ValueError(constant)
 
 
 class AgUiMessageFolder:
@@ -63,6 +68,9 @@ class AgUiMessageFolder:
         self.error: str | None = None
         self.message_id: str | None = None
         self.version = 0
+        # A chunk names its message or tool call only when it starts one.
+        self._chunk_message: dict[str, str] = {}
+        self._chunk_tool: str | None = None
 
     @property
     def empty(self) -> bool:
@@ -107,6 +115,10 @@ class AgUiMessageFolder:
             return
         if kind.startswith("TEXT_MESSAGE_") or kind.startswith("REASONING_MESSAGE_"):
             message_id = _field(event, "message_id")
+            if kind.endswith("_CHUNK"):
+                message_id = message_id or self._chunk_message.get(kind)
+                if message_id:
+                    self._chunk_message[kind] = message_id
             if not message_id:
                 return
             if self.message_id is None and kind.startswith("TEXT_"):
@@ -120,6 +132,9 @@ class AgUiMessageFolder:
                 self.version += 1
         elif kind in ("TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_CHUNK"):
             tool_call_id = _field(event, "tool_call_id")
+            if kind == "TOOL_CALL_CHUNK":
+                tool_call_id = tool_call_id or self._chunk_tool
+                self._chunk_tool = tool_call_id
             if not tool_call_id:
                 return
             if self.message_id is None and kind == "TOOL_CALL_START":

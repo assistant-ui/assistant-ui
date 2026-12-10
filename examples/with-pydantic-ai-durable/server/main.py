@@ -12,6 +12,7 @@ ASSISTANT_BASE_URL  the Assistant Cloud API, when it is not the hosted one
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -35,6 +36,8 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from origin_guard import AgentOriginGuard
+
+logger = logging.getLogger("durable-example")
 
 cors_origins = [
     origin.strip()
@@ -82,7 +85,8 @@ def demo_user(request: Request) -> str | None:
     """The browser's random id stands in for a signed-in user, which suits a
     local prototype only. In production, read the user from your own session.
     """
-    return request.headers.get("x-user-id")
+    # An empty header is no user: only None answers 401.
+    return request.headers.get("x-user-id") or None
 
 
 def cloud_user(request: Request) -> CloudUser | None:
@@ -94,6 +98,10 @@ def cloud_user(request: Request) -> CloudUser | None:
 def build_cloud() -> AssistantCloudRuns | None:
     api_key = os.environ.get("ASSISTANT_API_KEY")
     if not api_key:
+        logger.warning(
+            "ASSISTANT_API_KEY is not set: runs hold no Assistant Cloud lease and "
+            "store no reply there. Set it when the frontend uses Assistant Cloud."
+        )
         return None
     base_url = os.environ.get("ASSISTANT_BASE_URL")
     return AssistantCloudRuns(

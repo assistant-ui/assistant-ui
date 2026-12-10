@@ -213,7 +213,7 @@ For each run, the server:
 4. Stores the reply under the lease as one `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles. Its `external_id` is the id the run gave its first message, which the tabs that follow the run also know.
 5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running. The end of the run waits up to `settle_timeout` (5 seconds) for that. Past it, the run finishes for its clients and Cloud is written in the background.
 
-A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` (5 minutes) after the run ends. So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
+A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` after the run ends (6 hours by default, as long as Cloud keeps a silent lease). So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
 
 `assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message with text, reasoning and tool calls with their results. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 
@@ -290,7 +290,7 @@ With `unstable_serverRuns`, the tab opens no run lease, sends no heartbeat and s
 | Two tabs have the thread open | Both follow the same stream. The server stores the reply, and Cloud keeps one. |
 | Every tab closes | The server keeps writing the reply and ends the lease when the run settles. |
 | Stop, from any tab | The server cancels the run, stores the partial reply and ends the lease as `cancelled`. |
-| The server process dies | The heartbeats stop. After two and a half heartbeat intervals (50 seconds) the reply reads as interrupted, and Regenerate answers again. |
+| The server process dies | The heartbeats stop. After two and a half heartbeat intervals (50 seconds) a stored partial reply reads as interrupted, and Regenerate answers again. If the server died before it stored anything, the thread ends on the user's message. |
 
 The thread list reports a thread as running (`s.threadListItem.isRunning`) while its lease is fresh, whether or not the thread is open in this tab. While the list is mounted and the page is visible, it reads the newest threads again every 3 seconds while one runs and every 15 seconds otherwise. This needs Assistant Cloud v0.2.13 or newer, which reports `run` on its threads. Against an older server no such state shows, and everything else works.
 
