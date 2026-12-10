@@ -1,5 +1,11 @@
 # setup-agent
 
+## 0.2.5
+
+### Patch Changes
+
+- [#11257](https://github.com/assistant-ui/assistant-ui/pull/11257) [`b4e8305`](https://github.com/assistant-ui/assistant-ui/commit/b4e830542e6ea66e4bb2d93583899ac89ed00265) - Preserve quoted multiline values when updating dotenv assignments. ([@rupic-app](https://github.com/apps/rupic-app))
+
 ## 0.2.4
 
 ### Patch Changes
