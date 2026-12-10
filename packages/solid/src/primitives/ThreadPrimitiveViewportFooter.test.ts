@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, Show, type Component } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
+import {
+  flush,
+  createComponent,
+  createSignal,
+  Show,
+  type Component,
+} from "solid-js";
+import { Dynamic, render } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -314,7 +320,7 @@ describe("ThreadPrimitiveViewportFooter", () => {
     const setHeight = vi.fn();
     const unregister = vi.fn();
     const View = () =>
-      createComponent(ViewportContext.Provider, {
+      createComponent(ViewportContext, {
         value: {
           isAtBottom: () => false,
           scrollToBottom: vi.fn(),
@@ -361,7 +367,7 @@ describe("ThreadPrimitiveViewportFooter", () => {
         class: "viewport",
         get children() {
           return [
-            createComponent(Show, {
+            Show({
               keyed: true,
               get when() {
                 return showFooter();
@@ -387,17 +393,17 @@ describe("ThreadPrimitiveViewportFooter", () => {
       get: () => 50,
       configurable: true,
     });
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     observers.trigger(footer);
 
     geometry.setScrollTop(355);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(el.querySelector<HTMLButtonElement>("button.jump")!.disabled).toBe(
       true,
     );
 
-    setShowFooter(false);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => setShowFooter(false));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(el.querySelector<HTMLButtonElement>("button.jump")!.disabled).toBe(
       false,
     );
@@ -415,7 +421,7 @@ describe("ThreadPrimitiveViewportFooter", () => {
             createComponent(ThreadPrimitiveViewportFooter, {
               class: "first-footer",
             }),
-            createComponent(Show, {
+            Show({
               keyed: true,
               get when() {
                 return showSecond();
@@ -446,18 +452,18 @@ describe("ThreadPrimitiveViewportFooter", () => {
       get: () => 30,
       configurable: true,
     });
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     observers.trigger(firstFooter);
     observers.trigger(secondFooter);
 
     geometry.setScrollTop(355);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(el.querySelector<HTMLButtonElement>("button.jump")!.disabled).toBe(
       true,
     );
 
-    setShowSecond(false);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => setShowSecond(false));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(el.querySelector<HTMLButtonElement>("button.jump")!.disabled).toBe(
       false,
     );
@@ -490,7 +496,7 @@ describe("ThreadPrimitiveViewportFooter", () => {
       configurable: true,
     });
     geometry.setScrollTop(400);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     observers.trigger(footer);
     expect(geometry.scrollTo).toHaveBeenCalledWith({
       top: 500,
@@ -536,20 +542,20 @@ describe("ThreadPrimitiveViewportFooter", () => {
       configurable: true,
     });
     geometry.setScrollTop(400);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     geometry.setScrollTop(0);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     geometry.setScrollTop(350);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(button.disabled).toBe(false);
 
     footerHeight = 50;
     expect(footer.offsetHeight).toBe(50);
-    observers.trigger(footer);
+    flush(() => observers.trigger(footer));
     expect(button.disabled).toBe(true);
 
     footerHeight = 0;
-    observers.trigger(footer);
+    flush(() => observers.trigger(footer));
     expect(button.disabled).toBe(false);
     Reflect.deleteProperty(footer, "offsetHeight");
   });
@@ -584,7 +590,7 @@ describe("ThreadPrimitiveViewportFooter", () => {
     const footer = el.querySelector<HTMLElement>("div.footer")!;
     expect(ref).toHaveBeenCalledWith(footer);
     expect(footer.textContent).toBe("Footer");
-    setLabel("Updated footer");
+    flush(() => setLabel("Updated footer"));
     expect(footer.getAttribute("aria-label")).toBe("Updated footer");
     expect(footer.textContent).toBe("Updated footer");
     Object.defineProperty(footer, "offsetHeight", {
@@ -592,10 +598,10 @@ describe("ThreadPrimitiveViewportFooter", () => {
       configurable: true,
     });
     geometry.setScrollTop(0);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     observers.trigger(footer);
     geometry.setScrollTop(355);
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(el.querySelector<HTMLButtonElement>("button.jump")!.disabled).toBe(
       true,
     );

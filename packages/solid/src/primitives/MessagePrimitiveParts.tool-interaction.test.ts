@@ -1,5 +1,5 @@
-import { createComponent, Show, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import { createComponent, Show } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MessagePrimitiveParts,
@@ -42,7 +42,7 @@ vi.mock("../useAuiState", async (importOriginal) => ({
 vi.mock("./PartByIndexProvider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./PartByIndexProvider")>()),
   PartByIndexProvider: (props: { children?: JSX.Element }) =>
-    createComponent(Show, {
+    Show({
       when: true,
       keyed: true,
       get children() {

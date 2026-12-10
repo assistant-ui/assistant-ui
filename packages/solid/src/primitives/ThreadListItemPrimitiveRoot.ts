@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
 import {
@@ -11,18 +11,18 @@ import {
 export const ThreadListItemPrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onKeyDown"]);
+  const rest = omit(props, "onKeyDown");
   const active = useAuiState(
     (s) => s.threads.mainThreadId === s.threadListItem.id,
   );
   const focus = { trigger: null as HTMLButtonElement | null };
   const collection = useThreadListCollection();
-  return createComponent(ThreadListItemFocusContext.Provider, {
+  return createComponent(ThreadListItemFocusContext, {
     value: focus,
     get children() {
       return createComponent(
         Dynamic,
-        mergeProps(rest, {
+        merge(rest, {
           component: "div",
           get "data-active"() {
             return active() ? "true" : undefined;
@@ -36,7 +36,7 @@ export const ThreadListItemPrimitiveRoot = (
               target: Element;
             },
           ) => {
-            callEventHandler(local.onKeyDown, event);
+            callEventHandler(props.onKeyDown, event);
             if (event.defaultPrevented) return;
             if (
               event.altKey ||

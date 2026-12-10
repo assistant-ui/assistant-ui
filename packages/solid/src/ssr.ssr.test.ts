@@ -1,6 +1,12 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createComponent, type JSX } from "solid-js";
-import { isServer, renderToStream, renderToString } from "solid-js/web";
+import { createComponent, onSettled } from "solid-js";
+import {
+  Dynamic,
+  isServer,
+  renderToStream,
+  renderToString,
+  type JSX,
+} from "@solidjs/web";
 import {
   AuiConfig,
   type AssistantClientHandle,
@@ -409,6 +415,28 @@ describe("server rendering", () => {
     expect(lifecycle.effects).toBe(0);
     expect(lifecycle.insertionEffects).toBe(0);
     expect(callback).not.toHaveBeenCalled();
+    await expectDisposed(lifecycle);
+  });
+
+  it("advances the server hydration key slot in useAuiEvent to match client onSettled", async () => {
+    const lifecycle = createLifecycle();
+    const renderWith = (hook: () => void) =>
+      renderToString(() =>
+        createComponent(Solid.AuiProvider, {
+          config: AuiConfig({ suggestions: TrackedSuggestions(lifecycle) }),
+          get children() {
+            return createComponent(() => {
+              hook();
+              return createComponent(Dynamic, { component: "div" });
+            }, {});
+          },
+        }),
+      );
+    const withEvent = renderWith(() =>
+      Solid.useAuiEvent({ scope: "*", event: "thread.runStart" }, () => {}),
+    );
+    const withSettled = renderWith(() => onSettled(() => {}));
+    expect(withEvent).toBe(withSettled);
     await expectDisposed(lifecycle);
   });
 

@@ -1,13 +1,14 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createRoot,
   createSignal,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { Dynamic, render } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -63,7 +64,7 @@ const mount = (
             id: "message-id",
             get children() {
               return [
-                createComponent(Show, {
+                Show({
                   keyed: true,
                   get when() {
                     return visible();
@@ -105,9 +106,9 @@ describe("MessagePrimitiveRoot", () => {
     const hover = el.querySelector("span.hover")!;
     expect(root.getAttribute("data-message-id")).toBe("message-id");
     expect(hover.getAttribute("data-hovering")).toBe("false");
-    flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
+    flushSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
     expect(hover.getAttribute("data-hovering")).toBe("true");
-    flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseleave")));
+    flushSync(() => root.dispatchEvent(new MouseEvent("mouseleave")));
     expect(hover.getAttribute("data-hovering")).toBe("false");
   });
 
@@ -141,9 +142,9 @@ describe("MessagePrimitiveRoot", () => {
       });
     const { el } = mount({}, visible);
     queue.mockRestore();
-    flushTapSync(() => setVisible(false));
+    flushSync(() => setVisible(false));
     expect(queued.length).toBeGreaterThan(0);
-    flushTapSync(() => queued.forEach((callback) => callback()));
+    flushSync(() => queued.forEach((callback) => callback()));
     expect(el.querySelector(".hover")?.getAttribute("data-hovering")).toBe(
       "false",
     );
@@ -156,7 +157,7 @@ describe("MessagePrimitiveRoot", () => {
       visible,
     );
     const root = el.querySelector("div")!;
-    flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
+    flushSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
     expect(el.querySelector("[data-message-id]")).toBeNull();
     expect(client().message.getState().isHovering).toBe(false);
     expect(el.querySelector(".hover")?.getAttribute("data-hovering")).toBe(
@@ -192,9 +193,9 @@ describe("MessagePrimitiveRoot", () => {
         onMouseLeave: bound ? [boundLeave, "leave"] : onMouseLeave,
       });
       const root = el.querySelector("div")!;
-      flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
+      flushSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
       expect(client().message.getState().isHovering).toBe(true);
-      flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseleave")));
+      flushSync(() => root.dispatchEvent(new MouseEvent("mouseleave")));
       expect(client().message.getState().isHovering).toBe(false);
       expect(onMouseEnter).toHaveBeenCalledOnce();
       expect(onMouseLeave).toHaveBeenCalledOnce();
@@ -222,7 +223,7 @@ describe("MessagePrimitiveRoot", () => {
             return createComponent(MessageByIdProvider, {
               id: "message-id",
               get children() {
-                onMount(mounted);
+                onSettled(mounted);
                 return createComponent(MessagePrimitiveRoot, {});
               },
             });
@@ -253,12 +254,12 @@ describe("MessagePrimitiveRoot", () => {
     const root = el.querySelector("div")!;
     expect(ref).toHaveBeenCalledWith(root);
     expect(root.textContent).toBe("Hello");
-    setLabel("Updated");
+    flush(() => setLabel("Updated"));
     expect(root.getAttribute("aria-label")).toBe("Updated");
     expect(root.textContent).toBe("Updated");
-    flushTapSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
+    flushSync(() => root.dispatchEvent(new MouseEvent("mouseenter")));
     expect(client().message.getState().isHovering).toBe(true);
-    flushTapSync(() => setVisible(false));
+    flushSync(() => setVisible(false));
     expect(client().message.getState().isHovering).toBe(false);
   });
 });

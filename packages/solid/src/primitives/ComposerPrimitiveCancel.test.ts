@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, mergeProps } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, merge } from "solid-js";
+import { render } from "@solidjs/web";
 import { AuiConfig, Derived } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type {
@@ -36,7 +36,7 @@ const createTestRuntime = (supportsCancel = true) => {
     onCancel,
     setRunning: (value: boolean) => {
       isRunning = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -57,7 +57,7 @@ const mountCancel = (
     createComponent(ComposerPrimitiveInput, {}),
     createComponent(
       ComposerPrimitiveCancel,
-      mergeProps({ children: "Stop" }, props),
+      merge({ children: "Stop" }, props),
     ),
   ];
   const Scope = () => {
@@ -136,7 +136,7 @@ describe("ComposerPrimitiveCancel", () => {
     button.disabled = false;
     button.click();
     expect(onCancel).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(button.disabled).toBe(false);
     button.click();
     await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
@@ -162,7 +162,7 @@ describe("ComposerPrimitiveCancel", () => {
       button.click();
       expect(handler).toHaveBeenCalledOnce();
       expect(onCancel).not.toHaveBeenCalled();
-      setVeto(false);
+      flush(() => setVeto(false));
       button.click();
       await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
     },
@@ -183,7 +183,7 @@ describe("ComposerPrimitiveCancel", () => {
     });
     expect(ref.mock.calls[0]![0]).toBe(button);
     expect(button.textContent).toBe("Stop");
-    setLabel("Discard");
+    flush(() => setLabel("Discard"));
     expect(button.textContent).toBe("Discard");
     expect(button.getAttribute("aria-label")).toBe("Discard");
   });
@@ -193,9 +193,7 @@ describe("ComposerPrimitiveCancel", () => {
     const { button, textarea } = mountCancel(runtime, {}, true);
     expect(textarea.value).toBe("");
     expect(button.disabled).toBe(true);
-    flushTapSync(() =>
-      runtime.thread.getMessageByIndex(0).composer.beginEdit(),
-    );
+    flushSync(() => runtime.thread.getMessageByIndex(0).composer.beginEdit());
     expect(textarea.value).toBe("hello");
     expect(button.disabled).toBe(false);
     textarea.value = "discard me";

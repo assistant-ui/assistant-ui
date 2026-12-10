@@ -141,7 +141,6 @@ trustPolicyExclude:
   - chokidar@4.0.3
   - chromium-bidi@157.0.8090-0
   - semver@6.3.1
-  - solid-js@1.9.20
   - undici@5.29.0
   - vercel@68.2.0
 # Drop entries on add, update and remove once the locked version is gone.

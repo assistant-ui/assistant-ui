@@ -1,7 +1,7 @@
 import { useEffect, useState, useInsertionEffect } from "react";
-import { resource, useResource } from "@assistant-ui/tap";
-import { createComponent, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import { flushTapSync, resource, useResource } from "@assistant-ui/tap";
+import { createComponent, flush } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import {
   Derived,
   useAssistantEmit,
@@ -15,6 +15,13 @@ import { AuiProvider } from "./AuiProvider";
 import { useAui } from "./useAui";
 
 export type AnyClient = Record<string, any>;
+
+export const flushSync = <T>(callback: () => T): T => {
+  const result = flushTapSync(callback);
+  flushTapSync(flush);
+  flush();
+  return result;
+};
 
 export const flushEvents = () => new Promise((resolve) => setTimeout(resolve));
 
