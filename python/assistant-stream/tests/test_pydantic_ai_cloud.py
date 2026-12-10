@@ -58,6 +58,7 @@ class FakeCloud:
         self.calls: list[tuple[str, str, Any, dict[str, str]]] = []
         self.heartbeat_interval_ms = heartbeat_interval_ms
         self.fail: int | None = None
+        self.stall: asyncio.Event | None = None
         self.on_end: Any = None
 
     def add_user_message(self, external_id: str = "u1") -> None:
@@ -101,6 +102,8 @@ class FakeCloud:
         # What goes over the wire is JSON.
         body = None if body is None else json.loads(json.dumps(body))
         self.calls.append((method, path, body, dict(headers)))
+        if self.stall is not None:
+            await self.stall.wait()
         if self.fail is not None:
             return self.fail, {"error": "unavailable"}
         parts = path.strip("/").split("/")
@@ -431,6 +434,51 @@ def test_a_quiet_run_heartbeats_on_the_servers_interval() -> None:
     _run(scenario)
 
 
+def test_a_run_follows_a_heartbeat_interval_cloud_changes() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud(heartbeat_interval_ms=20)
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud)
+        await _start(durable)
+        await _until(lambda: bool(cloud.leases) and cloud.lease["beats"] >= 1)
+        # The next beat answers with a long interval, and the run slows down to it.
+        cloud.heartbeat_interval_ms = 600_000
+        beats = cloud.lease["beats"]
+        await _until(lambda: cloud.lease["beats"] > beats)
+        beats = cloud.lease["beats"]
+        await asyncio.sleep(0.2)
+        assert cloud.lease["beats"] == beats
+
+        model.gate.set()
+        await finished.wait()
+
+    _run(scenario)
+
+
+def test_a_hanging_cloud_does_not_hold_the_end_of_the_run() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, settle_timeout=0.05)
+        await _start(durable)
+        await _until(lambda: cloud.reply is not None)
+
+        cloud.stall = asyncio.Event()
+        model.gate.set()
+        await asyncio.wait_for(finished.wait(), timeout=2)
+        assert (await durable.get_thread("durable-1"))["running"] is False
+        assert cloud.lease["status"] == "running"
+
+        # Cloud answers again: the reply and the end still reach it.
+        cloud.stall.set()
+        cloud.stall = None
+        await _until(lambda: cloud.lease["status"] == "ended")
+        assert cloud.lease["reason"] == "done"
+        assert _text(cloud.reply) == "".join(WORDS)
+
+    _run(scenario)
+
+
 def test_cloud_runs_needs_one_way_to_authenticate() -> None:
     with pytest.raises(ValueError):
         AssistantCloudRuns(api_key="key")
@@ -492,3 +540,54 @@ def test_the_default_sender_speaks_json_over_http() -> None:
     assert sent["Content-Type"] == "application/json"
     assert sent["User-Agent"] == "assistant-stream-python"
     assert seen[1][3] is None
+
+
+def test_a_slow_cloud_does_not_hold_the_default_thread_pool() -> None:
+    """Cloud requests run on a pool of their own, so the thread store's
+    calls (the loop's default pool) never queue behind them."""
+    import http.server
+
+    from assistant_stream.pydantic_ai import cloud as cloud_module
+
+    release = threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            release.wait(5)
+            self.send_response(200)
+            self.send_header("content-length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    async def scenario() -> list[str]:
+        loop = asyncio.get_running_loop()
+        loop.set_default_executor(
+            __import__("concurrent.futures").futures.ThreadPoolExecutor(max_workers=1)
+        )
+        url = f"http://127.0.0.1:{server.server_port}/v1/threads"
+        slow = [
+            asyncio.create_task(cloud_module._send("GET", url, {}, None))
+            for _ in range(3)
+        ]
+        await asyncio.sleep(0.05)
+        # The default pool's one worker is free while three Cloud calls hang.
+        name = await asyncio.wait_for(
+            asyncio.to_thread(lambda: threading.current_thread().name), timeout=1
+        )
+        release.set()
+        assert [status for status, _ in await asyncio.gather(*slow)] == [200] * 3
+        return [name]
+
+    try:
+        (name,) = asyncio.run(scenario())
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+    assert not name.startswith("assistant-cloud")

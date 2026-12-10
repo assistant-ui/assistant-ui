@@ -14,6 +14,7 @@ message's id as its `external_id`.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import hashlib
 import inspect
 import json
@@ -36,12 +37,18 @@ logger = logging.getLogger(__name__)
 DEFAULT_CLOUD_BASE_URL = "https://backend.assistant-api.com"
 DEFAULT_CHECKPOINT_INTERVAL = 5.0
 DEFAULT_OPEN_TIMEOUT = 10.0
+DEFAULT_SETTLE_TIMEOUT = 5.0
 DEFAULT_HEARTBEAT_INTERVAL = 20.0
 _OPEN_RETRY_INTERVAL = 0.25
 _OPEN_GRACE_AFTER_END = 2.0
 _MAX_EXTERNAL_ID = 255
 _REQUEST_TIMEOUT = 10.0
 _USER_AGENT = "assistant-stream-python"
+_SEND_WORKERS = 16
+
+_send_pool: concurrent.futures.ThreadPoolExecutor | None = None
+# Runs that settle after their `finish` stopped waiting, kept so they are not collected.
+_settling: set[asyncio.Task[None]] = set()
 
 
 
@@ -102,7 +109,15 @@ async def _send(
     method: str, url: str, headers: Mapping[str, str], body: Any
 ) -> tuple[int, Any]:
     # The standard library keeps the package free of an HTTP dependency; a run makes a request every few seconds at most.
-    return await asyncio.to_thread(_send_blocking, method, url, headers, body)
+    # A pool of its own: a slow Cloud must never take the default pool's threads, which the thread store uses.
+    global _send_pool
+    if _send_pool is None:
+        _send_pool = concurrent.futures.ThreadPoolExecutor(
+            max_workers=_SEND_WORKERS, thread_name_prefix="assistant-cloud"
+        )
+    return await asyncio.get_running_loop().run_in_executor(
+        _send_pool, _send_blocking, method, url, headers, body
+    )
 
 
 def _external_id(value: str) -> str:
@@ -131,6 +146,9 @@ class AssistantCloudRuns:
         open_timeout: How long to wait for the browser to store the thread
             and the message a run answers. A run whose message never shows
             up stores nothing in Cloud.
+        settle_timeout: How long the end of a run waits for Cloud to store
+            the settled reply and end the lease. Past it the run finishes
+            for its clients, and Cloud is written in the background.
 
     The Cloud thread is the one whose `external_id` is the AG-UI thread id.
     Needs Assistant Cloud v0.2.12 or newer. A Cloud failure is logged and
@@ -147,13 +165,16 @@ class AssistantCloudRuns:
         send: CloudSend | None = None,
         checkpoint_interval: float = DEFAULT_CHECKPOINT_INTERVAL,
         open_timeout: float = DEFAULT_OPEN_TIMEOUT,
+        settle_timeout: float = DEFAULT_SETTLE_TIMEOUT,
     ) -> None:
         if headers is None and (api_key is None or user is None):
             raise ValueError("pass api_key and user, or headers")
         if headers is not None and (api_key is not None or user is not None):
             raise ValueError("pass api_key and user, or headers, not both")
-        if checkpoint_interval <= 0 or open_timeout < 0:
-            raise ValueError("checkpoint_interval and open_timeout must be positive")
+        if checkpoint_interval <= 0 or open_timeout < 0 or settle_timeout < 0:
+            raise ValueError(
+                "checkpoint_interval, open_timeout and settle_timeout must be positive"
+            )
         self._api_key = api_key
         self._user = user
         self._headers = headers
@@ -161,6 +182,7 @@ class AssistantCloudRuns:
         self._send = send or _send
         self._checkpoint_interval = checkpoint_interval
         self._open_timeout = open_timeout
+        self._settle_timeout = settle_timeout
 
     async def _request_headers(self, request: Request) -> dict[str, str] | None:
         if self._headers is not None:
@@ -284,7 +306,8 @@ class CloudRun:
 
     async def finish(self, reason: RunEndReason) -> None:
         """Stores the settled reply and ends the lease. Returns once Cloud
-        has both, or the attempt failed.
+        has both, the attempt failed, or `settle_timeout` passed; the write
+        then goes on in the background.
         """
         if self._reason is not None:
             return
@@ -295,7 +318,16 @@ class CloudRun:
         if task is None:
             return
         try:
-            await asyncio.shield(task)
+            await asyncio.wait_for(
+                asyncio.shield(task), timeout=self._cloud._settle_timeout
+            )
+        except asyncio.TimeoutError:
+            if not task.done():
+                _settling.add(task)
+                task.add_done_callback(_settling.discard)
+            logger.warning(
+                "Assistant Cloud is slow; the run's reply is stored in the background"
+            )
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -305,6 +337,12 @@ class CloudRun:
         data = await self._cloud._call(self._headers, method, path, **kwargs)
         self._last_contact = time.monotonic()
         return data
+
+    def _follow_interval(self, answer: Any) -> None:
+        """Beats on the interval Cloud last asked for."""
+        interval = answer.get("heartbeat_interval_ms") if isinstance(answer, dict) else None
+        if isinstance(interval, (int, float)) and interval > 0:
+            self._heartbeat_interval = interval / 1000
 
     async def _open(self) -> bool:
         """Finds the thread and opens its lease, waiting for the browser to
@@ -329,9 +367,7 @@ class CloudRun:
                         body={"parent_external_id": self._parent_external_id},
                     )
                     self._lease_id = str(opened["lease_id"])
-                    interval = opened.get("heartbeat_interval_ms")
-                    if isinstance(interval, (int, float)) and interval > 0:
-                        self._heartbeat_interval = interval / 1000
+                    self._follow_interval(opened)
                     return True
             except _CloudError as error:
                 # 400: the message is not stored yet. Anything else will not get better by waiting.
@@ -414,10 +450,11 @@ class CloudRun:
                 if write_at is not None and write_at <= now:
                     await self._write()
                 else:
-                    await self._call(
+                    beat = await self._call(
                         "POST",
                         f"/threads/{self._thread_id}/runs/{self._lease_id}/heartbeat",
                     )
+                    self._follow_interval(beat)
                 failures = 0
             except Exception as error:
                 if isinstance(error, _CloudError) and error.status == 409:

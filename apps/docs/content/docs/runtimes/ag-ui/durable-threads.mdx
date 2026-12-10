@@ -207,9 +207,9 @@ For each run, the server:
 2. Opens the thread's run lease for the last message of the run's input, which the browser stored under its id. It waits up to `open_timeout` (10 seconds) for that message.
 3. Heartbeats the lease on the interval Cloud sets.
 4. Stores the reply under the lease as an `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles.
-5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running.
+5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running. The end of the run waits up to `settle_timeout` (5 seconds) for that. Past it, the run finishes for its clients and Cloud is written in the background.
 
-A Cloud failure is logged and never fails the run. A run whose input does not end with a user's message, such as one that continues after a frontend tool result, holds no lease, and the tab stores its reply. This needs Assistant Cloud v0.2.12 or newer.
+A Cloud failure is logged and never fails the run. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store. A run whose input does not end with a user's message, such as one that continues after a frontend tool result, holds no lease, and the tab stores its reply. This needs Assistant Cloud v0.2.12 or newer.
 
 `assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message with text, reasoning and tool calls with their results. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 

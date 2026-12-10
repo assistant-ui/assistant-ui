@@ -410,6 +410,26 @@ describe("cloud running threads", () => {
     unsubscribe();
   });
 
+  it("stops reporting a thread at once when the run this session followed ends", async () => {
+    const threads = {
+      current: [thread("thread-1", running), thread("t2", running)],
+    };
+    const cloud = makeListCloud(threads);
+    const adapter = createCloudThreadListAdapter({
+      cloud,
+      unstable_serverRuns: true,
+    });
+    await adapter.list();
+    const history = mount(cloud);
+    const changed = vi.fn();
+    const unsubscribe = adapter.unstable_runningThreads!.subscribe(changed);
+
+    history.noteServerRun(false);
+    expect([...adapter.unstable_runningThreads!.getSnapshot()]).toEqual(["t2"]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it("reads the list soon after a run starts in this session", async () => {
     vi.useFakeTimers();
     const threads = { current: [thread("t1", null)] };

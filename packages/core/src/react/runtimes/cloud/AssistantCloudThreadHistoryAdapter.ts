@@ -148,9 +148,17 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     this.copy = createCloudBranchCopy(this.historyScope);
   }
 
-  /** A run started in this session: the thread list reads the backend's run state soon. */
-  public noteServerRun(): void {
-    cloudRunningThreadsOf(this.historyScope.cloud).poke();
+  /**
+   * A run this session follows started or ended. On a start the thread list
+   * reads the backend's run state soon. On an end the thread stops reading
+   * as running at once, since the backend ends the lease before its stream.
+   */
+  public noteServerRun(isRunning: boolean): void {
+    const running = cloudRunningThreadsOf(this.historyScope.cloud);
+    if (isRunning) return running.poke();
+    const item = this.historyScope.aui.threadListItem;
+    const remoteId = item.source ? item.getState().remoteId : undefined;
+    if (remoteId) running.settled(remoteId);
   }
 
   public getCloud(): AssistantCloud {

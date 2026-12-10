@@ -18,6 +18,8 @@ export type CloudRunningThreads = RemoteThreadListRunningStore & {
   record(threads: readonly CloudThread[]): void;
   /** Reads the list soon and at the running pace for a while: a run was seen starting. */
   poke(): void;
+  /** A run this session followed ended: the thread stops reading as running at once. */
+  settled(threadId: string): void;
 };
 
 /**
@@ -117,6 +119,12 @@ const createCloudRunningThreads = (
       };
     },
     record,
+    settled: (threadId) => {
+      if (!running.has(threadId)) return;
+      const next = new Set(running);
+      next.delete(threadId);
+      set(next);
+    },
     poke: () => {
       if (!getOptions().enabled) return;
       fastUntil = Date.now() + POKE_WINDOW_MS;

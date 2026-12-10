@@ -250,7 +250,7 @@ export const useCloudRunLeases = (
       // The backend holds the lease and stores the reply.
       if (adapter.serverRuns) {
         const { isRunning } = thread.getState();
-        if (isRunning && !sawServerRun) adapter.noteServerRun();
+        if (isRunning !== sawServerRun) adapter.noteServerRun(isRunning);
         sawServerRun = isRunning;
         return;
       }
