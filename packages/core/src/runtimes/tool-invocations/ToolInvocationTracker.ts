@@ -596,7 +596,7 @@ export class ToolInvocationTracker {
   private _onExecutionEnd(
     toolCallId: string,
     executionId: symbol | undefined,
-    resultEnqueued = true,
+    resultEnqueued = false,
   ): void {
     if (executionId === undefined || !this._executing.delete(executionId))
       return;

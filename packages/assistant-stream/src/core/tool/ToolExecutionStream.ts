@@ -54,7 +54,6 @@ const invokeExecutionCallback = (
         executionId: symbol,
         resultEnqueued: boolean,
       ) => void)
-    | ((toolCallId: string, toolName: string, executionId: symbol) => void)
     | undefined,
   toolCallId: string,
   toolName: string,
@@ -62,28 +61,12 @@ const invokeExecutionCallback = (
   resultEnqueued?: boolean,
 ) => {
   try {
-    const result = (
-      resultEnqueued === undefined
-        ? (
-            callback as
-              | ((
-                  toolCallId: string,
-                  toolName: string,
-                  executionId: symbol,
-                ) => unknown)
-              | undefined
-          )?.(toolCallId, toolName, executionId)
-        : (
-            callback as
-              | ((
-                  toolCallId: string,
-                  toolName: string,
-                  executionId: symbol,
-                  resultEnqueued: boolean,
-                ) => unknown)
-              | undefined
-          )?.(toolCallId, toolName, executionId, resultEnqueued)
-    ) as unknown;
+    const result: unknown = callback?.(
+      toolCallId,
+      toolName,
+      executionId,
+      resultEnqueued as boolean,
+    );
     void Promise.resolve(result).catch((error) => {
       console.error(
         `[assistant-stream] ${name} callback threw an error`,

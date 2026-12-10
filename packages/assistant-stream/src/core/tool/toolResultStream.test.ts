@@ -2170,6 +2170,7 @@ describe("unstable_toolResultStream step-reset", () => {
         input = controller;
       },
     });
+    let endedResultEnqueued: boolean | undefined;
     const reader = inputStream
       .pipeThrough(
         unstable_toolResultStream(
@@ -2185,7 +2186,7 @@ describe("unstable_toolResultStream step-reset", () => {
               _execId?: symbol,
               resultEnqueued?: boolean,
             ) => {
-              expect(resultEnqueued).toBe(false);
+              endedResultEnqueued = resultEnqueued;
               ended.resolve();
             },
           } as Parameters<typeof unstable_toolResultStream>[3],
@@ -2218,6 +2219,7 @@ describe("unstable_toolResultStream step-reset", () => {
 
     toolResult.resolve("boom");
     await ended.promise;
+    expect(endedResultEnqueued).toBe(false);
     input.enqueue({
       type: "message-finish",
       path: [],
