@@ -156,6 +156,44 @@ export const readAgUiNamespace = (providerMetadata: unknown) => {
   return isObject(namespaced) ? namespaced : undefined;
 };
 
+/**
+ * The opaque values a backend asks to get back with a tool call: the call's
+ * own (`ToolCall.encryptedValue`) and its result's (the tool message's).
+ */
+export type AgUiToolCallEncryptedValues = {
+  encryptedValue?: string | undefined;
+  resultEncryptedValue?: string | undefined;
+};
+
+export const readAgUiToolCallEncryptedValues = (
+  providerMetadata: unknown,
+): AgUiToolCallEncryptedValues => {
+  const namespaced = readAgUiNamespace(providerMetadata);
+  if (!namespaced) return {};
+  return {
+    encryptedValue: getString(namespaced, "encryptedValue"),
+    resultEncryptedValue: getString(namespaced, "resultEncryptedValue"),
+  };
+};
+
+export function withAgUiToolCallEncryptedValues(
+  providerMetadata: PartProviderMetadata | undefined,
+  values: AgUiToolCallEncryptedValues,
+): PartProviderMetadata | undefined {
+  const defined: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values))
+    if (value !== undefined) defined[key] = value;
+  if (Object.keys(defined).length === 0) return providerMetadata;
+  const existing = providerMetadata ?? {};
+  const namespaced = isObject(existing[AG_UI_METADATA_NAMESPACE])
+    ? existing[AG_UI_METADATA_NAMESPACE]
+    : {};
+  return {
+    ...existing,
+    [AG_UI_METADATA_NAMESPACE]: { ...namespaced, ...defined },
+  };
+}
+
 export const readAgUiReasoningMeta = (providerMetadata: unknown) => {
   const namespaced = readAgUiNamespace(providerMetadata);
   if (!namespaced) return {};

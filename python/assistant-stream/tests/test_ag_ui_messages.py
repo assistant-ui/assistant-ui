@@ -278,7 +278,7 @@ def test_the_reply_is_stored_as_a_tab_stores_it(case: dict[str, Any]) -> None:
     )
 
 
-def test_a_signature_lands_only_on_a_reasoning_block() -> None:
+def test_an_encrypted_value_lands_on_what_it_names() -> None:
     folder = _fold(
         [
             {"type": "REASONING_MESSAGE_START", "messageId": "r1"},
@@ -286,15 +286,12 @@ def test_a_signature_lands_only_on_a_reasoning_block() -> None:
         ]
     )
     version = folder.version
-    for subtype, entity_id in (
-        ("tool-call", "c1"),
-        ("message", "c1"),
-        ("message", "r9"),
-    ):
+    # A message value naming neither a reasoning block nor a tool result.
+    for entity_id in ("c1", "r9"):
         folder.add(
             {
                 "type": "REASONING_ENCRYPTED_VALUE",
-                "subtype": subtype,
+                "subtype": "message",
                 "entityId": entity_id,
                 "encryptedValue": "x",
             }

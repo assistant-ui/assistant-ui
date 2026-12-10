@@ -8,7 +8,10 @@ import {
   MAX_SUBAGENT_DEPTH,
   type AgUiOpaqueReasoning,
 } from "../types";
-import { withAgUiPartMessageMetadata } from "./conversions";
+import {
+  withAgUiPartMessageMetadata,
+  withAgUiToolCallEncryptedValues,
+} from "./conversion-metadata";
 import {
   ROOT_SCOPE,
   type MessageBuffer,
@@ -188,10 +191,15 @@ function buildParts(
         ...(entry.toolMessageId
           ? { unstable_toolMessageId: entry.toolMessageId }
           : {}),
-        ...(entry.resultMetadata !== undefined
+        ...(entry.resultMetadata !== undefined ||
+        entry.encryptedValue !== undefined ||
+        entry.resultEncryptedValue !== undefined
           ? {
               providerMetadata: withAgUiPartMessageMetadata(
-                undefined,
+                withAgUiToolCallEncryptedValues(undefined, {
+                  encryptedValue: entry.encryptedValue,
+                  resultEncryptedValue: entry.resultEncryptedValue,
+                }),
                 entry.resultMetadata,
               ),
             }

@@ -30,6 +30,10 @@ export type ToolCallState = {
   artifact?: unknown;
   modelContent?: ToolModelContentPart[];
   resultMetadata?: Record<string, unknown>;
+  // REASONING_ENCRYPTED_VALUE for the call (subtype tool-call) and for its
+  // result's tool message (subtype message), echoed back on export.
+  encryptedValue?: string;
+  resultEncryptedValue?: string;
   snapshotResultApplied: boolean;
   subagentRunId?: string;
 };

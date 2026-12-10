@@ -347,6 +347,10 @@ class _ToolCall:
     is_error: bool | None = None
     model_content: list[dict[str, Any]] | None = None
     result_metadata: dict[str, Any] | None = None
+    tool_message_id: str | None = None
+    # The values the backend asks back with the call and with its result.
+    encrypted_value: str | None = None
+    result_encrypted_value: str | None = None
     mcp_app_uri: str | None = None
     mcp_app_server_id: str | None = None
     result_from_mcp: bool = False
@@ -465,18 +469,7 @@ class AgUiMessageFolder:
         ):
             self._add_reasoning(event, kind, scope)
         elif kind == "REASONING_ENCRYPTED_VALUE":
-            entity_id = _string(event, "entity_id")
-            value = _string(event, "encrypted_value")
-            key = _key(scope, entity_id or "")
-            # A tool call's or a tool result's value is the backend's own;
-            # only a reasoning block's signature is replayed.
-            if (
-                entity_id
-                and value
-                and _field(event, "subtype") == "message"
-                and key in self._reasoning
-            ):
-                self._signatures[key] = (entity_id, value)
+            self._add_encrypted_value(event, scope)
         elif kind in ("TOOL_CALL_START", "TOOL_CALL_CHUNK"):
             tool_call_id = _string(event, "tool_call_id")
             if kind == "TOOL_CALL_CHUNK":
@@ -517,6 +510,29 @@ class AgUiMessageFolder:
             )
         elif kind == "RUN_CANCELLED":
             self._cancel()
+
+    def _add_encrypted_value(self, event: dict[str, Any], scope: str) -> None:
+        entity_id = _string(event, "entity_id")
+        value = _string(event, "encrypted_value")
+        subtype = _field(event, "subtype")
+        if not entity_id or value is None:
+            return
+        if subtype == "tool-call":
+            call = self._tools.get(entity_id)
+            if call is not None:
+                call.encrypted_value = value
+            return
+        if subtype != "message":
+            return
+        result_of = next(
+            (c for c in self._tools.values() if c.tool_message_id == entity_id), None
+        )
+        if result_of is not None:
+            result_of.result_encrypted_value = value
+            return
+        key = _key(scope, entity_id)
+        if value and key in self._reasoning:
+            self._signatures[key] = (entity_id, value)
 
     def _add_text(self, event: dict[str, Any], kind: str, scope: str) -> None:
         message_id = _string(event, "message_id")
@@ -693,6 +709,7 @@ class AgUiMessageFolder:
             call.is_error = is_error
         tool_message_id = _string(event, "message_id")
         if tool_message_id:
+            call.tool_message_id = tool_message_id
             self._tool_message_ids.add(tool_message_id)
         metadata = _field(event, "metadata")
         if isinstance(metadata, dict):
@@ -966,10 +983,25 @@ class AgUiMessageFolder:
             part["result"] = call.result
         if call.model_content is not None:
             part["modelContent"] = call.model_content
-        if call.result_metadata is not None:
-            part["providerMetadata"] = {
-                "agui": {"messageMetadata": call.result_metadata}
-            }
+        agui = {
+            **(
+                {"encryptedValue": call.encrypted_value}
+                if call.encrypted_value is not None
+                else {}
+            ),
+            **(
+                {"resultEncryptedValue": call.result_encrypted_value}
+                if call.result_encrypted_value is not None
+                else {}
+            ),
+            **(
+                {"messageMetadata": call.result_metadata}
+                if call.result_metadata is not None
+                else {}
+            ),
+        }
+        if agui:
+            part["providerMetadata"] = {"agui": agui}
         if call.is_error:
             part["isError"] = True
         if call.mcp_app_uri:

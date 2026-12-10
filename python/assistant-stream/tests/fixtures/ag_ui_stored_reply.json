@@ -270,7 +270,13 @@
               "q": "a"
             },
             "result": "found",
-            "parentId": "m1"
+            "parentId": "m1",
+            "providerMetadata": {
+              "agui": {
+                "encryptedValue": "function",
+                "resultEncryptedValue": "retry"
+              }
+            }
           },
           {
             "type": "reasoning",
