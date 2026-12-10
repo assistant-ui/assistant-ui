@@ -47,7 +47,7 @@ export function MessageQueue({
       {queued.length > 0 && (
         <div className="flex items-baseline justify-between px-1">
           <span className={cn(mono, "text-muted-foreground")}>
-            {queued.length} queued
+            {`${queued.length} queued`}
           </span>
           <span className={cn(mono, "text-muted-foreground")}>
             sends when this finishes
