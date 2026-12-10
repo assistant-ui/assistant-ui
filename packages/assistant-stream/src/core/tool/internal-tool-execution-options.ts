@@ -28,6 +28,11 @@ export type InternalToolExecutionOptions = {
     | ((toolCallId: string, toolName: string, executionId: symbol) => void)
     | undefined;
   onExecutionEnd?:
-    | ((toolCallId: string, toolName: string, executionId: symbol) => void)
+    | ((
+        toolCallId: string,
+        toolName: string,
+        executionId: symbol,
+        resultEnqueued: boolean,
+      ) => void)
     | undefined;
 };
