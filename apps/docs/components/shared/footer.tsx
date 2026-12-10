@@ -6,6 +6,7 @@ import { LegalLinks } from "@/components/shared/legal-links";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { PLATFORM_LINKS } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 
 type FooterLinkItem = {
   label: string;
@@ -64,51 +65,66 @@ export function Footer(): React.ReactElement {
           ))}
         </div>
 
-        <div className="text-muted-foreground flex flex-col gap-3 border-t pt-6 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <LegalLinks />
-          <div className="flex flex-wrap items-center gap-4">
-            <StatusBadge />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <a
-                href="https://x.com/assistantui"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
-                aria-label="X (Twitter)"
-              >
-                <svg
-                  aria-hidden="true"
-                  className="size-4"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                </svg>
-              </a>
-              <a
-                href="https://github.com/assistant-ui/assistant-ui"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
-                aria-label="GitHub"
-              >
-                <GitHubIcon className="size-4" />
-              </a>
-              <a
-                href="https://discord.gg/S9dwgCNEFs"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
-                aria-label="Discord"
-              >
-                <DiscordIcon className="size-4" />
-              </a>
-              <ThemeToggle className="hover:text-foreground" />
-            </div>
-          </div>
-        </div>
+        <FooterBar className="border-t pt-6" />
       </div>
     </footer>
+  );
+}
+
+export function FooterBar({
+  className,
+}: {
+  className?: string;
+}): React.ReactElement {
+  return (
+    <div
+      className={cn(
+        "text-muted-foreground flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between",
+        className,
+      )}
+    >
+      <LegalLinks />
+      <div className="flex flex-wrap items-center gap-4">
+        <StatusBadge />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <a
+            href="https://x.com/assistantui"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
+            aria-label="X (Twitter)"
+          >
+            <svg
+              aria-hidden="true"
+              className="size-4"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+            </svg>
+          </a>
+          <a
+            href="https://github.com/assistant-ui/assistant-ui"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
+            aria-label="GitHub"
+          >
+            <GitHubIcon className="size-4" />
+          </a>
+          <a
+            href="https://discord.gg/S9dwgCNEFs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground flex size-7 items-center justify-center transition-colors"
+            aria-label="Discord"
+          >
+            <DiscordIcon className="size-4" />
+          </a>
+          <ThemeToggle className="hover:text-foreground" />
+        </div>
+      </div>
+    </div>
   );
 }
 

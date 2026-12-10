@@ -22,7 +22,7 @@ export function MessageTiming({
     <div
       data-slot="message-timing"
       className={cn(
-        "fade-in animate-in flex w-full max-w-sm flex-wrap items-center gap-x-3 gap-y-1 duration-500",
+        "fade-in animate-in flex w-full max-w-sm flex-wrap items-center gap-x-3 gap-y-1 duration-500 motion-reduce:animate-none",
         className,
       )}
 

@@ -2,7 +2,7 @@ import { Primitive } from "@radix-ui/react-primitive";
 
 import "@standard-schema/spec";
 
-import { Element } from "hast";
+import { Element as Element$1 } from "hast";
 
 import "json-schema";
 
@@ -12,7 +12,7 @@ import "radix-ui/internal";
 
 import { ComponentProps, ComponentPropsWithoutRef, ComponentType, ElementType, ForwardRefExoticComponent, RefAttributes } from "react";
 
-import { Options } from "react-markdown";
+import { Options as Options$1 } from "react-markdown";
 
 import "react-textarea-autosize";
 
@@ -96,11 +96,11 @@ type ClientScopes = {
 };
 
 type CodeComponent = ComponentType<ComponentPropsWithoutRef<"code"> & {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
 }>;
 
 type CodeHeaderProps = {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
   language: string | undefined;
   code: string;
 };
@@ -138,11 +138,11 @@ type EventSource<T extends AssistantEventName> = T extends `${infer Source}.${st
 
 declare const MarkdownTextPrimitive: ForwardRefExoticComponent<MarkdownTextPrimitiveProps> & RefAttributes<HTMLDivElement>;
 
-type MarkdownTextPrimitiveProps = Omit<Options, "children" | "components"> & {
+type MarkdownTextPrimitiveProps = Omit<Options$1, "children" | "components"> & {
   className?: string | undefined;
   containerProps?: Omit<PrimitiveDivProps, "asChild" | "children"> | undefined;
   containerComponent?: ElementType | undefined;
-  components?: (NonNullable<Options["components"]> & {
+  components?: (NonNullable<Options$1["components"]> & {
     SyntaxHighlighter?: ComponentType<SyntaxHighlighterProps> | undefined;
     CodeHeader?: ComponentType<CodeHeaderProps> | undefined;
   }) | undefined;
@@ -157,7 +157,7 @@ type ParentOf<K extends ClientNames> = ClientMeta<K> extends {
 } ? S extends ClientNames ? S : never : never;
 
 type PreComponent = ComponentType<ComponentPropsWithoutRef<"pre"> & {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
 }>;
 
 type PrimitiveDivProps = ComponentPropsWithoutRef<typeof Primitive.div>;
@@ -191,7 +191,7 @@ interface SpeechRecognitionInstance extends EventTarget {
 }
 
 type SyntaxHighlighterProps = {
-  node?: Element | undefined;
+  node?: Element$1 | undefined;
   components: {
     Pre: PreComponent;
     Code: CodeComponent;
@@ -246,7 +246,7 @@ declare namespace entry_root_exports {
 
 declare const memoizeMarkdownComponents: (components?: Components) => {
   [k: string]: import("react").MemoExoticComponent<(_param0: {
-    node?: Element;
+    node?: Element$1;
   }) => import("react").JSX.Element> | undefined;
 };
 

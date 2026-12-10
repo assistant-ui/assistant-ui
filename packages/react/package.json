@@ -71,7 +71,7 @@
     "@assistant-ui/tap": "^0.9.27",
     "assistant-cloud": "^0.2.13",
     "assistant-stream": "^0.3.59",
-    "radix-ui": "^1.8.1",
+    "radix-ui": "^1.8.2",
     "react-textarea-autosize": "^8.5.9",
     "safe-content-frame": "^0.0.34",
     "zod": "^4.6.7",

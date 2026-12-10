@@ -1,0 +1,528 @@
+{
+  "activity-graph": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "platforms/react-native"
+  ],
+  "agent-card": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "agent-handoff": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "agent-plan": ["theme/type", "theme/icons", "platforms/react-native"],
+  "agent-status": ["theme/colors", "theme/icons", "install/packages"],
+  "approval-card": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons"
+  ],
+  "artifact-card": [
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "assistant-modal": [
+    "style/surfaces",
+    "theme/type",
+    "theme/icons",
+    "install/packages",
+    "install/files",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "assistant-sidebar": [
+    "style/surfaces",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "attachment": ["demos/wired"],
+  "background-inbox": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "canvas-split": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "chart": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "chat-panel": [
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "checkpoint-history": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "code-diff": [
+    "style/reduced-motion",
+    "theme/colors",
+    "platforms/react-native"
+  ],
+  "code-runner": ["theme/colors", "theme/icons", "platforms/react-native"],
+  "command-palette": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "comparison-card": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-attachments": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-context": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-mentions": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-model-picker": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-slash-commands": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "composer-trigger-popover": [
+    "style/surfaces",
+    "style/reduced-motion",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "composer-voice": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/spacing",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "computer-use": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "confidence-marker": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "platforms/react-native"
+  ],
+  "connection-state": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "context-breakdown": ["theme/colors", "theme/type", "platforms/react-native"],
+  "context-display": ["platforms/react-native"],
+  "conversation-map": ["demos/wired"],
+  "conversation-search": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "cost-meter": ["theme/colors", "theme/type", "platforms/react-native"],
+  "data-table": ["theme/colors", "theme/type", "platforms/react-native"],
+  "day-separator": [
+    "style/reduced-motion",
+    "theme/type",
+    "platforms/react-native"
+  ],
+  "diagram": ["theme/type", "theme/icons", "platforms/react-native"],
+  "directive-text": ["platforms/react-native"],
+  "document-reference": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "draft-restore": ["theme/type", "theme/icons", "platforms/react-native"],
+  "edit-message": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "elicitation-form": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "empty-state": ["theme/type", "theme/icons", "platforms/react-native"],
+  "error-state": ["theme/colors", "theme/type", "theme/icons"],
+  "feedback-dialog": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "file": ["style/focus", "style/reduced-motion", "theme/type", "theme/icons"],
+  "file-tree": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "flow-graph": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "follow-up-suggestions": [
+    "style/surfaces",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "generative-ui": ["style/reduced-motion", "platforms/react-native"],
+  "geo-map": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "platforms/react-native"
+  ],
+  "guardrail-notice": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "heat-graph": [
+    "style/surfaces",
+    "theme/colors",
+    "theme/spacing",
+    "platforms/react-native"
+  ],
+  "image": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons"
+  ],
+  "image-gallery": ["theme/icons", "platforms/react-native"],
+  "image-generation": ["theme/colors", "theme/icons", "platforms/react-native"],
+  "inline-citation": ["theme/radius", "theme/type", "platforms/react-native"],
+  "job-progress": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "launcher-bubble": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "link-preview": ["theme/type", "platforms/react-native"],
+  "loading-state": ["theme/radius", "platforms/react-native"],
+  "logos": [
+    "style/surfaces",
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "map-answer": ["theme/colors", "theme/type", "platforms/react-native"],
+  "markdown-text": [
+    "style/surfaces",
+    "style/focus",
+    "theme/type",
+    "theme/icons",
+    "demos/wired"
+  ],
+  "math-block": [
+    "style/reduced-motion",
+    "theme/type",
+    "platforms/react-native"
+  ],
+  "mcp-config": [
+    "style/reduced-motion",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "mcp-server-panel": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "media-player": ["theme/type", "theme/icons", "platforms/react-native"],
+  "memory-chips": ["theme/colors", "theme/icons", "platforms/react-native"],
+  "mermaid-diagram": ["platforms/react-native"],
+  "message-actions": ["theme/colors", "theme/icons", "platforms/react-native"],
+  "message-branches": ["theme/icons", "platforms/react-native"],
+  "message-pair": [
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "message-queue": ["theme/colors", "theme/type", "theme/icons"],
+  "message-timing": ["platforms/react-native", "demos/wired"],
+  "mobile-composer": [
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "model-selector": ["platforms/react-native"],
+  "number-ticker": ["theme/type", "platforms/react-native"],
+  "onboarding": ["theme/radius", "theme/type", "platforms/react-native"],
+  "option-list": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "orb": [
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "permission-grant": [
+    "style/reduced-motion",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "prompt-library": ["theme/type", "theme/icons", "platforms/react-native"],
+  "question-flow": ["theme/type", "platforms/react-native"],
+  "quota-banner": ["theme/colors", "theme/type", "platforms/react-native"],
+  "quote": [
+    "style/surfaces",
+    "style/focus",
+    "style/reduced-motion",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "read-aloud": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "reasoning-effort": ["theme/colors", "theme/type", "platforms/react-native"],
+  "recommendation-card": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "regenerate-menu": ["theme/type", "theme/icons", "platforms/react-native"],
+  "research-report": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "retrieval-chunks": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "reviewable-diff": [
+    "style/reduced-motion",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "run-activity": ["theme/icons", "platforms/react-native"],
+  "schedule-card": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "score-breakdown": ["theme/colors", "theme/type", "platforms/react-native"],
+  "scroll-anchor": ["theme/icons", "platforms/react-native"],
+  "settings-panel": ["theme/radius", "theme/type", "platforms/react-native"],
+  "shared-conversation": [
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "shiki-highlighter": ["platforms/react-native"],
+  "sources": [
+    "style/surfaces",
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "install/packages",
+    "platforms/react-native"
+  ],
+  "speaker-identity": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "spec-sheet": ["theme/type", "platforms/react-native"],
+  "stopped-run": ["style/reduced-motion", "theme/type", "theme/icons"],
+  "streaming-text": [
+    "style/surfaces",
+    "theme/colors",
+    "theme/type",
+    "platforms/react-native"
+  ],
+  "subagent-list": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "syntax-highlighter": ["style/surfaces", "platforms/react-native"],
+  "task-card": ["theme/colors", "theme/type", "theme/icons"],
+  "terminal-block": [
+    "style/status-hues",
+    "theme/colors",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "thinking-indicator": ["theme/colors", "platforms/react-native"],
+  "thread": ["style/surfaces", "theme/colors", "theme/icons", "demos/wired"],
+  "thread-list": [
+    "style/surfaces",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "thread-list-sidebar": [
+    "style/surfaces",
+    "style/focus",
+    "theme/icons",
+    "platforms/react-native",
+    "demos/wired"
+  ],
+  "thread-search": [
+    "style/reduced-motion",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "timeline": [
+    "theme/colors",
+    "theme/type",
+    "theme/spacing",
+    "platforms/react-native"
+  ],
+  "todo-list": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "tool-call": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "tool-error": [
+    "theme/colors",
+    "theme/type",
+    "theme/icons",
+    "platforms/react-native"
+  ],
+  "tool-fallback": ["theme/icons", "platforms/react-native"],
+  "tool-group": ["theme/icons", "platforms/react-native"],
+  "tool-timeline": ["theme/colors", "theme/type", "theme/icons"],
+  "tooltip-icon-button": ["style/surfaces", "platforms/react-native"],
+  "trace-waterfall": ["theme/colors", "theme/type", "platforms/react-native"],
+  "voice-conversation": [
+    "theme/colors",
+    "theme/radius",
+    "theme/type",
+    "theme/icons"
+  ],
+  "web-preview": ["theme/icons", "platforms/react-native"],
+  "web-search": ["theme/type", "theme/icons", "platforms/react-native"]
+}

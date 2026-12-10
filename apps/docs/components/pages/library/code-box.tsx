@@ -18,7 +18,7 @@ export function CodeBox({
   });
 
   return (
-    <div className="border-foreground/10 bg-foreground/[0.025] rounded-control border">
+    <div className="border-foreground/10 bg-foreground/[0.025] rounded-[var(--lib-field,12px)] border">
       {file && (
         <p className="border-foreground/10 text-muted-foreground border-b px-3 py-1.5 font-mono text-xs">
           {file}
@@ -32,7 +32,7 @@ export function CodeBox({
           type="button"
           aria-label={`Copy: ${label}`}
           onClick={() => copyToClipboard(code)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 m-1.5 grid size-7 shrink-0 place-items-center rounded-sm transition-colors outline-none focus-visible:ring-1"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 m-1.5 grid size-7 shrink-0 place-items-center rounded-[var(--lib-press,9999px)] transition-colors outline-none focus-visible:ring-1"
         >
           {isCopied ? (
             <CheckIcon className="size-3.5" />
