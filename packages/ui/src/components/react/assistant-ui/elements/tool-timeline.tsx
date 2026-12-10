@@ -65,7 +65,7 @@ export function ToolTimeline({
           >
             {activeLabel}
           </ShimmerLabel>
-          <>{restingLabel}</>
+          {restingLabel}
         </SwapLabel>
       </CollapsibleTrigger>
       <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
