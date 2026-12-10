@@ -213,6 +213,12 @@ describe("the TypeScript block checker", () => {
         fenced(
           "function useAuiState<T>(selector: (state: AssistantState) => T): ComputedRef<T>;",
         ),
+      "apps/docs/content/docs/__checker-fixture__/api-reference.mdx": [
+        "function useClientResource<TMethods extends ClientMethods>(element: ResourceElement<TMethods>): { state: InferClientState<TMethods> };",
+        "function getClientId(client: object): getClientId.ClientId;",
+      ]
+        .map(fenced)
+        .join("\n"),
       "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx":
         [
           marker,
@@ -237,6 +243,8 @@ describe("the TypeScript block checker", () => {
       ["TS2304"],
       ["TS2304"],
       [],
+      [],
+      ["TS2503"],
       [],
     ]);
   }, 120_000);

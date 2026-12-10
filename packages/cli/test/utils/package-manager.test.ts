@@ -7,7 +7,14 @@ import {
   askQuestion,
   isPackageInstalled,
   getInstallCommand,
+  SHADCN_PACKAGE,
 } from "../../src/lib/utils/package-manager";
+
+describe("SHADCN_PACKAGE", () => {
+  it("pins shadcn to an exact version", () => {
+    expect(SHADCN_PACKAGE).toMatch(/^shadcn@\d+\.\d+\.\d+$/);
+  });
+});
 
 describe("askQuestion", () => {
   const withStdin = async (
