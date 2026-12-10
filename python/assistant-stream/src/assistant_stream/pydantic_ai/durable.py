@@ -30,7 +30,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import replace
 from typing import Any, Generic, TypeVar, cast
 
-from ag_ui.core import Message, RunAgentInput
+from ag_ui.core import EventType, Message, RunAgentInput, RunErrorEvent
 from pydantic import ValidationError
 from pydantic_ai import CancellationToken
 from pydantic_ai.agent import AbstractAgent
@@ -110,6 +110,36 @@ def _dump(messages: Sequence[Message]) -> list[dict[str, Any]]:
         message.model_dump(mode="json", by_alias=True, exclude_none=True)
         for message in messages
     ]
+
+
+def _interrupts(run_finished: Any) -> list[dict[str, Any]] | None:
+    """The interrupts a RUN_FINISHED event stops the run on, as wire JSON."""
+    outcome = getattr(run_finished, "outcome", None)
+    if getattr(outcome, "type", None) != "interrupt":
+        return None
+    return [
+        interrupt.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for interrupt in outcome.interrupts
+    ] or None
+
+
+def _with_interrupts(
+    messages: list[dict[str, Any]], interrupts: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Puts a run's interrupts on its last assistant message, under
+    `metadata.custom.agui.interrupts`, where `fromAgUiMessages` restores
+    them as a pending approval.
+    """
+    if not interrupts:
+        return messages
+    for message in reversed(messages):
+        if message.get("role") == "assistant":
+            metadata = dict(message.get("metadata") or {})
+            custom = dict(metadata.get("custom") or {})
+            custom["agui"] = {**(custom.get("agui") or {}), "interrupts": interrupts}
+            message["metadata"] = {**metadata, "custom": custom}
+            break
+    return messages
 
 
 def _title(messages: Sequence[dict[str, Any]]) -> str:
@@ -303,7 +333,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 wait_until(task)
 
         async def settle(
-            new_messages: Sequence[ModelMessage], reason: RunEndReason
+            new_messages: Sequence[ModelMessage],
+            reason: RunEndReason,
+            interrupts: list[dict[str, Any]] | None = None,
         ) -> None:
             nonlocal settled
             settled = True
@@ -324,7 +356,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                     thread_id,
                     ThreadRecord(
                         messages=input_messages
-                        + _dump(AGUIAdapter.dump_messages(new_messages)),
+                        + _with_interrupts(
+                            _dump(AGUIAdapter.dump_messages(new_messages)),
+                            interrupts,
+                        ),
                         stream_id=stream_id,
                         run_id=run_id,
                         running=False,
@@ -332,11 +367,38 @@ class DurableAGUI(Generic[AgentDepsT]):
                     ),
                 )
 
+        # A finished run's messages, kept until its RUN_FINISHED event, which
+        # comes after `on_complete` and carries the outcome (an approval
+        # interrupt, the tool calls the run waits on) the reply stores.
+        ended: tuple[Sequence[ModelMessage], RunEndReason] | None = None
+
         async def on_complete(result: Any) -> None:
-            await settle(result.new_messages(), "done")
+            nonlocal ended
+            ended = (result.new_messages(), "done")
 
         async def on_cancel(cancelled: Any) -> None:
+            # A cancelled run's RUN_FINISHED carries no outcome for a client
+            # older than AG-UI 1.0, which would read as complete.
             await settle(cancelled.new_messages(), "cancelled")
+
+        async def settle_at_finish(events: AsyncIterator[Any]) -> AsyncIterator[Any]:
+            # Settles once RUN_FINISHED is folded into the reply and before
+            # it reaches a client, so a client that sees the run end reads
+            # the settled reply.
+            async for event in events:
+                if (
+                    ended is not None
+                    and not settled
+                    and getattr(event, "type", None) == EventType.RUN_FINISHED
+                ):
+                    try:
+                        await settle(*ended, _interrupts(event))
+                    except Exception as error:
+                        # As Pydantic AI reports an `on_complete` that raises.
+                        logger.exception("run %s not saved", stream_id)
+                        yield RunErrorEvent(message=str(error))
+                        return
+                yield event
 
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on
@@ -390,12 +452,16 @@ class DurableAGUI(Generic[AgentDepsT]):
                     if cloud_run is not None:
                         cloud_run.start()
                         events = cloud_run.follow(events)
+                    events = settle_at_finish(events)
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
                 self._tokens.pop(stream_id, None)
                 if claimed and not settled:
-                    await settle([], "cancelled" if token.cancelled else "error")
+                    if ended is not None:
+                        await settle(*ended)
+                    else:
+                        await settle([], "cancelled" if token.cancelled else "error")
 
         try:
             body = await replace(

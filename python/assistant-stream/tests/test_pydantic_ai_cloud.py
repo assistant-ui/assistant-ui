@@ -14,11 +14,17 @@ import pytest
 
 pytest.importorskip("pydantic_ai.ui.ag_ui", reason="needs the pydantic-ai extra")
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.messages import ModelMessage
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaToolCall,
+    DeltaToolCalls,
+    FunctionModel,
+)
 from starlette.requests import Request
 
+from assistant_stream.ag_ui_messages import AgUiMessageFolder
 from assistant_stream.pydantic_ai import (
     AssistantCloudRuns,
     CloudUser,
@@ -316,6 +322,69 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
         # Cloud had the reply and the ended lease before the thread read as not running.
         assert running_at_end == [True]
         assert (await durable.get_thread("durable-1"))["running"] is False
+
+    _run(scenario)
+
+
+def test_a_run_that_stops_for_approval_stores_its_interrupt() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str | DeltaToolCalls]:
+            yield "Deleting it."
+            yield {
+                0: DeltaToolCall(
+                    name="delete_file", json_args='{"path": "a.txt"}', tool_call_id="call-1"
+                )
+            }
+
+        agent = Agent(
+            FunctionModel(stream_function=stream),
+            output_type=[str, DeferredToolRequests],
+        )
+
+        @agent.tool_plain(requires_approval=True)
+        def delete_file(path: str) -> str:
+            return path
+
+        durable = DurableAGUI(
+            agent,
+            cloud=AssistantCloudRuns(
+                api_key="key", user=_user, base_url="http://cloud.test", send=cloud.send
+            ),
+        )
+        response = await _start(durable)
+
+        # What a tab following the run receives, and the reply stored when RUN_FINISHED reached it.
+        events: list[dict[str, Any]] = []
+        lease_at_finish: list[str] = []
+        async for chunk in response.body_iterator:
+            text = chunk.decode() if isinstance(chunk, bytes) else chunk
+            for line in text.splitlines():
+                if line.startswith("data: "):
+                    events.append(json.loads(line.removeprefix("data: ")))
+                    if events[-1]["type"] == "RUN_FINISHED":
+                        lease_at_finish.append(cloud.lease["status"])
+
+        assert events[-1]["outcome"]["type"] == "interrupt"
+        # Cloud had the settled reply before the run's end reached the tab.
+        assert lease_at_finish == ["ended"]
+        stored = cloud.reply["content"]
+        assert stored["status"] == {"type": "requires-action", "reason": "interrupt"}
+        (interrupt,) = stored["metadata"]["custom"]["agui"]["interrupts"]
+        assert interrupt["toolCallId"] == "call-1"
+        tool_call = next(part for part in stored["content"] if part["type"] == "tool-call")
+        assert tool_call["approval"]["id"] == interrupt["id"]
+
+        # The stored reply is the one folded from the frames the tab received;
+        # tests/fixtures/ag_ui_stored_reply.json holds that fold to the tab's.
+        folder = AgUiMessageFolder()
+        for event in events:
+            folder.add(event)
+        assert stored == folder.message("done")
 
     _run(scenario)
 

@@ -4,8 +4,32 @@ import {
   fromAgUiMessages,
   toAgUiMessages,
 } from "./conversions";
+import durableTranscript from "../../../../../python/assistant-stream/tests/fixtures/ag_ui_durable_transcript.json";
 
 describe("AG-UI message metadata", () => {
+  // DurableAGUI (python/assistant-stream) stores this transcript for a run
+  // that stopped on a tool approval.
+  it("restores the pending approval of a durable server's transcript", () => {
+    const last = fromAgUiMessages(durableTranscript.messages).at(-1)!;
+    expect(last.status).toMatchObject({
+      type: "requires-action",
+      reason: "interrupt",
+    });
+    const toolCall = (last.content as readonly { type: string }[]).find(
+      (part) => part.type === "tool-call",
+    );
+    expect(toolCall).toMatchObject({
+      toolCallId: "call-1",
+      approval: { id: "int-call-1" },
+    });
+    expect(
+      (last.metadata as { custom: { agui: { interrupts: unknown[] } } }).custom
+        .agui.interrupts,
+    ).toEqual(
+      durableTranscript.messages.at(-1)!.metadata!.custom.agui.interrupts,
+    );
+  });
+
   it.each(["", " \t\n", null, 42])(
     "uses the local id for an invalid wire id %j",
     (messageId) => {
