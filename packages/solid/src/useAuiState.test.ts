@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createEffect,
   createSignal,
   createRoot,
-  on,
   type Accessor,
 } from "solid-js";
-import { flushTapSync } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { useAui } from "./useAui";
 import { useAuiState } from "./useAuiState";
 import {
+  flushSync,
   ThreadClient,
   messageDerived,
   mount,
@@ -45,7 +45,7 @@ describe("useAuiState", () => {
 
     expect(selected()).toBe(0);
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(selected()).toBe(1);
 
     unmount();
@@ -76,13 +76,13 @@ describe("useAuiState", () => {
     const { unmount } = mountWithProvider(() => {
       aui = useAui() as AnyClient;
       id = useAuiState((s) => (s as AnyClient).message.id);
-      createEffect(on(id, effect, { defer: true }));
+      createEffect(id, effect, { defer: true });
     });
 
-    flushTapSync(() => aui.thread.message({ index: 0 }).setText("hello"));
+    flushSync(() => aui.thread.message({ index: 0 }).setText("hello"));
     expect(effect).not.toHaveBeenCalled();
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(effect).toHaveBeenCalledTimes(1);
     expect(id()).toBe("m1");
 
@@ -98,10 +98,16 @@ describe("useAuiState", () => {
       const b = useAuiState(
         (s) => ((s as AnyClient).thread.selected as number) * 10,
       );
-      createEffect(on([a, b], ([x, y]) => seen.push([x, y]), { defer: true }));
+      createEffect(
+        () => [a(), b()] as const,
+        ([x, y]) => {
+          seen.push([x, y]);
+        },
+        { defer: true },
+      );
     });
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(seen).toEqual([[1, 10]]);
 
     unmount();
@@ -119,7 +125,7 @@ describe("useAuiState", () => {
     });
 
     expect(text()).toBe("m0");
-    setIndex(1);
+    flush(() => setIndex(1));
     expect(text()).toBe("m1");
 
     unmount();
@@ -168,12 +174,12 @@ describe("useAuiState", () => {
     });
 
     const initialRuns = selector.mock.calls.length;
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(selector.mock.calls.length).toBeGreaterThan(initialRuns);
 
     disposeConsumer();
     const runs = selector.mock.calls.length;
-    flushTapSync(() => aui.thread.setSelected(0));
+    flushSync(() => aui.thread.setSelected(0));
     expect(live()).toBe(0);
     expect(selector).toHaveBeenCalledTimes(runs);
 

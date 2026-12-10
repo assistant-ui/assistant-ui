@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal } from "solid-js";
-import { clearDelegatedEvents, Dynamic, render } from "solid-js/web";
+import { flush, createComponent, createSignal } from "solid-js";
+import { Dynamic, render } from "@solidjs/web";
 import { resource } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
@@ -89,7 +89,6 @@ describe("ThreadPrimitiveRoot", () => {
   });
 
   it("honors the first delegated Escape veto from a child mounted after the root", () => {
-    clearDelegatedEvents();
     const stopSpeaking = vi.fn();
     const { el } = mount(speechConfig(stopSpeaking));
     const handler = vi.fn((event: KeyboardEvent) => {
@@ -201,7 +200,7 @@ describe("ThreadPrimitiveRoot", () => {
     });
     const root = el.querySelector("div")!;
     expect(ref.mock.calls[0]?.[0]).toBe(root);
-    setLabel("Updated thread");
+    flush(() => setLabel("Updated thread"));
     expect(root.textContent).toBe("Updated thread");
     expect(root.getAttribute("aria-label")).toBe("Updated thread");
     expect(keydown(root, "Escape")).toBe(false);

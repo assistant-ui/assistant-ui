@@ -9,4 +9,4 @@ type ViewportContext = {
   };
 };
 
-export const ViewportContext = createContext<ViewportContext>();
+export const ViewportContext = createContext<ViewportContext | null>(null);

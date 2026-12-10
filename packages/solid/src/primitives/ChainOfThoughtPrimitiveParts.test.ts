@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createMemo, type Accessor, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { createComponent, createMemo, type Accessor } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import {
   ChainOfThoughtClient,
@@ -169,11 +169,11 @@ describe("ChainOfThoughtPrimitiveParts", () => {
     };
     const second = { ...first, toolCallId: "call-b", toolName: "beta" };
 
-    flushTapSync(() => setParts([first, second]));
+    flushSync(() => setParts([first, second]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["alpha", "beta"]));
     expect(mounts).toHaveBeenCalledTimes(2);
 
-    flushTapSync(() => setParts([second, first]));
+    flushSync(() => setParts([second, first]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["beta", "alpha"]));
     expect(mounts).toHaveBeenCalledTimes(2);
   });
@@ -200,7 +200,7 @@ describe("ChainOfThoughtPrimitiveParts", () => {
     expect(partTexts(el)).toEqual(["alpha", "beta"]);
     expect(renderPart).toHaveBeenCalledTimes(2);
 
-    flushTapSync(() => setTexts(["prefix", "updated", "beta"]));
+    flushSync(() => setTexts(["prefix", "updated", "beta"]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["updated", "beta"]));
     expect(renderPart).toHaveBeenCalledTimes(2);
   });
@@ -211,7 +211,7 @@ describe("ChainOfThoughtPrimitiveParts", () => {
     expect(button.textContent).toBe("true");
     expect(partTexts(el)).toEqual(["alpha"]);
 
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(button.textContent).toBe("false");
     expect(partTexts(el)).toEqual(["alpha"]);
   });
@@ -221,10 +221,10 @@ describe("ChainOfThoughtPrimitiveParts", () => {
     const { el, setTexts } = mountParts(["alpha", "beta"]);
     expect(partTexts(el)).toEqual(["alpha", "beta"]);
 
-    flushTapSync(() => setTexts(["alpha"]));
+    flushSync(() => setTexts(["alpha"]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["alpha"]));
 
-    flushTapSync(() => setTexts(["alpha", "gamma"]));
+    flushSync(() => setTexts(["alpha", "gamma"]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["alpha", "gamma"]));
 
     const logged = error.mock.calls.map((call) => call.map(String).join(" "));
@@ -245,11 +245,11 @@ describe("ChainOfThoughtPrimitiveParts", () => {
     beforeLookup.mockImplementation(() => {
       throw new Error("Part lookup is temporarily unavailable.");
     });
-    flushTapSync(() => setTexts(["beta"]));
+    flushSync(() => setTexts(["beta"]));
     expect(partTexts(el)).toEqual(["beta"]);
 
     beforeLookup.mockReset();
-    flushTapSync(() => setTexts(["gamma"]));
+    flushSync(() => setTexts(["gamma"]));
     await vi.waitFor(() => expect(partTexts(el)).toEqual(["gamma"]));
     expect(error).not.toHaveBeenCalled();
   });

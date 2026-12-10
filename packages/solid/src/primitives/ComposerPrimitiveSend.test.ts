@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, mergeProps } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, merge } from "solid-js";
+import { render } from "@solidjs/web";
 import { AuiConfig, Derived } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { AppendMessage, ExternalStoreAdapter } from "@assistant-ui/core";
@@ -58,11 +58,11 @@ const createTestRuntime = () => {
     onEdit,
     setRunning: (value: boolean) => {
       isRunning = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
     setDisabled: (value: boolean) => {
       isDisabled = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -81,10 +81,7 @@ const mountSend = (
   document.body.append(el);
   const View = () => [
     createComponent(ComposerPrimitiveInput, {}),
-    createComponent(
-      ComposerPrimitiveSend,
-      mergeProps({ children: "Send" }, props),
-    ),
+    createComponent(ComposerPrimitiveSend, merge({ children: "Send" }, props)),
   ];
   const Scope = () => {
     const aui = useAui();
@@ -132,7 +129,9 @@ describe("ComposerPrimitiveSend", () => {
     expect(button.textContent).toBe("Send");
     expect(button.disabled).toBe(true);
     textarea.value = "hello";
-    textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush(() =>
+      textarea.dispatchEvent(new InputEvent("input", { bubbles: true })),
+    );
     expect(button.disabled).toBe(false);
     button.click();
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
@@ -150,12 +149,12 @@ describe("ComposerPrimitiveSend", () => {
         return disabled();
       },
     });
-    flushTapSync(() => runtime.thread.composer.setText("hello"));
+    flushSync(() => runtime.thread.composer.setText("hello"));
     expect(button.disabled).toBe(true);
     button.disabled = false;
     button.click();
     expect(onNew).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(button.disabled).toBe(false);
     button.click();
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
@@ -173,13 +172,13 @@ describe("ComposerPrimitiveSend", () => {
   it("disables sends while the thread is disabled or a run cannot queue them", async () => {
     const { runtime, onNew, setDisabled, setRunning } = createTestRuntime();
     const { button, textarea } = mountSend(runtime, { disabled: false });
-    flushTapSync(() => runtime.thread.composer.setText("draft"));
-    setDisabled(true);
+    flushSync(() => runtime.thread.composer.setText("draft"));
+    flush(() => setDisabled(true));
     expect(button.disabled).toBe(true);
     button.disabled = false;
     button.click();
     expect(onNew).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(button.disabled).toBe(false);
     setRunning(true);
     expect(button.disabled).toBe(true);
@@ -209,12 +208,12 @@ describe("ComposerPrimitiveSend", () => {
       const { button } = mountSend(runtime, {
         onClick: bound ? [boundHandler, "caller"] : handler,
       });
-      flushTapSync(() => runtime.thread.composer.setText("hello"));
+      flushSync(() => runtime.thread.composer.setText("hello"));
       button.click();
       expect(handler).toHaveBeenCalledOnce();
       expect(onNew).not.toHaveBeenCalled();
       expect(runtime.thread.composer.getState().text).toBe("hello");
-      setVeto(false);
+      flush(() => setVeto(false));
       button.click();
       await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
     },
@@ -235,7 +234,7 @@ describe("ComposerPrimitiveSend", () => {
     });
     expect(ref.mock.calls[0]![0]).toBe(button);
     expect(button.textContent).toBe("Send");
-    setLabel("Save");
+    flush(() => setLabel("Save"));
     expect(button.textContent).toBe("Save");
     expect(button.getAttribute("aria-label")).toBe("Save");
   });
@@ -245,13 +244,13 @@ describe("ComposerPrimitiveSend", () => {
     const { button, textarea } = mountSend(runtime, {}, true);
     expect(textarea.value).toBe("");
     expect(button.disabled).toBe(true);
-    flushTapSync(() =>
-      runtime.thread.getMessageByIndex(0).composer.beginEdit(),
-    );
+    flushSync(() => runtime.thread.getMessageByIndex(0).composer.beginEdit());
     expect(textarea.value).toBe("hello");
     expect(button.disabled).toBe(false);
     textarea.value = "goodbye";
-    textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush(() =>
+      textarea.dispatchEvent(new InputEvent("input", { bubbles: true })),
+    );
     button.click();
     await vi.waitFor(() => {
       expect(onEdit).toHaveBeenCalledOnce();

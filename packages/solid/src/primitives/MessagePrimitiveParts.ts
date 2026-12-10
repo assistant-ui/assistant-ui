@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  createMemo,
-  For,
-  type Component,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, createMemo, For, type Component } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { isMcpAppUri } from "@assistant-ui/core";
 import { getMessagePartKeys } from "@assistant-ui/core/internal";
 import {
@@ -145,7 +139,7 @@ export const MessagePrimitiveParts = (props: {
       return null;
     }) as unknown as JSX.Element;
   };
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return partKeys();
     },

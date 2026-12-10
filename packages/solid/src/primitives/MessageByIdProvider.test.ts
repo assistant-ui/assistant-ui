@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { render } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -43,7 +43,7 @@ const mount = (runtime: AssistantRuntimeImpl, getId: () => string) => {
   const Probe = () => {
     client = useAui();
     const id = useAuiState((s) => s.message.id);
-    return id as unknown as import("solid-js").JSX.Element;
+    return id as unknown as import("@solidjs/web").JSX.Element;
   };
   const el = document.createElement("div");
   const dispose = render(
@@ -73,14 +73,14 @@ describe("MessageByIdProvider", () => {
     const [id, setId] = createSignal("a");
     const { el, client } = mount(runtime, id);
     expect(el.textContent).toBe("a");
-    flushTapSync(() => client().composer.beginEdit());
+    flushSync(() => client().composer.beginEdit());
     expect(
       runtime.thread.getMessageById("a").composer.getState().isEditing,
     ).toBe(true);
-    setId("b");
+    flush(() => setId("b"));
     await vi.waitFor(() => expect(el.textContent).toBe("b"));
     expect(client().composer.getState().isEditing).toBe(false);
-    flushTapSync(() => client().composer.beginEdit());
+    flushSync(() => client().composer.beginEdit());
     expect(
       runtime.thread.getMessageById("b").composer.getState().isEditing,
     ).toBe(true);
@@ -90,7 +90,7 @@ describe("MessageByIdProvider", () => {
     const { runtime, removeFirst } = createTestRuntime();
     const { el } = mount(runtime, () => "a");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(removeFirst);
+    flushSync(removeFirst);
     expect(el.textContent).toBe("a");
     expect(error).not.toHaveBeenCalled();
     await Promise.resolve();
@@ -104,8 +104,8 @@ describe("MessageByIdProvider", () => {
     const [id, setId] = createSignal("a");
     const { el } = mount(runtime, id);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(removeFirst);
-    setId("b");
+    flushSync(removeFirst);
+    flush(() => setId("b"));
     await vi.waitFor(() => expect(el.textContent).toBe("b"));
     expect(error).not.toHaveBeenCalled();
   });
