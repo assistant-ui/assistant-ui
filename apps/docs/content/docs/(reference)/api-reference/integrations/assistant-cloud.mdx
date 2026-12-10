@@ -3,7 +3,7 @@ title: assistant-cloud
 description: The assistant-cloud client for threads, messages, runs, events, scores and files, with the reporters, persistence and run report helpers an integration is built from.
 ---
 
-import { assistantCloud_AssistantCloud, assistantCloud_AssistantCloudEvents, assistantCloud_AssistantCloudScores, assistantCloud_AssistantCloudThreadRuns, assistantCloud_CloudAPIError, assistantCloud_CloudEngagementReporter, assistantCloud_CloudMessagePersistence, assistantCloud_CloudResponseError, assistantCloud_CloudRunReporter, assistantCloud_createRunReport, assistantCloud_createRunTelemetryToolCall, assistantCloud_deriveRunOutcome, assistantCloud_describeRunError, assistantCloud_extractRunTelemetryModelId, assistantCloud_generateThreadTitle, assistantCloud_normalizeRunTelemetryUsage, assistantCloud_truncateRunTelemetryText, assistantCloud_wrapSamplingHandler } from "@/generated/integrationTypeDocs";
+import { assistantCloud_AssistantCloud, assistantCloud_AssistantCloudEvents, assistantCloud_AssistantCloudScores, assistantCloud_AssistantCloudThreadRuns, assistantCloud_CloudAPIError, assistantCloud_CloudEngagementReporter, assistantCloud_CloudMessagePersistence, assistantCloud_CloudResponseError, assistantCloud_CloudRunReporter, assistantCloud_createRunReport, assistantCloud_createRunTelemetryToolCall, assistantCloud_deriveRunOutcome, assistantCloud_describeRunError, assistantCloud_extractRunTelemetryModelId, assistantCloud_generateThreadTitle, assistantCloud_listThreadMessagePages, assistantCloud_normalizeRunTelemetryUsage, assistantCloud_truncateRunTelemetryText, assistantCloud_wrapSamplingHandler } from "@/generated/integrationTypeDocs";
 
 {/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}
 {/* Do not edit manually. */}
@@ -206,6 +206,12 @@ only channel one arrives on.
 ### generateThreadTitle
 
 <ParametersTable {...assistantCloud_generateThreadTitle} />
+
+### listThreadMessagePages
+
+Pages through a thread's messages in server order with the client's `list`, which every assistant-cloud release has.
+
+<ParametersTable {...assistantCloud_listThreadMessagePages} />
 
 ### normalizeRunTelemetryUsage
 
