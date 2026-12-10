@@ -691,6 +691,27 @@ def test_a_settled_reply_is_stored_again_until_cloud_takes_it() -> None:
     _run(scenario)
 
 
+def test_a_settle_cloud_refuses_for_good_is_not_tried_again() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(
+            cloud, settle_timeout=0.05, checkpoint_interval=0.02
+        )
+        await _start(durable)
+        await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+
+        cloud.fail = 403
+        model.gate.set()
+        await finished.wait()
+        refused = len(cloud.paths())
+        # The first retry of a failed settle comes after one second.
+        await asyncio.sleep(1.3)
+        assert len(cloud.paths()) == refused
+
+    _run(scenario)
+
+
 def test_a_run_started_while_cloud_fails_is_stored_once_cloud_answers() -> None:
     async def scenario() -> None:
         cloud = FakeCloud()
@@ -756,7 +777,7 @@ def test_a_failed_current_run_check_retries_before_opening_a_lease(monkeypatch) 
         model.gate.set()
         await _start(durable)
         await finished.wait()
-        assert failed.is_set()
+        await _until(failed.is_set)
         assert "POST /threads/thread_1/runs" not in cloud.paths()
 
         unavailable = False

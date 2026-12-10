@@ -541,10 +541,14 @@ class CloudRun:
                 )
                 return
             except Exception as error:
-                if isinstance(error, _CloudError) and error.status == 409:
+                status = error.status if isinstance(error, _CloudError) else None
+                if status == 409:
                     # A newer run took the thread's lease: the reply is no longer this run's to write.
                     return
                 logger.warning("could not settle the Assistant Cloud run: %s", error)
+                if status in (401, 403, 404):
+                    # As in `_open`: waiting does not bring back a key, a permission or a thread.
+                    return
             if time.monotonic() + delay > deadline:
                 logger.warning("gave up storing the run's reply in Assistant Cloud")
                 return
