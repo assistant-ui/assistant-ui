@@ -210,6 +210,7 @@ export const decodeCloudMessage = (
   };
 };
 
+/** Pages through a thread's messages in server order, calling only the client's `list`. */
 export async function* listThreadMessagePages(
   client: Pick<AssistantCloudThreadMessages, "list">,
   threadId: string,

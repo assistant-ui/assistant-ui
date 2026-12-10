@@ -1,5 +1,11 @@
 # cmdfold
 
+## 0.1.1
+
+### Patch Changes
+
+- [#11214](https://github.com/assistant-ui/assistant-ui/pull/11214) [`14eb075`](https://github.com/assistant-ui/assistant-ui/commit/14eb075555dfba9a566c0c3ff678eb4ee28aec58) - The package's homepage and repository links on npm point to its new folder, `packages/cmdfold`. ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.0
 
 ### Minor Changes

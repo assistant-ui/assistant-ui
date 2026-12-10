@@ -1,5 +1,13 @@
 # create-assistant-ui
 
+## 0.0.101
+
+### Patch Changes
+
+- [#11009](https://github.com/assistant-ui/assistant-ui/pull/11009) [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+- Updated dependencies [[`8fbdf3e`](https://github.com/assistant-ui/assistant-ui/commit/8fbdf3e3e22acf7679a09acaccfd955d18aa495f), [`da5177e`](https://github.com/assistant-ui/assistant-ui/commit/da5177ec11be9080ffe259071ebceab4420c7b51), [`f7a165f`](https://github.com/assistant-ui/assistant-ui/commit/f7a165f12caa241c00035c7280c17ccf8e84920d), [`dbe140d`](https://github.com/assistant-ui/assistant-ui/commit/dbe140d3a7a2b055375450773acba8135f3b4ed2), [`841473e`](https://github.com/assistant-ui/assistant-ui/commit/841473edc848c271f5233ce4e497ae0671cb281a), [`d337867`](https://github.com/assistant-ui/assistant-ui/commit/d3378677fdbb88b735a4f837a16ad204d07b6155), [`db67e16`](https://github.com/assistant-ui/assistant-ui/commit/db67e168278bf99e03048f25a1643706c5aba018), [`86bd8a3`](https://github.com/assistant-ui/assistant-ui/commit/86bd8a330c7a96801f8001bf3b4eba6b4e0f8f76), [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0), [`d95a63e`](https://github.com/assistant-ui/assistant-ui/commit/d95a63e7d1b1dfec28ab5ce7d85563d7a57c122e), [`5b7dc71`](https://github.com/assistant-ui/assistant-ui/commit/5b7dc71ed3be43cb72736365f9562e071dc6e638), [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96), [`880d81b`](https://github.com/assistant-ui/assistant-ui/commit/880d81b7a60aa8403e9644d2334ca7a1ae7f6b86), [`8d723de`](https://github.com/assistant-ui/assistant-ui/commit/8d723defa469d079d663c59bff58bb5d703b8f82), [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178), [`33873da`](https://github.com/assistant-ui/assistant-ui/commit/33873dae5df9a5fd3a53aa5199c70f8779044c19), [`ebf65e5`](https://github.com/assistant-ui/assistant-ui/commit/ebf65e5fd1c87ba7696d3a5583028a1815610237), [`f4a873e`](https://github.com/assistant-ui/assistant-ui/commit/f4a873e131008e4b8919d3a2148022c2528fb7fe), [`1503639`](https://github.com/assistant-ui/assistant-ui/commit/1503639fd82dcdf12a1aa49134201e725e1c2557), [`022d8f8`](https://github.com/assistant-ui/assistant-ui/commit/022d8f8972233d676ad1dd18a780b5a9c512b42b)]:
+  - assistant-ui@0.0.138
+
 ## 0.0.100
 
 ### Patch Changes

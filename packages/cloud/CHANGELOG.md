@@ -1,5 +1,33 @@
 # assistant-cloud
 
+## 0.3.0
+
+### Minor Changes
+
+- [#10822](https://github.com/assistant-ui/assistant-ui/pull/10822) [`2795c89`](https://github.com/assistant-ui/assistant-ui/commit/2795c8952ea97a5fbb374e34f34ef8edaea4b313) - `CloudMessagePersistence` keeps run leases on the thread. A message appended as running opens the thread's lease with `threads.runs.open`, then stores itself as the lease holder, instead of creating the row with `open_run`. The new `beginRun` opens the lease without storing a row, and the reply's first write stores it, so a run that dies before writing leaves no message. The newest run wins: a run whose lease a newer one ended stops writing. Needs Assistant Cloud v0.2.12 or newer. On an older server, opening a run rejects with an error that names v0.2.12. Released as 0.3.0. Earlier assistant-ui releases accept assistant-cloud 0.2.x from 0.2.13 on, so an app whose lockfile pins one of them keeps the 0.2 behavior; a fresh install of `@assistant-ui/react` ^0.15 resolves this release and assistant-cloud 0.3.0. ([@Yonom](https://github.com/Yonom))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#11252](https://github.com/assistant-ui/assistant-ui/pull/11252) [`b69b22e`](https://github.com/assistant-ui/assistant-ui/commit/b69b22e4558429fedae2f97acf41ae83213d506f) - `assistant-cloud` exports `listThreadMessagePages(cloud.threads.messages, threadId, format?)`, the paging loop behind `threads.messages.listPages`, which needs only the client's `list`. Assistant Cloud branch copies in `@assistant-ui/core` page with it, so an `AssistantCloud` from `assistant-cloud` 0.2.x still copies branches. ([@Yonom](https://github.com/Yonom))
+  
+  `instanceof CloudAPIError` matches a `CloudAPIError` thrown by any copy of `assistant-cloud`, by its `name` and numeric `status`, so the runtime treats an error from an app's own `assistant-cloud` 0.2.x client as the cloud error it is: a refused branch copy is skipped, and a rate-limited run report can be sent again.
+
+- [#11227](https://github.com/assistant-ui/assistant-ui/pull/11227) [`7996b78`](https://github.com/assistant-ui/assistant-ui/commit/7996b782b6e67aecd786416b9fcd0d82ad749751) - `CloudMessagePersistence` saves a reply while Assistant Cloud rolls out v0.2.12. An older pod refuses every write under a run lease opened on a v0.2.12 pod with `lease_mismatch`, until a v0.2.12 pod has taken one of the run's writes. Such a write is stored without the lease when a heartbeat shows the lease still running, and the run keeps its lease. A run that a newer run has already replaced still stores nothing. ([@Yonom](https://github.com/Yonom))
+
+- [#11092](https://github.com/assistant-ui/assistant-ui/pull/11092) [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0) - Add `threads.messages.listPages` to page through a thread's messages. Message persistence and Assistant Cloud branch copies page with the same loop, `listThreadMessagePages`. `assistant-ui agent` installs the agent skills that document it. ([@okisdev](https://github.com/okisdev))
+
+- [#11111](https://github.com/assistant-ui/assistant-ui/pull/11111) [`cf1a5a5`](https://github.com/assistant-ui/assistant-ui/commit/cf1a5a5626baaa5d2468ccbe2f57ba2a94c49088) - Move run lease acquisition, serialized writes, heartbeats and cleanup out of `CloudMessagePersistence` into an internal lease manager. ([@okisdev](https://github.com/okisdev))
+
+- [#10820](https://github.com/assistant-ui/assistant-ui/pull/10820) [`08bcc02`](https://github.com/assistant-ui/assistant-ui/commit/08bcc02665047c7ecd2a793e1296211cd563299a) - Adds `threads.runs.open`, which opens a thread's run lease, optionally under the message it answers (Assistant Cloud v0.2.12 or newer). Message lists carry the thread's running lease as `run` (`null` when it has none), and `CloudMessagePersistence.threadRunOf` returns it as the latest load read it. Nothing calls `threads.runs.open` yet. ([@Yonom](https://github.com/Yonom))
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: format sources with oxfmt 0.81 ([@okisdev](https://github.com/okisdev))
+
+- [#11162](https://github.com/assistant-ui/assistant-ui/pull/11162) [`d74944a`](https://github.com/assistant-ui/assistant-ui/commit/d74944a521694360c1e7109959be33283cf1ccab) - Assistant Cloud run leases: re-reads of a thread run one at a time, so an older read can no longer replace a newer one. A lease stops heartbeating when its reply's final write fails (a retry still stores the reply and ends it), and it ends when its reply is deleted, also before the reply's first write. A store that lands after `reset()` no longer closes a newer run that reuses the message id, and `beginRun` warns when a message id cannot be an external id (1 to 255 characters) and so gets no lease. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`a991d26`](https://github.com/assistant-ui/assistant-ui/commit/a991d26da9eb76d5e0aa3447dc91ea478fc46937), [`d100669`](https://github.com/assistant-ui/assistant-ui/commit/d1006697e3dcea18a4757fa08923f99558a426ce), [`a7dbb80`](https://github.com/assistant-ui/assistant-ui/commit/a7dbb800ca9b676325161196627cdb9317f16746), [`ad3398f`](https://github.com/assistant-ui/assistant-ui/commit/ad3398f172d3e4ac7ca683c6d5b78c112c0729af), [`4e44e77`](https://github.com/assistant-ui/assistant-ui/commit/4e44e77052573415c6887f6e208893aa0a5dea17), [`b2c76f7`](https://github.com/assistant-ui/assistant-ui/commit/b2c76f70eb60751adc528564da219ddfa05c20ba), [`355ddda`](https://github.com/assistant-ui/assistant-ui/commit/355ddda88168c73bf230d600cfd9f05a7e00d289), [`8dae77b`](https://github.com/assistant-ui/assistant-ui/commit/8dae77b53ae97acebf9110b6c492a9b131ab7faa), [`4dffb96`](https://github.com/assistant-ui/assistant-ui/commit/4dffb962dbd5c4f79cfb8f6c110d5d8da41a281c)]:
+  - assistant-stream@0.3.60
+
 ## 0.2.13
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @assistant-ui/tap
 
+## 0.9.28
+
+### Patch Changes
+
+- [#11191](https://github.com/assistant-ui/assistant-ui/pull/11191) [`baaa9ad`](https://github.com/assistant-ui/assistant-ui/commit/baaa9ad6dd4c32bde5cbe799e35809b86fe12328) - The react shim's `createContext` works under React's react-server build, which has no `createContext`, such as in a Next.js route handler. It makes a context only tap reads there. The shim also loads there in Node, which refused it before over a named `useInsertionEffect` import. ([@Yonom](https://github.com/Yonom))
+
 ## 0.9.27
 
 ### Patch Changes

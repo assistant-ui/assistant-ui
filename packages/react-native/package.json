@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-native",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "description": "React Native bindings for assistant-ui",
   "keywords": [
     "assistant",
@@ -40,11 +40,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.37",
-    "@assistant-ui/store": "^0.3.24",
-    "@assistant-ui/tap": "^0.9.26",
+    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/store": "^0.3.26",
+    "@assistant-ui/tap": "^0.9.28",
     "assistant-cloud": "workspace:^",
-    "assistant-stream": "^0.3.58"
+    "assistant-stream": "^0.3.60"
   },
   "peerDependencies": {
     "@types/react": "*",
