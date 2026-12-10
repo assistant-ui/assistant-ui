@@ -128,3 +128,64 @@ describe("ComposerPrimitiveInput run-start focus", () => {
     expect(composer.selectionEnd).toBe(5);
   });
 });
+
+describe("ComposerPrimitiveInput autofocus", () => {
+  const App = ({
+    showComposer,
+    disabled = false,
+  }: {
+    showComposer: boolean;
+    disabled?: boolean;
+  }) => {
+    const runtime = useLocalRuntime(adapter);
+    return (
+      <AssistantRuntimeProvider runtime={runtime}>
+        <input aria-label="Outside thread" />
+        <ThreadPrimitiveRoot>
+          {showComposer && (
+            <ComposerPrimitiveInput
+              aria-label="Composer"
+              autoFocus
+              disabled={disabled}
+            />
+          )}
+        </ThreadPrimitiveRoot>
+      </AssistantRuntimeProvider>
+    );
+  };
+
+  it("keeps an outside input focused when the composer mounts", () => {
+    const view = render(<App showComposer={false} />);
+    const outside = screen.getByRole("textbox", { name: "Outside thread" });
+    act(() => outside.focus());
+
+    view.rerender(<App showComposer />);
+
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("keeps an outside input focused when the composer is re-enabled", () => {
+    const view = render(<App showComposer disabled />);
+    const outside = screen.getByRole("textbox", { name: "Outside thread" });
+    act(() => outside.focus());
+
+    view.rerender(<App showComposer disabled={false} />);
+
+    expect(document.activeElement).toBe(outside);
+    expect(
+      (screen.getByRole("textbox", { name: "Composer" }) as HTMLTextAreaElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("autofocuses the composer when focus is on the document body", () => {
+    const view = render(<App showComposer={false} />);
+    expect(document.activeElement).toBe(document.body);
+
+    view.rerender(<App showComposer />);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Composer" }),
+    );
+  });
+});
