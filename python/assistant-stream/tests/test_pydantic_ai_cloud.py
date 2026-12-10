@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import threading
+import time
 import urllib.parse
 from collections.abc import AsyncIterator
 from typing import Any
@@ -24,12 +25,14 @@ from assistant_stream.pydantic_ai import (
     CloudUser,
     DurableAGUI,
 )
+from assistant_stream.pydantic_ai.cloud import _USAGE_KEYS, run_report
 from assistant_stream.resumable import (
     create_in_memory_resumable_stream_store,
     create_resumable_stream_context,
 )
 
 WORDS = [f"w{index} " for index in range(6)]
+TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
 GATE_AFTER = 2
 
 
@@ -56,6 +59,7 @@ class FakeCloud:
         self.threads: dict[str, str] = {"thread_1": "durable-1"}
         self.rows: list[dict[str, Any]] = []
         self.leases: dict[str, dict[str, Any]] = {}
+        self.reports: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str, Any, dict[str, str]]] = []
         self.heartbeat_interval_ms = heartbeat_interval_ms
         self.fail: int | None = None
@@ -185,6 +189,31 @@ class FakeCloud:
             row["content"] = body["content"]
             row["writes"] += 1
             return 200, {}
+        if parts[2:] == ["messages"] and method == "GET":
+            limit = int(urllib.parse.parse_qs(parsed.query)["limit"][0])
+            return 200, {
+                "messages": [
+                    {
+                        key: row[key]
+                        for key in ("id", "external_id", "parent_id", "content")
+                    }
+                    for row in reversed(self.rows)
+                ][:limit]
+            }
+        if method == "POST" and path == "/runs":
+            # What Cloud's runs endpoint checks before it stores a report.
+            if body["thread_id"] not in self.threads:
+                return 404, {"error": "Thread not found"}
+            ids = {row["id"]: row for row in self.rows}
+            if "message_id" in body and body["message_id"] not in ids:
+                return 400, {"error": "message_id must belong to thread_id"}
+            if "user_message_id" in body and (
+                ids.get(body["user_message_id"], {}).get("content", {}).get("role")
+                != "user"
+            ):
+                return 400, {"error": "user_message_id must name a user message"}
+            self.reports.append(body)
+            return 201, {"run_id": f"run_{len(self.reports)}"}
         return 404, {"error": "not found"}
 
 
@@ -201,7 +230,7 @@ def _user(request: Request) -> CloudUser | None:
     return CloudUser(user_id=user, workspace_id="workspace") if user else None
 
 
-def _durable(cloud: FakeCloud, **options: Any):
+def _durable(cloud: FakeCloud, *, run_context: Any = None, **options: Any):
     model = Model()
     finished = asyncio.Event()
     streams = create_resumable_stream_context(
@@ -211,6 +240,7 @@ def _durable(cloud: FakeCloud, **options: Any):
     durable = DurableAGUI(
         Agent(FunctionModel(stream_function=model.stream)),
         streams=streams,
+        run_context=run_context,
         cloud=AssistantCloudRuns(
             api_key="key",
             user=_user,
@@ -785,3 +815,233 @@ def test_a_failed_current_run_check_retries_before_opening_a_lease(monkeypatch) 
         assert _text(cloud.reply) == "".join(WORDS)
 
     _run(scenario)
+
+
+def test_a_settled_run_is_reported_with_the_ids_the_reply_was_stored_under() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud)
+        cloud.on_end = lambda: _no_report(cloud)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await _until(lambda: bool(cloud.reports))
+
+        (report,) = cloud.reports
+        *_, (method, path, _, headers) = cloud.calls
+        assert (method, path) == ("POST", "/runs")
+        # The project key, as the user and workspace the reply was written as.
+        assert headers == {
+            "Authorization": "Bearer key",
+            "Aui-User-Id": "user-1",
+            "Aui-Workspace-Id": "workspace",
+        }
+        assert report["thread_id"] == "thread_1"
+        assert report["status"] == "completed"
+        assert "outcome_type" not in report
+        assert report["message_id"] == cloud.reply["id"]
+        # The browser stored the user message under its own id; the report names its Cloud id.
+        assert report["user_message_id"] == "msg_1"
+        assert report["model_id"] == "function::stream"
+        (step,) = report["steps"]
+        assert report["total_steps"] == 1
+        assert step["input_tokens"] > 0 and step["output_tokens"] > 0
+        assert 0 <= step["start_ms"] <= step["end_ms"] <= report["duration_ms"]
+        for key in _USAGE_KEYS:
+            assert report[key] == step[key]
+        assert 0 <= report["first_token_ms"] <= report["duration_ms"]
+        assert "trace_id" not in report
+
+    _run(scenario)
+
+
+async def _no_report(cloud: FakeCloud) -> None:
+    # The lease ends before the run is reported.
+    assert cloud.reports == []
+
+
+def test_a_cancelled_run_is_reported_as_aborted() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message(external_id="another-id")
+        _, durable, finished = _durable(cloud, checkpoint_interval=0.02)
+        await _start(
+            durable, messages=[{"id": "msg_1", "role": "user", "content": "Hi"}]
+        )
+        await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+
+        assert await durable.cancel("durable-1", "run-1") is True
+        await finished.wait()
+        await _until(lambda: bool(cloud.reports))
+
+        (report,) = cloud.reports
+        assert report["status"] == "incomplete"
+        assert report["outcome_type"] == "aborted"
+        assert report["message_id"] == cloud.reply["id"]
+        # A message loaded from Cloud is named by its Cloud id, with no lookup.
+        assert report["user_message_id"] == "msg_1"
+        assert "GET /threads/thread_1/messages" not in cloud.paths()
+
+    _run(scenario)
+
+
+def test_a_run_inside_a_trace_reports_its_trace_id() -> None:
+    from contextlib import asynccontextmanager
+
+    from opentelemetry import trace
+    from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
+
+    @asynccontextmanager
+    async def traced(request, run_input):
+        span = NonRecordingSpan(
+            SpanContext(
+                trace_id=int(TRACE_ID, 16),
+                span_id=0xB7AD6B7169203331,
+                is_remote=False,
+                trace_flags=TraceFlags(TraceFlags.SAMPLED),
+            )
+        )
+        with trace.use_span(span):
+            yield None
+
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, run_context=traced)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await _until(lambda: bool(cloud.reports))
+        assert cloud.reports[0]["trace_id"] == TRACE_ID
+
+    _run(scenario)
+
+
+def test_a_run_whose_lease_never_opened_is_reported_without_a_reply() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        model, durable, finished = _durable(cloud, open_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await _until(lambda: bool(cloud.reports))
+
+        (report,) = cloud.reports
+        assert report["status"] == "completed"
+        # Cloud has no message to link the run to.
+        assert "message_id" not in report
+        assert "user_message_id" not in report
+        assert report["total_steps"] == 1
+
+    _run(scenario)
+
+
+def test_telemetry_off_reports_nothing() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, telemetry=False)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await _until(lambda: bool(cloud.leases) and cloud.lease["status"] == "ended")
+        await asyncio.sleep(0.05)
+        assert cloud.reports == []
+        assert "POST /runs" not in cloud.paths()
+
+    _run(scenario)
+
+
+def test_a_refused_report_is_not_sent_again(caplog) -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud)
+        refused = asyncio.Event()
+
+        async def refuse() -> None:
+            cloud.fail = 503
+            refused.set()
+
+        cloud.on_end = refuse
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await _until(lambda: "could not report the run" in caplog.text)
+        cloud.fail = None
+        await asyncio.sleep(0.05)
+        assert cloud.paths().count("POST /runs") == 1
+        assert (await durable.get_thread("durable-1"))["running"] is False
+
+    caplog.set_level(logging.WARNING, logger="assistant_stream.pydantic_ai.cloud")
+    _run(scenario)
+
+
+def test_a_run_report_maps_how_the_run_ended() -> None:
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.usage import RequestUsage
+
+    def response(finish_reason: str | None, **usage: int) -> ModelResponse:
+        return ModelResponse(
+            parts=[TextPart("x")],
+            usage=RequestUsage(**usage),
+            model_name="gpt-test",
+            provider_name="openai",
+            finish_reason=finish_reason,
+        )
+
+    def ended(reason: str, *messages: ModelResponse, error: str | None = None):
+        return run_report(
+            thread_id="thread_1", reason=reason, error=error, messages=messages
+        )
+
+    assert ended("done", response("length")) == {
+        "thread_id": "thread_1",
+        "status": "incomplete",
+        "outcome_type": "length",
+        "model_id": "gpt-test",
+        "provider": "openai",
+        "provider_type": "openai",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cached_input_tokens": 0,
+        "steps": [
+            {
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cached_input_tokens": 0,
+                "finish_reason": "length",
+            }
+        ],
+        "total_steps": 1,
+    }
+    assert ended("done", response("content_filter"))["outcome_type"] == "content_filter"
+    assert ended("cancelled", response("stop"))["outcome_type"] == "aborted"
+    # Step times are from `started_at`; one past the longest run Cloud takes is left out.
+    timed = run_report(
+        thread_id="t",
+        reason="done",
+        messages=[response("stop")],
+        started_at=time.time() - 2,
+    )["steps"][0]
+    assert 2000 <= timed["end_ms"] < 60_000
+    failed = ended("error", error="boom " * 1000)
+    assert (failed["status"], len(failed["error"])) == ("error", 2048)
+    assert "steps" not in failed and "error" not in ended("done")
+    # Usage is summed over the steps.
+    summed = ended(
+        "done",
+        response("tool_call", input_tokens=10, output_tokens=2, cache_read_tokens=4),
+        response("stop", input_tokens=20, output_tokens=3, output_reasoning_tokens=1),
+    )
+    assert summed["status"] == "completed"
+    assert [summed[key] for key in _USAGE_KEYS] == [30, 5, 1, 4]
+    assert summed["total_steps"] == 2
+    assert [step["finish_reason"] for step in summed["steps"]] == ["tool_call", "stop"]
+    # A trace id goes only in the form Cloud links: 32 hex digits.
+    assert "trace_id" not in run_report(thread_id="t", reason="done", trace_id="ABC")
+    traced = run_report(thread_id="t", reason="done", trace_id=TRACE_ID.upper())
+    assert traced["trace_id"] == TRACE_ID

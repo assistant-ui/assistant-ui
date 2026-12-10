@@ -46,6 +46,7 @@ from assistant_stream.pydantic_ai.cloud import (
     AssistantCloudRuns,
     CloudRun,
     RunEndReason,
+    trace_id_of,
 )
 from assistant_stream.pydantic_ai.threads import (
     InMemoryThreadStore,
@@ -167,7 +168,8 @@ class DurableAGUI(Generic[AgentDepsT]):
             browser tab owns the run. The reply and the end of the lease
             reach Cloud before the thread reads as not running, unless
             Cloud takes longer than `settle_timeout`; they are then
-            written in the background.
+            written in the background. Then the run is reported to
+            Cloud's runs, unless `telemetry=False`.
     """
 
     def __init__(
@@ -303,7 +305,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 wait_until(task)
 
         async def settle(
-            new_messages: Sequence[ModelMessage], reason: RunEndReason
+            new_messages: Sequence[ModelMessage],
+            reason: RunEndReason,
+            trace_id: str | None = None,
         ) -> None:
             nonlocal settled
             settled = True
@@ -311,7 +315,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 if cloud_run is not None:
                     # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
                     try:
-                        await cloud_run.finish(reason)
+                        await cloud_run.finish(
+                            reason, new_messages, trace_id=trace_id
+                        )
                     except Exception:
                         logger.warning(
                             "Assistant Cloud run not settled for %s",
@@ -333,7 +339,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                 )
 
         async def on_complete(result: Any) -> None:
-            await settle(result.new_messages(), "done")
+            await settle(result.new_messages(), "done", trace_id_of(result))
 
         async def on_cancel(cancelled: Any) -> None:
             await settle(cancelled.new_messages(), "cancelled")

@@ -212,6 +212,7 @@ For each run, the server:
 3. Heartbeats the lease on the interval Cloud sets.
 4. Stores the reply under the lease as one `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles. Its `external_id` is the id the run gave its first message, which the tabs that follow the run also know.
 5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running. The end of the run waits up to `settle_timeout` (5 seconds) for that. Past it, the run finishes for its clients and Cloud is written in the background.
+6. Reports the run to Assistant Cloud: its outcome (`aborted` when cancelled), the reply and the user message it answers, the token usage of each model response with the model, the time to the first token, and the trace id when the run ran inside an OpenTelemetry trace. The report is sent once. The dashboard then shows the run's cost, tokens and latency. `telemetry=False` turns the report off.
 
 A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` after the run ends (6 hours by default, as long as Cloud keeps a silent lease). So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
 

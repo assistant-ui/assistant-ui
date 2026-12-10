@@ -4,7 +4,9 @@ A durable run lives in the server process, not in a browser tab. With
 `DurableAGUI(cloud=AssistantCloudRuns(...))` the server opens the Cloud
 thread's run lease for each run, heartbeats it, stores the reply under it
 while the run streams and ends it when the run settles. No tab owns the run:
-every tab reads the reply from Cloud or follows the run's stream.
+every tab reads the reply from Cloud or follows the run's stream. Once the
+run settles, the server reports it to Cloud's runs, with its outcome, usage,
+model and timings, as a tab reports the runs it owns.
 
 The browser stores the user's message, as it does without a durable server.
 The run answers the last message of its input, which Cloud knows by the
@@ -23,11 +25,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from ag_ui.core import RunAgentInput
+from pydantic_ai.messages import ModelMessage, ModelResponse
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder, RunEndReason
 from starlette.requests import Request
@@ -48,11 +51,16 @@ _MAX_EXTERNAL_ID = 255
 _REQUEST_TIMEOUT = 10.0
 _USER_AGENT = "assistant-stream-python"
 _SEND_WORKERS = 16
+# How many of a thread's newest messages are looked through for the run's user message.
+_USER_MESSAGE_LOOKUP = 50
+# The longest error text and the longest time Cloud takes in a run report.
+_MAX_RUN_ERROR = 2048
+_MAX_RUN_MS = 7 * 24 * 60 * 60 * 1000
+_USAGE_KEYS = ("input_tokens", "output_tokens", "reasoning_tokens", "cached_input_tokens")
 
 _send_pool: concurrent.futures.ThreadPoolExecutor | None = None
-# Runs that settle after their `finish` stopped waiting, kept so they are not collected.
+# Runs whose Cloud work goes on after their `finish` returned, kept so they are not collected.
 _settling: set[asyncio.Task[None]] = set()
-
 
 
 @dataclass(frozen=True)
@@ -163,6 +171,9 @@ class AssistantCloudRuns:
             for its clients, and Cloud is written in the background.
         retry_for: How long after a run ends its settled reply and the end
             of its lease are retried while Cloud fails.
+        telemetry: Whether each run is reported to Cloud's runs once it
+            settles, with its outcome, token usage, model and timings, for
+            the dashboard and usage. On by default; the report is sent once.
 
     The Cloud thread is the one whose `external_id` is the AG-UI thread id.
     Needs Assistant Cloud v0.2.12 or newer. A Cloud failure is logged and
@@ -181,6 +192,7 @@ class AssistantCloudRuns:
         open_timeout: float = DEFAULT_OPEN_TIMEOUT,
         settle_timeout: float = DEFAULT_SETTLE_TIMEOUT,
         retry_for: float = DEFAULT_RETRY_FOR,
+        telemetry: bool = True,
     ) -> None:
         if headers is None and (api_key is None or user is None):
             raise ValueError("pass api_key and user, or headers")
@@ -200,6 +212,7 @@ class AssistantCloudRuns:
         self._open_timeout = open_timeout
         self._settle_timeout = settle_timeout
         self._retry_for = retry_for
+        self._telemetry = telemetry
 
     async def _request_headers(self, request: Request) -> dict[str, str] | None:
         if self._headers is not None:
@@ -245,11 +258,20 @@ class AssistantCloudRuns:
         )
         if not parent_id or len(parent_id) > _MAX_EXTERNAL_ID:
             return None
+        user_message_id = next(
+            (
+                getattr(message, "id", None)
+                for message in reversed(run_input.messages or [])
+                if getattr(message, "role", None) == "user"
+            ),
+            None,
+        )
         return CloudRun(
             self,
             headers,
             thread_external_id=run_input.thread_id,
             parent=_parent_reference(parent_id),
+            user_message_id=user_message_id,
             run_id=run_input.run_id,
             is_current=is_current,
         )
@@ -281,8 +303,8 @@ class AssistantCloudRuns:
 
 class CloudRun:
     """One run's Cloud lease and reply. `follow` folds the run's events;
-    `finish` stores the settled reply and ends the lease. Every Cloud call
-    happens in one background task, in order.
+    `finish` stores the settled reply, ends the lease and reports the run.
+    Every Cloud call happens in one background task, in order.
     """
 
     def __init__(
@@ -293,12 +315,14 @@ class CloudRun:
         thread_external_id: str,
         parent: Mapping[str, str],
         run_id: str,
+        user_message_id: str | None = None,
         is_current: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._cloud = cloud
         self._headers = headers
         self._thread_external_id = thread_external_id
         self._parent = dict(parent)
+        self._user_message_id = user_message_id
         self._run_id = run_id
         self._is_current = is_current
         self._reply = AgUiMessageFolder()
@@ -314,10 +338,20 @@ class CloudRun:
         self._finished_at: float | None = None
         self._last_contact = 0.0
         self._last_write = 0.0
+        self._finished = asyncio.Event()
+        self._stored: asyncio.Future[None] | None = None
+        self._messages: list[ModelMessage] = []
+        self._trace_id: str | None = None
+        self._started_at = 0.0
+        self._started_wall = 0.0
+        self._first_token_at: float | None = None
 
     def start(self) -> None:
         """Opens the lease in the background; the run does not wait for it."""
         if self._task is None:
+            self._started_at = time.monotonic()
+            self._started_wall = time.time()
+            self._stored = asyncio.get_running_loop().create_future()
             self._task = asyncio.create_task(self._work())
 
     async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
@@ -327,40 +361,47 @@ class CloudRun:
                 self._reply.add(event)
             except Exception:
                 logger.warning("could not fold an event into the reply", exc_info=True)
+            if self._first_token_at is None and not self._reply.empty:
+                # A part starts with the first content the model streams for it.
+                self._first_token_at = time.monotonic()
             if not self._signalled and self._reply.message_id is not None:
                 # The first content is stored at once, so the reply's row exists early.
                 self._signalled = True
                 self._wake.set()
             yield event
 
-    async def finish(self, reason: RunEndReason) -> None:
-        """Stores the settled reply and ends the lease. Returns once Cloud
-        has both, the attempt failed, or `settle_timeout` passed; the write
-        then goes on in the background.
+    async def finish(
+        self,
+        reason: RunEndReason,
+        messages: Sequence[ModelMessage] = (),
+        *,
+        trace_id: str | None = None,
+    ) -> None:
+        """Stores the settled reply and ends the lease, then reports the run
+        from `messages`, the ones it added, and `trace_id`, the trace of its
+        spans. Returns once Cloud has the reply and the end of the lease, the
+        attempt failed, or `settle_timeout` passed; the rest goes on in the
+        background.
         """
         if self._reason is not None:
             return
         self._reason = "error" if self._reply.error and reason == "done" else reason
         self._finished_at = time.monotonic()
+        self._messages = list(messages)
+        self._trace_id = trace_id
+        self._finished.set()
         self._wake.set()
-        task = self._task
-        if task is None:
+        task, stored = self._task, self._stored
+        if task is None or stored is None:
             return
-        try:
-            await asyncio.wait_for(
-                asyncio.shield(task), timeout=self._cloud._settle_timeout
-            )
-        except asyncio.TimeoutError:
-            if not task.done():
-                _settling.add(task)
-                task.add_done_callback(_settling.discard)
+        # The task outlives this call, to report the run and to settle past `settle_timeout`.
+        _settling.add(task)
+        task.add_done_callback(_settling.discard)
+        done, _ = await asyncio.wait({stored}, timeout=self._cloud._settle_timeout)
+        if not done:
             logger.warning(
                 "Assistant Cloud is slow; the run's reply is stored in the background"
             )
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning("Assistant Cloud run did not settle", exc_info=True)
 
     async def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         data = await self._cloud._call(self._headers, method, path, **kwargs)
@@ -477,6 +518,19 @@ class CloudRun:
 
     async def _work(self) -> None:
         try:
+            await self._store()
+        except Exception:
+            logger.warning("Assistant Cloud run did not settle", exc_info=True)
+        finally:
+            if self._stored is not None and not self._stored.done():
+                self._stored.set_result(None)
+        # A run whose lease is gone or never opened still ran: it is reported once it ends.
+        await self._finished.wait()
+        if self._cloud._telemetry and self._thread_id is not None:
+            await self._report()
+
+    async def _store(self) -> None:
+        try:
             if not await self._open():
                 return
         except Exception:
@@ -554,3 +608,160 @@ class CloudRun:
                 return
             await asyncio.sleep(delay)
             delay = min(delay * 2, _MAX_RETRY_DELAY)
+
+    async def _report(self) -> None:
+        """Reports the settled run to Cloud's runs, once: a run Cloud already
+        has could be stored twice by a retry.
+        """
+        try:
+            report = run_report(
+                thread_id=str(self._thread_id),
+                reason=self._reason or "error",
+                error=self._reply.error,
+                message_id=self._message_id,
+                user_message_id=await self._cloud_user_message_id(),
+                messages=self._messages,
+                trace_id=self._trace_id,
+                started_at=self._started_wall,
+                duration=(self._finished_at or time.monotonic()) - self._started_at,
+                first_token=None
+                if self._first_token_at is None
+                else self._first_token_at - self._started_at,
+            )
+            await self._call("POST", "/runs", body=report)
+        except Exception as error:
+            logger.warning("could not report the run to Assistant Cloud: %s", error)
+
+    async def _cloud_user_message_id(self) -> str | None:
+        """The Cloud id of the run's user message: its own id when it was
+        loaded from Cloud, else the id of the message stored under it as
+        `external_id`, or None when Cloud has none.
+        """
+        message_id = self._user_message_id
+        if message_id is None or message_id.startswith("msg_"):
+            return message_id
+        try:
+            listed = await self._call(
+                "GET",
+                f"/threads/{self._thread_id}/messages",
+                params={"limit": str(_USER_MESSAGE_LOOKUP)},
+            )
+        except Exception as error:
+            logger.warning("could not find the run's user message in Cloud: %s", error)
+            return None
+        for message in listed.get("messages") or []:
+            if not isinstance(message, dict):
+                continue
+            if message.get("external_id") != message_id:
+                continue
+            content = message.get("content")
+            if isinstance(content, dict) and content.get("role") == "user":
+                return str(message["id"])
+        return None
+
+
+def trace_id_of(result: Any) -> str | None:
+    """The trace id of a Pydantic AI run's spans, or None when the run ran
+    outside any trace. Pydantic AI keeps it only on a completed run's
+    result, as `_traceparent`, which has no public accessor.
+    """
+    traceparent = getattr(result, "_traceparent", None)
+    value = traceparent(required=False) if callable(traceparent) else None
+    parts = value.split("-") if isinstance(value, str) else []
+    return parts[1] if len(parts) == 4 else None
+
+
+def _milliseconds(seconds: float | None) -> int | None:
+    """Whole milliseconds, or None past the longest time Cloud takes, which
+    would refuse the whole report."""
+    if seconds is None:
+        return None
+    ms = max(0, round(seconds * 1000))
+    return ms if ms <= _MAX_RUN_MS else None
+
+
+def run_report(
+    *,
+    thread_id: str,
+    reason: RunEndReason,
+    error: str | None = None,
+    message_id: str | None = None,
+    user_message_id: str | None = None,
+    messages: Sequence[ModelMessage] = (),
+    trace_id: str | None = None,
+    started_at: float = 0.0,
+    duration: float | None = None,
+    first_token: float | None = None,
+) -> dict[str, Any]:
+    """The body of `POST /v1/runs` for one settled run, in the shape
+    `createRunReport` of the `assistant-cloud` package builds: one step per
+    model response the run added, the usage summed over them, and the model
+    of the last. `started_at` is the run's start as a Unix time; `duration`
+    and `first_token` are seconds from it.
+    """
+    responses = [message for message in messages if isinstance(message, ModelResponse)]
+    finish_reason = responses[-1].finish_reason if responses else None
+    # As `deriveRunOutcome` maps a run's end and its last finish reason.
+    if reason == "cancelled":
+        status, outcome = "incomplete", "aborted"
+    elif reason == "error" or finish_reason == "error":
+        status, outcome = "error", None
+    elif finish_reason in ("length", "content_filter"):
+        status, outcome = "incomplete", finish_reason
+    else:
+        status, outcome = "completed", None
+    report: dict[str, Any] = {"thread_id": thread_id, "status": status}
+    trace_id = (trace_id or "").lower()
+    if len(trace_id) == 32 and all(c in "0123456789abcdef" for c in trace_id):
+        report["trace_id"] = trace_id
+    if outcome is not None:
+        report["outcome_type"] = outcome
+    if status == "error" and error:
+        report["error"] = error[:_MAX_RUN_ERROR]
+    if message_id is not None:
+        report["message_id"] = message_id
+    if user_message_id is not None:
+        report["user_message_id"] = user_message_id
+    model = next((r.model_name for r in reversed(responses) if r.model_name), None)
+    if model is not None:
+        report["model_id"] = model
+    provider = next(
+        (r.provider_name for r in reversed(responses) if r.provider_name), None
+    )
+    if provider is not None:
+        report["provider"] = provider
+        report["provider_type"] = provider
+    if responses:
+        steps = []
+        for response in responses:
+            usage = response.usage
+            step: dict[str, Any] = {
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+                "reasoning_tokens": getattr(usage, "output_reasoning_tokens", 0),
+                "cached_input_tokens": usage.cache_read_tokens,
+            }
+            # Times a response kept from an earlier run fall outside this one and are left out.
+            for key, moment in (
+                ("start_ms", response.request_timestamp),
+                ("end_ms", response.timestamp),
+            ):
+                ms = (
+                    None
+                    if moment is None
+                    else _milliseconds(moment.timestamp() - started_at)
+                )
+                if ms is not None:
+                    step[key] = ms
+            if response.finish_reason is not None:
+                step["finish_reason"] = str(response.finish_reason)[:32]
+            steps.append(step)
+        for key in _USAGE_KEYS:
+            report[key] = sum(step[key] for step in steps)
+        report["steps"] = steps
+        report["total_steps"] = len(steps)
+    for key, seconds in (("duration_ms", duration), ("first_token_ms", first_token)):
+        ms = _milliseconds(seconds)
+        if ms is not None:
+            report[key] = ms
+    return report

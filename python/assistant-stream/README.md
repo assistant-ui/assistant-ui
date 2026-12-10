@@ -24,6 +24,6 @@ app = Starlette(routes=durable.routes())
 
 Without `owner`, every client can read every thread, so leave it out only for local development.
 
-With `cloud=AssistantCloudRuns(api_key=..., user=...)` each run holds its Assistant Cloud thread's run lease and stores its reply there, so no browser tab owns the run. `user` returns the Cloud user and workspace of a request, the ones the browser reads the thread as, or `None` to store nothing. It needs a project API key and Assistant Cloud v0.2.12 or newer. `assistant_stream.ag_ui_messages.AgUiMessageFolder` folds AG-UI events into the `aui/v0` assistant message that is stored.
+With `cloud=AssistantCloudRuns(api_key=..., user=...)` each run holds its Assistant Cloud thread's run lease and stores its reply there, so no browser tab owns the run. Once it settles, the run is reported to Assistant Cloud with its outcome, token usage, model and timings (`telemetry=False` turns this off). `user` returns the Cloud user and workspace of a request, the ones the browser reads the thread as, or `None` to store nothing. It needs a project API key and Assistant Cloud v0.2.12 or newer. `assistant_stream.ag_ui_messages.AgUiMessageFolder` folds AG-UI events into the `aui/v0` assistant message that is stored.
 
 Guide: https://www.assistant-ui.com/docs/runtimes/ag-ui/durable-threads
