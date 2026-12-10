@@ -94,6 +94,7 @@ const row = (
 const makeCloud = (store: {
   rows: ReturnType<typeof row>[];
   run: Run | null;
+  telemetry?: boolean;
 }) =>
   ({
     threads: {
@@ -118,7 +119,7 @@ const makeCloud = (store: {
       },
     },
     events: { track: vi.fn() },
-    telemetry: { enabled: false },
+    telemetry: { enabled: store.telemetry ?? false },
     runs: { report: vi.fn(async () => undefined) },
   }) as unknown as AssistantCloud;
 
@@ -300,6 +301,33 @@ describe("cloud history with unstable_serverRuns", () => {
     expect(
       vi.mocked(cloud.threads.messages.create).mock.calls[0]![1],
     ).toMatchObject({ external_id: "wire-1" });
+  });
+
+  it("reports no run for a reply it stores, which the backend reports", async () => {
+    // The backend's last write failed, so this tab stores the reply; without the option it would report the run.
+    const withoutServerRuns = makeCloud({
+      rows: [user, stored("half", true)],
+      run: null,
+      telemetry: true,
+    });
+    const plain = mount(withoutServerRuns, false);
+    await plain.load();
+    await plain.append({ parentId: "msg_u1", message: reply() });
+    await vi.waitFor(() =>
+      expect(withoutServerRuns.runs.report).toHaveBeenCalledTimes(1),
+    );
+
+    const cloud = makeCloud({
+      rows: [user, stored("half", true)],
+      run: null,
+      telemetry: true,
+    });
+    const history = mount(cloud, { replyId });
+    await history.load();
+    await history.append({ parentId: "msg_u1", message: reply() });
+    expect(cloud.threads.messages.create).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cloud.runs.report).not.toHaveBeenCalled();
   });
 
   it("uses the message's own id without a replyId", async () => {
