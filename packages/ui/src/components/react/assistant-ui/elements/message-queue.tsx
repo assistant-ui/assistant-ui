@@ -61,7 +61,7 @@ export function MessageQueue({
             key={message.id}
             className={cn(
               field,
-              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3 duration-300",
+              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3 duration-300 motion-reduce:animate-none",
             )}
           >
             <span

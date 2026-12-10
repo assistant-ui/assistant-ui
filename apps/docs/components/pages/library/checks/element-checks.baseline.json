@@ -185,7 +185,6 @@
   "context-display": ["platforms/react-native"],
   "conversation-map": ["demos/wired"],
   "conversation-search": [
-    "style/reduced-motion",
     "theme/colors",
     "theme/type",
     "theme/icons",
@@ -206,12 +205,7 @@
     "theme/icons",
     "platforms/react-native"
   ],
-  "draft-restore": [
-    "style/reduced-motion",
-    "theme/type",
-    "theme/icons",
-    "platforms/react-native"
-  ],
+  "draft-restore": ["theme/type", "theme/icons", "platforms/react-native"],
   "edit-message": [
     "style/reduced-motion",
     "theme/colors",
@@ -231,7 +225,6 @@
   "empty-state": ["theme/type", "theme/icons", "platforms/react-native"],
   "error-state": ["theme/colors", "theme/type", "theme/icons"],
   "feedback-dialog": [
-    "style/reduced-motion",
     "theme/colors",
     "theme/radius",
     "theme/type",
@@ -335,12 +328,7 @@
     "platforms/react-native"
   ],
   "media-player": ["theme/type", "theme/icons", "platforms/react-native"],
-  "memory-chips": [
-    "style/reduced-motion",
-    "theme/colors",
-    "theme/icons",
-    "platforms/react-native"
-  ],
+  "memory-chips": ["theme/colors", "theme/icons", "platforms/react-native"],
   "mermaid-diagram": ["platforms/react-native"],
   "message-actions": ["theme/colors", "theme/icons", "platforms/react-native"],
   "message-branches": ["theme/icons", "platforms/react-native"],
