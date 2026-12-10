@@ -212,8 +212,12 @@ export class ToolInvocationTracker {
       {
         onExecutionStart: (id: string, _name: string, executionId?: symbol) =>
           this._onExecutionStart(id, executionId),
-        onExecutionEnd: (id: string, _name: string, executionId?: symbol) =>
-          this._onExecutionEnd(id, executionId),
+        onExecutionEnd: (
+          id: string,
+          _name: string,
+          executionId?: symbol,
+          resultEnqueued?: boolean,
+        ) => this._onExecutionEnd(id, executionId, resultEnqueued),
       } as ToolResultStreamOptions,
     );
 
@@ -592,17 +596,16 @@ export class ToolInvocationTracker {
   private _onExecutionEnd(
     toolCallId: string,
     executionId: symbol | undefined,
+    resultEnqueued = true,
   ): void {
     if (executionId === undefined || !this._executing.delete(executionId))
       return;
 
     const entry = this._entries.get(toolCallId);
     if (entry?.executionId === executionId) {
-      // The stream enqueues the result chunk after this callback returns. The
-      // status stays until that chunk is handled: a host that holds work while
-      // a call executes must hold it until the result is in. A dead pipeline
-      // delivers none.
-      if (this._pipelineDead) this._deleteStatus(toolCallId);
+      // Keep the executing status until the enqueued result chunk is handled,
+      // unless no result chunk will arrive (dropped execution or dead pipeline).
+      if (this._pipelineDead || !resultEnqueued) this._deleteStatus(toolCallId);
       else entry.awaitingResult = true;
     }
 

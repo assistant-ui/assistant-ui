@@ -2178,7 +2178,17 @@ describe("unstable_toolResultStream step-reset", () => {
           },
           new AbortController().signal,
           async () => {},
-          { onExecutionEnd: () => ended.resolve() },
+          {
+            onExecutionEnd: (
+              _id: string,
+              _name: string,
+              _execId?: symbol,
+              resultEnqueued?: boolean,
+            ) => {
+              expect(resultEnqueued).toBe(false);
+              ended.resolve();
+            },
+          } as Parameters<typeof unstable_toolResultStream>[3],
         ),
       )
       .getReader();

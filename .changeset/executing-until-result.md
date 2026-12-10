@@ -1,5 +1,6 @@
 ---
+"assistant-stream": patch
 "@assistant-ui/core": patch
 ---
 
-A client tool call stays `executing` until its result has been delivered, so a host that holds work while a call executes (the AG-UI message queue) no longer releases it between the end of `execute` and the result.
+A client tool call stays `executing` until its enqueued result chunk has been delivered, while dropped executions (such as `step-reset`, `Promise<undefined>`, or a closed stream) clear immediately so hosts holding work on executing calls neither release early nor stall.

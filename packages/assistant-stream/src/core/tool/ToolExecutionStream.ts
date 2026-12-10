@@ -48,14 +48,42 @@ type ToolExecutionOptions = {
 const invokeExecutionCallback = (
   name: "onExecutionStart" | "onExecutionEnd",
   callback:
+    | ((
+        toolCallId: string,
+        toolName: string,
+        executionId: symbol,
+        resultEnqueued: boolean,
+      ) => void)
     | ((toolCallId: string, toolName: string, executionId: symbol) => void)
     | undefined,
   toolCallId: string,
   toolName: string,
   executionId: symbol,
+  resultEnqueued?: boolean,
 ) => {
   try {
-    const result = callback?.(toolCallId, toolName, executionId) as unknown;
+    const result = (
+      resultEnqueued === undefined
+        ? (
+            callback as
+              | ((
+                  toolCallId: string,
+                  toolName: string,
+                  executionId: symbol,
+                ) => unknown)
+              | undefined
+          )?.(toolCallId, toolName, executionId)
+        : (
+            callback as
+              | ((
+                  toolCallId: string,
+                  toolName: string,
+                  executionId: symbol,
+                  resultEnqueued: boolean,
+                ) => unknown)
+              | undefined
+          )?.(toolCallId, toolName, executionId, resultEnqueued)
+    ) as unknown;
     void Promise.resolve(result).catch((error) => {
       console.error(
         `[assistant-stream] ${name} callback threw an error`,
@@ -317,69 +345,79 @@ export class ToolExecutionStream extends PipeableTransformStream<
                     return executeResult;
                   },
                   (c) => {
-                    if (isExecuting) {
-                      invokeExecutionCallback(
-                        "onExecutionEnd",
-                        internalOptions.onExecutionEnd,
-                        toolCallId,
-                        toolName,
-                        executionId!,
-                      );
+                    let resultEnqueued = false;
+                    try {
+                      if (
+                        toolCallControllers.has(executionId!) &&
+                        c !== undefined
+                      ) {
+                        const result = new ToolResponse({
+                          artifact: c.artifact,
+                          result: c.result,
+                          isError: c.isError,
+                          messages: c.messages,
+                          modelContent: c.modelContent,
+                        });
+                        streamController.setResponse(result);
+                        resultEnqueued = enqueueIfOpen(
+                          controller,
+                          withExecutionId(
+                            {
+                              type: "result",
+                              path: chunk.path,
+                              ...result,
+                            },
+                            executionId!,
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (isExecuting) {
+                        invokeExecutionCallback(
+                          "onExecutionEnd",
+                          internalOptions.onExecutionEnd,
+                          toolCallId,
+                          toolName,
+                          executionId!,
+                          resultEnqueued,
+                        );
+                      }
                     }
-
-                    if (!toolCallControllers.has(executionId!)) return;
-                    if (c === undefined) return;
-
-                    const result = new ToolResponse({
-                      artifact: c.artifact,
-                      result: c.result,
-                      isError: c.isError,
-                      messages: c.messages,
-                      modelContent: c.modelContent,
-                    });
-                    streamController.setResponse(result);
-                    enqueueIfOpen(
-                      controller,
-                      withExecutionId(
-                        {
-                          type: "result",
-                          path: chunk.path,
-                          ...result,
-                        },
-                        executionId!,
-                      ),
-                    );
                   },
                   (e) => {
-                    if (isExecuting) {
-                      invokeExecutionCallback(
-                        "onExecutionEnd",
-                        internalOptions.onExecutionEnd,
-                        toolCallId,
-                        toolName,
-                        executionId!,
-                      );
+                    let resultEnqueued = false;
+                    try {
+                      if (toolCallControllers.has(executionId!)) {
+                        const result = new ToolResponse({
+                          result: String(e),
+                          isError: true,
+                        });
+
+                        streamController.setResponse(result);
+                        resultEnqueued = enqueueIfOpen(
+                          controller,
+                          withExecutionId(
+                            {
+                              type: "result",
+                              path: chunk.path,
+                              ...result,
+                            },
+                            executionId!,
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (isExecuting) {
+                        invokeExecutionCallback(
+                          "onExecutionEnd",
+                          internalOptions.onExecutionEnd,
+                          toolCallId,
+                          toolName,
+                          executionId!,
+                          resultEnqueued,
+                        );
+                      }
                     }
-
-                    if (!toolCallControllers.has(executionId!)) return;
-
-                    const result = new ToolResponse({
-                      result: String(e),
-                      isError: true,
-                    });
-
-                    streamController.setResponse(result);
-                    enqueueIfOpen(
-                      controller,
-                      withExecutionId(
-                        {
-                          type: "result",
-                          path: chunk.path,
-                          ...result,
-                        },
-                        executionId!,
-                      ),
-                    );
                   },
                 );
                 if (promise) {
