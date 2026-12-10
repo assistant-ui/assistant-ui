@@ -8,7 +8,7 @@
     "skipLibCheck": true,
     "types": ["vite/client"],
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "@solidjs/web"
   },
   "include": ["src", "vite.config.ts"]
 }

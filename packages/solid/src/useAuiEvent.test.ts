@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal } from "solid-js";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { AuiProvider } from "./AuiProvider";
 import { useAui } from "./useAui";
 import { useAuiEvent } from "./useAuiEvent";
 import {
+  flushSync,
   ThreadClient,
   flushEvents,
   messageDerived,
@@ -42,11 +42,11 @@ describe("useAuiEvent", () => {
       useAuiEvent("message.pinged" as never, cb as never);
     });
 
-    flushTapSync(() => aui.thread.message({ index: 1 }).ping("other"));
+    flushSync(() => aui.thread.message({ index: 1 }).ping("other"));
     await flushEvents();
     expect(cb).not.toHaveBeenCalled();
 
-    flushTapSync(() => aui.message.ping("bound"));
+    flushSync(() => aui.message.ping("bound"));
     await flushEvents();
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith({ id: "m0", value: "bound" });
@@ -62,13 +62,13 @@ describe("useAuiEvent", () => {
       useAuiEvent("message.pinged" as never, cb as never);
     });
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
 
-    flushTapSync(() => aui.thread.message({ index: 0 }).ping("old"));
+    flushSync(() => aui.thread.message({ index: 0 }).ping("old"));
     await flushEvents();
     expect(cb).not.toHaveBeenCalled();
 
-    flushTapSync(() => aui.message.ping("after-rebind"));
+    flushSync(() => aui.message.ping("after-rebind"));
     await flushEvents();
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith({ id: "m1", value: "after-rebind" });
@@ -86,7 +86,7 @@ describe("useAuiEvent", () => {
 
     unmount();
 
-    flushTapSync(() => aui.thread.message({ index: 0 }).ping("late"));
+    flushSync(() => aui.thread.message({ index: 0 }).ping("late"));
     await flushEvents();
     expect(cb).not.toHaveBeenCalled();
   });
@@ -122,12 +122,12 @@ describe("useAuiEvent", () => {
       expect(warnSpy).toHaveBeenCalled();
       expect(cb).not.toHaveBeenCalled();
 
-      setPresent(true);
+      flush(() => setPresent(true));
       await vi.waitFor(() =>
         expect((aui.message as AnyClient).getState().id).toBe("m0"),
       );
 
-      flushTapSync(() => aui.message.ping("hello"));
+      flushSync(() => aui.message.ping("hello"));
       await flushEvents();
       expect(cb).toHaveBeenCalledWith({ id: "m0", value: "hello" });
       expect(errorSpy).not.toHaveBeenCalled();

@@ -1,18 +1,19 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createSignal,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
-import { flushTapSync } from "@assistant-ui/tap";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { AuiProvider } from "./AuiProvider";
 import { useAui } from "./useAui";
 import { useAuiEvent } from "./useAuiEvent";
 import { useAuiState } from "./useAuiState";
 import {
+  flushSync,
   MessageClient,
   MountEffectItems,
   ThreadClient,
@@ -42,7 +43,7 @@ describe("AuiProvider", () => {
         aui = useAui() as AnyClient;
         items = useAuiState((s) => (s as AnyClient).thread.items);
         firstRead = items();
-        onMount(() => {
+        onSettled(() => {
           mountedRead = items();
         });
         return null;
@@ -69,7 +70,7 @@ describe("AuiProvider", () => {
       expect(mountedRead).toEqual(["loaded"]);
       expect(items()).toEqual(["loaded"]);
 
-      flushTapSync(() => aui.thread.setItems(["updated"]));
+      flushSync(() => aui.thread.setItems(["updated"]));
       expect(items()).toEqual(["updated"]);
     },
   );
@@ -82,7 +83,7 @@ describe("AuiProvider", () => {
 
     expect(getAui().thread.getState()).toEqual({ selected: 0 });
 
-    flushTapSync(() => getAui().thread.setSelected(1));
+    flushSync(() => getAui().thread.setSelected(1));
     expect(getAui().thread.getState()).toEqual({ selected: 1 });
 
     unmount();
@@ -103,7 +104,7 @@ describe("AuiProvider", () => {
     const aui = getAui();
     expect(aui.message.getState().id).toBe("m0");
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
 
     expect(aui.message.getState().id).toBe("m1");
 
@@ -126,7 +127,7 @@ describe("AuiProvider", () => {
     expect(aui.message.getState().id).toBe("m0");
     expect(aui.thread.getState()).toEqual({ selected: 0 });
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(aui.message.getState().id).toBe("m1");
 
     unmount();
@@ -185,10 +186,12 @@ describe("AuiProvider", () => {
       }),
     );
 
-    flushTapSync(() => getAui().message.setText("draft"));
+    flushSync(() => getAui().message.setText("draft"));
     expect(getAui().message.getState()).toEqual({ id: "m0", text: "draft" });
 
-    setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never));
+    flush(() =>
+      setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never)),
+    );
     await vi.waitFor(() => {
       expect(getAui().message.getState()).toEqual({ id: "m1", text: "draft" });
     });
@@ -204,7 +207,9 @@ describe("AuiProvider", () => {
     });
     expect(getAui().message.getState()).toEqual({ id: "m1", text: "draft" });
 
-    setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never));
+    flush(() =>
+      setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never)),
+    );
     await vi.waitFor(() => {
       expect(() => getAui().thread.getState()).toThrow(
         'The current scope does not have a "thread" property.',

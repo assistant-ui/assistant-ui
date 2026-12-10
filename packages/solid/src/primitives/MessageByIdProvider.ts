@@ -1,4 +1,5 @@
-import { createComponent, createMemo, onCleanup, type JSX } from "solid-js";
+import { createComponent, createMemo, onCleanup } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   AuiConfig,
   Derived,
