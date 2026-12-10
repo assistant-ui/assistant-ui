@@ -37,12 +37,14 @@ export default {
       exclude: [
         "lib/xulux/learn/courses/*/shared/**",
         "lib/xulux/learn/courses/*/stages/**",
+        "components/pages/library/demos/**",
+        "components/pages/library/wired/**",
       ],
       thresholds: {
-        lines: 35,
-        functions: 27,
-        branches: 31,
-        statements: 34,
+        lines: 40,
+        functions: 34,
+        branches: 34,
+        statements: 39,
         autoUpdate: (threshold: number, previous: number) =>
           Math.max(previous, Math.floor(threshold) - 1),
       },

@@ -1,12 +1,15 @@
 import type { Metadata } from "@farm.js/core";
-import { Link } from "@farm.js/core/client";
 import { notFound } from "@farm.js/core/navigation";
-import { ArrowUpRightIcon } from "lucide-react";
 import { BlockDisplay } from "@/components/pages/library/block-display";
+import { ThemeActions } from "@/components/pages/library/themes/theme-actions";
+import { LibraryPager } from "@/components/pages/library/library-pager";
+import { UpdatedBadge } from "@/components/pages/library/updated-badge";
 import { createOgMetadata } from "@/lib/og";
+import { cn } from "@/lib/utils";
 import {
   getLibraryCategories,
   getLibraryItem,
+  getLibraryItemUpdatedAt,
   getLibraryItems,
   LIBRARY_SECTIONS,
 } from "@/lib/registry";
@@ -43,35 +46,52 @@ export default async function LibraryComponentPage(props: {
   const component = await getLibraryItem(section, name);
   if (!component) notFound();
 
-  const category = (await getLibraryCategories(component.section)).find(
-    (entry) => entry.slug === component.category,
-  );
+  const categories = await getLibraryCategories(component.section);
+  const updatedAt = await getLibraryItemUpdatedAt(component.name);
+  const itemHref = (item: { section: string; slug: string }) =>
+    `/library/${item.section}/${item.slug}`;
 
   return (
     <article>
       <header>
-        {category && (
-          <p className="text-muted-foreground text-[13px]">{category.name}</p>
-        )}
-        <h1 className="font-display tracking-section mt-2 text-2xl font-[550]">
-          {component.title}
-        </h1>
-        <p className="text-muted-foreground mt-1 max-w-[60ch] text-[14px] leading-relaxed text-pretty">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display tracking-section text-2xl font-[550]">
+              {component.title}
+            </h1>
+            {updatedAt && <UpdatedBadge time={updatedAt} />}
+          </div>
+          <LibraryPager
+            href={itemHref(component)}
+            label={component.section}
+            groups={categories.map((entry) => ({
+              name: entry.name,
+              items: entry.items.map((item) => ({
+                title: item.title,
+                href: itemHref(item),
+              })),
+            }))}
+          />
+        </div>
+        <p
+          title={component.description}
+          className="text-muted-foreground mt-1 truncate text-sm leading-relaxed"
+        >
           {component.description}
         </p>
-        {component.link && (
-          <Link
-            href={component.link.href}
-            className="text-foreground mt-2 inline-flex items-center gap-1 text-[13px] underline underline-offset-4 hover:no-underline"
-          >
-            {component.link.label}
-            <ArrowUpRightIcon aria-hidden className="size-3.5" />
-          </Link>
-        )}
       </header>
-      <div className="mt-5">
+      <div
+        className={cn(
+          "mt-5",
+          // The offset also clears ThemeActions (mt-4 h-7) under the viewer.
+          component.category === "themes" && "[--viewer-offset:21.75rem]",
+        )}
+      >
         <BlockDisplay item={component} />
       </div>
+      {component.category === "themes" && (
+        <ThemeActions theme={component.slug} />
+      )}
     </article>
   );
 }

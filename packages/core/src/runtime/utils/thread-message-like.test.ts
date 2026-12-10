@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isStoredMessagePart } from "./stored-message-parts";
 import { fromThreadMessageLike } from "./thread-message-like";
 
 describe("fromThreadMessageLike", () => {
@@ -344,6 +345,90 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
   const convert = (role: "assistant" | "user", content: unknown[]) =>
     fromThreadMessageLike({ role, content: content as never }, "id", status)
       .content;
+
+  it("drops generative UI parts unless their spec is a record", () => {
+    const valid = { type: "generative-ui", spec: { root: "card" } };
+
+    expect(
+      convert("assistant", [
+        { type: "generative-ui" },
+        { type: "generative-ui", spec: "x" },
+        valid,
+      ]),
+    ).toEqual([valid]);
+  });
+
+  it("normalizes non-record tool-call args via argsText fallback and drops missing toolName", () => {
+    const valid = {
+      type: "tool-call",
+      toolCallId: "valid",
+      toolName: "search",
+      args: { query: "now" },
+      argsText: '{"query":"now"}',
+    };
+    const content = convert("assistant", [
+      {
+        type: "tool-call",
+        toolCallId: "string-args",
+        toolName: "search",
+        args: '{"query":"now"}',
+      },
+      { type: "tool-call", toolCallId: "missing-name", args: {} },
+      {
+        type: "tool-call",
+        toolCallId: "array-args",
+        toolName: "search",
+        args: [1],
+      },
+      {
+        type: "tool-call",
+        toolCallId: "string-args-with-text",
+        toolName: "search",
+        args: "not-an-object",
+        argsText: '{"query":"fallback"}',
+      },
+      {
+        type: "tool-call",
+        toolCallId: "array-args-text",
+        toolName: "search",
+        argsText: "[1]",
+      },
+      valid,
+    ]);
+
+    expect(JSON.parse(JSON.stringify(content))).toEqual([
+      {
+        type: "tool-call",
+        toolCallId: "string-args",
+        toolName: "search",
+        args: {},
+        argsText: "",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "array-args",
+        toolName: "search",
+        args: {},
+        argsText: "",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "string-args-with-text",
+        toolName: "search",
+        args: { query: "fallback" },
+        argsText: '{"query":"fallback"}',
+      },
+      {
+        type: "tool-call",
+        toolCallId: "array-args-text",
+        toolName: "search",
+        args: {},
+        argsText: "[1]",
+      },
+      valid,
+    ]);
+    expect(content.every(isStoredMessagePart)).toBe(true);
+  });
 
   it.each(["assistant", "user"] as const)(
     "drops a file part missing a field it needs to render on %s messages",

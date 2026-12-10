@@ -47,7 +47,7 @@ export function MessageQueue({
       {queued.length > 0 && (
         <div className="flex items-baseline justify-between px-1">
           <span className={cn(mono, "text-muted-foreground")}>
-            {queued.length} queued
+            {`${queued.length} queued`}
           </span>
           <span className={cn(mono, "text-muted-foreground")}>
             sends when this finishes
@@ -61,7 +61,7 @@ export function MessageQueue({
             key={message.id}
             className={cn(
               field,
-              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3 duration-300",
+              "fade-in slide-in-from-bottom-1 animate-in fill-mode-both flex items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3 duration-300 motion-reduce:animate-none",
             )}
           >
             <span

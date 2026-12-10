@@ -38,7 +38,7 @@ export function AgentPlan({
       <div className="flex items-center justify-between">
         <span className="text-[13.5px] font-medium">{title}</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {completed} of {total}
+          {`${completed} of ${total}`}
         </span>
       </div>
       <div

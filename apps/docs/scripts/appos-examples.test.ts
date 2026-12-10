@@ -1,48 +1,62 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { getAppOSExamples } from "../lib/examples";
 
-// Turbo can only depend on another package's task by name, and Vercel installs
-// only the packages it is told about, so each appOS example is listed twice
-// more besides its entry in lib/examples.ts. This keeps the three in step.
+// lib/examples.ts names the examples the docs run as appOS apps. Each is a
+// workspace devDependency of the docs, so Vercel installs it with the docs;
+// nothing else lists them.
 const docs = resolve(import.meta.dirname, "..");
-const read = (file: string) => readFileSync(resolve(docs, file), "utf8");
+const readJson = (file: string) =>
+  JSON.parse(readFileSync(resolve(docs, file), "utf8")) as {
+    name: string;
+    scripts?: Record<string, string>;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
 const names = getAppOSExamples();
 
-it("lists each appOS example's build as a prerequisite of docs build and dev", () => {
-  const { tasks } = JSON.parse(read("turbo.json")) as {
-    tasks: Record<string, { dependsOn?: string[] }>;
-  };
-  for (const task of ["build", "dev"]) {
-    const listed = (tasks[task]?.dependsOn ?? [])
-      .filter((dep) => dep.endsWith("#build:appos"))
-      .map((dep) => dep.slice(0, -"#build:appos".length));
-    expect(
-      listed.toSorted(),
-      `apps/docs/turbo.json tasks.${task}.dependsOn`,
-    ).toEqual(names.toSorted());
-  }
-});
-
-it("installs each appOS example on Vercel", () => {
-  const { installCommand } = JSON.parse(read("vercel.json")) as {
-    installCommand: string;
-  };
+it("makes each appOS example a workspace devDependency of the docs", () => {
+  const { devDependencies = {} } = readJson("package.json");
   for (const name of names) {
-    expect(installCommand, "apps/docs/vercel.json installCommand").toContain(
-      ` --filter ${name}...`,
+    expect(devDependencies[name], `apps/docs/package.json ${name}`).toBe(
+      "workspace:*",
     );
+    expect(readJson(`../../examples/${name}/package.json`).name).toBe(name);
   }
 });
 
-it("gives each appOS example a build:appos script", () => {
+// The docs' typecheck, tests and dev depend on `^build:dependency`, which is
+// each dependency's `build` (root turbo.json). An example overrides it to
+// build only what it imports, since those tasks never use the example's own
+// `next build`.
+it("keeps each appOS example's own build out of the docs' other tasks", () => {
   for (const name of names) {
-    const pkg = JSON.parse(read(`../../examples/${name}/package.json`)) as {
-      name: string;
-      scripts?: Record<string, string>;
-    };
-    expect(pkg.name).toBe(name);
-    expect(pkg.scripts?.["build:appos"]).toBeDefined();
+    const turbo = JSON.parse(
+      readFileSync(resolve(docs, `../../examples/${name}/turbo.json`), "utf8"),
+    ) as { tasks?: Record<string, { dependsOn?: string[] }> };
+    expect(turbo.tasks?.["build:dependency"]?.dependsOn, name).toEqual([
+      "^build",
+    ]);
+  }
+});
+
+// The examples are create-CLI templates: scripts/build-appos-examples.mjs
+// builds them with appOS's adapter from outside, so a scaffolded app carries
+// nothing it doesn't need.
+it("keeps the docs' appOS build out of each example", () => {
+  for (const name of names) {
+    const pkg = readJson(`../../examples/${name}/package.json`);
+    expect(Object.keys(pkg.scripts ?? {}), name).not.toContain("build:appos");
+    expect(
+      { ...pkg.dependencies, ...pkg.devDependencies },
+      name,
+    ).not.toHaveProperty("@assistant-ui/appos");
+    expect(
+      existsSync(
+        resolve(docs, `../../examples/${name}/scripts/pack-appos.mjs`),
+      ),
+      name,
+    ).toBe(false);
   }
 });

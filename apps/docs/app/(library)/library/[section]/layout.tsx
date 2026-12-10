@@ -23,15 +23,18 @@ export default async function LibrarySectionLayout(props: {
   const categories = (await getLibraryCategories(section.slug)).map(
     (category) => ({
       name: category.name,
+      ...(category.parent ? { parent: category.parent } : {}),
       components: category.items.map((item) => ({
         slug: item.slug,
         title: item.title,
+        theme: item.theme,
+        installable: item.command !== null,
       })),
     }),
   );
 
   return (
-    <PageFrame pad="sub" className="pt-6 md:pt-8">
+    <PageFrame pad="sub" className="pt-6 pb-0 md:pt-8">
       <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-12">
         <LibrarySidebar
           label={section.name}

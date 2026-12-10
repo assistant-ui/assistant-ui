@@ -73,6 +73,7 @@ export type RoutePath =
   | "/variants"
   | "/variants-demo"
   | `/view/${string}`
+  | `/view/full/${string}`
   | `/xulux-preview/${string}`;
 export type RoutePattern =
   | "/"
@@ -132,6 +133,7 @@ export type RoutePattern =
   | "/variants"
   | "/variants-demo"
   | "/view/[...name]"
+  | "/view/full/[...name]"
   | "/xulux-preview/[slug]";
 export type RouteModulePattern =
   | "/"
@@ -194,6 +196,7 @@ export type RouteModulePattern =
   | "/variants"
   | "/variants-demo"
   | "/view/[...name]"
+  | "/view/full/[...name]"
   | "/xulux-preview/[slug]";
 declare module "@farm.js/core/client" {
   interface LinkDefaultRoute {

@@ -62,7 +62,7 @@ export function ToolError({
         <span
           className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}
         >
-          {attempt}/{maxAttempts}
+          {`${attempt}/${maxAttempts}`}
         </span>
       </div>
 
@@ -98,7 +98,7 @@ export function ToolError({
           ) : (
             <RotateCwIcon className="size-3" />
           )}
-          {retrying ? "Retrying" : "Retry"}
+          <span>{retrying ? "Retrying" : "Retry"}</span>
         </button>
       </div>
     </div>

@@ -58,4 +58,10 @@ test("the docs Vercel install selects the root with its workspace dependencies",
     filters.includes(`${name}...`),
     `missing root filter in ${installCommand}`,
   );
+  // The docs' dependencies include the examples they run as appOS apps.
+  const docs = readJson(new URL("../apps/docs/package.json", import.meta.url));
+  assert.ok(
+    filters.includes(`${docs.name}...`),
+    `missing docs filter in ${installCommand}`,
+  );
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Composer,
   ComposerBar,
@@ -53,7 +53,11 @@ export const promptLength = (parts: readonly PromptPart[]) =>
     0,
   );
 
-/** A prompt typed one character at a time; a mention appears whole, with its mark. */
+/**
+ * A prompt typed one character at a time; a mention appears whole, with its mark.
+ * Each typed run is a span's only child, so React rewrites or removes the span,
+ * never a bare text node that page translation has swapped out.
+ */
 export function TypedPrompt({
   parts,
   shown,
@@ -69,7 +73,7 @@ export function TypedPrompt({
         if (typeof part === "string") {
           const text = part.slice(0, left);
           left -= part.length;
-          return <Fragment key={index}>{text}</Fragment>;
+          return <span key={index}>{text}</span>;
         }
         left -= 1;
         return (

@@ -16,7 +16,5 @@ export default async function ViewPage(props: {
   const demo = (await getLibraryDemos()).find((entry) => entry.name === name);
   if (!demo) notFound();
 
-  return (
-    <ComponentPreview name={demo.name} replay={demo.replay} wide={demo.wide} />
-  );
+  return <ComponentPreview name={demo.name} wide={demo.wide} />;
 }

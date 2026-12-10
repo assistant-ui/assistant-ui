@@ -56,7 +56,7 @@ import { ThreadListAdapterChangedError } from "../../runtimes/remote-thread-list
 import { ThreadListDestroyedError } from "../../runtimes/remote-thread-list/thread-list-destroyed";
 import type { ThreadListItemCoreState } from "../../runtime/interfaces/thread-list-runtime-core";
 import type { ThreadMessage } from "../../types/message";
-import { handleThreadListAction } from "../../store/runtime-clients/handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 import { useAfterStateCommit } from "../../store/runtime-clients/useAfterStateCommit";
 import {
   createThreadLifetimes,
@@ -1973,7 +1973,14 @@ const useRemoteThreadList = (
   const detach = useCallback(
     async (threadId: string) => {
       do {
-        await ensureNotMain(threadId);
+        try {
+          await ensureNotMain(threadId);
+        } catch (error) {
+          if (threadId !== store.value.newThreadId) throw error;
+        }
+        // The new thread stays mounted, including a thread whose failed first
+        // save made it the new thread again while main moved off it.
+        if (threadId === store.value.newThreadId) return;
       } while (isSameThread(store.value, threadId, session.mainThreadId));
       lifetimes.release(threadId);
       session.startedIds.delete(threadId);

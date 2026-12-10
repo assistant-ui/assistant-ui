@@ -11,7 +11,7 @@ import {
 } from "../../subscribable/subscribable";
 import { isSilentRuntimeAction } from "../../utils/silent-runtime-action";
 import { useSubscribable } from "../../store/runtime-clients/useSubscribable";
-import { handleThreadListAction } from "../../store/runtime-clients/handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 import { nullProtoRecord } from "../../utils/record";
 import { OptimisticState } from "../../runtimes/remote-thread-list/optimistic-state";
 import { ThreadMutationQueue } from "../../runtimes/remote-thread-list/thread-mutation-queue";

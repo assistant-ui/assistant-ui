@@ -58,7 +58,7 @@ export function DataScene() {
       >
         <div className="border-foreground/10 flex min-h-[2.4rem] items-center border-b px-4 py-2.5 text-[12px] font-medium">
           <span>
-            {DATA_QUESTION.slice(0, typed)}
+            <span>{DATA_QUESTION.slice(0, typed)}</span>
             {t < askedAt && t >= 300 ? (
               <span className="ms-px inline-block h-[1.1em] w-px translate-y-[0.2em] bg-blue-500" />
             ) : null}

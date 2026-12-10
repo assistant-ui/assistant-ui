@@ -16,8 +16,10 @@ export const FIRST_LOAD_JS_BUDGETS: Record<string, number> = {
   "/elements/[slug]": 1_028_000,
   // Measured 400 kB. Demos load as their cards scroll into view.
   "/elements": 420_000,
-  // Measured 193 kB. The shell every page shares.
-  "/_not-found": 203_000,
+  // Measured 203.7 kB. The shell every page shares. Farm's client entry holds
+  // the preload map of every lazy chunk in the app, so it grows as routes add
+  // lazily loaded demos.
+  "/_not-found": 205_000,
 };
 
 export type RouteBundleStat = {

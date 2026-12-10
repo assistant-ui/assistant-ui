@@ -37,7 +37,7 @@ import {
   useIsServerRender,
 } from "@assistant-ui/store/internal";
 import { isDevelopment } from "../../store/internal";
-import { handleThreadListAction } from "../../store/runtime-clients/handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 class RemoteThreadListRuntimeCore
   extends BaseAssistantRuntimeCore

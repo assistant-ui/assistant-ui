@@ -72,17 +72,17 @@
     "@assistant-ui/x-changelog": "workspace:*",
     "@changesets/cli": "^3.1.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "knip": "^6.50.0",
-    "lint-staged": "^17.6.3",
+    "knip": "^6.53.0",
+    "lint-staged": "^17.7.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "pkg-pr-new": "^0.0.95",
     "sharp": "^0.35.6",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.26.0",
   "lint-staged": {
     "*.{js,jsx,ts,tsx,cjs,mjs,cts,mts,json,jsonc}": [
       "oxlint --fix --no-error-on-unmatched-pattern",

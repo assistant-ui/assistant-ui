@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { exceedsRenderBudget } from "./tree";
 import type { Spec } from "./types";

@@ -3,14 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build",
-        "generate:type-docs",
-        "//#docs-source-inputs",
-        "with-article-assistant#build:appos",
-        "with-artifacts#build:appos",
-        "with-interactables#build:appos"
-      ],
+      "dependsOn": ["^build", "generate:type-docs", "//#docs-source-inputs"],
       "inputs": [
         "$TURBO_EXTENDS$",
         ".env*",
@@ -33,7 +26,7 @@
       "cache": false
     },
     "generate:type-docs": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build:dependency"],
       "env": ["!NEXT_PUBLIC_*"],
       "inputs": [
         "scripts/generate-type-docs.mts",
@@ -59,18 +52,13 @@
       "passThroughEnv": ["CHROME_PATH"]
     },
     "dev": {
-      "dependsOn": [
-        "^build",
-        "generate:type-docs",
-        "with-article-assistant#build:appos",
-        "with-artifacts#build:appos",
-        "with-interactables#build:appos"
-      ],
+      "dependsOn": ["^build:dependency", "generate:type-docs"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["DOCS_FULL", "DOCS_LITE"]
     },
     "test": {
+      "dependsOn": ["^build:dependency"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.gitignore",
@@ -94,6 +82,7 @@
       "env": ["REDIS_*"]
     },
     "test:coverage": {
+      "dependsOn": ["^build:dependency"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.gitignore",
@@ -115,6 +104,9 @@
         "$TURBO_ROOT$/scripts/lib/experimental-annotations.mjs"
       ],
       "env": ["REDIS_*"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build:dependency"]
     }
   }
 }

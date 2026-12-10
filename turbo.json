@@ -44,11 +44,6 @@
         "AUIX_*"
       ]
     },
-    "build:appos": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next-appos/example.wbn"]
-    },
     "lint": {},
     "test": {
       "dependsOn": ["^build"],
@@ -66,7 +61,17 @@
       "outputs": ["coverage/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CHANGELOG.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md"
+      ]
+    },
+    "build:dependency": {
+      "dependsOn": ["build"]
     },
     "test:peer-react18": {
       "dependsOn": ["^build", "build"],

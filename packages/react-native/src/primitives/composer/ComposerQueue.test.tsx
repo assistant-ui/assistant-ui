@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { ComposerPrimitiveQueue } from "@assistant-ui/core/react";
 import { ComposerQueue } from "./ComposerQueue";

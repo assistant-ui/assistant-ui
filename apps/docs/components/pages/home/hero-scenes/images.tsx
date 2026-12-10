@@ -111,7 +111,7 @@ export function ImagesScene() {
           <div className="flex items-baseline justify-between gap-2 px-1 pt-0.5 text-[12px]">
             <span className="truncate font-medium">Spring set</span>
             <span className="text-muted-foreground shrink-0 tabular-nums">
-              {shown} of {SPRING_SET.length}
+              {`${shown} of ${SPRING_SET.length}`}
             </span>
           </div>
           <div inert>

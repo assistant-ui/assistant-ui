@@ -15,7 +15,6 @@
 
 # next.js
 /.next/
-/.next-appos/
 /out/
 
 # production

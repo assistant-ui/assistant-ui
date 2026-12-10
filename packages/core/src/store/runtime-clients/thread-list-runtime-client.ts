@@ -10,11 +10,12 @@ import { useThreadSelectionEvents } from "../clients/thread-selection-events";
 import type { ThreadListRuntime } from "../../runtime/api/thread-list-runtime";
 import type { AssistantRuntime } from "../../runtime/api/assistant-runtime";
 import { useSubscribable } from "./useSubscribable";
+import { createValueAccessor } from "./createValueAccessor";
 import { useAfterStateCommit } from "./useAfterStateCommit";
 import { ThreadListItemClient } from "./thread-list-item-runtime-client";
 import { ThreadClient } from "./thread-runtime-client";
 import type { ThreadsState } from "../scopes/threads";
-import { handleThreadListAction } from "./handle-thread-list-action";
+import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
 const useThreadListItemClientById = ({
   runtime,
@@ -76,10 +77,6 @@ const useThreadListRuntimeBinding = (
     loadMore: () => afterStateCommit(runtime.loadMore()),
   };
 };
-
-function createValueAccessor<T>(value: T) {
-  return () => value;
-}
 
 const useThreadListClient = ({
   runtime,

@@ -3,8 +3,10 @@
 import { Link } from "@farm.js/core/client";
 import { usePathname } from "@farm.js/core/navigation";
 import { McpDialog } from "@/components/pages/library/mcp-dialog";
+import { SavedSheet } from "@/components/pages/library/saved-sheet";
+import { DesignMenu } from "@/components/pages/library/library-design";
+import { ThemeMenu } from "@/components/pages/library/themes/theme-menu";
 import { SetupDialog } from "@/components/pages/library/setup-dialog";
-import { HeaderActions } from "@/components/shared/header-actions";
 import { HeaderBrandLink } from "@/components/shared/header-brand-link";
 import {
   headerBarClassName,
@@ -14,11 +16,8 @@ import { useScrolled } from "@/hooks/use-scrolled";
 import type { SetupProvider } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
-const GITHUB_URL =
-  "https://github.com/assistant-ui/assistant-ui/tree/main/apps/registry";
-
 const navItem =
-  "flex h-7 shrink-0 items-center rounded-md px-1.5 text-sm transition-colors sm:px-2";
+  "flex h-7 shrink-0 items-center rounded-[var(--lib-press,9999px)] px-1.5 text-sm transition-colors sm:px-2";
 
 export function LibraryHeader({
   sections,
@@ -75,14 +74,13 @@ export function LibraryHeader({
           })}
         </nav>
 
-        <HeaderActions
-          githubHref={GITHUB_URL}
-          githubLabel="View on GitHub"
-          githubClassName="hidden sm:flex"
-        >
+        <div className="flex items-center gap-1 sm:gap-2">
           <SetupDialog providers={setup.providers} page={setup.page} />
           <McpDialog />
-        </HeaderActions>
+          <DesignMenu />
+          <ThemeMenu />
+          <SavedSheet />
+        </div>
       </div>
     </header>
   );
