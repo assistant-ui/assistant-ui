@@ -314,7 +314,6 @@
   "markdown-text": [
     "style/surfaces",
     "style/focus",
-    "style/reduced-motion",
     "theme/type",
     "theme/icons",
     "demos/wired"
