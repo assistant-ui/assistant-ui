@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup, render } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { findDynamicCalls } from "../scripts/lazy-chunk-preloads.mts";
 import { guardLazy, lazyComponent } from "./lazy-component";
 
 afterEach(cleanup);
@@ -94,6 +95,18 @@ it("wraps every React.lazy and lib/dynamic call in guardLazy", () => {
       .map((call) => `${file}: ${call[0]}`),
   );
   expect(unguarded).toEqual([]);
+});
+
+// scripts/lazy-chunk-preloads.mts preloads a dynamic( call's chunk on the
+// server only when it finds the call, which takes an import() written in it.
+it("writes each lib/dynamic loader as an import() in the call", () => {
+  const indirect = sources.flatMap(({ file, source }) => {
+    const found = new Set(findDynamicCalls(source).map(({ index }) => index));
+    return [...source.matchAll(/(?<![\w$.])dynamic\(/g)]
+      .filter((call) => !found.has(call.index))
+      .map((call) => `${file}: ${source.slice(call.index, call.index + 40)}`);
+  });
+  expect(indirect).toEqual([]);
 });
 
 it("imports lazy and dynamic under their own names", () => {
