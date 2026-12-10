@@ -222,6 +222,23 @@ describe("TimeBudgetedBash", () => {
     expect((await bash.exec("echo after")).stdout).not.toContain("after");
   });
 
+  it("refuses the next command when the deadline fires before the clock reaches it", async () => {
+    const bash = new TimeBudgetedBash({}, 300);
+    let clock = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+
+    try {
+      const first = bash.exec("sleep 30; echo finished");
+      clock = 299.4;
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect((await first).stdout).not.toContain("finished");
+      expect((await bash.exec("echo after")).stdout).not.toContain("after");
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("does not count the time between commands", async () => {
     const bash = new TimeBudgetedBash({}, 300);
     const settled: string[] = [];

@@ -70,6 +70,7 @@ export class TimeBudgetedBash extends Bash {
   private spentMs = 0;
   private running = 0;
   private busySince = 0;
+  private exhausted = false;
   private readonly budgetMs: number;
 
   constructor(options: BashOptions, budgetMs: number) {
@@ -82,14 +83,19 @@ export class TimeBudgetedBash extends Bash {
     if (this.running === 0) this.busySince = now;
     const remainingMs = this.busySince + this.budgetMs - this.spentMs - now;
     const budget = new AbortController();
-    const spend = () =>
+    const spend = () => {
+      // Timers can fire just before performance.now() reaches the deadline,
+      // so the deadline firing, not the measured time, ends the budget.
+      this.exhausted = true;
       budget.abort(
         new DOMException("The sandbox time budget is spent", "TimeoutError"),
       );
+    };
     // A plain timer, cleared when the command ends, so nothing outlives the
     // command and the tests can drive the budget with fake timers.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (remainingMs > 0) timer = setTimeout(spend, Math.ceil(remainingMs));
+    if (!this.exhausted && remainingMs > 0)
+      timer = setTimeout(spend, Math.ceil(remainingMs));
     else spend();
     const signal = options.signal
       ? AbortSignal.any([options.signal, budget.signal])
