@@ -43,7 +43,14 @@ export type ThreadListRuntimeCore = {
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
 
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
-  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
+  /** The thread's runtime, or undefined for an unknown thread or one without a runtime. */
+  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  /**
+   * Whether the list keeps the thread mounted, for a core built on a store
+   * thread list whose items already say so. Without it, a thread is mounted
+   * when `getThreadRuntimeCore` returns a runtime.
+   */
+  __internal_isThreadMounted?(threadId: string): boolean;
 
   /**
    * Whether the thread currently has a run in progress, including a run on a
@@ -83,6 +90,10 @@ export type ThreadListRuntimeCore = {
   reloadMainThread?(): Promise<void>;
   loadMore?(): Promise<void>;
 
+  /**
+   * Stops the thread's runtime and keeps it listed. `ThreadListItemRuntime`
+   * calls it as `unmount()`.
+   */
   detach(threadId: string): Promise<void>;
   rename(threadId: string, newTitle: string): Promise<void>;
   updateCustom?(

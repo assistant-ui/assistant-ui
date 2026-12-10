@@ -2260,6 +2260,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
+  unmount(): Promise<void>;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe;
@@ -2285,6 +2286,7 @@ type ThreadListItemRuntimePath = {
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -2335,7 +2337,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
@@ -2389,6 +2391,8 @@ type ThreadMessageLikePart = ThreadUserMessagePart | ThreadAssistantMessagePart 
   readonly approval?: NonNullable<ToolCallMessagePart["approval"]>;
   readonly unstable_interactions?: Unstable_ToolInteractionLog;
 };
+
+type ThreadRunState = "in-progress" | "interrupted";
 
 type ThreadRuntime = {
   readonly path: ThreadRuntimePath;
@@ -2463,6 +2467,7 @@ type ThreadRuntimeState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume: boolean;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly ThreadMessage[];
   readonly state: ReadonlyJSONValue;

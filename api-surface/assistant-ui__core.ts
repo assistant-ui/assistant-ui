@@ -1110,6 +1110,10 @@ declare abstract class BaseThreadRuntimeCore extends BaseSubscribable implements
   protected _dropVoiceMessage(messageId: string, notify: boolean): void;
   get messages(): readonly ThreadMessage[];
   get state(): string | number | boolean | ReadonlyJSONArray | ReadonlyJSONObject | null;
+  get __internal_replyRunState(): ThreadRunState | undefined;
+  __internal_setReplyRunState(state: ThreadRunState | undefined): void;
+  __internal_refreshRun(): Promise<void>;
+  __internal_registerRunRefresh(refresh: () => Promise<void>): Unsubscribe$1;
   readonly composer: DefaultThreadComposerRuntimeCore;
   constructor(_contextProvider: ModelContextProvider);
   getModelContext(): ModelContext$1;
@@ -2187,7 +2191,7 @@ declare class ExternalStoreThreadListRuntimeCore extends BaseSubscribable implem
   get mainThreadId(): string;
   constructor(adapter: ExternalStoreThreadListAdapter | undefined, threadFactory: ExternalStoreThreadFactory);
   getMainThreadRuntimeCore(): ExternalStoreThreadRuntimeCore;
-  getThreadRuntimeCore(): never;
+  getThreadRuntimeCore(threadId: string): ExternalStoreThreadRuntimeCore | undefined;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
   __internal_setAdapter(adapter: ExternalStoreThreadListAdapter, initialLoad?: boolean): void;
   reloadMainThread(): Promise<void>;
@@ -2764,7 +2768,7 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
       title: undefined;
     };
   }>;
-  getThreadRuntimeCore(): never;
+  getThreadRuntimeCore(threadId: string): LocalThreadRuntimeCore | undefined;
   getLoadThreadsPromise(): Promise<void>;
   getItemById(threadId: string): {
     status: "regular";
@@ -2773,7 +2777,7 @@ declare class LocalThreadListRuntimeCore extends BaseSubscribable implements Thr
     externalId: undefined;
     title: undefined;
     isMain: boolean;
-  };
+  } | undefined;
   switchToThread(): Promise<void>;
   switchToNewThread(): Promise<void>;
   rename(): Promise<void>;
@@ -3590,7 +3594,7 @@ type NestedSubscribable<TState extends Subscribable | undefined, TPath> = Subscr
 declare class NestedSubscriptionSubject<TState extends Subscribable | undefined, TPath> extends BaseSubject implements SubscribableWithState<TState, TPath>, NestedSubscribable<TState, TPath> {
   #private;
   get path(): TPath;
-  constructor(binding: NestedSubscribable<TState, TPath>);
+  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>);
   getState(): TState;
   outerSubscribe(callback: () => void): Unsubscribe$1;
   protected _connect(): Unsubscribe$1;
@@ -4112,6 +4116,10 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     loadEarlier?(): Promise<void>;
     isRunning?: boolean | undefined;
     canResume?: boolean | undefined;
+    __internal_replyRunState?: ThreadRunState | undefined;
+    __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+    __internal_refreshRun?: () => Promise<void>;
+    __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
     messages: readonly ThreadMessage[];
     state: ReadonlyJSONValue;
     suggestions: readonly ThreadSuggestion[];
@@ -4172,6 +4180,10 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     loadEarlier?(): Promise<void>;
     isRunning?: boolean | undefined;
     canResume?: boolean | undefined;
+    __internal_replyRunState?: ThreadRunState | undefined;
+    __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+    __internal_refreshRun?: () => Promise<void>;
+    __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
     messages: readonly ThreadMessage[];
     state: ReadonlyJSONValue;
     suggestions: readonly ThreadSuggestion[];
@@ -4232,6 +4244,10 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     loadEarlier?(): Promise<void>;
     isRunning?: boolean | undefined;
     canResume?: boolean | undefined;
+    __internal_replyRunState?: ThreadRunState | undefined;
+    __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+    __internal_refreshRun?: () => Promise<void>;
+    __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
     messages: readonly ThreadMessage[];
     state: ReadonlyJSONValue;
     suggestions: readonly ThreadSuggestion[];
@@ -4247,12 +4263,11 @@ declare class RemoteThreadListHookInstanceManager extends BaseSubscribable {
     unstable_refetchThread?: (() => Promise<void>) | undefined;
     unstable_on<E extends ThreadRuntimeEventType>(event: E, callback: ThreadRuntimeEventCallback<E>): Unsubscribe$1;
   }> | undefined;
-  __internal_hasThreadRuntime(threadId: string): boolean;
+  __internal_hasThreadInstance(threadId: string): boolean;
   __internal_isThreadRuntimeAttached(threadId: string): boolean;
   __internal_isThreadRunning(threadId: string): boolean;
   __internal_subscribeRunningChanged(callback: () => void): Unsubscribe$1;
   __internal_subscribeThreadEvents(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
-  __internal_subscribeRuntimeReplaced(callback: () => void): Unsubscribe$1;
   stopThreadRuntime(threadId: string): void;
   setRuntimeHook(newRuntimeHook: RemoteThreadListHook): void;
   __internal_setDefaultAdapters(adapters: RuntimeAdapters | null): void;
@@ -4291,7 +4306,8 @@ type RemoteThreadListProps = {
   backgroundThreads?: boolean | undefined;
   __internal_initialThreadIdSeed?: string | undefined;
   __internal_ensureThread?: ((item: ThreadListItemCoreState) => Promise<void>) | undefined;
-  __internal_isThreadAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_isThreadRuntimeAttached?: ((threadId: string) => boolean) | undefined;
+  __internal_hasThreadRuntime?: ((threadId: string) => boolean) | undefined;
   __internal_preserveDraftOnAdapterChange?: boolean | undefined;
   __internal_reopenControlledThreadOnAdapterChange?: boolean | undefined;
 };
@@ -4375,6 +4391,10 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
     loadEarlier?(): Promise<void>;
     isRunning?: boolean | undefined;
     canResume?: boolean | undefined;
+    __internal_replyRunState?: ThreadRunState | undefined;
+    __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+    __internal_refreshRun?: () => Promise<void>;
+    __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
     messages: readonly ThreadMessage[];
     state: ReadonlyJSONValue;
     suggestions: readonly ThreadSuggestion[];
@@ -4390,66 +4410,7 @@ declare class RemoteThreadListThreadListRuntimeCore extends BaseSubscribable imp
     unstable_refetchThread?: (() => Promise<void>) | undefined;
     unstable_on<E extends ThreadRuntimeEventType>(event: E, callback: ThreadRuntimeEventCallback<E>): Unsubscribe$1;
   }>;
-  getThreadRuntimeCore(threadIdOrRemoteId: string): Readonly<{
-    getMessageById: (messageId: string) => {
-      parentId: string | null;
-      message: ThreadMessage;
-      index: number;
-    } | undefined;
-    getBranches: (messageId: string) => readonly string[];
-    switchToBranch: (branchId: string) => void;
-    append: (message: AppendMessage) => void;
-    deleteMessage: (messageId: string) => void | Promise<void>;
-    startRun: (config: StartRunConfig) => void;
-    resumeRun: (config: ResumeRunConfig) => void;
-    cancelRun: () => void;
-    unstable_notifySessionReset: () => void;
-    addToolResult: (options: AddToolResultOptions) => void;
-    resumeToolCall: (options: ResumeToolCallOptions) => void;
-    respondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
-    unstable_recordToolInteraction?: (options: Unstable_RecordToolInteractionOptions) => Promise<void>;
-    speak: (messageId: string) => void;
-    stopSpeaking: () => void;
-    connectVoice: () => void;
-    disconnectVoice: () => void;
-    muteVoice: () => void;
-    unmuteVoice: () => void;
-    submitFeedback: (feedback: SubmitFeedbackOptions) => void;
-    getModelContext: () => ModelContext$1;
-    composer: ThreadComposerRuntimeCore;
-    getEditComposer: (messageId: string) => EditComposerRuntimeCore | undefined;
-    __internal_getEditComposers?: () => Iterable<EditComposerRuntimeCore>;
-    beginEdit: (messageId: string) => void;
-    getQueueItems?: () => readonly QueueItemState[];
-    getSteerQueueItems?: () => readonly QueueItemState[];
-    moveQueueItem?: (queueItemId: string, placement: QueuePlacement) => void;
-    removeQueueItem?: (queueItemId: string) => void;
-    speech: SpeechState | undefined;
-    voice: VoiceSessionState | undefined;
-    capabilities: Readonly<RuntimeCapabilities>;
-    isDisabled: boolean;
-    isSendDisabled: boolean;
-    isLoading: boolean;
-    hasEarlier?: boolean;
-    isLoadingEarlier?: boolean;
-    loadEarlier?(): Promise<void>;
-    isRunning?: boolean | undefined;
-    canResume?: boolean | undefined;
-    messages: readonly ThreadMessage[];
-    state: ReadonlyJSONValue;
-    suggestions: readonly ThreadSuggestion[];
-    extras: unknown;
-    subscribe: (callback: () => void) => Unsubscribe$1;
-    getVoiceVolume: () => number;
-    subscribeVoiceVolume: (callback: () => void) => Unsubscribe$1;
-    import(repository: ExportedMessageRepository): void;
-    export(): ExportedMessageRepository;
-    exportExternalState(): any;
-    importExternalState(state: any): void;
-    reset(initialMessages?: readonly ThreadMessageLike[]): void;
-    unstable_refetchThread?: (() => Promise<void>) | undefined;
-    unstable_on<E extends ThreadRuntimeEventType>(event: E, callback: ThreadRuntimeEventCallback<E>): Unsubscribe$1;
-  }>;
+  getThreadRuntimeCore(threadIdOrRemoteId: string): ThreadRuntimeCore | undefined;
   unstable_isThreadRunning(threadIdOrRemoteId: string): boolean;
   unstable_subscribeThreadEvents(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadIdOrRemoteId: string): RemoteThreadData | undefined;
@@ -5239,6 +5200,7 @@ type ThreadListItemMethods = {
     remoteId: string;
     externalId: string | undefined;
   }>;
+  unmount(): void;
   detach(): void;
   __internal_getRuntime?(): ThreadListItemRuntime;
 };
@@ -5267,6 +5229,7 @@ type ThreadListItemRuntime = {
   archive(): Promise<void>;
   unarchive(): Promise<void>;
   delete(): Promise<void>;
+  unmount(): Promise<void>;
   detach(): void;
   subscribe(callback: () => void): Unsubscribe$1;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe$1;
@@ -5296,6 +5259,7 @@ declare class ThreadListItemRuntimeImpl implements ThreadListItemRuntime {
   generateTitle(options?: ThreadListItemGenerateTitleOptions): Promise<void>;
   unstable_on<E extends ThreadListItemEventType>(event: E, callback: ThreadListItemEventCallback<E>): Unsubscribe$1;
   subscribe(callback: () => void): Unsubscribe$1;
+  unmount(): Promise<void>;
   detach(): void;
   __internal_getRuntime(): ThreadListItemRuntime;
 }
@@ -5323,6 +5287,7 @@ declare const ThreadListItemRuntimeProvider: FC<PropsWithChildren<{
 type ThreadListItemRuntimeState = {
   readonly isMain: boolean;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
   readonly id: string;
   readonly remoteId: string | undefined;
   readonly externalId: string | undefined;
@@ -5341,6 +5306,7 @@ type ThreadListItemState = {
   readonly status: ThreadListItemStatus;
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning: boolean;
+  readonly isMounted: boolean;
 };
 
 type ThreadListItemState$1 = ThreadListItemRuntimeState;
@@ -5415,7 +5381,8 @@ type ThreadListRuntimeCore = {
   archivedThreadIds: readonly string[];
   readonly threadItems: Readonly<Record<string, ThreadListItemCoreState>>;
   getMainThreadRuntimeCore(): ThreadRuntimeCore;
-  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore;
+  getThreadRuntimeCore(threadId: string): ThreadRuntimeCore | undefined;
+  __internal_isThreadMounted?(threadId: string): boolean;
   unstable_isThreadRunning?(threadId: string): boolean;
   unstable_subscribeThreadEvents?(callback: (event: ThreadListRuntimeEvent) => void): Unsubscribe$1;
   getItemById(threadId: string): ThreadListItemCoreState | undefined;
@@ -5487,7 +5454,7 @@ type ThreadListState = {
   } | undefined;
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
-  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isRunning" | "threadId">>>;
+  readonly threadItems: Readonly<Record<string, Omit<ThreadListItemRuntimeState, "isMain" | "isMounted" | "isRunning" | "threadId">>>;
 };
 
 type ThreadMessage = BaseThreadMessage & (ThreadSystemMessage | ThreadUserMessage | ThreadAssistantMessage);
@@ -5697,10 +5664,6 @@ declare namespace ThreadPrimitiveUnstable_MessageById {
 
 declare const ThreadPrimitiveUnstable_MessageById: FC<ThreadPrimitiveUnstable_MessageById.Props>;
 
-type ThreadReplyScope = object;
-
-type ThreadReplyState = "in-progress" | "interrupted";
-
 type ThreadRow = {
   readonly type: "message";
   readonly key: string;
@@ -5725,6 +5688,8 @@ type ThreadRow = {
 type ThreadRowsOptions = {
   readonly groupBy?: ((part: PartState, context: GroupByContext) => readonly `group-${string}`[] | null) | undefined;
 };
+
+type ThreadRunState = "in-progress" | "interrupted";
 
 type ThreadRuntime = {
   readonly path: ThreadRuntimePath;
@@ -5801,6 +5766,10 @@ type ThreadRuntimeCore = Readonly<{
   loadEarlier?(): Promise<void>;
   isRunning?: boolean | undefined;
   canResume?: boolean | undefined;
+  __internal_replyRunState?: ThreadRunState | undefined;
+  __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+  __internal_refreshRun?: () => Promise<void>;
+  __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
   messages: readonly ThreadMessage[];
   state: ReadonlyJSONValue;
   suggestions: readonly ThreadSuggestion[];
@@ -5894,6 +5863,10 @@ declare class ThreadRuntimeImpl implements ThreadRuntime {
       loadEarlier?(): Promise<void>;
       isRunning?: boolean | undefined;
       canResume?: boolean | undefined;
+      __internal_replyRunState?: ThreadRunState | undefined;
+      __internal_setReplyRunState?: (state: ThreadRunState | undefined) => void;
+      __internal_refreshRun?: () => Promise<void>;
+      __internal_registerRunRefresh?: (refresh: () => Promise<void>) => Unsubscribe$1;
       messages: readonly ThreadMessage[];
       state: ReadonlyJSONValue;
       suggestions: readonly ThreadSuggestion[];
@@ -5964,6 +5937,7 @@ type ThreadRuntimeState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume: boolean;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly ThreadMessage[];
   readonly state: ReadonlyJSONValue;
@@ -5982,6 +5956,7 @@ type ThreadState = {
   readonly isLoadingEarlier: boolean;
   readonly isRunning: boolean;
   readonly canResume?: boolean | undefined;
+  readonly runState?: ThreadRunState | undefined;
   readonly capabilities: RuntimeCapabilities;
   readonly messages: readonly MessageState[];
   readonly tasks: readonly TaskState[];
@@ -7129,7 +7104,7 @@ declare function humanTool(): never;
 declare const inMemoryThreadListTransformScopes: (scopes: ScopesConfig, parent: AssistantClient) => void;
 
 declare namespace entry_react_exports {
-  export { AssistantContextConfig, AssistantDataUI, AssistantDataUIProps, AssistantInteractableProps, AssistantProviderBase, AssistantProviderBaseProps, AssistantRuntimeProvider, AssistantTool, AssistantToolProps, AssistantToolUI, AssistantToolUIProps, AssistantTransportCommand, AssistantTransportConnectionMetadata, AssistantTransportOptions, AssistantTransportProtocol, AsyncStorageLike, ChainOfThoughtByIndicesProvider, ChainOfThoughtPartByIndexProvider, ChainOfThoughtPrimitiveParts, CloudFileAttachmentAdapter, CloudThreadListAdapterOptions, ComposerAttachmentByIndexProvider, ComposerPrimitiveAttachmentByIndex, ComposerPrimitiveAttachments, ComposerPrimitiveIf, ComposerPrimitiveQueue, DataMessagePartComponent, DataMessagePartProps, DataRenderers, DataRenderersClientSchema, DataRenderersMethods, DataRenderersState, EmptyMessagePartComponent, EmptyMessagePartProps, EnrichedPartState, ExternalMessageConversionCache, FileMessagePartComponent, FileMessagePartProps, GenerativeUIComponentRegistry, GenerativeUIMessagePartComponent, GenerativeUIMessagePartProps, GenerativeUIRender, GenerativeUIRenderError, GenerativeUIRenderProps, GroupByContext, ImageMessagePartComponent, ImageMessagePartProps, InteractableDefinition, InteractablePersistedState, InteractablePersistenceAdapter, InteractablePersistenceStatus, InteractableRegistration, InteractableStateSchema, Interactables, InteractablesClientSchema, InteractablesMethods, InteractablesState, JoinStrategy, LocalRuntimeOptions, McpAppResourceOutput, McpToolkitDefinition, McpToolkitEntry, McpToolkitToolConfig, MessageAttachmentByIndexProvider, MessageByIndexProvider, MessagePartComponent, MessagePartPrimitiveInProgress, MessagePrimitiveAttachmentByIndex, MessagePrimitiveAttachments, MessagePrimitiveGenerativeUI, MessagePrimitiveGroupedParts, MessagePrimitivePartByIndex, MessagePrimitiveParts, MessagePrimitiveQuote, PartByIndexProvider, PartPrimitiveMessages, PartPrimitiveMessagesImpl, PartState, ProviderToolConfig, QueueItemByIndexProvider, QueueItemByIndexProviderProps, QuoteMessagePartComponent, QuoteMessagePartProps, ReadonlyThreadProvider, ReasoningGroupComponent, ReasoningGroupProps, ReasoningMessagePartComponent, ReasoningMessagePartProps, RemoteThreadListHookInstanceManager, RemoteThreadListThreadListRuntimeCore, RuntimeAdapter, RuntimeAdapterProvider, RuntimeAdapters, RuntimeExtras, SendCommandsRequestBody, SourceMessagePartComponent, SourceMessagePartProps, StreamingTimingAccessors, StreamingTimingOptions, StreamingTimingState, SuggestionByIndexProvider, SuggestionByIndexProviderProps, TextMessagePartComponent, TextMessagePartProps, TextMessagePartProvider, ThreadListItemByIndexProvider, ThreadListItemPrimitiveTitle, ThreadListItemRuntimeProvider, ThreadListPrimitiveItemByIndex, ThreadListPrimitiveItems, ThreadPrimitiveMessageByIndex, ThreadPrimitiveMessages, ThreadPrimitiveMessagesImpl, ThreadPrimitiveRow, ThreadPrimitiveSuggestionByIndex, ThreadPrimitiveSuggestions, ThreadPrimitiveSuggestionsImpl, ThreadPrimitiveUnstable_MessageById, ThreadReplyState, ThreadRow, ThreadRowsOptions, TitleGenerationAdapter, ToolArgsStatus, ToolCallMessagePartComponent, ToolCallMessagePartProps, ToolCallText, ToolDefinition, Toolkit, ToolkitDefinition, ToolkitDefinitionEntry, Tools, ToolsClientSchema, ToolsMethods, ToolsState, Unstable_AudioMessagePartComponent, Unstable_AudioMessagePartProps, Unstable_InferInteractableState, Unstable_InteractableConfig, Unstable_InteractableDefinition, Unstable_InteractablePersistedState, Unstable_InteractablePersistenceAdapter, Unstable_InteractablePersistenceStatus, Unstable_InteractableRegistration, Unstable_InteractableStateSchema, Unstable_InteractableToolConfig, Unstable_InteractableToolRenderProps, Unstable_InteractableVersionInfo, Unstable_InteractablesClientSchema, Unstable_InteractablesConfig, Unstable_InteractablesMethods, Unstable_InteractablesState, UseActionBarCopyOptions, UseComposerIfProps, UseSuggestionTriggerOptions, convertExternalMessages, createCloudThreadListAdapter, createExternalMessageConversionCache, createLocalStorageAdapter, createMessageConverter, createRuntimeExtras, createSimpleTitleAdapter, createThreadRowsSelector, defineMcpToolkit, defineToolkit, externalTool, getMessageQuote, getRenderComponent, groupPartByType, hitl, hitlTool, humanTool, makeAssistantDataUI, makeAssistantTool, makeAssistantToolUI, defaultComponents as messagePartsDefaultComponents, providerTool, splitLocalRuntimeOptions, stubTool, unstable_Interactables, unstable_createRuntimeExtrasFromBrand, unstable_interactableTool, unstable_useInteractable, unstable_useInteractableState, unstable_useInteractableVersions, unstable_useThreadMessageIds, useActionBarCopy, useActionBarEdit, useActionBarFeedbackNegative, useActionBarFeedbackPositive, useActionBarRefreshRun, useActionBarReload, useActionBarResume, useActionBarSpeak, useActionBarStopSpeaking, useAssistantCloudThreadHistoryAdapter, useAssistantContext, useAssistantDataUI, useAssistantInstructions, useAssistantInteractable, useAssistantTool, useAssistantToolUI, useAssistantTransportRuntime, useAssistantTransportSendCommand, useAssistantTransportState, useAuiToolOverrides, useBranchPickerNext, useBranchPickerPrevious, useCloudThreadListAdapter, useCloudThreadListRuntime, useComposerAddAttachment, useComposerCancel, useComposerDictate, useComposerResume, useComposerSend, useEditComposerCancel, useEditComposerSend, useExternalMessageConverter, useExternalStoreRuntime, useExternalStoreSharedOptions, useInlineRender, useInteractableState, useLocalRuntime, useMessageBranching, useMessageError, useMessageReload, useRemoteThreadListRuntime, useRuntimeAdapters, useStreamingTiming, useSuggestionTrigger, useThreadIsEmpty, useThreadIsRunning, useThreadListItemArchive, useThreadListItemDelete, useThreadListItemTrigger, useThreadListItemUnarchive, useThreadListLoadMore, useThreadListNew, useThreadMessages, useThreadReplyState, useToolArgsStatus, useVoiceControls, useVoiceState, useVoiceVolume };
+  export { AssistantContextConfig, AssistantDataUI, AssistantDataUIProps, AssistantInteractableProps, AssistantProviderBase, AssistantProviderBaseProps, AssistantRuntimeProvider, AssistantTool, AssistantToolProps, AssistantToolUI, AssistantToolUIProps, AssistantTransportCommand, AssistantTransportConnectionMetadata, AssistantTransportOptions, AssistantTransportProtocol, AsyncStorageLike, ChainOfThoughtByIndicesProvider, ChainOfThoughtPartByIndexProvider, ChainOfThoughtPrimitiveParts, CloudFileAttachmentAdapter, CloudThreadListAdapterOptions, ComposerAttachmentByIndexProvider, ComposerPrimitiveAttachmentByIndex, ComposerPrimitiveAttachments, ComposerPrimitiveIf, ComposerPrimitiveQueue, DataMessagePartComponent, DataMessagePartProps, DataRenderers, DataRenderersClientSchema, DataRenderersMethods, DataRenderersState, EmptyMessagePartComponent, EmptyMessagePartProps, EnrichedPartState, ExternalMessageConversionCache, FileMessagePartComponent, FileMessagePartProps, GenerativeUIComponentRegistry, GenerativeUIMessagePartComponent, GenerativeUIMessagePartProps, GenerativeUIRender, GenerativeUIRenderError, GenerativeUIRenderProps, GroupByContext, GroupPartType, ImageMessagePartComponent, ImageMessagePartProps, InteractableDefinition, InteractablePersistedState, InteractablePersistenceAdapter, InteractablePersistenceStatus, InteractableRegistration, InteractableStateSchema, Interactables, InteractablesClientSchema, InteractablesMethods, InteractablesState, JoinStrategy, LocalRuntimeOptions, McpAppResourceOutput, McpToolkitDefinition, McpToolkitEntry, McpToolkitToolConfig, MessageAttachmentByIndexProvider, MessageByIndexProvider, MessagePartComponent, MessagePartPrimitiveInProgress, MessagePrimitiveAttachmentByIndex, MessagePrimitiveAttachments, MessagePrimitiveGenerativeUI, MessagePrimitiveGroupedParts, MessagePrimitivePartByIndex, MessagePrimitiveParts, MessagePrimitiveQuote, PartByIndexProvider, PartPrimitiveMessages, PartPrimitiveMessagesImpl, PartState, ProviderToolConfig, QueueItemByIndexProvider, QueueItemByIndexProviderProps, QuoteMessagePartComponent, QuoteMessagePartProps, ReadonlyThreadProvider, ReasoningGroupComponent, ReasoningGroupProps, ReasoningMessagePartComponent, ReasoningMessagePartProps, RemoteThreadListHookInstanceManager, RemoteThreadListThreadListRuntimeCore, RuntimeAdapter, RuntimeAdapterProvider, RuntimeAdapters, RuntimeExtras, SendCommandsRequestBody, SourceMessagePartComponent, SourceMessagePartProps, StreamingTimingAccessors, StreamingTimingOptions, StreamingTimingState, SuggestionByIndexProvider, SuggestionByIndexProviderProps, TextMessagePartComponent, TextMessagePartProps, TextMessagePartProvider, ThreadListItemByIndexProvider, ThreadListItemPrimitiveTitle, ThreadListItemRuntimeProvider, ThreadListPrimitiveItemByIndex, ThreadListPrimitiveItems, ThreadPrimitiveMessageByIndex, ThreadPrimitiveMessages, ThreadPrimitiveMessagesImpl, ThreadPrimitiveRow, ThreadPrimitiveSuggestionByIndex, ThreadPrimitiveSuggestions, ThreadPrimitiveSuggestionsImpl, ThreadPrimitiveUnstable_MessageById, ThreadRow, ThreadRowsOptions, TitleGenerationAdapter, ToolArgsStatus, ToolCallMessagePartComponent, ToolCallMessagePartProps, ToolCallText, ToolDefinition, Toolkit, ToolkitDefinition, ToolkitDefinitionEntry, Tools, ToolsClientSchema, ToolsMethods, ToolsState, Unstable_AudioMessagePartComponent, Unstable_AudioMessagePartProps, Unstable_InferInteractableState, Unstable_InteractableConfig, Unstable_InteractableDefinition, Unstable_InteractablePersistedState, Unstable_InteractablePersistenceAdapter, Unstable_InteractablePersistenceStatus, Unstable_InteractableRegistration, Unstable_InteractableStateSchema, Unstable_InteractableToolConfig, Unstable_InteractableToolRenderProps, Unstable_InteractableVersionInfo, Unstable_InteractablesClientSchema, Unstable_InteractablesConfig, Unstable_InteractablesMethods, Unstable_InteractablesState, UseActionBarCopyOptions, UseComposerIfProps, UseSuggestionTriggerOptions, convertExternalMessages, createCloudThreadListAdapter, createExternalMessageConversionCache, createLocalStorageAdapter, createMessageConverter, createRuntimeExtras, createSimpleTitleAdapter, createThreadRowsSelector, defineMcpToolkit, defineToolkit, externalTool, getMessageQuote, getRenderComponent, groupPartByType, hitl, hitlTool, humanTool, makeAssistantDataUI, makeAssistantTool, makeAssistantToolUI, defaultComponents as messagePartsDefaultComponents, providerTool, splitLocalRuntimeOptions, stubTool, unstable_Interactables, unstable_createRuntimeExtrasFromBrand, unstable_interactableTool, unstable_useInteractable, unstable_useInteractableState, unstable_useInteractableVersions, unstable_useThreadMessageIds, useActionBarCopy, useActionBarEdit, useActionBarFeedbackNegative, useActionBarFeedbackPositive, useActionBarRefreshRun, useActionBarReload, useActionBarResume, useActionBarSpeak, useActionBarStopSpeaking, useAssistantCloudThreadHistoryAdapter, useAssistantContext, useAssistantDataUI, useAssistantInstructions, useAssistantInteractable, useAssistantTool, useAssistantToolUI, useAssistantTransportRuntime, useAssistantTransportSendCommand, useAssistantTransportState, useAuiToolOverrides, useBranchPickerNext, useBranchPickerPrevious, useCloudThreadListAdapter, useCloudThreadListRuntime, useComposerAddAttachment, useComposerCancel, useComposerDictate, useComposerResume, useComposerSend, useEditComposerCancel, useEditComposerSend, useExternalMessageConverter, useExternalStoreRuntime, useExternalStoreSharedOptions, useInlineRender, useInteractableState, useLocalRuntime, useMessageBranching, useMessageError, useMessageReload, useRemoteThreadListRuntime, useRuntimeAdapters, useStreamingTiming, useSuggestionTrigger, useThreadIsEmpty, useThreadIsRunning, useThreadListItemArchive, useThreadListItemDelete, useThreadListItemTrigger, useThreadListItemUnarchive, useThreadListLoadMore, useThreadListNew, useThreadMessages, useToolArgsStatus, useVoiceControls, useVoiceState, useVoiceVolume };
 }
 
 declare namespace entry_root_exports {
@@ -7149,7 +7124,7 @@ declare namespace entry_react_internal_exports {
 }
 
 declare namespace entry_store_internal_exports {
-  export { AttachmentRuntimeClient, ComposerClient, HideAndFloatStatus, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarFloatStatus, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerAddAttachmentDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, createCopyFeedbackSession, defaultCopyToClipboard, isDevelopment, messageErrorText, setThreadReplyState, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadReplyScopeOf, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
+  export { AttachmentRuntimeClient, ComposerClient, HideAndFloatStatus, MessageClient, MessagePartClient, ThreadClient, ThreadListClient, ThreadListItemClient, actionBarCopyDisabled, actionBarEditDisabled, actionBarFloatStatus, actionBarRefreshRunDisabled, actionBarReloadDisabled, actionBarResumeDisabled, actionBarSpeakDisabled, attachmentThumbLabel, baseRuntimeAdapterTransformScopes, branchPickerNextDisabled, branchPickerPreviousDisabled, composerAddAttachmentDisabled, composerCancelDisabled, composerInputDisabled, composerResumeDisabled, composerSendDisabled, createCopyFeedbackSession, defaultCopyToClipboard, isDevelopment, messageErrorText, suggestionSendMode, suggestionTriggerDisabled, threadListItemUnarchiveDisabled, threadListLoadMoreDisabled, threadResumeDisabled, triggerSuggestion, useThreadSelectionEvents };
 }
 
 declare function invokeUserCallback<TArgs extends readonly unknown[]>(tag: string, name: string, callback: ((...args: TArgs) => unknown) | undefined, ...args: TArgs): void | Promise<void>;
@@ -7273,8 +7248,6 @@ declare const runtimeAdapterTransformScopes: (scopes: ScopesConfig, parent: Assi
 
 declare const scanPendingToolCalls: <TMessage, TToolCall>(messages: readonly TMessage[], getMessage: (message: TMessage) => PendingToolCallMessage<TToolCall>, getToolCallId: (toolCall: TToolCall) => string) => TToolCall[];
 
-declare const setThreadReplyState: (scope: ThreadReplyScope, threadItemId: string, state: ThreadReplyState | undefined) => void;
-
 declare const shallowArrayEqual: (a: readonly unknown[], b: readonly unknown[]) => boolean;
 
 declare const shouldContinue: (result: ThreadAssistantMessage, humanToolNames: string[] | undefined) => boolean;
@@ -7325,8 +7298,6 @@ declare const takeCompleteToolResultBatch: <T>(buffer: Map<string, T>, orderedId
 declare const threadListItemUnarchiveDisabled: (s: AssistantState) => boolean;
 
 declare const threadListLoadMoreDisabled: (s: AssistantState) => boolean;
-
-declare const threadReplyScopeOf: (aui: AssistantClient) => ThreadReplyScope;
 
 declare const threadResumeDisabled: (s: AssistantState) => boolean;
 
@@ -7627,8 +7598,6 @@ declare const useThreadListNew: () => {
 declare const useThreadMessageIds: () => readonly string[];
 
 declare const useThreadMessages: () => readonly MessageState[];
-
-declare const useThreadReplyState: () => ThreadReplyState | undefined;
 
 declare const useThreadResume: () => {
   resume: () => void;

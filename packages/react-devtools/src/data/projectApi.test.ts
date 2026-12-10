@@ -1,4 +1,15 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import {
+  type AssistantClient,
+  AssistantRuntimeProvider,
+  type ThreadMessage,
+  useAui,
+  useExternalStoreRuntime,
+} from "@assistant-ui/react";
 import { describe, expect, it } from "vitest";
+import { resolveConversationDotState } from "../views/thread/ConversationStatusDot";
+import { parseThreadPreview } from "../views/thread/utils";
 import { projectApi } from "./projectApi";
 
 type Scope = (() => unknown) & {
@@ -208,6 +219,7 @@ describe("projectApi", () => {
         getState: () => ({
           threadIds: ["__proto__"],
           archivedThreadIds: [],
+          threadItems: [{ id: "__proto__", isMounted: true }],
         }),
         __internal_getAssistantRuntime: () => ({
           threads: {
@@ -239,5 +251,116 @@ describe("projectApi", () => {
       messages: [],
       composer: { text: "" },
     });
+  });
+});
+
+// The client of an external store runtime that lists two threads and mounts
+// only the selected one.
+const externalStoreClient = () => {
+  let aui: AssistantClient | undefined;
+  const Capture = () => {
+    aui = useAui();
+    return null;
+  };
+  const App = () => {
+    const runtime = useExternalStoreRuntime<ThreadMessage>({
+      messages: [],
+      onNew: async () => {},
+      adapters: {
+        threadList: {
+          threadId: "selected",
+          threads: [
+            { id: "selected", status: "regular" as const },
+            { id: "unmounted", status: "regular" as const },
+          ],
+        },
+      },
+    });
+    return createElement(
+      AssistantRuntimeProvider,
+      { runtime },
+      createElement(Capture),
+    );
+  };
+  renderToString(createElement(App));
+  return aui!;
+};
+
+describe("projectApi thread snapshots", () => {
+  it("shows a listed thread that is not mounted as not loaded", () => {
+    const aui = externalStoreClient();
+    expect(
+      aui.threads
+        .getState()
+        .threadItems.map(({ id, isMounted }) => [id, isMounted]),
+    ).toEqual([
+      ["selected", true],
+      ["unmounted", false],
+    ]);
+
+    const { threadSnapshots } = projectApi(1, { api: aui, logs: [] });
+
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(["selected"]);
+    const main = parseThreadPreview(threadSnapshots?.["selected"]) ?? undefined;
+    expect(
+      resolveConversationDotState({
+        item: { id: "unmounted" },
+        mainThreadId: "selected",
+        main,
+        snapshots: threadSnapshots,
+      }),
+    ).toBe("unloaded");
+  });
+
+  it.each([
+    {
+      name: "skips a thread whose item is not mounted, without asking for its runtime",
+      threadItems: [
+        { id: "selected", isMounted: true },
+        { id: "unmounted", isMounted: false },
+      ],
+      expected: ["selected"],
+    },
+    {
+      name: "reads every listed thread when the items have no isMounted, as an older @assistant-ui/react reports them",
+      threadItems: [{ id: "selected" }, { id: "unmounted" }],
+      expected: ["selected", "unmounted"],
+    },
+  ])("$name", ({ threadItems, expected }) => {
+    const requested: string[] = [];
+    const threads = scope(
+      "root",
+      {},
+      {
+        getState: () => ({
+          threadIds: ["selected", "unmounted"],
+          archivedThreadIds: [],
+          threadItems,
+        }),
+        __internal_getAssistantRuntime: () => ({
+          threads: {
+            getById: (threadId: string) => {
+              requested.push(threadId);
+              return {
+                getState: () => ({
+                  messages: [],
+                  suggestions: [],
+                  capabilities: {},
+                }),
+                composer: { getState: () => ({ text: "" }) },
+              };
+            },
+          },
+        }),
+      },
+    );
+
+    const { threadSnapshots } = projectApi(1, {
+      api: { threads },
+      logs: [],
+    } as unknown as Parameters<typeof projectApi>[1]);
+
+    expect(requested).toEqual(expected);
+    expect(Object.keys(threadSnapshots ?? {})).toEqual(expected);
   });
 });

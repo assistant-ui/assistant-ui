@@ -9,10 +9,11 @@ import {
 import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { MessageRuntime } from "../../runtime/api/message-runtime";
 import { useSubscribable } from "./useSubscribable";
+import { createValueAccessor } from "./createValueAccessor";
 import { liveRef } from "./liveRef";
 import { ComposerClient } from "./composer-runtime-client";
 import { MessagePartClient } from "./message-part-runtime-client";
-import { getMessageRunState } from "../message-run-state";
+import { getMessageRunState } from "../../runtime/utils/run-state";
 import type { MessageState } from "../scopes/message";
 import { AttachmentRuntimeClient } from "./attachment-runtime-client";
 import { getMessagePartKeys } from "../../utils/getMessagePartKeys";
@@ -51,6 +52,22 @@ const useMessagePartByIndex = ({
 
 const MessagePartByIndex = resource(useMessagePartByIndex);
 
+const createPartAccessor =
+  (
+    content: MessageState["content"],
+    parts: ReturnType<typeof useClientLookup<ClientOutput<"part">>>,
+  ): ClientOutput<"message">["part"] =>
+  (selector) => {
+    if ("index" in selector) {
+      return parts.get({ index: selector.index });
+    }
+    const index = content.findIndex(
+      (part) =>
+        part.type === "tool-call" && part.toolCallId === selector.toolCallId,
+    );
+    return parts.get({ index });
+  };
+
 const useMessageClient = ({
   runtime,
   threadIdRef,
@@ -73,7 +90,8 @@ const useMessageClient = ({
     () => liveRef(() => runtime.getState().id),
     [runtime],
   );
-  const previousStatus = useRef(runtimeState.status);
+  const { status, id: messageId } = runtimeState;
+  const previousStatus = useRef(status);
   const emitMessageEvent = (
     event:
       | "message.reload"
@@ -85,7 +103,6 @@ const useMessageClient = ({
   };
 
   useEffect(() => {
-    const status = runtimeState.status;
     const previous = previousStatus.current;
     previousStatus.current = status;
     if (
@@ -95,11 +112,11 @@ const useMessageClient = ({
     ) {
       emit("message.error", {
         threadId,
-        messageId: runtimeState.id,
+        messageId,
         reason: "error",
       });
     }
-  }, [runtimeState.status, runtimeState.id, emit, threadId]);
+  }, [status, messageId, emit, threadId]);
 
   const composer = useClientResource(
     ComposerClient({
@@ -145,9 +162,9 @@ const useMessageClient = ({
   ]);
 
   return {
-    getState: () => state,
+    getState: createValueAccessor(state),
 
-    composer: () => composer.methods,
+    composer: createValueAccessor(composer.methods),
 
     delete: () => runtime.delete(),
     reload: (config) => {
@@ -165,18 +182,7 @@ const useMessageClient = ({
       return runtime.switchToBranch(options);
     },
     getCopyText: () => runtime.unstable_getCopyText(),
-    part: (selector) => {
-      if ("index" in selector) {
-        return parts.get({ index: selector.index });
-      } else {
-        const index = runtimeState.content.findIndex(
-          (part) =>
-            part.type === "tool-call" &&
-            part.toolCallId === selector.toolCallId,
-        );
-        return parts.get({ index });
-      }
-    },
+    part: createPartAccessor(runtimeState.content, parts),
 
     attachment: attachments.get,
 

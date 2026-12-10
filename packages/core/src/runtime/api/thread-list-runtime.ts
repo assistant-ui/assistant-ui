@@ -23,6 +23,7 @@ import {
   type ThreadRuntimeCoreBinding,
   ThreadRuntimeImpl,
 } from "./thread-runtime";
+import { EMPTY_THREAD_CORE } from "../../runtimes/remote-thread-list/empty-thread-core";
 
 const RESOLVED_PROMISE = Promise.resolve();
 const NOOP_UNSUBSCRIBE = () => {};
@@ -46,7 +47,10 @@ export type ThreadListState = {
   readonly threadItems: Readonly<
     Record<
       string,
-      Omit<ThreadListItemRuntimeState, "isMain" | "threadId" | "isRunning">
+      Omit<
+        ThreadListItemRuntimeState,
+        "isMain" | "threadId" | "isRunning" | "isMounted"
+      >
     >
   >;
 };
@@ -117,7 +121,7 @@ const getThreadListState = (
   };
 };
 
-const getThreadListItemState = (
+export const getThreadListItemState = (
   threadList: ThreadListRuntimeCore,
   threadId: string | undefined,
 ): ThreadListItemRuntimeState | SKIP_UPDATE => {
@@ -135,6 +139,9 @@ const getThreadListItemState = (
     custom: threadData.custom,
     isMain: threadData.id === threadList.mainThreadId,
     isRunning: threadList.unstable_isThreadRunning?.(threadData.id) ?? false,
+    isMounted:
+      threadList.__internal_isThreadMounted?.(threadData.id) ??
+      threadList.getThreadRuntimeCore(threadData.id) !== undefined,
   };
 };
 
@@ -268,6 +275,8 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
   private _createItemStateBinding(
     threadId: string,
   ): ThreadListItemStateBinding {
+    if (!this._core.getItemById(threadId))
+      throw new Error(`Thread "${threadId}" not found.`);
     return new ShallowMemoizeSubject({
       path: {
         ref: `threadItems[threadId=${threadId}]`,
@@ -281,13 +290,21 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
   }
 
   public getById(threadId: string) {
+    let resolved = false;
     return new this._runtimeFactory(
       new NestedSubscriptionSubject({
         path: {
           ref: `threads[threadId=${JSON.stringify(threadId)}]`,
           threadSelector: { type: "threadId", threadId },
         },
-        getState: () => this._core.getThreadRuntimeCore(threadId),
+        // A thread without a runtime resolves to the empty thread, and once resolved, a handle keeps the runtime it had instead, as when its thread is detached or leaves the list.
+        // An unknown thread throws before this runs, from the item binding below.
+        getState: () => {
+          const runtime = this._core.getThreadRuntimeCore(threadId);
+          if (runtime === undefined && resolved) return SKIP_UPDATE;
+          resolved = true;
+          return runtime ?? EMPTY_THREAD_CORE;
+        },
         subscribe: (callback) => this._core.subscribe(callback),
       }),
       this._createItemStateBinding(threadId),

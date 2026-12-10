@@ -23,17 +23,19 @@ export namespace ThreadPrimitiveResume {
  * stopped before it stored a reply (the tab that ran it closed or lost its
  * connection). It runs from that message, so the answer is its first reply
  * and no branch is left beside it. It renders disabled unless
- * `useThreadReplyState()` reads `interrupted`.
+ * `s.thread.runState` reads `interrupted`.
  *
  * @example
  * ```tsx
- * const InterruptedBar = () =>
- *   useThreadReplyState() === "interrupted" ? (
- *     <div>
- *       This response was interrupted.
- *       <ThreadPrimitive.Resume>Resume</ThreadPrimitive.Resume>
- *     </div>
- *   ) : null;
+ * <AuiIf
+ *   condition={(s) =>
+ *     s.thread.runState === "interrupted" &&
+ *     s.thread.messages.at(-1)?.role === "user"
+ *   }
+ * >
+ *   This response was interrupted.
+ *   <ThreadPrimitive.Resume>Resume</ThreadPrimitive.Resume>
+ * </AuiIf>
  * ```
  */
 export const ThreadPrimitiveResume = createActionButton(

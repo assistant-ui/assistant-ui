@@ -9,6 +9,10 @@ type OpenRun = {
   leaseId: string;
   intervalMs: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** Set when the run's final write failed: the lease stays open for a retry but no longer beats, so readers see it go stale. */
+  quiet: boolean;
+  /** Every write under the lease so far was refused with lease_mismatch, so none has bound it to a message. */
+  unbound: boolean;
 };
 
 /**
@@ -80,12 +84,14 @@ export class RunLeaseManager {
   ): Promise<boolean> {
     const pending = this.runBegins.get(messageId);
     if (pending) return pending;
-    if (
-      this.runs.has(messageId) ||
-      this.isPersisted(messageId) ||
-      !fitsExternalId(messageId)
-    )
+    if (this.runs.has(messageId) || this.isPersisted(messageId))
       return isOpen(this.runs.get(messageId));
+    if (!fitsExternalId(messageId)) {
+      console.warn(
+        `[assistant-cloud] Message id "${messageId.slice(0, 40)}${messageId.length > 40 ? "…" : ""}" cannot be an external id (1 to 255 characters), so its run gets no lease and no checkpoints.`,
+      );
+      return false;
+    }
     return this.openThreadRun(threadId, messageId, parentId, false);
   }
 
@@ -159,14 +165,19 @@ export class RunLeaseManager {
       const open = this.runs.get(messageId);
       if (!isOpen(open)) throw new Error("The run lease was lost.");
       const parent_id = parentId ? await this.resolveParentId(parentId) : null;
-      const created = await this.leaseWrite(messageId, () =>
-        this.getCloud().threads.messages.create(threadId, {
-          parent_id,
-          external_id: messageId,
-          format,
-          content,
-          lease_id: open.leaseId,
-        }),
+      const created = await this.leaseWrite(
+        threadId,
+        messageId,
+        open,
+        phase,
+        (lease_id) =>
+          this.getCloud().threads.messages.create(threadId, {
+            parent_id,
+            external_id: messageId,
+            format,
+            content,
+            lease_id,
+          }),
       );
       if (!created) throw new Error("The run lease was lost.");
       record(created.message_id);
@@ -177,16 +188,68 @@ export class RunLeaseManager {
 
   /** A write as the lease holder; undefined once the server refused the lease, which is then lost for good. */
   private async leaseWrite<T>(
+    threadId: string,
     messageId: string,
-    write: () => Promise<T>,
+    open: OpenRun,
+    phase: CloudMessageRunPhase,
+    write: (leaseId: string | undefined) => Promise<T>,
   ): Promise<T | undefined> {
     try {
-      return await write();
+      return await this.holderWrite(threadId, messageId, open, write);
     } catch (error) {
+      // A reset since the write started leaves the id to whichever run holds it now.
+      const held = this.runs.get(messageId) === open;
       const code = lostLeaseCode(error);
-      if (!code) throw error;
-      this.loseRun(messageId, code);
-      return undefined;
+      if (code) {
+        if (held) this.loseRun(messageId, code);
+        return undefined;
+      }
+      if (held && phase !== "running") {
+        open.quiet = true;
+        clearTimeout(open.timer);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Writes with the lease. A server before v0.2.12 answers lease_mismatch to
+   * every write under a lease that no write has bound to a message yet, as a
+   * run opened on v0.2.12 meets while the server rolls between the two, even
+   * after a newer run replaced the lease. v0.2.12 takes such a write or
+   * answers run_ended. So after a lease_mismatch the write lands without the
+   * lease if a heartbeat, which both answer alike, shows the lease still
+   * running and this run still holds it. A pod before v0.2.12 has no write
+   * conditional on an unbound lease, so a newer run that opens between the
+   * heartbeat and the write leaves the rows as if the write had landed just
+   * before it; the run's next write is refused.
+   */
+  private async holderWrite<T>(
+    threadId: string,
+    messageId: string,
+    open: OpenRun,
+    write: (leaseId: string | undefined) => Promise<T>,
+  ): Promise<T> {
+    try {
+      const written = await write(open.leaseId);
+      open.unbound = false;
+      return written;
+    } catch (error) {
+      if (!open.unbound || lostLeaseCode(error) !== "lease_mismatch") {
+        open.unbound = false;
+        throw error;
+      }
+      const beat = await this.getCloud()
+        .threads.runs.heartbeat(threadId, open.leaseId)
+        .catch((failure: unknown) => {
+          throw failure instanceof CloudAPIError &&
+            (failure.status === 409 || failure.status === 404)
+            ? error
+            : failure;
+        });
+      open.intervalMs = beat.heartbeat_interval_ms;
+      if (this.runs.get(messageId) !== open) throw error;
+      return write(undefined);
     }
   }
 
@@ -196,11 +259,13 @@ export class RunLeaseManager {
     open: OpenRun,
     phase: CloudMessageRunPhase,
   ): Promise<void> {
+    const held = this.runs.get(messageId) === open;
     if (phase === "running") {
-      this.scheduleHeartbeat(messageId);
+      open.quiet = false;
+      if (held) this.scheduleHeartbeat(messageId);
       return;
     }
-    this.closeRun(messageId, "ended");
+    if (held) this.closeRun(messageId, "ended");
     await this.getCloud()
       .threads.runs.end(open.threadId, open.leaseId, { reason: phase })
       .catch((error: unknown) => {
@@ -226,12 +291,33 @@ export class RunLeaseManager {
         await cloud.threads.messages.update(threadId, remoteId, { content });
         return;
       }
-      const written = await this.leaseWrite(messageId, () =>
-        cloud.threads.messages
-          .update(open.threadId, remoteId, { content, lease_id: open.leaseId })
-          .then(() => true),
+      const written = await this.leaseWrite(
+        open.threadId,
+        messageId,
+        open,
+        phase,
+        (lease_id) =>
+          cloud.threads.messages
+            .update(open.threadId, remoteId, { content, lease_id })
+            .then(() => true),
       );
       if (written) await this.afterLeaseWrite(messageId, open, phase);
+    });
+  }
+
+  /** Ends the lease of a reply that is being deleted, also one that is still opening or has stored nothing. */
+  async endDeleted(messageId: string): Promise<void> {
+    const runs = this.runs;
+    await this.runBegins.get(messageId)?.catch(() => undefined);
+    // A reset meanwhile leaves the id to whichever run holds it now.
+    if (this.runs !== runs || !isOpen(runs.get(messageId))) return;
+    await this.serializeRun(messageId, async () => {
+      const open = runs.get(messageId);
+      // A lease that cannot be ended stops beating all the same, and the server ends it once it has gone quiet.
+      if (this.runs === runs && isOpen(open))
+        await this.afterLeaseWrite(messageId, open, "cancelled").catch(
+          () => undefined,
+        );
     });
   }
 
@@ -256,13 +342,15 @@ export class RunLeaseManager {
       leaseId: lease.lease_id,
       intervalMs: lease.heartbeat_interval_ms,
       timer: undefined,
+      quiet: false,
+      unbound: true,
     });
     this.scheduleHeartbeat(messageId);
   }
 
   private scheduleHeartbeat(messageId: string) {
     const open = this.runs.get(messageId);
-    if (!isOpen(open)) return;
+    if (!isOpen(open) || open.quiet) return;
     if (open.timer !== undefined) clearTimeout(open.timer);
     open.timer = setTimeout(() => {
       open.timer = undefined;

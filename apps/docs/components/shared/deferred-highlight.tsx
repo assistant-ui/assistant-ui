@@ -1,29 +1,30 @@
 "use client";
 
-import { lazy, Suspense } from "react";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { Suspense } from "react";
+import { lazyComponent } from "@/lib/lazy-component";
 import type { ShikiHighlighterProps } from "react-shiki";
 
-const ShikiHighlighter = lazy(() => import("react-shiki"));
-
-export function DeferredHighlight(props: ShikiHighlighterProps) {
+// react-shiki puts `className` on a wrapper div; the plain code keeps that
+// wrapper so a caller's code-sheet styles apply while Shiki loads, or if it
+// fails to.
+function PlainCode({ className, children }: ShikiHighlighterProps) {
   const code = (
     <pre>
-      <code>{props.children}</code>
+      <code>{children}</code>
     </pre>
   );
-  // react-shiki puts `className` on a wrapper div; the fallback keeps that
-  // wrapper so a caller's code-sheet styles apply while Shiki loads.
-  const fallback = props.className ? (
-    <div className={props.className}>{code}</div>
-  ) : (
-    code
-  );
+  return className ? <div className={className}>{code}</div> : code;
+}
+
+const ShikiHighlighter = lazyComponent(
+  () => import("react-shiki").then((mod) => mod.default),
+  PlainCode,
+);
+
+export function DeferredHighlight(props: ShikiHighlighterProps) {
   return (
-    <FallbackBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
-        <ShikiHighlighter {...props} />
-      </Suspense>
-    </FallbackBoundary>
+    <Suspense fallback={<PlainCode {...props} />}>
+      <ShikiHighlighter {...props} />
+    </Suspense>
   );
 }

@@ -7,6 +7,7 @@ import {
   createExistingProjectInitPlan,
   isNonInteractiveShell,
 } from "../../src/commands/init";
+import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
 import { create } from "../../src/commands/create";
 
 describe("init command", () => {
@@ -31,8 +32,8 @@ describe("init command", () => {
       overwrite: false,
     });
 
-    expect(plan.initArgs).toEqual(["shadcn@4.23.1", "init"]);
-    expect(plan.addArgs).toEqual(["shadcn@4.23.1", "add"]);
+    expect(plan.initArgs).toEqual([SHADCN_PACKAGE, "init"]);
+    expect(plan.addArgs).toEqual([SHADCN_PACKAGE, "add"]);
   });
 
   it("uses non-interactive init+add flow when --yes is passed and config is missing", () => {
@@ -42,13 +43,13 @@ describe("init command", () => {
     });
 
     expect(plan.initArgs).toEqual([
-      "shadcn@4.23.1",
+      SHADCN_PACKAGE,
       "init",
       "--defaults",
       "--yes",
     ]);
     expect(plan.addArgs).toEqual([
-      "shadcn@4.23.1",
+      SHADCN_PACKAGE,
       "add",
       "--yes",
       "--overwrite",

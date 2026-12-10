@@ -8,6 +8,7 @@ import type {
 import { useMemo, useEffect, useCallback, type RefObject } from "react";
 import { useResource, resource, withKey } from "@assistant-ui/tap";
 import { liveRef } from "./liveRef";
+import { createValueAccessor } from "./createValueAccessor";
 import type { ClientOutput } from "@assistant-ui/store";
 import {
   useAssistantEmit,
@@ -152,10 +153,6 @@ const useThreadRuntimeBinding = (
   };
 };
 
-function createValueAccessor<T>(value: T) {
-  return () => value;
-}
-
 const createTaskAccessor =
   (
     tasks: ThreadState["tasks"],
@@ -275,6 +272,7 @@ const useThreadClient = ({
       isLoadingEarlier: runtimeState.isLoadingEarlier,
       isRunning: runtimeState.isRunning,
       canResume: runtimeState.canResume ?? false,
+      runState: runtimeState.runState,
       capabilities: runtimeState.capabilities,
       state: runtimeState.state,
       suggestions: runtimeState.suggestions,

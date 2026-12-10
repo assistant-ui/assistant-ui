@@ -259,7 +259,7 @@ export function computeTier(input, policy) {
       (line) => line.startsWith("-") && !line.startsWith("---"),
     );
     if (
-      file.path.startsWith("packages/") &&
+      /^packages\/[^/]+\//.test(file.path) &&
       !isTestPath(policy, file.path) &&
       added.some((line) => line.includes("@deprecated"))
     ) {

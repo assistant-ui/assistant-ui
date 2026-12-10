@@ -74,8 +74,10 @@ const makeAdapter = (
 });
 
 describe("RemoteThreadList initialize failure", () => {
+  // The failed save makes the thread the new thread again: archive and delete
+  // reject, and detach leaves it mounted.
   it.each(["archive", "delete", "detach"] as const)(
-    "rejects %s of the main thread when its initialize fails instead of looping",
+    "settles %s of the main thread when its initialize fails instead of looping",
     async (operation) => {
       const initialization = deferred<{
         remoteId: string;
@@ -110,14 +112,19 @@ describe("RemoteThreadList initialize failure", () => {
         );
         initialization.reject(new Error("initialize failed"));
         await initializing;
-        await expect(operating).rejects.toThrow(
-          "Cannot ensure new thread is not main",
-        );
+        if (operation === "detach") {
+          await expect(operating).resolves.toBeUndefined();
+        } else {
+          await expect(operating).rejects.toThrow(
+            "Cannot ensure new thread is not main",
+          );
+        }
       } finally {
         lookups.armed = false;
       }
 
       expect(aui.threads.getState().mainThreadId).toBe(localId);
+      expect(aui.threads.item({ id: localId }).getState().isMounted).toBe(true);
       handle.destroy();
     },
   );

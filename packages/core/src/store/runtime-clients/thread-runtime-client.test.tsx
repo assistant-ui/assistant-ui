@@ -25,6 +25,7 @@ const threadListItem: ThreadListItemRuntimeState = {
   externalId: undefined,
   isMain: true,
   isRunning: false,
+  isMounted: true,
   status: "regular",
 };
 
@@ -73,6 +74,130 @@ const renderThreadClient = (
   if (!captured.current) throw new Error("Expected the client to mount.");
   return { runtime, client: captured.current, unmount };
 };
+
+const assistantReply = (
+  text: string,
+  status: ThreadMessage["status"],
+): ThreadMessage =>
+  ({
+    id: "a1",
+    role: "assistant",
+    content: [{ type: "text", text }],
+    status,
+    createdAt: new Date(0),
+    metadata: {
+      unstable_state: null,
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+      custom: {},
+    },
+  }) as ThreadMessage;
+
+const runError = (code: string): ThreadMessage["status"] => ({
+  type: "incomplete",
+  reason: "error",
+  error: { code, message: code },
+});
+
+describe("ThreadClient run state", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const mount = (store: ExternalStoreAdapter<ThreadMessage>) => {
+    const core = new ExternalStoreThreadRuntimeCore(
+      { getModelContext: () => ({}) },
+      store,
+    );
+    const { client } = renderThreadClient(core);
+    return { core, client };
+  };
+
+  it("reads in-progress while this tab runs the reply, and nothing once it settles", () => {
+    const store: ExternalStoreAdapter<ThreadMessage> = {
+      messages: [userMessage],
+      isRunning: true,
+      onNew: async () => {},
+    };
+    const { core, client } = mount(store);
+    expect(client.thread.getState()).toMatchObject({
+      isRunning: true,
+      runState: "in-progress",
+    });
+
+    act(() => {
+      core.__internal_setAdapter({
+        ...store,
+        isRunning: false,
+        messages: [
+          userMessage,
+          assistantReply("hi", { type: "complete", reason: "stop" }),
+        ],
+      });
+    });
+    expect(client.thread.getState().isRunning).toBe(false);
+    expect(client.thread.getState().runState).toBeUndefined();
+  });
+
+  it("reads the state a history adapter reports for an unanswered user message, until a reply follows", () => {
+    const store: ExternalStoreAdapter<ThreadMessage> = {
+      messages: [userMessage],
+      onNew: async () => {},
+    };
+    const { core, client } = mount(store);
+    expect(client.thread.getState().runState).toBeUndefined();
+
+    act(() => core.__internal_setReplyRunState("in-progress"));
+    expect(client.thread.getState()).toMatchObject({
+      isRunning: false,
+      runState: "in-progress",
+    });
+    act(() => core.__internal_setReplyRunState("interrupted"));
+    expect(client.thread.getState().runState).toBe("interrupted");
+
+    act(() => {
+      core.__internal_setAdapter({
+        ...store,
+        messages: [
+          userMessage,
+          assistantReply("hi", { type: "complete", reason: "stop" }),
+        ],
+      });
+    });
+    expect(client.thread.getState().runState).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "in progress",
+      runError("run_in_progress"),
+      "x",
+      "in-progress",
+      "in-progress",
+    ],
+    ["stale and empty", runError("run_stale"), "", "interrupted", "stale"],
+    [
+      "stale with content",
+      runError("run_stale"),
+      "partial",
+      undefined,
+      undefined,
+    ],
+  ] as const)(
+    "reads a stored reply whose run another tab drove (%s) on the thread, and keeps the deprecated message alias",
+    (_label, status, text, threadRunState, messageRunState) => {
+      const { client } = mount({
+        messages: [userMessage, assistantReply(text, status)],
+        onNew: async () => {},
+      });
+      expect(client.thread.getState().runState).toBe(threadRunState);
+      expect(client.thread.message({ index: 1 }).getState().runState).toBe(
+        messageRunState,
+      );
+    },
+  );
+});
 
 describe("ThreadClient", () => {
   afterEach(() => {

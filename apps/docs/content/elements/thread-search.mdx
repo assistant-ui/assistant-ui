@@ -197,7 +197,7 @@ This element has no dedicated primitive: it is fed from `useAuiState` selectors,
 
 | Selector | Type | Description |
 |----------|------|-------------|
-| `s.threads.threadItems` | `readonly ThreadListItemState[]` | Every known thread list item, each with `id`, `title`, `lastMessageAt`, `status`, `custom`, and `isRunning`. |
+| `s.threads.threadItems` | `readonly ThreadListItemState[]` | Every known thread list item, each with `id`, `title`, `lastMessageAt`, `status`, `custom`, `isRunning`, and `isMounted`. |
 | `s.threads.mainThreadId` | `string` | Id of the currently open thread. |
 | `aui.threads.item({ id }).switchTo(options)` | `{ unarchive?: boolean }` | Makes the given thread the open one. |
 | `aui.threads.item({ id }).updateCustom(custom)` | `Record<string, unknown> \| undefined` | Replaces the item's free-form metadata bag, such as a `pinned` flag. |

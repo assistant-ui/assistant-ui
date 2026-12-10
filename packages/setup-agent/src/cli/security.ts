@@ -5,7 +5,7 @@ import { DEFAULT_COMMAND } from "./help";
 
 /** Characters a setup URL may hold: an origin and a path, nothing a shell or a reader treats as more than an address. */
 const SETUP_URL_PATTERN =
-  /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-Za-z0-9._~%/-]*)?$|^http:\/\/\[::1\](?::[0-9]+)?(?:\/[A-Za-z0-9._~%/-]*)?$/;
+  /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-Za-z0-9._~%/-]*)?$|^https?:\/\/\[::1\](?::[0-9]+)?(?:\/[A-Za-z0-9._~%/-]*)?$/;
 
 /**
  * The normalized setup URL, or an error saying why it is refused. A setup URL

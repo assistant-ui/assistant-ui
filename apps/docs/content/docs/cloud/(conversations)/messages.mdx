@@ -58,22 +58,28 @@ The server ends a run only after six hours without a heartbeat. Other tabs read 
 const adapter = useCloudThreadListAdapter({ cloud, staleAfter: 60_000 });
 ```
 
-What a thread shows depends on whether the run stored a reply yet:
+`s.thread.runState` says where the reply to the thread's last message stands. It reads `"in-progress"` while this tab runs it, as `s.thread.isRunning` does, and also while another tab or session drives it; `isRunning` stays false then, since this tab cannot stop that run. What a thread shows depends on whether the run stored a reply yet:
 
 | Thread | Shows |
 |---|---|
-| Ends with the user's message, and a fresh lease answers it | `useThreadReplyState()` is `"in-progress"`: generating in another tab. Resume is disabled. |
-| Ends with the user's message, and no lease answers it, or the lease went stale | `useThreadReplyState()` is `"interrupted"`. `ThreadPrimitive.Resume` runs from that message, so its answer is the first reply and no branch is left. |
-| Ends with a stored reply whose lease is fresh | The reply has the error code `run_in_progress` and `message.runState === "in-progress"`. `ActionBarPrimitive.RefreshRun` re-reads it. |
-| Ends with a stored reply whose lease went stale | An ordinary error with the code `run_stale`. Regenerate answers again on a new branch. |
+| Ends with the user's message, and a fresh lease answers it | `s.thread.runState` is `"in-progress"`: generating in another tab. Resume is disabled. |
+| Ends with the user's message, and no lease answers it, or the lease went stale | `s.thread.runState` is `"interrupted"`. `ThreadPrimitive.Resume` runs from that message, so its answer is the first reply and no branch is left. |
+| Ends with a stored reply whose lease is fresh | The reply has the error code `run_in_progress`, and `s.thread.runState` is `"in-progress"`. `ActionBarPrimitive.RefreshRun` re-reads it. |
+| Ends with a stored reply whose lease went stale | An ordinary error with the code `run_stale`, and `s.thread.runState` is undefined. Regenerate answers again on a new branch. |
+
+`s.message.runState` is deprecated: it reads the same per message, with `"stale"` for an empty reply where `s.thread.runState` reads `"interrupted"`, and it will be removed in the next minor release.
 
 The adapter re-reads a thread that another tab is answering around the moment it would cross `staleAfter`, and at least every 10 seconds, so it turns into the stored answer, or into the interrupted state, without a reload. A run that comes back late keeps writing its own reply as long as no newer run took the thread. The AI SDK runtime shows the same states, and its Refresh and polling re-read the thread through the runtime.
 
 ```tsx
-import { ThreadPrimitive, useThreadReplyState } from "@assistant-ui/react";
+import { ThreadPrimitive, useAuiState } from "@assistant-ui/react";
 
 const ThreadReplyStatus = () => {
-  const replyState = useThreadReplyState();
+  const replyState = useAuiState((s) =>
+    s.thread.messages.at(-1)?.role === "user" && !s.thread.isRunning
+      ? s.thread.runState
+      : undefined,
+  );
   if (replyState === "in-progress")
     return (
       <div role="status">Generating in another tab…</div>

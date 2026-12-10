@@ -268,7 +268,9 @@ describe("readonly thread mutations", () => {
 
   it("the empty thread error says why and what to do instead", () => {
     expect(() => EMPTY_THREAD_CORE.append({} as never)).toThrow(
-      /until a thread's runtime has mounted[^]*event handler[^]*s\.thread\.isLoading/,
+      new Error(
+        "This is the empty thread, the placeholder assistant-ui shows for a thread whose runtime has not mounted: while the thread list loads, while a thread you opened is still mounting, and for a listed thread that is not open. It cannot run actions. If the thread is loading or mounting, this call came too early, often from the first render or an effect that runs on mount: call the method from an event handler, or wait until `useAuiState((s) => s.thread.isLoading)` is false. If the thread is not open, switch to it first.",
+      ),
     );
   });
 

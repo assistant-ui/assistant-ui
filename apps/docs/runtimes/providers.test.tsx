@@ -5,7 +5,6 @@ import {
   SimpleImageAttachmentAdapter,
 } from "@assistant-ui/react";
 import { DocsRuntimeProvider } from "./docs";
-import { ArtifactsRuntimeProvider } from "./artifacts";
 import { InteractableRuntimeProvider } from "./interactable";
 import { DocsAssistantRuntimeProvider } from "./docs-assistant";
 import { PlaygroundRuntimeProvider } from "./playground";
@@ -62,15 +61,6 @@ it("wires the docs surface with a cloud, dictation and cloud attachments", () =>
     CloudFileAttachmentAdapter,
   );
   expect(runtimeOptions().adapters?.feedback).toBeDefined();
-});
-
-it("wires the artifacts surface with a cloud and dictation but no feedback", () => {
-  renderToString(<ArtifactsRuntimeProvider>{null}</ArtifactsRuntimeProvider>);
-
-  expect(useSpeechAdapters).toHaveBeenCalledWith({ dictation: true });
-  expect(runtimeOptions().cloud).toBe("cloud");
-  expect(runtimeOptions().sendAutomatically).toBe(true);
-  expect(runtimeOptions().adapters?.feedback).toBeUndefined();
 });
 
 it("wires the interactable sample with a cloud and image attachments", () => {

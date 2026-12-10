@@ -1,13 +1,17 @@
 "use client";
 
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
 import { useAssistantPanel } from "@/components/pages/docs/assistant/context";
 import { AskAiWindowFrame } from "./window-frame";
 import { analytics } from "@/lib/analytics";
-import { FallbackBoundary } from "@/lib/fallback-boundary";
+import { lazyComponent } from "@/lib/lazy-component";
+import { ChunkFailed } from "@/components/shared/chunk-failed";
 
-const AssistantSession = lazy(() => import("./session"));
+const AssistantSession = lazyComponent(
+  () => import("./session").then((mod) => mod.default),
+  () => <SessionPlaceholder failed />,
+);
 
 function SessionPlaceholder({ failed = false }: { failed?: boolean }) {
   const { open, setOpen } = useAssistantPanel();
@@ -30,21 +34,16 @@ function SessionPlaceholder({ failed = false }: { failed?: boolean }) {
           <XIcon className="size-3.5" />
         </button>
       </div>
-      <div
-        role="status"
-        className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 px-4 text-sm"
-      >
-        {failed ? "Chat could not load." : "Loading chat…"}
-        {failed ? (
-          <button
-            type="button"
-            className="text-foreground underline underline-offset-4"
-            onClick={() => window.location.reload()}
-          >
-            Reload page
-          </button>
-        ) : null}
-      </div>
+      {failed ? (
+        <ChunkFailed label="Chat" />
+      ) : (
+        <div
+          role="status"
+          className="text-muted-foreground flex flex-1 items-center justify-center px-4 text-sm"
+        >
+          Loading chat…
+        </div>
+      )}
     </div>
   );
 }
@@ -56,7 +55,7 @@ export function AskAiWindow() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "i")
+      if (e.repeat || !(e.metaKey || e.ctrlKey) || e.key?.toLowerCase() !== "i")
         return;
       const target = e.target;
       if (
@@ -91,11 +90,9 @@ export function AskAiWindow() {
 
   return (
     <AskAiWindowFrame open={open}>
-      <FallbackBoundary fallback={<SessionPlaceholder failed />}>
-        <Suspense fallback={<SessionPlaceholder />}>
-          <AssistantSession open={open} />
-        </Suspense>
-      </FallbackBoundary>
+      <Suspense fallback={<SessionPlaceholder />}>
+        <AssistantSession open={open} />
+      </Suspense>
     </AskAiWindowFrame>
   );
 }

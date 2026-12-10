@@ -13,6 +13,7 @@ export const contentSchemas = {
   docsSites: pageSchema.extend({ links }),
   examples: pageSchema,
   elements: pageSchema,
+  uiLibs: pageSchema,
   design: pageSchema.extend({ links }),
   blog: pageSchema.extend({
     author: z.string(),
@@ -33,6 +34,7 @@ export const contentDirectories = {
   docsSites: "content/docs-sites",
   examples: "content/examples",
   elements: "content/elements",
+  uiLibs: "content/ui-libs",
   design: "content/design",
   blog: "content/blog",
   careers: "content/careers",

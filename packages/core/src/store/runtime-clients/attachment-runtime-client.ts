@@ -1,7 +1,8 @@
 import { resource } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import type { AttachmentRuntime } from "../../runtime/api/attachment-runtime";
-import { handleRuntimeAction } from "./handle-runtime-action";
+import { handleRuntimeAction } from "../../utils/handle-runtime-action";
+import { createValueAccessor } from "./createValueAccessor";
 import { useSubscribable } from "./useSubscribable";
 
 const useAttachmentRuntimeClient = ({
@@ -12,7 +13,7 @@ const useAttachmentRuntimeClient = ({
   const state = useSubscribable(runtime);
 
   return {
-    getState: () => state,
+    getState: createValueAccessor(state),
     remove: () => handleRuntimeAction("attachment remove", runtime.remove),
     __internal_getRuntime: () => runtime,
   };
