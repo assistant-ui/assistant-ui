@@ -31,6 +31,8 @@ on:
       - "scripts/check-experimental.test.mjs"
       - "scripts/check-workspace-ranges.mjs"
       - "scripts/check-workspace-ranges.test.mjs"
+      - "scripts/trust-evidence.mjs"
+      - "scripts/trust-evidence.test.mjs"
       - "scripts/check-knip.mjs"
       - "scripts/check-knip.test.mjs"
       - "knip.ts"
@@ -197,6 +199,9 @@ jobs:
 
       - name: Test the workspace range checker
         run: node --test scripts/check-workspace-ranges.test.mjs
+
+      - name: Test the trust evidence report
+        run: node --test scripts/trust-evidence.test.mjs
 
       - name: Verify published packages publish caret workspace ranges
         run: node scripts/check-workspace-ranges.mjs

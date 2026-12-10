@@ -32,10 +32,23 @@ trust_downgraded() {
 # release-age advice below.
 report_trust_downgrade() {
   trust_downgraded || return 0
+  # pnpm names it as `trust downgrade for "name@version"`; a wrap can split the name,
+  # and package names hold no whitespace, so the whitespace is dropped.
+  local flagged
+  flagged="$(tr '\n' ' ' <"$install_log" |
+    grep -oEi 'trust[^[:alpha:]]+downgrade[[:space:]]+for[[:space:]]+"[^"]+"' |
+    sed -E 's/^[^"]*"//; s/"$//; s/[[:space:]]//g' | sort -u || true)"
   echo "" >&2
   echo "pnpm refused a release that lost the trusted publishing or provenance an earlier" >&2
-  echo "release had. Check the release named above against the update-deps skill's trust" >&2
-  echo "rule; if it passes, add its exact name@version to trustPolicyExclude in" >&2
+  echo "release had. Its evidence against the update-deps skill's trust rule:" >&2
+  if [ -n "$flagged" ]; then
+    # shellcheck disable=SC2086 # one name@version per word
+    node scripts/trust-evidence.mjs $flagged >&2 || true
+  else
+    echo "(no release name found in the log; run \`pnpm trust-evidence <name@version>\`)" >&2
+  fi
+  echo "" >&2
+  echo "If it passes, add its exact name@version to trustPolicyExclude in" >&2
   echo "pnpm-workspace.yaml, restore the manifests and lockfile, and rerun with" >&2
   echo "\`bash scripts/update-deps.sh\`: \`pnpm deps:update\` first installs the old lockfile," >&2
   echo "which prunes the new entry. A release that fails the rule is held instead." >&2
