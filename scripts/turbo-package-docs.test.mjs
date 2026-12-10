@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 const repo = resolve(import.meta.dirname, "..");
 
-test("package README and CHANGELOG edits keep build cache keys", (t) => {
+function createWorkspace(t) {
   const fixture = mkdtempSync(join(tmpdir(), "aui-package-docs-cache-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const write = (file, content) => {
@@ -34,7 +34,11 @@ test("package README and CHANGELOG edits keep build cache keys", (t) => {
   );
   write("turbo.json", readFileSync(join(repo, "turbo.json")));
   write(".gitignore", readFileSync(join(repo, ".gitignore")));
-  const scripts = { build: "build", "test:coverage": "test" };
+  const scripts = {
+    build: "build",
+    "test:coverage": "test",
+    typecheck: "typecheck",
+  };
   write(
     "packages/lib/package.json",
     JSON.stringify({ name: "lib", private: true, scripts }),
@@ -57,6 +61,11 @@ test("package README and CHANGELOG edits keep build cache keys", (t) => {
   for (const file of [
     "packages/lib/README.md",
     "packages/lib/CHANGELOG.md",
+    "packages/lib/AGENTS.md",
+    "packages/lib/CLAUDE.md",
+    "packages/consumer/AGENTS.md",
+    "packages/consumer/CLAUDE.md",
+    "packages/consumer/src/AGENTS.md",
     "templates/site/README.md",
   ])
     write(file, "# Before\n");
@@ -74,12 +83,12 @@ test("package README and CHANGELOG edits keep build cache keys", (t) => {
     "-m",
     "fixture",
   );
-  const plan = () =>
+  const plan = (...tasks) =>
     new Map(
       JSON.parse(
         execFileSync(
           join(repo, "node_modules/.bin/turbo"),
-          ["run", "build", "test:coverage", "--dry=json"],
+          ["run", ...tasks, "--dry=json"],
           {
             cwd: fixture,
             encoding: "utf8",
@@ -89,8 +98,16 @@ test("package README and CHANGELOG edits keep build cache keys", (t) => {
         ),
       ).tasks.map((task) => [task.taskId, task.hash]),
     );
-  const changedTasks = (before, after) =>
-    [...after.keys()].filter((id) => after.get(id) !== before.get(id)).sort();
+  return { write, plan };
+}
+
+const changedTasks = (before, after) =>
+  [...after.keys()].filter((id) => after.get(id) !== before.get(id)).sort();
+
+test("package README and CHANGELOG edits keep build cache keys", (t) => {
+  const workspace = createWorkspace(t);
+  const { write } = workspace;
+  const plan = () => workspace.plan("build", "test:coverage");
 
   const base = plan();
   write("packages/lib/README.md", "# After\n");
@@ -113,5 +130,40 @@ test("package README and CHANGELOG edits keep build cache keys", (t) => {
   assert.deepEqual(changedTasks(beforeTemplate, plan()), [
     "site#build",
     "site#test:coverage",
+  ]);
+});
+
+test("README, CHANGELOG and agent note edits keep typecheck cache keys", (t) => {
+  const workspace = createWorkspace(t);
+  const { write } = workspace;
+  const plan = () => workspace.plan("typecheck");
+
+  const base = plan();
+  for (const file of [
+    "packages/lib/README.md",
+    "packages/lib/CHANGELOG.md",
+    "packages/consumer/AGENTS.md",
+    "packages/consumer/CLAUDE.md",
+    "packages/consumer/src/AGENTS.md",
+    "templates/site/README.md",
+  ])
+    write(file, "# After\n");
+  const docsEdited = plan();
+  assert.deepEqual(changedTasks(base, docsEdited), []);
+
+  // Builds still read a package's agent notes, so its dependents re-check through `^build`.
+  write("packages/lib/AGENTS.md", "# After\n");
+  write("packages/lib/CLAUDE.md", "# After\n");
+  const notesEdited = plan();
+  assert.deepEqual(changedTasks(docsEdited, notesEdited), [
+    "consumer#typecheck",
+    "lib#build",
+  ]);
+
+  write("packages/lib/src/index.ts", "export const value = 2;\n");
+  assert.deepEqual(changedTasks(notesEdited, plan()), [
+    "consumer#typecheck",
+    "lib#build",
+    "lib#typecheck",
   ]);
 });
