@@ -219,11 +219,16 @@ class AssistantCloudRuns:
         }
 
     async def begin(
-        self, request: Request, run_input: RunAgentInput
+        self,
+        request: Request,
+        run_input: RunAgentInput,
+        *,
+        is_current: Callable[[], Awaitable[bool]] | None = None,
     ) -> CloudRun | None:
         """The Cloud side of one run, or None when the run stores nothing:
         the request has no Cloud identity, or its input holds no message
-        Cloud can know by id.
+        Cloud can know by id. `is_current` tells whether the run is still
+        its thread's newest; a run that is not opens no lease.
         """
         headers = await self._request_headers(request)
         if headers is None:
@@ -245,6 +250,7 @@ class AssistantCloudRuns:
             thread_external_id=run_input.thread_id,
             parent=_parent_reference(parent_id),
             run_id=run_input.run_id,
+            is_current=is_current,
         )
 
     async def _call(
@@ -286,12 +292,14 @@ class CloudRun:
         thread_external_id: str,
         parent: Mapping[str, str],
         run_id: str,
+        is_current: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._cloud = cloud
         self._headers = headers
         self._thread_external_id = thread_external_id
         self._parent = dict(parent)
         self._run_id = run_id
+        self._is_current = is_current
         self._reply = AgUiMessageFolder()
         self._reason: RunEndReason | None = None
         self._wake = asyncio.Event()
@@ -384,6 +392,10 @@ class CloudRun:
                     if threads:
                         self._thread_id = str(threads[0]["id"])
                 if self._thread_id is not None:
+                    # Cloud lets the newest open win, so a late open would end the lease of the run that replaced this one.
+                    if self._is_current is not None and not await self._is_current():
+                        logger.info("run %s is no longer current", self._run_id)
+                        return False
                     opened = await self._call(
                         "POST", f"/threads/{self._thread_id}/runs", body=self._parent
                     )
@@ -405,13 +417,20 @@ class CloudRun:
                 if now >= started + self._cloud._open_timeout or (
                     ended is not None and now >= ended + _OPEN_GRACE_AFTER_END
                 ):
-                    return False
+                    break
                 delay = _OPEN_RETRY_INTERVAL
             else:
                 if ended is not None and now >= ended + self._cloud._retry_for:
-                    return False
+                    break
                 delay = min(delay * 2, _MAX_RETRY_DELAY)
             await asyncio.sleep(delay)
+        logger.warning(
+            "Assistant Cloud has no thread %r with message %r; "
+            "the run's reply is not stored there",
+            self._thread_external_id,
+            next(iter(self._parent.values())),
+        )
+        return False
 
     async def _write(self) -> None:
         version = self._reply.version
@@ -454,12 +473,6 @@ class CloudRun:
     async def _work(self) -> None:
         try:
             if not await self._open():
-                logger.warning(
-                    "Assistant Cloud has no thread %r with message %r; "
-                    "the run's reply is not stored there",
-                    self._thread_external_id,
-                    next(iter(self._parent.values())),
-                )
                 return
         except Exception:
             logger.warning("could not open the Assistant Cloud run", exc_info=True)

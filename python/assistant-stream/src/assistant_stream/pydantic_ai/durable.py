@@ -249,10 +249,26 @@ class DurableAGUI(Generic[AgentDepsT]):
             else {}
         )
         input_messages = _dump(run_input.messages)
+
+        async def read_run_state() -> tuple[str | None, bool] | None:
+            run_state = getattr(self.threads, "run_state", None)
+            if run_state is not None:
+                return await run_state(thread_id)
+            record = await self.threads.get(thread_id)
+            if record is None:
+                return None
+            return record.stream_id, record.cancel_requested
+
+        async def is_current() -> bool:
+            state = await read_run_state()
+            return state is not None and state[0] == stream_id
+
         cloud_run: CloudRun | None = None
         if self._cloud is not None:
             try:
-                cloud_run = await self._cloud.begin(request, run_input)
+                cloud_run = await self._cloud.begin(
+                    request, run_input, is_current=is_current
+                )
             except Exception:
                 logger.warning(
                     "Assistant Cloud run not set up for %s", stream_id, exc_info=True
@@ -320,19 +336,10 @@ class DurableAGUI(Generic[AgentDepsT]):
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on
             # another worker, shows up only in the shared thread record.
-            run_state = getattr(self.threads, "run_state", None)
             while not token.cancelled:
                 await asyncio.sleep(interval)
                 try:
-                    if run_state is not None:
-                        state = await run_state(thread_id)
-                    else:
-                        record = await self.threads.get(thread_id)
-                        state = (
-                            None
-                            if record is None
-                            else (record.stream_id, record.cancel_requested)
-                        )
+                    state = await read_run_state()
                 except Exception:
                     logger.warning(
                         "cancel check failed for %s", stream_id, exc_info=True

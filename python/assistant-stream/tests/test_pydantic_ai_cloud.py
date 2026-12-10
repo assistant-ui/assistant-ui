@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import threading
 import urllib.parse
 from collections.abc import AsyncIterator
@@ -614,7 +615,7 @@ def test_a_run_that_continues_after_a_tool_result_answers_the_assistant_message(
                 "id": "msg_2",
                 "external_id": "a1",
                 "parent_id": "msg_1",
-                "content": {"role": "user", "content": []},
+                "content": {"role": "assistant", "content": []},
             }
         )
         model, durable, finished = _durable(cloud)
@@ -702,6 +703,63 @@ def test_a_run_started_while_cloud_fails_is_stored_once_cloud_answers() -> None:
         assert cloud.reply is None
 
         cloud.fail = None
+        await _until(lambda: bool(cloud.leases) and cloud.lease["status"] == "ended")
+        assert _text(cloud.reply) == "".join(WORDS)
+
+    _run(scenario)
+
+
+def test_a_superseded_run_does_not_open_a_lease_once_cloud_answers(caplog) -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        open_run = "POST /threads/thread_1/runs"
+        model, durable, finished = _durable(cloud, settle_timeout=0.05)
+        await _start(durable)
+        await _until(lambda: open_run in cloud.paths())
+
+        cloud.fail = 503
+        cloud.add_user_message()
+        await _until(lambda: cloud.paths().count(open_run) >= 2)
+        model.gate.set()
+        await finished.wait()
+
+        await _start(durable, run_id="run-2", user=None)
+        attempts = cloud.paths().count(open_run)
+        cloud.fail = None
+        await _until(
+            lambda: cloud.paths().count(open_run) > attempts
+            or "no longer current" in caplog.text
+        )
+        assert cloud.paths().count(open_run) == attempts
+        assert cloud.reply is None
+
+    caplog.set_level(logging.INFO, logger="assistant_stream.pydantic_ai.cloud")
+    _run(scenario)
+
+
+def test_a_failed_current_run_check_retries_before_opening_a_lease(monkeypatch) -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, settle_timeout=0.05)
+        run_state = durable.threads.run_state
+        unavailable = True
+        failed = asyncio.Event()
+
+        async def read_state(thread_id):
+            if unavailable:
+                failed.set()
+                raise OSError("thread store unavailable")
+            return await run_state(thread_id)
+
+        monkeypatch.setattr(durable.threads, "run_state", read_state)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        assert failed.is_set()
+        assert "POST /threads/thread_1/runs" not in cloud.paths()
+
+        unavailable = False
         await _until(lambda: bool(cloud.leases) and cloud.lease["status"] == "ended")
         assert _text(cloud.reply) == "".join(WORDS)
 
