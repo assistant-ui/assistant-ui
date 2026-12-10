@@ -358,7 +358,7 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
     ).toEqual([valid]);
   });
 
-  it("drops tool calls that do not satisfy the stored part shape and falls back for non-object argsText", () => {
+  it("normalizes non-record tool-call args via argsText fallback and drops missing toolName", () => {
     const valid = {
       type: "tool-call",
       toolCallId: "valid",
@@ -382,6 +382,13 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
       },
       {
         type: "tool-call",
+        toolCallId: "string-args-with-text",
+        toolName: "search",
+        args: "not-an-object",
+        argsText: '{"query":"fallback"}',
+      },
+      {
+        type: "tool-call",
         toolCallId: "array-args-text",
         toolName: "search",
         argsText: "[1]",
@@ -389,7 +396,28 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
       valid,
     ]);
 
-    expect(content).toEqual([
+    expect(JSON.parse(JSON.stringify(content))).toEqual([
+      {
+        type: "tool-call",
+        toolCallId: "string-args",
+        toolName: "search",
+        args: {},
+        argsText: "",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "array-args",
+        toolName: "search",
+        args: {},
+        argsText: "",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "string-args-with-text",
+        toolName: "search",
+        args: { query: "fallback" },
+        argsText: '{"query":"fallback"}',
+      },
       {
         type: "tool-call",
         toolCallId: "array-args-text",

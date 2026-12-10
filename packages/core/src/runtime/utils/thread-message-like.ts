@@ -1,5 +1,6 @@
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import { generateId } from "../../utils/id";
+import { isRecord } from "../../utils/json/is-json";
 import { parseDataUrl } from "../../utils/data-url";
 import type {
   ThreadStep,
@@ -251,7 +252,7 @@ export const fromThreadMessageLike = (
                   }),
                 };
 
-                const normalizedPart = part.args
+                const normalizedPart = isRecord(part.args)
                   ? {
                       ...commonProps,
                       args: part.args,
