@@ -10,7 +10,7 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary"
   },
   "dependencies": {
-    "@assistant-ui/tap": "^0.9.27",
+    "@assistant-ui/tap": "^0.9.28",
     "@statewire/cloudflare": "^0.9.0",
     "setup-agent": "workspace:*",
     "statewire": "^0.33.0"

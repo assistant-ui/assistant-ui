@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/ai-sdk",
-  "version": "0.0.20",
+  "version": "0.0.21",
   "description": "Vercel AI SDK adapter for assistant-ui",
   "keywords": [
     "ai-sdk",
@@ -59,11 +59,11 @@
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.110",
     "@ai-sdk/react": "^4.0.196",
-    "@assistant-ui/core": "^0.3.38",
-    "@assistant-ui/store": "^0.3.25",
-    "@assistant-ui/tap": "^0.9.27",
+    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/store": "^0.3.26",
+    "@assistant-ui/tap": "^0.9.28",
     "assistant-cloud": "workspace:^",
-    "assistant-stream": "^0.3.59"
+    "assistant-stream": "^0.3.60"
   },
   "peerDependencies": {
     "@types/react": "*",

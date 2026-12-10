@@ -1,5 +1,52 @@
 # assistant-ui
 
+## 0.0.138
+
+### Patch Changes
+
+- [#10855](https://github.com/assistant-ui/assistant-ui/pull/10855) [`8fbdf3e`](https://github.com/assistant-ui/assistant-ui/commit/8fbdf3e3e22acf7679a09acaccfd955d18aa495f) - `assistant-ui create` refuses a destination that is a symbolic link, and while it writes the project and when it cleans up after a failure it checks that the destination is still the directory it started with. If that directory was replaced, nothing more is written to or removed from it. ([@Yonom](https://github.com/Yonom))
+
+- [#11142](https://github.com/assistant-ui/assistant-ui/pull/11142) [`da5177e`](https://github.com/assistant-ui/assistant-ui/commit/da5177ec11be9080ffe259071ebceab4420c7b51) - `assistant-ui create` rejects a project name with surrounding whitespace at the prompt, and reports an existing destination it cannot read as `Cannot access <dir>` instead of throwing. ([@0xArx](https://github.com/0xArx))
+
+- [#11133](https://github.com/assistant-ui/assistant-ui/pull/11133) [`f7a165f`](https://github.com/assistant-ui/assistant-ui/commit/f7a165f12caa241c00035c7280c17ccf8e84920d) - The `create` command is split into metadata, selection, project directory, scaffold, action and output modules with the same flags and output. ([@okisdev](https://github.com/okisdev))
+
+- [#11119](https://github.com/assistant-ui/assistant-ui/pull/11119) [`dbe140d`](https://github.com/assistant-ui/assistant-ui/commit/dbe140d3a7a2b055375450773acba8135f3b4ed2) - The cloud command validates backend URLs with the shared cloud URL check, and `doctor` and `update` share one package name predicate. ([@okisdev](https://github.com/okisdev))
+
+- [#10900](https://github.com/assistant-ui/assistant-ui/pull/10900) [`841473e`](https://github.com/assistant-ui/assistant-ui/commit/841473edc848c271f5233ce4e497ae0671cb281a) - the agent skill the CLI installs now comes from the skills commit whose cloud skill lists `threads.messages.delete` and `threads.claim` and says that `threads.messages.list` pages with `limit` and `after` ([@Yonom](https://github.com/Yonom))
+
+- [#11237](https://github.com/assistant-ui/assistant-ui/pull/11237) [`d337867`](https://github.com/assistant-ui/assistant-ui/commit/d3378677fdbb88b735a4f837a16ad204d07b6155) - chore: export `SKILLS_CLI_PACKAGE` from the skills module so the tests read the `skills` and `shadcn` pins from their source ([@Yonom](https://github.com/Yonom))
+
+- [#11173](https://github.com/assistant-ui/assistant-ui/pull/11173) [`db67e16`](https://github.com/assistant-ui/assistant-ui/commit/db67e168278bf99e03048f25a1643706c5aba018) - The cloud-harness template's thread, markdown text and tool fallback stop their entrance, pulse and spin animations under `prefers-reduced-motion`. ([@Rakeshvanam6868](https://github.com/Rakeshvanam6868))
+
+- [#11121](https://github.com/assistant-ui/assistant-ui/pull/11121) [`86bd8a3`](https://github.com/assistant-ui/assistant-ui/commit/86bd8a330c7a96801f8001bf3b4eba6b4e0f8f76) - include the shared attachment component in the cloud harness starter. ([@okisdev](https://github.com/okisdev))
+
+- [#11092](https://github.com/assistant-ui/assistant-ui/pull/11092) [`e4bf52f`](https://github.com/assistant-ui/assistant-ui/commit/e4bf52f2fca93fd92ee4c1790908129f228d18d0) - Add `threads.messages.listPages` to page through a thread's messages. Message persistence and Assistant Cloud branch copies page with the same loop, `listThreadMessagePages`. `assistant-ui agent` installs the agent skills that document it. ([@okisdev](https://github.com/okisdev))
+
+- [#10827](https://github.com/assistant-ui/assistant-ui/pull/10827) [`d95a63e`](https://github.com/assistant-ui/assistant-ui/commit/d95a63e7d1b1dfec28ab5ce7d85563d7a57c122e) - `assistant-ui cloud login --setup-url` and `assistant-ui cloud setup --setup-url` now accept only the official setup server or one on this machine, so a look-alike server can't receive the device sign-in link. ([@Yonom](https://github.com/Yonom))
+
+- [#10833](https://github.com/assistant-ui/assistant-ui/pull/10833) [`5b7dc71`](https://github.com/assistant-ui/assistant-ui/commit/5b7dc71ed3be43cb72736365f9562e071dc6e638) - `assistant-ui codemod` and `assistant-ui upgrade` keep each file's line endings. On Windows a file with LF line endings came back with CRLF on every line after a codemod changed it, and on Linux and macOS a CRLF file came back with LF. ([@harshdazz](https://github.com/harshdazz))
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#10830](https://github.com/assistant-ui/assistant-ui/pull/10830) [`880d81b`](https://github.com/assistant-ui/assistant-ui/commit/880d81b7a60aa8403e9644d2334ca7a1ae7f6b86) - Increase the download timeout for `create` and `agent` from 30 seconds to 120 seconds so downloads can finish on slow connections. Set `ASSISTANT_UI_DOWNLOAD_TIMEOUT_MS` to override the timeout in milliseconds. Both commands show this setting when a download times out. ([@0xArx](https://github.com/0xArx))
+
+- [#11199](https://github.com/assistant-ui/assistant-ui/pull/11199) [`8d723de`](https://github.com/assistant-ui/assistant-ui/commit/8d723defa469d079d663c59bff58bb5d703b8f82) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11009](https://github.com/assistant-ui/assistant-ui/pull/11009) [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11028](https://github.com/assistant-ui/assistant-ui/pull/11028) [`33873da`](https://github.com/assistant-ui/assistant-ui/commit/33873dae5df9a5fd3a53aa5199c70f8779044c19) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11122](https://github.com/assistant-ui/assistant-ui/pull/11122) [`ebf65e5`](https://github.com/assistant-ui/assistant-ui/commit/ebf65e5fd1c87ba7696d3a5583028a1815610237) - The CLI and the setup app share setup-agent's checkout client, catalog parsing, endpoint defaults, setup prompt, agent name registry, browser command and path containment helpers through an internal entry. ([@okisdev](https://github.com/okisdev))
+
+- [#10992](https://github.com/assistant-ui/assistant-ui/pull/10992) [`f4a873e`](https://github.com/assistant-ui/assistant-ui/commit/f4a873e131008e4b8919d3a2148022c2528fb7fe) - `assistant-ui setup` now tells the coding agent to write out each setup command in full and not keep it in a shell variable, which zsh (the default shell on macOS) keeps as one word, so the call fails ([@Yonom](https://github.com/Yonom))
+
+- [#10817](https://github.com/assistant-ui/assistant-ui/pull/10817) [`1503639`](https://github.com/assistant-ui/assistant-ui/commit/1503639fd82dcdf12a1aa49134201e725e1c2557) - A setup link now holds one setup: a later `checkout/create` is refused with `already-created`, so another link holder can't replace a setup's products, guides or instructions, and a product added from the browser keeps its guide only when it comes from the setup's own guide origin. `wait start` returns at once for a finished or cancelled setup, printing `{"ok":false,"status":"done"}` or `{"ok":false,"status":"cancelled"}`, and the stream (`npx setup-agent <url> stream` and `assistant-ui setup`) stops once the setup closes. ([@Yonom](https://github.com/Yonom))
+
+- [#10818](https://github.com/assistant-ui/assistant-ui/pull/10818) [`022d8f8`](https://github.com/assistant-ui/assistant-ui/commit/022d8f8972233d676ad1dd18a780b5a9c512b42b) - `npx setup-agent <url>` now talks only to the official setup server or one on this machine (`runSetupCommand` takes `servers` for a CLI that embeds setup), and `--setup-app-url` opens only the official setup page or one on this machine. `assistant-ui setup` refuses any other setup server or page before it creates a setup. A coding agent the CLI starts runs from its absolute path, skipping `PATH` entries a project could plant a binary in. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96), [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178), [`8e63aaa`](https://github.com/assistant-ui/assistant-ui/commit/8e63aaa8a8fe5b1b55eb0b51f0a37aea2501696a), [`ebf65e5`](https://github.com/assistant-ui/assistant-ui/commit/ebf65e5fd1c87ba7696d3a5583028a1815610237), [`a38343b`](https://github.com/assistant-ui/assistant-ui/commit/a38343bda9025420a83a157d41b30bdd33820f7b), [`b167bed`](https://github.com/assistant-ui/assistant-ui/commit/b167bed994c014558225d81e7424a31f5c7a8191), [`1503639`](https://github.com/assistant-ui/assistant-ui/commit/1503639fd82dcdf12a1aa49134201e725e1c2557), [`022d8f8`](https://github.com/assistant-ui/assistant-ui/commit/022d8f8972233d676ad1dd18a780b5a9c512b42b)]:
+  - setup-agent@0.2.4
+  - @assistant-ui/agent-launcher@0.1.18
+
 ## 0.0.137
 
 ### Patch Changes
