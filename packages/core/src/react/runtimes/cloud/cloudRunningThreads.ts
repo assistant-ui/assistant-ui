@@ -55,7 +55,10 @@ const createCloudRunningThreads = (
   };
 
   const record = (threads: readonly CloudThread[]) => {
-    if (!getOptions().enabled) return;
+    if (!getOptions().enabled) {
+      set(new Set());
+      return;
+    }
     const staleAfter = getOptions().staleAfter ?? DEFAULT_RUN_STALE_AFTER_MS;
     const next = new Set(running);
     for (const thread of threads) {
@@ -103,14 +106,29 @@ const createCloudRunningThreads = (
     }
   };
 
+  // A hidden page reads nothing, so it also holds no timer: the visible edge resumes the reads instead of every tick waking the tab to skip the request.
+  const pageHidden = () =>
+    typeof document !== "undefined" && document.hidden === true;
+  const onVisibilityChange = () => {
+    if (!pageHidden()) schedule(0);
+  };
+
   function schedule(delay?: number) {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (listeners.size === 0 || !supported || !getOptions().enabled) return;
+    if (!getOptions().enabled) {
+      set(new Set());
+      return;
+    }
+    if (listeners.size === 0 || !supported || pageHidden()) return;
     timer = setTimeout(
       () => {
         timer = undefined;
-        if (polling || !supported || !getOptions().enabled) return;
+        if (!getOptions().enabled) {
+          set(new Set());
+          return;
+        }
+        if (polling || !supported || pageHidden()) return;
         polling = true;
         void poll()
           .catch(() => undefined)
@@ -130,10 +148,21 @@ const createCloudRunningThreads = (
     getSnapshot: () => running,
     subscribe: (listener) => {
       listeners.add(listener);
-      if (listeners.size === 1) schedule();
+      if (listeners.size === 1) {
+        if (typeof document !== "undefined")
+          document.addEventListener?.("visibilitychange", onVisibilityChange);
+        schedule();
+      }
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) schedule();
+        if (listeners.size === 0) {
+          if (typeof document !== "undefined")
+            document.removeEventListener?.(
+              "visibilitychange",
+              onVisibilityChange,
+            );
+          schedule();
+        }
       };
     },
     record,
