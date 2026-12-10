@@ -1,5 +1,6 @@
 ---
+"assistant-stream": patch
 "@assistant-ui/core": patch
 ---
 
-Align live message conversion with stored-history part validation.
+Reject top-level arrays in `parsePartialJsonObject` and align live `fromThreadMessageLike` conversion with stored-history part validation.

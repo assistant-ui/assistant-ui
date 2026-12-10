@@ -358,7 +358,7 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
     ).toEqual([valid]);
   });
 
-  it("drops tool calls that do not satisfy the stored part shape", () => {
+  it("drops tool calls that do not satisfy the stored part shape and falls back for non-object argsText", () => {
     const valid = {
       type: "tool-call",
       toolCallId: "valid",
@@ -378,13 +378,28 @@ describe("fromThreadMessageLike with part fields of the wrong type", () => {
         type: "tool-call",
         toolCallId: "array-args",
         toolName: "search",
+        args: [1],
+      },
+      {
+        type: "tool-call",
+        toolCallId: "array-args-text",
+        toolName: "search",
         argsText: "[1]",
       },
       valid,
     ]);
 
-    expect(content).toEqual([valid]);
-    expect(content.map(isStoredMessagePart)).toEqual([true]);
+    expect(content).toEqual([
+      {
+        type: "tool-call",
+        toolCallId: "array-args-text",
+        toolName: "search",
+        args: {},
+        argsText: "[1]",
+      },
+      valid,
+    ]);
+    expect(content.every(isStoredMessagePart)).toBe(true);
   });
 
   it.each(["assistant", "user"] as const)(
