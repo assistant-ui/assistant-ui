@@ -424,7 +424,10 @@ describe("cloud running threads", () => {
     const changed = vi.fn();
     const unsubscribe = adapter.unstable_runningThreads!.subscribe(changed);
 
-    history.noteServerRun(false);
+    // What the run tracker calls when the run it follows ends.
+    (
+      history as unknown as { noteServerRun(isRunning: boolean): void }
+    ).noteServerRun(false);
     expect([...adapter.unstable_runningThreads!.getSnapshot()]).toEqual(["t2"]);
     expect(changed).toHaveBeenCalledTimes(1);
     unsubscribe();
