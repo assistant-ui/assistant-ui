@@ -45,7 +45,7 @@ export function ResearchReport({
       <div className="flex flex-col gap-1">
         <span className="text-[13.5px] font-medium">{title}</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {done}/{sections.length} sections · {sourcesRead} sources read
+          {`${done}/${sections.length} sections · ${sourcesRead} sources read`}
         </span>
       </div>
 
@@ -80,7 +80,7 @@ export function ResearchReport({
               </span>
               {section.sources > 0 && (
                 <span className={cn(mono, "text-muted-foreground shrink-0")}>
-                  {section.sources} src
+                  {`${section.sources} src`}
                 </span>
               )}
             </div>

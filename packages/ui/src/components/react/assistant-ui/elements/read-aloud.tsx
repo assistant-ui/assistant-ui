@@ -101,7 +101,7 @@ export function ReadAloud({
         <span
           className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}
         >
-          {elapsed} / {duration}
+          {`${elapsed} / ${duration}`}
         </span>
 
         <button
