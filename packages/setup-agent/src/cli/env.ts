@@ -39,8 +39,30 @@ export const upsertEnvLine = (content: string, key: string, value: string) => {
   }
   const line = `${key}=${value}`;
   const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
+  const hasUnescapedQuote = (entry: string, quote: string) => {
+    let backslashes = 0;
+    for (const char of entry) {
+      if (char === quote && backslashes % 2 === 0) return true;
+      backslashes = char === "\\" ? backslashes + 1 : 0;
+    }
+    return false;
+  };
+  let multilineQuote: string | undefined;
   let found = false;
   const next = lines.map((entry) => {
+    if (multilineQuote !== undefined) {
+      if (hasUnescapedQuote(entry, multilineQuote)) multilineQuote = undefined;
+      return entry;
+    }
+    const assignment = /^(?:export\s+)?[\w.-]+(?:\s*=|:\s+)\s*/.exec(entry);
+    const quotedValue = assignment ? entry.slice(assignment[0].length) : "";
+    const quote = quotedValue[0];
+    if (
+      (quote === "'" || quote === '"' || quote === "`") &&
+      !hasUnescapedQuote(quotedValue.slice(1), quote)
+    ) {
+      multilineQuote = quote;
+    }
     if (
       /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(entry)?.[1] !== key
     ) {

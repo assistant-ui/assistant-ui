@@ -2,7 +2,31 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { writeEnvSecret } from "./env";
+import { upsertEnvLine, writeEnvSecret } from "./env";
+
+describe("upsertEnvLine", () => {
+  it("preserves assignment-like lines in quoted multiline values", () => {
+    const notes = 'NOTES="first line\nMODE=example\nlast line"';
+
+    expect(
+      upsertEnvLine(`MODE=old\n${notes}\nMODE=stale\n`, "MODE", "new"),
+    ).toBe(`MODE=new\n${notes}\nMODE=new\n`);
+  });
+
+  it("does not match assignments with leading indentation", () => {
+    expect(upsertEnvLine(" MODE=old\nMODE=stale\n", "MODE", "new")).toBe(
+      " MODE=old\nMODE=new\n",
+    );
+  });
+
+  it("keeps escaped quotes inside multiline values open", () => {
+    const notes = 'NOTES="first line \\" continued\nMODE=example\nlast line"';
+
+    expect(upsertEnvLine(`MODE=old\n${notes}\n`, "MODE", "new")).toBe(
+      `MODE=new\n${notes}\n`,
+    );
+  });
+});
 
 // Lets a test fail the writes through opened file handles, the way a full disk
 // does, or the rename over the env file, the way a file another program holds
