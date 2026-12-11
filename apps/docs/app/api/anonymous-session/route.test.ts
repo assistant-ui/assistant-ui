@@ -16,8 +16,12 @@ vi.mock("@/lib/rate-limit", async (importOriginal) => ({
 
 import { GET, OPTIONS } from "./route";
 
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+
 const secret = "test-secret-with-enough-entropy";
 const browserHeaders = {
+  "user-agent": BROWSER_UA,
   "sec-fetch-mode": "cors",
   "sec-fetch-site": "same-origin",
 };
@@ -85,6 +89,7 @@ describe("anonymous session route", () => {
       new Request("https://www.assistant-ui.com/api/anonymous-session", {
         headers: {
           origin: "https://assistant-ui-ink.vercel.app",
+          "user-agent": BROWSER_UA,
           "sec-fetch-mode": "cors",
           "sec-fetch-site": "cross-site",
         },

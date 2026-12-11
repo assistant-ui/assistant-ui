@@ -122,7 +122,23 @@ export function isAllowedPublicAssistantOrigin(origin: string): boolean {
   return PUBLIC_ASSISTANT_CROSS_ORIGINS.has(origin);
 }
 
+/**
+ * Every browser that runs the site's chat sends a User-Agent starting with
+ * "Mozilla/5.0 (". Scripts that copy the browser's fetch metadata to use the
+ * public assistant as a free model API keep their own (python-httpx,
+ * aiohttp, curl, "ai-sdk/6.0.116 runtime/browser", a bare "Mozilla/5.0"),
+ * and in the two weeks to Dec 11 2026 those carried about a quarter of
+ * /api/chat. A script can copy a browser's User-Agent as well; this only
+ * turns away the ones that don't.
+ */
+const BROWSER_USER_AGENT = /^Mozilla\/5\.0 \(/;
+
+export function isBrowserUserAgent(request: Request): boolean {
+  return BROWSER_USER_AGENT.test(request.headers.get("user-agent") ?? "");
+}
+
 export function isPublicAssistantBrowserRequest(request: Request): boolean {
+  if (!isBrowserUserAgent(request)) return false;
   const fetchSite = request.headers.get("sec-fetch-site");
   const fetchMode = request.headers.get("sec-fetch-mode");
   if (fetchMode !== "cors") return false;

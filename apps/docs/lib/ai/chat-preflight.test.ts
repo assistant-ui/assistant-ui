@@ -6,6 +6,9 @@ import {
 } from "@/lib/anonymous-session";
 import { checkChatPreflight } from "./chat-preflight";
 
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+
 const sessionId = "signed-session-1234567890";
 
 beforeEach(() => {
@@ -17,6 +20,7 @@ afterEach(() => {
 
 function request(signed: boolean) {
   const headers = new Headers({
+    "user-agent": BROWSER_UA,
     "sec-fetch-mode": "cors",
     "sec-fetch-site": "same-origin",
   });
