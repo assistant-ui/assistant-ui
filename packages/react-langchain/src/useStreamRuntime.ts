@@ -221,7 +221,9 @@ const useStreamThreadRuntime = (
     uiSnapshotMemo,
   );
 
-  const customEvents = useChannel(stream, UI_CUSTOM_CHANNELS);
+  const customEvents = useChannel(stream, UI_CUSTOM_CHANNELS, undefined, {
+    subgraphs: true,
+  });
   const [uiFoldMemo] = useState(createUIFoldMemo);
   const liveUiMessages = useMemo(
     () => foldUIUpdates(customEvents, uiFoldMemo),

@@ -68,7 +68,9 @@ function useSubagentMessages(
   rootUiMessagesByParent: Map<string, UIMessage[]>,
 ): SubagentMessages {
   const messages = useMessages(stream, subagent) as LangChainBaseMessage[];
-  const events = useChannel(stream, UI_CUSTOM_CHANNELS, subagent);
+  const events = useChannel(stream, UI_CUSTOM_CHANNELS, subagent, {
+    subgraphs: true,
+  });
   const [uiFoldMemo] = useState(createUIFoldMemo);
   const liveUiMessages = useMemo(
     () => foldUIUpdates(events, uiFoldMemo),

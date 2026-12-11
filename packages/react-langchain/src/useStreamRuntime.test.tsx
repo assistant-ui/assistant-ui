@@ -1586,6 +1586,7 @@ describe("useStreamRuntime subagent transcripts", () => {
       stream,
       ["custom"],
       stream.subagents.get("task-one"),
+      { subgraphs: true },
     );
     const rendered = nestedTranscriptOf(auiResult.current);
 

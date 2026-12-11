@@ -216,6 +216,7 @@ describe("useSubagentTranscripts", () => {
       stream,
       ["custom"],
       stream.subagents.get("task-two"),
+      { subgraphs: true },
     );
     expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
     expect(messagesOf(hook.result.current, "task-two")).toHaveLength(1);
