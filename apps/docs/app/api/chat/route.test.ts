@@ -973,9 +973,19 @@ describe("POST /api/chat signed-out prompt", () => {
     expect(options().tools).not.toHaveProperty("run_python");
     expect(options().tools).not.toHaveProperty("render_spec");
     expect(options().maxOutputTokens).toBe(4096);
-    expect(warn.mock.calls.map(([line]) => String(line).split(" ")[4])).toEqual(
-      ["render_spec", "run_python"],
-    );
+    expect(warn.mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          /^\[api\/chat\] dropped client tool render_spec [0-9a-f]{64}$/,
+        ),
+      ],
+      [
+        expect.stringMatching(
+          /^\[api\/chat\] dropped client tool run_python [0-9a-f]{64}$/,
+        ),
+      ],
+    ]);
+    warn.mockRestore();
     expect(await logged()).toMatchObject({
       access: "scoped",
       topic: "translation",

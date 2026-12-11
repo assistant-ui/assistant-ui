@@ -42,6 +42,7 @@ import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
 import { createSearchDocsTool } from "@/lib/ai/search-docs";
 import { searchImagesTool } from "@/lib/ai/search-images";
 import { AISDKToolkit } from "@assistant-ui/ai-sdk";
+import { isExamplePrompt } from "@/lib/chat-example-prompts";
 import {
   PLACEHOLDER_MAX_OUTPUT_TOKENS,
   PLACEHOLDER_PROMPT,
@@ -306,10 +307,10 @@ export async function POST(req: Request) {
     let prepaid = firstPrompt;
     const used = { inputTokens: 0, outputTokens: 0 };
 
-    const topic =
-      policy?.kind === "scoped" && policy.example
-        ? "example_prompt"
-        : classifyChatTopic(latestUserText(messages));
+    const latestQuestion = latestUserText(messages);
+    const topic = isExamplePrompt(latestQuestion)
+      ? "example_prompt"
+      : classifyChatTopic(latestQuestion);
     let turnLogged = false;
     const logTurn = (
       ended: "finished" | "error" | "aborted",

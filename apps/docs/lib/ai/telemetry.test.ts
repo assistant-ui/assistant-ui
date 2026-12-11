@@ -327,6 +327,9 @@ describe("classifyChatTopic", () => {
     ["What is the meaning of life?", "off_topic_or_unclear"],
     ["Solve this math problem: 2x + 3 = 7", "homework"],
     ["Tell me the history of Rome", "homework"],
+    ["Why does my C++ code crash?", "coding"],
+    ["Fix this Python hook", "coding"],
+    ["Translate this\n\ninto   english", "translation"],
     ["How do I render math in assistant-ui messages?", "markdown_streaming"],
   ])("labels %j as %s", (question, topic) => {
     expect(classifyChatTopic(question)).toBe(topic);

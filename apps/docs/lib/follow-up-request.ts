@@ -24,7 +24,11 @@ export function readFollowUpTurns(value: unknown): FollowUpTurn[] | undefined {
     if ((role !== "user" && role !== "assistant") || typeof text !== "string")
       return undefined;
     // Cut on a code point boundary, never inside a surrogate pair.
-    const trimmed = Array.from(text.trim())
+    // (A code point is at most two UTF-16 units, so the first slice keeps
+    // every code point the second one needs.)
+    const trimmed = Array.from(
+      text.trim().slice(0, MAX_FOLLOW_UP_TURN_CHARS * 2),
+    )
       .slice(0, MAX_FOLLOW_UP_TURN_CHARS)
       .join("");
     if (trimmed) turns.push({ role, text: trimmed });

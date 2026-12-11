@@ -81,12 +81,28 @@ describe("POST /api/suggestions", () => {
     });
     mocks.checkRateLimit.mockResolvedValue(null);
 
-    const response = await POST(
-      send({ prompt: "Write a 2000-word essay on the French Revolution." }),
-    );
+    mocks.generateText.mockClear();
+    mocks.resolveChatModel.mockReturnValue({ model: {} });
+    mocks.generateText.mockResolvedValue({ text: "One" });
 
-    expect(response.status).toBe(400);
+    expect(
+      (
+        await POST(
+          send({ prompt: "Write a 2000-word essay on the French Revolution." }),
+        )
+      ).status,
+    ).toBe(400);
     expect(mocks.generateText).not.toHaveBeenCalled();
+
+    await POST(
+      send({
+        prompt: "Write a 2000-word essay on the French Revolution.",
+        messages: [{ role: "user", text: "Explain thread state" }],
+      }),
+    );
+    const call = mocks.generateText.mock.calls[0]![0];
+    expect(call.system).toBe(FOLLOW_UP_SYSTEM_PROMPT);
+    expect(JSON.stringify(call)).not.toContain("French Revolution");
   });
 
   it("rejects a malformed body without failing as a server error", async () => {

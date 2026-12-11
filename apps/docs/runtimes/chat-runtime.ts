@@ -49,10 +49,10 @@ const turnText = (message: ThreadMessage) =>
 export const followUpSuggestionAdapter: SuggestionAdapter = {
   async generate({ messages, signal }) {
     const turns = messages
-      .slice(-MAX_FOLLOW_UP_TURNS)
       .filter((message) => message.role !== "system")
       .map((message) => ({ role: message.role, text: turnText(message) }))
-      .filter((turn) => turn.text.length > 0);
+      .filter((turn) => turn.text.length > 0)
+      .slice(-MAX_FOLLOW_UP_TURNS);
     if (turns.length === 0) return [];
     try {
       const response = await anonymousSessionFetch("/api/suggestions", {

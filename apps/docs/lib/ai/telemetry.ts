@@ -222,7 +222,7 @@ const GENERAL_TOPICS = [
   ],
   [
     "coding",
-    /(```|\b(python|javascript|typescript|java|c\+\+|sql|regex|function|bug|error|stack trace|compile|script|api)\b)/,
+    /(```|c\+\+|\b(python|javascript|typescript|java|sql|regex|function|bug|error|stack trace|compile|script|api)\b)/,
   ],
 ] as const satisfies readonly (readonly [string, RegExp])[];
 
@@ -243,8 +243,8 @@ export function classifyChatTopic(question: string): ChatTopic {
   const docs = classifyDocsTopic(question);
   // The docs rules match common words ("history", "plan", "math"), so a
   // general use wins unless the question names the library or React.
-  if (!ASSISTANT_UI_SIGNAL.test(question.toLowerCase())) {
-    const text = question.toLowerCase();
+  const text = question.toLowerCase().replace(/\s+/g, " ").trim();
+  if (docs === "off_topic_or_unclear" || !ASSISTANT_UI_SIGNAL.test(text)) {
     for (const [label, pattern] of GENERAL_TOPICS) {
       if (pattern.test(text)) return label;
     }
