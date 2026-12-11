@@ -5,6 +5,8 @@ export type ExampleItem = {
   link: string;
   external?: boolean;
   githubLink?: string;
+  /** The hosted app, for an example whose page frames a deployment. */
+  liveUrl?: string;
   /**
    * The example's folder under examples/, when its page runs it as an appOS
    * app. scripts/build-appos-examples.mjs builds it; the page embeds it.
@@ -13,6 +15,13 @@ export type ExampleItem = {
 };
 
 const INTERNAL_EXAMPLES: ExampleItem[] = [
+  {
+    title: "Agentbase",
+    image: "/screenshot/examples/agentbase.png",
+    description: "A complete chat app built from every layer of assistant-ui.",
+    link: "/examples/agentbase",
+    liveUrl: "https://aui-agentbase.vercel.app/",
+  },
   {
     title: "Modal",
     image: "/screenshot/examples/modal.png",
