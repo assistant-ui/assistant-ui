@@ -119,6 +119,7 @@ export type PublicChatPolicy =
       /** Per-visitor text that goes after every static instruction. */
       systemSuffix: string | undefined;
       tools: Record<string, ClientTool>;
+      /** Each dropped client tool as `<name> <hash>`, for the route's log. */
       droppedTools: string[];
     }
   | { kind: "placeholder" };
@@ -156,7 +157,7 @@ export function resolvePublicChatPolicy({
     ) {
       allowedTools[name] = tool;
     } else {
-      droppedTools.push(name);
+      droppedTools.push(`${name} ${clientToolHash(tool)}`);
     }
   }
 

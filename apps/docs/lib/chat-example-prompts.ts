@@ -48,7 +48,7 @@ export const HOME_DEMO_SUGGESTIONS = [
   },
 ] as const;
 
-/** The chips of every other docs-site chat (examples, demos, docs pages). */
+/** The runtime's default chips, for the docs-site chats built on it. */
 export const DOCS_CHAT_SUGGESTIONS = [
   {
     title: "What's the weather",
@@ -69,6 +69,31 @@ export const DOCS_CHAT_SUGGESTIONS = [
 ];
 
 /**
+ * The chips of the examples page's base thread
+ * (components/pages/examples/base.tsx, which ships as a self-contained
+ * download and so keeps its own copy).
+ */
+export const EXAMPLES_PAGE_PROMPTS = [
+  "What's the weather in San Francisco?",
+  "What's the weather in Singapore?",
+  "What's the weather in Tokyo?",
+  "What's the weather in London?",
+  "Explain React hooks like useState and useEffect",
+  "Write a debounce function in TypeScript",
+  "Show me the right way to clean up a subscription in useEffect",
+  "Help me write a birthday card message for a friend in the notepad",
+  "Draft a short product announcement for a new dark mode",
+  "Write release notes for a bugfix release of a React component library",
+  "Write a pull request description for a change that adds keyboard shortcuts",
+  "Compare React, Vue, and Svelte in a table",
+  "Compare the GDP of the United States, China, and Japan in a table",
+  "What are the pros and cons of server-side rendering?",
+  "Brainstorm five side project ideas for a React developer",
+  "Brainstorm names for a developer tools startup",
+  "Brainstorm talk topics for a React meetup",
+] as const;
+
+/**
  * The chips of the Expo example (examples/with-expo/app/_layout.tsx), whose
  * web build calls this route from its own origin.
  */
@@ -84,6 +109,7 @@ const EXAMPLE_PROMPTS: ReadonlySet<string> = new Set(
   [
     ...HOME_DEMO_SUGGESTIONS.map((suggestion) => suggestion.prompt),
     ...DOCS_CHAT_SUGGESTIONS.map((suggestion) => suggestion.prompt),
+    ...EXAMPLES_PAGE_PROMPTS,
     ...EXPO_DEMO_PROMPTS,
   ].map(normalize),
 );

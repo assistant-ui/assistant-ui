@@ -189,10 +189,9 @@ export async function POST(req: Request) {
           serverTools: await getServerToolNames(),
         });
     if (policy?.kind === "scoped" && policy.droppedTools.length > 0) {
-      console.warn(
-        "[api/chat] dropped client tools",
-        policy.droppedTools.join(", "),
-      );
+      for (const dropped of policy.droppedTools) {
+        console.warn(`[api/chat] dropped client tool ${dropped}`);
+      }
     }
     const placeholder = policy?.kind === "placeholder";
     const groundInDocs = searchDocsRequested && sameOrigin && !placeholder;

@@ -220,8 +220,9 @@ const send = (
 
 const sameOrigin = { "sec-fetch-site": "same-origin" };
 
-// A client's own system text and tools reach the model only for a signed-in
-// visitor; the signed-out prompt is covered in "signed-out prompt" below.
+// Any system text and tools a client sends reach the model only for a
+// signed-in visitor; a signed-out one keeps only the site's own allowlisted
+// ones, covered in "signed-out prompt" below.
 const signIn = () =>
   mocks.getSession.mockResolvedValue({ user: { id: "user_1" } });
 beforeEach(() => {
@@ -972,9 +973,8 @@ describe("POST /api/chat signed-out prompt", () => {
     expect(options().tools).not.toHaveProperty("run_python");
     expect(options().tools).not.toHaveProperty("render_spec");
     expect(options().maxOutputTokens).toBe(4096);
-    expect(warn).toHaveBeenCalledWith(
-      "[api/chat] dropped client tools",
-      "render_spec, run_python",
+    expect(warn.mock.calls.map(([line]) => String(line).split(" ")[4])).toEqual(
+      ["render_spec", "run_python"],
     );
     expect(await logged()).toMatchObject({
       access: "scoped",

@@ -9,7 +9,10 @@ import {
   generativeUI,
 } from "@/components/pages/home/demo/generative-ui";
 import { COMMAND_INSTRUCTION } from "@/components/pages/home/demo/commands";
-import { EXPO_DEMO_PROMPTS } from "@/lib/chat-example-prompts";
+import {
+  EXAMPLES_PAGE_PROMPTS,
+  EXPO_DEMO_PROMPTS,
+} from "@/lib/chat-example-prompts";
 import {
   ALLOWED_CLIENT_TOOLS,
   ALLOWED_SYSTEM_FRAGMENTS,
@@ -68,7 +71,13 @@ describe("public chat allowlist", () => {
 
   it("matches the landing demo's rendering tools", () => {
     const tools = uploadedTools(generativeUI.toolkit as Record<string, object>);
-    expect(Object.keys(tools).length).toBeGreaterThan(0);
+    expect(Object.keys(tools).sort()).toEqual([
+      "edit_widget",
+      "preview_widget",
+      "read_me",
+      "render_spec",
+      "show_widget",
+    ]);
     for (const [name, tool] of Object.entries(tools)) {
       expect({ name, sha256: clientToolHash(tool) }).toEqual({
         name,
@@ -88,5 +97,16 @@ describe("public chat allowlist", () => {
     for (const prompt of EXPO_DEMO_PROMPTS) {
       expect(layout).toContain(`prompt: ${JSON.stringify(prompt)}`);
     }
+  });
+
+  it("lists the examples page's chips as they are written", () => {
+    const base = readFileSync(
+      new URL("../../components/pages/examples/base.tsx", import.meta.url),
+      "utf8",
+    );
+    const chips = [...base.matchAll(/prompt:\s*"([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(chips).toEqual([...EXAMPLES_PAGE_PROMPTS]);
   });
 });

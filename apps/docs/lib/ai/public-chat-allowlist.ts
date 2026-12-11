@@ -9,7 +9,8 @@
  * when one changes. The entries marked "captured" are the definitions the
  * browser builds at runtime (interactable tools), taken from a site request;
  * if one changes, the route drops that tool for signed-out visitors and logs
- * `[api/chat] dropped client tool <name> <hash>`.
+ * `[api/chat] dropped client tool <name> <hash>`, so its new hash can be
+ * copied from the log.
  */
 
 export type SystemFragment = {

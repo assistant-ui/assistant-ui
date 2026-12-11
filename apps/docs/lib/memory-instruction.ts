@@ -37,10 +37,14 @@ export function buildMemoryInstruction(texts: readonly string[]): string {
 export function parseMemoryInstruction(block: string): string[] | undefined {
   if (block.length > MEMORY_INSTRUCTION_BUDGET) return undefined;
   const [header, ...lines] = block.split("\n");
-  if (header !== MEMORY_INSTRUCTION_HEADER) return undefined;
+  // The browser sends the block only with at least one memory.
+  if (header !== MEMORY_INSTRUCTION_HEADER || lines.length === 0) {
+    return undefined;
+  }
   const texts: string[] = [];
   for (const line of lines) {
-    if (!line.startsWith("- ")) return undefined;
+    // The memory store keeps each memory to 200 characters.
+    if (!line.startsWith("- ") || line.length > 202) return undefined;
     texts.push(line.slice(2));
   }
   return texts;
