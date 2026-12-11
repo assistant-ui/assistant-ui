@@ -40,11 +40,15 @@ const createCloudRunningThreads = (
   let fastUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let polling = false;
+  let refreshPending = false;
   // When a run this session followed ended: a list read before that must not report its thread as running again.
   const settledAt = new Map<string, number>();
   const listeners = new Set<() => void>();
 
-  const set = (next: Set<string>) => {
+  const pageHidden = () =>
+    typeof document !== "undefined" && document.hidden === true;
+
+  const set = (next: ReadonlySet<string>) => {
     if (next.size === running.size && [...next].every((id) => running.has(id)))
       return;
     const started = running.size === 0;
@@ -55,7 +59,10 @@ const createCloudRunningThreads = (
   };
 
   const record = (threads: readonly CloudThread[]) => {
-    if (!getOptions().enabled) return;
+    if (!getOptions().enabled) {
+      set(EMPTY);
+      return;
+    }
     const staleAfter = getOptions().staleAfter ?? DEFAULT_RUN_STALE_AFTER_MS;
     const next = new Set(running);
     for (const thread of threads) {
@@ -76,12 +83,14 @@ const createCloudRunningThreads = (
   };
 
   const poll = async () => {
-    if (typeof document !== "undefined" && document.hidden) return;
+    if (pageHidden() || !getOptions().enabled) return;
     const { threads } = await cloud.threads.list({ limit: POLL_PAGE_SIZE });
     record(threads);
+    if (pageHidden() || !getOptions().enabled) return;
     // A running thread that fell off the first page is read by itself until its run ends.
     const listed = new Set(threads.map((thread) => thread.id));
     const unlisted = [...running].filter((id) => !listed.has(id));
+    if (unlisted.length === 0) return;
     const fetched = await Promise.all(
       unlisted.map((id) =>
         cloud.threads
@@ -96,27 +105,53 @@ const createCloudRunningThreads = (
     );
     const gone = unlisted.filter((_, index) => fetched[index] === undefined);
     record(fetched.filter((thread) => thread != null));
-    if (gone.length > 0) {
+    if (gone.length > 0 && getOptions().enabled) {
       const next = new Set(running);
       for (const id of gone) next.delete(id);
       set(next);
     }
   };
 
+  // A hidden page reads nothing, so it also holds no timer: the visible edge resumes the reads instead of every tick waking the tab to skip the request.
+  const onVisibilityChange = () => {
+    if (pageHidden()) {
+      refreshPending = false;
+      schedule();
+      return;
+    }
+    if (polling) {
+      refreshPending = true;
+      return;
+    }
+    schedule(0);
+  };
+
   function schedule(delay?: number) {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (listeners.size === 0 || !supported || !getOptions().enabled) return;
+    if (!getOptions().enabled) {
+      refreshPending = false;
+      set(EMPTY);
+      return;
+    }
+    if (listeners.size === 0 || !supported || pageHidden()) return;
     timer = setTimeout(
       () => {
         timer = undefined;
-        if (polling || !supported || !getOptions().enabled) return;
+        if (!getOptions().enabled) {
+          refreshPending = false;
+          set(EMPTY);
+          return;
+        }
+        if (polling || !supported || pageHidden()) return;
         polling = true;
         void poll()
           .catch(() => undefined)
           .finally(() => {
             polling = false;
-            schedule();
+            const immediate = refreshPending;
+            refreshPending = false;
+            schedule(immediate ? 0 : undefined);
           });
       },
       delay ??
@@ -127,13 +162,25 @@ const createCloudRunningThreads = (
   }
 
   return {
-    getSnapshot: () => running,
+    getSnapshot: () => (getOptions().enabled ? running : EMPTY),
     subscribe: (listener) => {
       listeners.add(listener);
-      if (listeners.size === 1) schedule();
+      if (listeners.size === 1) {
+        if (typeof document !== "undefined")
+          document.addEventListener?.("visibilitychange", onVisibilityChange);
+        schedule();
+      }
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) schedule();
+        if (listeners.size === 0) {
+          if (typeof document !== "undefined")
+            document.removeEventListener?.(
+              "visibilitychange",
+              onVisibilityChange,
+            );
+          refreshPending = false;
+          schedule();
+        }
       };
     },
     record,
@@ -145,7 +192,10 @@ const createCloudRunningThreads = (
       set(next);
     },
     poke: () => {
-      if (!getOptions().enabled) return;
+      if (!getOptions().enabled) {
+        set(EMPTY);
+        return;
+      }
       fastUntil = Date.now() + POKE_WINDOW_MS;
       if (!polling) schedule(POLL_RUNNING_MS);
     },
