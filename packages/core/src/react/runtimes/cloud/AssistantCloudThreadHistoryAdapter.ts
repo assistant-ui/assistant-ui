@@ -563,7 +563,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       return;
     }
     if (!writeError) ledger.settled.add(message.id);
-    if (!ledger.reported.has(message.id) && context.cloud.telemetry.enabled) {
+    // With `unstable_serverRuns` the backend reports the runs it holds, also a reply this tab stores.
+    if (
+      !this.serverRuns &&
+      !ledger.reported.has(message.id) &&
+      context.cloud.telemetry.enabled
+    ) {
       const extracted = extractTelemetry("aui/v0", encoded);
       if (extracted) {
         ledger.reported.add(message.id);
