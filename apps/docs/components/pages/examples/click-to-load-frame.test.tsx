@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { ClickToLoadFrame } from "./click-to-load-frame";
+
+afterEach(cleanup);
+
+function renderFrame() {
+  return render(
+    <ClickToLoadFrame
+      src="https://app.example/"
+      title="Example app"
+      image="/still.png"
+      imageDark="/still-dark.png"
+      allow="microphone; clipboard-write"
+    />,
+  );
+}
+
+describe("ClickToLoadFrame", () => {
+  it("loads nothing from the app before the visitor starts it", () => {
+    const { container } = renderFrame();
+
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Start the live app" }),
+    ).toBeTruthy();
+  });
+
+  it("frames the app with its permissions and focus once started", () => {
+    const { container } = renderFrame();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start the live app" }));
+
+    const frame = screen.getByTitle("Example app");
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.getAttribute("src")).toBe("https://app.example/");
+    expect(frame.getAttribute("allow")).toBe("microphone; clipboard-write");
+    expect(document.activeElement).toBe(frame);
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
