@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { AgentbaseLink } from "@/components/pages/home/agentbase-link";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
 import { useFullscreenOverlay } from "./fullscreen";
 import { GenerativeUIInstructions, generativeUI } from "./generative-ui";
@@ -54,7 +55,8 @@ export function HomeDemo(): ReactNode {
             : demo}
         </DocsRuntimeProvider>
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-between gap-x-6 gap-y-2">
+        <AgentbaseLink />
         <Link
           href="/examples"
           className="text-muted-foreground hover:text-foreground text-[13px] transition-colors"
