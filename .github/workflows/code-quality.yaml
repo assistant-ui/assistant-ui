@@ -370,14 +370,6 @@ jobs:
           key: turbo-coverage-${{ runner.os }}-1-${{ github.sha }}
           restore-keys: turbo-coverage-${{ runner.os }}-1-
 
-      - name: Restore main's coverage Turbo cache, shard 2
-        if: github.event_name == 'pull_request' && steps.package_build_inputs.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-2-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-2-
-
       - name: Build packages
         if: steps.package_build_inputs.outputs.run == 'true'
         env:
@@ -568,14 +560,6 @@ jobs:
           key: turbo-coverage-${{ runner.os }}-1-${{ github.sha }}
           restore-keys: turbo-coverage-${{ runner.os }}-1-
 
-      - name: Restore main's coverage Turbo cache, shard 2
-        if: github.event_name == 'pull_request' && steps.app_build_inputs.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-2-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-2-
-
       # apps/docs is excluded: its build belongs to the Vercel deployment.
       # Examples are demos, so a package change does not rebuild them; an example is built only
       # when its own files change, and deploy-examples builds the deployed ones on main.
@@ -714,14 +698,6 @@ jobs:
           path: .turbo/cache
           key: turbo-coverage-${{ runner.os }}-1-${{ github.sha }}
           restore-keys: turbo-coverage-${{ runner.os }}-1-
-
-      - name: Restore main's coverage Turbo cache, shard 2
-        if: github.event_name == 'pull_request' && steps.tasks.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-coverage-${{ runner.os }}-2-${{ github.sha }}
-          restore-keys: turbo-coverage-${{ runner.os }}-2-
 
       - name: Typecheck
         if: steps.tasks.outputs.run == 'true'

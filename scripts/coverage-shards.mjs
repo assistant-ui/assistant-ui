@@ -13,13 +13,10 @@ function coverageWorkspaces(root) {
   return [...coverageWorkspaceDirectories(root).keys()];
 }
 
-export const coverageShardCount = 3;
-
 export function coverageShards(
   root = repoRoot,
   runtimesMs = recordedRuntimesMs,
   cached = new Set(),
-  count = coverageShardCount,
 ) {
   const durations = Object.values(runtimesMs);
   if (
@@ -41,18 +38,17 @@ export function coverageShards(
           : unmeasuredRuntimeMs,
     }))
     .sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
-  const shards = Array.from({ length: count }, () => []);
-  const weights = shards.map(() => 0);
+  const shards = [[], []];
+  const weights = [0, 0];
   for (const entry of weighted) {
-    let index = 0;
-    for (let i = 1; i < count; i++) {
-      if (
-        weights[i] < weights[index] ||
-        (weights[i] === weights[index] &&
-          shards[i].length < shards[index].length)
-      )
-        index = i;
-    }
+    const index =
+      weights[0] === weights[1]
+        ? shards[0].length <= shards[1].length
+          ? 0
+          : 1
+        : weights[0] < weights[1]
+          ? 0
+          : 1;
     shards[index].push(entry.name);
     weights[index] += entry.weight;
   }
@@ -92,12 +88,10 @@ export function parseCoverageShards(json, root = repoRoot) {
   const shards = JSON.parse(json);
   if (
     !Array.isArray(shards) ||
-    shards.length !== coverageShardCount ||
+    shards.length !== 2 ||
     !shards.every((names) => Array.isArray(names) && names.length > 0)
   ) {
-    throw new Error(
-      `Expected ${coverageShardCount} non-empty workspace lists, got ${json}`,
-    );
+    throw new Error(`Expected two non-empty workspace lists, got ${json}`);
   }
   const assigned = shards.flat();
   const expected = coverageWorkspaces(root);
@@ -164,9 +158,9 @@ if (isExecutedAsMain(import.meta.url, process.argv[1])) {
     parseCoverageShards(argument);
   } else {
     const index = Number(mode);
-    if (!Number.isInteger(index) || index < 0 || index >= coverageShardCount) {
+    if (![0, 1].includes(index)) {
       throw new Error(
-        `Expected a shard index from 0 to ${coverageShardCount - 1}, --plan [turbo-dry-run.json], or --verify <split>`,
+        "Expected shard 0 or 1, --plan [turbo-dry-run.json], or --verify <split>",
       );
     }
     const names = parseCoverageShards(process.env.COVERAGE_SHARDS)[index];
