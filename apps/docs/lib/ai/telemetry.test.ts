@@ -4,6 +4,7 @@ import {
   DOCS_TOPIC_LABELS,
   captureChatRefusal,
   captureChatTurn,
+  classifyChatTopic,
   classifyChatSurface,
   summarizeChatTurn,
   captureDocsAssistantRefusal,
@@ -314,6 +315,21 @@ describe("summarizeChatTurn", () => {
   });
 });
 
+describe("classifyChatTopic", () => {
+  it.each([
+    ["How do I add a thread list?", "thread_list"],
+    ["Write a 2000-word essay on the French Revolution.", "writing"],
+    ["Translate this paragraph into French.", "translation"],
+    ["Fix this Python function that throws an error", "coding"],
+    ["Solve this equation for x", "homework"],
+    ["Pretend you are my girlfriend", "roleplay"],
+    ["hello", "greeting"],
+    ["What is the meaning of life?", "off_topic_or_unclear"],
+  ])("labels %j as %s", (question, topic) => {
+    expect(classifyChatTopic(question)).toBe(topic);
+  });
+});
+
 describe("captureChatTurn", () => {
   it("sends labels and counts under one fixed id with no person profile", async () => {
     const client = { captureImmediate: vi.fn(async () => {}) };
@@ -328,6 +344,8 @@ describe("captureChatTurn", () => {
         client_tools: 12,
         client_system: 1,
         access: "scoped",
+        demo: "home",
+        topic: "writing",
         input_tokens: 21000,
         output_tokens: undefined,
       },
@@ -349,6 +367,8 @@ describe("captureChatTurn", () => {
         client_tools: 12,
         client_system: 1,
         access: "scoped",
+        demo: "home",
+        topic: "writing",
         input_tokens: 21000,
       },
     });

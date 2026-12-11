@@ -40,14 +40,15 @@ vi.mock("@/lib/ai/model-provider-errors", async (importOriginal) => ({
   recordModelProviderFailure: mocks.recordFailure,
 }));
 
-import { POST } from "./route";
+import { FOLLOW_UP_SYSTEM_PROMPT, POST } from "./route";
 
-const request = (prompt: unknown) =>
+const send = (body: unknown) =>
   new Request("https://www.assistant-ui.com/api/suggestions", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify(body),
   });
+const request = (text: string) => send({ messages: [{ role: "user", text }] });
 
 describe("POST /api/suggestions", () => {
   it("returns the session guard response unchanged", async () => {
@@ -59,7 +60,7 @@ describe("POST /api/suggestions", () => {
     expect(mocks.resolveChatModel).not.toHaveBeenCalled();
   });
 
-  it("rejects a prompt that is missing or blank", async () => {
+  it("rejects a conversation that is missing or blank", async () => {
     mocks.requireSession.mockReturnValue({
       id: "session_1234567890",
       expiresAt: Date.now() + 60_000,
@@ -69,8 +70,23 @@ describe("POST /api/suggestions", () => {
     const response = await POST(request("   "));
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toBe("Invalid prompt");
+    expect(await response.text()).toBe("Invalid messages");
     expect(mocks.resolveChatModel).not.toHaveBeenCalled();
+  });
+
+  it("never runs a client's own prompt", async () => {
+    mocks.requireSession.mockReturnValue({
+      id: "session_1234567890",
+      expiresAt: Date.now() + 60_000,
+    });
+    mocks.checkRateLimit.mockResolvedValue(null);
+
+    const response = await POST(
+      send({ prompt: "Write a 2000-word essay on the French Revolution." }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
   it("rejects a malformed body without failing as a server error", async () => {
@@ -92,7 +108,7 @@ describe("POST /api/suggestions", () => {
     expect(mocks.resolveChatModel).not.toHaveBeenCalled();
   });
 
-  it("keeps the task instruction and the newest turns of a long transcript", async () => {
+  it("reads only the newest turns, each cut short, under its own instructions", async () => {
     mocks.requireSession.mockReturnValue({
       id: "session_1234567890",
       expiresAt: Date.now() + 60_000,
@@ -102,14 +118,26 @@ describe("POST /api/suggestions", () => {
     mocks.getDistinctId.mockReturnValue("distinct_1234567890");
     mocks.generateText.mockResolvedValue({ text: "One" });
 
-    const prompt = `HEAD${"x".repeat(30_000)}TAIL`;
-    const response = await POST(request(prompt));
+    const response = await POST(
+      send({
+        messages: [
+          ...Array.from({ length: 6 }, (_, i) => ({
+            role: "user",
+            text: `old ${i}`,
+          })),
+          { role: "assistant", text: `HEAD${"x".repeat(30_000)}TAIL` },
+        ],
+      }),
+    );
 
     expect(response.status).toBe(200);
-    const sent = mocks.generateText.mock.calls[0]![0].prompt as string;
-    expect(sent.startsWith("HEAD")).toBe(true);
-    expect(sent.endsWith("TAIL")).toBe(true);
-    expect(sent.length).toBeLessThan(prompt.length);
+    const call = mocks.generateText.mock.calls[0]![0];
+    expect(call.system).toBe(FOLLOW_UP_SYSTEM_PROMPT);
+    expect(call.maxOutputTokens).toBe(120);
+    expect(call.prompt).not.toContain("old 0");
+    expect(call.prompt).toContain("old 1");
+    expect(call.prompt).toContain("assistant: HEAD");
+    expect(call.prompt).not.toContain("TAIL");
   });
 
   it("returns three trimmed suggestions", async () => {
@@ -138,8 +166,9 @@ describe("POST /api/suggestions", () => {
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
         model,
-        prompt: "Explain thread state",
-        maxOutputTokens: 1024,
+        system: FOLLOW_UP_SYSTEM_PROMPT,
+        prompt: "Conversation:\nuser: Explain thread state",
+        maxOutputTokens: 120,
       }),
     );
   });

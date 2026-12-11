@@ -61,7 +61,7 @@ export function clientToolHash(tool: ClientTool): string {
 }
 
 type SystemMatch =
-  | { ok: true; fragments: string[]; memories: string[] }
+  | { ok: true; fragments: string[]; ids: string[]; memories: string[] }
   | { ok: false };
 
 /**
@@ -73,6 +73,7 @@ function matchSystem(system: string): SystemMatch {
   const paragraphs = system.split(SYSTEM_SEPARATOR);
   const used = paragraphs.map(() => false);
   const fragments: string[] = [];
+  const ids: string[] = [];
 
   for (const fragment of ALLOWED_SYSTEM_FRAGMENTS) {
     for (
@@ -86,6 +87,7 @@ function matchSystem(system: string): SystemMatch {
       if (sha256(text) !== fragment.sha256) continue;
       used.fill(true, start, end);
       fragments.push(text);
+      ids.push(fragment.id);
       break;
     }
   }
@@ -97,7 +99,7 @@ function matchSystem(system: string): SystemMatch {
     if (!parsed || memories.length > 0) return { ok: false };
     memories = parsed;
   }
-  return { ok: true, fragments, memories };
+  return { ok: true, fragments, ids, memories };
 }
 
 const textOf = (message: UIMessage | undefined) =>
@@ -110,6 +112,8 @@ export type PublicChatPolicy =
       kind: "scoped";
       /** The conversation opened with one of the site's example prompts. */
       example: boolean;
+      /** The site demo whose instructions the request carried. */
+      demo: "home" | "none";
       /** Static, cacheable instructions: the scope prompt and the fragments. */
       system: string;
       /** Per-visitor text that goes after every static instruction. */
@@ -137,7 +141,7 @@ export function resolvePublicChatPolicy({
 }): PublicChatPolicy {
   const match =
     system === undefined
-      ? ({ ok: true, fragments: [], memories: [] } as const)
+      ? ({ ok: true, fragments: [], ids: [], memories: [] } as const)
       : matchSystem(system);
   if (!match.ok) return { kind: "placeholder" };
 
@@ -169,6 +173,7 @@ export function resolvePublicChatPolicy({
   return {
     kind: "scoped",
     example,
+    demo: match.ids.some((id) => id.startsWith("home-")) ? "home" : "none",
     system: [SCOPE_PROMPT, ...match.fragments].join(SYSTEM_SEPARATOR),
     systemSuffix: suffix.length > 0 ? suffix.join(SYSTEM_SEPARATOR) : undefined,
     tools: allowedTools,
@@ -180,11 +185,17 @@ export function resolvePublicChatPolicy({
 export function placeholderMessages(
   messages: readonly UIMessage[],
 ): ModelMessage[] {
-  const latest = messages.findLast((message) => message.role === "user");
   return [
     {
       role: "user",
-      content: textOf(latest).slice(0, PLACEHOLDER_QUESTION_CHARS) || "Hello",
+      content:
+        latestUserText(messages).slice(0, PLACEHOLDER_QUESTION_CHARS) ||
+        "Hello",
     },
   ];
+}
+
+/** The text of the latest user message. */
+export function latestUserText(messages: readonly UIMessage[]): string {
+  return textOf(messages.findLast((message) => message.role === "user"));
 }

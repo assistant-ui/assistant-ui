@@ -850,6 +850,8 @@ describe("POST /api/chat hardening", () => {
       client_tools: 1,
       client_system: 1,
       access: "signed_in",
+      demo: "none",
+      topic: "greeting",
       input_tokens: 900,
       output_tokens: 20,
     });
@@ -938,6 +940,8 @@ describe("POST /api/chat signed-out prompt", () => {
     });
     expect(await logged()).toMatchObject({
       access: "placeholder",
+      demo: "none",
+      topic: "writing",
       step_budget: 1,
     });
   });
@@ -972,7 +976,10 @@ describe("POST /api/chat signed-out prompt", () => {
       "[api/chat] dropped client tools",
       "render_spec, run_python",
     );
-    expect(await logged()).toMatchObject({ access: "scoped" });
+    expect(await logged()).toMatchObject({
+      access: "scoped",
+      topic: "translation",
+    });
   });
 
   it("keeps the landing demo's instructions and tools, in a fixed order after the scope prompt", async () => {
@@ -1042,7 +1049,11 @@ describe("POST /api/chat signed-out prompt", () => {
       expect(options().tools).toHaveProperty(name);
     }
     expect(options().tools).toHaveProperty("search_images");
-    expect(await logged()).toMatchObject({ access: "scoped" });
+    expect(await logged()).toMatchObject({
+      access: "scoped",
+      demo: "home",
+      topic: "thread_list",
+    });
   });
 
   it("answers the site's example prompts in full", async () => {
@@ -1056,7 +1067,10 @@ describe("POST /api/chat signed-out prompt", () => {
     expect(options().system).toBe(
       `${SCOPE_PROMPT}\n\n${EXAMPLE_PROMPT_ALLOWANCE}`,
     );
-    expect(await logged()).toMatchObject({ access: "example" });
+    expect(await logged()).toMatchObject({
+      access: "example",
+      topic: "example_prompt",
+    });
   });
 
   it("treats a memory block with anything appended as a script's prompt", async () => {

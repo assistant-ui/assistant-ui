@@ -33,6 +33,7 @@ import {
   captureChatRefusal,
   captureChatTurn,
   classifyChatSurface,
+  classifyChatTopic,
   summarizeChatTurn,
 } from "@/lib/ai/telemetry";
 import { resolveChatModel } from "@/lib/ai/provider";
@@ -44,6 +45,7 @@ import { AISDKToolkit } from "@assistant-ui/ai-sdk";
 import {
   PLACEHOLDER_MAX_OUTPUT_TOKENS,
   PLACEHOLDER_PROMPT,
+  latestUserText,
   placeholderMessages,
   resolvePublicChatPolicy,
 } from "@/lib/ai/public-chat-policy";
@@ -305,6 +307,10 @@ export async function POST(req: Request) {
     let prepaid = firstPrompt;
     const used = { inputTokens: 0, outputTokens: 0 };
 
+    const topic =
+      policy?.kind === "scoped" && policy.example
+        ? "example_prompt"
+        : classifyChatTopic(latestUserText(messages));
     let turnLogged = false;
     const logTurn = (
       ended: "finished" | "error" | "aborted",
@@ -331,6 +337,8 @@ export async function POST(req: Request) {
             : policy.example
               ? "example"
               : "scoped",
+        demo: policy?.kind === "scoped" ? policy.demo : "none",
+        topic,
         input_tokens: usage?.inputTokens,
         output_tokens: usage?.outputTokens,
       });
