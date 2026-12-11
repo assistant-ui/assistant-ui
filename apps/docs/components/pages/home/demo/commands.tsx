@@ -43,7 +43,7 @@ export const COMMAND_ICONS = {
   simple: SparklesIcon,
 };
 
-const COMMAND_INSTRUCTION = [
+export const COMMAND_INSTRUCTION = [
   "A user message may carry a command chip written as :command[/name]{name=name}. Treat it as an instruction about the shape of your answer and never repeat the syntax back.",
   ...HOME_COMMANDS.map((command) => `- /${command.id}: ${command.description}`),
 ].join("\n");

@@ -201,6 +201,57 @@ export function classifyDocsTopic(
   return best;
 }
 
+// Off-topic uses of the public chat, for the chat_turn topic label: what a
+// request is for when it is not about assistant-ui. Ordered like DOCS_TOPICS.
+const GENERAL_TOPICS = [
+  [
+    "translation",
+    /\b(translat\w*|in (english|spanish|french|german|chinese|japanese|korean|russian|portuguese|italian|arabic|hindi))\b/,
+  ],
+  [
+    "roleplay",
+    /\b(role ?play\w*|pretend (to be|you are)|act as|in character|stay in character)\b/,
+  ],
+  [
+    "writing",
+    /\b(essays?|articles?|blog posts?|stor(y|ies)|poems?|cover letter|emails?|rewrite|paraphrase|summari[sz]e|proofread|jokes?)\b/,
+  ],
+  [
+    "homework",
+    /\b(homework|assignment|exam|quiz|solve|equation|derivative|integral|calculate|explain (why|how)|photosynthesis|history of)\b/,
+  ],
+  [
+    "coding",
+    /(```|c\+\+|\b(python|javascript|typescript|java|sql|regex|function|bug|error|stack trace|compile|script|api)\b)/,
+  ],
+] as const satisfies readonly (readonly [string, RegExp])[];
+
+const ASSISTANT_UI_SIGNAL =
+  /\b(assistant-?ui|aui|@assistant-ui|react|next\.?js|component|hook|runtime|thread|composer|tool ?ui)\b/;
+
+export type ChatTopic =
+  | DocsTopic
+  | (typeof GENERAL_TOPICS)[number][0]
+  | "example_prompt";
+
+/**
+ * A fixed label for what a public chat request asks: an assistant-ui topic
+ * (classifyDocsTopic's labels), a general use such as writing or translation,
+ * or `off_topic_or_unclear`. Only the label is logged, never the text.
+ */
+export function classifyChatTopic(question: string): ChatTopic {
+  const docs = classifyDocsTopic(question);
+  // The docs rules match common words ("history", "plan", "math"), so a
+  // general use wins unless the question names the library or React.
+  const text = question.toLowerCase().replace(/\s+/g, " ").trim();
+  if (docs === "off_topic_or_unclear" || !ASSISTANT_UI_SIGNAL.test(text)) {
+    for (const [label, pattern] of GENERAL_TOPICS) {
+      if (pattern.test(text)) return label;
+    }
+  }
+  return docs;
+}
+
 export type DocsTurnOutcome =
   | "docs"
   | "source"
@@ -453,6 +504,16 @@ export type ChatTurnEvent = {
   continuation: 0 | 1;
   client_tools: number;
   client_system: 0 | 1;
+  /**
+   * The prompt the turn ran with: a signed-in client's own, the signed-out
+   * scope prompt (with an example prompt's allowance), or the placeholder
+   * prompt for a signed-out system text the site never sends.
+   */
+  access: "signed_in" | "scoped" | "example" | "placeholder";
+  /** The site demo whose instructions the request carried, if any. */
+  demo: "home" | "none";
+  /** What the latest question asks (classifyChatTopic); never its text. */
+  topic: ChatTopic;
   input_tokens?: number | undefined;
   output_tokens?: number | undefined;
 };
