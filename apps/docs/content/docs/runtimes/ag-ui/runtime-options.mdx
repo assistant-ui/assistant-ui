@@ -315,7 +315,7 @@ One limitation applies:
 
 ### Compared to LangChain
 
-`@assistant-ui/react-langchain` exposes subagents both ways: `useLangChainSubagents()` returns a namespace-keyed discovery map, and each `task` call's transcript rides on `ToolCallMessagePart.messages` (see [subagent and subgraph views](/docs/runtimes/langchain#subagent-and-subgraph-views)). This runtime nests the messages directly and offers no discovery hook, because AG-UI carries the join as an explicit `parentToolCallId` on the lifecycle event rather than as a namespace to resolve, so there is no discovery step to expose.
+`@assistant-ui/react-langchain` exposes subagents both ways: `useLangChainSubagents()` returns a discovery map keyed by `task` tool call id, and each `task` call's transcript rides on `ToolCallMessagePart.messages` (see [subagent and subgraph views](/docs/runtimes/langchain#subagent-and-subgraph-views)). This runtime nests the messages directly and offers no discovery hook, because AG-UI carries the join as an explicit `parentToolCallId` on the lifecycle event rather than as a namespace to resolve, so there is no discovery step to expose.
 
 ## Supported events
 
