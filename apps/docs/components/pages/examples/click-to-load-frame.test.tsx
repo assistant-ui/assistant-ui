@@ -56,4 +56,16 @@ describe("ClickToLoadFrame", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTitle("Example app")).toBe(frame);
   });
+
+  it("lets the keyboard reach the frame in full screen", () => {
+    renderFrame();
+    fireEvent.click(screen.getByRole("button", { name: "Start the live app" }));
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    const toggle = screen.getByRole("button", { name: "Exit full screen" });
+    toggle.focus();
+
+    fireEvent.keyDown(toggle, { key: "Tab", shiftKey: true });
+
+    expect(document.activeElement).toBe(screen.getByTitle("Example app"));
+  });
 });

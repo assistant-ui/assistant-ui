@@ -44,7 +44,7 @@ export function useFullscreenOverlay(): {
       if (isInsideFocusLayer(document.activeElement)) return;
       const focusables = Array.from(
         root.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+          'a[href], button:not([disabled]), textarea, input, select, iframe, [tabindex]:not([tabindex="-1"])',
         ),
       );
       if (focusables.length === 0) {
