@@ -453,6 +453,12 @@ export type ChatTurnEvent = {
   continuation: 0 | 1;
   client_tools: number;
   client_system: 0 | 1;
+  /**
+   * The prompt the turn ran with: a signed-in client's own, the signed-out
+   * scope prompt (with an example prompt's allowance), or the placeholder
+   * prompt for a signed-out system text the site never sends.
+   */
+  access: "signed_in" | "scoped" | "example" | "placeholder";
   input_tokens?: number | undefined;
   output_tokens?: number | undefined;
 };

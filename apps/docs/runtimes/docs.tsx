@@ -14,6 +14,7 @@ import { DevToolsModal } from "@assistant-ui/react-devtools";
 import { feedbackAdapter } from "@/lib/feedback-adapter";
 import docsToolkit from "@/lib/docs-toolkit";
 import usageToolkit from "@/lib/usage-toolkit";
+import { DOCS_CHAT_SUGGESTIONS } from "@/lib/chat-example-prompts";
 import { MemoryInstructions } from "@/components/shared/memory";
 import {
   followUpSuggestionAdapter,
@@ -21,25 +22,6 @@ import {
   useDocsChatRuntime,
   useSpeechAdapters,
 } from "./chat-runtime";
-
-const DOCS_SUGGESTIONS = [
-  {
-    title: "What's the weather",
-    label: "in San Francisco?",
-    prompt: "What's the weather in San Francisco?",
-  },
-  {
-    title: "Explain React hooks",
-    label: "like useState and useEffect",
-    prompt: "Explain React hooks like useState and useEffect",
-  },
-  {
-    title: "Show a live dashboard",
-    label: "with the present tool",
-    prompt:
-      "Use the present tool to show a compact sales dashboard: a Card with two Facts in a Row and a bar Chart of monthly sales.",
-  },
-];
 
 export function DocsRuntimeProvider({
   children,
@@ -89,7 +71,7 @@ export function DocsRuntimeProvider({
   const config = AuiConfig({
     tools: Tools({ toolkit }),
     unstable_interactables: unstable_Interactables(),
-    suggestions: Suggestions(DOCS_SUGGESTIONS),
+    suggestions: Suggestions(DOCS_CHAT_SUGGESTIONS),
   });
 
   useEffect(() => {

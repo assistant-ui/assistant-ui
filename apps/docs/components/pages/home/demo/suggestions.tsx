@@ -3,48 +3,9 @@
 import { AuiIf, ThreadPrimitive, useAuiState } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { HOME_DEMO_SUGGESTIONS } from "@/lib/chat-example-prompts";
 
-const SUGGESTIONS = [
-  {
-    label: "Show a sales dashboard",
-    prompt:
-      "Show a sales dashboard for a coffee roaster's last quarter: revenue, orders, and average order value as key figures, monthly revenue as a chart, and the top five products in a table, with online and wholesale sales on separate tabs.",
-  },
-  {
-    label: "Plan a road trip",
-    prompt:
-      "Plan a four-day road trip from San Francisco to Los Angeles along the coast. Tell me where to stay each night, how long each day's drive is, and one thing worth stopping for each day, with a photo of each stop.",
-  },
-  {
-    label: "Plan a dinner party",
-    prompt:
-      "I'm hosting a Sunday lamb roast and anywhere from 4 to 10 people might come. Plan the menu with a photo of each dish and a cooking timeline, and let me change the guest count and see how much of everything to buy.",
-  },
-  {
-    label: "Play Monty Hall",
-    prompt:
-      "I don't get the Monty Hall problem. Explain why switching doors is better, and let me play some rounds myself so I can see how staying and switching compare.",
-  },
-  { label: "Weather in Tokyo", prompt: "What's the weather in Tokyo?" },
-  {
-    label: "Switch to dark mode",
-    prompt: "Switch this page to dark mode.",
-  },
-  {
-    label: "Diagram a streaming chat app",
-    prompt:
-      "Draw the request flow of a streaming chat app as a mermaid sequence diagram, then explain it briefly.",
-  },
-  {
-    label: "Add a thread list",
-    prompt: "How do I add a thread list to an assistant-ui app?",
-  },
-  {
-    label: "Remember my stack",
-    prompt:
-      "Remember that I build with Next.js and prefer TypeScript examples.",
-  },
-];
+const SUGGESTIONS = HOME_DEMO_SUGGESTIONS;
 
 const suggestionChipClass =
   "border-foreground/10 bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground rounded-control h-8 border px-3 text-[13px] transition-colors";

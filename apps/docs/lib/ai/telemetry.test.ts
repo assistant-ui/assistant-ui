@@ -327,6 +327,7 @@ describe("captureChatTurn", () => {
         continuation: 0,
         client_tools: 12,
         client_system: 1,
+        access: "scoped",
         input_tokens: 21000,
         output_tokens: undefined,
       },
@@ -347,6 +348,7 @@ describe("captureChatTurn", () => {
         continuation: 0,
         client_tools: 12,
         client_system: 1,
+        access: "scoped",
         input_tokens: 21000,
       },
     });
