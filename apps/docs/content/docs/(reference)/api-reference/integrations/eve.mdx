@@ -107,6 +107,22 @@ With `cloud`, it starts a new thread instead, leaving the current thread and its
 const useEveReset: () => () => void;
 ```
 
+### useEveRespond
+
+Submit answers through Eve's native interaction API.
+
+```ts
+const useEveRespond: () => EveRuntimeExtras["respond"];
+```
+
+### useEveSend
+
+Send a message through Eve's native API, including its `turnPolicy` options.
+
+```ts
+const useEveSend: () => EveRuntimeExtras["send"];
+```
+
 ### useEveSession
 
 Read the current Eve session cursor from the runtime extras. Persist it to
@@ -117,5 +133,13 @@ With `cloud`, each cloud thread already keeps its session, so there is nothing t
 
 ```ts
 const useEveSession: () => EveRuntimeExtras["session"] | undefined;
+```
+
+### useEveView
+
+Read Eve's current session view.
+
+```ts
+const useEveView: () => EveRuntimeExtras["view"] | undefined;
 ```
 {/* api-reference:end */}

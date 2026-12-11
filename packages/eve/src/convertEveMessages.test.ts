@@ -1233,6 +1233,37 @@ describe("convertEveMessages", () => {
       });
     });
 
+    it("keeps the active streaming reply running after a queued user message", () => {
+      const data = {
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            metadata: { turnId: "turn_1" },
+            parts: [{ type: "text", text: "First question" }],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { turnId: "turn_1", status: "streaming" },
+            parts: [{ type: "text", text: "Still answering" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            parts: [{ type: "text", text: "Follow-up" }],
+          },
+        ],
+      } satisfies MessageData;
+
+      const [, assistant] = convertEveMessages(data, {
+        isRunning: true,
+        activeTurnId: "turn_1",
+      });
+
+      expect(assistant?.status).toEqual({ type: "running" });
+    });
+
     it("maps a stale streaming marker to error when the session error is set", () => {
       const [message] = convertEveMessages(withStatus("streaming"), {
         isRunning: false,
@@ -1252,7 +1283,7 @@ describe("convertEveMessages", () => {
           {
             id: "a1",
             role: "assistant",
-            metadata: { status: "streaming" },
+            metadata: { turnId: "turn_1", status: "streaming" },
             parts: [{ type: "text", text: "Interrupted" }],
           },
           {
@@ -1265,6 +1296,7 @@ describe("convertEveMessages", () => {
 
       const [assistant] = convertEveMessages(data, {
         isRunning: true,
+        activeTurnId: "turn_2",
         error: new Error("boom"),
       });
 

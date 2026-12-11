@@ -240,10 +240,11 @@ const useEveThreadRuntime = (
     >(),
   );
 
+  const activeTurnId = activeTurn(agent.view)?.turnId;
   const providerIsRunning =
     agent.status === "busy" ||
     (agent.status !== "resuming" &&
-      activeTurn(agent.view) !== undefined &&
+      activeTurnId !== undefined &&
       !idle(agent.view));
 
   // Kept apart from the message memo so events that teach no timestamp keep
@@ -274,6 +275,7 @@ const useEveThreadRuntime = (
       { messages: agent.messages },
       {
         isRunning: providerIsRunning,
+        activeTurnId,
         error: agent.error,
         events: interruptionEvents,
         getCreatedAt: (message) => {
@@ -296,6 +298,7 @@ const useEveThreadRuntime = (
   }, [
     agent.messages,
     agent.error,
+    activeTurnId,
     interruptionEvents,
     providerIsRunning,
     turnTimestamps,
@@ -328,12 +331,15 @@ const useEveThreadRuntime = (
     null,
   );
 
-  const settleDelivery = async (pending: Promise<Delivery>) => {
-    const signal = deliveryReadsRef.current.signal;
+  const settleDelivery = async (
+    pending: Promise<Delivery>,
+    signal = deliveryReadsRef.current.signal,
+    updateLastDeliveryFailed = true,
+  ) => {
     const receipt = await pending;
     try {
       const result = await receipt.result({ signal });
-      if (!signal.aborted) {
+      if (!signal.aborted && updateLastDeliveryFailed) {
         lastDeliveryFailedRef.current = result.status === "failed";
       }
     } catch (error) {
@@ -475,9 +481,20 @@ const useEveThreadRuntime = (
         error: agent.error,
         events: agent.events,
         session: agent.session,
+        view: agent.view,
+        respond: agent.respond,
+        send: agent.send,
         reset,
       }),
-    [agent.error, agent.events, agent.session, reset],
+    [
+      agent.error,
+      agent.events,
+      agent.session,
+      agent.view,
+      agent.respond,
+      agent.send,
+      reset,
+    ],
   );
 
   const runtime = useExternalStoreRuntime({
@@ -599,11 +616,20 @@ const useEveThreadRuntime = (
         response,
         findEveInputRequest(agent, response.approvalId),
       );
-      return enqueueSend(() => settleDelivery(agent.respond([answer]))).catch(
-        (error) => {
+      let deliveryResult: Promise<void> | undefined;
+      return enqueueSend(async () => {
+        const signal = deliveryReadsRef.current.signal;
+        const receipt = await agent.respond([answer]);
+        deliveryResult = settleDelivery(
+          Promise.resolve(receipt),
+          signal,
+          false,
+        );
+      })
+        .then(() => deliveryResult)
+        .catch((error) => {
           if (!isDroppedSend(error)) throw error;
-        },
-      );
+        });
     },
   });
   runtimeRef.current = runtime;
