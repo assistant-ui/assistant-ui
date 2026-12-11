@@ -241,7 +241,10 @@ class DurableAGUI(Generic[AgentDepsT]):
         status = await self._safe_status(stream_id)
         if status is None:
             return JSONResponse({"error": "invalid thread or run id"}, status_code=400)
-        if status != "missing":
+        # The thread can outlive its replay stream, including across a restart.
+        if status != "missing" or (
+            previous is not None and previous.stream_id == stream_id
+        ):
             return JSONResponse({"error": "run already exists"}, status_code=409)
 
         adapter = await self._adapter(request, run_input)
