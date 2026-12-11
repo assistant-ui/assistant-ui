@@ -174,7 +174,10 @@ export function GeoMap({
     return () => {
       cancelled = true;
       if (mapRef.current === map) mapRef.current = null;
-      map?.remove();
+      if (!map) return;
+      // Leaflet 1.9 ends a zoom animation from a timer that remove() leaves running; the timer skips the map only when no zoom is in flight.
+      (map as LeafletMap & { _animatingZoom: boolean })._animatingZoom = false;
+      map.remove();
     };
   }, [resolvedAttribution, resolvedTileUrl]);
 
