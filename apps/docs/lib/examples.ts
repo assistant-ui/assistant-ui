@@ -18,8 +18,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
   {
     title: "Agentbase",
     image: "/screenshot/examples/agentbase.png",
-    description:
-      "A full chat app: model menu, tools, voice, projects, artifacts, and scheduled prompts.",
+    description: "A complete chat app built from every layer of assistant-ui.",
     link: "/examples/agentbase",
     liveUrl: "https://aui-agentbase.vercel.app/",
   },
