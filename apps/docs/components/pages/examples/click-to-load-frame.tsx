@@ -1,7 +1,9 @@
 "use client";
 
+import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
+import { useFullscreenOverlay } from "@/components/pages/home/demo/fullscreen";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -26,16 +28,50 @@ export function ClickToLoadFrame({
   allow?: string;
 }) {
   const [started, setStarted] = useState(false);
+  const { expanded, toggle, overlayRef } = useFullscreenOverlay();
 
+  // Full screen restyles this element in place: moving the iframe in the DOM
+  // would reload the app and drop the visitor's chat.
   if (started)
     return (
-      <iframe
-        ref={focusFrame}
-        src={src}
-        title={title}
-        {...(allow ? { allow } : {})}
-        className="h-full w-full border-none"
-      />
+      <div
+        ref={overlayRef}
+        tabIndex={-1}
+        {...(expanded
+          ? {
+              role: "dialog",
+              "aria-modal": true,
+              "aria-label": `${title}, full screen`,
+            }
+          : {})}
+        className={cn(
+          "flex h-full w-full flex-col outline-none",
+          expanded && "bg-background fixed inset-0 z-50",
+        )}
+      >
+        <div className="border-foreground/10 text-muted-foreground flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1 text-xs">
+          <span>{title}</span>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={expanded ? "Exit full screen" : "Full screen"}
+            className="hover:text-foreground rounded-control grid size-7 place-items-center transition-colors"
+          >
+            {expanded ? (
+              <Minimize2Icon className="size-3.5" />
+            ) : (
+              <Maximize2Icon className="size-3.5" />
+            )}
+          </button>
+        </div>
+        <iframe
+          ref={focusFrame}
+          src={src}
+          title={title}
+          {...(allow ? { allow } : {})}
+          className="min-h-0 w-full flex-1 border-none"
+        />
+      </div>
     );
 
   return (

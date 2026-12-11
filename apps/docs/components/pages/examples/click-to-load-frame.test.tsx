@@ -42,4 +42,18 @@ describe("ClickToLoadFrame", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("[data-not-started]")).toBeNull();
   });
+
+  it("goes full screen and back without reloading the frame", () => {
+    renderFrame();
+    fireEvent.click(screen.getByRole("button", { name: "Start the live app" }));
+    const frame = screen.getByTitle("Example app");
+
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTitle("Example app")).toBe(frame);
+
+    fireEvent.click(screen.getByRole("button", { name: "Exit full screen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTitle("Example app")).toBe(frame);
+  });
 });
