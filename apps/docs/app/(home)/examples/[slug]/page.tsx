@@ -113,7 +113,7 @@ export default async function ExamplePage(props: {
 
       <figure className="group/figure mt-12">
         {preview ? (
-          <div className="border-foreground/10 rounded-document h-[min(70vh,640px)] overflow-hidden border">
+          <div className="border-foreground/10 rounded-document h-[min(52rem,88svh)] overflow-hidden border">
             <ExamplePreview slug={slug} />
           </div>
         ) : (
