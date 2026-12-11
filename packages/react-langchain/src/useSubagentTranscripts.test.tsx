@@ -136,8 +136,9 @@ const renderTranscripts = (
   stream: ReturnType<typeof streamOf>,
   uiMessagesByParent: () => Map<string, UIMessage[]> = () => noUIMessages,
 ) =>
-  renderHook(() =>
-    useSubagentTranscripts(stream as never, uiMessagesByParent()),
+  renderHook(
+    () =>
+      useSubagentTranscripts(stream as never, uiMessagesByParent()).transcripts,
   );
 
 const setSubagents = (

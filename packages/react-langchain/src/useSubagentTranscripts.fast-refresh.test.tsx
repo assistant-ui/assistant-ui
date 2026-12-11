@@ -58,7 +58,9 @@ it("keeps a live subagent's subscription and streaming timing through Fast Refre
     subagents: new Map([["task-one", snapshot("running")]]),
   };
   const uiMaps = new Set<Map<string, UIMessage[]>>();
-  let transcript: ReturnType<typeof useSubagentTranscripts> | undefined;
+  let transcript:
+    | ReturnType<typeof useSubagentTranscripts>["transcripts"]
+    | undefined;
   let rendered: string | undefined;
   const host = (name: string) => () => {
     const uiMessagesByParent = useMemo(
@@ -67,7 +69,10 @@ it("keeps a live subagent's subscription and streaming timing through Fast Refre
     );
     uiMaps.add(uiMessagesByParent);
     rendered = name;
-    transcript = useSubagentTranscripts(stream as never, uiMessagesByParent);
+    transcript = useSubagentTranscripts(
+      stream as never,
+      uiMessagesByParent,
+    ).transcripts;
     return null;
   };
   const Before = host("before");

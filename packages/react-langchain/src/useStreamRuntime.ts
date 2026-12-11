@@ -248,9 +248,19 @@ const useStreamThreadRuntime = (
     effectiveIsRunning,
   );
 
-  const subagentTranscripts = useSubagentTranscripts(
-    stream,
-    uiMessagesByParent,
+  const { transcripts: subagentTranscripts, ui: subagentUiMessages } =
+    useSubagentTranscripts(stream, uiMessagesByParent);
+  const threadUiMessagesByParent = useMemo(
+    () =>
+      subagentUiMessages.length === 0
+        ? uiMessagesByParent
+        : groupUIMessagesByParent<UIMessage>(
+            mergeUIMessages(
+              [...liveUiMessages, ...subagentUiMessages],
+              uiStateValue,
+            ),
+          ),
+    [uiMessagesByParent, liveUiMessages, subagentUiMessages, uiStateValue],
   );
 
   const toolApprovalBatch = useMemo(
@@ -275,13 +285,13 @@ const useStreamThreadRuntime = (
   const [getConverterMetadataKey] = useState(createLangChainMetadataKey);
   const converterMetadata = useMemo<LangChainMessageConverterMetadata>(
     () => ({
-      uiMessagesByParent: uiMessagesByParent,
+      uiMessagesByParent: threadUiMessagesByParent,
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
       toolApprovals,
     }),
     [
-      uiMessagesByParent,
+      threadUiMessagesByParent,
       messageTiming,
       stream.isLoading,
       visibleMessages,

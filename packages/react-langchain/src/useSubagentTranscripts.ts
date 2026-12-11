@@ -37,6 +37,7 @@ export const MAX_SUBAGENT_DEPTH = 16;
 type SubagentMessages = {
   readonly messages: readonly ThreadMessage[];
   readonly timing: ToolCallTiming | undefined;
+  readonly ui: readonly UIMessage[];
 };
 
 type TranscriptCache = {
@@ -112,8 +113,8 @@ function useSubagentMessages(
   );
 
   return useMemo(
-    () => ({ messages: transcript, timing }),
-    [transcript, timing],
+    () => ({ messages: transcript, timing, ui: liveUiMessages }),
+    [transcript, timing, liveUiMessages],
   );
 }
 
@@ -186,7 +187,10 @@ const nestTranscripts = (
 export const useSubagentTranscripts = (
   stream: AnyStream,
   uiMessagesByParent: Map<string, UIMessage[]>,
-): ReadonlyMap<string, SubagentTranscript> => {
+): {
+  readonly transcripts: ReadonlyMap<string, SubagentTranscript>;
+  readonly ui: readonly UIMessage[];
+} => {
   const subagents = [...stream.subagents.values()].filter(
     (subagent) => subagent.depth <= MAX_SUBAGENT_DEPTH,
   );
@@ -200,5 +204,13 @@ export const useSubagentTranscripts = (
     ),
   );
   const [cache] = useState(createTranscriptCache);
-  return nestTranscripts(subagents, sources, cache);
+  const tracked = new Set(subagents.map(({ id }) => id));
+  const ui = useShallowStable(
+    subagents.flatMap((subagent, index) =>
+      subagent.parentId == null || !tracked.has(subagent.parentId)
+        ? sources[index]!.ui
+        : [],
+    ),
+  );
+  return { transcripts: nestTranscripts(subagents, sources, cache), ui };
 };

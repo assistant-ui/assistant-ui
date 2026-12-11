@@ -326,6 +326,26 @@ it("renders UI a subagent pushes inside its transcript", async () => {
   expect(cardsIn(runtime.thread.getState().messages)).toEqual([]);
 });
 
+it("renders UI a subagent pushes on a main thread message once, on that message", async () => {
+  const { run, runtime } = await startRun();
+  await startSubagent(run, runtime);
+
+  run.send("custom|tools:t1", card("thread-card", "a1"));
+  run.send("custom|tools:t1", card("transcript-card", "s1"));
+
+  await waitFor(() =>
+    expect(cardsIn(runtime.thread.getState().messages)).toEqual([
+      "thread-card",
+    ]),
+  );
+  await waitFor(() =>
+    expect(cardsIn(transcriptOf(runtime.thread.getState().messages))).toEqual([
+      "transcript-card",
+    ]),
+  );
+  expect(cardsIn(runtime.thread.getState().messages)).toEqual(["thread-card"]);
+});
+
 describe.each<[string, ServerFlags]>([
   ["Agent Server 0.20 or later", AGENT_SERVER],
   ["an Agent Server before 0.20", {}],
@@ -361,6 +381,27 @@ describe.each<[string, ServerFlags]>([
       ),
     );
     expect(cardsIn(runtime.thread.getState().messages)).toEqual([]);
+  });
+
+  it("keeps UI a subagent pushes on a main thread message once a subagent it starts streams", async () => {
+    const { run, runtime } = await startRun(flags);
+    await startSubagent(run, runtime);
+    run.send("custom|tools:t1", card("before-nested", "a1"));
+    await waitFor(() =>
+      expect(cardsIn(runtime.thread.getState().messages)).toEqual([
+        "before-nested",
+      ]),
+    );
+
+    run.send("updates|tools:t1|tools:t2", { model: { messages: [] } });
+    run.send("custom|tools:t1", card("after-nested", "a1"));
+
+    await waitFor(() =>
+      expect(cardsIn(runtime.thread.getState().messages)).toEqual([
+        "before-nested",
+        "after-nested",
+      ]),
+    );
   });
 });
 
