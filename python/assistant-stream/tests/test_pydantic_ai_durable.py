@@ -2246,6 +2246,11 @@ def test_retry_after_restart_preserves_the_saved_reply(tmp_path: Path) -> None:
         assert retry.status_code == 409
         assert await restarted.get_thread("thread") == saved
 
+        next_run = _run_input("thread", [_user("Another question")], "next")
+        response = await _start_run(restarted, next_run)
+        assert response.status_code == 200
+        assert _text(_frames(await _drain(response))) == "".join(WORDS)
+
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))
 
 
