@@ -120,6 +120,12 @@ const TECH_BY_SLUG: Record<string, XuluxTemplate["tech"]> = {
   },
 };
 
+// A template is a starting point to adapt, so an example without published
+// source, such as a framed deployment, is left out.
+const XULUX_EXAMPLES = INTERNAL_EXAMPLES.filter(
+  (item) => item.githubLink != null,
+);
+
 const GRADIENTS = [
   "from-cyan-500/40 via-sky-500/30 to-blue-400/20",
   "from-emerald-500/40 via-teal-500/30 to-cyan-400/20",
@@ -188,7 +194,7 @@ function getExamplePageData(slug: string) {
 }
 
 export function getXuluxExamplePreview(slug: string) {
-  const item = INTERNAL_EXAMPLES.find(
+  const item = XULUX_EXAMPLES.find(
     (example) => slugFromUrl(example.link) === slug,
   );
   if (!item) return null;
@@ -202,7 +208,7 @@ export function getXuluxExamplePreview(slug: string) {
 }
 
 export function getXuluxExamplesCatalog(): XuluxTemplateCatalog {
-  const templates = INTERNAL_EXAMPLES.flatMap<XuluxTemplate>((item, index) => {
+  const templates = XULUX_EXAMPLES.flatMap<XuluxTemplate>((item, index) => {
     if (item.external) return [];
     const slug = slugFromUrl(item.link);
     if (!slug) return [];
