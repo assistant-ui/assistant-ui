@@ -111,7 +111,7 @@ export default async function ExamplePage(props: {
         </p>
       </header>
 
-      <figure className="mt-12">
+      <figure className="group/figure mt-12">
         {preview ? (
           <div className="border-foreground/10 rounded-document h-[min(70vh,640px)] overflow-hidden border">
             <ExamplePreview slug={slug} />
@@ -129,10 +129,15 @@ export default async function ExamplePage(props: {
         <figcaption className="text-muted-foreground/70 mt-2 flex items-baseline justify-between text-xs">
           <span>fig. 01</span>
           {preview ? (
-            <span className="flex items-center gap-1.5">
-              <LiveDot />
-              live
-            </span>
+            <>
+              <span className="flex items-center gap-1.5 group-has-[[data-not-started]]/figure:hidden">
+                <LiveDot />
+                live
+              </span>
+              <span className="hidden group-has-[[data-not-started]]/figure:inline">
+                screenshot
+              </span>
+            </>
           ) : (
             <span>screenshot</span>
           )}

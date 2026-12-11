@@ -39,7 +39,7 @@ export function ClickToLoadFrame({
     );
 
   return (
-    <div className="relative h-full w-full">
+    <div data-not-started="" className="relative h-full w-full">
       <Image
         src={image}
         alt={`${title}, before it starts`}

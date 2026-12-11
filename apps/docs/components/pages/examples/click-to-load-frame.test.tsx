@@ -23,6 +23,7 @@ describe("ClickToLoadFrame", () => {
     const { container } = renderFrame();
 
     expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector("[data-not-started]")).not.toBeNull();
     expect(
       screen.getByRole("button", { name: "Start the live app" }),
     ).toBeTruthy();
@@ -39,5 +40,6 @@ describe("ClickToLoadFrame", () => {
     expect(frame.getAttribute("allow")).toBe("microphone; clipboard-write");
     expect(document.activeElement).toBe(frame);
     expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[data-not-started]")).toBeNull();
   });
 });
