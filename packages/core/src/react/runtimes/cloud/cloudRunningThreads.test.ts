@@ -189,6 +189,74 @@ describe("cloudRunningThreads", () => {
     }
   });
 
+  it("reads a bounded number of off-page threads per tick", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const ids = Array.from({ length: 12 }, (_, index) => `t${index}`);
+    let listed = ids.map(runningThread);
+    const list = vi.fn(async () => ({ threads: listed }));
+    const get = vi.fn(async (id: string) => runningThread(id));
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(ids);
+
+      // Every running thread falls off the first page at once.
+      listed = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(get.mock.calls.map(([id]) => id)).toEqual(ids.slice(0, 5));
+
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(get.mock.calls.map(([id]) => id)).toEqual(ids.slice(0, 10));
+
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(new Set(get.mock.calls.map(([id]) => id))).toEqual(new Set(ids));
+      expect([...store.getSnapshot()]).toEqual(ids);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("retries a failed off-page read at the idle pace, then stops reading the thread", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    let listed = [runningThread("a")];
+    const list = vi.fn(async () => ({ threads: listed }));
+    const get = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(["a"]);
+
+      listed = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(get).toHaveBeenCalledTimes(1);
+
+      // The next read waits instead of firing on the running tick.
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(get).toHaveBeenCalledTimes(1);
+
+      // A thread whose read keeps failing stops reading as running.
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(get).toHaveBeenCalledTimes(5);
+      expect(store.getSnapshot().size).toBe(0);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("refreshes immediately after an in-flight poll when the page becomes visible", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
