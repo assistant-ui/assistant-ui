@@ -87,6 +87,28 @@ describe("langchain template proxy", () => {
   });
 
   it.each([
+    ["GET", "info"],
+    ["GET", "threads/t-1/stream"],
+    ["GET", "threads/t-1/runs"],
+    ["GET", "threads/t-1/runs/r-1"],
+    ["GET", "threads/t-1/runs/r-1/stream"],
+    ["POST", "threads/t-1/history"],
+    ["POST", "threads/t-1/runs"],
+  ])(
+    "forwards %s %s, which useStream sends to load, join and queue runs",
+    async (method, path) => {
+      const handler = method === "GET" ? route.GET : route.POST;
+      const res = await handler(
+        request(path, { method, ...(method === "POST" && { body: "{}" }) }),
+      );
+      expect(res.status).toBe(200);
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        `https://langgraph.example/${path}`,
+      ]);
+    },
+  );
+
+  it.each([
     ["GET", "threads"],
     ["GET", "assistants"],
     ["GET", "threads/t-1"],
@@ -94,6 +116,8 @@ describe("langchain template proxy", () => {
     ["POST", "store/items/search"],
     ["POST", "assistants/search"],
     ["POST", "threads/t-1/runs/%2Fadmin/cancel"],
+    ["POST", "threads/t-1/commands"],
+    ["POST", "threads/t-1/stream/events"],
   ])("does not forward %s %s", async (method, path) => {
     const handler = method === "GET" ? route.GET : route.POST;
     const res = await handler(request(path, { method }));

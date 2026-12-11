@@ -197,10 +197,14 @@ describe("LangGraph proxy", () => {
 
   it.each([
     ["POST", "threads"],
+    ["GET", "info"],
     ["GET", "threads/thread-1/state"],
-    ["POST", "threads/thread-1/commands"],
-    ["POST", "threads/thread-1/stream/events"],
+    ["GET", "threads/thread-1/stream"],
+    ["GET", "threads/thread-1/runs"],
+    ["GET", "threads/thread-1/runs/run-1"],
+    ["GET", "threads/thread-1/runs/run-1/stream"],
     ["POST", "threads/thread-1/history"],
+    ["POST", "threads/thread-1/runs"],
     ["POST", "threads/thread-1/runs/stream"],
     ["POST", "threads/thread-1/runs/run-1/cancel"],
   ])("forwards %s /%s", async (method, path) => {
@@ -227,6 +231,8 @@ describe("LangGraph proxy", () => {
     ["POST", "threads/prune"],
     ["POST", "threads/thread-1/runs/run-1"],
     ["POST", "threads/thread-1/runs/%2Fadmin/cancel"],
+    ["POST", "threads/thread-1/commands"],
+    ["POST", "threads/thread-1/stream/events"],
   ])("returns 404 for %s /%s", async (method, path) => {
     vi.stubEnv("LANGGRAPH_API_URL", "https://agent.example");
     const fetchMock = vi.fn();

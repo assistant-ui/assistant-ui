@@ -3,12 +3,17 @@ import { type NextRequest, NextResponse } from "next/server";
 function isAllowedPath(path: string, method: string) {
   const thread = "[a-zA-Z0-9_-]+";
   if (method === "GET")
-    return new RegExp(`^threads/${thread}/state$`).test(path);
+    return (
+      path === "info" ||
+      new RegExp(
+        `^threads/${thread}/(?:state|stream|runs|runs/${thread}|runs/${thread}/stream)$`,
+      ).test(path)
+    );
   if (method !== "POST") return false;
   return (
     path === "threads" ||
     new RegExp(
-      `^threads/${thread}/(?:commands|stream/events|history|runs/stream|runs/${thread}/cancel)$`,
+      `^threads/${thread}/(?:history|runs|runs/stream|runs/${thread}/cancel)$`,
     ).test(path)
   );
 }

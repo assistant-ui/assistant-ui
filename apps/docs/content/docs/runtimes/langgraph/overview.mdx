@@ -430,12 +430,17 @@ import { type NextRequest, NextResponse } from "next/server";
 function isAllowedPath(path: string, method: string) {
   const thread = "[a-zA-Z0-9_-]+";
   if (method === "GET")
-    return new RegExp(`^threads/${thread}/state$`).test(path);
+    return (
+      path === "info" ||
+      new RegExp(
+        `^threads/${thread}/(?:state|stream|runs|runs/${thread}|runs/${thread}/stream)$`,
+      ).test(path)
+    );
   if (method !== "POST") return false;
   return (
     path === "threads" ||
     new RegExp(
-      `^threads/${thread}/(?:commands|stream/events|history|runs/stream|runs/${thread}/cancel)$`,
+      `^threads/${thread}/(?:history|runs|runs/stream|runs/${thread}/cancel)$`,
     ).test(path)
   );
 }
@@ -566,7 +571,7 @@ export const OPTIONS = (req: NextRequest) =>
     : crossOriginResponse();
 ```
 
-The route forwards only the paths `useStreamRuntime` and `useLangGraphRuntime` send (creating a thread, reading its state and history, commands, stream events, run streams and cancellation) and answers anything else with 404. It accepts a request only when `Sec-Fetch-Site` is `same-origin` or `none`, falls back to comparing the `Origin` header against the request URL for clients that omit Fetch Metadata, and does not follow upstream redirects. Behind a reverse proxy, that fallback needs the public scheme and host preserved in the request URL.
+The route forwards only the paths `useStreamRuntime` and `useLangGraphRuntime` send (creating a thread, reading the server's info and a thread's state, history and runs, starting, queueing and cancelling runs, and rejoining a run's or the thread's stream) and answers anything else with 404. It accepts a request only when `Sec-Fetch-Site` is `same-origin` or `none`, falls back to comparing the `Origin` header against the request URL for clients that omit Fetch Metadata, and does not follow upstream redirects. Behind a reverse proxy, that fallback needs the public scheme and host preserved in the request URL.
 
 A thread list needs calls this route refuses. The [custom thread list](/docs/runtimes/langgraph/threads#custom-thread-list) lists threads with `client.threads.search()` (`POST threads/search`) and deletes them with `client.threads.delete()` (`DELETE threads/{id}`). Don't forward `threads/search` as it is: with your API key it returns every thread in the deployment, not only the signed-in user's. Serve the list from a route of your own instead. Create each thread there with `client.threads.create({ metadata: { user_id } })` for the signed-in user, list them with `client.threads.search({ metadata: { user_id } })`, and check that metadata before a delete. A thread created without it, such as one from `client.threads.create()` in the browser, never shows up in that list. Tag threads that already exist once from a server script with `client.threads.update(threadId, { metadata: { user_id } })`, or they stay out of the list.
 
