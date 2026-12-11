@@ -23,7 +23,10 @@ export function readFollowUpTurns(value: unknown): FollowUpTurn[] | undefined {
     const { role, text } = entry as Record<string, unknown>;
     if ((role !== "user" && role !== "assistant") || typeof text !== "string")
       return undefined;
-    const trimmed = text.trim().slice(0, MAX_FOLLOW_UP_TURN_CHARS);
+    // Cut on a code point boundary, never inside a surrogate pair.
+    const trimmed = Array.from(text.trim())
+      .slice(0, MAX_FOLLOW_UP_TURN_CHARS)
+      .join("");
     if (trimmed) turns.push({ role, text: trimmed });
   }
   return turns.length > 0 ? turns : undefined;

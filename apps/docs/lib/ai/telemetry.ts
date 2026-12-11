@@ -226,6 +226,9 @@ const GENERAL_TOPICS = [
   ],
 ] as const satisfies readonly (readonly [string, RegExp])[];
 
+const ASSISTANT_UI_SIGNAL =
+  /\b(assistant-?ui|aui|@assistant-ui|react|next\.?js|component|hook|runtime|thread|composer|tool ?ui)\b/;
+
 export type ChatTopic =
   | DocsTopic
   | (typeof GENERAL_TOPICS)[number][0]
@@ -238,10 +241,13 @@ export type ChatTopic =
  */
 export function classifyChatTopic(question: string): ChatTopic {
   const docs = classifyDocsTopic(question);
-  if (docs !== "off_topic_or_unclear") return docs;
-  const text = question.toLowerCase();
-  for (const [label, pattern] of GENERAL_TOPICS) {
-    if (pattern.test(text)) return label;
+  // The docs rules match common words ("history", "plan", "math"), so a
+  // general use wins unless the question names the library or React.
+  if (!ASSISTANT_UI_SIGNAL.test(question.toLowerCase())) {
+    const text = question.toLowerCase();
+    for (const [label, pattern] of GENERAL_TOPICS) {
+      if (pattern.test(text)) return label;
+    }
   }
   return docs;
 }
