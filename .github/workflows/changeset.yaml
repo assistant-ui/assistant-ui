@@ -68,16 +68,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The release app pushes the version branch and opens the version PR, because a push or pull request made with GITHUB_TOKEN starts no workflow runs and the PR's required checks would never run.
   pull-request:
     name: Create Version PR
     needs: version
     if: needs.version.outputs.patch_artifact_id != ''
+    # Holds the release app key, which only main can use.
+    environment:
+      name: release
+      deployment: false
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
-    outputs:
-      pr_number: ${{ steps.version-pr.outputs.pr-number }}
+      contents: read
     steps:
       - name: Checkout code repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
@@ -105,44 +107,23 @@ jobs:
       - name: Check the version changes
         run: node scripts/check-version-patch.mjs "$RUNNER_TEMP/version/version.patch"
 
-      # The action resets the branch to this commit before it runs `script`, runs it without a shell, and passes it the write token as `GITHUB_TOKEN`. The lockfile is resolved here instead of in the version job, with `--lockfile-only` installing nothing and pnpm getting no token.
+      - name: Create a release app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # ratchet:actions/create-github-app-token@v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The action resets the branch to this commit before it runs `script`, runs it without a shell, and passes it the release app token as `GITHUB_TOKEN`. The lockfile is resolved here instead of in the version job, with `--lockfile-only` installing nothing and pnpm getting no token.
       - name: Create version PR
-        id: version-pr
         uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # ratchet:changesets/action/version@v2.1.2
         with:
           script: bash -c "git apply --index ${{ runner.temp }}/version/version.patch && env -u GITHUB_TOKEN pnpm install --no-frozen-lockfile --lockfile-only --ignore-scripts"
           commit-message: "chore: update versions"
           pr-title: "chore: update versions"
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-  # The pull_request runs of a pull request that GITHUB_TOKEN opens or updates wait for a maintainer's approval, and merging concludes them as failures with no jobs. A GitHub App's events start runs without that approval, so the policy app closes and reopens the version PR. This job checks out and runs no repository code, so the app key never shares a job with pnpm or the write token.
-  pull-request-checks:
-    name: Start version PR checks
-    needs: pull-request
-    if: vars.REVIEW_POLICY_APP_ID != ''
-    # Holds the policy app key; see review-tier.yaml.
-    environment:
-      name: review-policy
-      deployment: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Create a policy app token
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # ratchet:actions/create-github-app-token@v3.4.0
-        with:
-          app-id: ${{ vars.REVIEW_POLICY_APP_ID }}
-          private-key: ${{ secrets.REVIEW_POLICY_APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-
-      - name: Close and reopen the version PR
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ needs.pull-request.outputs.pr_number }}
-        run: |
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -f state=closed --silent
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -f state=open --silent
+          github-token: ${{ steps.app-token.outputs.token }}
 
   dispatch:
     name: Trigger npm publish
