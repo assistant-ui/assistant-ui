@@ -108,6 +108,14 @@ describe("langchain template proxy", () => {
     },
   );
 
+  it("forwards Last-Event-ID, which useStream sends to replay or resume a run's stream", async () => {
+    const req = request("threads/t-1/runs/r-1/stream");
+    req.headers.set("last-event-id", "-1");
+    expect((await route.GET(req)).status).toBe(200);
+    const headers = new Headers(fetchMock.mock.calls[0]![1]!.headers);
+    expect(headers.get("last-event-id")).toBe("-1");
+  });
+
   it.each([
     ["GET", "threads"],
     ["GET", "assistants"],

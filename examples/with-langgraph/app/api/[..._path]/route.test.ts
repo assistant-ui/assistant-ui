@@ -106,6 +106,22 @@ describe("LangGraph proxy", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("forwards Last-Event-ID so a joined run's stream can replay or resume", async () => {
+    vi.stubEnv("LANGGRAPH_API_URL", "https://agent.example");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await GET(
+      new NextRequest(
+        "https://app.example/api/threads/thread-1/runs/run-1/stream",
+        { headers: { "last-event-id": "-1", "sec-fetch-site": "same-origin" } },
+      ),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get("last-event-id")).toBe("-1");
+  });
+
   it("fails closed when the upstream URL is missing", async () => {
     vi.stubEnv("LANGGRAPH_API_URL", "");
     const fetchMock = vi.fn();

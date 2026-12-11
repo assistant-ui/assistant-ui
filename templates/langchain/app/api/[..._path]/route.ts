@@ -87,6 +87,9 @@ async function handleRequest(req: Request, method: string) {
     const contentType = req.headers.get("content-type");
     if (contentType) headers.set("content-type", contentType);
 
+    const lastEventId = req.headers.get("last-event-id");
+    if (lastEventId) headers.set("last-event-id", lastEventId);
+
     const options: RequestInit = {
       method,
       headers,
