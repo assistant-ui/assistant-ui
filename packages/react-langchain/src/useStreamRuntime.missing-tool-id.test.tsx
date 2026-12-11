@@ -10,15 +10,14 @@ import { type ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import type { LangChainBaseMessage } from "./types";
 
-const { mockUseStream, streamController } = vi.hoisted(() => ({
+const { mockUseStream } = vi.hoisted(() => ({
   mockUseStream: vi.fn(),
-  streamController: Symbol("STREAM_CONTROLLER"),
 }));
 
 vi.mock("@langchain/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@langchain/react")>()),
-  STREAM_CONTROLLER: streamController,
   useChannel: vi.fn(() => []),
+  useMessageMetadata: vi.fn(),
   useStream: mockUseStream,
 }));
 
@@ -41,11 +40,6 @@ it("fails a final idless frontend tool call locally without executing or submitt
     interrupt: vi.fn(),
     stop: vi.fn(),
     client: {},
-    [streamController]: {
-      messageMetadataStore: { getSnapshot: vi.fn() },
-      resolveSubagentNamespace: vi.fn(async () => {}),
-      registry: { acquire: vi.fn() },
-    },
   };
   mockUseStream.mockReturnValue(stream);
   const execute = vi.fn(async () => ({ answer: 42 }));
@@ -141,11 +135,6 @@ it("keeps an idless call's UI id when an idless message finishes streaming", asy
     interrupt: vi.fn(),
     stop: vi.fn(),
     client: {},
-    [streamController]: {
-      messageMetadataStore: { getSnapshot: vi.fn() },
-      resolveSubagentNamespace: vi.fn(async () => {}),
-      registry: { acquire: vi.fn() },
-    },
   };
   mockUseStream.mockReturnValue(stream);
   const streamCall = vi.fn(async () => {});

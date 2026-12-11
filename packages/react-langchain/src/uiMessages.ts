@@ -53,18 +53,16 @@ export const applyUIUpdate = (
 };
 
 /**
- * Pulls a UI update out of a raw `custom`-channel event. The graph writes the
- * `UIMessage` straight to the channel, so it lands at `params.data`; some
- * transports wrap it one level deeper at `params.data.payload`.
+ * Pulls a UI update out of a raw `custom`-channel event, which carries what
+ * the graph wrote at `params.data.payload`.
  */
 export const extractUIUpdate = (
   event: unknown,
 ): UIUpdate | readonly UIUpdate[] | undefined => {
-  const data = (event as { params?: { data?: unknown } } | null)?.params?.data;
-  if (isUIUpdate(data)) return data;
-  const payload = (data as { payload?: unknown } | undefined)?.payload;
-  if (isUIUpdate(payload)) return payload;
-  return undefined;
+  const payload = (
+    event as { params?: { data?: { payload?: unknown } } } | null
+  )?.params?.data?.payload;
+  return isUIUpdate(payload) ? payload : undefined;
 };
 
 export type UIFoldMemo = {

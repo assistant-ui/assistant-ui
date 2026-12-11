@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, render, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantRuntimeProvider } from "@assistant-ui/core/react";
 import type {
   AssistantRuntime,
@@ -14,7 +14,12 @@ import type {
   LangChainToolCall,
   UIMessage,
 } from "./types";
-import { startTransition, Suspense, type ReactNode } from "react";
+import {
+  startTransition,
+  Suspense,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   useLangChainRespond,
   useLangChainRespondAll,
@@ -23,18 +28,26 @@ import {
   useLangChainSubmit,
 } from "./hooks";
 
-const { conversionSpy, mockUseChannel, mockUseStream, streamController } =
+const { conversionSpy, mockUseChannel, mockUseMessages, mockUseStream } =
   vi.hoisted(() => ({
     conversionSpy: vi.fn(),
-    mockUseChannel: vi.fn((): unknown[] => []),
+    mockUseChannel:
+      vi.fn<
+        (
+          stream: unknown,
+          channels: unknown,
+          target?: { id: string },
+        ) => unknown[]
+      >(),
+    mockUseMessages:
+      vi.fn<(stream: unknown, target: { id: string }) => unknown[]>(),
     mockUseStream: vi.fn(),
-    streamController: Symbol("STREAM_CONTROLLER"),
   }));
 
 vi.mock("@langchain/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@langchain/react")>()),
-  STREAM_CONTROLLER: streamController,
   useChannel: mockUseChannel,
+  useMessages: mockUseMessages,
   useStream: mockUseStream,
 }));
 
@@ -55,7 +68,8 @@ import { useStreamRuntime } from "./useStreamRuntime";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 
 beforeEach(() => {
-  mockUseChannel.mockReturnValue([]);
+  mockUseChannel.mockReset().mockReturnValue([]);
+  mockUseMessages.mockReset().mockReturnValue([]);
 });
 
 type MockStream = {
@@ -74,15 +88,6 @@ type MockStream = {
   interrupt: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
   client: Record<string, unknown>;
-  [streamController]: {
-    messageMetadataStore: {
-      getSnapshot: ReturnType<typeof vi.fn>;
-    };
-    resolveSubagentNamespace: ReturnType<typeof vi.fn>;
-    registry: {
-      acquire: ReturnType<typeof vi.fn>;
-    };
-  };
 };
 
 const message = (
@@ -113,15 +118,6 @@ const createMockStream = (
   interrupt: vi.fn(),
   stop: vi.fn(),
   client: {},
-  [streamController]: {
-    messageMetadataStore: {
-      getSnapshot: vi.fn(),
-    },
-    resolveSubagentNamespace: vi.fn(async () => {}),
-    registry: {
-      acquire: vi.fn(),
-    },
-  },
 });
 
 const renderRuntime = (stream: MockStream) => {
@@ -179,7 +175,9 @@ describe("useStreamRuntime metadata cache", () => {
     expect(conversionSpy).toHaveBeenCalledTimes(messageCount);
     conversionSpy.mockClear();
 
-    mockUseChannel.mockReturnValue([{ params: { data: parentUI } }] as never);
+    mockUseChannel.mockReturnValue([
+      { params: { data: { payload: parentUI } } },
+    ] as never);
     rerender();
 
     expect(conversionSpy).toHaveBeenCalledOnce();
@@ -1126,7 +1124,7 @@ describe("useStreamRuntime fork ownership", () => {
     runtime.unmount();
   });
 
-  it("edits the head after a cancelled tool call and voice transcript using head metadata", async () => {
+  it("edits the head after a cancelled tool call and voice transcript from its fork point in history", async () => {
     const ai = {
       ...message("ai1", "ai", ""),
       tool_calls: [{ id: "call-1", name: "lookup", args: {} }],
@@ -1152,10 +1150,8 @@ describe("useStreamRuntime fork ownership", () => {
       },
     ]);
     stream.client = { threads: { getHistory } };
-    stream[streamController]!.messageMetadataStore.getSnapshot.mockReturnValue(
-      new Map([["h2", { parentCheckpointId: "cp-before-input" }]]),
-    );
     const { runtime, view } = await renderFork(stream);
+    expect(getHistory).not.toHaveBeenCalled();
 
     await act(async () => {
       await runtime.result.current.thread.append({
@@ -1180,7 +1176,35 @@ describe("useStreamRuntime fork ownership", () => {
       },
       { forkFrom: "cp-before-input" },
     );
+    expect(getHistory).toHaveBeenCalledOnce();
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("reloads the head reply from its fork point in one history read", async () => {
+    const question = message("u1", "human", "question");
+    const stream = createMockStream([question, message("a1", "ai", "answer")]);
+    const getHistory = vi.fn(async () => [
+      {
+        values: { messages: [question] },
+        checkpoint: { checkpoint_id: "cp-before-a1" },
+      },
+    ]);
+    stream.client = { threads: { getHistory } };
+    const { runtime, view } = await renderFork(stream);
     expect(getHistory).not.toHaveBeenCalled();
+
+    await act(async () => {
+      runtime.result.current.thread.getMessageById("a1").reload();
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenCalledExactlyOnceWith(null, {
+        forkFrom: "cp-before-a1",
+      }),
+    );
+    expect(getHistory).toHaveBeenCalledOnce();
     view.unmount();
     runtime.unmount();
   });
@@ -1457,11 +1481,49 @@ describe("useStreamRuntime committed refs", () => {
 });
 
 describe("useStreamRuntime subagent transcripts", () => {
-  afterEach(() => {
-    mockUseChannel.mockReset();
+  const createSource = <T,>(initial: T) => {
+    let value = initial;
+    const listeners = new Set<() => void>();
+    return {
+      get: () => value,
+      set(next: T) {
+        value = next;
+        for (const listener of listeners) listener();
+      },
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    };
+  };
+  type Source<T> = ReturnType<typeof createSource<T>>;
+
+  const useSource = <T,>(source: Source<T>) =>
+    useSyncExternalStore(source.subscribe, source.get, source.get);
+
+  const serveSubagent = (subagentEvents: Source<unknown[]>) => {
+    const rootEvents = createSource<unknown[]>([]);
+    const transcript = createSource([
+      message("nested-ai", "ai", "nested answer"),
+    ]);
+    mockUseChannel.mockImplementation(
+      function useFakeChannel(_stream, _channels, target) {
+        return useSource(target ? subagentEvents : rootEvents);
+      },
+    );
+    mockUseMessages.mockImplementation(function useFakeMessages() {
+      return useSource(transcript);
+    });
+  };
+
+  const customEvent = (payload: unknown) => ({
+    method: "custom",
+    params: { namespace: ["tools:task-one"], timestamp: 0, data: { payload } },
   });
 
-  it("renders live UI messages inside the transcript of the subagent that pushed them", async () => {
+  const delegatingStream = () => {
     const stream = createMockStream([
       message("human-1", "human", "delegate"),
       {
@@ -1471,7 +1533,6 @@ describe("useStreamRuntime subagent transcripts", () => {
         tool_calls: [{ id: "task-one", name: "task", args: {} }],
       },
     ]);
-    const transcript = [message("nested-ai", "ai", "nested answer")];
     stream.subagents = new Map([
       [
         "task-one",
@@ -1486,87 +1547,61 @@ describe("useStreamRuntime subagent transcripts", () => {
         },
       ],
     ]);
-    stream[streamController]!.registry.acquire.mockReturnValue({
-      store: { getSnapshot: () => transcript, subscribe: () => () => {} },
-      release: vi.fn(),
-    });
-    const uiEvent = {
-      method: "custom",
-      params: {
-        namespace: ["tools:task-one"],
-        data: {
-          type: "ui",
-          id: "ui-1",
-          name: "chart",
-          props: { points: [1, 2] },
-          metadata: { message_id: "nested-ai" },
-        },
-      },
-    };
-    mockUseChannel.mockReturnValue([uiEvent]);
-    const { auiResult, rerender } = renderAui(stream);
-    const nestedTranscript = () => {
-      const { messages } = auiResult.current.thread.getState();
-      for (const threadMessage of messages) {
-        for (const part of threadMessage.content) {
-          if (part.type === "tool-call" && part.toolCallId === "task-one")
-            return part.messages;
-        }
+    return stream;
+  };
+
+  const nestedTranscriptOf = (aui: ReturnType<typeof useAui>) => {
+    for (const threadMessage of aui.thread.getState().messages) {
+      for (const part of threadMessage.content) {
+        if (part.type === "tool-call" && part.toolCallId === "task-one")
+          return part.messages;
       }
-      return undefined;
-    };
+    }
+    return undefined;
+  };
+
+  it("renders live UI messages inside the transcript of the subagent that pushed them", async () => {
+    const subagentEvents = createSource<unknown[]>([
+      customEvent({
+        type: "ui",
+        id: "ui-1",
+        name: "chart",
+        props: { points: [1, 2] },
+        metadata: { message_id: "nested-ai" },
+      }),
+    ]);
+    serveSubagent(subagentEvents);
+    const stream = delegatingStream();
+    const { auiResult } = renderAui(stream);
 
     await waitFor(() =>
-      expect(nestedTranscript()?.[0]?.content).toMatchObject([
-        { type: "text", text: "nested answer" },
-        { type: "data", name: "chart", data: { points: [1, 2] } },
-      ]),
+      expect(nestedTranscriptOf(auiResult.current)?.[0]?.content).toMatchObject(
+        [
+          { type: "text", text: "nested answer" },
+          { type: "data", name: "chart", data: { points: [1, 2] } },
+        ],
+      ),
     );
-    const rendered = nestedTranscript();
+    expect(mockUseChannel).toHaveBeenCalledWith(
+      stream,
+      ["custom"],
+      stream.subagents.get("task-one"),
+    );
+    const rendered = nestedTranscriptOf(auiResult.current);
 
-    mockUseChannel.mockReturnValue([
-      uiEvent,
-      {
-        method: "custom",
-        params: { namespace: [], data: { name: "progress", payload: 1 } },
-      },
-    ]);
     await act(async () => {
-      rerender();
+      subagentEvents.set([
+        ...subagentEvents.get(),
+        customEvent({ name: "progress", value: 1 }),
+      ]);
     });
 
-    expect(nestedTranscript()).toBe(rendered);
+    expect(nestedTranscriptOf(auiResult.current)).toBe(rendered);
   });
 
   it("keeps messages and transcripts across equal copies of the UI state", async () => {
-    const stream = createMockStream([
-      message("human-1", "human", "delegate"),
-      {
-        id: "root-ai",
-        _getType: () => "ai",
-        content: "",
-        tool_calls: [{ id: "task-one", name: "task", args: {} }],
-      },
-    ]);
-    const transcript = [message("nested-ai", "ai", "nested answer")];
-    stream.subagents = new Map([
-      [
-        "task-one",
-        {
-          id: "task-one",
-          namespace: ["tools:task-one"],
-          status: "running",
-          parentId: null,
-          depth: 1,
-          startedAt: new Date(1_000),
-          completedAt: null,
-        },
-      ],
-    ]);
-    stream[streamController]!.registry.acquire.mockReturnValue({
-      store: { getSnapshot: () => transcript, subscribe: () => () => {} },
-      release: vi.fn(),
-    });
+    serveSubagent(createSource<unknown[]>([]));
+    const stream = delegatingStream();
     const uiState = (points: number[]) => [
       {
         type: "ui",
@@ -1585,29 +1620,21 @@ describe("useStreamRuntime subagent transcripts", () => {
     ];
     stream.values = { ui: uiState([1, 2]) };
     const { auiResult, rerender } = renderAui(stream);
-    const nestedTranscript = () => {
-      const { messages } = auiResult.current.thread.getState();
-      for (const threadMessage of messages) {
-        for (const part of threadMessage.content) {
-          if (part.type === "tool-call" && part.toolCallId === "task-one")
-            return part.messages;
-        }
-      }
-      return undefined;
-    };
 
     await waitFor(() =>
-      expect(nestedTranscript()?.[0]?.content).toMatchObject([
-        { type: "text", text: "nested answer" },
-        { type: "data", name: "chart", data: { points: [1, 2] } },
-      ]),
+      expect(nestedTranscriptOf(auiResult.current)?.[0]?.content).toMatchObject(
+        [
+          { type: "text", text: "nested answer" },
+          { type: "data", name: "chart", data: { points: [1, 2] } },
+        ],
+      ),
     );
     const [human, ai] = auiResult.current.thread.getState().messages;
     expect(ai?.content).toMatchObject([
       { type: "tool-call", toolCallId: "task-one" },
       { type: "data", name: "chart", data: { points: [1, 2] } },
     ]);
-    const rendered = nestedTranscript();
+    const rendered = nestedTranscriptOf(auiResult.current);
 
     for (let i = 0; i < 3; i++) {
       stream.values = { ui: uiState([1, 2]) };
@@ -1619,7 +1646,7 @@ describe("useStreamRuntime subagent transcripts", () => {
     const messages = auiResult.current.thread.getState().messages;
     expect(messages[0]).toBe(human);
     expect(messages[1]).toBe(ai);
-    expect(nestedTranscript()).toBe(rendered);
+    expect(nestedTranscriptOf(auiResult.current)).toBe(rendered);
 
     stream.values = { ui: uiState([1, 2, 3]) };
     await act(async () => {
@@ -1632,113 +1659,66 @@ describe("useStreamRuntime subagent transcripts", () => {
       { type: "tool-call", toolCallId: "task-one" },
       { type: "data", name: "chart", data: { points: [1, 2, 3] } },
     ]);
-    expect(nestedTranscript()?.[0]?.content).toMatchObject([
+    expect(nestedTranscriptOf(auiResult.current)?.[0]?.content).toMatchObject([
       { type: "text", text: "nested answer" },
       { type: "data", name: "chart", data: { points: [1, 2, 3] } },
     ]);
   });
 
   it("keeps messages and transcripts when custom events carry no UI update", async () => {
-    const stream = createMockStream([
-      message("human-1", "human", "delegate"),
-      {
-        id: "root-ai",
-        _getType: () => "ai",
-        content: "",
-        tool_calls: [{ id: "task-one", name: "task", args: {} }],
-      },
-    ]);
-    const transcript = [message("nested-ai", "ai", "nested answer")];
-    stream.subagents = new Map([
-      [
-        "task-one",
-        {
-          id: "task-one",
-          namespace: ["tools:task-one"],
-          status: "running",
-          parentId: null,
-          depth: 1,
-          startedAt: new Date(1_000),
-          completedAt: null,
-        },
-      ],
-    ]);
-    stream[streamController]!.registry.acquire.mockReturnValue({
-      store: { getSnapshot: () => transcript, subscribe: () => () => {} },
-      release: vi.fn(),
-    });
     const chartEvent = (
       props: Record<string, unknown>,
       metadata: Record<string, unknown> = {},
-    ) => ({
-      method: "custom",
-      params: {
-        namespace: ["tools:task-one"],
-        data: {
-          type: "ui",
-          id: "ui-1",
-          name: "chart",
-          props,
-          metadata: { message_id: "nested-ai", ...metadata },
-        },
-      },
-    });
-    const events = [
+    ) =>
+      customEvent({
+        type: "ui",
+        id: "ui-1",
+        name: "chart",
+        props,
+        metadata: { message_id: "nested-ai", ...metadata },
+      });
+    const subagentEvents = createSource<unknown[]>([
       chartEvent({ points: [1, 2] }),
       chartEvent({ label: "first" }, { merge: true }),
-    ];
-    mockUseChannel.mockReturnValue(events);
-    const { auiResult, rerender } = renderAui(stream);
-    const nestedTranscript = () => {
-      const { messages } = auiResult.current.thread.getState();
-      for (const threadMessage of messages) {
-        for (const part of threadMessage.content) {
-          if (part.type === "tool-call" && part.toolCallId === "task-one")
-            return part.messages;
-        }
-      }
-      return undefined;
-    };
+    ]);
+    serveSubagent(subagentEvents);
+    const { auiResult } = renderAui(delegatingStream());
 
     await waitFor(() =>
-      expect(nestedTranscript()?.[0]?.content).toMatchObject([
-        { type: "text", text: "nested answer" },
-        {
-          type: "data",
-          name: "chart",
-          data: { points: [1, 2], label: "first" },
-        },
-      ]),
+      expect(nestedTranscriptOf(auiResult.current)?.[0]?.content).toMatchObject(
+        [
+          { type: "text", text: "nested answer" },
+          {
+            type: "data",
+            name: "chart",
+            data: { points: [1, 2], label: "first" },
+          },
+        ],
+      ),
     );
     const [human, ai] = auiResult.current.thread.getState().messages;
-    const rendered = nestedTranscript();
+    const rendered = nestedTranscriptOf(auiResult.current);
 
-    const withProgress = [
-      ...events,
-      {
-        method: "custom",
-        params: { namespace: [], data: { name: "progress", payload: 1 } },
-      },
-    ];
-    mockUseChannel.mockReturnValue(withProgress);
     await act(async () => {
-      rerender();
+      subagentEvents.set([
+        ...subagentEvents.get(),
+        customEvent({ name: "progress", value: 1 }),
+      ]);
     });
 
     const messages = auiResult.current.thread.getState().messages;
     expect(messages[0]).toBe(human);
     expect(messages[1]).toBe(ai);
-    expect(nestedTranscript()).toBe(rendered);
+    expect(nestedTranscriptOf(auiResult.current)).toBe(rendered);
 
-    mockUseChannel.mockReturnValue([
-      ...withProgress,
-      chartEvent({ label: "second" }, { merge: true }),
-    ]);
     await act(async () => {
-      rerender();
+      subagentEvents.set([
+        ...subagentEvents.get(),
+        chartEvent({ label: "second" }, { merge: true }),
+      ]);
     });
 
-    expect(nestedTranscript()?.[0]?.content).toMatchObject([
+    expect(nestedTranscriptOf(auiResult.current)?.[0]?.content).toMatchObject([
       { type: "text", text: "nested answer" },
       {
         type: "data",

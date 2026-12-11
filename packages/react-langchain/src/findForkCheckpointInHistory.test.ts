@@ -66,7 +66,7 @@ describe("findForkCheckpointInHistory", () => {
 
     expect(result).toBe("cp-match");
     expect(client.threads.getHistory).toHaveBeenCalledWith("thread-1", {
-      limit: 100,
+      limit: 10,
     });
   });
 
@@ -190,12 +190,38 @@ describe("findForkCheckpointInHistory", () => {
       "thread-1",
       [msg("a")],
       "messages",
-      25,
+      5,
     );
 
     expect(client.threads.getHistory).toHaveBeenCalledWith("thread-1", {
-      limit: 25,
+      limit: 5,
     });
+  });
+
+  it("reads the newest 10 checkpoints, then the newest 100, and pages back with before only past them", async () => {
+    const client = makePaginatedClient(
+      Array.from({ length: 105 }, (_, i) => ({
+        values: { messages: i === 104 ? [msg("a")] : [msg("a"), msg("b")] },
+        checkpoint: { checkpoint_id: `cp-${i}` },
+      })),
+    );
+
+    const result = await findForkCheckpointInHistory(
+      client,
+      "thread-1",
+      [msg("a")],
+      "messages",
+    );
+
+    expect(result).toBe("cp-104");
+    expect(client.threads.getHistory.mock.calls).toEqual([
+      ["thread-1", { limit: 10 }],
+      ["thread-1", { limit: 100 }],
+      [
+        "thread-1",
+        { limit: 100, before: { configurable: { checkpoint_id: "cp-99" } } },
+      ],
+    ]);
   });
 
   it("pages through history to find a match beyond the first page", async () => {

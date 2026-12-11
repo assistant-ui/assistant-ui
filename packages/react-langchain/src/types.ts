@@ -167,7 +167,7 @@ export type LangChainRuntimeExtraOptions = ExternalStoreSharedOptions & {
 };
 
 // Distribute the intersection through the union arms of `UseStreamOptions`
-// (`AgentServerOptions | CustomAdapterOptions`). Writing `UseStreamOptions & X`
+// (`AgentServerOptions | CustomTransportOptions`). Writing `UseStreamOptions & X`
 // directly collapses arm tracking, so `Omit<…, "cloud">` and the like would
 // produce a flattened structural type that no longer matches either arm.
 export type UseStreamRuntimeOptions = UseStreamOptions extends infer O

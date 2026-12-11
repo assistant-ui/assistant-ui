@@ -32,7 +32,7 @@ import {
 } from "@assistant-ui/core/react";
 import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
-import { STREAM_CONTROLLER, useChannel, useStream } from "@langchain/react";
+import { useChannel, useStream } from "@langchain/react";
 import type {
   LangChainBaseMessage,
   LangChainToolCall,
@@ -735,7 +735,6 @@ const useStreamThreadRuntime = (
           s.messages as readonly LangChainBaseMessage[],
           fork.forkParentId,
           config.sourceId,
-          s[STREAM_CONTROLLER]?.messageMetadataStore?.getSnapshot?.(),
           messagesKey,
           fork.transcripts.length === 0,
         );
@@ -797,7 +796,6 @@ const useStreamThreadRuntime = (
           s.messages as readonly LangChainBaseMessage[],
           fork.forkParentId,
           message.sourceId,
-          s[STREAM_CONTROLLER]?.messageMetadataStore?.getSnapshot?.(),
           messagesKey,
           fork.transcripts.length === 0,
         );

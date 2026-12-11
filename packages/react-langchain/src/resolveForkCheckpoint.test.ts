@@ -20,30 +20,45 @@ const makeClient = (history: HistoryState[]): ForkCheckpointClient => ({
   },
 });
 
-const metadata = (entries: Record<string, string | undefined>) =>
-  new Map(
-    Object.entries(entries).map(([id, parentCheckpointId]) => [
-      id,
-      { parentCheckpointId },
-    ]),
-  );
-
 describe("resolveForkCheckpoint", () => {
-  it("uses the head metadata fast-path without hitting getHistory", async () => {
-    const client = makeClient([]);
+  it("forks before a cancellation stub that was sent with the next input", async () => {
+    const messages: LangChainBaseMessage[] = [
+      msg("h1"),
+      {
+        ...msg("ai1"),
+        _getType: () => "ai",
+        tool_calls: [{ id: "call-1", name: "lookup", args: {} }],
+      },
+      {
+        ...msg("cancel-stub"),
+        _getType: () => "tool",
+        tool_call_id: "call-1",
+      },
+      msg("h2"),
+    ];
+    const client = makeClient([
+      {
+        values: { messages },
+        checkpoint: { checkpoint_id: "cp-h2" },
+      },
+      {
+        values: { messages: messages.slice(0, 2) },
+        checkpoint: { checkpoint_id: "cp-ai1" },
+      },
+    ]);
 
     const result = await resolveForkCheckpoint(
       client,
       "thread-1",
-      [msg("h1"), msg("a1")],
-      "h1",
-      "a1",
-      metadata({ a1: "cp-head" }),
+      messages,
+      "cancel-stub",
+      "h2",
       "messages",
+      false,
     );
 
-    expect(result).toBe("cp-head");
-    expect(client.threads.getHistory).not.toHaveBeenCalled();
+    expect(result).toBe("cp-ai1");
+    expect(client.threads.getHistory).toHaveBeenCalledTimes(1);
   });
 
   it("finds the checkpoint before a source message that is not the head", async () => {
@@ -60,7 +75,6 @@ describe("resolveForkCheckpoint", () => {
       [msg("h1"), msg("a1"), msg("h2"), msg("a2")],
       "a1",
       "h2",
-      metadata({ a2: "cp-head" }),
       "messages",
     );
 
@@ -105,7 +119,6 @@ describe("resolveForkCheckpoint", () => {
       messages,
       "ai-a",
       "h-followup",
-      undefined,
       "messages",
     );
 
@@ -156,7 +169,6 @@ describe("resolveForkCheckpoint", () => {
       messages,
       "ai-a",
       "h-followup",
-      undefined,
       "messages",
     );
 
@@ -201,14 +213,13 @@ describe("resolveForkCheckpoint", () => {
       messages,
       "ai1",
       "h2",
-      undefined,
       "messages",
     );
 
     expect(result).toBe("cp-ai1");
   });
 
-  it("falls back to history search when the head metadata has no checkpoint", async () => {
+  it("matches the head's fork point in one history read", async () => {
     const client = makeClient([
       {
         values: { messages: [msg("h1")] },
@@ -222,12 +233,11 @@ describe("resolveForkCheckpoint", () => {
       [msg("h1"), msg("a1")],
       "h1",
       "a1",
-      metadata({}),
       "messages",
     );
 
     expect(result).toBe("cp-h1");
-    expect(client.threads.getHistory).toHaveBeenCalled();
+    expect(client.threads.getHistory).toHaveBeenCalledTimes(1);
   });
 
   it("matches the parent prefix through history search", async () => {
@@ -248,7 +258,6 @@ describe("resolveForkCheckpoint", () => {
       [msg("h1"), msg("a1")],
       "h1",
       undefined,
-      undefined,
       "messages",
     );
 
@@ -263,7 +272,6 @@ describe("resolveForkCheckpoint", () => {
       "thread-1",
       [msg("h1"), msg("a1")],
       "missing",
-      undefined,
       undefined,
       "messages",
     );
@@ -290,7 +298,6 @@ describe("resolveForkCheckpoint", () => {
       [msg("h1"), msg("a1")],
       null,
       "h1",
-      metadata({}),
       "messages",
     );
 
@@ -310,7 +317,6 @@ describe("resolveForkCheckpoint", () => {
       "thread-1",
       [msg("h1")],
       "h1",
-      undefined,
       undefined,
       "messages",
     );
@@ -332,7 +338,6 @@ describe("resolveForkCheckpoint", () => {
       "thread-1",
       [msg("h1"), msg("a1")],
       "h1",
-      undefined,
       undefined,
       "messages",
     );

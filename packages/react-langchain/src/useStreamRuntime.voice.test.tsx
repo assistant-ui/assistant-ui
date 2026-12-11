@@ -15,15 +15,14 @@ import type { LangChainBaseMessage } from "./types";
 import { useStreamRuntime } from "./useStreamRuntime";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 
-const { mockUseStream, streamController } = vi.hoisted(() => ({
+const { mockUseStream } = vi.hoisted(() => ({
   mockUseStream: vi.fn(),
-  streamController: Symbol("STREAM_CONTROLLER"),
 }));
 
 vi.mock("@langchain/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@langchain/react")>()),
-  STREAM_CONTROLLER: streamController,
   useChannel: vi.fn(() => []),
+  useMessageMetadata: vi.fn(),
   useStream: mockUseStream,
 }));
 
@@ -43,11 +42,6 @@ const createMockStream = (messages: LangChainBaseMessage[] = []) => ({
   interrupt: vi.fn(),
   stop: vi.fn(),
   client: {},
-  [streamController]: {
-    messageMetadataStore: { getSnapshot: vi.fn() },
-    resolveSubagentNamespace: vi.fn(async () => {}),
-    registry: { acquire: vi.fn() },
-  },
 });
 
 const createVoiceAdapter = (

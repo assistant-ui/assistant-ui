@@ -16,6 +16,10 @@ export type ForkCheckpointClient = {
   };
 };
 
+// Forking the newest turn usually needs only the newest few checkpoints, and
+// every state in a page carries all of the thread's values.
+const FIRST_PAGE_SIZE = 10;
+
 export const findForkCheckpointInHistory = async (
   client: ForkCheckpointClient,
   threadId: string,
@@ -30,11 +34,12 @@ export const findForkCheckpointInHistory = async (
   let before: ForkHistoryCursor | undefined;
   let bestCheckpointId: string | null = null;
   let bestLength = minimumPrefixLength - 1;
+  let limit = Math.min(FIRST_PAGE_SIZE, pageSize);
 
   for (;;) {
     const page = await client.threads.getHistory(
       threadId,
-      before ? { limit: pageSize, before } : { limit: pageSize },
+      before ? { limit, before } : { limit },
     );
 
     let oldestCheckpointId: string | undefined;
@@ -70,8 +75,14 @@ export const findForkCheckpointInHistory = async (
     }
 
     // `advanced` halts paging if the backend ignores `before` and repeats a page
-    if (page.length < pageSize || oldestCheckpointId === undefined || !advanced)
+    if (page.length < limit || oldestCheckpointId === undefined || !advanced)
       return bestCheckpointId;
+    // `langgraphjs dev` before @langchain/langgraph-api 1.7.1 answers 400 to a
+    // `before` config, so a thread under `pageSize` checkpoints never sends one.
+    if (limit < pageSize) {
+      limit = pageSize;
+      continue;
+    }
     before = { configurable: { checkpoint_id: oldestCheckpointId } };
   }
 };

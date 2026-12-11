@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 
-import { act, useMemo } from "react";
+import { act, useMemo, useSyncExternalStore } from "react";
 import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
-import type { UIMessage } from "./types";
+import type { LangChainBaseMessage, UIMessage } from "./types";
 
-const { streamController } = vi.hoisted(() => ({
-  streamController: Symbol("STREAM_CONTROLLER"),
+const { mockUseChannel, mockUseMessages } = vi.hoisted(() => ({
+  mockUseChannel: vi.fn(),
+  mockUseMessages: vi.fn(),
 }));
 
 vi.mock("@langchain/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@langchain/react")>()),
-  STREAM_CONTROLLER: streamController,
+  useChannel: mockUseChannel,
+  useMessages: mockUseMessages,
 }));
 
 const { rendererState, fiberRoots, scheduleRefresh } = installFastRefresh(vi);
@@ -25,30 +27,26 @@ afterEach(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-it("keeps a live subagent projection and namespace request through Fast Refresh, then disposes on unmount", async () => {
+it("keeps a live subagent's subscription and streaming timing through Fast Refresh, then stops reading on unmount", async () => {
   const listeners = new Set<() => void>();
-  let messages = [
+  let messages: LangChainBaseMessage[] = [
     { id: "message-one", _getType: () => "ai", content: "partial" },
   ];
-  const store = {
-    getSnapshot: () => messages,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   };
-  const release = vi.fn();
-  const acquire = vi.fn(() => ({ store, release }));
-  let settleFirst!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    settleFirst = resolve;
+  const getSnapshot = () => messages;
+  mockUseMessages.mockImplementation(function useFakeMessages() {
+    return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   });
-  const resolveSubagentNamespace = vi
-    .fn<() => Promise<void>>()
-    .mockReturnValueOnce(pending)
-    .mockResolvedValue(undefined);
+  const noEvents: unknown[] = [];
+  mockUseChannel.mockReturnValue(noEvents);
   const snapshot = (status: "running" | "complete") => ({
     id: "task-one",
+    name: "researcher",
     namespace: ["tools:task-one"],
     status,
     parentId: null,
@@ -58,10 +56,6 @@ it("keeps a live subagent projection and namespace request through Fast Refresh,
   });
   const stream = {
     subagents: new Map([["task-one", snapshot("running")]]),
-    [streamController]: {
-      registry: { acquire },
-      resolveSubagentNamespace,
-    },
   };
   const uiMaps = new Set<Map<string, UIMessage[]>>();
   let transcript: ReturnType<typeof useSubagentTranscripts> | undefined;
@@ -81,7 +75,6 @@ it("keeps a live subagent projection and namespace request through Fast Refresh,
   const view = render(<Before />);
 
   await waitFor(() => expect(transcript?.has("task-one")).toBe(true));
-  expect(resolveSubagentNamespace).toHaveBeenCalledOnce();
   expect(listeners.size).toBe(1);
   await act(async () => {
     messages = [
@@ -95,10 +88,7 @@ it("keeps a live subagent projection and namespace request through Fast Refresh,
 
   expect(rendered).toBe("after");
   expect(uiMaps.size).toBeGreaterThan(1);
-  expect(release).not.toHaveBeenCalled();
-  expect(acquire).toHaveBeenCalledOnce();
   expect(listeners.size).toBe(1);
-  expect(resolveSubagentNamespace).toHaveBeenCalledOnce();
 
   stream.subagents = new Map([["task-one", snapshot("complete")]]);
   view.rerender(<After />);
@@ -109,13 +99,8 @@ it("keeps a live subagent projection and namespace request through Fast Refresh,
       totalChunks: 2,
     }),
   );
-  await act(async () => settleFirst());
-  await waitFor(() =>
-    expect(resolveSubagentNamespace).toHaveBeenCalledTimes(2),
-  );
 
   view.unmount();
   await act(async () => {});
-  expect(release).toHaveBeenCalledOnce();
   expect(listeners.size).toBe(0);
 });

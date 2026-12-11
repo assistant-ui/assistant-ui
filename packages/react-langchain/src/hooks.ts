@@ -41,9 +41,10 @@ export const useLangChainError = () =>
   langChainExtras.useExtras((e) => e.error, undefined);
 
 /**
- * Read the root tool calls assembled by `useStream` from the `tools`
- * channel. Defaults to an empty array, so consumers can `.map` without
- * a guard. Useful for rendering pending/streamed tool calls and
+ * Read the root tool calls `useStream` assembles from the main
+ * conversation's messages, each with its `status` and, once it finishes, its
+ * result in `output`. Defaults to an empty array, so consumers can `.map`
+ * without a guard. Useful for rendering pending/streamed tool calls and
  * approval UIs.
  */
 export const useLangChainToolCalls = () =>
@@ -52,14 +53,20 @@ export const useLangChainToolCalls = () =>
     EMPTY_TOOL_CALLS,
   );
 
-/** Subagents discovered on the current run (multi-agent graphs). */
+/**
+ * Subagents the thread's runs started (multi-agent graphs), by the id of
+ * their `task` tool call. A thread loaded from history lists them too.
+ */
 export const useLangChainSubagents = () =>
   langChainExtras.useExtras(
     (e) => e.subagents ?? EMPTY_SUBAGENTS,
     EMPTY_SUBAGENTS,
   );
 
-/** Subgraphs discovered on the current run. */
+/**
+ * Subgraphs entered by the runs streamed since the thread opened, by
+ * namespace. A thread loaded from history lists none until a run streams.
+ */
 export const useLangChainSubgraphs = () =>
   langChainExtras.useExtras(
     (e) => e.subgraphs ?? EMPTY_SUBGRAPHS,
@@ -67,10 +74,10 @@ export const useLangChainSubgraphs = () =>
   );
 
 /**
- * The underlying `useStream` handle, for advanced views — pass it to v1's
- * `useMessages(stream, target)` / `useToolCalls(stream, target)` with a
- * subagent/subgraph from `useLangChainSubagents` / `useLangChainSubgraphs`.
- * `undefined` outside the runtime provider.
+ * The underlying `useStream` handle, for advanced views. Pass it to
+ * `useMessages(stream, target)` / `useToolCalls(stream, target)` from
+ * `@langchain/react` with a subagent/subgraph from `useLangChainSubagents` /
+ * `useLangChainSubgraphs`. `undefined` outside the runtime provider.
  */
 export const useLangChainStream = () =>
   langChainExtras.useExtras((e) => e.stream, undefined);
@@ -131,8 +138,8 @@ export const useLangChainSend = () => {
 
 /**
  * Submit a `useStream` command (e.g. interrupt resume). Parity helper
- * for migrating from `useLangGraphSendCommand`. Note that v1's command
- * shape (`{ resume?, goto?, update? }`) differs from the legacy
+ * for migrating from `useLangGraphSendCommand`. Note that `useStream`'s
+ * command shape (`{ resume?, goto?, update? }`) differs from the legacy
  * `{ resume: string }` form; to carry a payload, use the input or
  * `stream.respond` instead.
  */
