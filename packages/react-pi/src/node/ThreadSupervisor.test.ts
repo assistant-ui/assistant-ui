@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as PiSdk from "@earendil-works/pi-coding-agent";
@@ -273,6 +273,184 @@ describe("PiThreadSupervisor", () => {
     } finally {
       await supervisor?.dispose();
       await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("reloads a file-backed extension in place and preserves its UI bridge", async () => {
+    const actual = await vi.importActual<typeof PiSdk>(
+      "@earendil-works/pi-coding-agent",
+    );
+    const cwd = await mkdtemp(join(tmpdir(), "pi-native-reload-"));
+    const extensionPath = join(cwd, "extension.ts");
+    const logPath = join(cwd, "lifecycle.txt");
+    const writeExtension = (version: string) =>
+      writeFile(
+        extensionPath,
+        `
+          import { appendFileSync } from "node:fs";
+          export default function (pi) {
+            pi.registerCommand("reload-runtime", {
+              description: "Reload",
+              handler: async (_args, ctx) => { await ctx.reload(); },
+            });
+            pi.registerCommand("${version}", {
+              description: "Version",
+              handler: async (_args, ctx) => {
+                await ctx.ui.confirm("${version}", "Continue?");
+              },
+            });
+            pi.on("session_start", (event) => {
+              appendFileSync(${JSON.stringify(logPath)}, "${version}:start:" + event.reason + "\\n");
+            });
+            pi.on("session_shutdown", (event) => {
+              appendFileSync(${JSON.stringify(logPath)}, "${version}:shutdown:" + event.reason + "\\n");
+            });
+          }
+        `,
+      );
+    let supervisor: PiThreadSupervisor | undefined;
+    let session: AgentSession | undefined;
+    try {
+      await writeExtension("old");
+      const modelRuntime = await actual.ModelRuntime.create({
+        authPath: join(cwd, "auth.json"),
+        modelsPath: null,
+        refreshOnCreate: false,
+      });
+      const settingsManager = actual.SettingsManager.inMemory();
+      const resourceLoader = new actual.DefaultResourceLoader({
+        cwd,
+        agentDir: cwd,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        additionalExtensionPaths: [extensionPath],
+      });
+      await resourceLoader.reload();
+      sdk.create.mockReturnValue(actual.SessionManager.inMemory(cwd));
+      sdk.createAgentSession.mockImplementation(async (options) => {
+        const result = await actual.createAgentSession(options);
+        session = result.session;
+        return result;
+      });
+      supervisor = new PiThreadSupervisor({
+        workspacePath: cwd,
+        modelRuntime,
+        allowResourceReload: true,
+        configureSession: () => ({ settingsManager, tools: [], resourceLoader }),
+      });
+      const before = await supervisor.createThread({ title: "Keep me" });
+      const id = before.metadata.id;
+      expect(session?.extensionRunner.getCommand("old")).toBeDefined();
+      await writeExtension("new");
+      await supervisor.sendMessage(id, { content: "/reload-runtime" });
+
+      const after = await supervisor.getThread(id);
+      expect(after.metadata.id).toBe(id);
+      expect(after.metadata.title).toBe(before.metadata.title);
+      expect(after.messages).toEqual(before.messages);
+      expect(session?.extensionRunner.getCommand("old")).toBeUndefined();
+      expect(session?.extensionRunner.getCommand("new")).toBeDefined();
+      expect(await readFile(logPath, "utf8")).toContain(
+        "old:shutdown:reload\nnew:start:reload",
+      );
+
+      const requests: string[] = [];
+      const host = supervisor;
+      const unsubscribe = host.subscribe(id, (event) => {
+        if (event.type === "extension_ui_request") {
+          requests.push(event.request.title);
+          void host.respondToHostUiRequest(id, {
+            requestId: event.request.id,
+            confirmed: true,
+          });
+        }
+      });
+      try {
+        await Promise.resolve();
+        await host.sendMessage(id, { content: "/new" });
+        expect(requests).toEqual(["new"]);
+      } finally {
+        unsubscribe();
+      }
+    } finally {
+      await supervisor?.dispose();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects reload before mutating Pi when multiple sessions are live", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const first = createLiveSession(prompt);
+    const second = createLiveSession(async () => {});
+    Object.assign(second, { sessionId: "t2", sessionFile: undefined });
+    const reload = vi.fn(async () => {});
+    Object.assign(first, { reload });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession
+      .mockResolvedValueOnce({ session: first })
+      .mockResolvedValueOnce({ session: second });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    try {
+      await supervisor.createThread();
+      await supervisor.createThread();
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(first.bindExtensions).mock.calls[0]?.[0]
+          .commandContextActions;
+        try {
+          await actions?.reload();
+        } catch {
+          // Pi catches command errors before reporting a handled prompt.
+        }
+        options?.preflightResult?.("handled");
+      });
+      await expect(
+        supervisor.sendMessage("t1", { content: "/reload-runtime" }),
+      ).rejects.toThrow("exactly one live session");
+      expect(reload).not.toHaveBeenCalled();
+      expect((await supervisor.getThread("t2")).metadata.status).toBe("idle");
+    } finally {
+      await supervisor.dispose();
+    }
+  });
+
+  it("propagates native reload failures even when Pi handles the command", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    const failure = new Error("resource load failed");
+    Object.assign(session, {
+      reload: vi.fn(async () => { throw failure; }),
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    try {
+      await supervisor.createThread();
+      const errors = await subscribeToErrors(supervisor);
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+          .commandContextActions;
+        try {
+          await actions?.reload();
+        } catch {
+          // Model-free simulation of the SDK's handled-command error path.
+        }
+        options?.preflightResult?.("handled");
+      });
+      await expect(
+        supervisor.sendMessage("t1", { content: "/reload-runtime" }),
+      ).rejects.toBe(failure);
+      expect(errors).toEqual(["resource load failed"]);
+    } finally {
+      await supervisor.dispose();
     }
   });
 

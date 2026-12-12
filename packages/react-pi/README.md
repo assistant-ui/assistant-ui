@@ -79,6 +79,22 @@ Every session shares a supplied runtime, so a provider that one session's
 extension registers or overrides applies to all of them; without the option,
 each session keeps its own runtime.
 
+**Native resource reload (restricted):** registered Pi extension commands can
+call `ctx.reload()` when the node host explicitly sets
+`allowResourceReload: true`. Enable this only if the host exclusively owns
+Pi's process-wide API provider registry and there are no other provider
+consumers. Pi currently clears this registry during reload even when model
+runtimes are separate, so the supervisor rejects reload unless exactly one
+session is live, idle, and no session/model operation is racing it. Other
+sends and opens are rejected while reload is in progress. The original
+resource loader, trust settings, session, and UI bridge are retained. The
+host remains responsible for authorization before dispatching commands.
+
+Reload errors are reported to the invoking command and send; a failed native
+reload is not transactional and may require restarting the host. Multi-thread
+reload remains unsupported until the Pi SDK isolates provider resets. Other
+session-replacement command-context actions are explicitly unsupported.
+
 ```ts
 import {
   DefaultResourceLoader,
