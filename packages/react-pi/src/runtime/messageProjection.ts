@@ -776,7 +776,11 @@ export class PiThreadMessageProjector {
   private toolResults = new Map<string, ProjectedToolResult>();
   private toolCallIndices = new Map<string, number>();
 
-  constructor(private readonly resolveMcpApp?: ResolveMcpApp) {}
+  private readonly resolveMcpApp: ResolveMcpApp | undefined;
+
+  constructor(resolveMcpApp?: ResolveMcpApp) {
+    this.resolveMcpApp = resolveMcpApp;
+  }
 
   public getChangedProjectedIndex() {
     return this.changedProjectedIndex;
