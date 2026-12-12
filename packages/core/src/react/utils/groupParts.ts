@@ -92,12 +92,10 @@ export const groupPartByType = <TKey extends `group-${string}`>(
   const lookup = map as Readonly<Record<string, readonly TKey[] | undefined>>;
   const fn = ((part, context) => {
     if (part.type === "tool-call") {
-      const isMcpApp = isMcpAppToolCall(part, context?.resolveApp);
-      // Read the first registration's flag — the same one `resolveToolRender`
-      // renders — so grouping and rendering never disagree for a tool name.
-      const isStandalone =
-        isMcpApp ||
-        (context?.toolUIs?.[part.toolName]?.[0]?.standalone ?? false);
+      const named = context?.toolUIs?.[part.toolName]?.[0];
+      const isStandalone = named
+        ? named.standalone
+        : isMcpAppToolCall(part, context?.resolveApp);
       if (isStandalone && lookup["standalone-tool-call"] !== undefined) {
         return lookup["standalone-tool-call"]!;
       }

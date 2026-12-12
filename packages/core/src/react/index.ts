@@ -79,6 +79,7 @@ export {
 
 // client
 export { Tools, type McpAppResourceOutput } from "./client/Tools";
+export type { McpAppResolver } from "../utils/resolveToolRender";
 export { DataRenderers } from "./client/DataRenderers";
 export { Interactables } from "./interactables-legacy/Interactables";
 export { unstable_Interactables } from "./client/Interactables";
