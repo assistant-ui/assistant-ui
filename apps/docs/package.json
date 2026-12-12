@@ -33,7 +33,7 @@
     "@ai-sdk/otel": "^1.0.191",
     "@ai-sdk/react": "^4.0.196",
     "@assistant-ui/ai-sdk": "workspace:*",
-    "@assistant-ui/appos": "^0.0.17",
+    "@assistant-ui/appos": "^0.0.19",
     "@assistant-ui/appos-host": "^0.0.14",
     "@assistant-ui/docs-theme": "workspace:*",
     "@assistant-ui/generative-ui": "workspace:*",
