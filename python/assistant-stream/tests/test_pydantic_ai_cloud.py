@@ -316,7 +316,6 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
         # The reply is stored as soon as it has content, under the server's lease.
         await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
         reply = cloud.reply
-        # Stored under the id the run gave its message, which a tab that follows the run also knows.
         assert reply["external_id"] not in ("run-1", None)
         assert reply["parent_id"] == "msg_1"
         assert reply["format"] == "aui/v0"
@@ -338,6 +337,16 @@ def test_the_server_holds_the_lease_and_stores_the_reply() -> None:
 
         model.gate.set()
         await finished.wait()
+
+        stream = await durable.resume_stream("durable-1")
+        assert stream is not None
+        events = [
+            json.loads(frame.removeprefix(b"data: "))
+            async for frame in stream
+            if frame.startswith(b"data: ")
+        ]
+        start = next(event for event in events if event["type"] == "TEXT_MESSAGE_START")
+        assert reply["external_id"] == start["messageId"]
 
         assert _text(cloud.reply) == "".join(WORDS)
         assert cloud.reply["content"]["status"] == {"type": "complete", "reason": "unknown"}
@@ -440,7 +449,7 @@ def test_a_failing_cloud_never_fails_the_run() -> None:
 
 def test_a_run_that_lost_its_lease_writes_no_more() -> None:
     async def scenario() -> None:
-        cloud = FakeCloud()
+        cloud = FakeCloud(heartbeat_interval_ms=20)
         cloud.add_user_message()
         model, durable, finished = _durable(cloud, checkpoint_interval=0.02)
         await _start(durable)
@@ -449,9 +458,19 @@ def test_a_run_that_lost_its_lease_writes_no_more() -> None:
         # A newer run took the thread.
         cloud.lease["status"] = "ended"
         cloud.lease["reason"] = "superseded"
+        superseded = len(cloud.calls)
+        heartbeat = "POST /threads/thread_1/runs/lease_1/heartbeat"
+        await _until(lambda: heartbeat in cloud.paths()[superseded:])
+
         model.gate.set()
         await finished.wait()
 
+        thread_writes = [
+            f"{method} {path}"
+            for method, path, _, _ in cloud.calls[superseded:]
+            if method != "GET" and path.startswith("/threads/")
+        ]
+        assert thread_writes == [heartbeat]
         assert _text(cloud.reply) == "".join(WORDS[:GATE_AFTER])
         assert cloud.lease["reason"] == "superseded"
         assert (await durable.get_thread("durable-1"))["running"] is False
