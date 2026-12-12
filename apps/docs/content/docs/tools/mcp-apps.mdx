@@ -253,42 +253,49 @@ import {
 
 type AuthorizedApp = NonNullable<ReturnType<McpAppResolver>>;
 
-// Keep this state in a provider scoped to the current thread.
-const [authorizedApps, setAuthorizedApps] = useState(
-  () => new Map<string, AuthorizedApp>(),
-);
+function useHostApps() {
+  const [authorizedApps, setAuthorizedApps] = useState(
+    () => new Map<string, AuthorizedApp>(),
+  );
 
-// Call only from trusted host events, not during render.
-// Pass undefined to remove an app's metadata and widget result.
-function updateAuthorizedApp(
-  toolCallId: string,
-  value: AuthorizedApp | undefined,
-) {
-  setAuthorizedApps((previous) => {
-    const next = new Map(previous);
-    if (value === undefined) next.delete(toolCallId);
-    else next.set(toolCallId, value);
-    return next;
-  });
-}
+  // Call only from trusted host events, not during render.
+  // Pass undefined to remove an app's metadata and widget result.
+  const updateAuthorizedApp = useCallback(
+    (toolCallId: string, value: AuthorizedApp | undefined) => {
+      setAuthorizedApps((previous) => {
+        const next = new Map(previous);
+        if (value === undefined) next.delete(toolCallId);
+        else next.set(toolCallId, value);
+        return next;
+      });
+    },
+    [],
+  );
 
-const resolveApp = useCallback<McpAppResolver>(
-  ({ toolCallId }) => authorizedApps.get(toolCallId),
-  [authorizedApps],
-);
+  const resolveApp = useCallback<McpAppResolver>(
+    ({ toolCallId }) => authorizedApps.get(toolCallId),
+    [authorizedApps],
+  );
 
-const config = AuiConfig({
-  tools: Tools({
-    mcpApp: McpAppRenderer({
-      host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
-      resolveApp,
+  const config = AuiConfig({
+    tools: Tools({
+      mcpApp: McpAppRenderer({
+        host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
+        resolveApp,
+      }),
     }),
-  }),
-});
+  });
+
+  return { config, updateAuthorizedApp };
+}
 ```
 
-Pass `config` to the provider as in the setup above. When authorized metadata
-arrives, call `updateAuthorizedApp(toolCallId, { app, result: undefined })`
+Call `useHostApps()` at the top level of a provider component keyed by the
+current thread ID. Pass the returned `config` to the provider as in the
+setup above, and use the returned `updateAuthorizedApp` from trusted host
+events for that thread (unsubscribe when the provider unmounts).
+When authorized metadata arrives, call
+`updateAuthorizedApp(toolCallId, { app, result: undefined })`
 to render the app before the widget output is available. Replace that entry
 with `{ app, result }` when the trusted widget result arrives. An immutable
 update changes the resolver's identity, allowing selection, grouping and
