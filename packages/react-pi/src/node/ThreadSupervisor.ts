@@ -547,16 +547,15 @@ export class PiThreadSupervisor {
       this.reloadError = undefined;
       try {
         await session.reload();
-        if (this.records.get(record.threadId) !== record) {
-          record.uiBridge.dismissAll();
-          throw new Error("Pi session was disposed during resource reload");
-        }
         if (this.reloadError) throw this.reloadError;
         const errors = session.resourceLoader.getExtensions().errors;
         if (errors.length > 0) {
           throw new Error(
             errors.map(({ path, error }) => `${path}: ${error}`).join("\n"),
           );
+        }
+        if (this.records.get(record.threadId) !== record) {
+          throw new Error("Pi session was disposed during resource reload");
         }
         record.lastError = undefined;
         this.emit(record, {
@@ -568,8 +567,18 @@ export class PiThreadSupervisor {
           error instanceof Error ? error : new Error(errorText(error));
         throw error;
       } finally {
-        this.reloadingRecord = undefined;
-        this.reloadError = undefined;
+        try {
+          if (this.records.get(record.threadId) !== record) {
+            // Native reload can build a new extension runner after dispose().
+            record.uiBridge.dismissAll();
+            session.dispose();
+          }
+        } catch (error) {
+          if (!record.reloadFailure) throw error;
+        } finally {
+          this.reloadingRecord = undefined;
+          this.reloadError = undefined;
+        }
       }
     } catch (error) {
       // Pi catches command-handler exceptions. Preserve the actual error for

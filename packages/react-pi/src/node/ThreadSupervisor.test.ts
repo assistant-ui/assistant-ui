@@ -734,50 +734,99 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
-  it("settles a real reload whose session_start asks for UI after disposal", async () => {
-    const host = await realReloadHost(
-      true,
-      `export default function (pi) {
-        pi.registerCommand("reload-runtime", {
-          description: "Reload",
-          handler: async (_args, ctx) => { await ctx.reload(); },
-        });
-        pi.on("session_start", async (event, ctx) => {
-          if (event.reason !== "reload") return;
-          const fs = await import("node:fs/promises"); await fs.writeFile(ctx.cwd + "/started", "1");
-          await new Promise((resolve) => setTimeout(resolve, 150));
-          await ctx.ui.confirm("late", "?");
-        });
-      }`,
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const { id } = (await host.supervisor.createThread()).metadata;
-      const reloading = host.supervisor
-        .sendMessage(id, { content: "/reload-runtime" })
-        .then(
-          () => "resolved",
-          (error: unknown) => `rejected:${String(error)}`,
-        );
-      await vi.waitFor(() => readFile(join(host.cwd, "started")), {
-        timeout: 3000,
+  it.each([
+    {
+      name: "successful reload",
+      loaderFailure: false,
+      lifecycleFailure: false,
+      expected: /disposed during resource reload/,
+    },
+    {
+      name: "lifecycle failure",
+      loaderFailure: false,
+      lifecycleFailure: true,
+      expected: /late lifecycle failure/,
+    },
+    {
+      name: "extension load failure",
+      loaderFailure: true,
+      lifecycleFailure: false,
+      expected: /extension\.ts/,
+    },
+  ])(
+    "cleans up a disposed session after $name without masking the error",
+    async ({ loaderFailure, lifecycleFailure, expected }) => {
+      const host = await realReloadHost(
+        true,
+        `export default function (pi) {
+          pi.registerCommand("reload-runtime", {
+            description: "Reload",
+            handler: async (_args, ctx) => { await ctx.reload(); },
+          });
+          pi.on("session_start", async (event, ctx) => {
+            if (event.reason !== "reload") return;
+            await ctx.ui.confirm("late", "?");
+            if (${lifecycleFailure}) throw new Error("late lifecycle failure");
+          });
+        }`,
+      );
+      let releaseReload!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseReload = resolve;
       });
-      await host.supervisor.dispose();
-      const outcome = await Promise.race([
-        reloading,
-        new Promise<string>((resolve) => {
-          timer = setTimeout(() => resolve("hung"), 3000);
-        }),
-      ]);
-      expect(outcome).not.toBe("hung");
-      expect(host.sessions).toHaveLength(1);
-      await expect(host.supervisor.createThread()).resolves.toBeDefined();
-    } finally {
-      clearTimeout(timer);
-      await host.supervisor.dispose();
-      await rm(host.cwd, { recursive: true, force: true });
-    }
-  });
+      let reloading: Promise<unknown> | undefined;
+      try {
+        const { id } = (await host.supervisor.createThread()).metadata;
+        const session = host.sessions[0]!;
+        const oldRunner = session.extensionRunner;
+        const loader = session.resourceLoader;
+        const reload = loader.reload.bind(loader);
+        const load = vi.spyOn(loader, "reload").mockImplementationOnce(async () => {
+          await gate;
+          await reload();
+        });
+        if (loaderFailure) {
+          await writeFile(host.extensionPath, "export default function (");
+        }
+
+        const listener = vi.fn();
+        const unsubscribe = host.supervisor.subscribe(id, listener, {
+          includeSnapshot: false,
+        });
+        try {
+          await Promise.resolve();
+          reloading = host.supervisor
+            .sendMessage(id, { content: "/reload-runtime" })
+            .then(
+              () => undefined,
+              (error: unknown) => error,
+            );
+          await vi.waitFor(() => expect(load).toHaveBeenCalled());
+          await host.supervisor.dispose();
+          listener.mockClear();
+          releaseReload();
+
+          const error = await reloading;
+          expect(error).toBeInstanceOf(Error);
+          expect((error as Error).message).toMatch(expected);
+          expect(session.extensionRunner).not.toBe(oldRunner);
+          expect(() => session.extensionRunner.getActiveTools()).toThrow(
+            /stale/,
+          );
+          expect(listener).not.toHaveBeenCalled();
+          expect(host.sessions).toHaveLength(1);
+        } finally {
+          unsubscribe();
+          load.mockRestore();
+        }
+      } finally {
+        releaseReload();
+        await host.supervisor.dispose();
+        await reloading;
+        await rm(host.cwd, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("keeps lastError when setModel runs after a failed real reload", async () => {
     const host = await realReloadHost(true, reloadExtension("old"));
