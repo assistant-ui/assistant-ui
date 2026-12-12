@@ -1,5 +1,5 @@
 // The AI gateway for appOS apps embedded on the Examples pages. The embed
-// (@assistant-ui/appos's aiGateway) posts each of the app's model calls here as
+// (@assistant-ui/appos-host's aiGateway) posts each of the app's model calls here as
 // { model?, options } and reads NDJSON stream parts back (aiResponse).
 //
 // The app asks for a model, but this route is public, so it picks the
@@ -10,7 +10,7 @@ import {
   AiError,
   aiErrorResponse,
   aiResponse,
-} from "@assistant-ui/appos/server";
+} from "@assistant-ui/appos-host/server";
 import { checkPublicAssistantRateLimit } from "@/lib/rate-limit";
 import { checkChatPreflight } from "@/lib/ai/chat-preflight";
 import { resolveChatModel } from "@/lib/ai/provider";
