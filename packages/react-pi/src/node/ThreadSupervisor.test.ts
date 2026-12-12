@@ -564,6 +564,65 @@ describe("PiThreadSupervisor", () => {
     },
   );
 
+  it("rejects cold renames during reload, including lookups already in flight", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const reload = vi.fn(() => gate);
+    Object.assign(session, {
+      reload,
+      resourceLoader: { getExtensions: () => ({ errors: [] }) },
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const manager = createReadonlySessionManager();
+    sdk.open.mockReturnValue(manager);
+    const owner = createSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    const other = createSupervisor({ workspacePath: "/ws" });
+    await owner.createThread();
+    prompt.mockImplementation(async (_content, options) => {
+      const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+        ?.commandContextActions;
+      await actions?.reload();
+      options?.preflightResult?.("handled");
+    });
+
+    let finishLookup!: (infos: SessionInfo[]) => void;
+    sdk.list.mockImplementationOnce(
+      () =>
+        new Promise<SessionInfo[]>((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    const renaming = other
+      .renameThread("t1", "Too early")
+      .catch((error: unknown) => error);
+    const reloading = owner.sendMessage("t1", { content: "/reload-runtime" });
+    try {
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      await expect(other.renameThread("t1", "Too late")).rejects.toThrow(
+        "reloading",
+      );
+      finishLookup([SESSION]);
+      await expect(renaming).resolves.toMatchObject({
+        message: "Pi resources are reloading",
+      });
+      expect(manager.appendSessionInfo).not.toHaveBeenCalled();
+    } finally {
+      finishLookup?.([SESSION]);
+      finish();
+      await Promise.all([renaming, reloading]);
+    }
+    await other.renameThread("t1", "After reload");
+    expect(manager.appendSessionInfo).toHaveBeenCalledWith("After reload");
+  });
+
   it("resumes cold subscriptions after reload and honors unsubscribe and disposal", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
     const session = createLiveSession(prompt);
@@ -687,14 +746,28 @@ describe("PiThreadSupervisor", () => {
     ).resolves.toBeUndefined();
   });
 
-  it.each(["background reload failed", ""])(
-    "publishes one fatal reload error after a detached command returns (%j)",
-    async (message) => {
+  it.each([
+    {
+      name: "message",
+      failure: new Error("background reload failed"),
+      expected: "background reload failed",
+    },
+    {
+      name: "empty message",
+      failure: new Error(),
+      expected: "Pi resource reload failed",
+    },
+    {
+      name: "non-stringifiable value",
+      failure: Object.create(null) as unknown,
+      expected: "Pi resource reload failed",
+    },
+  ])(
+    "publishes one fatal reload error after a detached command returns ($name)",
+    async ({ failure, expected }) => {
       const prompt = vi.fn<AgentSession["prompt"]>();
       const session = createLiveSession(prompt);
-      const failure = new Error(message);
-      const expected = message || "Pi resource reload failed";
-      let fail!: (error: Error) => void;
+      let fail!: (error: unknown) => void;
       const reload = vi.fn(
         () =>
           new Promise<void>((_, reject) => {
@@ -728,6 +801,11 @@ describe("PiThreadSupervisor", () => {
       await supervisor.sendMessage("t1", { content: "/reload-runtime" });
       fail(failure);
       await expect(detached).resolves.toMatchObject({ message: expected });
+      session.failExtension({
+        extensionPath: "command:other",
+        event: "command",
+        error: "later unrelated error",
+      });
       expect(errors).toEqual([expected]);
       expect(await supervisor.getThread("t1")).toMatchObject({
         lastError: expected,
@@ -738,6 +816,76 @@ describe("PiThreadSupervisor", () => {
       ).rejects.toThrow("unusable after a failed resource reload");
     },
   );
+
+  it.each([0, 1, 2, 3])(
+    "publishes one fatal error when a detached reload fails near prompt completion (%s microtasks)",
+    async (delay) => {
+      const prompt = vi.fn<AgentSession["prompt"]>();
+      const session = createLiveSession(prompt);
+      let rejectReload!: (error: Error) => void;
+      const reload = vi.fn(
+        () =>
+          new Promise<void>((_, reject) => {
+            rejectReload = reject;
+          }),
+      );
+      Object.assign(session, { reload });
+      sdk.create.mockReturnValue({});
+      sdk.createAgentSession.mockResolvedValue({ session });
+      const supervisor = createSupervisor({
+        workspacePath: "/ws",
+        allowResourceReload: true,
+      });
+      await supervisor.createThread();
+      const errors = await subscribeToErrors(supervisor);
+      const failure = new Error("reload raced prompt completion");
+      let detached!: Promise<unknown>;
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+          ?.commandContextActions;
+        detached = actions!.reload().catch((error: unknown) => error);
+        const rejectAfter = (remaining: number) => {
+          if (remaining === 0) rejectReload(failure);
+          else queueMicrotask(() => rejectAfter(remaining - 1));
+        };
+        rejectAfter(delay);
+        options?.preflightResult?.("handled");
+      });
+
+      const result = await supervisor
+        .sendMessage("t1", { content: "/reload-runtime" })
+        .catch((error: unknown) => error);
+      expect([undefined, failure]).toContain(result);
+      await expect(detached).resolves.toBe(failure);
+      expect(errors).toEqual([failure.message]);
+      expect(await supervisor.getThread("t1")).toMatchObject({
+        lastError: failure.message,
+        metadata: { status: "failed" },
+      });
+    },
+  );
+
+  it("reports an extension command error with no message", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+    const errors = await subscribeToErrors(supervisor);
+    prompt.mockImplementation(async (_content, options) => {
+      session.failExtension({
+        extensionPath: "command:broken",
+        event: "command",
+        error: "",
+      });
+      options?.preflightResult?.("handled");
+    });
+    await expect(
+      supervisor.sendMessage("t1", { content: "/broken" }),
+    ).rejects.toThrow("Pi extension command failed");
+    expect(errors).toEqual(["Pi extension command failed"]);
+  });
 
   it.each(["same", "other"] as const)(
     "rejects reload while the %s supervisor initializes a cold snapshot model runtime",

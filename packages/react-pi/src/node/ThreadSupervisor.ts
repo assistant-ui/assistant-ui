@@ -124,6 +124,7 @@ type ThreadRecord = {
   lastError: string | undefined;
   inFlightPrompts: number;
   reloadFailure: Error | undefined;
+  reloadFailurePublished: boolean;
 };
 
 type PromptScope = {
@@ -138,11 +139,19 @@ type ReloadOperation = {
   error: Error | undefined;
 };
 
-const normalizeReloadError = (error: unknown): Error => {
-  const message = errorText(error);
-  if (error instanceof Error && message) return error;
-  return new Error(message || "Pi resource reload failed", { cause: error });
+const normalizeError = (error: unknown, fallback: string): Error => {
+  try {
+    const message = errorText(error);
+    if (error instanceof Error && message) return error;
+    if (message) return new Error(message, { cause: error });
+  } catch {
+    // A thrown value need not support string conversion.
+  }
+  return new Error(fallback, { cause: error });
 };
+
+const normalizeReloadError = (error: unknown): Error =>
+  normalizeError(error, "Pi resource reload failed");
 
 // Pi's provider registry is shared by every supervisor in this process.
 const liveRecords = new Set<ThreadRecord>();
@@ -355,15 +364,16 @@ export class PiThreadSupervisor {
   }
 
   async renameThread(threadId: string, title: string): Promise<void> {
+    this.assertNotReloading();
     const record = this.records.get(threadId);
     if (record) {
-      this.assertNotReloading();
       record.session.setSessionName(title);
       this.invalidateCatalog(record.workspacePath);
       return;
     }
 
     const info = await this.findSessionInfo(threadId);
+    this.assertNotReloading();
     if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
     SessionManager.open(info.path).appendSessionInfo(title);
     this.invalidateCatalog(info.cwd || this.workspacePath);
@@ -624,7 +634,7 @@ export class PiThreadSupervisor {
           !scope.active ||
           (scope.error && scope.error !== failure)
         ) {
-          this.emit(record, { type: "error", error: failure.message });
+          this.publishThreadError(record, failure);
         }
         throw failure;
       }
@@ -632,8 +642,7 @@ export class PiThreadSupervisor {
       // Pi catches command-handler exceptions. Preserve the actual error for
       // the invoking send even if its old runner has already been invalidated.
       if (scope?.record === record && scope.active) {
-        scope.error ??=
-          error instanceof Error ? error : new Error(errorText(error));
+        scope.error ??= normalizeReloadError(error);
       }
       throw error;
     }
@@ -733,6 +742,7 @@ export class PiThreadSupervisor {
       lastError: undefined,
       inFlightPrompts: 0,
       reloadFailure: undefined,
+      reloadFailurePublished: false,
     };
 
     const uiBridge = createSupervisorUiBridge({
@@ -768,20 +778,21 @@ export class PiThreadSupervisor {
             this.unsupportedCommandAction(record, "switchSession"),
         },
         onError: (error) => {
-          const failure = new Error(error.error);
           if (error.event === "command") {
+            const failure = normalizeError(
+              new Error(error.error),
+              "Pi extension command failed",
+            );
             const scope = this.promptScope.getStore();
             if (scope?.record === record && scope.active) {
               scope.error ??= failure;
-            } else if (record.reloadFailure?.message !== failure.message) {
-              // Pi can echo an already-published fatal reload as a command error.
-              record.lastError = failure.message;
-              this.emit(record, { type: "error", error: failure.message });
+            } else if (!record.reloadFailure) {
+              this.publishThreadError(record, failure);
             }
           } else {
             const operation = this.reloadScope.getStore();
             if (operation?.record === record && activeReload === operation) {
-              operation.error ??= normalizeReloadError(failure);
+              operation.error ??= normalizeReloadError(new Error(error.error));
             }
           }
         },
@@ -986,19 +997,21 @@ export class PiThreadSupervisor {
 
     void this.promptScope
       .run(scope, async () => {
-        await record.session.prompt(input.content, options);
-        if (scope.error) throw scope.error;
+        try {
+          await record.session.prompt(input.content, options);
+          if (scope.error) throw scope.error;
+        } finally {
+          // Close the scope in the same continuation that checks its error.
+          finishPrompt();
+        }
       })
       .then(() => {
-        finishPrompt();
         settlePreflight();
         if (!record.reloadFailure) record.lastError = undefined;
       })
       .catch((err: unknown) => {
-        finishPrompt();
-        record.lastError = errorText(err);
         if (preflightSettled) {
-          this.emit(record, { type: "error", error: record.lastError });
+          this.publishThreadError(record, err);
         } else {
           settlePreflight(err);
         }
@@ -1008,10 +1021,22 @@ export class PiThreadSupervisor {
       await accepted;
       if (!record.reloadFailure) record.lastError = undefined;
     } catch (err) {
-      record.lastError = errorText(err);
-      this.emit(record, { type: "error", error: record.lastError });
+      this.publishThreadError(record, err);
       throw err;
     }
+  }
+
+  private publishThreadError(record: ThreadRecord, error: unknown): void {
+    // Once reload has failed, its error is authoritative for live subscribers
+    // as well as snapshots. An invoking send can still reject independently.
+    if (record.reloadFailure) {
+      if (record.reloadFailurePublished) return;
+      record.reloadFailurePublished = true;
+      record.lastError = record.reloadFailure.message;
+    } else {
+      record.lastError = normalizeError(error, "Pi prompt failed").message;
+    }
+    this.emit(record, { type: "error", error: record.lastError });
   }
 
   private onSessionEvent(record: ThreadRecord, event: AgentSessionEvent): void {
