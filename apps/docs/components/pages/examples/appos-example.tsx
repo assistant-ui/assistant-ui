@@ -1,11 +1,11 @@
 "use client";
 
 import {
-  AppOSApp,
   aiGateway,
   type AiService,
   type AiStreamPart,
-} from "@assistant-ui/appos";
+} from "@assistant-ui/appos-host";
+import { AppOSApp } from "@assistant-ui/appos-host/react";
 import { useTheme } from "next-themes";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { ensureAnonymousSession } from "@/lib/anonymous-session-client";
@@ -25,7 +25,7 @@ const ai: AiService = async function* (request) {
 /** A local appOS sandbox for development, e.g. http://{key}.localhost:10032; default the hosted one. */
 const sandbox = process.env.NEXT_PUBLIC_APPOS_SANDBOX;
 
-/** An example's appOS bundle, embedded with @assistant-ui/appos. */
+/** An example's appOS bundle, embedded with @assistant-ui/appos-host. */
 export function AppOSExample({ src, title }: { src: string; title: string }) {
   // The docs' theme toggle (next-themes): the app follows it, live. The
   // server doesn't know the theme, so "system" until hydrated.
