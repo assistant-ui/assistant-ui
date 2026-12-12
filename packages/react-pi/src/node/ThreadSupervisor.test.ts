@@ -526,6 +526,9 @@ describe("PiThreadSupervisor", () => {
         await actions?.reload();
         options?.preflightResult?.("handled");
       });
+      const emitted = vi.fn();
+      supervisor.subscribe("t1", emitted, { includeSnapshot: false });
+      await vi.waitFor(() => expect(session.subscribe).toHaveBeenCalled());
       const reloading = supervisor.sendMessage("t1", {
         content: "/reload-runtime",
       });
@@ -539,6 +542,7 @@ describe("PiThreadSupervisor", () => {
       await expect(supervisor.dispose()).resolves.toBeUndefined();
       finish();
       await expect(reloading).resolves.toBeUndefined();
+      expect(emitted).not.toHaveBeenCalled();
     } finally {
       await supervisor.dispose();
     }

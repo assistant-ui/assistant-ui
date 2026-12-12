@@ -546,6 +546,10 @@ export class PiThreadSupervisor {
       this.reloadError = undefined;
       try {
         await session.reload();
+        if (this.records.get(record.threadId) !== record) {
+          record.uiBridge.dismissAll();
+          return;
+        }
         if (this.reloadError) throw this.reloadError;
         const errors = session.resourceLoader.getExtensions().errors;
         if (errors.length > 0) {
