@@ -615,7 +615,7 @@ describe("MessagePrimitive.Parts", () => {
   });
 
   it("routes only host-resolved calls to the MCP app renderer", () => {
-    const HostApp = resource(function HostApp() {
+    const useHostApp = () => {
       return {
         render: Mcp,
         resolveApp: ({ toolCallId }: { toolCallId: string }) =>
@@ -623,7 +623,8 @@ describe("MessagePrimitive.Parts", () => {
             ? { app: { resourceUri: "ui://chart" }, result: 3 }
             : undefined,
       };
-    });
+    };
+    const HostApp = resource(useHostApp);
     const config = AuiConfig({ tools: Tools({ mcpApp: HostApp() }) });
     const content: ThreadMessageLike["content"] = [
       { type: "tool-call", toolCallId: "app", toolName: "chart", args: {} },
@@ -650,11 +651,7 @@ describe("MessagePrimitive.Parts", () => {
     const messages: ThreadMessageLike[] = [
       { id: "message", role: "assistant", content: toolCall("chart") },
     ];
-    const HostApp = resource(function HostApp({
-      enabled,
-    }: {
-      enabled: boolean;
-    }) {
+    const useHostApp = ({ enabled }: { enabled: boolean }) => {
       return {
         render: Mcp,
         resolveApp: () =>
@@ -662,7 +659,8 @@ describe("MessagePrimitive.Parts", () => {
             ? { app: { resourceUri: "ui://chart" }, result: undefined }
             : undefined,
       };
-    });
+    };
+    const HostApp = resource(useHostApp);
     const Message = memo(function Message() {
       return (
         <MessagePrimitiveParts>
