@@ -92,7 +92,7 @@ export function PermissionGrant({
                 onClick={() => onGrant("always")}
                 className={cn(
                   inkButton,
-                  "flex h-8 items-center rounded-full px-3 text-xs font-medium",
+                  "flex h-8 items-center rounded-full px-3 text-xs font-medium motion-reduce:active:scale-100",
                 )}
               >
                 Always
