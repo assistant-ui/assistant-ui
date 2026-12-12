@@ -2777,6 +2777,7 @@ type GenericThreadHistoryAdapter<TMessage> = {
 
 type GroupByContext = {
   readonly toolUIs?: ToolsState["toolUIs"];
+  readonly resolveApp?: NonNullable<ToolsState["mcpApp"]>["resolveApp"];
 };
 
 type GroupPartType = PartState["type"] | "standalone-tool-call" | `tool-call:${string}`;
@@ -2984,16 +2985,20 @@ type McpAppPartOptions = {
   errorFallback?: ReactNode | ((error: Error) => ReactNode);
 };
 
-declare const McpAppRenderer: Resource<{
-  readonly render: ToolCallMessagePartComponent;
-}, [
+declare const McpAppRenderer: Resource<McpAppResourceOutput, [
   options: McpAppRendererOptions
 ]>;
 
 type McpAppRendererOptions = McpAppPartOptions & {
   host: ResourceElement<McpAppsHost>;
+  resolveApp?: McpAppResourceOutput["resolveApp"];
   forPart?: (part: ToolCallMessagePart) => McpAppPartOptions;
 };
+
+type McpAppResolver = (part: Pick<ToolCallMessagePart, "toolCallId" | "toolName">) => {
+  app: McpAppMetadata;
+  result: unknown;
+} | undefined;
 
 type McpAppResource = {
   uri: string;
@@ -3019,6 +3024,7 @@ type McpAppResourceMeta = {
 
 type McpAppResourceOutput = {
   readonly render: ToolCallMessagePartComponent;
+  readonly resolveApp?: McpAppResolver | undefined;
 };
 
 type McpAppSandboxConfig = SandboxHostConfig;

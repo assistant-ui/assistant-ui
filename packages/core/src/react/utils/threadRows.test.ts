@@ -72,22 +72,25 @@ describe("createThreadRowsSelector", () => {
     });
     const messages = [assistant];
     const toolUIs = {};
-    const withResolver = (id: string) => ({
-      thread: { messages },
-      optional: {
-        tools: {
-          toolUIs,
-          mcpApp: {
-            resolveApp: ({ toolCallId }: { toolCallId: string }) =>
-              toolCallId === id
-                ? { app: { resourceUri: "ui://chart" }, result: 3 }
-                : undefined,
+    const withResolver = (id: string) =>
+      ({
+        thread: { messages },
+        optional: {
+          tools: {
+            toolUIs,
+            mcpApp: {
+              resolveApp: ({ toolCallId }: { toolCallId: string }) =>
+                toolCallId === id
+                  ? { app: { resourceUri: "ui://chart" }, result: 3 }
+                  : undefined,
+            },
           },
         },
-      },
-    }) as unknown as AssistantState;
+      }) as unknown as AssistantState;
 
-    expect(summary(select(state(messages, toolUIs)))).toContain("a1:group-tools[3,4]");
+    expect(summary(select(state(messages, toolUIs)))).toContain(
+      "a1:group-tools[3,4]",
+    );
     expect(summary(select(withResolver("t1")))).toEqual([
       "a1:part[0]",
       "a1:part[1]",

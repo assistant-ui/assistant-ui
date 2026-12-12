@@ -314,7 +314,7 @@ function carries a stable GROUPBY_MEMO_KEY fingerprint so
 
 The synthetic `"standalone-tool-call"` key matches tool calls that should
 render outside the chain-of-thought grouping. MCP-app calls are detected from
-the part alone; the registry-driven cases (human tools, the generative-UI
+the part or the registered host resolver; other registry-driven cases (human tools, the generative-UI
 tool, `display: "standalone"` opt-ins) are resolved from the
 GroupByContext that `<MessagePrimitive.GroupedParts>` passes to the
 `groupBy` function — the helper needs nothing threaded into it.

@@ -1,6 +1,9 @@
 import { createComponent, createMemo, For, type Component } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { getMessagePartKeys, isMcpAppToolCall } from "@assistant-ui/core/internal";
+import {
+  getMessagePartKeys,
+  isMcpAppToolCall,
+} from "@assistant-ui/core/internal";
 import {
   resolveToolCallText,
   type PartMethods,

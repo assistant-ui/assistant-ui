@@ -627,13 +627,22 @@ describe("MessagePrimitive.Parts", () => {
     const config = AuiConfig({ tools: Tools({ mcpApp: HostApp() }) });
     const content: ThreadMessageLike["content"] = [
       { type: "tool-call", toolCallId: "app", toolName: "chart", args: {} },
-      { type: "tool-call", toolCallId: "ordinary", toolName: "chart", args: {} },
+      {
+        type: "tool-call",
+        toolCallId: "ordinary",
+        toolName: "chart",
+        args: {},
+      },
     ];
     expect(renderParts(content, { tools: { Fallback } }, config)).toBe(
       "<b>mcp</b><i>fallback</i>",
     );
     expect(
-      renderParts(content, { tools: { by_name: { chart: Named }, Fallback } }, config),
+      renderParts(
+        content,
+        { tools: { by_name: { chart: Named }, Fallback } },
+        config,
+      ),
     ).toBe("<b>named</b><b>named</b>");
   });
 

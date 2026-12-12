@@ -1,5 +1,9 @@
 import type { ToolCallText } from "../model-context/tool-call-text";
-import { isMcpAppUri, type McpAppMetadata, type ToolCallMessagePart } from "../types/message";
+import {
+  isMcpAppUri,
+  type McpAppMetadata,
+  type ToolCallMessagePart,
+} from "../types/message";
 
 export type McpAppResolver = (
   part: Pick<ToolCallMessagePart, "toolCallId" | "toolName">,
@@ -14,10 +18,12 @@ type ToolRenderState<TRender> = {
   readonly toolUIs: Readonly<
     Record<string, readonly ToolUI<TRender>[] | undefined>
   >;
-  readonly mcpApp?: {
-    readonly render: TRender;
-    readonly resolveApp?: McpAppResolver | undefined;
-  } | undefined;
+  readonly mcpApp?:
+    | {
+        readonly render: TRender;
+        readonly resolveApp?: McpAppResolver | undefined;
+      }
+    | undefined;
 };
 
 type ToolCallLike = {
@@ -64,7 +70,10 @@ export const resolveToolUI = <TRender>(
   const named = toolsState?.toolUIs[part.toolName]?.[0];
   if (named?.render) return named;
   if (byName) return { render: byName };
-  if (toolsState?.mcpApp && isMcpAppToolCall(part, toolsState.mcpApp.resolveApp)) {
+  if (
+    toolsState?.mcpApp &&
+    isMcpAppToolCall(part, toolsState.mcpApp.resolveApp)
+  ) {
     return { render: toolsState.mcpApp.render };
   }
   return null;

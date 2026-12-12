@@ -2210,6 +2210,7 @@ type GenericThreadHistoryAdapter<TMessage> = {
 
 type GroupByContext = {
   readonly toolUIs?: ToolsState["toolUIs"];
+  readonly resolveApp?: NonNullable<ToolsState["mcpApp"]>["resolveApp"];
 };
 
 type GroupPartType = PartState["type"] | "standalone-tool-call" | `tool-call:${string}`;
@@ -2430,8 +2431,14 @@ type McpAppMetadata = {
   readonly serverId?: string;
 };
 
+type McpAppResolver = (part: Pick<ToolCallMessagePart, "toolCallId" | "toolName">) => {
+  app: McpAppMetadata;
+  result: unknown;
+} | undefined;
+
 type McpAppResourceOutput = {
   readonly render: ToolCallMessagePartComponent;
+  readonly resolveApp?: McpAppResolver | undefined;
 };
 
 type McpServerConfig = {

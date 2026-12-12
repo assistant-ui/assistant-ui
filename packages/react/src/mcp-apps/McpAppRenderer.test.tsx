@@ -211,20 +211,29 @@ describe("McpAppRenderer", () => {
     const app = { resourceUri: "ui://host/chart", serverId: "charts" };
     const result = { structuredContent: { count: 3 } };
     const resolveApp = () => ({ app, result });
-    const view = render(<Harness host={host} part={part} resolveApp={resolveApp} />);
-    await waitFor(() => expect(framePropsCalls().at(-1)).toMatchObject({
-      app,
-      output: result,
-    }));
+    const view = render(
+      <Harness host={host} part={part} resolveApp={resolveApp} />,
+    );
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({
+        app,
+        output: result,
+      }),
+    );
     expect(host.loadResource).toHaveBeenCalledWith({
       uri: app.resourceUri,
       serverId: app.serverId,
     });
     await framePropsCalls().at(-1)?.handlers?.callTool?.({ name: "refresh" });
-    expect(host.callTool).toHaveBeenCalledWith({ name: "refresh", serverId: "charts" });
+    expect(host.callTool).toHaveBeenCalledWith({
+      name: "refresh",
+      serverId: "charts",
+    });
     expect(part.result).toBe("model summary");
 
-    view.rerender(<Harness host={host} part={part} resolveApp={() => undefined} />);
+    view.rerender(
+      <Harness host={host} part={part} resolveApp={() => undefined} />,
+    );
     await waitFor(() => expect(view.container.textContent).toBe("fallback"));
   });
 
@@ -236,10 +245,12 @@ describe("McpAppRenderer", () => {
       result: null,
     }));
     render(<Harness host={host} part={part} resolveApp={resolveApp} />);
-    await waitFor(() => expect(framePropsCalls().at(-1)).toMatchObject({
-      app: { resourceUri: "ui://example/search", serverId: "native" },
-      output: "native output",
-    }));
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({
+        app: { resourceUri: "ui://example/search", serverId: "native" },
+        output: "native output",
+      }),
+    );
     expect(resolveApp).not.toHaveBeenCalled();
   });
 

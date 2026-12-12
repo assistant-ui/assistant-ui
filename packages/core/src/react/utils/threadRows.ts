@@ -158,11 +158,20 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
   const { groupBy } = options;
   const byInput = new WeakMap<
     readonly MessageState[],
-    { toolUIs: object; resolveApp: GroupByContext["resolveApp"]; rows: readonly ThreadRow[] }
+    {
+      toolUIs: object;
+      resolveApp: GroupByContext["resolveApp"];
+      rows: readonly ThreadRow[];
+    }
   >();
   const byMessage = new WeakMap<
     MessageState,
-    { toolUIs: object; resolveApp: GroupByContext["resolveApp"]; turnMessageId: string; rows: readonly ThreadRow[] }
+    {
+      toolUIs: object;
+      resolveApp: GroupByContext["resolveApp"];
+      turnMessageId: string;
+      rows: readonly ThreadRow[];
+    }
   >();
   let previous = new Map<string, ThreadRow>();
   let previousRows: readonly ThreadRow[] = EMPTY_ROWS;
@@ -198,7 +207,10 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
     const parts = message.parts;
     if (parts.length === 0) return EMPTY_ROWS;
     const partKeys = getMessagePartKeys(parts);
-    const context: GroupByContext = { ...(toolUIs ? { toolUIs } : {}), resolveApp };
+    const context: GroupByContext = {
+      ...(toolUIs ? { toolUIs } : {}),
+      resolveApp,
+    };
     const tree = buildGroupTree(
       parts.map((part) => groupBy?.(part, context) ?? []),
       partKeys,
