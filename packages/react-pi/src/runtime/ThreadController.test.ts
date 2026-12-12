@@ -218,7 +218,8 @@ describe("PiThreadController", () => {
       client.emit(ev({ type: "message_end", message }, index * 2 + 2));
     }
 
-    const parts = controller.getMessageRepository().messages[0]!.message.content;
+    const parts =
+      controller.getMessageRepository().messages[0]!.message.content;
     expect(parts[0]).toMatchObject({
       toolCallId: "app",
       mcp: { app },

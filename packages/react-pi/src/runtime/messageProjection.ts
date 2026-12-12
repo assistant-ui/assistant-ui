@@ -619,7 +619,10 @@ const updateToolResults = (
       ) {
         toolResults.set(
           id,
-          projectToolResultMessage(message as PiToolResultMessage, resolveMcpApp),
+          projectToolResultMessage(
+            message as PiToolResultMessage,
+            resolveMcpApp,
+          ),
         );
         break;
       }
