@@ -950,10 +950,12 @@ describe("PiThreadSupervisor", () => {
         const oldRunner = session.extensionRunner;
         const loader = session.resourceLoader;
         const reload = loader.reload.bind(loader);
-        const load = vi.spyOn(loader, "reload").mockImplementationOnce(async () => {
-          await gate;
-          await reload();
-        });
+        const load = vi
+          .spyOn(loader, "reload")
+          .mockImplementationOnce(async () => {
+            await gate;
+            await reload();
+          });
         if (loaderFailure) {
           await writeFile(host.extensionPath, "export default function (");
         }
