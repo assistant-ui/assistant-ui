@@ -17,7 +17,7 @@ const POKE_WINDOW_MS = 30_000;
 // How many off-page threads one tick reads, and how long a read that failed waits before it is tried again: a long off-page list is covered over several ticks instead of every thread being read every 3 s.
 const UNLISTED_READS_PER_TICK = 5;
 const UNLISTED_RETRY_MS = POLL_IDLE_MS;
-// A thread whose off-page read keeps failing stops reading as running instead of spinning forever; a list read that sees it again adds it back.
+// A thread whose off-page read keeps failing stops reading as running instead of spinning forever. Nothing reads it again on its own: it comes back only when the list returns it on the first page, or when something else records it, such as a fetch when the thread is opened.
 const UNLISTED_MAX_FAILURES = 5;
 
 export type CloudRunningThreads = RemoteThreadListRunningStore & {
