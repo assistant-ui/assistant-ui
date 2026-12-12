@@ -18,12 +18,12 @@ import {
 } from "vitest";
 import { pageTranslation } from "@/test/page-translation";
 
-// Each demo is a `next/dynamic` import; load them all up front so a demo
+// Each demo is a `lib/dynamic` import; load them all up front so a demo
 // renders on its first commit, under fake timers.
 const loaders = vi.hoisted(
   () => [] as { load: () => Promise<unknown>; Component?: ComponentType }[],
 );
-vi.mock("next/dynamic", () => ({
+vi.mock("@/lib/dynamic", () => ({
   default: (load: () => Promise<unknown>) => {
     const entry: (typeof loaders)[number] = { load };
     loaders.push(entry);

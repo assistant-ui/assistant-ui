@@ -1,5 +1,5 @@
 import { MAIN_CONTENT_PROPS } from "@/components/shared/skip-link";
-import Image from "next/image";
+import Image from "@farm.js/core/image";
 import { ExamplePreview as LivePreview } from "@/components/pages/examples/example-preview";
 
 type PreviewData = {
@@ -45,7 +45,7 @@ function ScreenshotPreview({ preview }: { preview: PreviewData }) {
             fill
             sizes="100vw"
             className="object-cover"
-            priority
+            preload
           />
         </div>
       </div>

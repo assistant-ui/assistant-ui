@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import type { Metadata } from "@farm.js/core";
+import { notFound } from "@farm.js/core/navigation";
 import { BlockDisplay } from "@/components/pages/library/block-display";
 import { ThemeActions } from "@/components/pages/library/themes/theme-actions";
 import { LibraryPager } from "@/components/pages/library/library-pager";

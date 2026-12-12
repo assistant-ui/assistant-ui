@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedFetch } from "./cached-fetch";
 import { withTimeout } from "./with-timeout";
 
 const NPM_BASE = "https://api.npmjs.org";
@@ -17,10 +18,7 @@ function npmAttempt(
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   return withTimeout(
     (async () => {
-      const res = await fetch(
-        url,
-        revalidate === 0 ? { cache: "no-store" } : { next: { revalidate } },
-      );
+      const res = await cachedFetch(url, revalidate);
       return {
         ok: res.ok,
         status: res.status,

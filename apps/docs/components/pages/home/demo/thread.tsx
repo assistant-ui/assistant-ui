@@ -14,8 +14,46 @@ import { cn } from "@/lib/utils";
 import { Composer, EditComposer } from "./composer";
 import { ConversationBudget } from "./conversation-budget";
 import { Greeting } from "./greeting";
-import { AssistantMessage, UserMessage } from "./messages";
+import dynamic from "@/lib/dynamic";
+import { guardLazy } from "@/lib/lazy-component";
 import { FollowUps, Suggestions } from "./suggestions";
+
+// The message renderers load with the first message. Until then each message
+// holds a placeholder shaped like the history skeleton's, hidden from screen
+// readers so a loaded thread doesn't announce once per message; a renderer
+// that fails to load leaves its message out instead of the whole demo.
+function UserMessageLoading() {
+  return (
+    <div aria-hidden className="mx-auto w-full max-w-(--thread-max-width)">
+      <Skeleton className="rounded-thread ml-auto h-9 w-2/5 motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+function AssistantMessageLoading() {
+  return (
+    <div
+      aria-hidden
+      className="mx-auto flex w-full max-w-(--thread-max-width) flex-col gap-y-2"
+    >
+      <Skeleton className="h-4 w-11/12 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-4/5 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-3/5 motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+const AssistantMessage = guardLazy(
+  dynamic(
+    () => import("./messages").then((module) => module.AssistantMessage),
+    { loading: AssistantMessageLoading },
+  ),
+);
+const UserMessage = guardLazy(
+  dynamic(() => import("./messages").then((module) => module.UserMessage), {
+    loading: UserMessageLoading,
+  }),
+);
 
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&

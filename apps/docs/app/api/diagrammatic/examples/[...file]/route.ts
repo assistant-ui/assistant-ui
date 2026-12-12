@@ -12,7 +12,7 @@ export function generateStaticParams() {
 
 export async function GET(
   _request: Request,
-  { params }: RouteContext<"/api/diagrammatic/examples/[...file]">,
+  { params }: { params: Promise<{ file: string[] }> },
 ) {
   const name = (await params).file.join("/");
   if (!isExampleName(name) || !listExampleNames().includes(name)) {

@@ -18,7 +18,7 @@ import {
   summarizeDocsTurn,
 } from "@/lib/ai/telemetry";
 import { resolveChatModel } from "@/lib/ai/provider";
-import { getSession } from "@/lib/accounts-auth";
+import { getSession, withDocsSession } from "@/lib/accounts-auth";
 import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
 import { createRepoSandbox } from "@/lib/repo-sandbox";
 import {
@@ -209,7 +209,9 @@ Use inline code (\`backticks\`) for:
 </formatting>
 `;
 
-export async function POST(req: Request): Promise<Response> {
+export const POST = withDocsSession(docChat);
+
+async function docChat(req: Request): Promise<Response> {
   try {
     const session = await checkChatPreflight(
       req,

@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Highlight } from "@/components/shared/highlight";
@@ -42,6 +42,22 @@ export type ResolvedComponents = {
 
 export type RegistryFlavor = "radix" | "base";
 
+const isProduction = process.env.NODE_ENV === "production";
+
+// The built server runs from Farm's output, which carries the repository's
+// tracked files and the built registry items under generated/
+// (scripts/generate-source-snapshot.mts and scripts/repo-source-output.mts).
+const repoRoot = () =>
+  path.join(
+    process.cwd(),
+    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
+  );
+const registryItems = () =>
+  path.join(
+    process.cwd(),
+    ...(isProduction ? ["generated", "registry"] : ["..", "registry", "dist"]),
+  );
+
 const RADIX_IMPORT = /(?:from|import)\s*\(?\s*["'](?:radix-ui["']|@radix-ui\/)/;
 
 async function readFile(filePath: string): Promise<string | null> {
@@ -52,68 +68,75 @@ async function readFile(filePath: string): Promise<string | null> {
   }
 }
 
-async function readLocalRegistry(
-  name: string,
-  flavor: RegistryFlavor,
-): Promise<RegistryItem | null> {
-  "use cache";
-  cacheLife("max");
-  const localPath = path.join(
-    process.cwd(),
-    "../registry/dist",
-    flavor === "base" ? "base" : ".",
-    `${name}.json`,
-  );
-
-  try {
-    const content = await fs.readFile(localPath, "utf-8");
-    return JSON.parse(content) as RegistryItem;
-  } catch {
-    return null;
-  }
-}
-
-async function readLocalShadcnComponent(
-  name: string,
-  flavor: RegistryFlavor,
-): Promise<{ content: string; sourcePath: string } | null> {
-  "use cache";
-  cacheLife("max");
-  const radixSourcePath = `packages/ui/src/components/react/ui/radix/${name}.tsx`;
-  const uiPath = path.join(process.cwd(), "../..", radixSourcePath);
-
-  if (flavor === "base") {
-    const baseSourcePath = `packages/ui/src/components/react/ui/base/${name}.tsx`;
-    const vendoredContent = await readFile(
-      path.join(process.cwd(), "../..", baseSourcePath),
+const readLocalRegistry = unstable_cache(
+  async function readLocalRegistry(
+    name: string,
+    flavor: RegistryFlavor,
+  ): Promise<RegistryItem | null> {
+    const localPath = path.join(
+      registryItems(),
+      flavor === "base" ? "base" : ".",
+      `${name}.json`,
     );
-    if (vendoredContent !== null) {
-      return { content: vendoredContent, sourcePath: baseSourcePath };
+
+    try {
+      const content = await fs.readFile(localPath, "utf-8");
+      return JSON.parse(content) as RegistryItem;
+    } catch {
+      return null;
+    }
+  },
+  [
+    "components/pages/docs/fumadocs/install/component-source.tsx#readLocalRegistry",
+  ],
+  { revalidate: false },
+);
+
+const readLocalShadcnComponent = unstable_cache(
+  async function readLocalShadcnComponent(
+    name: string,
+    flavor: RegistryFlavor,
+  ): Promise<{ content: string; sourcePath: string } | null> {
+    const radixSourcePath = `packages/ui/src/components/react/ui/radix/${name}.tsx`;
+    const uiPath = path.join(repoRoot(), radixSourcePath);
+
+    if (flavor === "base") {
+      const baseSourcePath = `packages/ui/src/components/react/ui/base/${name}.tsx`;
+      const vendoredContent = await readFile(
+        path.join(repoRoot(), baseSourcePath),
+      );
+      if (vendoredContent !== null) {
+        return { content: vendoredContent, sourcePath: baseSourcePath };
+      }
+
+      const fallbackContent = await readFile(uiPath);
+      return fallbackContent !== null && !RADIX_IMPORT.test(fallbackContent)
+        ? {
+            content: fallbackContent.replaceAll(
+              "@/components/ui/radix/",
+              "@/components/ui/",
+            ),
+            sourcePath: radixSourcePath,
+          }
+        : null;
     }
 
-    const fallbackContent = await readFile(uiPath);
-    return fallbackContent !== null && !RADIX_IMPORT.test(fallbackContent)
+    const radixContent = await readFile(uiPath);
+    return radixContent !== null
       ? {
-          content: fallbackContent.replaceAll(
+          content: radixContent.replaceAll(
             "@/components/ui/radix/",
             "@/components/ui/",
           ),
           sourcePath: radixSourcePath,
         }
       : null;
-  }
-
-  const radixContent = await readFile(uiPath);
-  return radixContent !== null
-    ? {
-        content: radixContent.replaceAll(
-          "@/components/ui/radix/",
-          "@/components/ui/",
-        ),
-        sourcePath: radixSourcePath,
-      }
-    : null;
-}
+  },
+  [
+    "components/pages/docs/fumadocs/install/component-source.tsx#readLocalShadcnComponent",
+  ],
+  { revalidate: false },
+);
 
 function parseRegistryDependency(dep: string): {
   source: "assistant-ui" | "shadcn";

@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import type { Metadata, PageProps } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
+import { notFound } from "@farm.js/core/navigation";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { demoCanvasClass } from "@/components/demo/utils/canvas";
 import { ShadcnInstallTabs } from "@/components/pages/docs/fumadocs/install/package-manager-tabs";
@@ -29,8 +29,8 @@ function tocTitle(node: unknown): string {
   return "";
 }
 
-async function lookup(params: Promise<{ lib: string; slug: string }>) {
-  const { lib: id, slug } = await params;
+async function lookup(params: { lib: string; slug: string }) {
+  const { lib: id, slug } = params;
   const lib = getUiLib(id);
   if (!lib) return undefined;
   const registry = await lib.registry();

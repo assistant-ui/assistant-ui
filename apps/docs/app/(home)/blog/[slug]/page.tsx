@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import { createOgMetadata } from "@/lib/og";
-import { notFound } from "next/navigation";
-import Link from "next/link";
+import { notFound } from "@farm.js/core/navigation";
+import { Link } from "@farm.js/core/client";
 import { blog, type BlogPage } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 import { ArrowLeft } from "lucide-react";
@@ -11,6 +11,8 @@ import { sceneFor } from "@/components/pages/blog/scenes";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 interface Param {
   slug: string;
@@ -170,7 +172,9 @@ export async function generateMetadata(props: {
 
   return {
     title: page.data.title,
-    description: page.data.description,
+    ...(page.data.description != null
+      ? { description: page.data.description }
+      : {}),
     ...createOgMetadata(page.data.title, page.data.description),
   };
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
+import { notFound } from "@farm.js/core/navigation";
 import { LibrarySidebar } from "@/components/pages/library/library-sidebar";
 import { PageFrame } from "@/components/shared/page-frame";
 import {

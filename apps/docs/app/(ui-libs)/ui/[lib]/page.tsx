@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import type { Metadata, PageProps } from "@farm.js/core";
+import { notFound } from "@farm.js/core/navigation";
 import { createOgMetadata } from "@/lib/og";
 import { DemoCard } from "@/components/pages/elements/demo-card";
 import {
@@ -19,7 +19,7 @@ const sectionId = (label: string) => label.toLowerCase().replace(/\s+/g, "-");
 export async function generateMetadata({
   params,
 }: PageProps<"/ui/[lib]">): Promise<Metadata> {
-  const lib = getUiLib((await params).lib);
+  const lib = getUiLib(params.lib);
   if (!lib) return {};
   return {
     title: lib.title,
@@ -29,7 +29,7 @@ export async function generateMetadata({
 }
 
 export default async function UiLibPage({ params }: PageProps<"/ui/[lib]">) {
-  const lib = getUiLib((await params).lib);
+  const lib = getUiLib(params.lib);
   if (!lib) notFound();
   const { sections } = await lib.registry();
   const entries = sections.flatMap((section) => section.elements);

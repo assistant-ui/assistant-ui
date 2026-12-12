@@ -1,7 +1,4 @@
-import {
-  getDesignMarkdownResponse,
-  getDesignMarkdownStaticParams,
-} from "@/lib/design-markdown";
+import { getDesignMarkdownResponse } from "@/lib/design-markdown";
 
 export async function GET(
   _req: Request,
@@ -9,8 +6,4 @@ export async function GET(
 ) {
   const { slug } = await params;
   return getDesignMarkdownResponse(slug, "radix");
-}
-
-export function generateStaticParams() {
-  return getDesignMarkdownStaticParams();
 }

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { Link } from "@farm.js/core/client";
+import { usePathname, useRouter } from "@farm.js/core/navigation";
 import {
   CheckIcon,
   ChevronRightIcon,

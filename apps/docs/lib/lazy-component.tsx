@@ -5,7 +5,7 @@ import { FallbackBoundary } from "./fallback-boundary";
 
 /**
  * Guards a lazily loaded component at its definition: whatever `lazy(…)` or
- * `next/dynamic` returns renders inside a `FallbackBoundary`, so a chunk that
+ * `lib/dynamic` returns renders inside a `FallbackBoundary`, so a chunk that
  * fails to load shows `fallback` (nothing by default) wherever the component
  * renders, instead of taking down the page. `lib/lazy-component.test.tsx`
  * fails on a `lazy(` or `dynamic(` call that is not wrapped in it.

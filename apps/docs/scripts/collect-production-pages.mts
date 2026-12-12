@@ -1,0 +1,287 @@
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import {
+  DIAGNOSTICS_ROOT,
+  FARM_ROOT,
+  PUBLIC_ROOT,
+  SERVER_ROOT,
+} from "./farm-output.mts";
+import {
+  firstLoadAssets,
+  matchPageRoute,
+  staticImports,
+  type ViteManifest,
+} from "./farm-page-assets.mts";
+import {
+  checkInOrder,
+  productionServerCount,
+} from "./production-check-pool.mts";
+import {
+  expectedPageStatus,
+  MISSING_PAGE,
+  UNLISTED_PAGES,
+  uncheckedPageRoutes,
+} from "./production-routes.mts";
+import {
+  CODE_HIGHLIGHT_STORE,
+  saveCodeHighlights,
+} from "./code-highlight-store.mts";
+
+const entry = path.join(SERVER_ROOT, "index.mjs");
+
+// Farm's node server reads PORT=0 as unset and listens on 3000, so the
+// servers would all ask for the same port. The probes stay open until every
+// port is known, which keeps the ports distinct.
+async function freePorts(count: number): Promise<number[]> {
+  const probes = Array.from({ length: count }, () =>
+    createServer().listen(0, "127.0.0.1"),
+  );
+  await Promise.all(probes.map((probe) => once(probe, "listening")));
+  const ports = probes.map((probe) => (probe.address() as AddressInfo).port);
+  await Promise.all(
+    probes.map((probe) => new Promise((resolve) => probe.close(resolve))),
+  );
+  return ports;
+}
+
+function startServer(port: number) {
+  const child = spawn(
+    process.execPath,
+    process.env.VERCEL
+      ? [fileURLToPath(new URL("./vercel-preview.mjs", import.meta.url)), entry]
+      : [entry],
+    {
+      cwd: SERVER_ROOT,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST: "127.0.0.1",
+        NODE_ENV: "production",
+        DOCS_CODE_SEED_DIR: CODE_HIGHLIGHT_STORE,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const log = { output: "" };
+  child.stdout.on("data", (data) => {
+    log.output += data;
+  });
+  child.stderr.on("data", (data) => {
+    log.output += data;
+  });
+  const closed = once(child, "close");
+  const origin = new Promise<string>((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error(`Built server did not start.\n${log.output}`)),
+      30_000,
+    );
+    const done = (error?: Error, value?: string) => {
+      clearTimeout(timeout);
+      child.stdout.off("data", ready);
+      child.off("exit", exited);
+      error ? reject(error) : resolve(value!);
+    };
+    const ready = (data: Buffer) => {
+      const match = String(data).match(
+        /Listening on (http:\/\/127\.0\.0\.1:\d+)/,
+      );
+      if (match) done(undefined, match[1]);
+    };
+    const exited = () =>
+      done(new Error(`Built server exited before readiness.\n${log.output}`));
+    child.stdout.on("data", ready);
+    child.once("exit", exited);
+    child.once("error", done);
+  });
+  return { child, closed, log, origin };
+}
+
+const servers = (await freePorts(productionServerCount())).map(startServer);
+try {
+  await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
+  await rm(path.join(DIAGNOSTICS_ROOT, "production-pages.json"), {
+    force: true,
+  });
+  await rm(path.join(DIAGNOSTICS_ROOT, "llms-full.txt"), { force: true });
+  const started = await Promise.allSettled(servers.map(({ origin }) => origin));
+  const notStarted = started.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (notStarted) throw notStarted.reason;
+  const origins = started.map(
+    (result) => (result as PromiseFulfilledResult<string>).value,
+  );
+  const get = async (origin: string, route: string, expectedStatus = 200) => {
+    const response = await fetch(origin + route, {
+      headers: { "user-agent": "assistant-ui-build-check" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status !== expectedStatus)
+      throw new Error(
+        `${route} answered ${response.status}, expected ${expectedStatus}.\n${(await response.text()).slice(0, 250)}`,
+      );
+    return response;
+  };
+  const sitemap = await (await get(origins[0]!, "/sitemap.xml")).text();
+  const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+    ([, url]) => new URL(url!.replaceAll("&amp;", "&")).pathname,
+  );
+  if (urls.length === 0)
+    throw new Error("The built sitemap contains no pages.");
+  const runtime = JSON.parse(
+    await readFile(path.join(FARM_ROOT, "route-runtime-manifest.json"), "utf8"),
+  ) as { routes: { kind: string; pattern: string }[] };
+  const patterns = runtime.routes
+    .filter(({ kind }) => kind === "page")
+    .map(({ pattern }) => pattern);
+  const routes = [
+    ...new Set([
+      ...urls,
+      ...patterns.filter((route) => !route.includes("[")),
+      ...UNLISTED_PAGES,
+      MISSING_PAGE,
+    ]),
+  ];
+  const unchecked = uncheckedPageRoutes(routes, patterns);
+  if (unchecked.length > 0)
+    throw new Error(
+      `The check renders no page of ${unchecked.join(", ")}. Add one URL for each to UNLISTED_PAGES in scripts/production-routes.mts.`,
+    );
+  const manifest = JSON.parse(
+    await readFile(path.join(FARM_ROOT, "client/.vite/manifest.json"), "utf8"),
+  ) as ViteManifest;
+  // Each page walks the same chunks, so each one is read and parsed once.
+  const clientImports = new Map<string, string[] | undefined>();
+  const clientModuleImports = (file: string) => {
+    if (!clientImports.has(file)) {
+      try {
+        clientImports.set(
+          file,
+          staticImports(readFileSync(path.join(PUBLIC_ROOT, file), "utf8")),
+        );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        clientImports.set(file, undefined);
+      }
+    }
+    return clientImports.get(file);
+  };
+  console.log(
+    `Checking ${routes.length} production pages on ${origins.length} built servers.`,
+  );
+  let checked = 0;
+  let failed = 0;
+  const results = await checkInOrder(
+    routes,
+    origins.length,
+    async (route, lane) => {
+      try {
+        const missing = expectedPageStatus(route) === 404;
+        const response = await get(origins[lane]!, route, missing ? 404 : 200);
+        if (!response.headers.get("content-type")?.includes("text/html"))
+          throw new Error(`${route} did not return HTML.`);
+        const html = await response.text();
+        if (
+          html.includes("data-farm-default-error") ||
+          /<template\b[^>]*\bdata-msg=/.test(html)
+        )
+          throw new Error("The response contains a server rendering error.");
+        const pattern = missing
+          ? "/_not-found"
+          : matchPageRoute(route, patterns);
+        if (!pattern)
+          throw new Error(`${route} is absent from Farm's page manifest.`);
+        if (
+          route === "/docs/manual-installation" &&
+          !html.includes("--shiki-dark")
+        )
+          throw new Error(
+            "The built docs page did not highlight its code blocks.",
+          );
+        return {
+          page: {
+            route,
+            pattern,
+            bytes: Buffer.byteLength(html),
+            firstLoadChunkPaths: firstLoadAssets(
+              html,
+              manifest,
+              clientModuleImports,
+            ),
+          },
+        };
+      } catch (error) {
+        failed++;
+        return {
+          failure: {
+            route,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        };
+      } finally {
+        if (++checked % 100 === 0)
+          console.log(
+            `Checked ${checked}/${routes.length} production pages: ${failed} failed.`,
+          );
+      }
+    },
+  );
+  const pages = results.flatMap((result) =>
+    "page" in result ? [result.page] : [],
+  );
+  const failures = results.flatMap((result) =>
+    "failure" in result ? [result.failure] : [],
+  );
+  await writeFile(
+    path.join(DIAGNOSTICS_ROOT, "production-errors.json"),
+    JSON.stringify(failures, null, 2),
+  );
+  if (failures.length > 0)
+    throw new AggregateError(
+      failures.map(({ route, error }) => new Error(`${route}: ${error}`)),
+      `${failures.length}/${routes.length} production pages failed.`,
+    );
+  const markdown = await (await get(origins[0]!, "/llms-full.txt")).text();
+  await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
+  await writeFile(
+    path.join(DIAGNOSTICS_ROOT, "production-pages.json"),
+    JSON.stringify(pages),
+  );
+  await writeFile(path.join(DIAGNOSTICS_ROOT, "llms-full.txt"), markdown);
+  console.log(
+    `Checked ${pages.length} production HTML responses and full agent markdown.`,
+  );
+  const highlights = await saveCodeHighlights(
+    path.join(SERVER_ROOT, ".farm/cache/docs-code"),
+    CODE_HIGHLIGHT_STORE,
+  );
+  console.log(
+    `Kept ${highlights.used} code highlights for the next build's check.`,
+  );
+} catch (error) {
+  for (const [index, { log }] of servers.entries())
+    console.error(
+      `${servers.length > 1 ? `Built server ${index + 1}:\n` : ""}${log.output.slice(-12_000)}`,
+    );
+  throw error;
+} finally {
+  const peaks = servers.flatMap(({ child }) => {
+    try {
+      const status = readFileSync(`/proc/${child.pid}/status`, "utf8");
+      const kB = Number(/^VmHWM:\s+(\d+) kB$/m.exec(status)?.[1]);
+      return Number.isFinite(kB) ? [`${(kB / 1024 ** 2).toFixed(2)} GB`] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (peaks.length > 0)
+    console.log(`Built servers' peak memory: ${peaks.join(", ")}.`);
+  for (const { child } of servers) child.kill("SIGTERM");
+  await Promise.allSettled(servers.map(({ closed }) => closed));
+}
