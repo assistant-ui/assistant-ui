@@ -499,6 +499,50 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
+  it("rejects creates and sends while a reload is in flight", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    let finish!: () => void;
+    Object.assign(session, {
+      resourceLoader: { getExtensions: () => ({ errors: [] }) },
+      reload: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    try {
+      await supervisor.createThread();
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+          ?.commandContextActions;
+        await actions?.reload();
+        options?.preflightResult?.("handled");
+      });
+      const reloading = supervisor.sendMessage("t1", {
+        content: "/reload-runtime",
+      });
+      await vi.waitFor(() => expect(finish).toBeDefined());
+      sdk.create.mockClear();
+      await expect(supervisor.createThread()).rejects.toThrow("reloading");
+      await expect(
+        supervisor.sendMessage("t1", { content: "hi" }),
+      ).rejects.toThrow("reloading");
+      expect(sdk.create).not.toHaveBeenCalled();
+      finish();
+      await reloading;
+    } finally {
+      await supervisor.dispose();
+    }
+  });
+
   it("propagates native reload failures even when Pi handles the command", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
     const session = createLiveSession(prompt);

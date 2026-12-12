@@ -215,6 +215,7 @@ export class PiThreadSupervisor {
     title?: string;
     initialMessage?: PiSendMessageInput;
   }): Promise<PiThreadSnapshot> {
+    this.assertNotReloading();
     const cwd = input?.workspacePath ?? this.workspacePath;
     const sessionManager = SessionManager.create(
       cwd,
