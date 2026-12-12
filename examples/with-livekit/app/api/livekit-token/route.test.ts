@@ -31,6 +31,7 @@ async function createToken() {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -75,6 +76,8 @@ describe("LiveKit token route", () => {
     vi.stubEnv("LIVEKIT_API_KEY", "api-key");
     vi.stubEnv("LIVEKIT_API_SECRET", "secret-key-that-is-long-enough");
     vi.stubEnv("LIVEKIT_ROOM_NAME", "assistant-room");
+    // AccessToken.toJwt reads the clock once for exp and again for nbf.
+    vi.useFakeTimers({ toFake: ["Date"] });
 
     const first = await createToken();
     const second = await createToken();
