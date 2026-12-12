@@ -2,7 +2,74 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { writeEnvSecret } from "./env";
+import { upsertEnvLine, writeEnvSecret } from "./env";
+
+describe("upsertEnvLine", () => {
+  it("preserves assignment-like lines in quoted multiline values", () => {
+    const notes = 'NOTES="first line\nMODE=example\nlast line"';
+
+    expect(
+      upsertEnvLine(`MODE=old\n${notes}\nMODE=stale\n`, "MODE", "new"),
+    ).toBe(`MODE=new\n${notes}\nMODE=new\n`);
+  });
+
+  it.each([
+    ["single quotes", "NOTES='first line\nMODE=example\nlast line'"],
+    ["backticks", "NOTES=`first line\nMODE=example\nlast line`"],
+    [
+      "trailing comment after closing quote",
+      'NOTES="first line\nMODE=example\nlast line" # keep',
+    ],
+    ["CRLF line endings", 'NOTES="first line\r\nMODE=example\r\nlast line"\r'],
+    [
+      "leading indentation on unrelated multiline variable",
+      '  NOTES="first line\nMODE=example\nlast line"',
+    ],
+  ])("preserves quoted multiline blocks with %s", (_, notes) => {
+    expect(
+      upsertEnvLine(`MODE=old\n${notes}\nMODE=stale\n`, "MODE", "new"),
+    ).toBe(`MODE=new\n${notes}\nMODE=new\n`);
+  });
+
+  it("does not match assignments with leading indentation", () => {
+    expect(upsertEnvLine(" MODE=old\nMODE=stale\n", "MODE", "new")).toBe(
+      " MODE=old\nMODE=new\n",
+    );
+  });
+
+  it("handles escaped quotes and escaped backslashes at quote boundaries", () => {
+    const escapedQuote =
+      'NOTES="first line \\" continued\nMODE=example\nlast line"';
+    expect(upsertEnvLine(`MODE=old\n${escapedQuote}\n`, "MODE", "new")).toBe(
+      `MODE=new\n${escapedQuote}\n`,
+    );
+
+    expect(upsertEnvLine('NOTES="path\\\\"\nMODE=old\n', "MODE", "new")).toBe(
+      'NOTES="path\\\\"\nMODE=new\n',
+    );
+  });
+
+  it("replaces a target key's own quoted multiline value without leaving orphaned lines", () => {
+    const notes = 'NOTES="first\nMODE=example\nlast"';
+    expect(
+      upsertEnvLine(
+        `MODE="old first\nMODE=inside\nold last"\n${notes}\nMODE=stale\n`,
+        "MODE",
+        "new",
+      ),
+    ).toBe(`MODE=new\n${notes}\nMODE=new\n`);
+  });
+
+  it("does not let an unterminated quote corrupt later assignments or multiline values", () => {
+    const notes = 'NOTES="first line\nMODE=example\nlast line"';
+    expect(
+      upsertEnvLine(`BROKEN="unclosed\n${notes}\nMODE=old\n`, "MODE", "new"),
+    ).toBe(`BROKEN="unclosed\n${notes}\nMODE=new\n`);
+    expect(upsertEnvLine('MODE="unclosed\nOTHER=1\n', "MODE", "new")).toBe(
+      "MODE=new\nOTHER=1\n",
+    );
+  });
+});
 
 // Lets a test fail the writes through opened file handles, the way a full disk
 // does, or the rename over the env file, the way a file another program holds

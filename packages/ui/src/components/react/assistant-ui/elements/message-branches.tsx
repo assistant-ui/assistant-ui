@@ -52,7 +52,7 @@ export function MessageBranches({
             <ChevronLeftIcon className="size-3.5" />
           </button>
           <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-            {current + 1} / {variants.length}
+            {`${current + 1} / ${variants.length}`}
           </span>
           <button
             type="button"

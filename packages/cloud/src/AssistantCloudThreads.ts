@@ -1,6 +1,10 @@
 import { AssistantCloudThreadRuns } from "./AssistantCloudThreadRuns";
 import type { AssistantCloudAPI } from "./AssistantCloudAPI";
-import { AssistantCloudThreadMessages } from "./AssistantCloudThreadMessages";
+import {
+  AssistantCloudThreadMessages,
+  type CloudThreadRun,
+  decodeCloudThreadRun,
+} from "./AssistantCloudThreadMessages";
 import {
   readCloudArray,
   readCloudBoolean,
@@ -28,6 +32,11 @@ export type CloudThread = {
   updated_at: Date;
   workspace_id: string;
   is_archived: boolean;
+  /**
+   * The thread's running lease, or null when it has none. Absent from
+   * servers before v0.2.13, which report runs on message lists only.
+   */
+  run?: CloudThreadRun | null;
 };
 
 type AssistantCloudThreadsListResponse = {
@@ -83,6 +92,9 @@ export const decodeCloudThread = (
     updated_at: readCloudTimestamp(thread.updated_at, `${field}.updated_at`),
     workspace_id: readCloudString(thread.workspace_id, `${field}.workspace_id`),
     is_archived: readCloudBoolean(thread.is_archived, `${field}.is_archived`),
+    ...(thread.run !== undefined
+      ? { run: decodeCloudThreadRun(thread.run) }
+      : undefined),
   };
 };
 

@@ -76,7 +76,7 @@ describe("ComposerMenu", () => {
 
     const menu = screen.getByTestId("menu");
     expect(menu.style.maxWidth).toBe(`${COMPOSER_WIDTH}px`);
-    expect(menu.style.translate).toBe("0px 0");
+    expect(menu.style.translate).toBe("0px");
   });
 
   it("shifts back inside the composer when its anchor sits away from the edge", () => {
@@ -90,7 +90,7 @@ describe("ComposerMenu", () => {
 
     const menu = screen.getByTestId("menu");
     expect(menu.style.maxWidth).toBe(`${COMPOSER_WIDTH}px`);
-    expect(menu.style.translate).toBe("-48px 0");
+    expect(menu.style.translate).toBe("-48px");
   });
 
   it("re-fits an open menu when the composer resizes", () => {
@@ -124,14 +124,14 @@ describe("ComposerMenu", () => {
         <ComposerMenu open data-testid="menu" />
       </Composer>,
     );
-    expect(screen.getByTestId("menu").style.translate).toBe("0px 0");
+    expect(screen.getByTestId("menu").style.translate).toBe("0px");
 
     rerender(
       <Composer>
         <ComposerMenu open align="end" data-testid="menu" />
       </Composer>,
     );
-    expect(screen.getByTestId("menu").style.translate).toBe("100px 0");
+    expect(screen.getByTestId("menu").style.translate).toBe("100px");
   });
 
   it.skipIf(version.startsWith("18."))(

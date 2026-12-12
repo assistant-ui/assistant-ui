@@ -29,7 +29,7 @@ export function StoppedRun({
       {...props}
     >
       <p className="text-foreground/80 text-[13.5px] leading-relaxed">
-        {words.join(" ")}
+        <span>{words.join(" ")}</span>
         <span
           aria-hidden
           className="bg-foreground/20 ms-1 inline-block h-[1em] w-[2px] translate-y-[0.15em] rounded-full"

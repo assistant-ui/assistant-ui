@@ -90,7 +90,7 @@ export function ConversationSearch({
           <div
             className={cn(
               field,
-              "fade-in animate-in rounded-xl px-3 py-2 text-xs leading-relaxed duration-200",
+              "fade-in animate-in rounded-xl px-3 py-2 text-xs leading-relaxed duration-200 motion-reduce:animate-none",
             )}
           >
             <span className="text-muted-foreground">{active.before}</span>

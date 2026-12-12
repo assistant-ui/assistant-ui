@@ -1,18 +1,22 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createSignal,
+  createUniqueId,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
-import { flushTapSync } from "@assistant-ui/tap";
+import { hydrate } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { AuiProvider } from "./AuiProvider";
+import { AuiContext, defaultContext } from "./context";
 import { useAui } from "./useAui";
 import { useAuiEvent } from "./useAuiEvent";
 import { useAuiState } from "./useAuiState";
 import {
+  flushSync,
   MessageClient,
   MountEffectItems,
   ThreadClient,
@@ -42,7 +46,7 @@ describe("AuiProvider", () => {
         aui = useAui() as AnyClient;
         items = useAuiState((s) => (s as AnyClient).thread.items);
         firstRead = items();
-        onMount(() => {
+        onSettled(() => {
           mountedRead = items();
         });
         return null;
@@ -69,7 +73,7 @@ describe("AuiProvider", () => {
       expect(mountedRead).toEqual(["loaded"]);
       expect(items()).toEqual(["loaded"]);
 
-      flushTapSync(() => aui.thread.setItems(["updated"]));
+      flushSync(() => aui.thread.setItems(["updated"]));
       expect(items()).toEqual(["updated"]);
     },
   );
@@ -82,7 +86,7 @@ describe("AuiProvider", () => {
 
     expect(getAui().thread.getState()).toEqual({ selected: 0 });
 
-    flushTapSync(() => getAui().thread.setSelected(1));
+    flushSync(() => getAui().thread.setSelected(1));
     expect(getAui().thread.getState()).toEqual({ selected: 1 });
 
     unmount();
@@ -103,7 +107,7 @@ describe("AuiProvider", () => {
     const aui = getAui();
     expect(aui.message.getState().id).toBe("m0");
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
 
     expect(aui.message.getState().id).toBe("m1");
 
@@ -126,7 +130,7 @@ describe("AuiProvider", () => {
     expect(aui.message.getState().id).toBe("m0");
     expect(aui.thread.getState()).toEqual({ selected: 0 });
 
-    flushTapSync(() => aui.thread.setSelected(1));
+    flushSync(() => aui.thread.setSelected(1));
     expect(aui.message.getState().id).toBe("m1");
 
     unmount();
@@ -185,10 +189,12 @@ describe("AuiProvider", () => {
       }),
     );
 
-    flushTapSync(() => getAui().message.setText("draft"));
+    flushSync(() => getAui().message.setText("draft"));
     expect(getAui().message.getState()).toEqual({ id: "m0", text: "draft" });
 
-    setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never));
+    flush(() =>
+      setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never)),
+    );
     await vi.waitFor(() => {
       expect(getAui().message.getState()).toEqual({ id: "m1", text: "draft" });
     });
@@ -204,7 +210,9 @@ describe("AuiProvider", () => {
     });
     expect(getAui().message.getState()).toEqual({ id: "m1", text: "draft" });
 
-    setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never));
+    flush(() =>
+      setConfig(AuiConfig({ message: MessageClient({ id: "m1" }) } as never)),
+    );
     await vi.waitFor(() => {
       expect(() => getAui().thread.getState()).toThrow(
         'The current scope does not have a "thread" property.',
@@ -259,5 +267,71 @@ describe("AuiProvider", () => {
     );
 
     unmount();
+  });
+
+  it("does not shift sibling hydration IDs or warn on nested providers", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const prevHy = (globalThis as Record<string, unknown>)._$HY;
+    onTestFinished(() => {
+      warnSpy.mockRestore();
+      if (prevHy === undefined) {
+        delete (globalThis as Record<string, unknown>)._$HY;
+      } else {
+        (globalThis as Record<string, unknown>)._$HY = prevHy;
+      }
+    });
+
+    const run = (withProvider: boolean) => {
+      (globalThis as Record<string, unknown>)._$HY = {
+        events: [],
+        completed: new WeakSet(),
+        r: {},
+      };
+      const container = document.createElement("div");
+      document.body.append(container);
+      let afterTop!: string;
+      let afterNested!: string;
+      const dispose = hydrate(() => {
+        const Nested = () => {
+          const parent = useAui();
+          return withProvider
+            ? providerWith(
+                AuiConfig({ message: MessageClient({ id: "m1" }) } as never),
+                () => null,
+                { extends: parent },
+              )
+            : createComponent(AuiContext, {
+                value: defaultContext,
+                children: null,
+              });
+        };
+        const top = withProvider
+          ? providerWith(AuiConfig({ thread: ThreadClient() } as never), () => {
+              const nested = createComponent(Nested, {});
+              afterNested = createUniqueId();
+              return nested;
+            })
+          : createComponent(AuiContext, {
+              value: defaultContext,
+              get children() {
+                const nested = createComponent(Nested, {});
+                afterNested = createUniqueId();
+                return nested;
+              },
+            });
+        afterTop = createUniqueId();
+        return top;
+      }, container);
+      dispose();
+      container.remove();
+      return { afterTop, afterNested };
+    };
+
+    const baseline = run(false);
+    const actual = run(true);
+    expect(actual).toEqual(baseline);
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("RUN_WITH_ANCESTOR_OWNER"),
+    );
   });
 });

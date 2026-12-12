@@ -1221,10 +1221,9 @@ describe("widget ids", () => {
     const onPrompt = vi.fn();
     const widget = createWidget({ container, opaqueOrigin: true, onPrompt });
     const iframe = container.querySelector("iframe")!;
-    // jsdom's own load stands in for a browser's extra initial about:blank load.
-    await new Promise((resolve) =>
-      iframe.addEventListener("load", resolve, { once: true }),
-    );
+    // Stand in for an extra initial about:blank load before the bootstrap is ready.
+    iframe.dispatchEvent(new Event("load"));
+    await vi.waitFor(() => expect(widget.iframe).toBe(iframe));
     expect(mocks.constructed).toHaveLength(0);
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe.srcdoc).toContain("<html");

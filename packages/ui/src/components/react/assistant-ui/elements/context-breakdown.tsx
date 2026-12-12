@@ -48,7 +48,7 @@ export function ContextBreakdown({
               : "text-muted-foreground",
           )}
         >
-          {fmt(used)} / {fmt(limit)}
+          {`${fmt(used)} / ${fmt(limit)}`}
         </span>
       </div>
 

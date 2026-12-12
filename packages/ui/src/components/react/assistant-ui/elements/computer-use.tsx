@@ -101,7 +101,7 @@ export function ComputerUse({
           <span
             className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}
           >
-            {index + 1}/{steps.length}
+            {`${index + 1}/${steps.length}`}
           </span>
         </div>
       )}

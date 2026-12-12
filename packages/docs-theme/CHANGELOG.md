@@ -1,5 +1,17 @@
 # @assistant-ui/docs-theme
 
+## 0.0.7
+
+### Patch Changes
+
+- [#11136](https://github.com/assistant-ui/assistant-ui/pull/11136) [`28e1d92`](https://github.com/assistant-ui/assistant-ui/commit/28e1d920de4dd18a5387a1aade60c4fec6698a64) - The docs theme stylesheet is split into brand, token, header, content, page control, responsive and shared layout partials that `theme.css` imports in the original order. ([@okisdev](https://github.com/okisdev))
+
+- [#11062](https://github.com/assistant-ui/assistant-ui/pull/11062) [`3097362`](https://github.com/assistant-ui/assistant-ui/commit/3097362ab9d0d4d4dc39314d8464edc4bfef4d2b) - let a `not-prose` component restyle its inline `<code>` with plain utilities: the theme's code style there is now a default in the components layer, without `!important`. the Farming Labs Docs and Theme peers now start at 0.2.158, the first release whose prose inline code styles skip `not-prose`. ([@Yonom](https://github.com/Yonom))
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11199](https://github.com/assistant-ui/assistant-ui/pull/11199) [`8d723de`](https://github.com/assistant-ui/assistant-ui/commit/8d723defa469d079d663c59bff58bb5d703b8f82) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.6
 
 ### Patch Changes

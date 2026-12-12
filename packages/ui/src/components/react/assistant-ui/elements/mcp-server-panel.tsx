@@ -67,7 +67,7 @@ export function McpServerPanel({
       <div className="flex items-baseline justify-between px-1 pb-1">
         <span className="text-[13.5px] font-medium">Servers</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {connected} of {servers.length} connected
+          {`${connected} of ${servers.length} connected`}
         </span>
       </div>
 
@@ -90,7 +90,9 @@ export function McpServerPanel({
               {server.name}
             </span>
             <span className={cn(mono, "text-muted-foreground shrink-0")}>
-              {server.tools.length} tools
+              {server.status === "connected"
+                ? `${server.tools.length} tools`
+                : LABEL[server.status]}
             </span>
             <span
               aria-hidden
@@ -99,7 +101,9 @@ export function McpServerPanel({
                 DOT[server.status],
               )}
             />
-            <span className="sr-only">{LABEL[server.status]}</span>
+            {server.status === "connected" && (
+              <span className="sr-only">{LABEL[server.status]}</span>
+            )}
           </>
         );
         return (
@@ -124,7 +128,7 @@ export function McpServerPanel({
                     {server.transport}
                   </span>
                   <span className={cn(mono, "text-muted-foreground")}>
-                    · {LABEL[server.status]}
+                    {`· ${LABEL[server.status]}`}
                   </span>
                   {server.status === "needs-auth" && onAuthorize && (
                     <button

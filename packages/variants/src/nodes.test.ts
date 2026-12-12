@@ -51,6 +51,15 @@ describe("measureNodes", () => {
     expect(measureNodes(nodes)).toMatchObject({ left: 10, right: 50 });
   });
 
+  it("treats a box-shadow as painted", () => {
+    boxes["outer"] = box(0, 0, 200, 100);
+    boxes["inner"] = box(10, 10, 50, 30);
+    const nodes = mount(
+      `<div id="outer" style="box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2)"><span id="inner">x</span></div>`,
+    );
+    expect(measureNodes(nodes)).toMatchObject({ left: 0, right: 200 });
+  });
+
   it("leaves out hidden content but keeps visible descendants", () => {
     boxes["outer"] = box(0, 0, 200, 100);
     boxes["shown"] = box(20, 20, 60, 40);

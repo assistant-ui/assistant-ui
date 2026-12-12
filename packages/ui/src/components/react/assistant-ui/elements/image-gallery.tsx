@@ -179,7 +179,7 @@ export function ImageGallery({
               )}
               {overflow ? (
                 <span className="bg-foreground/65 text-background absolute inset-0 flex items-center justify-center text-lg font-medium">
-                  +{images.length - visibleCount}
+                  {`+${images.length - visibleCount}`}
                 </span>
               ) : null}
             </button>
@@ -195,7 +195,7 @@ export function ImageGallery({
         >
           <DialogContent className="gap-3 p-3 duration-150 motion-reduce:animate-none sm:max-w-[min(56rem,calc(100%-2rem))]">
             <DialogTitle className="sr-only">
-              Image {index + 1} of {images.length}
+              {`Image ${index + 1} of ${images.length}`}
             </DialogTitle>
             <div
               ref={focusDialog}
@@ -262,7 +262,7 @@ export function ImageGallery({
                 ) : null}
               </div>
               <span className={cn(mono, "text-muted-foreground shrink-0")}>
-                {index + 1} / {images.length}
+                {`${index + 1} / ${images.length}`}
               </span>
               <button
                 ref={nextRef}

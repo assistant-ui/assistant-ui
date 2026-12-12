@@ -1,4 +1,4 @@
-import { createMemo, type Accessor } from "solid-js";
+import { createMemo, untrack, type Accessor } from "solid-js";
 import {
   getProxiedAssistantState,
   type AssistantState,
@@ -32,7 +32,7 @@ export const useAuiState = <T>(
 ): Accessor<T> => {
   const { source, track } = useAuiContext();
 
-  return createMemo(
+  const selected = createMemo<T>(
     () => {
       track();
       const state = getProxiedAssistantState(source.getClient());
@@ -50,7 +50,8 @@ export const useAuiState = <T>(
 
       return slice;
     },
-    undefined,
     { equals: Object.is },
   );
+  untrack(selected);
+  return selected;
 };

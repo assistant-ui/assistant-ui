@@ -45,7 +45,7 @@ export function Onboarding({
     >
       <div
         key={current}
-        className="fade-in animate-in flex flex-col gap-2 duration-300"
+        className="fade-in animate-in flex flex-col gap-2 duration-300 motion-reduce:animate-none"
       >
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
           {current + 1} of {steps.length}

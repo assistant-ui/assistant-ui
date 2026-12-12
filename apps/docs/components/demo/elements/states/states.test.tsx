@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_ONLY_STATE_SLUGS, ELEMENT_STATES } from "./index";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 import { GENERATIVE_STATES } from "./generative";
@@ -144,6 +144,25 @@ describe("element states", () => {
       });
 
       it("renders every fixture", async () => {
+        vi.useFakeTimers({
+          toFake: [
+            "setInterval",
+            "clearInterval",
+            "setTimeout",
+            "clearTimeout",
+            "requestAnimationFrame",
+            "cancelAnimationFrame",
+            "performance",
+            "Date",
+          ],
+        });
+        onTestFinished(() => {
+          // jsdom runs focus fixup on an interval started through the global
+          // setInterval; one left pending on the fake clock disables fixup for
+          // the rest of the file.
+          vi.runOnlyPendingTimers();
+          vi.useRealTimers();
+        });
         for (const state of states) {
           const Fixture = state.Component;
           if (!Fixture) continue;
@@ -154,7 +173,11 @@ describe("element states", () => {
           document.body.append(switcher);
           switcher.focus();
           const view = render(<Fixture />);
-          await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+          await act(async () => {
+            // Lazy imports load outside the fake clock.
+            await vi.dynamicImportSettled();
+            await vi.advanceTimersByTimeAsync(20);
+          });
           const html = view.container.innerHTML;
           const focused = document.activeElement;
           view.unmount();

@@ -1,11 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  onCleanup,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, onCleanup, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
@@ -23,7 +17,7 @@ import {
 export const ThreadListItemPrimitiveTrigger = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick", "ref"]);
+  const rest = omit(props, "onClick", "ref");
   const aui = useAui();
   const active = useAuiState(
     (s) => s.threads.mainThreadId === s.threadListItem.id,
@@ -38,7 +32,6 @@ export const ThreadListItemPrimitiveTrigger = (
     if (focus) focus.trigger = element;
     trigger = element;
     unregister = collection?.registerTrigger(key, element);
-    if (typeof local.ref === "function") local.ref(element);
   };
   onCleanup(() => {
     unregister?.();
@@ -46,9 +39,9 @@ export const ThreadListItemPrimitiveTrigger = (
   });
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
-      ref: setTrigger,
+      ref: [setTrigger, props.ref],
       type: "button" as const,
       get "data-active"() {
         return active() ? "true" : undefined;
@@ -62,7 +55,7 @@ export const ThreadListItemPrimitiveTrigger = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || rest.disabled) return;
         aui.threadListItem.switchTo();
       },

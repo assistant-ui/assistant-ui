@@ -1,12 +1,13 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  flush,
   createComponent,
   createSignal,
   onCleanup,
   type Component,
 } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { Dynamic, render } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ThreadMessageLike } from "@assistant-ui/core";
@@ -90,7 +91,7 @@ describe("MessagePrimitiveParts", () => {
   it("renders text parts by default and routes typed components in order", () => {
     const { runtime, setContent } = createTestRuntime();
     const { el } = mount(runtime, () => ({ "tool-call": ToolProbe }));
-    flushTapSync(() =>
+    flushSync(() =>
       setContent([
         { type: "text", text: "before " },
         tool("call-1"),
@@ -116,7 +117,7 @@ describe("MessagePrimitiveParts", () => {
           children: "[tool]",
         }),
     }));
-    flushTapSync(() =>
+    flushSync(() =>
       setContent([{ type: "text", text: "hello" }, tool("call-1")]),
     );
     expect(el.textContent).toBe("hello[tool]");
@@ -126,7 +127,7 @@ describe("MessagePrimitiveParts", () => {
   it("warns once per unhandled part type across instances and remounts", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { runtime, setContent } = createTestRuntime();
-    flushTapSync(() =>
+    flushSync(() =>
       setContent([
         tool("call-1"),
         tool("call-2"),
@@ -157,9 +158,9 @@ describe("MessagePrimitiveParts", () => {
     const [components, setComponents] =
       createSignal<Parameters<typeof MessagePrimitiveParts>[0]["components"]>();
     const { el } = mount(runtime, components);
-    flushTapSync(() => setContent([{ type: "text", text: "first\nline" }]));
+    flushSync(() => setContent([{ type: "text", text: "first\nline" }]));
     const paragraph = el.querySelector("p");
-    flushTapSync(() => setContent([{ type: "text", text: "updated" }]));
+    flushSync(() => setContent([{ type: "text", text: "updated" }]));
     expect(el.querySelector("p")).toBe(paragraph);
     expect(paragraph?.textContent).toBe("updated");
     let mounts = 0;
@@ -174,12 +175,12 @@ describe("MessagePrimitiveParts", () => {
         },
       });
     };
-    setComponents({ text: Text });
+    flush(() => setComponents({ text: Text }));
     expect(el.querySelector("strong")?.textContent).toBe("updated");
-    flushTapSync(() => setContent([{ type: "text", text: "streaming" }]));
+    flushSync(() => setContent([{ type: "text", text: "streaming" }]));
     expect(el.querySelector("strong")?.textContent).toBe("streaming");
     expect(mounts).toBe(1);
-    setComponents({});
+    flush(() => setComponents({}));
     expect(el.querySelector("p")?.textContent).toBe("streaming");
   });
 
@@ -187,7 +188,7 @@ describe("MessagePrimitiveParts", () => {
     "preserves %s component state when an unrelated component changes",
     (slot) => {
       const { runtime, setContent } = createTestRuntime();
-      flushTapSync(() =>
+      flushSync(() =>
         setContent([
           slot === "text" ? { type: "text", text: "hello" } : tool("call-1"),
           { type: "reasoning", text: "thinking" },
@@ -212,17 +213,19 @@ describe("MessagePrimitiveParts", () => {
       document.body.append(el);
       disposers.push(() => el.remove());
       const button = el.querySelector("button")!;
-      button.click();
+      flush(() => button.click());
       expect(el.textContent).toBe("1before");
       expect(mounts).toBe(1);
-      setComponents((previous) => ({
-        ...previous,
-        reasoning: () => "after",
-      }));
+      flush(() =>
+        setComponents((previous) => ({
+          ...previous,
+          reasoning: () => "after",
+        })),
+      );
       expect(mounts).toBe(1);
       expect(el.querySelector("button")).toBe(button);
       expect(el.textContent).toBe("1after");
-      button.click();
+      flush(() => button.click());
       expect(button.textContent).toBe("2");
     },
   );
@@ -246,16 +249,16 @@ describe("MessagePrimitiveParts", () => {
       });
     };
     const { el } = mount(runtime, () => ({ "tool-call": Stateful }));
-    flushTapSync(() => setContent([tool("a"), tool("b"), tool("c")]));
+    flushSync(() => setContent([tool("a"), tool("b"), tool("c")]));
     const [a, b, c] = el.querySelectorAll("span");
-    flushTapSync(() => setContent([tool("c"), tool("b"), tool("a")]));
+    flushSync(() => setContent([tool("c"), tool("b"), tool("a")]));
     await vi.waitFor(() =>
       expect([...el.querySelectorAll("span")]).toEqual([c, b, a]),
     );
     expect(el.textContent).toBe("cba");
     expect(mounts).toBe(3);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setContent([tool("c"), tool("a")]));
+    flushSync(() => setContent([tool("c"), tool("a")]));
     await vi.waitFor(() =>
       expect([...el.querySelectorAll("span")]).toEqual([c, a]),
     );
@@ -278,8 +281,8 @@ describe("MessagePrimitiveParts", () => {
       });
     };
     const { el } = mount(runtime, () => ({ reasoning: Reasoning }));
-    flushTapSync(() => setContent([{ type: "text", text: "first" }]));
-    flushTapSync(() => setContent([{ type: "reasoning", text: "thinking" }]));
+    flushSync(() => setContent([{ type: "text", text: "first" }]));
+    flushSync(() => setContent([{ type: "reasoning", text: "thinking" }]));
     expect(el.querySelector("p")).toBeNull();
     expect(el.querySelector("em")?.textContent).toBe("thinking");
   });

@@ -1,12 +1,5 @@
-import {
-  createComponent,
-  createMemo,
-  mergeProps,
-  splitProps,
-  useContext,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, createMemo, merge, omit, useContext } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { isDevelopment } from "@assistant-ui/core/store/internal";
 import { callEventHandler } from "./callEventHandler";
 import { ViewportContext } from "./viewportContext";
@@ -21,7 +14,7 @@ export const ThreadPrimitiveScrollToBottom = (
     behavior?: ScrollBehavior;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["behavior", "onClick"]);
+  const rest = omit(props, "behavior", "onClick");
   const viewport = useContext(ViewportContext);
   if (isDevelopment && !viewport && !warnedOutsideViewport) {
     warnedOutsideViewport = true;
@@ -35,7 +28,7 @@ export const ThreadPrimitiveScrollToBottom = (
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -47,9 +40,9 @@ export const ThreadPrimitiveScrollToBottom = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || !viewport || disabled()) return;
-        viewport.scrollToBottom(local.behavior ?? "auto");
+        viewport.scrollToBottom(props.behavior ?? "auto");
       },
     }),
   );

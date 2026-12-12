@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ThreadMessageLike } from "@assistant-ui/core";
@@ -62,7 +62,7 @@ const mount = (
     el,
     setMessage: (next: Partial<ThreadMessageLike>) => {
       message = { ...message, ...next };
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -133,7 +133,7 @@ describe("error primitives", () => {
     expect(children).not.toHaveBeenCalled();
     setMessage({ status: { type: "incomplete", reason: "error", error: "" } });
     expect(el.textContent).toBe("Try again");
-    setLabel("Retry");
+    flush(() => setLabel("Retry"));
     expect(el.textContent).toBe("Retry");
     setMessage({ status: { type: "complete", reason: "stop" } });
     expect(el.textContent).toBe("");
@@ -180,7 +180,7 @@ describe("error primitives", () => {
     expect(ref.mock.calls[0]?.[0]).toBe(root);
     expect(root.getAttribute("role")).toBe("status");
     expect(root.textContent).toBe("Error");
-    setLabel("Recovered");
+    flush(() => setLabel("Recovered"));
     expect(root.getAttribute("aria-label")).toBe("Recovered");
     expect(root.textContent).toBe("Recovered");
   });

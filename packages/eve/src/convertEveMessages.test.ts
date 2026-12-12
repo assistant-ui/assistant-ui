@@ -10,12 +10,14 @@ import {
   collectInterruptedTurnEvents,
   convertEveMessage,
   convertEveMessages,
+  convertEveMessagesWithCache,
   type InterruptedTurnEventCache,
   findEveInputRequest,
   getEveMessageContent,
   toEveInputResponse,
 } from "./convertEveMessages";
-import type { AppendMessage } from "@assistant-ui/core";
+import type { AppendMessage, AssistantError } from "@assistant-ui/core";
+import { ThreadMessageConverter } from "@assistant-ui/core/internal";
 
 type MessageData = Pick<ConversationState, "messages">;
 type InputRequest = Interaction["request"];
@@ -38,6 +40,7 @@ const toolPart = (
     interaction?: Interaction;
     name?: string;
     label?: string;
+    parentCallId?: string;
   } = {},
 ): Exclude<EveToolPart, { state: "streaming" }> => ({
   type: "tool",
@@ -145,6 +148,156 @@ describe("convertEveMessages", () => {
       role: "assistant",
       content: [{ type: "text", text: "Hello" }],
       status: { type: "complete", reason: "stop" },
+    });
+  });
+
+  it("reuses unchanged message conversions when a later message changes", () => {
+    const converter = new ThreadMessageConverter();
+    const createdAt = new Date("2026-06-17T00:00:00.000Z");
+    const unchanged = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const firstDelta = {
+      id: "a1",
+      role: "assistant",
+      parts: [{ type: "text", text: "A" }],
+    } as const satisfies MessageData["messages"][number];
+    const secondDelta = {
+      ...firstDelta,
+      parts: [{ type: "text", text: "AB" }],
+    } as const satisfies MessageData["messages"][number];
+    const options = { getCreatedAt: () => createdAt };
+
+    const first = convertEveMessagesWithCache(
+      converter,
+      { messages: [unchanged, firstDelta] },
+      options,
+    );
+    const second = convertEveMessagesWithCache(
+      converter,
+      { messages: [unchanged, secondDelta] },
+      options,
+    );
+
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).not.toBe(first[1]);
+  });
+
+  it("invalidates cached conversions when the message status changes", () => {
+    const converter = new ThreadMessageConverter();
+    const message = {
+      id: "a1",
+      role: "assistant",
+      metadata: { status: "streaming" },
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const options = { getCreatedAt: () => new Date(0) };
+
+    const running = convertEveMessagesWithCache(
+      converter,
+      { messages: [message] },
+      { ...options, isRunning: true },
+    );
+    const cancelled = convertEveMessagesWithCache(
+      converter,
+      { messages: [message] },
+      { ...options, isRunning: false },
+    );
+
+    expect(cancelled[0]).not.toBe(running[0]);
+    expect(cancelled[0]?.status).toEqual({
+      type: "incomplete",
+      reason: "cancelled",
+    });
+  });
+
+  it("invalidates cached conversions when the creation time changes", () => {
+    const converter = new ThreadMessageConverter();
+    const message = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+
+    const first = convertEveMessagesWithCache(
+      converter,
+      { messages: [message] },
+      { getCreatedAt: () => new Date(0) },
+    );
+    const second = convertEveMessagesWithCache(
+      converter,
+      { messages: [message] },
+      { getCreatedAt: () => new Date(1) },
+    );
+
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[0]?.createdAt.getTime()).toBe(1);
+  });
+
+  it("invalidates cached conversions when any AssistantError field changes", () => {
+    const converter = new ThreadMessageConverter();
+    const message = {
+      id: "a1",
+      role: "assistant",
+      metadata: { status: "streaming" },
+      parts: [{ type: "text", text: "Hello" }],
+    } as const satisfies MessageData["messages"][number];
+    const convertWith = (error: AssistantError) =>
+      convertEveMessagesWithCache(
+        converter,
+        { messages: [message] },
+        { error, getCreatedAt: () => new Date(0), isRunning: false },
+      )[0];
+
+    const base: AssistantError = {
+      code: "provider",
+      message: "Service unavailable",
+      statusCode: 503,
+      severity: "critical",
+      display: "inline",
+    };
+    const first = convertWith(base);
+    expect(convertWith({ ...base })).toBe(first);
+
+    const changedCode = convertWith({ ...base, code: "network" });
+    expect(changedCode).not.toBe(first);
+
+    const changedMessage = convertWith({
+      ...base,
+      code: "network",
+      message: "Connection lost",
+    });
+    expect(changedMessage).not.toBe(changedCode);
+
+    const changedStatus = convertWith({ ...base, statusCode: 502 });
+    expect(changedStatus).not.toBe(first);
+
+    const changedSeverity = convertWith({
+      ...base,
+      statusCode: 502,
+      severity: "warning",
+    });
+    expect(changedSeverity).not.toBe(changedStatus);
+
+    const changedDisplay = convertWith({
+      ...base,
+      statusCode: 502,
+      severity: "warning",
+      display: "toast",
+    });
+    expect(changedDisplay).not.toBe(changedSeverity);
+    expect(changedDisplay?.status).toEqual({
+      type: "incomplete",
+      reason: "error",
+      error: {
+        code: "provider",
+        message: "Service unavailable",
+        statusCode: 502,
+        severity: "warning",
+        display: "toast",
+      },
     });
   });
 
@@ -301,6 +454,26 @@ describe("convertEveMessages", () => {
           },
         },
       ],
+    });
+  });
+
+  it("preserves parent call IDs on nested tool parts", () => {
+    const data = {
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [toolPart({ parentCallId: "call_parent_1" })],
+        },
+      ],
+    } satisfies MessageData;
+
+    const [message] = convertEveMessages(data);
+
+    expect(message?.content[0]).toMatchObject({
+      type: "tool-call",
+      toolCallId: "call_1",
+      parentId: "call_parent_1",
     });
   });
 

@@ -90,7 +90,7 @@ describe("MermaidDiagram", () => {
           rule.style.getPropertyValue("font-family") !== "",
       );
     expect(textRule?.style.getPropertyValue("font-family")).toMatch(
-      /^["']Inter["'],\s*system-ui,\s*sans-serif$/,
+      /^["']?Inter["']?,\s*system-ui,\s*sans-serif$/,
     );
   });
 

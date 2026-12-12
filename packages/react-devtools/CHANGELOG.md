@@ -1,5 +1,15 @@
 # @assistant-ui/react-devtools
 
+## 1.2.29
+
+### Patch Changes
+
+- [#11206](https://github.com/assistant-ui/assistant-ui/pull/11206) [`511b5e2`](https://github.com/assistant-ui/assistant-ui/commit/511b5e25bf59a98208aaa71f84c65d768efc825f) - DevTools shows a listed thread that is not mounted as not loaded again, where it showed it as loading forever. A thread without a runtime resolves to the empty thread, and DevTools now leaves it out of the thread snapshots. ([@Yonom](https://github.com/Yonom))
+
+- [#11206](https://github.com/assistant-ui/assistant-ui/pull/11206) [`511b5e2`](https://github.com/assistant-ui/assistant-ui/commit/511b5e25bf59a98208aaa71f84c65d768efc825f) - Adds `isMounted` to the thread list item state (`s.threads.threadItems`, `s.threadListItem` and `ThreadListItemRuntime.getState()`): whether the thread list keeps the thread mounted, so its messages are in memory and it can run. The main thread is mounted once its runtime starts, and so is every thread a thread list keeps mounted in the background; a new `threads.getById(id)` handle for a listed thread that is not mounted resolves to the empty thread until you switch to it. DevTools reads `isMounted` to leave unmounted threads out of its thread snapshots; next to an `@assistant-ui/react` that predates the field, it reads every listed thread as before. ([@Yonom](https://github.com/Yonom))
+  
+  <!-- caret-break: intended -->
+
 ## 1.2.28
 
 ### Patch Changes

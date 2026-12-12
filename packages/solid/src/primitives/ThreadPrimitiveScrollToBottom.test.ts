@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, mergeProps } from "solid-js";
-import { render } from "solid-js/web";
+import { flush, createComponent, createSignal, merge } from "solid-js";
+import { render } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -28,12 +28,12 @@ const mountButton = (
   document.body.append(el);
   const dispose = render(
     () =>
-      createComponent(ViewportContext.Provider, {
+      createComponent(ViewportContext, {
         value: { isAtBottom, scrollToBottom, registerContentInset: vi.fn() },
         get children() {
           return createComponent(
             ThreadPrimitiveScrollToBottom,
-            mergeProps({ children: "Jump" }, props),
+            merge({ children: "Jump" }, props),
           );
         },
       }),
@@ -102,15 +102,15 @@ describe("ThreadPrimitiveScrollToBottom", () => {
     const button = el.querySelector<HTMLButtonElement>("button.jump")!;
     expect(button.type).toBe("button");
     expect(button.textContent).toBe("Jump");
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(button.disabled).toBe(true);
 
     scrollTop = 50;
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(button.disabled).toBe(false);
     button.click();
     expect(scrollTo).toHaveBeenCalledWith({ top: 500, behavior: "auto" });
-    div.dispatchEvent(new Event("scroll"));
+    flush(() => div.dispatchEvent(new Event("scroll")));
     expect(button.disabled).toBe(true);
   });
 
@@ -173,8 +173,8 @@ describe("ThreadPrimitiveScrollToBottom", () => {
     expect(scrollToBottom).toHaveBeenCalledWith("smooth");
 
     scrollToBottom.mockClear();
-    setBehavior("instant");
-    setLabel("Latest message");
+    flush(() => setBehavior("instant"));
+    flush(() => setLabel("Latest message"));
     expect(button.getAttribute("aria-label")).toBe("Latest message");
     expect(button.textContent).toBe("Latest message");
     button.click();
@@ -194,18 +194,18 @@ describe("ThreadPrimitiveScrollToBottom", () => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(scrollToBottom).not.toHaveBeenCalled();
 
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(button.disabled).toBe(false);
     button.click();
     expect(scrollToBottom).toHaveBeenCalledWith("auto");
     scrollToBottom.mockClear();
 
-    setIsAtBottom(true);
+    flush(() => setIsAtBottom(true));
     expect(button.disabled).toBe(true);
     button.disabled = false;
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(scrollToBottom).not.toHaveBeenCalled();
-    setIsAtBottom(false);
+    flush(() => setIsAtBottom(false));
     expect(button.disabled).toBe(false);
   });
 });

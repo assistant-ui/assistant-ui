@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, onCleanup, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { createComponent, onCleanup } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import {
   ExternalThread,
@@ -74,7 +74,7 @@ const mount = (row: () => JSX.Element) => {
     el,
     setMessages: (next: ThreadMessageLike[]) => {
       messages = next;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -159,7 +159,7 @@ describe("MessagePrimitiveAttachments", () => {
       el.remove();
     });
     await client.composer.addAttachment(new File(["data"], "upload.txt"));
-    flushTapSync(() => {
+    flushSync(() => {
       client.composer.setText("files");
       client.composer.send();
     });

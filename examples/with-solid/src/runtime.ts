@@ -16,9 +16,6 @@ type EchoThread = {
   messages: readonly EchoMessage[];
 };
 
-let nextId = 0;
-const freshId = (prefix: string) => `${prefix}-${nextId++}`;
-
 const messageText = (message: AppendMessage) =>
   message.content
     .map((part) => (part.type === "text" ? part.text : ""))
@@ -30,9 +27,14 @@ const convertEchoMessage = (message: EchoMessage) => ({
   content: [{ type: "text" as const, text: message.text }],
 });
 
-export const createEchoRuntime = () => {
+export const createEchoRuntime = (
+  initialMessages: readonly EchoMessage[] = [],
+) => {
+  let nextId = 0;
+  const freshId = (prefix: string) => `${prefix}-${nextId++}`;
+
   let threads: EchoThread[] = [
-    { id: freshId("thread"), title: "", messages: [] },
+    { id: freshId("thread"), title: "", messages: initialMessages },
   ];
   let currentId = threads[0]!.id;
   let isRunning = false;

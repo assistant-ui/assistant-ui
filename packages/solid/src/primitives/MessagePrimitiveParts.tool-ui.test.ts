@@ -1,7 +1,8 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComponent, type Component } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync, resource } from "@assistant-ui/tap";
+import { Dynamic, render } from "@solidjs/web";
+import { resource } from "@assistant-ui/tap";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import { Tools, type Toolkit } from "@assistant-ui/core/react";
@@ -133,8 +134,8 @@ describe("MessagePrimitiveParts tool UI registry", () => {
           ].join(",");
         },
       });
-    flushTapSync(() => client().tools.setToolUI("weather", Weather as never));
-    flushTapSync(() => replace(toolCallMessage("weather")));
+    flushSync(() => client().tools.setToolUI("weather", Weather as never));
+    flushSync(() => replace(toolCallMessage("weather")));
     expect(el.querySelector("span.ui")?.textContent).toBe(
       "weather,sf,function,function,function",
     );
@@ -170,10 +171,8 @@ describe("MessagePrimitiveParts tool UI registry", () => {
         children: "approve",
       }),
     ];
-    flushTapSync(() =>
-      client().tools.setToolUI("weather", CallbackTool as never),
-    );
-    flushTapSync(() =>
+    flushSync(() => client().tools.setToolUI("weather", CallbackTool as never));
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [
@@ -213,15 +212,15 @@ describe("MessagePrimitiveParts tool UI registry", () => {
   it("falls back to the tool-call component and swaps live on register/unregister", () => {
     const { runtime, replace } = createTestRuntime();
     const { el, client } = mount(runtime);
-    flushTapSync(() => replace(toolCallMessage("weather")));
+    flushSync(() => replace(toolCallMessage("weather")));
     expect(el.querySelector("span.slot")?.textContent).toBe("[slot]");
     let dispose!: () => void;
-    flushTapSync(() => {
+    flushSync(() => {
       dispose = client().tools.setToolUI("weather", span("ui", "ui") as never);
     });
     expect(el.querySelector("span.ui")?.textContent).toBe("ui");
     expect(el.querySelector("span.slot")).toBeNull();
-    flushTapSync(dispose);
+    flushSync(dispose);
     expect(el.querySelector("span.slot")?.textContent).toBe("[slot]");
     expect(el.querySelector("span.ui")).toBeNull();
   });
@@ -242,7 +241,7 @@ describe("MessagePrimitiveParts tool UI registry", () => {
     const { el, client } = mount(runtime, {
       tools: Tools({ mcpApp: McpApp() }),
     });
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [
@@ -260,7 +259,7 @@ describe("MessagePrimitiveParts tool UI registry", () => {
     expect(el.querySelector("span.mcp")?.getAttribute("tool")).toBeNull();
     expect(el.querySelector("span.mcp")?.getAttribute("name")).toBeNull();
     expect(el.querySelector("span.slot")).toBeNull();
-    flushTapSync(() =>
+    flushSync(() =>
       client().tools.setToolUI("show_chart", span("ui", "registered") as never),
     );
     expect(el.querySelector("span.ui")?.textContent).toBe("registered");
@@ -278,15 +277,13 @@ describe("MessagePrimitiveParts tool UI registry", () => {
           return String(props.data.part.data.a);
         },
       });
-    flushTapSync(() =>
-      client().dataRenderers.setDataUI("chart", Chart as never),
-    );
-    flushTapSync(() =>
+    flushSync(() => client().dataRenderers.setDataUI("chart", Chart as never));
+    flushSync(() =>
       client().dataRenderers.setFallbackDataUI(
         span("fallback", "fallback") as never,
       ),
     );
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [{ type: "data", name: "chart", data: { a: 1 } }],
@@ -311,10 +308,10 @@ describe("MessagePrimitiveParts tool UI registry", () => {
           return props.data.part.data.value;
         },
       });
-    flushTapSync(() =>
+    flushSync(() =>
       client().dataRenderers.setFallbackDataUI(Fallback as never),
     );
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [
@@ -330,7 +327,7 @@ describe("MessagePrimitiveParts tool UI registry", () => {
   it("uses the data component when no renderer is registered", () => {
     const { runtime, replace } = createTestRuntime();
     const { el } = mount(runtime, {}, { data: span("slot", "[slot]") });
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [{ type: "data", name: "unknown", data: { value: "slot" } }],
@@ -342,10 +339,10 @@ describe("MessagePrimitiveParts tool UI registry", () => {
   it("does not route registrations for other tool names", () => {
     const { runtime, replace } = createTestRuntime();
     const { el, client } = mount(runtime);
-    flushTapSync(() =>
+    flushSync(() =>
       client().tools.setToolUI("search", span("ui", "ui") as never),
     );
-    flushTapSync(() => replace(toolCallMessage("weather")));
+    flushSync(() => replace(toolCallMessage("weather")));
     expect(el.querySelector("span.slot")).not.toBeNull();
     expect(el.querySelector("span.ui")).toBeNull();
   });
@@ -353,13 +350,13 @@ describe("MessagePrimitiveParts tool UI registry", () => {
   it("uses the first registration when a tool name is registered twice", () => {
     const { runtime, replace } = createTestRuntime();
     const { el, client } = mount(runtime);
-    flushTapSync(() =>
+    flushSync(() =>
       client().tools.setToolUI("weather", span("first", "first") as never),
     );
-    flushTapSync(() =>
+    flushSync(() =>
       client().tools.setToolUI("weather", span("second", "second") as never),
     );
-    flushTapSync(() => replace(toolCallMessage("weather")));
+    flushSync(() => replace(toolCallMessage("weather")));
     expect(el.querySelector("span.first")?.textContent).toBe("first");
     expect(el.querySelector("span.second")).toBeNull();
   });
@@ -379,7 +376,7 @@ describe("MessagePrimitiveParts tool UI registry", () => {
       },
     } as unknown as Toolkit;
     const { el } = mount(runtime, { tools: Tools({ toolkit }) });
-    flushTapSync(() =>
+    flushSync(() =>
       replace({ ...toolCallMessage("weather"), status: { type: "running" } }),
     );
     expect(el.textContent).toBe("");
@@ -408,11 +405,11 @@ describe("MessagePrimitiveParts tool UI registry", () => {
       },
     } as unknown as Toolkit;
     const { el } = mount(runtime, { tools: Tools({ toolkit }) });
-    flushTapSync(() =>
+    flushSync(() =>
       replace({ ...toolCallMessage("weather"), status: { type: "running" } }),
     );
     expect(el.textContent).toBe("Checking sf...");
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         status: { type: "running" },
@@ -443,11 +440,11 @@ describe("MessagePrimitiveParts tool UI registry", () => {
       },
     } as unknown as Toolkit;
     const { el } = mount(runtime, { tools: Tools({ toolkit }) });
-    flushTapSync(() =>
+    flushSync(() =>
       replace({ ...toolCallMessage("weather"), status: { type: "running" } }),
     );
     expect(el.textContent).toBe("0");
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [
@@ -477,12 +474,12 @@ describe("MessagePrimitiveParts tool UI registry", () => {
         },
       });
     };
-    flushTapSync(() => client().tools.setToolUI("weather", Weather as never));
-    flushTapSync(() =>
+    flushSync(() => client().tools.setToolUI("weather", Weather as never));
+    flushSync(() =>
       replace({ ...toolCallMessage("weather"), status: { type: "running" } }),
     );
     expect(el.textContent).toBe("running");
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [
@@ -508,17 +505,15 @@ describe("MessagePrimitiveParts tool UI registry", () => {
         },
       });
     };
-    flushTapSync(() =>
-      client().dataRenderers.setDataUI("chart", Chart as never),
-    );
-    flushTapSync(() =>
+    flushSync(() => client().dataRenderers.setDataUI("chart", Chart as never));
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [{ type: "data", name: "chart", data: 1 }],
       }),
     );
     expect(el.textContent).toBe("1");
-    flushTapSync(() =>
+    flushSync(() =>
       replace({
         role: "assistant",
         content: [{ type: "data", name: "chart", data: 2 }],

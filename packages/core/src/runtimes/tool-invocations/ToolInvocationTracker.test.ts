@@ -418,6 +418,133 @@ describe("ToolInvocationTracker", () => {
     });
   });
 
+  it("keeps a call executing until its result has been delivered", async () => {
+    // A host holds its message queue while a call is `executing` (react-ag-ui:
+    // `isRunning || hasExecutingTools`). A status cleared before `onResult`
+    // opens a window in which the call is neither executing nor answered, and
+    // a queued send cancels a call that has just succeeded.
+    let finish!: () => void;
+    const execute = vi.fn(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return { ok: true };
+    });
+    const events: string[] = [];
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      {
+        onResult: () => events.push("result"),
+        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
+          events.push(s.get("tool-1")?.type ?? "idle");
+        },
+      },
+    );
+    tracker.setState(createState([], false));
+    tracker.setState(
+      createState(
+        [createAssistantMessage('{"query":"London"}', { query: "London" })],
+        false,
+      ),
+    );
+    await waitFor(() => expect(events).toContain("executing"));
+
+    finish();
+    await waitFor(() => {
+      expect(events).toContain("result");
+      expect(events).toContain("idle");
+    });
+
+    expect(events.slice(events.indexOf("executing"))).toEqual([
+      "executing",
+      "result",
+      "idle",
+    ]);
+  });
+
+  it("clears a call's executing status at the end of execute when the pipeline is dead", async () => {
+    // A dead pipeline delivers no result chunk to wait for.
+    let finish!: () => void;
+    const execute = vi.fn(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return { ok: true };
+    });
+    const events: string[] = [];
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      {
+        onResult: () => events.push("result"),
+        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
+          events.push(s.get("tool-1")?.type ?? "idle");
+        },
+      },
+    );
+    tracker.setState(createState([], false));
+    tracker.setState(
+      createState(
+        [createAssistantMessage('{"query":"London"}', { query: "London" })],
+        false,
+      ),
+    );
+    await waitFor(() => expect(events).toContain("executing"));
+
+    killPipeline(tracker);
+    finish();
+    await waitFor(() => expect(events).toContain("idle"));
+
+    expect(events[events.indexOf("executing") + 1]).toBe("idle");
+  });
+
+  it("clears executing immediately when ToolExecutionStream drops a result after step-reset", async () => {
+    let finish!: () => void;
+    const execute = vi.fn(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return { ok: true };
+    });
+    const events: string[] = [];
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      {
+        onResult: () => events.push("result"),
+        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
+          events.push(s.get("tool-1")?.type ?? "idle");
+        },
+      },
+    );
+    tracker.setState(createState([], false));
+    tracker.setState(
+      createState(
+        [createAssistantMessage('{"query":"London"}', { query: "London" })],
+        false,
+      ),
+    );
+    await waitFor(() => expect(events).toContain("executing"));
+
+    // Reset the step before execute resolves so ToolExecutionStream drops the result chunk.
+    (
+      tracker as unknown as {
+        _controller: { enqueue: (chunk: unknown) => void };
+      }
+    )._controller.enqueue({ type: "step-reset", path: [] });
+
+    finish();
+    await waitFor(() => expect(events).toContain("idle"));
+    expect(events).not.toContain("result");
+  });
+
   it.each(["resume", "abort"] as const)(
     "marks an execute still running after %s executing until it settles",
     async (end) => {

@@ -1,5 +1,13 @@
 # @assistant-ui/x-generative-compiler
 
+## 0.0.23
+
+### Patch Changes
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#10921](https://github.com/assistant-ui/assistant-ui/pull/10921) [`93bf017`](https://github.com/assistant-ui/assistant-ui/commit/93bf0175e8785db60f6185b8818847fc6a9e610d) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+
 ## 0.0.22
 
 ### Patch Changes

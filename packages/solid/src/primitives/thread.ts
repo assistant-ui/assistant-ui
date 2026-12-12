@@ -1,12 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  onCleanup,
-  onMount,
-  splitProps,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, onSettled, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import { useAui } from "../useAui";
 
@@ -17,7 +10,7 @@ const escapeEventThreadRoots = new WeakMap<Event, Element>();
 export const ThreadPrimitiveRoot = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["ref"]);
+  const rest = omit(props, "ref");
   const aui = useAui();
   let div!: HTMLDivElement;
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -46,24 +39,30 @@ export const ThreadPrimitiveRoot = (
       }
     }
   };
-  onMount(() => {
+  onSettled(() => {
     // Document handlers, including Solid's delegated handlers, can veto Escape first.
+    const markRoot = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !escapeEventThreadRoots.has(event))
+        escapeEventThreadRoots.set(event, div);
+    };
+    div.addEventListener("keydown", markRoot);
     window.addEventListener("keydown", handleKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", handleKeyDown));
+    return () => {
+      div.removeEventListener("keydown", markRoot);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   });
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "div",
       "data-aui-thread-root": "",
-      "on:keydown": (event: KeyboardEvent) => {
-        if (event.key === "Escape" && !escapeEventThreadRoots.has(event))
-          escapeEventThreadRoots.set(event, div);
-      },
-      ref: (element: HTMLDivElement) => {
-        div = element;
-        if (typeof local.ref === "function") local.ref(element);
-      },
+      ref: [
+        (element: HTMLDivElement) => {
+          div = element;
+        },
+        props.ref,
+      ],
     }),
   );
 };

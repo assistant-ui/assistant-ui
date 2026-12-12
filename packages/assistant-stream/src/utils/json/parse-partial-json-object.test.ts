@@ -293,6 +293,13 @@ describe("parsePartialJsonObject inside a unicode escape", () => {
     expect(parsePartialJsonObject(`{"a":"\\u12"}`)).toBeUndefined();
   });
 
+  it("rejects top-level arrays", () => {
+    expect(parsePartialJsonObject("[]")).toBeUndefined();
+    expect(parsePartialJsonObject("[1]")).toBeUndefined();
+    expect(parsePartialJsonObject("[1, 2")).toBeUndefined();
+    expect(parsePartialJsonObject('[]}"\n ] a')).toBeUndefined();
+  });
+
   it("leaves single-char escapes unchanged", () => {
     expect(parsePartialJsonObject(`{"a":"x\\n`)).toMatchObject({ a: "x\n" });
     expect(parsePartialJsonObject(`{"a":"x\\`)).toMatchObject({ a: "x" });

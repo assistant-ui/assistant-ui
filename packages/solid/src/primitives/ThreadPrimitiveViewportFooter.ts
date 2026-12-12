@@ -1,13 +1,5 @@
-import {
-  createComponent,
-  mergeProps,
-  onCleanup,
-  onMount,
-  splitProps,
-  useContext,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, onSettled, omit, useContext } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { ViewportContext } from "./viewportContext";
 
 /**
@@ -16,12 +8,11 @@ import { ViewportContext } from "./viewportContext";
 export const ThreadPrimitiveViewportFooter = (
   props: JSX.HTMLAttributes<HTMLDivElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["ref"]);
+  const rest = omit(props, "ref");
   const viewport = useContext(ViewportContext);
   let div!: HTMLDivElement;
-  let dispose: (() => void) | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (!viewport) return;
 
     const measure = () => {
@@ -48,23 +39,24 @@ export const ThreadPrimitiveViewportFooter = (
     }
     window.addEventListener("resize", updateHeight);
 
-    dispose = () => {
+    return () => {
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
       window.removeEventListener("resize", updateHeight);
       contentInset.unregister();
     };
   });
-  onCleanup(() => dispose?.());
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "div",
-      ref: (element: HTMLDivElement) => {
-        div = element;
-        if (typeof local.ref === "function") local.ref(element);
-      },
+      ref: [
+        (element: HTMLDivElement) => {
+          div = element;
+        },
+        props.ref,
+      ],
     }),
   );
 };

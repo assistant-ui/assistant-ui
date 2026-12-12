@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { describe, expect, it, vi } from "vitest";
 import { createComponent } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { render } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import {
@@ -54,11 +54,11 @@ describe("ThreadListItemPrimitiveUnarchive", () => {
       expect(button.disabled).toBe(true);
       button.click();
       expect(onUnarchive).not.toHaveBeenCalled();
-      flushTapSync(() => core.setAdapter(makeAdapter(true)));
+      flushSync(() => core.setAdapter(makeAdapter(true)));
       expect(button.disabled).toBe(false);
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(onUnarchive).toHaveBeenCalledWith("archived");
-      flushTapSync(() => core.setAdapter(makeAdapter(false)));
+      flushSync(() => core.setAdapter(makeAdapter(false)));
       expect(button.disabled).toBe(true);
     } finally {
       dispose();

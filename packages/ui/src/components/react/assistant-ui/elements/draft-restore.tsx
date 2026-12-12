@@ -26,7 +26,7 @@ export function DraftRestore({
       data-slot="draft-restore"
       className={cn(
         paper,
-        "fade-in slide-in-from-bottom-1 animate-in flex w-full max-w-sm items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3.5 duration-300",
+        "fade-in slide-in-from-bottom-1 animate-in flex w-full max-w-sm items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3.5 duration-300 motion-reduce:animate-none",
         className,
       )}
 

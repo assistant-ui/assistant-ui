@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRightIcon } from "lucide-react";
 import { demoCanvasClass } from "@/components/demo/utils/canvas";
@@ -63,7 +63,7 @@ export function DemoCard({
       >
         {mounted ? (
           <div className="flex h-full min-h-0 w-full items-center justify-center">
-            {children}
+            <Suspense fallback={null}>{children}</Suspense>
           </div>
         ) : null}
       </div>

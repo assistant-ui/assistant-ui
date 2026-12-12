@@ -88,9 +88,9 @@ export function MessageAttachments({
         const className = cn(
           item.kind === "image" ? paper : field,
           item.kind === "image"
-            ? "fade-in animate-in fill-mode-both group flex w-full items-center gap-3 overflow-hidden rounded-2xl p-2 text-start duration-300"
+            ? "fade-in animate-in fill-mode-both group flex w-full items-center gap-3 overflow-hidden rounded-2xl p-2 text-start duration-300 motion-reduce:animate-none"
             : cn(
-                "fade-in animate-in fill-mode-both flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-start transition-colors duration-300",
+                "fade-in animate-in fill-mode-both flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-start transition-colors duration-300 motion-reduce:animate-none",
                 onOpen && "hover:bg-foreground/[0.07]",
               ),
         );

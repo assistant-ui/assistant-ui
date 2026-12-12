@@ -36,6 +36,11 @@ const READER_SUPPLIED: Record<string, { block: string; names: string[] }[]> = {
       block: "async def current_user(request)",
       names: ["verify_session", "Deps"],
     },
+    // the app's own session check and its project API key
+    {
+      block: "async def cloud_user(request)",
+      names: ["verify_session", "ASSISTANT_API_KEY"],
+    },
     // the reader's MCP server
     { block: "MCPToolset(MCP_URL)", names: ["MCP_URL"] },
     // built in the production lifespan above the block

@@ -1,10 +1,11 @@
 import { defineConfig } from "vite";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [solid(), tailwindcss()],
+  plugins: [solid({ start: true, ssr: true }), tailwindcss()],
   resolve: {
+    noExternal: [/^@assistant-ui\//],
     alias: [
       {
         find: /^react\/compiler-runtime$/,

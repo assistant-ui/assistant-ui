@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, mergeProps } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, merge } from "solid-js";
+import { Dynamic, render } from "@solidjs/web";
 import { AuiConfig, type AssistantClient } from "@assistant-ui/store/client";
 import { ChainOfThoughtClient } from "@assistant-ui/core/store";
 import { AuiProvider } from "../AuiProvider";
@@ -50,7 +50,7 @@ const mountTrigger = (
           return [
             createComponent(
               ChainOfThoughtPrimitiveAccordionTrigger,
-              mergeProps({ children: "Toggle" }, props),
+              merge({ children: "Toggle" }, props),
             ),
             createComponent(StateProbe, {}),
           ];
@@ -72,10 +72,10 @@ describe("ChainOfThoughtPrimitiveAccordionTrigger", () => {
     expect(button.textContent).toBe("Toggle");
     expect(el.querySelector(".collapsed")?.textContent).toBe("true");
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(el.querySelector(".collapsed")?.textContent).toBe("false");
     expect(button.getAttribute("aria-expanded")).toBe("true");
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(el.querySelector(".collapsed")?.textContent).toBe("true");
     expect(button.getAttribute("aria-expanded")).toBe("false");
   });
@@ -96,11 +96,11 @@ describe("ChainOfThoughtPrimitiveAccordionTrigger", () => {
       const { button, client } = mountTrigger({
         onClick: bound ? [boundHandler, "caller"] : handler,
       });
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(handler).toHaveBeenCalledOnce();
       expect(client().chainOfThought.getState().collapsed).toBe(true);
-      setVeto(false);
-      flushTapSync(() => button.click());
+      flush(() => setVeto(false));
+      flushSync(() => button.click());
       expect(client().chainOfThought.getState().collapsed).toBe(false);
     },
   );
@@ -113,13 +113,13 @@ describe("ChainOfThoughtPrimitiveAccordionTrigger", () => {
       },
     });
     expect(button.disabled).toBe(true);
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(client().chainOfThought.getState().collapsed).toBe(true);
     button.disabled = false;
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(client().chainOfThought.getState().collapsed).toBe(true);
-    setDisabled(false);
-    flushTapSync(() => button.click());
+    flush(() => setDisabled(false));
+    flushSync(() => button.click());
     expect(client().chainOfThought.getState().collapsed).toBe(false);
   });
 
@@ -129,7 +129,7 @@ describe("ChainOfThoughtPrimitiveAccordionTrigger", () => {
     const { button, client } = mountTrigger({
       ref,
       class: "toggle",
-      "aria-expanded": true,
+      "aria-expanded": "true",
       get "aria-label"() {
         return label();
       },
@@ -140,12 +140,12 @@ describe("ChainOfThoughtPrimitiveAccordionTrigger", () => {
     expect(ref.mock.calls[0]?.[0]).toBe(button);
     expect(button.className).toBe("toggle");
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    setLabel("Expand reasoning");
+    flush(() => setLabel("Expand reasoning"));
     expect(button.textContent).toBe("Expand reasoning");
     expect(button.getAttribute("aria-label")).toBe("Expand reasoning");
-    flushTapSync(() => client().chainOfThought.setCollapsed(false));
+    flushSync(() => client().chainOfThought.setCollapsed(false));
     expect(button.getAttribute("aria-expanded")).toBe("true");
-    flushTapSync(() => button.click());
+    flushSync(() => button.click());
     expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 });

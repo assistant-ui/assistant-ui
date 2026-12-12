@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig, Derived } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ExternalStoreAdapter } from "@assistant-ui/core";
@@ -47,7 +47,7 @@ const createTestRuntime = (supportsSwitching = true) => {
     runtime,
     branch: async () => {
       const composer = runtime.thread.getMessageByIndex(0).composer;
-      flushTapSync(() => {
+      flushSync(() => {
         composer.beginEdit();
         composer.setText("second");
         composer.send();
@@ -58,7 +58,7 @@ const createTestRuntime = (supportsSwitching = true) => {
     },
     setRunning: (value: boolean) => {
       isRunning = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -119,7 +119,7 @@ const prepare = async (name: "previous" | "next") => {
   const fixture = createTestRuntime();
   await fixture.branch();
   if (name === "next")
-    flushTapSync(() =>
+    flushSync(() =>
       fixture.runtime.thread
         .getMessageByIndex(0)
         .switchToBranch({ position: "previous" }),
@@ -141,7 +141,7 @@ describe("branch picker primitives", () => {
     for (const button of el.querySelectorAll("button")) {
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
     }
     expect(el.textContent).toBe("1/1");
     expect(runtime.thread.getState().messages[0]!.id).toBe("u1");
@@ -161,7 +161,7 @@ describe("branch picker primitives", () => {
     expect(el.children).toHaveLength(0);
     await branch();
     expect(el.textContent).toBe("2/2");
-    flushTapSync(() =>
+    flushSync(() =>
       runtime.thread
         .getMessageByIndex(0)
         .switchToBranch({ position: "previous" }),
@@ -179,11 +179,11 @@ describe("branch picker primitives", () => {
       );
       const button = el.querySelector("button")!;
       expect(button.disabled).toBe(false);
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(target);
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(target);
     },
   );
@@ -198,11 +198,11 @@ describe("branch picker primitives", () => {
       setRunning(true);
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(initial);
       setRunning(false);
       expect(button.disabled).toBe(false);
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(target);
     },
   );
@@ -218,7 +218,7 @@ describe("branch picker primitives", () => {
       const button = el.querySelector("button")!;
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      expect(() => flushTapSync(() => button.click())).not.toThrow();
+      expect(() => flushSync(() => button.click())).not.toThrow();
       expect(runtime.thread.getState().messages[0]!.id).toBe("u2");
     },
   );
@@ -238,11 +238,11 @@ describe("branch picker primitives", () => {
       const button = el.querySelector("button")!;
       expect(button.disabled).toBe(true);
       button.disabled = false;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(initial);
-      setDisabled(false);
+      flush(() => setDisabled(false));
       expect(button.disabled).toBe(false);
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(runtime.thread.getState().messages[0]!.id).toBe(target);
     },
   );
@@ -270,11 +270,11 @@ describe("branch picker primitives", () => {
         }),
       );
       const button = el.querySelector("button")!;
-      flushTapSync(() => button.click());
+      flushSync(() => button.click());
       expect(handler).toHaveBeenCalledOnce();
       expect(runtime.thread.getState().messages[0]!.id).toBe(initial);
-      setVeto(false);
-      flushTapSync(() => button.click());
+      flush(() => setVeto(false));
+      flushSync(() => button.click());
       expect(handler).toHaveBeenCalledTimes(2);
       expect(runtime.thread.getState().messages[0]!.id).toBe(target);
     },
@@ -302,7 +302,7 @@ describe("branch picker primitives", () => {
           },
         }),
       );
-      flushTapSync(() => el.querySelector("span")!.click());
+      flushSync(() => el.querySelector("span")!.click());
       expect(order).toEqual(["child", "caller:prevented"]);
       expect(runtime.thread.getState().messages[0]!.id).toBe(initial);
     },
@@ -331,7 +331,7 @@ describe("branch picker primitives", () => {
       expect(button.className).toBe("branch");
       expect(button.textContent).toBe("Switch");
       expect(ref.mock.calls[0]![0]).toBe(button);
-      setLabel("Switch branch");
+      flush(() => setLabel("Switch branch"));
       expect(button.textContent).toBe("Switch branch");
       expect(button.getAttribute("aria-label")).toBe("Switch branch");
     },

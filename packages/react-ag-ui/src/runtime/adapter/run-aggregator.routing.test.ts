@@ -72,6 +72,39 @@ describe("RunAggregator routing after the current message moves", () => {
     expect(aggregator.hasToolCall("task")).toBe(true);
   });
 
+  it("routes a tool call's and its result's encrypted values to the moved-off message", () => {
+    const { send, retainedTask } = setup();
+    send(
+      {
+        type: "REASONING_ENCRYPTED_VALUE",
+        subtype: "tool-call",
+        entityId: "task",
+        encryptedValue: "call-value",
+      },
+      {
+        type: "TOOL_CALL_RESULT",
+        toolCallId: "task",
+        messageId: "task-result",
+        content: "done",
+      },
+      {
+        type: "REASONING_ENCRYPTED_VALUE",
+        subtype: "message",
+        entityId: "task-result",
+        encryptedValue: "result-value",
+      },
+    );
+
+    expect(retainedTask()).toMatchObject({
+      providerMetadata: {
+        agui: {
+          encryptedValue: "call-value",
+          resultEncryptedValue: "result-value",
+        },
+      },
+    });
+  });
+
   it("routes root text naming the moved-off message to it", () => {
     const { send, lastRetained, current } = setup();
     const emitted = current.length;

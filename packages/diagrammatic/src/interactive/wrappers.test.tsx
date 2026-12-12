@@ -133,7 +133,7 @@ describe("Zoom", () => {
     const inner = container.querySelector(
       "[data-dg-zoom] > div",
     ) as HTMLElement;
-    expect(inner.style.transform).toBe("translate(0px, 0px) scale(1)");
+    expect(inner.style.transform).toBe("translate(0px) scale(1)");
   });
 
   it("scales on the keyboard and resets", () => {

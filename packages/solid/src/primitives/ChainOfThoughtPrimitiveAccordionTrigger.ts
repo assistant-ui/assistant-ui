@@ -1,5 +1,5 @@
-import { createComponent, mergeProps, splitProps, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createComponent, merge, omit } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { callEventHandler } from "./callEventHandler";
@@ -12,16 +12,16 @@ import { callEventHandler } from "./callEventHandler";
 export const ChainOfThoughtPrimitiveAccordionTrigger = (
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const rest = omit(props, "onClick");
   const aui = useAui();
   const collapsed = useAuiState((s) => s.chainOfThought.collapsed);
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get "aria-expanded"() {
-        return !collapsed();
+        return collapsed() ? "false" : "true";
       },
       onClick: (
         event: MouseEvent & {
@@ -29,7 +29,7 @@ export const ChainOfThoughtPrimitiveAccordionTrigger = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || rest.disabled) return;
         aui.chainOfThought.setCollapsed(!collapsed());
       },

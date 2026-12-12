@@ -53,7 +53,7 @@ export function ArtifactCard({
               Writing
             </ShimmerLabel>
             <span>·</span>
-            <span className="tabular-nums">{words} words</span>
+            <span className="tabular-nums">{`${words} words`}</span>
           </p>
         ) : (
           <p

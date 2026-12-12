@@ -142,11 +142,13 @@ export function McpScene() {
               ) : t >= connectAt ? (
                 <Loader2Icon className="size-3.5 animate-spin motion-reduce:animate-none" />
               ) : null}
-              {connected
-                ? "Connected"
-                : t >= connectAt
-                  ? "Connecting"
-                  : "Connect"}
+              <span>
+                {connected
+                  ? "Connected"
+                  : t >= connectAt
+                    ? "Connecting"
+                    : "Connect"}
+              </span>
             </span>
           </div>
         </div>

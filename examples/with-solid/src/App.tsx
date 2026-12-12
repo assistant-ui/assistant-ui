@@ -1,5 +1,7 @@
 import { Show } from "solid-js";
 import {
+  AuiConfig,
+  AuiProvider,
   ComposerPrimitiveCancel,
   ComposerPrimitiveInput,
   ComposerPrimitiveSend,
@@ -13,10 +15,34 @@ import {
   ThreadPrimitiveViewportFooter,
   useAuiState,
 } from "@assistant-ui/solid";
+import { RuntimeAdapter } from "@assistant-ui/core/store";
 import Message from "./Message";
 import ThreadItem from "./ThreadItem";
+import { createEchoRuntime } from "./runtime";
+import "./styles.css";
 
 export default function App() {
+  const config = AuiConfig({
+    threads: RuntimeAdapter(
+      createEchoRuntime([
+        { id: "initial-user", role: "user", text: "Hello, Solid!" },
+        {
+          id: "initial-assistant",
+          role: "assistant",
+          text: "Echo: Hello, Solid!",
+        },
+      ]),
+    ),
+  });
+
+  return (
+    <AuiProvider config={config}>
+      <Chat />
+    </AuiProvider>
+  );
+}
+
+function Chat() {
   const isEmpty = useAuiState((s) => s.thread.messages.length === 0);
   const isRunning = useAuiState((s) => s.thread.isRunning);
 

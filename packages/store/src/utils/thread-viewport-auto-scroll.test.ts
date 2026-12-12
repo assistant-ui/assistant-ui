@@ -1224,27 +1224,32 @@ describe("createThreadViewportAutoScroll", () => {
       nested.style.overflowY = "auto";
       Object.defineProperty(nested, "scrollTop", { value: nestedTop });
       view.element.append(nested);
+      document.body.append(view.element);
       view.setTop(400);
       const controller = createThreadViewportAutoScroll({
         getOptions: options,
         onAtBottomChange: vi.fn(),
       });
-      controller.attach(view.element);
-      observers[0]!.trigger();
-      view.scrollTo.mockClear();
+      try {
+        controller.attach(view.element);
+        observers[0]!.trigger();
+        view.scrollTo.mockClear();
 
-      nested.dispatchEvent(
-        new WheelEvent("wheel", { deltaY: -2, bubbles: true }),
-      );
-      view.grow(550);
-      view.resize(200);
-      view.grow(600);
-      view.setTop(view.element.scrollTop);
-      observers[0]!.trigger();
+        nested.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: -2, bubbles: true }),
+        );
+        view.grow(550);
+        view.resize(200);
+        view.grow(600);
+        view.setTop(view.element.scrollTop);
+        observers[0]!.trigger();
 
-      expect(view.scrollTo).toHaveBeenCalledTimes(follows ? 1 : 0);
-      expect(controller.isAtBottom).toBe(follows);
-      controller.dispose();
+        expect(view.scrollTo).toHaveBeenCalledTimes(follows ? 1 : 0);
+        expect(controller.isAtBottom).toBe(follows);
+      } finally {
+        controller.dispose();
+        view.element.remove();
+      }
     },
   );
 

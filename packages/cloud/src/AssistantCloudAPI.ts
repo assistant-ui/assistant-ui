@@ -92,6 +92,15 @@ export class CloudAPIError extends Error {
     if (details !== undefined) this.details = details;
     this.name = "CloudAPIError";
   }
+
+  // An app can hold its own assistant-cloud copy beside the runtime's, so an error matches by shape rather than by constructor.
+  static override [Symbol.hasInstance](value: unknown): value is CloudAPIError {
+    return (
+      value instanceof Error &&
+      value.name === "CloudAPIError" &&
+      typeof (value as { status?: unknown }).status === "number"
+    );
+  }
 }
 
 type MakeRequestOptions = {

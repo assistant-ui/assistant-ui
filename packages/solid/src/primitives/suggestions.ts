@@ -2,12 +2,11 @@ import {
   createComponent,
   createMemo,
   For,
-  mergeProps,
+  merge,
   onCleanup,
-  splitProps,
-  type JSX,
+  omit,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import {
   AuiConfig,
   Derived,
@@ -82,7 +81,7 @@ export const ThreadPrimitiveSuggestions = (props: {
 }): JSX.Element => {
   const suggestions = useAuiState((s) => s.suggestions.suggestions);
   const keys = createMemo(() => getSuggestionKeys(suggestions()));
-  return createComponent(For<readonly string[], JSX.Element>, {
+  return For<readonly string[], JSX.Element>({
     get each() {
       return keys();
     },
@@ -110,17 +109,17 @@ export const SuggestionPrimitiveTrigger = (
     clearComposer?: boolean;
   },
 ): JSX.Element => {
-  const [local, rest] = splitProps(props, ["send", "clearComposer", "onClick"]);
+  const rest = omit(props, "send", "clearComposer", "onClick");
   const aui = useAui();
   const prompt = useAuiState((s) => s.suggestion.prompt);
   const custom = useAuiState((s) => s.suggestion.custom);
   const disabled = useAuiState((s) =>
-    suggestionTriggerDisabled(s, local.send ?? false),
+    suggestionTriggerDisabled(s, props.send ?? false),
   );
 
   return createComponent(
     Dynamic,
-    mergeProps(rest, {
+    merge(rest, {
       component: "button",
       type: "button" as const,
       get disabled() {
@@ -132,14 +131,14 @@ export const SuggestionPrimitiveTrigger = (
           target: Element;
         },
       ) => {
-        callEventHandler(local.onClick, event);
+        callEventHandler(props.onClick, event);
         if (event.defaultPrevented || disabled() || rest.disabled) return;
         flushTapSync(() => {
           triggerSuggestion(aui, {
             prompt: prompt(),
             custom: custom(),
-            send: local.send,
-            clearComposer: local.clearComposer,
+            send: props.send,
+            clearComposer: props.clearComposer,
           });
         });
       },

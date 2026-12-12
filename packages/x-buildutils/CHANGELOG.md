@@ -1,5 +1,15 @@
 # @assistant-ui/x-buildutils
 
+## 0.0.34
+
+### Patch Changes
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11200](https://github.com/assistant-ui/assistant-ui/pull/11200) [`1176d6e`](https://github.com/assistant-ui/assistant-ui/commit/1176d6eced442a05a9cbbcc2e89e0f5cc632661f) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11037](https://github.com/assistant-ui/assistant-ui/pull/11037) [`84b4f4b`](https://github.com/assistant-ui/assistant-ui/commit/84b4f4b31477985c9575722bfe88b0f7d6b5f7a1) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.33
 
 ### Patch Changes

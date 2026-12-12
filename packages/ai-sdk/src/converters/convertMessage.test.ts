@@ -1084,7 +1084,59 @@ describe("AISDKMessageConverter", () => {
     expect(toolCall?.argsText).toBe('{"city":"NYC');
   });
 
-  it("strips exactly the trailing run of closing characters", () => {
+  it("keeps a closing character that belongs to a streaming value", () => {
+    const convert = (input: Record<string, unknown>) => {
+      const converted = AISDKMessageConverter.toThreadMessages([
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "tc-1",
+              state: "input-streaming",
+              input,
+            },
+          ],
+        },
+      ] as any);
+      return converted[0]?.content[0] as any;
+    };
+
+    const bracket = convert({ filter: "a]" });
+    expect(bracket.argsText).toBe('{"filter":"a]');
+    expect(Object.fromEntries(Object.entries(bracket.args))).toEqual({
+      filter: "a]",
+    });
+
+    const brace = convert({ pattern: "x}" });
+    expect(brace.argsText).toBe('{"pattern":"x}');
+    expect(Object.fromEntries(Object.entries(brace.args))).toEqual({
+      pattern: "x}",
+    });
+
+    // Only the outer closers are synthetic; the ones the value brought stay.
+    const nested = convert({ query: { input: "a]}", limit: 3 } });
+    expect(Object.fromEntries(Object.entries(nested.args))).toEqual({
+      query: { input: "a]}", limit: 3 },
+    });
+
+    // A value ending in an escaped quote keeps that quote; only the synthetic
+    // closing quote and the root brace come off.
+    const escapedQuote = convert({ q: 'say "hi"' });
+    expect(escapedQuote.argsText).toBe('{"q":"say \\"hi\\"');
+    expect(Object.fromEntries(Object.entries(escapedQuote.args))).toEqual({
+      q: 'say "hi"',
+    });
+
+    const escapedBracket = convert({ q: '\\"]' });
+    expect(escapedBracket.argsText).toBe('{"q":"\\\\\\"]');
+    expect(Object.fromEntries(Object.entries(escapedBracket.args))).toEqual({
+      q: '\\"]',
+    });
+  });
+
+  it("strips closing delimiters that are not inside a string", () => {
     const convertArgsText = (text: string) => {
       stableStringifySpy.mockReturnValueOnce(text);
       const converted = AISDKMessageConverter.toThreadMessages([
@@ -1103,10 +1155,40 @@ describe("AISDKMessageConverter", () => {
       ] as any);
       return (converted[0]?.content[0] as any)?.argsText;
     };
+    // Literal expectations, so a bug in the scanner cannot be reproduced by
+    // the test agreeing with the code.
+    const cases: [string, string][] = [
+      ["", ""],
+      ["}", ""],
+      ['{"a":"x"}', '{"a":"x'],
+      ['{"a":"}}x"}', '{"a":"}}x'],
+      ['{"a":"x]"}', '{"a":"x]'],
+      ['{"a":["x]"]}', '{"a":["x]'],
+      ['{"a":"]","b":"]"}', '{"a":"]","b":"]'],
+      ['{"a":"x\\""}', '{"a":"x\\"'],
+      ['{"a":"\\"]"}', '{"a":"\\"]'],
+      ['{"a":"x\\\\"}', '{"a":"x\\\\'],
+      ['{"q":"say \\"hi\\""}', '{"q":"say \\"hi\\"'],
+    ];
+    for (const [text, want] of cases) {
+      expect(convertArgsText(text)).toBe(want);
+    }
+
+    // The random corpus only asserts properties the implementation cannot
+    // satisfy by matching itself: the result is a prefix of the input, and it
+    // never strips past the naive trailing run.
     const alphabet = ["}", "]", '"', "a", "\\", "{", "[", "\n", " ", "😀"];
     let seed = 7;
     const next = () => (seed = (seed * 48271) % 0x7fffffff);
-    const texts = ["", "}", '"]}', '{"a":"x"}', '{"a":"}}x"}', "\uD800}"];
+    const texts = [
+      "",
+      "}",
+      '"]}',
+      '{"a":"x"}',
+      '{"a":"}}x"}',
+      '{"a":"x]"}',
+      "\uD800}",
+    ];
     for (let i = 0; i < 300; i++) {
       texts.push(
         Array.from(
@@ -1117,7 +1199,12 @@ describe("AISDKMessageConverter", () => {
     }
 
     for (const text of texts) {
-      expect(convertArgsText(text)).toBe(text.replace(/[}\]"]+$/, ""));
+      const out = convertArgsText(text) as string;
+      expect(text.startsWith(out)).toBe(true);
+      let trimmed = text.length;
+      while (trimmed > 0 && '}]"'.includes(text[trimmed - 1]!)) trimmed--;
+      expect(out.length).toBeGreaterThanOrEqual(trimmed);
+      expect(out.length).toBeLessThanOrEqual(text.length);
     }
   });
 

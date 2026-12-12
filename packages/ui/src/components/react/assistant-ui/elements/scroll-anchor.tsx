@@ -131,7 +131,7 @@ export function ScrollAnchor({
           )}
         >
           <ArrowDownIcon className="size-3 opacity-60" />
-          {newCount} new {newCount === 1 ? "message" : "messages"}
+          <span>{`${newCount} new ${newCount === 1 ? "message" : "messages"}`}</span>
         </button>
       )}
     </div>

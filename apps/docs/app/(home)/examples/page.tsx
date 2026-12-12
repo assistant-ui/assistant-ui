@@ -54,7 +54,8 @@ export default function ExamplesPage() {
         <h1 className={typePage}>Chat UIs you can clone.</h1>
         <p className={cn(typeDeck, "mt-4 max-w-[52ch]")}>
           Production patterns for copilots, clones, artifacts, and generative
-          UI. Open any example for a preview and the source behind it.
+          UI. Open any example for a preview, and for the source behind it where
+          the source is public.
         </p>
       </header>
 

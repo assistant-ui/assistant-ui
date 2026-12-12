@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, For, Show, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, For, Show } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type { ExternalStoreAdapter } from "@assistant-ui/core";
@@ -188,7 +188,7 @@ describe("thread list keyboard navigation", () => {
     const items = el.querySelectorAll<HTMLElement>(".item");
     expect(items[0]!.getAttribute("data-active")).toBe("true");
     expect(items[0]!.getAttribute("aria-current")).toBe("true");
-    flushTapSync(() => buttons(el)[1]!.click());
+    flushSync(() => buttons(el)[1]!.click());
     expect(onSwitchToThread).toHaveBeenCalledWith("second");
     expect(items[1]!.getAttribute("data-active")).toBe("true");
     expect(items[1]!.getAttribute("aria-current")).toBe("true");
@@ -210,7 +210,7 @@ describe("thread list keyboard navigation", () => {
         }),
       ),
     );
-    flushTapSync(() => buttons(el)[1]!.click());
+    flushSync(() => buttons(el)[1]!.click());
     expect(onSwitchToThread).toHaveBeenCalledWith("second");
   });
 
@@ -220,7 +220,7 @@ describe("thread list keyboard navigation", () => {
     const el = mount(runtime, () =>
       createComponent(ThreadListPrimitiveRoot, {
         get children() {
-          return createComponent(For<readonly number[], JSX.Element>, {
+          return For<readonly number[], JSX.Element>({
             get each() {
               return [0, 1, 2].filter((index) => index !== 1 || showSecond());
             },
@@ -229,7 +229,7 @@ describe("thread list keyboard navigation", () => {
         },
       }),
     );
-    setShowSecond(false);
+    flush(() => setShowSecond(false));
     const [first, third] = buttons(el);
     first!.focus();
     expect(keydown(first!, "ArrowDown")).toBe(false);
@@ -279,7 +279,7 @@ describe("thread list keyboard navigation", () => {
         get children() {
           return createComponent(ThreadListItemPrimitiveRoot, {
             get children() {
-              return createComponent(Show, {
+              return Show({
                 keyed: true,
                 get when() {
                   return showTrigger();
@@ -296,7 +296,7 @@ describe("thread list keyboard navigation", () => {
     const first = buttons(el)[0]!;
     first.focus();
     expect(keydown(first, "ArrowDown")).toBe(true);
-    setShowTrigger(false);
+    flush(() => setShowTrigger(false));
     expect(buttons(el)).toHaveLength(0);
     expect(keydown(el.firstElementChild as HTMLElement, "ArrowDown")).toBe(
       true,

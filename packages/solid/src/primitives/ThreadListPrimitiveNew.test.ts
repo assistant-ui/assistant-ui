@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComponent } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { useState } from "react";
 import { resource } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";

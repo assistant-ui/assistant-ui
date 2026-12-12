@@ -2228,10 +2228,37 @@ def test_a_cancel_naming_the_current_run_stops_it(server: Server) -> None:
         _wait_until(lambda: _thread(client, thread_id)["running"] is False)
 
 
+def test_retry_after_restart_preserves_the_saved_reply(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        model = Model()
+        model.gate.set()
+        agent = Agent(FunctionModel(stream_function=model.stream))
+        db = tmp_path / "threads.db"
+        first = DurableAGUI(agent, threads=SqliteThreadStore(db))
+        request = _run_input("thread", [_user("Hi")], "run")
+        await _drain(await _start_run(first, request))
+        saved = await first.get_thread("thread")
+        assert saved is not None and _assistant_texts(saved) == ["".join(WORDS)]
+
+        restarted = DurableAGUI(agent, threads=SqliteThreadStore(db))
+        assert await restarted.resume_stream("thread") is None
+        retry = await _start_run(restarted, request)
+        assert retry.status_code == 409
+        assert await restarted.get_thread("thread") == saved
+
+        next_run = _run_input("thread", [_user("Another question")], "next")
+        response = await _start_run(restarted, next_run)
+        assert response.status_code == 200
+        assert _text(_frames(await _drain(response))) == "".join(WORDS)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
 def test_dotted_ids_do_not_collide_across_threads(server: Server) -> None:
     server.model.gate.set()
     with httpx.Client(base_url=server.base_url, timeout=10) as client:
-        for thread_id, run_id in [("a", "b.c"), ("a.b", "c")]:
+        prefix = uuid.uuid4().hex
+        for thread_id, run_id in [(prefix, "b.c"), (f"{prefix}.b", "c")]:
             with client.stream(
                 "POST", "/agent", json=_run_input(thread_id, [_user("x")], run_id)
             ) as response:

@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, Show } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal, Show } from "solid-js";
+import { Dynamic, render } from "@solidjs/web";
 import {
   AuiConfig,
   Derived,
@@ -78,7 +78,7 @@ const mount = (
           }),
         }),
         get children() {
-          return createComponent(Show, {
+          return Show({
             keyed: true,
             get when() {
               return visible();
@@ -111,7 +111,7 @@ const mount = (
     client: () => scoped,
     setAttachments: (next: CompleteAttachment[]) => {
       attachments = next;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -151,12 +151,12 @@ describe("AttachmentByIndexProvider", () => {
     await vi.waitFor(() => expect(el.textContent).toBe("sending.txt"));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      flushTapSync(() => composer.send());
+      flushSync(() => composer.send());
       expect(composer.getState().attachments).toEqual([]);
       expect(composer.getState().submission?.attachments).toHaveLength(1);
       expect(onNew).not.toHaveBeenCalled();
       expect(el.textContent).toBe("sending.txt");
-      setVisible(false);
+      flush(() => setVisible(false));
       await Promise.resolve();
       expect(error).not.toHaveBeenCalled();
     } finally {
@@ -179,7 +179,7 @@ describe("AttachmentByIndexProvider", () => {
     expect(el.textContent).toBe("second");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     setAttachments([attachment("first")]);
-    setIndex(0);
+    flush(() => setIndex(0));
     await vi.waitFor(() => expect(el.textContent).toBe("first"));
     await runtime.thread.composer.addAttachment({
       name: "draft.txt",
@@ -224,7 +224,7 @@ describe("AttachmentByIndexProvider", () => {
     const { el, setAttachments } = mount(undefined, visible);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     setAttachments([]);
-    setVisible(false);
+    flush(() => setVisible(false));
     await Promise.resolve();
     expect(el.textContent).toBe("");
     expect(error).not.toHaveBeenCalled();

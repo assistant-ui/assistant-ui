@@ -4,12 +4,12 @@ import {
   createRoot,
   createSignal,
   getOwner,
-  on,
+  runWithOwner,
   onCleanup,
-  onMount,
-  type JSX,
+  flatten,
+  untrack,
 } from "solid-js";
-import { isServer } from "solid-js/web";
+import { isServer, type JSX } from "@solidjs/web";
 import {
   createAssistantClient,
   createClientFacade,
@@ -40,7 +40,7 @@ export type AuiProviderProps = {
  * scopes. `extends` is captured when the provider mounts; remount the
  * provider to change the parent.
  *
- * On the server, the initial config is captured without subscribing or mounting client effects. The client is destroyed when Solid disposes the render root. On the client, effects mount in Solid's `onMount` so the initial render matches the server state.
+ * On the server, the initial config is captured without subscribing or mounting client effects. The client is destroyed when Solid disposes the render root. On the client, effects mount after rendering the descendants, before their `onSettled` callbacks run.
  */
 export const AuiProvider = (props: AuiProviderProps): JSX.Element => {
   const injected = useAuiContext();
@@ -66,34 +66,41 @@ export const AuiProvider = (props: AuiProviderProps): JSX.Element => {
         ? injected.source
         : ext;
 
-  const owner = getOwner();
+  const configScope = isServer
+    ? null
+    : createRoot(() => getOwner(), { transparent: true });
   const handle = createAssistantClient(
     isServer
       ? props.config
       : {
-          getConfig: () => props.config,
-          // The store subscribes outside any Solid owner, so each subscription
-          // runs in its own root that the store disposes through the returned
-          // unsubscribe
+          getConfig: () => untrack(() => props.config),
+          // The store may subscribe outside a Solid owner or while a child
+          // renders, so each subscription runs in a transparent sibling scope
+          // that preserves context without shifting hydration ids.
           subscribe: (listener) =>
-            createRoot((dispose) => {
-              createEffect(on(() => props.config, listener, { defer: true }));
-              return dispose;
-            }, owner),
+            runWithOwner(configScope, () =>
+              createRoot(
+                (dispose) => {
+                  createEffect(() => props.config, listener, {
+                    defer: true,
+                    transparent: true,
+                  });
+                  return dispose;
+                },
+                { transparent: true },
+              ),
+            ),
         },
     parent ? { parent } : undefined,
   );
   // One subscription writes one signal per store update, so every accessor in
   // the subtree recomputes before any dependent effect runs
-  const [track, trigger] = createSignal(undefined, { equals: false });
-  let release: Unsubscribe | undefined;
-  onMount(() => {
-    // Parent mount effects can change its snapshot after this handle first renders.
-    handle.getClient();
-    release = handle.subscribe(() => trigger());
-    trigger();
+  const [track, trigger] = createSignal(undefined, {
+    equals: false,
+    ownedWrite: true,
   });
-  onCleanup(() => {
+  let release: Unsubscribe | undefined;
+  const dispose = () => {
     release?.();
     // A throwing cleanup would stop Solid from disposing the rest of the tree
     try {
@@ -101,9 +108,19 @@ export const AuiProvider = (props: AuiProviderProps): JSX.Element => {
     } catch (error) {
       console.error("[assistant-ui] AuiProvider cleanup threw an error", error);
     }
-  });
+  };
+  if (isServer) {
+    // String rendering disposes inline. A stream keeps the client until it closes.
+    let destroy = () => queueMicrotask(dispose);
+    queueMicrotask(() => {
+      destroy = dispose;
+    });
+    onCleanup(() => destroy());
+  } else {
+    onCleanup(dispose);
+  }
 
-  return createComponent(AuiContext.Provider, {
+  const provided = createComponent(AuiContext, {
     value: {
       source: handle,
       aui: createClientFacade(handle),
@@ -113,4 +130,12 @@ export const AuiProvider = (props: AuiProviderProps): JSX.Element => {
       return props.children;
     },
   });
+  if (!isServer) {
+    untrack(() => flatten(provided));
+    // Parent mount effects can change its snapshot after this handle first renders.
+    handle.getClient();
+    release = handle.subscribe(() => trigger());
+    trigger();
+  }
+  return provided;
 };

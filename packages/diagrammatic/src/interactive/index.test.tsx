@@ -440,7 +440,7 @@ describe("Interactive.Root + Tooltip", () => {
     const mark = container.querySelector('[data-part="mark"]')!;
     fireEvent.pointerMove(mark, { clientX: 20, clientY: 12 });
     const tooltip = screen.getByRole("tooltip");
-    expect(tooltip.style.transform).toBe("translate(-50%, 0)");
+    expect(tooltip.style.transform).toBe("translate(-50%)");
     expect(tooltip.style.top).toBe("16px");
     expect(tooltip.style.zIndex).toBe("9");
   });

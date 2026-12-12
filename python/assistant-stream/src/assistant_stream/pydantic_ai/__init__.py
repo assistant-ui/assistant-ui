@@ -19,6 +19,11 @@ from assistant_stream.pydantic_ai.threads import (
 )
 
 try:
+    from assistant_stream.pydantic_ai.cloud import (
+        AssistantCloudRuns,
+        CloudRun,
+        CloudUser,
+    )
     from assistant_stream.pydantic_ai.durable import (
         AdapterFactory,
         DurableAGUI,
@@ -33,8 +38,11 @@ except ImportError as error:  # pragma: no cover - depends on installed extras
 
 __all__ = [
     "AdapterFactory",
+    "AssistantCloudRuns",
     "CancellableThreadStore",
     "ClaimingThreadStore",
+    "CloudRun",
+    "CloudUser",
     "DurableAGUI",
     "InMemoryThreadStore",
     "PostgresThreadStore",

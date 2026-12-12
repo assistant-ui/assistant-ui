@@ -1,4 +1,8 @@
-import { CloudAPIError, type CloudMessagePersistence } from "assistant-cloud";
+import {
+  CloudAPIError,
+  type CloudMessagePersistence,
+  listThreadMessagePages,
+} from "assistant-cloud";
 import type { ThreadMessage } from "../../../types";
 import type { Unstable_ToolInteractionLog } from "../../../types/message";
 import { mergeToolInteractionLogs } from "../../../runtime/utils/tool-interactions";
@@ -54,7 +58,8 @@ export function createCloudBranchCopy(scope: CloudHistoryScope) {
           interactions: new Map(),
         };
         scope.assertCurrent(context);
-        for await (const page of context.cloud.threads.messages.listPages(
+        for await (const page of listThreadMessagePages(
+          context.cloud.threads.messages,
           remoteId,
         )) {
           scope.assertCurrent(context);

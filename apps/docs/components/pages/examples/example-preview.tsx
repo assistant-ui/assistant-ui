@@ -8,6 +8,7 @@ import { Grok } from "@/components/pages/examples/grok";
 import { ModalChat } from "@/components/pages/examples/modal";
 import { Perplexity } from "@/components/pages/examples/perplexity";
 import { DemoIframe } from "@/components/pages/docs/demo-iframe";
+import { ClickToLoadFrame } from "@/components/pages/examples/click-to-load-frame";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
 import { getAppOSExampleSrc } from "@/lib/appos-examples";
 import { getExampleBySlug } from "@/lib/examples";
@@ -19,6 +20,7 @@ function ThreadPreview({ children }: { children: ReactNode }) {
 export function hasExamplePreview(slug: string): boolean {
   if (getExampleBySlug(slug)?.appos) return true;
   switch (slug) {
+    case "agentbase":
     case "modal":
     case "chatgpt":
     case "claude":
@@ -48,6 +50,16 @@ export function ExamplePreview({ slug }: { slug: string }): ReactNode {
     return <AppOSExample src={src} title={`${item.title} example`} />;
   }
   switch (slug) {
+    case "agentbase":
+      return item?.liveUrl ? (
+        <ClickToLoadFrame
+          src={item.liveUrl}
+          title={item.title}
+          image={item.image}
+          imageDark="/screenshot/examples/agentbase-dark.png"
+          allow="microphone; clipboard-write"
+        />
+      ) : null;
     case "modal":
       return (
         <ThreadPreview>

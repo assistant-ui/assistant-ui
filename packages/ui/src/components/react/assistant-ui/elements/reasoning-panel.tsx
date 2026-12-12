@@ -60,7 +60,7 @@ export function ReasoningPanel({
               </span>
             )}
           </>
-          <>{restingLabel}</>
+          {restingLabel}
         </SwapLabel>
         <ChevronDownIcon className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-180 group-data-panel-open/trigger:rotate-180 motion-reduce:transition-none" />
       </CollapsibleTrigger>

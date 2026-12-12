@@ -56,11 +56,20 @@ export function RunActivity({
       ? entries.findLast((entry) => entry.label.trim())?.label
       : undefined;
 
+  // Each changing text is its own element's only child, so page translation
+  // (which swaps text nodes for <font>, leaving whitespace alone) never leaves
+  // React a detached node to remove or update.
+  const label = (withDuration: boolean) =>
+    withDuration && durationLabel != null ? (
+      <>
+        <span>{statusLabel}</span> <span>{durationLabel}</span>
+      </>
+    ) : (
+      <span>{statusLabel}</span>
+    );
+
   const summary = (
-    <span className="text-start tabular-nums">
-      {statusLabel}
-      {durationLabel != null && <> {durationLabel}</>}
-    </span>
+    <span className="text-start tabular-nums">{label(true)}</span>
   );
 
   return (
@@ -102,8 +111,7 @@ export function RunActivity({
       )}
       {/* Announce the settled duration without announcing streaming timer ticks. */}
       <span role="status" aria-atomic="true" className="sr-only">
-        {statusLabel}
-        {status !== "running" && durationLabel != null && <> {durationLabel}</>}
+        {label(status !== "running")}
       </span>
       {attention}
       {children}

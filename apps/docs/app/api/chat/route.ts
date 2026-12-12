@@ -33,6 +33,7 @@ import {
   captureChatRefusal,
   captureChatTurn,
   classifyChatSurface,
+  classifyChatTopic,
   summarizeChatTurn,
 } from "@/lib/ai/telemetry";
 import { resolveChatModel } from "@/lib/ai/provider";
@@ -41,6 +42,14 @@ import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
 import { createSearchDocsTool } from "@/lib/ai/search-docs";
 import { searchImagesTool } from "@/lib/ai/search-images";
 import { AISDKToolkit } from "@assistant-ui/ai-sdk";
+import { isExamplePrompt } from "@/lib/chat-example-prompts";
+import {
+  PLACEHOLDER_MAX_OUTPUT_TOKENS,
+  PLACEHOLDER_PROMPT,
+  latestUserText,
+  placeholderMessages,
+  resolvePublicChatPolicy,
+} from "@/lib/ai/public-chat-policy";
 import docsToolkit from "@/lib/docs-toolkit";
 import {
   createUIMessageStream,
@@ -76,6 +85,13 @@ const tokensOf = (usage: TokenUsage | undefined) =>
   (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
 
 const aiToolkit = new AISDKToolkit({ toolkit: docsToolkit });
+
+/** The tools the server defines itself, whatever a client sends. */
+let serverToolNames: Promise<ReadonlySet<string>> | undefined;
+const getServerToolNames = () =>
+  (serverToolNames ??= aiToolkit
+    .tools()
+    .then((tools) => new Set(Object.keys(tools))));
 
 const SEARCH_DOCS_SYSTEM_INSTRUCTION =
   "When the user asks about assistant-ui (its APIs, components, runtimes, setup, or documentation), call search_docs before answering and answer from its results. Cite the pages you used inline as markdown links with their titles. Never cite a page search_docs did not return.";
@@ -117,8 +133,9 @@ export async function POST(req: Request) {
       return withCors(req, session);
     }
 
-    // A client's `system` text and tools stay (the demos define them in the
-    // browser), but only inside the request schema's bounds.
+    // A signed-in client's `system` text and tools stay (the demos define
+    // them in the browser), inside the request schema's bounds. A signed-out
+    // one runs with the server's prompt (public-chat-policy.ts).
     let request;
     try {
       request = readChatRequest(await req.json());
@@ -152,18 +169,6 @@ export async function POST(req: Request) {
     // messages, with older tool calls pruned before the model call.
     const demo = budgeted && sameOrigin;
 
-    // Basic validation: only accept short system prompts to limit abuse surface
-    const MAX_SYSTEM_LENGTH = demo ? 40_000 : 4000;
-    const groundInDocs = searchDocsRequested && sameOrigin;
-    const system = [
-      rawSystem !== undefined && rawSystem.length <= MAX_SYSTEM_LENGTH
-        ? rawSystem
-        : undefined,
-      groundInDocs ? SEARCH_DOCS_SYSTEM_INSTRUCTION : undefined,
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-
     const inputError = demo
       ? validateDemoChatInput(messages)
       : validateGeneralChatInput(messages);
@@ -176,7 +181,53 @@ export async function POST(req: Request) {
     const modelConfig = resolveChatModel(config, { signedIn });
     const origin = new URL(req.url).origin;
 
-    const frontendTools = await aiToolkit.tools({ frontend: tools });
+    const policy = signedIn
+      ? undefined
+      : resolvePublicChatPolicy({
+          system: rawSystem,
+          tools,
+          messages,
+          serverTools: await getServerToolNames(),
+        });
+    if (policy?.kind === "scoped" && policy.droppedTools.length > 0) {
+      for (const dropped of policy.droppedTools) {
+        console.warn(`[api/chat] dropped client tool ${dropped}`);
+      }
+    }
+    const placeholder = policy?.kind === "placeholder";
+    const groundInDocs = searchDocsRequested && sameOrigin && !placeholder;
+
+    // Basic validation: only accept short system prompts to limit abuse surface
+    const MAX_SYSTEM_LENGTH = demo ? 40_000 : 4000;
+    const system = !policy
+      ? [
+          rawSystem !== undefined && rawSystem.length <= MAX_SYSTEM_LENGTH
+            ? rawSystem
+            : undefined,
+          groundInDocs ? SEARCH_DOCS_SYSTEM_INSTRUCTION : undefined,
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : policy.kind === "placeholder"
+        ? PLACEHOLDER_PROMPT
+        : // The fixed instructions first and the visitor's memories last, so
+          // the prompt cache covers everything up to them.
+          [
+            policy.system,
+            groundInDocs ? SEARCH_DOCS_SYSTEM_INSTRUCTION : undefined,
+            policy.systemSuffix,
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+    const clientTools = !policy
+      ? tools
+      : policy.kind === "scoped"
+        ? policy.tools
+        : {};
+
+    const frontendTools = placeholder
+      ? {}
+      : await aiToolkit.tools({ frontend: clientTools });
     if (groundInDocs && "search_docs" in frontendTools) {
       await captureChatRefusal("invalid_tool", surface);
       return withCors(
@@ -193,9 +244,14 @@ export async function POST(req: Request) {
         ? { ...frontendTools, search_images: searchImagesTool }
         : frontendTools;
 
-    const prunedMessages = await (
-      demo ? prepareDemoChatMessages : prepareChatMessages
-    )(injectInteractableContext(injectQuoteContext(messages)), chatTools);
+    // A placeholder answer reads only the latest question, cut short, so a
+    // script's long conversation costs little input either.
+    const prunedMessages = placeholder
+      ? placeholderMessages(messages)
+      : await (demo ? prepareDemoChatMessages : prepareChatMessages)(
+          injectInteractableContext(injectQuoteContext(messages)),
+          chatTools,
+        );
 
     // Every docs surface shares this route, so only the one that opts in draws
     // on the budget, and only after the deterministic rejections, so a request
@@ -228,16 +284,19 @@ export async function POST(req: Request) {
     // and the last step a request may run answers without tools, so a turn
     // never ends on a tool call that would send it again.
     const stepsUsed = stepsUsedInTurn(messages);
-    const stepBudget = Math.min(
-      MAX_STEPS,
-      Math.max(1, MAX_TURN_STEPS - stepsUsed),
-    );
+    const stepBudget = placeholder
+      ? 1
+      : Math.min(MAX_STEPS, Math.max(1, MAX_TURN_STEPS - stepsUsed));
 
     // Each step is charged its prompt when it starts and the rest of its
     // usage when it ends, so a step an abort or an error cuts off still
     // counts. The first prompt is reserved here, before the model is called;
     // a later step's prompt is at least the one before it.
-    const firstPrompt = estimatePromptTokens(system, prunedMessages, tools);
+    const firstPrompt = estimatePromptTokens(
+      system,
+      prunedMessages,
+      clientTools,
+    );
     const reserveResponse = await reserveChatTokens(req, firstPrompt);
     if (reserveResponse) {
       if (reserveResponse.status === 429) {
@@ -248,6 +307,10 @@ export async function POST(req: Request) {
     let prepaid = firstPrompt;
     const used = { inputTokens: 0, outputTokens: 0 };
 
+    const latestQuestion = latestUserText(messages);
+    const topic = isExamplePrompt(latestQuestion)
+      ? "example_prompt"
+      : classifyChatTopic(latestQuestion);
     let turnLogged = false;
     const logTurn = (
       ended: "finished" | "error" | "aborted",
@@ -267,6 +330,15 @@ export async function POST(req: Request) {
         continuation: stepsUsed > 0 ? 1 : 0,
         client_tools: Object.keys(tools).length,
         client_system: rawSystem ? 1 : 0,
+        access: !policy
+          ? "signed_in"
+          : policy.kind === "placeholder"
+            ? "placeholder"
+            : policy.example
+              ? "example"
+              : "scoped",
+        demo: policy?.kind === "scoped" ? policy.demo : "none",
+        topic,
         input_tokens: usage?.inputTokens,
         output_tokens: usage?.outputTokens,
       });
@@ -285,7 +357,11 @@ export async function POST(req: Request) {
           {
             ...(system ? { system } : {}),
             messages: prunedMessages,
-            maxOutputTokens: modelConfig.reasoning ? 16384 : 4096,
+            maxOutputTokens: placeholder
+              ? PLACEHOLDER_MAX_OUTPUT_TOKENS
+              : modelConfig.reasoning
+                ? 16384
+                : 4096,
             stopWhen: stepCountIs(stepBudget),
             prepareStep: ({ stepNumber }) =>
               stepNumber >= stepBudget - 1 ? { toolChoice: "none" } : undefined,

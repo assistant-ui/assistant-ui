@@ -250,7 +250,7 @@ export function AudioPlayer({
         />
       </div>
       <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-        {formatDuration(currentTime)}&nbsp;/ {durationLabel}
+        {`${formatDuration(currentTime)}\u00a0/ ${durationLabel}`}
       </span>
       <audio
         ref={audioRef}

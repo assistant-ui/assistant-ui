@@ -101,7 +101,7 @@ export function ReadAloud({
         <span
           className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}
         >
-          {elapsed} / {duration}
+          {`${elapsed} / ${duration}`}
         </span>
 
         <button
@@ -114,7 +114,7 @@ export function ReadAloud({
             "text-muted-foreground hover:text-foreground/90 shrink-0 rounded-full px-2 py-1 tabular-nums transition-colors",
           )}
         >
-          {rate}×
+          {`${rate}×`}
         </button>
 
         <Volume2Icon className="text-foreground/25 size-3.5 shrink-0" />

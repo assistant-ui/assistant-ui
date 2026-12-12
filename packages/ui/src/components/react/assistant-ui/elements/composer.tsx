@@ -263,7 +263,7 @@ export function ComposerCommandItem({
   return (
     <ComposerMenuItem active={active} {...props}>
       <command.icon className="text-muted-foreground size-3.5 shrink-0" />
-      <span className="font-medium">/{command.name}</span>
+      <span className="font-medium">{`/${command.name}`}</span>
       <span className="text-muted-foreground flex-1 truncate text-start text-xs">
         {command.description}
       </span>
@@ -440,7 +440,7 @@ export function ComposerVoice({
       </div>
       {recording ? (
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          0:{String(seconds).padStart(2, "0")}
+          {`0:${String(seconds).padStart(2, "0")}`}
         </span>
       ) : (
         <ShimmerLabel className="text-muted-foreground relative text-[13px]">
@@ -588,7 +588,7 @@ export function ComposerContext({
               warn ? "text-red-500 dark:text-red-400" : "text-muted-foreground",
             )}
           >
-            {Math.round(fraction * 100)}%
+            {`${Math.round(fraction * 100)}%`}
           </p>
         </div>
         <div className="bg-foreground/[0.06] inset-ring-border flex h-[5px] w-full gap-px overflow-hidden rounded-full inset-ring forced-colors:border">
@@ -618,7 +618,7 @@ export function ComposerContext({
               />
               <span className="flex-1">{segment.label}</span>
               <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-                {segment.value}k
+                {`${segment.value}k`}
               </span>
             </div>
           ))}
@@ -627,7 +627,7 @@ export function ComposerContext({
         <div className="text-muted-foreground flex items-center justify-between text-[13px]">
           <span>Total</span>
           <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-            {used}k / {usage.total}k
+            {`${used}k / ${usage.total}k`}
           </span>
         </div>
       </div>

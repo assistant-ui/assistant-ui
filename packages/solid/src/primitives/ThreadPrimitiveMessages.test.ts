@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, onCleanup, type JSX } from "solid-js";
-import { Dynamic, render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { createComponent, onCleanup } from "solid-js";
+import { Dynamic, render, type JSX } from "@solidjs/web";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type {
@@ -94,7 +94,7 @@ describe("ThreadPrimitiveMessages", () => {
     const { runtime, setMessages } = createTestRuntime();
     const el = mountChat(runtime, Row);
     expect(el.querySelectorAll("li")).toHaveLength(0);
-    flushTapSync(() =>
+    flushSync(() =>
       setMessages([
         message("u1", "hi"),
         { ...message("a1", "hello!"), role: "assistant" },
@@ -119,16 +119,16 @@ describe("ThreadPrimitiveMessages", () => {
       });
       return createComponent(Row, {});
     });
-    flushTapSync(() => setMessages([message("u1", "hello")]));
+    flushSync(() => setMessages([message("u1", "hello")]));
     const first = el.querySelector("li");
     expect(first?.textContent).toBe("hello");
     expect(mounts).toBe(1);
-    flushTapSync(() => setMessages([message("u1", "hello edited in place")]));
+    flushSync(() => setMessages([message("u1", "hello edited in place")]));
     expect(el.querySelector("li")).toBe(first);
     expect(first?.textContent).toBe("hello edited in place");
     expect(mounts).toBe(1);
     expect(unmounts).toBe(0);
-    flushTapSync(() => setMessages([message("u2", "replaced occupant")]));
+    flushSync(() => setMessages([message("u2", "replaced occupant")]));
     expect(el.querySelector('li[data-id="u1"]')).toBeNull();
     expect(el.querySelector('li[data-id="u2"]')?.textContent).toBe(
       "replaced occupant",
@@ -141,7 +141,7 @@ describe("ThreadPrimitiveMessages", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { runtime, setMessages } = createTestRuntime();
     const el = mountChat(runtime, Row);
-    flushTapSync(() =>
+    flushSync(() =>
       setMessages([
         message("a", "first"),
         message("b", "second"),
@@ -149,7 +149,7 @@ describe("ThreadPrimitiveMessages", () => {
       ]),
     );
     const [first, , third] = el.querySelectorAll("li");
-    flushTapSync(() =>
+    flushSync(() =>
       setMessages([message("a", "first"), message("c", "third")]),
     );
     await Promise.resolve();
@@ -163,9 +163,9 @@ describe("ThreadPrimitiveMessages", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { runtime, setMessages } = createTestRuntime();
     const el = mountChat(runtime, Row);
-    flushTapSync(() => setMessages([message("gone", "text")]));
+    flushSync(() => setMessages([message("gone", "text")]));
     expect(el.querySelectorAll("li")).toHaveLength(1);
-    flushTapSync(() => setMessages([]));
+    flushSync(() => setMessages([]));
     await Promise.resolve();
     expect(el.querySelectorAll("li")).toHaveLength(0);
     expect(error).not.toHaveBeenCalled();
@@ -179,12 +179,12 @@ describe("ThreadPrimitiveMessages", () => {
       return createComponent(Row, {});
     });
     const messages = [message("u1", "question")];
-    flushTapSync(() => setMessages(messages, true));
+    flushSync(() => setMessages(messages, true));
     expect(el.querySelectorAll("li")).toHaveLength(2);
     const tail = el.querySelector('li[data-role="assistant"]');
     const mountsAfterPlaceholder = mounts;
-    flushTapSync(() => setMessages(messages, true));
-    flushTapSync(() => setMessages(messages, true));
+    flushSync(() => setMessages(messages, true));
+    flushSync(() => setMessages(messages, true));
     expect(el.querySelector('li[data-role="assistant"]')).toBe(tail);
     expect(mounts).toBe(mountsAfterPlaceholder);
   });
@@ -205,10 +205,10 @@ describe("ThreadPrimitiveMessages", () => {
       message("u2", "three"),
       message("a2", "four"),
     ];
-    flushTapSync(() => setMessages(messages));
+    flushSync(() => setMessages(messages));
     expect(el.querySelectorAll("li")).toHaveLength(4);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    flushTapSync(() => setMessages(messages.slice(0, 2)));
+    flushSync(() => setMessages(messages.slice(0, 2)));
     await Promise.resolve();
     expect(el.querySelectorAll("li")).toHaveLength(2);
     expect(el.textContent).toBe("onetwo");
@@ -218,11 +218,11 @@ describe("ThreadPrimitiveMessages", () => {
   it("keeps row instances and their live scopes on reorders", () => {
     const { runtime, setMessages } = createTestRuntime();
     const el = mountChat(runtime, Row);
-    flushTapSync(() =>
+    flushSync(() =>
       setMessages([message("a", "first"), message("b", "second")]),
     );
     const [first, second] = el.querySelectorAll("li");
-    flushTapSync(() =>
+    flushSync(() =>
       setMessages([message("b", "updated second"), message("a", "first")]),
     );
     expect([...el.querySelectorAll("li")]).toEqual([second, first]);

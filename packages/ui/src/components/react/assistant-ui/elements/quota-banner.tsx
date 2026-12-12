@@ -55,12 +55,12 @@ export function QuotaBanner({
             tight && "text-amber-700 dark:text-amber-400",
           )}
         >
-          {left} {unit} left
+          {`${left} ${unit} left`}
         </span>
         <span
           className={cn(mono, "text-muted-foreground ms-auto tabular-nums")}
         >
-          resets in {resetsIn}
+          {`resets in ${resetsIn}`}
         </span>
       </div>
 
@@ -88,7 +88,7 @@ export function QuotaBanner({
 
       <div className="flex items-center gap-2">
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {used} of {limit} used
+          {`${used} of ${limit} used`}
         </span>
         <button
           type="button"

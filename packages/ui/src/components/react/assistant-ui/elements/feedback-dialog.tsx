@@ -55,7 +55,7 @@ export function FeedbackDialog({
         role="status"
         className={
           sent
-            ? "fade-in animate-in flex items-center gap-2.5 duration-300"
+            ? "fade-in animate-in flex items-center gap-2.5 duration-300 motion-reduce:animate-none"
             : "sr-only"
         }
       >

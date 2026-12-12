@@ -69,7 +69,9 @@ const request = () =>
   new Request("https://www.assistant-ui.com/api/suggestions", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ prompt: "Suggest follow-ups about thread state" }),
+    body: JSON.stringify({
+      messages: [{ role: "user", text: "Explain thread state" }],
+    }),
   });
 
 describe("POST /api/suggestions with the real OpenAI provider", () => {

@@ -66,7 +66,7 @@ export function QuoteReply({
           <div
             className={cn(
               floating,
-              "fade-in zoom-in-95 slide-in-from-top-1 animate-in flex items-center gap-0.5 rounded-full p-1 duration-200",
+              "fade-in zoom-in-95 slide-in-from-top-1 animate-in flex items-center gap-0.5 rounded-full p-1 duration-200 motion-reduce:animate-none",
             )}
           >
             {actions.map((action) => {
@@ -88,7 +88,7 @@ export function QuoteReply({
       </div>
 
       {quoted && (
-        <div className="fade-in slide-in-from-bottom-1 animate-in flex flex-col gap-1 duration-300">
+        <div className="fade-in slide-in-from-bottom-1 animate-in flex flex-col gap-1 duration-300 motion-reduce:animate-none">
           <span className={cn(mono, "text-muted-foreground")}>replying to</span>
           <div className="border-foreground/15 text-muted-foreground border-s-2 ps-2.5 text-xs leading-relaxed">
             {quoted}

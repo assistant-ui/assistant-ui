@@ -3,6 +3,7 @@ import { resource } from "@assistant-ui/tap";
 import type { ClientOutput } from "@assistant-ui/store";
 import type { ThreadListItemRuntime } from "../../runtime/api/thread-list-item-runtime";
 import { useThreadListItemSelectionEvents } from "../clients/thread-selection-events";
+import { createValueAccessor } from "./createValueAccessor";
 import { useSubscribable } from "./useSubscribable";
 import { handleThreadListAction } from "../../utils/handle-thread-list-action";
 
@@ -26,7 +27,7 @@ const useThreadListItemClient = ({
   useThreadListItemSelectionEvents(runtimeState.id, runtimeState.isMain);
 
   return {
-    getState: () => state,
+    getState: createValueAccessor(state),
     switchTo: (options) =>
       handleThreadListAction("switch", () => runtime.switchTo(options)),
     rename: (newTitle) =>

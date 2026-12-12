@@ -364,6 +364,10 @@ const useMainThreadFacade = (
   current: ClientOutput<"thread">,
 ): ClientOutput<"thread"> => useForwardingClient(current);
 
+const NO_RUNNING_THREADS: ReadonlySet<string> = new Set();
+const getNoRunningThreads = () => NO_RUNNING_THREADS;
+const subscribeToNothing = () => () => {};
+
 const useRemoteThreadListView = ({
   listState,
   mainThreadId,
@@ -375,6 +379,7 @@ const useRemoteThreadListView = ({
   ownerDestroySignal,
   threadFactory,
   useAdapters,
+  runningThreads,
   onSwitchTo,
   onRename,
   onUpdateCustom,
@@ -396,6 +401,7 @@ const useRemoteThreadListView = ({
   ownerDestroySignal: AbortSignal | undefined;
   threadFactory: RemoteThreadListProps["thread"];
   useAdapters: RemoteThreadListAdapter["unstable_useAdapters"];
+  runningThreads: RemoteThreadListAdapter["unstable_runningThreads"];
   onSwitchTo: (
     threadId: string,
     options?: { unarchive?: boolean },
@@ -424,6 +430,14 @@ const useRemoteThreadListView = ({
   // The one rule for an item's isMounted, read by the list item, the body's
   // copy of it, and (through the store) a hosting runtime's item state.
   const isBodyMounted = (bodyId: string) => hasThreadRuntime?.(bodyId) ?? true;
+  // Threads the backend runs, mounted here or not.
+  const remoteRunning = useSyncExternalStore(
+    runningThreads?.subscribe ?? subscribeToNothing,
+    runningThreads?.getSnapshot ?? getNoRunningThreads,
+    getNoRunningThreads,
+  );
+  const runsRemotely = (data: RemoteThreadData) =>
+    data.remoteId !== undefined && remoteRunning.has(data.remoteId);
   const bodyIds = useMemo(() => {
     if (!backgroundThreads) return [mainThreadId];
     const seen = new Set<string>();
@@ -546,7 +560,12 @@ const useRemoteThreadListView = ({
               remoteId: data.remoteId,
               // The list's own item reports selection; a body copy would repeat it.
               item: (isRunning) =>
-                itemElementFor(data, isRunning, isBodyMounted(id), false),
+                itemElementFor(
+                  data,
+                  isRunning || runsRemotely(data),
+                  isBodyMounted(id),
+                  false,
+                ),
               thread: wrapped,
               onAutomaticTitle,
             })
@@ -596,10 +615,10 @@ const useRemoteThreadListView = ({
         data.id,
         itemElementFor(
           data,
-          backgroundThreads
+          (backgroundThreads
             ? (bodyStateOf(data.id)?.isRunning ?? false)
             : itemMatchesId(data, listState, mainThreadId) &&
-                mainThreadClient.state.isRunning,
+              mainThreadClient.state.isRunning) || runsRemotely(data),
           isMounted(data.id),
           true,
         ),
@@ -2001,6 +2020,7 @@ const useRemoteThreadList = (
       ownerDestroySignal,
       threadFactory,
       useAdapters: ensureThread ? undefined : adapter.unstable_useAdapters,
+      runningThreads: adapter.unstable_runningThreads,
       onSwitchTo: (id, options) => switchToThread(id, options),
       onRename: (id, title) => rename(id, title),
       // Like reload, a write resolves once getState() reports it, so its caller can read it back.

@@ -1,5 +1,11 @@
 # @assistant-ui/agent-launcher
 
+## 0.1.18
+
+### Patch Changes
+
+- [#11009](https://github.com/assistant-ui/assistant-ui/pull/11009) [`6023113`](https://github.com/assistant-ui/assistant-ui/commit/602311321737b89149c18a788b4edabfb82de178) - chore: update dependencies ([@rupic-app](https://github.com/apps/rupic-app))
+
 ## 0.1.17
 
 ### Patch Changes

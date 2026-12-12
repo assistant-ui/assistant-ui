@@ -12,9 +12,11 @@ export const enqueueIfOpen = (
 ) => {
   try {
     controller.enqueue(chunk);
+    return true;
   } catch (error) {
     if (!isClosedControllerError(error)) throw error;
     onDrop?.(error);
+    return false;
   }
 };
 

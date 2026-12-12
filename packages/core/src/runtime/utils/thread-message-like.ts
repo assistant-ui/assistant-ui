@@ -1,5 +1,6 @@
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import { generateId } from "../../utils/id";
+import { isRecord } from "../../utils/json/is-json";
 import { parseDataUrl } from "../../utils/data-url";
 import type {
   ThreadStep,
@@ -229,7 +230,7 @@ export const fromThreadMessageLike = (
                 return keepWellFormed(part);
 
               case "generative-ui":
-                return part;
+                return keepWellFormed(part);
 
               case "tool-call": {
                 const {
@@ -251,18 +252,18 @@ export const fromThreadMessageLike = (
                   }),
                 };
 
-                if (part.args) {
-                  return {
-                    ...commonProps,
-                    args: part.args,
-                    argsText: part.argsText ?? JSON.stringify(part.args),
-                  };
-                }
-                return {
-                  ...commonProps,
-                  args: parsePartialJsonObject(part.argsText ?? "") ?? {},
-                  argsText: part.argsText ?? "",
-                };
+                const normalizedPart = isRecord(part.args)
+                  ? {
+                      ...commonProps,
+                      args: part.args,
+                      argsText: part.argsText ?? JSON.stringify(part.args),
+                    }
+                  : {
+                      ...commonProps,
+                      args: parsePartialJsonObject(part.argsText ?? "") ?? {},
+                      argsText: part.argsText ?? "",
+                    };
+                return keepWellFormed(normalizedPart);
               }
 
               case "audio": {

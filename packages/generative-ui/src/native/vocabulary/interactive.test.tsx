@@ -369,12 +369,12 @@ describe("native choice controls", () => {
       )!;
     expect(count().textContent).toBe(webCount().textContent);
     expect(count().textContent).toBe("1 of 3");
-    expect(fill().style.width).toBe("33.33333333333333%");
+    expect(fill().style.width).toBe("33.3333%");
     await press(row(native.container, "CheckboxGroup"));
     await changeWeb(web.container, "CheckboxGroup");
     expect(count().textContent).toBe(webCount().textContent);
     expect(count().textContent).toBe("2 of 3");
-    expect(fill().style.width).toBe("66.66666666666666%");
+    expect(fill().style.width).toBe("66.6667%");
     expect(nativeHandler).toHaveBeenCalledOnce();
     expect(webHandler).toHaveBeenCalledOnce();
     expect(nativeHandler.mock.calls[0]![0]).toEqual(

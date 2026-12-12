@@ -1,7 +1,7 @@
+import { flushSync } from "../testUtils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createComponent, createSignal, type JSX } from "solid-js";
-import { render } from "solid-js/web";
-import { flushTapSync } from "@assistant-ui/tap";
+import { flush, createComponent, createSignal } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import { AuiConfig, Derived } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
 import type {
@@ -39,11 +39,11 @@ const createTestRuntime = () => {
     onNew,
     setRunning: (value: boolean) => {
       isRunning = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
     setDisabled: (value: boolean) => {
       isDisabled = value;
-      flushTapSync(() => core.setAdapter(makeAdapter()));
+      flushSync(() => core.setAdapter(makeAdapter()));
     },
   };
 };
@@ -96,7 +96,9 @@ const mountInput = (
 
 const input = (textarea: HTMLTextAreaElement, text: string) => {
   textarea.value = text;
-  return textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  return flush(() =>
+    textarea.dispatchEvent(new InputEvent("input", { bubbles: true })),
+  );
 };
 
 const keydown = (
@@ -137,16 +139,16 @@ describe("ComposerPrimitiveInput", () => {
     const { runtime } = createTestRuntime();
     const textarea = mountInput(runtime, { value: "uncontrolled" });
     expect(textarea.value).toBe("");
-    flushTapSync(() => runtime.thread.composer.setText("draft"));
+    flushSync(() => runtime.thread.composer.setText("draft"));
     expect(textarea.value).toBe("draft");
-    flushTapSync(() => runtime.thread.composer.setText(""));
+    flushSync(() => runtime.thread.composer.setText(""));
     expect(textarea.value).toBe("");
   });
 
   it("preserves the browser's selection after typing in the middle of text", async () => {
     const { runtime } = createTestRuntime();
     const textarea = mountInput(runtime);
-    flushTapSync(() => runtime.thread.composer.setText("hello world"));
+    flushSync(() => runtime.thread.composer.setText("hello world"));
     textarea.focus();
     textarea.setSelectionRange(5, 5);
     textarea.setRangeText("!", 5, 5, "end");
@@ -181,8 +183,10 @@ describe("ComposerPrimitiveInput", () => {
       new CompositionEvent("compositionstart", { bubbles: true }),
     );
     textarea.value = "hello";
-    textarea.dispatchEvent(
-      new InputEvent("input", { bubbles: true, isComposing: true }),
+    flush(() =>
+      textarea.dispatchEvent(
+        new InputEvent("input", { bubbles: true, isComposing: true }),
+      ),
     );
     textarea.dispatchEvent(
       new CompositionEvent("compositionend", { bubbles: true, data: "hello" }),
@@ -208,7 +212,7 @@ describe("ComposerPrimitiveInput", () => {
     expect(runtime.thread.composer.getState().text).toBe("hello");
     expect(onNew).not.toHaveBeenCalled();
     expect(textarea.hasAttribute("submitOnEnter")).toBe(false);
-    setSubmitOnEnter(true);
+    flush(() => setSubmitOnEnter(true));
     expect(keydown(textarea)).toBe(false);
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
   });
@@ -218,12 +222,12 @@ describe("ComposerPrimitiveInput", () => {
     const textarea = mountInput(runtime, { disabled: false });
     input(textarea, "hello");
     expect(textarea.disabled).toBe(false);
-    setDisabled(true);
+    flush(() => setDisabled(true));
     expect(textarea.disabled).toBe(true);
     textarea.disabled = false;
     expect(keydown(textarea)).toBe(true);
     expect(onNew).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(textarea.disabled).toBe(false);
   });
 
@@ -245,7 +249,7 @@ describe("ComposerPrimitiveInput", () => {
     expect(textarea.name).toBe("prompt");
     expect(textarea.className).toBe("editor");
     expect(ref.mock.calls[0]![0]).toBe(textarea);
-    setName("message");
+    flush(() => setName("message"));
     expect(textarea.name).toBe("message");
     expect(textarea.getAttribute("aria-label")).toBe("message");
   });
@@ -261,9 +265,7 @@ describe("ComposerPrimitiveInput", () => {
       runtime.thread.getMessageByIndex(0).composer.getState().isEditing,
     ).toBe(false);
     expect(onNew).not.toHaveBeenCalled();
-    flushTapSync(() =>
-      runtime.thread.getMessageByIndex(0).composer.beginEdit(),
-    );
+    flushSync(() => runtime.thread.getMessageByIndex(0).composer.beginEdit());
     expect(textarea.value).toBe("original");
     input(textarea, "edited");
     expect(runtime.thread.getMessageByIndex(0).composer.getState().text).toBe(
@@ -292,12 +294,12 @@ describe("ComposerPrimitiveInput", () => {
         return disabled();
       },
     });
-    flushTapSync(() => runtime.thread.composer.setText("hello"));
+    flushSync(() => runtime.thread.composer.setText("hello"));
     expect(textarea.disabled).toBe(true);
     textarea.disabled = false;
     expect(keydown(textarea)).toBe(true);
     expect(onNew).not.toHaveBeenCalled();
-    setDisabled(false);
+    flush(() => setDisabled(false));
     expect(keydown(textarea)).toBe(false);
     await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
   });
@@ -346,9 +348,15 @@ describe("ComposerPrimitiveInput", () => {
       expect(handler).toHaveBeenCalledOnce();
       expect(onNew).not.toHaveBeenCalled();
       expect(runtime.thread.composer.getState().text).toBe("hello");
-      setVeto(false);
+      flush(() => setVeto(false));
       expect(keydown(textarea)).toBe(false);
       await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
     },
   );
+
+  it("falls back to the default name when name is explicitly undefined", () => {
+    const { runtime } = createTestRuntime();
+    const textarea = mountInput(runtime, { name: undefined });
+    expect(textarea.getAttribute("name")).toBe("input");
+  });
 });

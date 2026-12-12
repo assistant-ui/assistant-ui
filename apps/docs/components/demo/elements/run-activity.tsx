@@ -103,7 +103,8 @@ const TIMED_LABELS: Partial<Record<RunActivityStatus, string>> = {
 function RunDuration({ timing }: { timing: ActivityRun["timing"] }) {
   const running = useAuiState((s) => s.message.status?.type === "running");
   const elapsed = useTaskElapsed(timing, running);
-  return elapsed === undefined ? null : <>{formatElapsed(elapsed)}</>;
+  // A span, not bare text, so page translation can't detach the ticking label.
+  return elapsed === undefined ? null : <span>{formatElapsed(elapsed)}</span>;
 }
 
 const PART_COMPONENTS = {

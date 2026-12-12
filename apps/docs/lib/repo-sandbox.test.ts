@@ -2,7 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { createRepoSandbox, TimeBudgetedBash } from "./repo-sandbox";
 
 const mocks = vi.hoisted(() => ({ sourceRoot: "" }));
@@ -125,12 +134,18 @@ describe("createRepoSandbox", () => {
       commandTimeoutMs: 200,
     });
 
-    const startedAt = Date.now();
-    const output = await run(getToolkit, "sleep 30; echo finished");
+    // just-bash also fails any statement that starts after Date.now() passes
+    // the deadline, so a starved worker would fail `echo next`. Freezing Date
+    // leaves the deadline to just-bash's own timer, which stops the sleep.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const output = await run(getToolkit, "sleep 30; echo finished");
 
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
-    expect(output).not.toContain("finished");
-    expect(await run(getToolkit, "echo next")).toBe("next");
+      expect(output).toBe("bash: sleep exceeded its execution deadline");
+      expect(await run(getToolkit, "echo next")).toBe("next");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops every command once the sandbox spends its time budget", async () => {
@@ -151,46 +166,6 @@ describe("createRepoSandbox", () => {
     expect(Date.now() - startedAt).toBeLessThan(5_000);
   });
 
-  it("shares one budget between overlapping commands", async () => {
-    const bash = new TimeBudgetedBash({}, 300);
-
-    const startedAt = Date.now();
-    const results = await Promise.all([
-      bash.exec("sleep 30; echo finished"),
-      new Promise((resolve) => setTimeout(resolve, 150)).then(() =>
-        bash.exec("sleep 30; echo finished"),
-      ),
-    ]);
-
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
-    for (const result of results)
-      expect(result.stdout).not.toContain("finished");
-    expect((await bash.exec("echo after")).stdout).not.toContain("after");
-  });
-
-  it("does not count the time between commands", async () => {
-    const bash = new TimeBudgetedBash({}, 300);
-
-    expect((await bash.exec("sleep 0.1; echo one")).stdout).toBe("one\n");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect((await bash.exec("echo two")).stdout).toBe("two\n");
-  });
-
-  it("stops a command when the caller aborts it", async () => {
-    const bash = new TimeBudgetedBash({}, 60_000);
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(), 100);
-
-    const startedAt = Date.now();
-    const result = await bash.exec("sleep 30; echo finished", {
-      signal: controller.signal,
-    });
-
-    expect(Date.now() - startedAt).toBeLessThan(5_000);
-    expect(result.stdout).not.toContain("finished");
-    expect((await bash.exec("echo next")).stdout).toBe("next\n");
-  });
-
   it("keeps quick commands unaffected by the deadline", async () => {
     const getToolkit = createRepoSandbox({ toolPrompt: "" });
 
@@ -209,5 +184,94 @@ describe("createRepoSandbox", () => {
     expect(
       readFileSync(path.join(mocks.sourceRoot, "AGENTS.md"), "utf-8"),
     ).toBe("# assistant-ui\n");
+  });
+});
+
+describe("TimeBudgetedBash", () => {
+  // The budget runs on fake time, so a loaded machine cannot stretch it. Each
+  // command blocks on a real `sleep 30` that only the budget or the caller can
+  // stop, so a command that settles shows its deadline fired.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const track = <T>(settled: string[], name: string, result: Promise<T>) =>
+    result.finally(() => settled.push(name));
+
+  it("shares one budget between overlapping commands", async () => {
+    const bash = new TimeBudgetedBash({}, 300);
+    const settled: string[] = [];
+
+    const first = track(settled, "first", bash.exec("sleep 30; echo finished"));
+    await vi.advanceTimersByTimeAsync(150);
+    const second = track(
+      settled,
+      "second",
+      bash.exec("sleep 30; echo finished"),
+    );
+    await vi.advanceTimersByTimeAsync(149);
+    expect(settled).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    for (const result of await Promise.all([first, second]))
+      expect(result.stdout).not.toContain("finished");
+    expect((await bash.exec("echo after")).stdout).not.toContain("after");
+  });
+
+  it("refuses the next command when the deadline fires before the clock reaches it", async () => {
+    const bash = new TimeBudgetedBash({}, 300);
+    let clock = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+
+    try {
+      const first = bash.exec("sleep 30; echo finished");
+      clock = 299.4;
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect((await first).stdout).not.toContain("finished");
+      expect((await bash.exec("echo after")).stdout).not.toContain("after");
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("does not count the time between commands", async () => {
+    const bash = new TimeBudgetedBash({}, 300);
+    const settled: string[] = [];
+    const controller = new AbortController();
+
+    const first = bash.exec("sleep 30; echo one", {
+      signal: controller.signal,
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    controller.abort();
+    expect((await first).stdout).not.toContain("one");
+
+    await vi.advanceTimersByTimeAsync(400);
+    expect((await bash.exec("echo two")).stdout).toBe("two\n");
+
+    const third = track(settled, "third", bash.exec("sleep 30; echo three"));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(settled).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await third).stdout).not.toContain("three");
+  });
+
+  it("stops a command when the caller aborts it", async () => {
+    const bash = new TimeBudgetedBash({}, 60_000);
+    const controller = new AbortController();
+
+    const result = bash.exec("sleep 30; echo finished", {
+      signal: controller.signal,
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    controller.abort();
+
+    expect((await result).stdout).not.toContain("finished");
+    expect((await bash.exec("echo next")).stdout).toBe("next\n");
   });
 });

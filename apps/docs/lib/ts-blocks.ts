@@ -652,6 +652,10 @@ function packageExports(workspace: Map<string, string>) {
   return { implicitExports, signatureImports };
 }
 
+// The index reads only the workspace's manifests and built entry files, never
+// the checked pages, so every check in a process shares one build of it.
+let packages: ReturnType<typeof packageExports> | undefined;
+
 const SECTION_PACKAGES: [RegExp, string][] = [
   [/\/react-native\//, "@assistant-ui/react-native"],
   [/\/vue\//, "@assistant-ui/vue"],
@@ -717,7 +721,7 @@ export async function checkTsBlocks(
   for (const page of pages) {
     const source = read(page);
     const reference =
-      /\/api-reference\//.test(page) ||
+      /\/api-reference(\/|\.mdx$)/.test(page) ||
       source.includes(
         "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
       );
@@ -1082,7 +1086,6 @@ export async function checkTsBlocks(
   // pass 2 adds those imports and reports what is still wrong.
   const first = await tsc();
   const implicit = new Map<string, string[]>();
-  let packages: ReturnType<typeof packageExports> | undefined;
   for (const [file, list] of first.errors) {
     const entry = prepared.get(file)!;
     const sectionPackage = SECTION_PACKAGES.find(([re]) =>
@@ -1098,7 +1101,7 @@ export async function checkTsBlocks(
     const names = new Set(
       list.flatMap((e) => {
         const m = UNRESOLVED.exec(e.text);
-        return m ? [m[2]!] : [];
+        return m && !entry.signature?.names.includes(m[2]!) ? [m[2]!] : [];
       }),
     );
     if (!names.size) continue;
