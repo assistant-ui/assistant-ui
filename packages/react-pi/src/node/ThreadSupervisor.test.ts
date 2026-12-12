@@ -658,39 +658,44 @@ describe("PiThreadSupervisor", () => {
       "@earendil-works/pi-coding-agent",
     );
     const cwd = await mkdtemp(join(tmpdir(), "pi-native-reload-"));
-    const extensionPath = join(cwd, "extension.ts");
-    await writeFile(extensionPath, extensionSource);
-    const modelRuntime = await actual.ModelRuntime.create({
-      authPath: join(cwd, "auth.json"),
-      modelsPath: null,
-      refreshOnCreate: false,
-    });
-    const settingsManager = actual.SettingsManager.inMemory();
-    const resourceLoader = new actual.DefaultResourceLoader({
-      cwd,
-      agentDir: cwd,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      additionalExtensionPaths: [extensionPath],
-    });
-    await resourceLoader.reload();
-    sdk.create.mockReturnValue(actual.SessionManager.inMemory(cwd));
-    const sessions: AgentSession[] = [];
-    sdk.createAgentSession.mockImplementation(async (options) => {
-      const result = await actual.createAgentSession(options);
-      sessions.push(result.session);
-      return result;
-    });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      modelRuntime,
-      allowResourceReload,
-      configureSession: () => ({ settingsManager, resourceLoader }),
-    });
-    return { cwd, extensionPath, sessions, supervisor };
+    try {
+      const extensionPath = join(cwd, "extension.ts");
+      await writeFile(extensionPath, extensionSource);
+      const modelRuntime = await actual.ModelRuntime.create({
+        authPath: join(cwd, "auth.json"),
+        modelsPath: null,
+        refreshOnCreate: false,
+      });
+      const settingsManager = actual.SettingsManager.inMemory();
+      const resourceLoader = new actual.DefaultResourceLoader({
+        cwd,
+        agentDir: cwd,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        additionalExtensionPaths: [extensionPath],
+      });
+      await resourceLoader.reload();
+      sdk.create.mockReturnValue(actual.SessionManager.inMemory(cwd));
+      const sessions: AgentSession[] = [];
+      sdk.createAgentSession.mockImplementation(async (options) => {
+        const result = await actual.createAgentSession(options);
+        sessions.push(result.session);
+        return result;
+      });
+      const supervisor = new PiThreadSupervisor({
+        workspacePath: cwd,
+        modelRuntime,
+        allowResourceReload,
+        configureSession: () => ({ settingsManager, resourceLoader }),
+      });
+      return { cwd, extensionPath, sessions, supervisor };
+    } catch (error) {
+      await rm(cwd, { recursive: true, force: true });
+      throw error;
+    }
   };
   const reloadExtension = (command: string) => `
     export default function (pi) {
@@ -716,6 +721,43 @@ describe("PiThreadSupervisor", () => {
       const runner = host.sessions[0]?.extensionRunner;
       expect(runner?.getCommand("old")).toBeDefined();
       expect(runner?.getCommand("new")).toBeUndefined();
+    } finally {
+      await host.supervisor.dispose();
+      await rm(host.cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("settles a real reload whose session_start asks for UI after disposal", async () => {
+    const host = await realReloadHost(
+      true,
+      `export default function (pi) {
+        pi.registerCommand("reload-runtime", {
+          description: "Reload",
+          handler: async (_args, ctx) => { await ctx.reload(); },
+        });
+        pi.on("session_start", async (event, ctx) => {
+          if (event.reason !== "reload") return;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          await ctx.ui.confirm("late", "?");
+        });
+      }`,
+    );
+    try {
+      const { id } = (await host.supervisor.createThread()).metadata;
+      const reloading = host.supervisor.sendMessage(id, {
+        content: "/reload-runtime",
+      });
+      await host.supervisor.dispose();
+      await expect(
+        Promise.race([
+          reloading.then(
+            () => "settled",
+            () => "settled",
+          ),
+          new Promise((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]),
+      ).resolves.toBe("settled");
+      await expect(host.supervisor.createThread()).resolves.toBeDefined();
     } finally {
       await host.supervisor.dispose();
       await rm(host.cwd, { recursive: true, force: true });

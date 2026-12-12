@@ -125,6 +125,14 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     expect(bridge.pending()).toHaveLength(0);
   });
 
+  it("dismisses requests opened after dismissAll", async () => {
+    const { bridge } = harness();
+    bridge.dismissAll();
+    expect(await bridge.ui.confirm("A", "?")).toBe(false);
+    expect(await bridge.ui.select("B", ["x"])).toBeUndefined();
+    expect(bridge.pending()).toHaveLength(0);
+  });
+
   it("ignores a response for an unknown/already-resolved request", () => {
     const { bridge } = harness();
     expect(bridge.resolve({ requestId: "nope", confirmed: true })).toBe(false);

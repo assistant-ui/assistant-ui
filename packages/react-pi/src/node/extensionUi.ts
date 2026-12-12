@@ -124,7 +124,8 @@ export interface SupervisorUiBridge {
   /** Resolve a pending request from a client response. Returns false if the id
    * is unknown (already resolved or never existed). */
   resolve: (response: PiHostUiResponse) => boolean;
-  /** Settle every pending request as dismissed (e.g. on session teardown). */
+  /** Settle every pending request as dismissed and dismiss later ones
+   * immediately (session teardown). */
   dismissAll: () => void;
 }
 
@@ -143,6 +144,7 @@ export const createSupervisorUiBridge = (
   deps: SupervisorUiBridgeDeps,
 ): SupervisorUiBridge => {
   const pendingById = new Map<string, PendingEntry>();
+  let closed = false;
 
   /** Register a blocking request and return a promise that resolves to the
    * dialog's native return value (or `dismissValue` on abort/timeout/dismiss). */
@@ -153,6 +155,10 @@ export const createSupervisorUiBridge = (
     opts: DialogOpts,
   ): Promise<T> =>
     new Promise<T>((resolvePromise) => {
+      if (closed) {
+        resolvePromise(dismissValue);
+        return;
+      }
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const onAbort = () => finish(dismissValue);
@@ -306,6 +312,7 @@ export const createSupervisorUiBridge = (
       return true;
     },
     dismissAll: () => {
+      closed = true;
       for (const entry of [...pendingById.values()]) entry.dismiss();
     },
   };
