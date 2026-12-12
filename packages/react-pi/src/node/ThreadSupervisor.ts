@@ -1092,8 +1092,13 @@ export class PiThreadSupervisor {
     let model: PiRegistryModel | undefined;
     if (context.model) {
       try {
-        const runtime = await this.getModelRuntime();
-        model = runtime.getModel(context.model.provider, context.model.modelId);
+        const modelRef = context.model;
+        model = await this.withModelOperation(async () =>
+          (await this.getModelRuntime()).getModel(
+            modelRef.provider,
+            modelRef.modelId,
+          ),
+        );
       } catch {
         model = undefined;
       }

@@ -79,7 +79,9 @@ Every session shares a supplied runtime, so a provider that one session's
 extension registers or overrides applies to all of them; without the option,
 each session keeps its own runtime.
 
-**Native resource reload (restricted):** registered Pi extension commands can
+**Native resource reload (experimental, restricted):** this option is
+experimental and may change or be removed; do not rely on it in production.
+Registered Pi extension commands can
 call `ctx.reload()` when the node host explicitly sets
 `allowResourceReload: true`. Enable this only if the host exclusively owns
 Pi's process-wide API provider registry and there are no other provider

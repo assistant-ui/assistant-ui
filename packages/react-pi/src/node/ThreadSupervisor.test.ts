@@ -357,7 +357,6 @@ describe("PiThreadSupervisor", () => {
         allowResourceReload: true,
         configureSession: () => ({
           settingsManager,
-          tools: [],
           resourceLoader,
         }),
       });
@@ -447,6 +446,59 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
+  it("rejects reload while a cold snapshot initializes the model runtime", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const live = createLiveSession(prompt);
+    Object.assign(live, { sessionId: "t2", sessionFile: undefined });
+    const reload = vi.fn(async () => {});
+    Object.assign(live, { reload });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValueOnce({ session: live });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    try {
+      await supervisor.createThread();
+      let releaseRuntime!: () => void;
+      sdk.modelRuntimeCreate.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseRuntime = () =>
+              resolve({
+                refresh: vi.fn(async () => ({
+                  aborted: false,
+                  errors: new Map(),
+                })),
+                getAvailableSnapshot: vi.fn(() => []),
+                getModels: vi.fn(() => []),
+                getModel: vi.fn(() => undefined),
+              });
+          }),
+      );
+      const cold = supervisor.getThread("t1");
+      await vi.waitFor(() => expect(releaseRuntime).toBeDefined());
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(live.bindExtensions).mock.calls[0]?.[0]
+          ?.commandContextActions;
+        try {
+          await actions?.reload();
+        } catch {
+          // Pi catches command errors before reporting a handled prompt.
+        }
+        options?.preflightResult?.("handled");
+      });
+      await expect(
+        supervisor.sendMessage("t2", { content: "/reload-runtime" }),
+      ).rejects.toThrow("no concurrent session or model operation");
+      expect(reload).not.toHaveBeenCalled();
+      releaseRuntime();
+      await cold;
+    } finally {
+      await supervisor.dispose();
+    }
+  });
+
   it("propagates native reload failures even when Pi handles the command", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
     const session = createLiveSession(prompt);
@@ -481,6 +533,93 @@ describe("PiThreadSupervisor", () => {
       expect(errors).toEqual(["resource load failed"]);
     } finally {
       await supervisor.dispose();
+    }
+  });
+
+  const realReloadHost = async (
+    allowResourceReload: boolean,
+    extensionSource: string,
+  ) => {
+    const actual = await vi.importActual<typeof PiSdk>(
+      "@earendil-works/pi-coding-agent",
+    );
+    const cwd = await mkdtemp(join(tmpdir(), "pi-native-reload-"));
+    const extensionPath = join(cwd, "extension.ts");
+    await writeFile(extensionPath, extensionSource);
+    const modelRuntime = await actual.ModelRuntime.create({
+      authPath: join(cwd, "auth.json"),
+      modelsPath: null,
+      refreshOnCreate: false,
+    });
+    const settingsManager = actual.SettingsManager.inMemory();
+    const resourceLoader = new actual.DefaultResourceLoader({
+      cwd,
+      agentDir: cwd,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      additionalExtensionPaths: [extensionPath],
+    });
+    await resourceLoader.reload();
+    sdk.create.mockReturnValue(actual.SessionManager.inMemory(cwd));
+    const sessions: AgentSession[] = [];
+    sdk.createAgentSession.mockImplementation(async (options) => {
+      const result = await actual.createAgentSession(options);
+      sessions.push(result.session);
+      return result;
+    });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      modelRuntime,
+      allowResourceReload,
+      configureSession: () => ({ settingsManager, resourceLoader }),
+    });
+    return { cwd, extensionPath, sessions, supervisor };
+  };
+  const reloadExtension = (command: string) => `
+    export default function (pi) {
+      pi.registerCommand("reload-runtime", {
+        description: "Reload",
+        handler: async (_args, ctx) => { await ctx.reload(); },
+      });
+      pi.registerCommand("${command}", {
+        description: "Marker",
+        handler: async () => {},
+      });
+    }
+  `;
+
+  it("refuses a real native reload unless the host opts in", async () => {
+    const host = await realReloadHost(false, reloadExtension("old"));
+    try {
+      const { id } = (await host.supervisor.createThread()).metadata;
+      await writeFile(host.extensionPath, reloadExtension("new"));
+      await expect(
+        host.supervisor.sendMessage(id, { content: "/reload-runtime" }),
+      ).rejects.toThrow("allowResourceReload");
+      const runner = host.sessions[0]?.extensionRunner;
+      expect(runner?.getCommand("old")).toBeDefined();
+      expect(runner?.getCommand("new")).toBeUndefined();
+    } finally {
+      await host.supervisor.dispose();
+      await rm(host.cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("surfaces extension load errors from a real native reload", async () => {
+    const host = await realReloadHost(true, reloadExtension("old"));
+    try {
+      const { id } = (await host.supervisor.createThread()).metadata;
+      await writeFile(host.extensionPath, "export default function (");
+      await expect(
+        host.supervisor.sendMessage(id, { content: "/reload-runtime" }),
+      ).rejects.toThrow(/extension\.ts/);
+      await expect(host.supervisor.getThread(id)).resolves.toBeDefined();
+    } finally {
+      await host.supervisor.dispose();
+      await rm(host.cwd, { recursive: true, force: true });
     }
   });
 
@@ -1310,10 +1449,8 @@ describe("PiThreadSupervisor", () => {
 
     await supervisor.sendMessage("t1", { content: "hello" });
     rejectPrompt(new Error("run failed"));
-    await Promise.resolve();
-    await Promise.resolve();
 
-    expect(errors).toEqual(["run failed"]);
+    await vi.waitFor(() => expect(errors).toEqual(["run failed"]));
   });
 
   it("accepts the legacy boolean preflight callback", async () => {
