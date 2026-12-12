@@ -650,7 +650,11 @@ describe("MessagePrimitive.Parts", () => {
     const messages: ThreadMessageLike[] = [
       { id: "message", role: "assistant", content: toolCall("chart") },
     ];
-    const HostApp = resource(function HostApp({ enabled }: { enabled: boolean }) {
+    const HostApp = resource(function HostApp({
+      enabled,
+    }: {
+      enabled: boolean;
+    }) {
       return {
         render: Mcp,
         resolveApp: () =>
@@ -663,7 +667,7 @@ describe("MessagePrimitive.Parts", () => {
       return (
         <MessagePrimitiveParts>
           {({ part }) =>
-            part.type === "tool-call" ? part.toolUI ?? <Fallback /> : null
+            part.type === "tool-call" ? (part.toolUI ?? <Fallback />) : null
           }
         </MessagePrimitiveParts>
       );

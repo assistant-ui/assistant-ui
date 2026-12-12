@@ -260,7 +260,11 @@ describe("McpAppRenderer", () => {
     );
 
     view.rerender(
-      <Harness host={host} part={part} resolveApp={() => ({ app, result: 3 })} />,
+      <Harness
+        host={host}
+        part={part}
+        resolveApp={() => ({ app, result: 3 })}
+      />,
     );
     await waitFor(() => expect(framePropsCalls().at(-1)?.output).toBe(3));
     expect(host.loadResource).toHaveBeenCalledOnce();
