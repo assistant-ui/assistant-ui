@@ -15,23 +15,32 @@ export function apiSurfaceFileName(packageName) {
   return `${packageName.replace(/^@/, "").replaceAll("/", "__")}.ts`;
 }
 
-export function parseWorkspaceGlobs(source) {
-  const globs = [];
-  let inPackages = false;
+// Reads a top-level list such as `packages:` or `trustPolicyExclude:` from
+// pnpm-workspace.yaml.
+export function parseWorkspaceList(source, key) {
+  const items = [];
+  let inList = false;
   for (const line of source.split("\n")) {
-    if (/^packages:\s*$/.test(line)) {
-      inPackages = true;
+    if (
+      line.startsWith(`${key}:`) &&
+      /^\s*$/.test(line.slice(key.length + 1))
+    ) {
+      inList = true;
       continue;
     }
-    if (!inPackages) continue;
+    if (!inList) continue;
     if (/^\s*(?:#.*)?$/.test(line)) continue;
     const entry = line.match(
       /^\s+-\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))\s*(?:#.*)?$/,
     );
     if (!entry) break;
-    globs.push(entry[1] ?? entry[2] ?? entry[3]);
+    items.push(entry[1] ?? entry[2] ?? entry[3]);
   }
-  return globs;
+  return items;
+}
+
+export function parseWorkspaceGlobs(source) {
+  return parseWorkspaceList(source, "packages");
 }
 
 export function readWorkspaceManifestEntries(root) {
