@@ -63,7 +63,7 @@ export const states = defineStates([
   {
     key: "failed",
     label: "Failed",
-    note: "One server could not start, so it shows a red dot and no tools.",
+    note: "One server could not start, so it shows a failed status with a red dot and no tool count.",
     Component: () => (
       <McpServerPanel
         servers={[

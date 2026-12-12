@@ -90,7 +90,9 @@ export function McpServerPanel({
               {server.name}
             </span>
             <span className={cn(mono, "text-muted-foreground shrink-0")}>
-              {`${server.tools.length} tools`}
+              {server.status === "connected"
+                ? `${server.tools.length} tools`
+                : LABEL[server.status]}
             </span>
             <span
               aria-hidden
@@ -99,7 +101,9 @@ export function McpServerPanel({
                 DOT[server.status],
               )}
             />
-            <span className="sr-only">{LABEL[server.status]}</span>
+            {server.status === "connected" && (
+              <span className="sr-only">{LABEL[server.status]}</span>
+            )}
           </>
         );
         return (

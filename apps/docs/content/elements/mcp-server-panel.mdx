@@ -3,7 +3,7 @@ title: "Server panel"
 description: "Which servers are connected, what each one brought, and which is still waiting on you."
 ---
 
-A compact list of MCP servers, each row collapsed to a name and a status dot until you open it for its transport and tool list. With a runtime the servers come from your MCP connections; standalone you pass the list in.
+A compact list of MCP servers, each row collapsed to a name, its tool count (or status when unavailable), and a status dot until you open it for its transport and tool list. With a runtime the servers come from your MCP connections; standalone you pass the list in.
 
 ## Getting started
 
@@ -139,13 +139,13 @@ export function Servers() {
 <div data-slot="mcp-server-panel">
   <div>{/* "n of m connected" */}</div>
   <button aria-expanded>
-    {/* chevron, plug icon, name, tool count, status dot */}
+    {/* chevron, plug icon, name, tool count or status label, status dot */}
   </button>
   {/* expanded: transport, status label, optional Authorize action, tool chips */}
 </div>
 ```
 
-The header count only tallies servers whose `status` is `"connected"`. The status dot is emerald for connected, a pulsing dim dot for connecting, amber for needs-auth, and red for failed, each paired with screen-reader-only text. The Authorize pill only renders on a needs-auth row when `onAuthorize` is passed; without it the row expands with no way to act on it.
+The header count only tallies servers whose `status` is `"connected"`. Connected rows show their tool count beside an emerald dot and screen-reader `"connected"` text; `connecting`, `needs-auth`, and `failed` rows show their status label visibly in place of a tool count beside a pulsing dim, amber, or red dot so status is not conveyed by color alone. The Authorize pill only renders on a needs-auth row when `onAuthorize` is passed; without it the row expands with no way to act on it.
 
 ## Examples
 
