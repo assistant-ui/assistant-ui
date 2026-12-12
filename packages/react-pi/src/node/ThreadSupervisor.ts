@@ -318,7 +318,10 @@ export class PiThreadSupervisor {
       }
       await record.session.setModel(model);
       record.lastError = undefined;
-      this.emit(record, { type: "snapshot", snapshot: this.snapshotOf(record) });
+      this.emit(record, {
+        type: "snapshot",
+        snapshot: this.snapshotOf(record),
+      });
     });
   }
 
@@ -534,7 +537,9 @@ export class PiThreadSupervisor {
         record.inFlightPrompts >
           (scope?.record === record && scope.active ? 1 : 0)
       ) {
-        throw new Error("Wait for the Pi session to become idle before reloading");
+        throw new Error(
+          "Wait for the Pi session to become idle before reloading",
+        );
       }
       this.reloadingRecord = record;
       this.reloadError = undefined;
@@ -567,7 +572,10 @@ export class PiThreadSupervisor {
     }
   }
 
-  private unsupportedCommandAction(record: ThreadRecord, action: string): never {
+  private unsupportedCommandAction(
+    record: ThreadRecord,
+    action: string,
+  ): never {
     const error = new Error(`Pi node adapter does not support ctx.${action}()`);
     const scope = this.promptScope.getStore();
     if (scope?.record === record && scope.active) scope.error ??= error;

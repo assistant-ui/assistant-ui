@@ -2177,6 +2177,7 @@ interface PiThreadSupervisorOptions {
   agentDir?: string;
   model?: PiSessionModel;
   modelRuntime?: ModelRuntime;
+  allowResourceReload?: boolean;
   configureSession?: (context: {
     cwd: string;
     signal: AbortSignal | undefined;

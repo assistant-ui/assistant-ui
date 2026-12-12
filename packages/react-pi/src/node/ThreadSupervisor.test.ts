@@ -355,7 +355,11 @@ describe("PiThreadSupervisor", () => {
         workspacePath: cwd,
         modelRuntime,
         allowResourceReload: true,
-        configureSession: () => ({ settingsManager, tools: [], resourceLoader }),
+        configureSession: () => ({
+          settingsManager,
+          tools: [],
+          resourceLoader,
+        }),
       });
       const before = await supervisor.createThread({ title: "Keep me" });
       const id = before.metadata.id;
