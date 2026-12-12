@@ -14,6 +14,11 @@ const POLL_RUNNING_MS = 3_000;
 const POLL_IDLE_MS = 15_000;
 // How long after a run was seen starting the list is read at the running pace, so a thread left mid-run shows as running at once.
 const POKE_WINDOW_MS = 30_000;
+// How many off-page threads one tick reads, and how long a read that failed waits before it is tried again: a long off-page list is covered over several ticks instead of every thread being read every 3 s.
+const UNLISTED_READS_PER_TICK = 5;
+const UNLISTED_RETRY_MS = POLL_IDLE_MS;
+// A thread whose off-page read keeps failing stops reading as running instead of spinning forever. Nothing reads it again on its own: it comes back only when the list returns it on the first page, or when something else records it, such as a fetch when the thread is opened.
+const UNLISTED_MAX_FAILURES = 5;
 
 export type CloudRunningThreads = RemoteThreadListRunningStore & {
   /** Records the run state of threads a list or fetch returned. */
@@ -43,6 +48,10 @@ const createCloudRunningThreads = (
   let refreshPending = false;
   // When a run this session followed ended: a list read before that must not report its thread as running again.
   const settledAt = new Map<string, number>();
+  // Off-page reads that failed, and the tick they failed on, so a thread whose read keeps failing is retried at a slower pace.
+  const unlistedFailures = new Map<string, { count: number; at: number }>();
+  // Where the last tick stopped reading the off-page threads.
+  let unlistedCursor = 0;
   const listeners = new Set<() => void>();
 
   const pageHidden = () =>
@@ -70,6 +79,8 @@ const createCloudRunningThreads = (
         supported = false;
         continue;
       }
+      // The list read it, so a failed off-page read of it no longer counts.
+      unlistedFailures.delete(thread.id);
       if (
         Date.now() - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
         thread.run &&
@@ -91,8 +102,20 @@ const createCloudRunningThreads = (
     const listed = new Set(threads.map((thread) => thread.id));
     const unlisted = [...running].filter((id) => !listed.has(id));
     if (unlisted.length === 0) return;
+    // A read that failed waits before it is tried again, and one tick reads only a slice of the list, so the off-page reads stay bounded however many threads run.
+    const due = unlisted.filter(
+      (id) =>
+        Date.now() - (unlistedFailures.get(id)?.at ?? 0) >= UNLISTED_RETRY_MS,
+    );
+    if (due.length === 0) return;
+    const start = unlistedCursor % due.length;
+    const batch = [...due.slice(start), ...due.slice(0, start)].slice(
+      0,
+      UNLISTED_READS_PER_TICK,
+    );
+    unlistedCursor = start + batch.length;
     const fetched = await Promise.all(
-      unlisted.map((id) =>
+      batch.map((id) =>
         cloud.threads
           .get(id)
           // Only a thread Cloud no longer has is gone; any other failure leaves its state as it was.
@@ -103,13 +126,31 @@ const createCloudRunningThreads = (
           ),
       ),
     );
-    const gone = unlisted.filter((_, index) => fetched[index] === undefined);
-    record(fetched.filter((thread) => thread != null));
-    if (gone.length > 0 && getOptions().enabled) {
-      const next = new Set(running);
-      for (const id of gone) next.delete(id);
-      set(next);
+    const gone = batch.filter((_, index) => fetched[index] === undefined);
+    const failed = batch.filter((_, index) => fetched[index] === null);
+    for (const [index, id] of batch.entries()) {
+      if (fetched[index] !== null) {
+        unlistedFailures.delete(id);
+        continue;
+      }
+      unlistedFailures.set(id, {
+        count: (unlistedFailures.get(id)?.count ?? 0) + 1,
+        at: Date.now(),
+      });
     }
+    record(fetched.filter((thread) => thread != null));
+    if (!getOptions().enabled) return;
+    const unconfirmed = failed.filter(
+      (id) => (unlistedFailures.get(id)?.count ?? 0) >= UNLISTED_MAX_FAILURES,
+    );
+    if (gone.length === 0 && unconfirmed.length === 0) return;
+    const next = new Set(running);
+    for (const id of gone) next.delete(id);
+    for (const id of unconfirmed) {
+      next.delete(id);
+      unlistedFailures.delete(id);
+    }
+    set(next);
   };
 
   // A hidden page reads nothing, so it also holds no timer: the visible edge resumes the reads instead of every tick waking the tab to skip the request.
@@ -186,6 +227,7 @@ const createCloudRunningThreads = (
     record,
     settled: (threadId) => {
       settledAt.set(threadId, Date.now());
+      unlistedFailures.delete(threadId);
       if (!running.has(threadId)) return;
       const next = new Set(running);
       next.delete(threadId);
