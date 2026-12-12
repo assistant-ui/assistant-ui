@@ -20,6 +20,7 @@ def generate_openai_style_id():
 class OpenAIStreamEncoder(StreamEncoder):
     def __init__(self, model="assistant_stream", system_fingerprint="fp_0000000000"):
         self.id = generate_openai_style_id()
+        self.created = int(time.time())
         self.model = model
         self.system_fingerprint = system_fingerprint
         pass
@@ -34,7 +35,7 @@ class OpenAIStreamEncoder(StreamEncoder):
         response = {
             "id": self.id,
             "object": "chat.completion.chunk",
-            "created": int(time.time()),
+            "created": self.created,
             "model": self.model,
             "system_fingerprint": self.system_fingerprint,
             "choices": [
