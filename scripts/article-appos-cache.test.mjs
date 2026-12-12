@@ -16,11 +16,10 @@ import { test } from "node:test";
 // (apps/docs/scripts/build-appos-examples.mjs) and keeps them in its own
 // outputs. Each such example is a workspace devDependency of the docs, so a
 // cached docs build must miss when one of them changes, and what the example
-// imports must build first. The docs build runs `next build` in the example
-// itself, in the example's `.next`, so the example's own build must finish
-// before it. The other docs tasks don't use the example's build and must not
-// run it. This runs Turbo's planner on a three-package fixture with the
-// repo's real turbo.json files.
+// imports must build first. The docs build runs its own `next build` in the
+// example, apart from the example's `.next`, so no docs task runs the
+// example's own build. This runs Turbo's planner on a three-package fixture
+// with the repo's real turbo.json files.
 const repo = resolve(import.meta.dirname, "..");
 const docs = "apps/docs";
 const app = "examples/with-article-assistant";
@@ -126,20 +125,14 @@ writeFileSync("${bundle}", "built");`,
       run.includes(`${libName}#build`),
       `docs ${task}: what the example imports builds first`,
     );
-    assert.equal(
-      run.includes(`${name}#build`),
-      task === "build",
-      `docs ${task}: the example's own build runs only for the docs build`,
+    assert.ok(
+      !run.includes(`${name}#build`),
+      `docs ${task}: the example's own build does not run`,
     );
   }
 
-  const baseline = plan();
   assert.ok(
-    baseline.dependencies.includes(`${name}#build`),
-    "the example's own build finishes before the docs build",
-  );
-  assert.ok(
-    baseline.outputs.includes("public/appos/**"),
+    plan().outputs.includes("public/appos/**"),
     "the docs build caches the bundles it writes",
   );
 

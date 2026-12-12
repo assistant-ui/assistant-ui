@@ -449,8 +449,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ai-sdk
       '@assistant-ui/appos':
-        specifier: ^0.0.2
-        version: 0.0.2(react@19.3.1)
+        specifier: ^0.0.17
+        version: 0.0.17(@ai-sdk/provider@4.0.40)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@assistant-ui/appos-host':
         specifier: ^0.0.14
         version: 0.0.14(react@19.3.1)
@@ -8649,12 +8649,16 @@ packages:
       react:
         optional: true
 
-  '@assistant-ui/appos@0.0.2':
-    resolution: {integrity: sha512-iZVkf0dJWU14Nzbz3Bv1MllA9j3cxdT1D0OsYXnQZ7tEllJ30vPpMAvohcLnEB0L5bnZdpZXvNKUEzCCHyihYQ==}
+  '@assistant-ui/appos@0.0.17':
+    resolution: {integrity: sha512-kl4OZBVCoTpejM0+SSMOpKM3wHYRXWoN+Zf7W0iGsql9HdSp3LpYriAHhwm7f85TVMzrgst/qZDT3bqP/DXlZA==}
+    hasBin: true
     peerDependencies:
-      react: ^19.0.0
+      '@ai-sdk/provider': ^4.0.0
+      vite: ^8.0.0
     peerDependenciesMeta:
-      react:
+      '@ai-sdk/provider':
+        optional: true
+      vite:
         optional: true
 
   '@assistant-ui/passport@0.1.6':
@@ -17576,6 +17580,11 @@ packages:
   esbuild-plugin-tailwindcss@2.2.0:
     resolution: {integrity: sha512-xzLRHuDZfbDAld+PlQkY028juyfMrYaMRsB4yLfvF3hKBna/cq3bWAHNKz2WQ2YbwbYwYh3B33N1oqBUoX7aww==}
 
+  esbuild-wasm@0.28.2:
+    resolution: {integrity: sha512-GccVwhv3mmOUVQHCQm2Ox/rby8n/EqUwvZxE6Pjfikrq/lWw9g9WX/u9EykWnpot3Ko6j426DgQdea2xWKIAQA==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
     engines: {node: '>=18'}
@@ -24235,12 +24244,13 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@assistant-ui/appos@0.0.2(react@19.3.1)':
+  '@assistant-ui/appos@0.0.17(@ai-sdk/provider@4.0.40)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      esbuild: 0.28.2
+      esbuild-wasm: 0.28.2
       wbn: 0.0.10
     optionalDependencies:
-      react: 19.3.1
+      '@ai-sdk/provider': 4.0.40
+      vite: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
 
   '@assistant-ui/passport@0.1.6':
     dependencies:
@@ -35422,6 +35432,8 @@ snapshots:
       autoprefixer: 10.7.1(postcss@8.5.34)
       postcss: 8.5.34
       postcss-modules: 6.0.1(postcss@8.5.34)
+
+  esbuild-wasm@0.28.2: {}
 
   esbuild@0.28.2:
     optionalDependencies:
