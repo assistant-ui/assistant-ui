@@ -131,6 +131,10 @@ const makeCloud = (
   vi.spyOn(cloud.threads.messages, "update").mockResolvedValue(undefined);
   vi.spyOn(cloud.events, "track").mockImplementation(() => {});
   vi.spyOn(cloud.runs, "report").mockResolvedValue({ run_id: "test-run" });
+  vi.spyOn(cloud.runs, "stream").mockImplementation(
+    async () =>
+      new ReadableStream({ start: (controller) => controller.close() }),
+  );
   const registerSdk = vi
     .spyOn(cloud, "registerSdk")
     .mockImplementation(() => {});
