@@ -3,6 +3,7 @@ import {
   CloudResponseError,
   readCloudNullableNumber,
   readCloudNumber,
+  readCloudPositiveNumber,
   readCloudTimestamp,
 } from "./cloudResponse";
 
@@ -48,6 +49,18 @@ describe("readCloudNumber", () => {
       );
     },
   );
+});
+
+describe("readCloudPositiveNumber", () => {
+  it("returns a positive finite number", () => {
+    expect(readCloudPositiveNumber(0.5, "run.heartbeat_interval_ms")).toBe(0.5);
+  });
+
+  it.each([0, -1, "1", Number.NaN])("rejects %s", (value) => {
+    expect(() =>
+      readCloudPositiveNumber(value, "run.heartbeat_interval_ms"),
+    ).toThrow(CloudResponseError);
+  });
 });
 
 describe("readCloudNullableNumber", () => {
