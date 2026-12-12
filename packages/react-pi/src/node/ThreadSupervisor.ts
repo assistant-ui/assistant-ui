@@ -471,7 +471,6 @@ export class PiThreadSupervisor {
   /** Tear down every record and cancel pending cold opens. Active runs are not
    * aborted implicitly; call `cancelRun` first if a graceful stop is wanted. */
   async dispose(): Promise<void> {
-    this.assertNotReloading();
     this.generation++;
     for (const pending of this.pendingOpens.values()) {
       pending.controller.abort();
