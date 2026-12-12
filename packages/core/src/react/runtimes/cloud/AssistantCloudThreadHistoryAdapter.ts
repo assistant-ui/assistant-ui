@@ -40,7 +40,7 @@ import {
 } from "./CloudHistoryScope";
 import { FormattedCloudHistory } from "./FormattedCloudHistory";
 import { createCloudBranchCopy } from "./copyCloudBranch";
-import { runPhaseOf, runStatusOf } from "./cloudRunStatus";
+import { runHeadRowOf, runPhaseOf, runStatusOf } from "./cloudRunStatus";
 import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
 export const DEFAULT_CLOUD_SCOPE = Symbol("assistant-ui:cloud-default-scope");
@@ -660,7 +660,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
         messages: loaded,
         unstable_resume: true,
       };
-    return { messages: loaded };
+    const headId = runHeadRowOf(context.persistence, remoteId, (id) =>
+      loadedIds.has(id),
+    );
+    return headId ? { headId, messages: loaded } : { messages: loaded };
   }
 
   private _reportRunTelemetry<T>(

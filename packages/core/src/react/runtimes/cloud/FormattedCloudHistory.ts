@@ -19,7 +19,12 @@ import {
   type CloudScopeContext,
   resolveExistingRemoteId,
 } from "./CloudHistoryScope";
-import { endPhaseOf, runPhaseOf, runStatusOf } from "./cloudRunStatus";
+import {
+  endPhaseOf,
+  runHeadRowOf,
+  runPhaseOf,
+  runStatusOf,
+} from "./cloudRunStatus";
 import {
   type RunMessageInfo,
   extractLastRunMessageInfo,
@@ -213,8 +218,8 @@ export class FormattedCloudHistory {
         );
         scope.assertCurrent(context);
         // Rows come newest first; a row with a run carries the status it implies, which the runtime shows and never stores.
-        return {
-          messages: rows
+        const byRow = new Map(
+          rows
             .filter((row) => row.format === formatAdapter.format)
             .reverse()
             .map((row) => {
@@ -227,9 +232,22 @@ export class FormattedCloudHistory {
               const status = runStatusOf(
                 context.persistence.runStateOf(row.run),
               );
-              return status ? { ...item, unstable_status: status } : item;
+              return [
+                row.id,
+                status ? { ...item, unstable_status: status } : item,
+              ] as const;
             }),
-        };
+        );
+        const headRow = runHeadRowOf(context.persistence, remoteId, (id) =>
+          byRow.has(id),
+        );
+        const messages = [...byRow.values()];
+        return headRow
+          ? {
+              headId: formatAdapter.getId(byRow.get(headRow)!.message),
+              messages,
+            }
+          : { messages };
       },
       unstable_onReload(listener) {
         reloadListeners.add(listener);
