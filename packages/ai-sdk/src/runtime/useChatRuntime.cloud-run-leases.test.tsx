@@ -193,6 +193,7 @@ const CloudApp = ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -265,6 +266,7 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
   });
 
   it("shows a reply another tab still writes as in progress, follows it and shows the result once it ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let rows = [
       replyRow(
         "Step one",
@@ -286,14 +288,16 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
     expect(textOf(reply())).toBe("Step one");
 
     rows = [replyRow("Step one, step two", undefined, 2), userRow];
-    await waitFor(() => expect(textOf(reply())).toBe("Step one, step two"), {
-      timeout: 8_000,
+    // The reply turns stale 1.5 s after loading under the default 30 s staleAfter, and the poll comes 500 ms after that.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
     });
+    await waitFor(() => expect(textOf(reply())).toBe("Step one, step two"));
     expect(reply().status).toMatchObject({ type: "complete" });
     expect(harness.client().thread.getState().messages).toHaveLength(2);
     expect(messages.create).not.toHaveBeenCalled();
     expect(messages.update).not.toHaveBeenCalled();
-  }, 15_000);
+  });
 
   it("re-reads the thread one refresh at a time, so the later refresh is the one shown", async () => {
     const rows = (text: string) => [
@@ -363,12 +367,10 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
       close();
     });
     await waitFor(() => expect(harness.isRunning()).toBe(false));
-    await waitFor(
-      () =>
-        expect(threadRuns.end).toHaveBeenCalledWith("remote-1", "lease_1", {
-          reason: "done",
-        }),
-      { timeout: 5_000 },
+    await waitFor(() =>
+      expect(threadRuns.end).toHaveBeenCalledWith("remote-1", "lease_1", {
+        reason: "done",
+      }),
     );
     expect(messages.create).toHaveBeenCalledTimes(1);
     const sibling = messages.create.mock.calls[0]![1];
@@ -384,7 +386,7 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
     expect(reply().id).not.toBe("a1");
     expect(textOf(reply())).toBe("a fresh answer");
     expect(reply().status?.type).not.toBe("incomplete");
-  }, 15_000);
+  });
 
   it("loads an ended reply as a plain message", async () => {
     const rows = [replyRow("all done", undefined), userRow];

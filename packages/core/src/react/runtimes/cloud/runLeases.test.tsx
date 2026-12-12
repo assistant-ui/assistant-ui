@@ -751,6 +751,7 @@ describe("cloud run leases", () => {
   });
 
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const textRow = (
       text: string,
       run: CloudMessage["run"],
@@ -800,14 +801,16 @@ describe("cloud run leases", () => {
     ]);
 
     const readsBefore = messages.list.mock.calls.length;
-    await waitFor(
-      () =>
-        expect(
-          messages.list.mock.calls
-            .slice(readsBefore)
-            .some(([, query]) => query?.limit === 20),
-        ).toBe(true),
-      { timeout: 5_000 },
+    // Each poll comes 500 ms after the run would turn stale: staleAfter plus the margin.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    await waitFor(() =>
+      expect(
+        messages.list.mock.calls
+          .slice(readsBefore)
+          .some(([, query]) => query?.limit === 20),
+      ).toBe(true),
     );
 
     rows = [
@@ -818,12 +821,13 @@ describe("cloud run leases", () => {
       ),
       userRow,
     ];
-    await waitFor(
-      () =>
-        expect(reply()?.status).toMatchObject({
-          error: { code: "run_stale" },
-        }),
-      { timeout: 8_000 },
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    await waitFor(() =>
+      expect(reply()?.status).toMatchObject({
+        error: { code: "run_stale" },
+      }),
     );
 
     rows = [
@@ -845,5 +849,5 @@ describe("cloud run leases", () => {
       { type: "text", text: "All three steps" },
     ]);
     expect(getMessageRunState(reply()!)).toBeUndefined();
-  }, 20_000);
+  });
 });
