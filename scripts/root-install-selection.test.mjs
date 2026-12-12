@@ -46,6 +46,20 @@ test("the app build installs the full workspace with the frozen lockfile", () =>
   );
 });
 
+// `vercel build` reruns the install command on top of the job's install, and
+// pnpm refuses to relink node_modules from a different store.
+test("the registry's Vercel install links from the store the deploy job installed with", () => {
+  const storeDir = (command) => command.match(/--store-dir[= ](\S+)/)?.[1];
+  const { installCommand } = readJson(
+    new URL("../apps/registry/vercel.json", import.meta.url),
+  );
+  assert.equal(
+    storeDir(installCommand),
+    storeDir(installStep("registry.yaml", "deploy-production")),
+    `apps/registry/vercel.json and registry.yaml install into different stores: ${installCommand}`,
+  );
+});
+
 test("the docs Vercel install selects the root with its workspace dependencies", () => {
   const { name } = readJson(new URL("../package.json", import.meta.url));
   const { installCommand } = readJson(
