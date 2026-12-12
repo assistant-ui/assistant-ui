@@ -236,7 +236,7 @@ const useEveThreadRuntime = (
     null,
   );
   const createdAtByMessageIdRef = useRef(new Map<string, Date>());
-  const messageConverterRef = useRef(new ThreadMessageConverter());
+  const [messageConverter] = useState(() => new ThreadMessageConverter());
   const stagedInputsRef = useRef(
     new Map<
       string,
@@ -275,7 +275,7 @@ const useEveThreadRuntime = (
     }
 
     return convertEveMessagesWithCache(
-      messageConverterRef.current,
+      messageConverter,
       { messages: agent.messages },
       {
         isRunning: providerIsRunning,
@@ -302,6 +302,7 @@ const useEveThreadRuntime = (
     agent.messages,
     agent.error,
     interruptionEvents,
+    messageConverter,
     providerIsRunning,
     turnTimestamps,
   ]);

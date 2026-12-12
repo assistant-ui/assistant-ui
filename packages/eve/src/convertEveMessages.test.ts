@@ -261,6 +261,16 @@ describe("convertEveMessages", () => {
     const first = convertWith(base);
     expect(convertWith({ ...base })).toBe(first);
 
+    const changedCode = convertWith({ ...base, code: "network" });
+    expect(changedCode).not.toBe(first);
+
+    const changedMessage = convertWith({
+      ...base,
+      code: "network",
+      message: "Connection lost",
+    });
+    expect(changedMessage).not.toBe(changedCode);
+
     const changedStatus = convertWith({ ...base, statusCode: 502 });
     expect(changedStatus).not.toBe(first);
 
