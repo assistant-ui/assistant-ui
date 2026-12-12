@@ -123,6 +123,7 @@ type ThreadRecord = {
   workspacePath: string;
   lastError: string | undefined;
   inFlightPrompts: number;
+  reloadFailure: Error | undefined;
 };
 
 type PromptScope = {
@@ -557,6 +558,10 @@ export class PiThreadSupervisor {
           type: "snapshot",
           snapshot: this.snapshotOf(record),
         });
+      } catch (error) {
+        record.reloadFailure =
+          error instanceof Error ? error : new Error(errorText(error));
+        throw error;
       } finally {
         this.reloadingRecord = undefined;
         this.reloadError = undefined;
@@ -665,6 +670,7 @@ export class PiThreadSupervisor {
       workspacePath: cwd,
       lastError: undefined,
       inFlightPrompts: 0,
+      reloadFailure: undefined,
     };
 
     const uiBridge = createSupervisorUiBridge({
@@ -875,6 +881,11 @@ export class PiThreadSupervisor {
     input: PiSendMessageInput,
   ): Promise<void> {
     this.assertNotReloading();
+    if (record.reloadFailure) {
+      throw new Error(
+        `Pi session is unusable after a failed resource reload: ${record.reloadFailure.message}`,
+      );
+    }
     const scope: PromptScope = { record, active: true };
     record.inFlightPrompts++;
     const finishPrompt = () => {
