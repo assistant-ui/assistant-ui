@@ -132,13 +132,17 @@ type PromptScope = {
   error?: Error;
 };
 
+// Pi's provider registry is shared by every supervisor in this process.
+const liveRecords = new Set<ThreadRecord>();
+let openingSessions = 0;
+let pendingColdOpens = 0;
+let modelOperations = 0;
+let activeReload: { record: ThreadRecord; settled: Promise<void> } | undefined;
+
 export class PiThreadSupervisor {
   private readonly records = new Map<string, ThreadRecord>();
   private readonly promptScope = new AsyncLocalStorage<PromptScope>();
   private readonly allowResourceReload: boolean;
-  private openingSessions = 0;
-  private modelOperations = 0;
-  private reloadingRecord: ThreadRecord | undefined;
   private reloadError: Error | undefined;
   /** In-flight cold opens, so concurrent calls for the same thread (e.g. an
    * SSE subscribe racing a send) share one `AgentSession` instead of creating
@@ -382,7 +386,7 @@ export class PiThreadSupervisor {
   }
 
   deleteThread(threadId: string): Promise<void> {
-    if (this.reloadingRecord) {
+    if (activeReload) {
       return Promise.reject(new Error("Pi resources are reloading"));
     }
     const pendingDelete = this.pendingDeletes.get(threadId);
@@ -409,6 +413,7 @@ export class PiThreadSupervisor {
       record.unsubscribe();
       record.uiBridge.dismissAll();
       record.session.dispose();
+      liveRecords.delete(record);
       this.records.delete(threadId);
       if (sessionFile) this.recordsBySessionFile.delete(sessionFile);
     }
@@ -437,9 +442,18 @@ export class PiThreadSupervisor {
   ): () => void {
     let active = true;
     let record: ThreadRecord | undefined;
-    void this.ensureOpen(threadId)
+    const generation = this.generation;
+    const isActive = () => active && generation === this.generation;
+    const open = (): Promise<ThreadRecord | undefined> => {
+      if (!isActive()) return Promise.resolve(undefined);
+      if (!this.records.has(threadId) && activeReload) {
+        return activeReload.settled.then(open);
+      }
+      return this.ensureOpen(threadId);
+    };
+    void open()
       .then((r) => {
-        if (!active) return;
+        if (!r || !isActive()) return;
         record = r;
         r.listeners.add(listener);
         if (options?.includeSnapshot !== false) {
@@ -454,7 +468,7 @@ export class PiThreadSupervisor {
         }
       })
       .catch((err) => {
-        if (active) {
+        if (isActive()) {
           this.notifyListener(listener, {
             type: "error",
             error: errorText(err),
@@ -482,6 +496,7 @@ export class PiThreadSupervisor {
       record.unsubscribe();
       record.uiBridge.dismissAll();
       record.session.dispose();
+      liveRecords.delete(record);
     }
     this.records.clear();
     this.recordsBySessionFile.clear();
@@ -490,16 +505,16 @@ export class PiThreadSupervisor {
   // --- Internals -------------------------------------------------------------
 
   private assertNotReloading(): void {
-    if (this.reloadingRecord) throw new Error("Pi resources are reloading");
+    if (activeReload) throw new Error("Pi resources are reloading");
   }
 
   private async withModelOperation<T>(run: () => Promise<T>): Promise<T> {
     this.assertNotReloading();
-    this.modelOperations++;
+    modelOperations++;
     try {
       return await run();
     } finally {
-      this.modelOperations--;
+      modelOperations--;
     }
   }
 
@@ -517,10 +532,12 @@ export class PiThreadSupervisor {
       if (
         this.records.get(record.threadId) !== record ||
         this.records.size !== 1 ||
-        this.openingSessions !== 0 ||
-        this.pendingOpens.size !== 0 ||
+        liveRecords.size !== 1 ||
+        !liveRecords.has(record) ||
+        openingSessions !== 0 ||
+        pendingColdOpens !== 0 ||
         this.pendingDeletes.size !== 0 ||
-        this.modelOperations !== 0
+        modelOperations !== 0
       ) {
         throw new Error(
           "Pi resource reload requires exactly one live session and no concurrent session or model operation",
@@ -543,8 +560,13 @@ export class PiThreadSupervisor {
           "Wait for the Pi session to become idle before reloading",
         );
       }
-      this.reloadingRecord = record;
+      let settleReload!: () => void;
+      const settled = new Promise<void>((resolve) => {
+        settleReload = resolve;
+      });
+      activeReload = { record, settled };
       this.reloadError = undefined;
+      let failure: Error | undefined;
       try {
         await session.reload();
         if (this.reloadError) throw this.reloadError;
@@ -563,9 +585,7 @@ export class PiThreadSupervisor {
           snapshot: this.snapshotOf(record),
         });
       } catch (error) {
-        record.reloadFailure =
-          error instanceof Error ? error : new Error(errorText(error));
-        throw error;
+        failure = error instanceof Error ? error : new Error(errorText(error));
       } finally {
         try {
           if (this.records.get(record.threadId) !== record) {
@@ -574,11 +594,21 @@ export class PiThreadSupervisor {
             session.dispose();
           }
         } catch (error) {
-          if (!record.reloadFailure) throw error;
+          failure ??=
+            error instanceof Error ? error : new Error(errorText(error));
         } finally {
-          this.reloadingRecord = undefined;
+          activeReload = undefined;
           this.reloadError = undefined;
+          settleReload();
         }
+      }
+      if (failure) {
+        record.reloadFailure = failure;
+        record.lastError = failure.message;
+        if (scope?.record !== record || !scope.active) {
+          this.emit(record, { type: "error", error: failure.message });
+        }
+        throw failure;
       }
     } catch (error) {
       // Pi catches command-handler exceptions. Preserve the actual error for
@@ -630,11 +660,11 @@ export class PiThreadSupervisor {
     signal?: AbortSignal,
   ): Promise<ThreadRecord> {
     this.assertNotReloading();
-    this.openingSessions++;
+    openingSessions++;
     try {
       return await this.openSessionNow(sessionManager, cwd, signal);
     } finally {
-      this.openingSessions--;
+      openingSessions--;
     }
   }
 
@@ -721,7 +751,7 @@ export class PiThreadSupervisor {
         },
         onError: (error) => {
           const failure = new Error(error.error);
-          if (this.reloadingRecord === record) {
+          if (activeReload?.record === record) {
             this.reloadError ??= failure;
           } else if (error.event === "command") {
             const scope = this.promptScope.getStore();
@@ -760,6 +790,7 @@ export class PiThreadSupervisor {
       throw error;
     }
     this.records.set(threadId, record);
+    liveRecords.add(record);
     if (session.sessionFile) {
       this.recordsBySessionFile.set(session.sessionFile, record);
     }
@@ -774,7 +805,9 @@ export class PiThreadSupervisor {
     const pending = this.pendingOpens.get(threadId);
     if (pending) return pending.promise;
     const controller = new AbortController();
+    pendingColdOpens++;
     const open = this.openCold(threadId, controller.signal).finally(() => {
+      pendingColdOpens--;
       if (this.pendingOpens.get(threadId)?.promise === open) {
         this.pendingOpens.delete(threadId);
       }
@@ -937,7 +970,7 @@ export class PiThreadSupervisor {
       .then(() => {
         finishPrompt();
         settlePreflight();
-        record.lastError = undefined;
+        if (!record.reloadFailure) record.lastError = undefined;
       })
       .catch((err: unknown) => {
         finishPrompt();
@@ -951,7 +984,7 @@ export class PiThreadSupervisor {
 
     try {
       await accepted;
-      record.lastError = undefined;
+      if (!record.reloadFailure) record.lastError = undefined;
     } catch (err) {
       record.lastError = errorText(err);
       this.emit(record, { type: "error", error: record.lastError });
@@ -1094,6 +1127,7 @@ export class PiThreadSupervisor {
   }
 
   private snapshotOf(record: ThreadRecord): PiThreadSnapshot {
+    const lastError = record.reloadFailure?.message ?? record.lastError;
     return {
       metadata: this.metadataOf(record),
       messages: toPiMessages(record.session.messages),
@@ -1102,7 +1136,7 @@ export class PiThreadSupervisor {
       ...(record.hostUiRequests.length
         ? { hostUiRequests: [...record.hostUiRequests] }
         : {}),
-      ...(record.lastError ? { lastError: record.lastError } : {}),
+      ...(lastError ? { lastError } : {}),
     };
   }
 
@@ -1113,8 +1147,8 @@ export class PiThreadSupervisor {
     const branch = sessionManager.getBranch();
     const context = sessionManager.buildSessionContext();
     // The model lookup only feeds `contextWindow` for context-usage estimation;
-    // a model-runtime failure (e.g. the async availability refresh timing out)
-    // must not break a cold read, so fall back to no model rather than throw.
+    // a model-runtime failure or an active reload must not break a cold read,
+    // so fall back to no model rather than touching the registry during reload.
     let model: PiRegistryModel | undefined;
     if (context.model) {
       try {

@@ -87,13 +87,19 @@ call `ctx.reload()` when the node host explicitly sets
 Pi's process-wide API provider registry and there are no other provider
 consumers. Pi currently clears this registry during reload even when model
 runtimes are separate, so the supervisor rejects reload unless exactly one
-session is live, idle, and no session/model operation is racing it. Other
-sends and opens are rejected while reload is in progress. The original
-resource loader, trust settings, session, and UI bridge are retained. The
+session is live across the adapter's supervisors, idle, and no session/model
+operation is racing it. Other sends and opens are rejected while reload is in
+progress; cold subscriptions wait for reload to settle before attaching.
+Cold snapshots remain readable but may temporarily omit model context usage.
+The original resource loader, trust settings, session, and UI bridge are retained. The
 host remains responsible for authorization before dispatching commands.
 
-Reload errors are reported to the invoking command and send; a failed native
-reload is not transactional and may require restarting the host. Multi-thread
+Submit reload commands while idle and await `ctx.reload()` in the extension
+command to receive failures in the invoking send. Pi may defer commands
+submitted during its agent-settled lifecycle; do not rely on the send result
+for such deferred commands. Failures after a detached command has returned
+are reported through the thread's error state instead. A failed native reload is not
+transactional and may require restarting the host. Multi-thread
 reload remains unsupported until the Pi SDK isolates provider resets. Other
 session-replacement command-context actions are explicitly unsupported.
 

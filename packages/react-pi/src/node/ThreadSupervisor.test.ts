@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -154,6 +154,21 @@ const subscribeToErrors = async (
 };
 
 describe("PiThreadSupervisor", () => {
+  const supervisors: PiThreadSupervisor[] = [];
+  const createSupervisor = (
+    options: ConstructorParameters<typeof PiThreadSupervisor>[0],
+  ) => {
+    const supervisor = new PiThreadSupervisor(options);
+    supervisors.push(supervisor);
+    return supervisor;
+  };
+
+  afterEach(async () => {
+    await Promise.all(
+      supervisors.splice(0).map((supervisor) => supervisor.dispose()),
+    );
+  });
+
   beforeEach(() => {
     sdk.list.mockResolvedValue([SESSION]);
     sdk.listAll.mockResolvedValue([]);
@@ -164,7 +179,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("loads cold thread snapshots from the session file without creating a live AgentSession", async () => {
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const snapshot = await supervisor.getThread("t1");
 
@@ -203,9 +218,10 @@ describe("PiThreadSupervisor", () => {
       subscribe: vi.fn(() => () => {}),
       bindExtensions: vi.fn(async () => {}),
       setThinkingLevel: vi.fn(),
+      dispose: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     // The typical racing pair: a subscribe and an operation arrive together
     // for a thread with no live record yet.
@@ -257,7 +273,7 @@ describe("PiThreadSupervisor", () => {
         tools: [],
         resourceLoader,
       }));
-      supervisor = new PiThreadSupervisor({
+      supervisor = createSupervisor({
         workspacePath: cwd,
         modelRuntime,
         configureSession,
@@ -351,7 +367,7 @@ describe("PiThreadSupervisor", () => {
         sessions.push(result.session);
         return result;
       });
-      supervisor = new PiThreadSupervisor({
+      supervisor = createSupervisor({
         workspacePath: cwd,
         modelRuntime,
         allowResourceReload: true,
@@ -419,7 +435,7 @@ describe("PiThreadSupervisor", () => {
     sdk.createAgentSession
       .mockResolvedValueOnce({ session: first })
       .mockResolvedValueOnce({ session: second });
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       allowResourceReload: true,
     });
@@ -446,58 +462,211 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
-  it("rejects reload while a cold snapshot initializes the model runtime", async () => {
+  it("rejects reload with a live session in another supervisor", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
-    const live = createLiveSession(prompt);
-    Object.assign(live, { sessionId: "t2", sessionFile: undefined });
+    const session = createLiveSession(prompt);
     const reload = vi.fn(async () => {});
-    Object.assign(live, { reload });
+    Object.assign(session, { reload });
+    const otherSession = createLiveSession(async () => {});
     sdk.create.mockReturnValue({});
-    sdk.createAgentSession.mockResolvedValueOnce({ session: live });
-    const supervisor = new PiThreadSupervisor({
+    sdk.createAgentSession
+      .mockResolvedValueOnce({ session })
+      .mockResolvedValueOnce({ session: otherSession });
+    const first = createSupervisor({
       workspacePath: "/ws",
       allowResourceReload: true,
     });
+    const second = createSupervisor({ workspacePath: "/other" });
+    await first.createThread();
+    await second.createThread();
+    prompt.mockImplementation(async (_content, options) => {
+      const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+        ?.commandContextActions;
+      try {
+        await actions?.reload();
+      } catch {
+        // Pi catches command failures before reporting a handled prompt.
+      }
+      options?.preflightResult?.("handled");
+    });
+    await expect(
+      first.sendMessage("t1", { content: "/reload-runtime" }),
+    ).rejects.toThrow("exactly one live session");
+    expect(reload).not.toHaveBeenCalled();
+    await second.dispose();
+    Object.assign(session, {
+      resourceLoader: { getExtensions: () => ({ errors: [] }) },
+    });
+    await expect(
+      first.sendMessage("t1", { content: "/reload-runtime" }),
+    ).resolves.toBeUndefined();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("resumes cold subscriptions after reload and honors unsubscribe and disposal", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    Object.assign(session, { sessionId: "live", sessionFile: undefined });
+    const cold = createLiveSession(async () => {});
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const reload = vi.fn(() => gate);
+    Object.assign(session, {
+      reload,
+      resourceLoader: { getExtensions: () => ({ errors: [] }) },
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession
+      .mockResolvedValueOnce({ session })
+      .mockResolvedValueOnce({ session: cold });
+    const owner = createSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    const other = createSupervisor({ workspacePath: "/ws" });
+    const disposed = createSupervisor({ workspacePath: "/ws" });
+    await owner.createThread();
+    prompt.mockImplementation(async (_content, options) => {
+      const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+        ?.commandContextActions;
+      await actions?.reload();
+      options?.preflightResult?.("handled");
+    });
+
+    const reloading = owner.sendMessage("live", { content: "/reload-runtime" });
     try {
-      await supervisor.createThread();
-      let releaseRuntime!: () => void;
-      sdk.modelRuntimeCreate.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            releaseRuntime = () =>
-              resolve({
-                refresh: vi.fn(async () => ({
-                  aborted: false,
-                  errors: new Map(),
-                })),
-                getAvailableSnapshot: vi.fn(() => []),
-                getModels: vi.fn(() => []),
-                getModel: vi.fn(() => undefined),
-              });
-          }),
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      const listener = vi.fn();
+      const cancelled = vi.fn();
+      const late = vi.fn();
+      const unsubscribe = other.subscribe("t1", listener);
+      other.subscribe("t1", cancelled)();
+      disposed.subscribe("t1", late);
+      await disposed.dispose();
+      await expect(other.createThread()).rejects.toThrow("reloading");
+      await expect(other.getAvailableModels()).rejects.toThrow("reloading");
+      expect(sdk.createAgentSession).toHaveBeenCalledOnce();
+      expect(listener).not.toHaveBeenCalled();
+
+      finish();
+      await reloading;
+      await vi.waitFor(() =>
+        expect(listener).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "snapshot", threadId: "t1" }),
+        ),
       );
-      const cold = supervisor.getThread("t1");
-      await vi.waitFor(() => expect(releaseRuntime).toBeDefined());
-      prompt.mockImplementation(async (_content, options) => {
-        const actions = vi.mocked(live.bindExtensions).mock.calls[0]?.[0]
-          ?.commandContextActions;
-        try {
-          await actions?.reload();
-        } catch {
-          // Pi catches command errors before reporting a handled prompt.
-        }
-        options?.preflightResult?.("handled");
-      });
-      await expect(
-        supervisor.sendMessage("t2", { content: "/reload-runtime" }),
-      ).rejects.toThrow("no concurrent session or model operation");
-      expect(reload).not.toHaveBeenCalled();
-      releaseRuntime();
-      await cold;
+      cold.emitSessionEvent({ type: "agent_start" });
+      expect(listener).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "agent_start", threadId: "t1" }),
+      );
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(late).not.toHaveBeenCalled();
+      expect(sdk.createAgentSession).toHaveBeenCalledTimes(2);
+      unsubscribe();
     } finally {
-      await supervisor.dispose();
+      finish();
+      await reloading;
     }
   });
+
+  it("publishes a fatal reload failure after a detached command returns", async () => {
+    const prompt = vi.fn<AgentSession["prompt"]>();
+    const session = createLiveSession(prompt);
+    const failure = new Error("background reload failed");
+    let fail!: (error: Error) => void;
+    const reload = vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    Object.assign(session, { reload });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = createSupervisor({
+      workspacePath: "/ws",
+      allowResourceReload: true,
+    });
+    await supervisor.createThread();
+    const errors = await subscribeToErrors(supervisor);
+    let detached!: Promise<unknown>;
+    prompt.mockImplementation(async (_content, options) => {
+      const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+        ?.commandContextActions;
+      detached = actions!.reload().catch((error: unknown) => error);
+      options?.preflightResult?.("handled");
+    });
+    await supervisor.sendMessage("t1", { content: "/reload-runtime" });
+    fail(failure);
+    await expect(detached).resolves.toBe(failure);
+    expect(errors).toEqual(["background reload failed"]);
+    expect((await supervisor.getThread("t1")).lastError).toBe(failure.message);
+    await expect(
+      supervisor.sendMessage("t1", { content: "hi" }),
+    ).rejects.toThrow("unusable after a failed resource reload");
+  });
+
+  it.each(["same", "other"] as const)(
+    "rejects reload while the %s supervisor initializes a cold snapshot model runtime",
+    async (which) => {
+      const prompt = vi.fn<AgentSession["prompt"]>();
+      const live = createLiveSession(prompt);
+      Object.assign(live, { sessionId: "t2", sessionFile: undefined });
+      const reload = vi.fn(async () => {});
+      Object.assign(live, { reload });
+      sdk.create.mockReturnValue({});
+      sdk.createAgentSession.mockResolvedValueOnce({ session: live });
+      const supervisor = createSupervisor({
+        workspacePath: "/ws",
+        allowResourceReload: true,
+      });
+      try {
+        await supervisor.createThread();
+        let releaseRuntime!: () => void;
+        sdk.modelRuntimeCreate.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              releaseRuntime = () =>
+                resolve({
+                  refresh: vi.fn(async () => ({
+                    aborted: false,
+                    errors: new Map(),
+                  })),
+                  getAvailableSnapshot: vi.fn(() => []),
+                  getModels: vi.fn(() => []),
+                  getModel: vi.fn(() => undefined),
+                });
+            }),
+        );
+        const reader =
+          which === "same"
+            ? supervisor
+            : createSupervisor({ workspacePath: "/ws" });
+        const cold = reader.getThread("t1");
+        await vi.waitFor(() => expect(releaseRuntime).toBeDefined());
+        prompt.mockImplementation(async (_content, options) => {
+          const actions = vi.mocked(live.bindExtensions).mock.calls[0]?.[0]
+            ?.commandContextActions;
+          try {
+            await actions?.reload();
+          } catch {
+            // Pi catches command errors before reporting a handled prompt.
+          }
+          options?.preflightResult?.("handled");
+        });
+        await expect(
+          supervisor.sendMessage("t2", { content: "/reload-runtime" }),
+        ).rejects.toThrow("no concurrent session or model operation");
+        expect(reload).not.toHaveBeenCalled();
+        releaseRuntime();
+        await cold;
+      } finally {
+        await supervisor.dispose();
+      }
+    },
+  );
 
   it("rejects creates and sends while a reload is in flight", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
@@ -515,7 +684,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       allowResourceReload: true,
     });
@@ -570,7 +739,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       allowResourceReload: true,
     });
@@ -631,7 +800,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       allowResourceReload: true,
     });
@@ -692,7 +861,7 @@ describe("PiThreadSupervisor", () => {
         sessions.push(result.session);
         return result;
       });
-      const supervisor = new PiThreadSupervisor({
+      const supervisor = createSupervisor({
         workspacePath: cwd,
         modelRuntime,
         allowResourceReload,
@@ -880,10 +1049,11 @@ describe("PiThreadSupervisor", () => {
       subscribe: vi.fn(() => () => {}),
       bindExtensions: vi.fn(async () => {}),
       setThinkingLevel: vi.fn(),
+      dispose: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
     const configureSession = vi.fn(() => ({ tools: [] }));
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       configureSession,
     });
@@ -907,6 +1077,7 @@ describe("PiThreadSupervisor", () => {
       state: { pendingToolCalls: new Set<string>() },
       subscribe: vi.fn(() => () => {}),
       bindExtensions: vi.fn(async () => {}),
+      dispose: vi.fn(),
       modelRuntime: { getModel: vi.fn(() => model) },
       setModel: vi.fn(async () => {}),
       messages: [],
@@ -915,7 +1086,7 @@ describe("PiThreadSupervisor", () => {
       getContextUsage: vi.fn(() => undefined),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await supervisor.setModel("t1", {
       provider: "extension",
@@ -938,9 +1109,10 @@ describe("PiThreadSupervisor", () => {
       subscribe: vi.fn(() => () => {}),
       bindExtensions: vi.fn(async () => {}),
       setThinkingLevel: vi.fn(),
+      dispose: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       configureSession: () =>
         ({ tools: [], agentDir: "/elsewhere", model: {} }) as never,
@@ -956,7 +1128,7 @@ describe("PiThreadSupervisor", () => {
 
   it("rejects an open when configuring the session throws", async () => {
     const error = new Error("configure failed");
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       configureSession: () => {
         throw error;
@@ -969,7 +1141,7 @@ describe("PiThreadSupervisor", () => {
 
   it("discards an open whose configured options resolve after supervisor disposal", async () => {
     let resolveOptions!: (value: { tools: string[] }) => void;
-    const supervisor = new PiThreadSupervisor({
+    const supervisor = createSupervisor({
       workspacePath: "/ws",
       configureSession: () =>
         new Promise((resolve) => {
@@ -999,7 +1171,7 @@ describe("PiThreadSupervisor", () => {
           resolveSession = resolve;
         }),
     );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     const httpClient = createPiHttpClient({
       baseUrl: "http://localhost/api/pi",
       fetchImpl: async (request, init) => {
@@ -1071,7 +1243,7 @@ describe("PiThreadSupervisor", () => {
         "@earendil-works/pi-coding-agent",
       );
       const cwd = await mkdtemp(join(tmpdir(), "pi-thinking-"));
-      const supervisor = new PiThreadSupervisor({ workspacePath: cwd });
+      const supervisor = createSupervisor({ workspacePath: cwd });
       try {
         const modelRuntime = await actual.ModelRuntime.create({
           authPath: join(cwd, "auth.json"),
@@ -1152,7 +1324,7 @@ describe("PiThreadSupervisor", () => {
           resolveSession = resolve;
         }),
     );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -1203,7 +1375,7 @@ describe("PiThreadSupervisor", () => {
           resolveSession = resolve;
         }),
     );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -1242,7 +1414,7 @@ describe("PiThreadSupervisor", () => {
           resolveSession = resolve;
         }),
     );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const sending = supervisor.sendMessage("t1", { content: "hello" });
     await vi.waitFor(() => expect(sdk.createAgentSession).toHaveBeenCalled());
@@ -1267,7 +1439,7 @@ describe("PiThreadSupervisor", () => {
           resolveSession = resolve;
         }),
     );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     // Two sends for the same thread share the single cold open; cancelRun must
     // reach both, not just the newest.
@@ -1303,7 +1475,7 @@ describe("PiThreadSupervisor", () => {
       dispose: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toBe(bindingError);
@@ -1336,7 +1508,7 @@ describe("PiThreadSupervisor", () => {
     } as unknown as AgentSession;
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await expect(supervisor.createThread()).rejects.toBe(subscriptionError);
 
@@ -1363,12 +1535,13 @@ describe("PiThreadSupervisor", () => {
       retryAttempt: 0,
       subscribe: vi.fn(() => () => {}),
       bindExtensions: vi.fn(async () => {}),
+      dispose: vi.fn(),
       getContextUsage: vi.fn(),
       getSteeringMessages: vi.fn(() => []),
       getFollowUpMessages: vi.fn(() => []),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     const listener = vi.fn((event) => {
       if (event.type === "snapshot") {
         throw new Error("snapshot listener failed");
@@ -1391,7 +1564,7 @@ describe("PiThreadSupervisor", () => {
     } as unknown as AgentSession;
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     const snapshot = await supervisor.createThread();
 
@@ -1406,7 +1579,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("deletes a cold thread and forgets its cached catalog info", async () => {
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.getThread("t1"); // primes the per-thread catalog cache
 
     // The session file doesn't exist on disk; delete tolerates the ENOENT.
@@ -1419,14 +1592,14 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("treats deleting a thread that no longer exists as done", async () => {
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     sdk.list.mockResolvedValue([]);
 
     await expect(supervisor.deleteThread("gone")).resolves.toBeUndefined();
   });
 
   it("returns an empty cleared queue for cold threads without going live", async () => {
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await expect(supervisor.clearQueue("t1")).resolves.toEqual({
       steering: [],
@@ -1438,7 +1611,7 @@ describe("PiThreadSupervisor", () => {
   it("renames cold threads through SessionManager without opening a live AgentSession", async () => {
     const manager = createReadonlySessionManager();
     sdk.open.mockReturnValue(manager);
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await supervisor.renameThread("t1", "Renamed");
 
@@ -1467,7 +1640,7 @@ describe("PiThreadSupervisor", () => {
       getModels: vi.fn(() => [model]),
       getModel: vi.fn(),
     });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await expect(supervisor.getAvailableModels()).resolves.toEqual([
       {
@@ -1522,7 +1695,7 @@ describe("PiThreadSupervisor", () => {
       .mockResolvedValueOnce({ session: liveSession("t1") })
       .mockResolvedValueOnce({ session: liveSession("t2") });
     sdk.modelRuntimeCreate.mockResolvedValueOnce(runtimeListing("process"));
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.createThread();
     await supervisor.createThread();
 
@@ -1538,7 +1711,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("lists the process-wide catalog for a thread that is not live", async () => {
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
 
     await expect(
       supervisor.getAvailableModels({ threadId: "t1" }),
@@ -1561,7 +1734,7 @@ describe("PiThreadSupervisor", () => {
       });
     });
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     const capturedInputs: PiSendMessageInput[] = [];
     const httpClient = createPiHttpClient({
       baseUrl: "http://localhost/api/pi",
@@ -1650,7 +1823,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.createThread();
     const errors = await subscribeToErrors(supervisor);
 
@@ -1671,7 +1844,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.createThread();
     const errors = await subscribeToErrors(supervisor);
 
@@ -1692,7 +1865,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.createThread();
     const errors = await subscribeToErrors(supervisor);
 
@@ -1714,7 +1887,7 @@ describe("PiThreadSupervisor", () => {
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const supervisor = createSupervisor({ workspacePath: "/ws" });
     await supervisor.createThread();
 
     await expect(
