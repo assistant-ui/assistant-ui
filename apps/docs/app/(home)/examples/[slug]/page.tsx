@@ -86,6 +86,17 @@ export default async function ExamplePage(props: {
               <ArrowUpRight className="ms-1 mb-0.5 inline size-3 opacity-50 transition-opacity group-hover:opacity-100" />
             </Link>
           )}
+          {item.liveUrl && (
+            <a
+              href={item.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground/70 group transition-colors"
+            >
+              open full app
+              <ArrowUpRight className="ms-1 mb-0.5 inline size-3 opacity-50 transition-opacity group-hover:opacity-100" />
+            </a>
+          )}
           {item.githubLink && (
             <a
               href={item.githubLink}
@@ -100,13 +111,13 @@ export default async function ExamplePage(props: {
         </p>
       </header>
 
-      <figure className="mt-12">
+      <figure className="group/figure mt-12">
         {preview ? (
-          <div className="border-foreground/10 h-[min(70vh,640px)] overflow-hidden border">
+          <div className="border-foreground/10 rounded-document h-[min(52rem,88svh)] overflow-hidden border">
             <ExamplePreview slug={slug} />
           </div>
         ) : (
-          <div className="border-foreground/10 bg-foreground/[0.025] dark:bg-foreground/[0.04] relative aspect-[16/10] overflow-hidden border">
+          <div className="border-foreground/10 rounded-document bg-foreground/[0.025] dark:bg-foreground/[0.04] relative aspect-[16/10] overflow-hidden border">
             <Image
               src={item.image}
               alt={page.data.title}
@@ -118,10 +129,15 @@ export default async function ExamplePage(props: {
         <figcaption className="text-muted-foreground/70 mt-2 flex items-baseline justify-between text-xs">
           <span>fig. 01</span>
           {preview ? (
-            <span className="flex items-center gap-1.5">
-              <LiveDot />
-              live
-            </span>
+            <>
+              <span className="flex items-center gap-1.5 group-has-[[data-not-started]]/figure:hidden">
+                <LiveDot />
+                live
+              </span>
+              <span className="hidden group-has-[[data-not-started]]/figure:inline">
+                screenshot
+              </span>
+            </>
           ) : (
             <span>screenshot</span>
           )}

@@ -40,7 +40,7 @@ import {
 } from "./CloudHistoryScope";
 import { FormattedCloudHistory } from "./FormattedCloudHistory";
 import { createCloudBranchCopy } from "./copyCloudBranch";
-import { runPhaseOf, runStatusOf } from "./cloudRunStatus";
+import { runHeadRowOf, runPhaseOf, runStatusOf } from "./cloudRunStatus";
 import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
 export const DEFAULT_CLOUD_SCOPE = Symbol("assistant-ui:cloud-default-scope");
@@ -563,7 +563,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       return;
     }
     if (!writeError) ledger.settled.add(message.id);
-    if (!ledger.reported.has(message.id) && context.cloud.telemetry.enabled) {
+    // With `unstable_serverRuns` the backend reports the runs it holds, also a reply this tab stores.
+    if (
+      !this.serverRuns &&
+      !ledger.reported.has(message.id) &&
+      context.cloud.telemetry.enabled
+    ) {
       const extracted = extractTelemetry("aui/v0", encoded);
       if (extracted) {
         ledger.reported.add(message.id);
@@ -655,7 +660,10 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
         messages: loaded,
         unstable_resume: true,
       };
-    return { messages: loaded };
+    const headId = runHeadRowOf(context.persistence, remoteId, (id) =>
+      loadedIds.has(id),
+    );
+    return headId ? { headId, messages: loaded } : { messages: loaded };
   }
 
   private _reportRunTelemetry<T>(

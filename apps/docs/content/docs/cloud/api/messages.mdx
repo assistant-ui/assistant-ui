@@ -86,7 +86,7 @@ curl https://backend.assistant-api.com/v1/threads/thread_0qzof3jPoDwr7K3agyJN3D4
 | `404` | `{ "error": "Project not found" }` | The project no longer exists. |
 | `409` | `{ "error": "Message role cannot change" }` | An `external_id` repeat changes the stored message role. |
 | `409` | `{ "error": "run_in_progress" }` | Servers before v0.2.12 only: `open_run` was sent for a message that already has a running lease. From v0.2.12, `open_run` follows newest wins and takes that run over. |
-| `409` | `{ "error": "run_ended" }` or `{ "error": "lease_mismatch" }` | `lease_id` names an ended run, or no run of this message. Nothing is written. |
+| `409` | `{ "error": "run_ended" }` or `{ "error": "lease_mismatch" }` | `lease_id` names an ended run, or no run of this message. Nothing is written. From v0.2.14, a run superseded by a newer one still writes its own reply until six hours after its last heartbeat, unless a newer run took that message over. |
 | `401` or `403` | An authentication error. | The caller was not accepted. See [Conventions](/docs/cloud/api). |
 
 ```json title="Plan limit response"
@@ -248,14 +248,14 @@ curl https://backend.assistant-api.com/v1/threads/thread_0qzof3jPoDwr7K3agyJN3D4
 | `200` | `{}` | The message was updated. |
 | `400` | `{ "error": "Schema validation error", "details": […] }` | `content` is missing or invalid, too large, or an unknown field was sent. |
 | `404` | `{ "error": "Message not found" }` | The message is not in this thread. |
-| `409` | `{ "error": "run_ended" }` or `{ "error": "lease_mismatch" }` | `lease_id` names an ended run, or no run of this message. Nothing is written. |
+| `409` | `{ "error": "run_ended" }` or `{ "error": "lease_mismatch" }` | `lease_id` names an ended run, or no run of this message. Nothing is written. From v0.2.14, a run superseded by a newer one still writes its own reply until six hours after its last heartbeat, unless a newer run took that message over. |
 | `401` or `403` | An authentication error. | The caller was not accepted. See [Conventions](/docs/cloud/api). |
 
 Any message in the thread can be updated, including one that later messages follow, and it keeps its parent and its children. The write records `updated_by` but does not advance the thread's `last_message_at`.
 
 ## Run leases
 
-Thread run leases need Assistant Cloud v0.2.12 or newer. A run lease marks a thread as being answered. A thread holds one running lease at a time: opening one ends the thread's other running lease, so the newest run wins, and the older holder's next beat or write answers `409 run_ended`. A lease stays `running` until its holder ends it, or until it goes six hours without a heartbeat, when the server ends it. The holder sends a heartbeat every `heartbeat_interval_ms` (server config, 20 seconds by default) and should schedule beats from that value, not a constant. Readers decide from `last_heartbeat_ms_ago` when a quiet run counts as interrupted; the assistant-ui client uses 30 seconds by default (`staleAfter`). A late run that beats or writes again before the server ends it, and before a newer run takes the thread, is still running.
+Thread run leases need Assistant Cloud v0.2.12 or newer. A run lease marks a thread as being answered. A thread holds one running lease at a time: opening one ends the thread's other running lease, so the newest run wins, and the older holder's next beat answers `409 run_ended`. Before v0.2.14 its writes answer `409 run_ended` too; from v0.2.14 it may still store or update its own reply, which the server keeps as a branch beside the newer run's and dates just before the takeover, so the newer run's reply stays the newest. A lease stays `running` until its holder ends it, or until it goes six hours without a heartbeat, when the server ends it. The holder sends a heartbeat every `heartbeat_interval_ms` (server config, 20 seconds by default) and should schedule beats from that value, not a constant. Readers decide from `last_heartbeat_ms_ago` when a quiet run counts as interrupted; the assistant-ui client uses 30 seconds by default (`staleAfter`). A late run that beats or writes again before the server ends it, and before a newer run takes the thread, is still running.
 
 ```http
 POST /v1/threads/{thread_id}/runs

@@ -50,7 +50,7 @@ The [thread detail view](/docs/cloud/dashboard#threads) renders the conversation
 
 A run lives in the tab that streams it. When a run starts, the cloud adapter opens the thread's run lease and stores nothing yet. While the run streams, it sends heartbeats on the interval the server sets (20 seconds by default), also while the tab is in the background, and every 20 seconds it checkpoints the reply once the reply has content: the first checkpoint stores the reply, later ones update it. The runtime's settled write stores or updates the reply and ends the run with a `done`, `cancelled` or `error` reason. A run that dies before its first write leaves no message. Thread run leases need Assistant Cloud v0.2.12 or newer; against an older server, opening the run fails with an error that names the version. This covers the `aui/v0` history path (the local runtime, AG-UI and external store runtimes) and the AI SDK runtime, as long as each thread message maps to one AI SDK message. The endpoints are in the [Messages API reference](/docs/cloud/api/messages#run-leases).
 
-A thread has one running lease at a time, and the newest run wins: starting a run ends the thread's other running lease, and the older tab stops writing its reply.
+A thread has one running lease at a time, and the newest run wins: starting a run ends the thread's other running lease, and the older tab stops sending heartbeats. With Assistant Cloud v0.2.14 or newer, the older tab still stores its reply, which the server keeps as a branch beside the newer run's reply, and the thread opens on the newer run while it is in progress. Against an older server, the older tab's reply is dropped.
 
 The server ends a run only after six hours without a heartbeat. Other tabs read how long ago its last heartbeat was, and treat a run that went `staleAfter` without one (30 seconds by default) as interrupted. When the server reports the run's heartbeat interval (Assistant Cloud v0.2.13 or newer), the run reads as interrupted only after two and a half intervals if that is longer, 50 seconds with the default interval, so one missed heartbeat does not interrupt it. That is what a run whose tab closed or lost its connection looks like.
 
@@ -71,7 +71,7 @@ When a backend that outlives the tab runs the agent, that backend holds the leas
 
 `s.message.runState` is deprecated: it reads the same per message, with `"stale"` for an empty reply where `s.thread.runState` reads `"interrupted"`, and it will be removed in the next minor release.
 
-The adapter re-reads a thread that another tab is answering around the moment it would cross `staleAfter`, and at least every 10 seconds, so it turns into the stored answer, or into the interrupted state, without a reload. A run that comes back late keeps writing its own reply as long as no newer run took the thread. The AI SDK runtime shows the same states, and its Refresh and polling re-read the thread through the runtime.
+The adapter re-reads a thread that another tab is answering around the moment it would cross `staleAfter`, and at least every 10 seconds, so it turns into the stored answer, or into the interrupted state, without a reload. A run that comes back late keeps writing its own reply as long as no newer run took the thread, or, with Assistant Cloud v0.2.14 or newer, as a branch once one did. The AI SDK runtime shows the same states, and its Refresh and polling re-read the thread through the runtime.
 
 ```tsx
 import { ThreadPrimitive, useAuiState } from "@assistant-ui/react";

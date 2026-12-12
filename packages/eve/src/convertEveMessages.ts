@@ -1,5 +1,6 @@
 import {
   fromThreadMessageLike,
+  isAssistantError,
   toAssistantError,
   type AppendMessage,
   type CompleteAttachment,
@@ -26,6 +27,7 @@ import {
   toReceivedFileAttachment,
   toToolCallArgs,
   toMediaWireUrl,
+  type ThreadMessageConverter,
 } from "@assistant-ui/core/internal";
 import type {
   EveMessage,
@@ -151,6 +153,31 @@ const toMessageStatus = (
 
   return ASSISTANT_COMPLETE_STATUS;
 };
+
+const sameStatusError = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!isAssistantError(left) || !isAssistantError(right)) return false;
+  return (
+    left.code === right.code &&
+    left.message === right.message &&
+    left.statusCode === right.statusCode &&
+    left.severity === right.severity &&
+    left.display === right.display
+  );
+};
+
+const sameMessageStatus = (
+  left: MessageStatus,
+  right: MessageStatus,
+): boolean =>
+  left === right ||
+  (left.type === right.type &&
+    ("reason" in left ? left.reason : undefined) ===
+      ("reason" in right ? right.reason : undefined) &&
+    sameStatusError(
+      "error" in left ? left.error : undefined,
+      "error" in right ? right.error : undefined,
+    ));
 
 const toolApprovalOptionsFromInputRequest = (
   inputRequest: Interaction["request"] | undefined,
@@ -278,6 +305,7 @@ const convertToolPart = (
     type: "tool-call",
     toolCallId: part.callId,
     toolName: part.name,
+    ...(part.parentCallId !== undefined && { parentId: part.parentCallId }),
     ...(part.state !== "streaming" && { args: toToolCallArgs(part.input) }),
     argsText:
       part.state === "streaming"
@@ -521,14 +549,11 @@ export const convertEveMessage = (
     getInterruptedTurns(options.events),
   );
 
-const convertEveMessageWithInterruptions = (
+const buildEveThreadMessage = (
   message: EveMessage,
-  index: number,
-  messages: readonly EveMessage[],
-  options: ConvertEveMessagesOptions,
-  interruptedTurns: ReadonlyMap<string, MessageStatus>,
+  createdAt: Date,
+  status: MessageStatus,
 ): ThreadMessage => {
-  const createdAt = options.getCreatedAt?.(message) ?? new Date();
   const metadata = {
     ...(message.metadata?.optimistic && { isOptimistic: true }),
     custom: {
@@ -558,12 +583,21 @@ const convertEveMessageWithInterruptions = (
           metadata,
         };
 
-  return fromThreadMessageLike(
-    like,
-    message.id,
+  return fromThreadMessageLike(like, message.id, status);
+};
+
+const convertEveMessageWithInterruptions = (
+  message: EveMessage,
+  index: number,
+  messages: readonly EveMessage[],
+  options: ConvertEveMessagesOptions,
+  interruptedTurns: ReadonlyMap<string, MessageStatus>,
+): ThreadMessage =>
+  buildEveThreadMessage(
+    message,
+    options.getCreatedAt?.(message) ?? new Date(),
     toMessageStatus(message, index, messages, options, interruptedTurns),
   );
-};
 
 export type InterruptedTurnEventCache = {
   lastEvents: readonly SessionStreamEvent[];
@@ -652,6 +686,33 @@ export const convertEveMessages = (
       interruptedTurns,
     ),
   );
+};
+
+export const convertEveMessagesWithCache = (
+  converter: ThreadMessageConverter,
+  data: Pick<ConversationState, "messages">,
+  options: ConvertEveMessagesOptions = {},
+): ThreadMessage[] => {
+  const interruptedTurns = getInterruptedTurns(options.events);
+  return converter.convertMessages(data.messages, (cached, message, index) => {
+    const createdAt = options.getCreatedAt?.(message) ?? new Date();
+    const status = toMessageStatus(
+      message,
+      index,
+      data.messages,
+      options,
+      interruptedTurns,
+    );
+    if (
+      cached &&
+      cached.createdAt.getTime() === createdAt.getTime() &&
+      (message.role === "user" ||
+        ("status" in cached && sameMessageStatus(cached.status, status)))
+    ) {
+      return cached;
+    }
+    return buildEveThreadMessage(message, createdAt, status);
+  });
 };
 
 /**

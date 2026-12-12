@@ -46,6 +46,7 @@ from assistant_stream.pydantic_ai.cloud import (
     AssistantCloudRuns,
     CloudRun,
     RunEndReason,
+    trace_id_of,
 )
 from assistant_stream.pydantic_ai.threads import (
     InMemoryThreadStore,
@@ -197,7 +198,8 @@ class DurableAGUI(Generic[AgentDepsT]):
             browser tab owns the run. The reply and the end of the lease
             reach Cloud before the thread reads as not running, unless
             Cloud takes longer than `settle_timeout`; they are then
-            written in the background.
+            written in the background. Then a run whose Cloud thread is
+            found is reported to Cloud's runs, unless `telemetry=False`.
     """
 
     def __init__(
@@ -271,7 +273,10 @@ class DurableAGUI(Generic[AgentDepsT]):
         status = await self._safe_status(stream_id)
         if status is None:
             return JSONResponse({"error": "invalid thread or run id"}, status_code=400)
-        if status != "missing":
+        # The thread can outlive its replay stream, including across a restart.
+        if status != "missing" or (
+            previous is not None and previous.stream_id == stream_id
+        ):
             return JSONResponse({"error": "run already exists"}, status_code=409)
 
         adapter = await self._adapter(request, run_input)
@@ -336,6 +341,7 @@ class DurableAGUI(Generic[AgentDepsT]):
             new_messages: Sequence[ModelMessage],
             reason: RunEndReason,
             interrupts: list[dict[str, Any]] | None = None,
+            trace_id: str | None = None,
         ) -> None:
             nonlocal settled
             settled = True
@@ -343,7 +349,9 @@ class DurableAGUI(Generic[AgentDepsT]):
                 if cloud_run is not None:
                     # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
                     try:
-                        await cloud_run.finish(reason)
+                        await cloud_run.finish(
+                            reason, new_messages, trace_id=trace_id
+                        )
                     except Exception:
                         logger.warning(
                             "Assistant Cloud run not settled for %s",
@@ -370,11 +378,11 @@ class DurableAGUI(Generic[AgentDepsT]):
         # A finished run's messages, kept until its RUN_FINISHED event, which
         # comes after `on_complete` and carries the outcome (an approval
         # interrupt, the tool calls the run waits on) the reply stores.
-        ended: tuple[Sequence[ModelMessage], RunEndReason] | None = None
+        ended: tuple[Sequence[ModelMessage], RunEndReason, str | None] | None = None
 
         async def on_complete(result: Any) -> None:
             nonlocal ended
-            ended = (result.new_messages(), "done")
+            ended = (result.new_messages(), "done", trace_id_of(result))
 
         async def on_cancel(cancelled: Any) -> None:
             # A cancelled run's RUN_FINISHED carries no outcome for a client
@@ -392,7 +400,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                     and getattr(event, "type", None) == EventType.RUN_FINISHED
                 ):
                     try:
-                        await settle(*ended, _interrupts(event))
+                        messages, reason, trace_id = ended
+                        await settle(
+                            messages, reason, _interrupts(event), trace_id=trace_id
+                        )
                     except Exception as error:
                         # As Pydantic AI reports an `on_complete` that raises.
                         logger.exception("run %s not saved", stream_id)
@@ -459,7 +470,8 @@ class DurableAGUI(Generic[AgentDepsT]):
                 self._tokens.pop(stream_id, None)
                 if claimed and not settled:
                     if ended is not None:
-                        await settle(*ended)
+                        messages, reason, trace_id = ended
+                        await settle(messages, reason, trace_id=trace_id)
                     else:
                         await settle([], "cancelled" if token.cancelled else "error")
 
