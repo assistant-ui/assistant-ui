@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { readJson } from "./lib/workspace.mjs";
 
 const workflow = (name) =>
@@ -78,4 +80,79 @@ test("the docs Vercel install selects the root with its workspace dependencies",
     filters.includes(`${docs.name}...`),
     `missing docs filter in ${installCommand}`,
   );
+});
+
+const SKIPPED_DIRS = new Set([
+  ".next",
+  ".turbo",
+  ".vercel",
+  "coverage",
+  "dist",
+  "node_modules",
+  "out",
+]);
+
+const listCssFiles = (dir) => {
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIPPED_DIRS.has(entry.name)) files.push(...listCssFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      files.push(full);
+    }
+  }
+  return files;
+};
+
+const packageNameOf = (specifier) => {
+  if (
+    specifier.startsWith(".") ||
+    specifier.startsWith("/") ||
+    specifier.startsWith("@/") ||
+    /^https?:\/\//.test(specifier)
+  ) {
+    return null;
+  }
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
+};
+
+// Filtered Vercel installs omit sibling apps, so a CSS @import or @plugin
+// targeting a package only declared in another app breaks on a cold build.
+test("app CSS @import and @plugin packages are declared in the app manifest", () => {
+  const appsRoot = fileURLToPath(new URL("../apps", import.meta.url));
+  const undeclared = [];
+
+  for (const app of readdirSync(appsRoot, { withFileTypes: true })) {
+    if (!app.isDirectory()) continue;
+    const appDir = join(appsRoot, app.name);
+    const manifestPath = join(appDir, "package.json");
+    if (!existsSync(manifestPath)) continue;
+
+    const manifest = readJson(manifestPath);
+    const declared = new Set([
+      ...Object.keys(manifest.dependencies ?? {}),
+      ...Object.keys(manifest.devDependencies ?? {}),
+    ]);
+
+    for (const cssFile of listCssFiles(appDir)) {
+      const css = readFileSync(cssFile, "utf8").replace(
+        /\/\*[\s\S]*?\*\//g,
+        "",
+      );
+      for (const [, spec] of css.matchAll(
+        /@(?:import|plugin)\s+["']([^"']+)["']/g,
+      )) {
+        const pkg = packageNameOf(spec);
+        if (pkg && !declared.has(pkg)) {
+          undeclared.push(
+            `apps/${app.name}: ${cssFile.slice(appDir.length + 1)} -> ${pkg}`,
+          );
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(undeclared, []);
 });
