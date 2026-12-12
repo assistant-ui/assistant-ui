@@ -549,7 +549,7 @@ export class PiThreadSupervisor {
         await session.reload();
         if (this.records.get(record.threadId) !== record) {
           record.uiBridge.dismissAll();
-          return;
+          throw new Error("Pi session was disposed during resource reload");
         }
         if (this.reloadError) throw this.reloadError;
         const errors = session.resourceLoader.getExtensions().errors;
@@ -991,6 +991,7 @@ export class PiThreadSupervisor {
   /** Stamp the per-thread seq and deliver to listeners. Pi invokes the session
    * subscription synchronously, so direct delivery is already ordered. */
   private emit(record: ThreadRecord, body: PiClientEventBody): void {
+    if (this.records.get(record.threadId) !== record) return;
     record.seq += 1;
     const event = {
       ...body,
