@@ -339,6 +339,7 @@ export type {
   GenerativeUIRenderProps,
   GroupByContext,
   JoinStrategy,
+  McpAppResolver,
   McpAppResourceOutput,
   PartState,
   QuoteMessagePartComponent,

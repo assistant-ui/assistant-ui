@@ -357,6 +357,7 @@ export type {
   GenerativeUIMessagePartComponent,
   GenerativeUIMessagePartProps,
   GenerativeUIRenderProps,
+  McpAppResolver,
   McpAppResourceOutput,
   PartState,
   QuoteMessagePartComponent,
