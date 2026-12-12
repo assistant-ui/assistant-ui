@@ -271,6 +271,116 @@ describe("McpAppRenderer", () => {
     expect(part.result).toBe("model summary");
   });
 
+  it("keeps an authorized app eligible on a failed tool call", async () => {
+    const host = loadingHost();
+    const part = {
+      ...createPartWithoutApp(),
+      isError: true,
+      result: "model-facing error",
+    };
+    const app = { resourceUri: "ui://host/chart" };
+    const result = {
+      isError: true,
+      content: [{ type: "text", text: "Widget-facing error" }],
+    };
+    const resolveApp = vi.fn(() => ({ app, result }));
+    render(<Harness host={host} part={part} resolveApp={resolveApp} />);
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({ app, output: result }),
+    );
+    expect(resolveApp).toHaveBeenCalledWith({
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+    });
+    expect(part.result).toBe("model-facing error");
+  });
+
+  it("ignores an in-flight resource after host metadata is withdrawn", async () => {
+    const pending = createDeferred<{
+      uri: string;
+      mimeType: "text/html;profile=mcp-app";
+      html: string;
+    }>();
+    const host = { ...loadingHost(), loadResource: vi.fn(() => pending.promise) };
+    const part = createPartWithoutApp();
+    const app = { resourceUri: "ui://host/chart" };
+    const view = render(
+      <Harness
+        host={host}
+        part={part}
+        resolveApp={() => ({ app, result: 3 })}
+      />,
+    );
+    await waitFor(() => expect(host.loadResource).toHaveBeenCalledOnce());
+
+    view.rerender(
+      <Harness host={host} part={part} resolveApp={() => undefined} />,
+    );
+    await act(async () => {
+      pending.resolve({
+        uri: app.resourceUri,
+        mimeType: "text/html;profile=mcp-app",
+        html: "withdrawn resource",
+      });
+      await pending.promise;
+    });
+
+    expect(framePropsMock).not.toHaveBeenCalled();
+    expect(view.container.textContent).toBe("fallback");
+  });
+
+  it("loads the current thread's app for a reused tool call ID", async () => {
+    const host = loadingHost();
+    const part = createPartWithoutApp();
+    const first = { resourceUri: "ui://host/chart", serverId: "server-a" };
+    const second = { resourceUri: first.resourceUri, serverId: "server-b" };
+    const view = render(
+      <Harness
+        host={host}
+        part={part}
+        resolveApp={() => ({ app: first, result: "thread a" })}
+      />,
+    );
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({
+        app: first,
+        output: "thread a",
+      }),
+    );
+
+    view.rerender(
+      <Harness host={host} part={part} resolveApp={() => undefined} />,
+    );
+    await waitFor(() => expect(view.container.textContent).toBe("fallback"));
+
+    framePropsMock.mockClear();
+    view.rerender(
+      <Harness
+        host={host}
+        part={part}
+        resolveApp={() => ({ app: second, result: "thread b" })}
+      />,
+    );
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({
+        app: second,
+        output: "thread b",
+      }),
+    );
+    expect(host.loadResource).toHaveBeenLastCalledWith({
+      uri: second.resourceUri,
+      serverId: second.serverId,
+    });
+    await framePropsCalls().at(-1)?.handlers?.callTool?.({ name: "refresh" });
+    expect(host.callTool).toHaveBeenLastCalledWith({
+      name: "refresh",
+      serverId: second.serverId,
+    });
+    expect(framePropsCalls()).not.toContainEqual(
+      expect.objectContaining({ output: "thread a" }),
+    );
+  });
+
   it("prefers native app metadata and result over a host resolver", async () => {
     const host = loadingHost();
     const part = { ...createPart("native"), result: "native output" };

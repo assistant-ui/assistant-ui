@@ -236,25 +236,83 @@ To fetch some other way (a client-side MCP client, say), write a resource that r
 
 ### Host-supplied apps
 
-If a runtime does not carry MCP App metadata, the host can supply it without
-changing the runtime's message conversion. Use a thread-scoped lookup of
-authorized app metadata and widget results, keyed by tool call ID:
+If a runtime does not carry MCP App metadata, the React host can supply it
+without changing the runtime's message conversion. Keep an immutable,
+thread-scoped lookup of authorized app metadata and widget results, keyed by
+tool call ID. For example, inside a React provider for the current thread:
 
 ```tsx
-McpAppRenderer({
-  host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
-  resolveApp: ({ toolCallId }) => authorizedApps.get(toolCallId),
+import { useCallback, useState } from "react";
+import {
+  AuiConfig,
+  Tools,
+  McpAppRenderer,
+  McpAppsRemoteHost,
+  type McpAppResolver,
+} from "@assistant-ui/react";
+
+type AuthorizedApp = NonNullable<ReturnType<McpAppResolver>>;
+
+// Keep this state in a provider scoped to the current thread.
+const [authorizedApps, setAuthorizedApps] = useState(
+  () => new Map<string, AuthorizedApp>(),
+);
+
+// Call only from trusted host events, not during render.
+// Pass undefined to remove an app's metadata and widget result.
+function updateAuthorizedApp(
+  toolCallId: string,
+  value: AuthorizedApp | undefined,
+) {
+  setAuthorizedApps((previous) => {
+    const next = new Map(previous);
+    if (value === undefined) next.delete(toolCallId);
+    else next.set(toolCallId, value);
+    return next;
+  });
+}
+
+const resolveApp = useCallback<McpAppResolver>(
+  ({ toolCallId }) => authorizedApps.get(toolCallId),
+  [authorizedApps],
+);
+
+const config = AuiConfig({
+  tools: Tools({
+    mcpApp: McpAppRenderer({
+      host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
+      resolveApp,
+    }),
+  }),
 });
 ```
 
+Pass `config` to the provider as in the setup above. When authorized metadata
+arrives, call `updateAuthorizedApp(toolCallId, { app, result: undefined })`
+to render the app before the widget output is available. Replace that entry
+with `{ app, result }` when the trusted widget result arrives. An immutable
+update changes the resolver's identity, allowing selection, grouping and
+mounted apps to update even if the runtime messages do not change.
+
 The lookup returns `{ app: { resourceUri, serverId }, result }` or
-`undefined` for ordinary calls. Use a pure synchronous lookup and replace its
-function identity when the underlying data changes. Only `ui://` resources
-are rendered; native metadata and named tool UIs retain their precedence.
-The host-supplied result goes only to the widget, leaving the runtime's
-model-facing result untouched. Never infer the resource URI or server identity
-from model text, tool arguments, or untrusted tool results. The host remains
-responsible for authorizing resource access and widget tool calls.
+`undefined` for ordinary calls. Only `ui://` resources are rendered; native
+metadata and named tool UIs retain their precedence. Like native metadata,
+a host match does not require the tool call to have succeeded. The resolver
+receives only the call ID and name, so use trusted host state if your policy
+should withhold an app on tool failure. An authorized error result can be
+delivered to the widget; the runtime's model-facing result stays unchanged.
+
+Never infer the resource URI or server identity from model text, tool
+arguments, or untrusted tool results. Reset or replace the lookup when the
+thread changes: tool call IDs need not be unique across threads. When the
+account or workspace changes, also key the host as described above. Removing
+a lookup entry withdraws host-supplied rendering, but cannot retract data
+already delivered to a widget. The host remains responsible for authorizing
+resource access and widget tool calls.
+
+This option is supported by the React MCP Apps renderer and the shared React
+tool-selection and grouping paths. The Solid message primitive currently
+selects MCP Apps from native metadata only.
 
 ### Handlers
 
