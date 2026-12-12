@@ -132,18 +132,31 @@ type PromptScope = {
   error?: Error;
 };
 
+type ReloadOperation = {
+  record: ThreadRecord;
+  settled: Promise<void>;
+  error: Error | undefined;
+};
+
+const normalizeReloadError = (error: unknown): Error => {
+  const message = errorText(error);
+  if (error instanceof Error && message) return error;
+  return new Error(message || "Pi resource reload failed", { cause: error });
+};
+
 // Pi's provider registry is shared by every supervisor in this process.
 const liveRecords = new Set<ThreadRecord>();
 let openingSessions = 0;
 let pendingColdOpens = 0;
 let modelOperations = 0;
-let activeReload: { record: ThreadRecord; settled: Promise<void> } | undefined;
+let pendingDeleteCount = 0;
+let activeReload: ReloadOperation | undefined;
 
 export class PiThreadSupervisor {
   private readonly records = new Map<string, ThreadRecord>();
   private readonly promptScope = new AsyncLocalStorage<PromptScope>();
+  private readonly reloadScope = new AsyncLocalStorage<ReloadOperation>();
   private readonly allowResourceReload: boolean;
-  private reloadError: Error | undefined;
   /** In-flight cold opens, so concurrent calls for the same thread (e.g. an
    * SSE subscribe racing a send) share one `AgentSession` instead of creating
    * two on the same session file. */
@@ -391,7 +404,9 @@ export class PiThreadSupervisor {
     }
     const pendingDelete = this.pendingDeletes.get(threadId);
     if (pendingDelete) return pendingDelete;
+    pendingDeleteCount++;
     const deletion = this.deleteThreadNow(threadId).finally(() => {
+      pendingDeleteCount--;
       if (this.pendingDeletes.get(threadId) === deletion) {
         this.pendingDeletes.delete(threadId);
       }
@@ -536,7 +551,7 @@ export class PiThreadSupervisor {
         !liveRecords.has(record) ||
         openingSessions !== 0 ||
         pendingColdOpens !== 0 ||
-        this.pendingDeletes.size !== 0 ||
+        pendingDeleteCount !== 0 ||
         modelOperations !== 0
       ) {
         throw new Error(
@@ -564,12 +579,13 @@ export class PiThreadSupervisor {
       const settled = new Promise<void>((resolve) => {
         settleReload = resolve;
       });
-      activeReload = { record, settled };
-      this.reloadError = undefined;
+      const operation: ReloadOperation = { record, settled, error: undefined };
+      activeReload = operation;
+      const previousError = record.lastError;
       let failure: Error | undefined;
       try {
-        await session.reload();
-        if (this.reloadError) throw this.reloadError;
+        await this.reloadScope.run(operation, () => session.reload());
+        if (operation.error) throw operation.error;
         const errors = session.resourceLoader.getExtensions().errors;
         if (errors.length > 0) {
           throw new Error(
@@ -579,13 +595,13 @@ export class PiThreadSupervisor {
         if (this.records.get(record.threadId) !== record) {
           throw new Error("Pi session was disposed during resource reload");
         }
-        record.lastError = undefined;
+        if (record.lastError === previousError) record.lastError = undefined;
         this.emit(record, {
           type: "snapshot",
           snapshot: this.snapshotOf(record),
         });
       } catch (error) {
-        failure = error instanceof Error ? error : new Error(errorText(error));
+        failure = normalizeReloadError(error);
       } finally {
         try {
           if (this.records.get(record.threadId) !== record) {
@@ -594,18 +610,20 @@ export class PiThreadSupervisor {
             session.dispose();
           }
         } catch (error) {
-          failure ??=
-            error instanceof Error ? error : new Error(errorText(error));
+          failure ??= normalizeReloadError(error);
         } finally {
           activeReload = undefined;
-          this.reloadError = undefined;
           settleReload();
         }
       }
       if (failure) {
         record.reloadFailure = failure;
         record.lastError = failure.message;
-        if (scope?.record !== record || !scope.active) {
+        if (
+          scope?.record !== record ||
+          !scope.active ||
+          (scope.error && scope.error !== failure)
+        ) {
           this.emit(record, { type: "error", error: failure.message });
         }
         throw failure;
@@ -751,15 +769,19 @@ export class PiThreadSupervisor {
         },
         onError: (error) => {
           const failure = new Error(error.error);
-          if (activeReload?.record === record) {
-            this.reloadError ??= failure;
-          } else if (error.event === "command") {
+          if (error.event === "command") {
             const scope = this.promptScope.getStore();
             if (scope?.record === record && scope.active) {
               scope.error ??= failure;
-            } else {
+            } else if (record.reloadFailure?.message !== failure.message) {
+              // Pi can echo an already-published fatal reload as a command error.
               record.lastError = failure.message;
               this.emit(record, { type: "error", error: failure.message });
+            }
+          } else {
+            const operation = this.reloadScope.getStore();
+            if (operation?.record === record && activeReload === operation) {
+              operation.error ??= normalizeReloadError(failure);
             }
           }
         },
@@ -1062,6 +1084,7 @@ export class PiThreadSupervisor {
   }
 
   private runStatus(record: ThreadRecord): PiThreadStatus {
+    if (record.reloadFailure) return "failed";
     const session = record.session;
     if (session.isStreaming || session.isCompacting || session.isRetrying) {
       return "running";

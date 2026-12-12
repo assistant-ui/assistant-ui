@@ -503,6 +503,67 @@ describe("PiThreadSupervisor", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it.each([true, false])(
+    "blocks reload during another supervisor's pending delete (success: %s)",
+    async (deleteSucceeds) => {
+      const prompt = vi.fn<AgentSession["prompt"]>();
+      const session = createLiveSession(prompt);
+      const reload = vi.fn(async () => {});
+      Object.assign(session, {
+        sessionId: "live",
+        sessionFile: undefined,
+        reload,
+        resourceLoader: { getExtensions: () => ({ errors: [] }) },
+      });
+      sdk.create.mockReturnValue({});
+      sdk.createAgentSession.mockResolvedValue({ session });
+      const owner = createSupervisor({
+        workspacePath: "/ws",
+        allowResourceReload: true,
+      });
+      const other = createSupervisor({ workspacePath: "/ws" });
+      await owner.createThread();
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+          ?.commandContextActions;
+        try {
+          await actions?.reload();
+        } catch {
+          // Pi catches command failures before reporting a handled prompt.
+        }
+        options?.preflightResult?.("handled");
+      });
+
+      let finishDelete!: () => void;
+      const deleteError = new Error("unlink failed");
+      sdk.unlink.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            finishDelete = () =>
+              deleteSucceeds ? resolve() : reject(deleteError);
+          }),
+      );
+      const deletion = other
+        .deleteThread("t1")
+        .catch((error: unknown) => error);
+      try {
+        await vi.waitFor(() => expect(finishDelete).toBeDefined());
+        await expect(
+          owner.sendMessage("live", { content: "/reload-runtime" }),
+        ).rejects.toThrow("no concurrent session or model operation");
+        expect(reload).not.toHaveBeenCalled();
+      } finally {
+        finishDelete?.();
+        await deletion;
+      }
+      expect(await deletion).toBe(deleteSucceeds ? undefined : deleteError);
+      await expect(
+        owner.sendMessage("live", { content: "/reload-runtime" }),
+      ).resolves.toBeUndefined();
+      expect(reload).toHaveBeenCalledOnce();
+    },
+  );
+
   it("resumes cold subscriptions after reload and honors unsubscribe and disposal", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
     const session = createLiveSession(prompt);
@@ -571,18 +632,18 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
-  it("publishes a fatal reload failure after a detached command returns", async () => {
+  it("does not attribute independent command and lifecycle errors to a pending reload", async () => {
     const prompt = vi.fn<AgentSession["prompt"]>();
     const session = createLiveSession(prompt);
-    const failure = new Error("background reload failed");
-    let fail!: (error: Error) => void;
-    const reload = vi.fn(
-      () =>
-        new Promise<void>((_, reject) => {
-          fail = reject;
-        }),
-    );
-    Object.assign(session, { reload });
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const reload = vi.fn(() => gate);
+    Object.assign(session, {
+      reload,
+      resourceLoader: { getExtensions: () => ({ errors: [] }) },
+    });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
     const supervisor = createSupervisor({
@@ -592,21 +653,91 @@ describe("PiThreadSupervisor", () => {
     await supervisor.createThread();
     const errors = await subscribeToErrors(supervisor);
     let detached!: Promise<unknown>;
-    prompt.mockImplementation(async (_content, options) => {
+    prompt.mockImplementationOnce(async (_content, options) => {
       const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
         ?.commandContextActions;
       detached = actions!.reload().catch((error: unknown) => error);
+      session.failExtension({
+        extensionPath: "command:reload-runtime",
+        event: "command",
+        error: "command failed independently",
+      });
       options?.preflightResult?.("handled");
     });
-    await supervisor.sendMessage("t1", { content: "/reload-runtime" });
-    fail(failure);
-    await expect(detached).resolves.toBe(failure);
-    expect(errors).toEqual(["background reload failed"]);
-    expect((await supervisor.getThread("t1")).lastError).toBe(failure.message);
+    try {
+      await expect(
+        supervisor.sendMessage("t1", { content: "/reload-runtime" }),
+      ).rejects.toThrow("command failed independently");
+      session.failExtension({
+        extensionPath: "/ws/extensions/other.ts",
+        event: "session_start",
+        error: "unrelated lifecycle failure",
+      });
+    } finally {
+      finish();
+      await detached;
+    }
+    await expect(detached).resolves.toBeUndefined();
+    expect(errors).toEqual(["command failed independently"]);
+    prompt.mockImplementation(async (_content, options) => {
+      options?.preflightResult?.("handled");
+    });
     await expect(
-      supervisor.sendMessage("t1", { content: "hi" }),
-    ).rejects.toThrow("unusable after a failed resource reload");
+      supervisor.sendMessage("t1", { content: "/another-command" }),
+    ).resolves.toBeUndefined();
   });
+
+  it.each(["background reload failed", ""])(
+    "publishes one fatal reload error after a detached command returns (%j)",
+    async (message) => {
+      const prompt = vi.fn<AgentSession["prompt"]>();
+      const session = createLiveSession(prompt);
+      const failure = new Error(message);
+      const expected = message || "Pi resource reload failed";
+      let fail!: (error: Error) => void;
+      const reload = vi.fn(
+        () =>
+          new Promise<void>((_, reject) => {
+            fail = reject;
+          }),
+      );
+      Object.assign(session, { reload });
+      sdk.create.mockReturnValue({});
+      sdk.createAgentSession.mockResolvedValue({ session });
+      const supervisor = createSupervisor({
+        workspacePath: "/ws",
+        allowResourceReload: true,
+      });
+      await supervisor.createThread();
+      const errors = await subscribeToErrors(supervisor);
+      let detached!: Promise<unknown>;
+      prompt.mockImplementation(async (_content, options) => {
+        const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
+          ?.commandContextActions;
+        detached = actions!.reload().catch((error: unknown) => {
+          // Pi may report the same fatal failure through its command error hook.
+          session.failExtension({
+            extensionPath: "command:reload-runtime",
+            event: "command",
+            error: (error as Error).message,
+          });
+          return error;
+        });
+        options?.preflightResult?.("handled");
+      });
+      await supervisor.sendMessage("t1", { content: "/reload-runtime" });
+      fail(failure);
+      await expect(detached).resolves.toMatchObject({ message: expected });
+      expect(errors).toEqual([expected]);
+      expect(await supervisor.getThread("t1")).toMatchObject({
+        lastError: expected,
+        metadata: { status: "failed" },
+      });
+      await expect(
+        supervisor.sendMessage("t1", { content: "hi" }),
+      ).rejects.toThrow("unusable after a failed resource reload");
+    },
+  );
 
   it.each(["same", "other"] as const)(
     "rejects reload while the %s supervisor initializes a cold snapshot model runtime",
