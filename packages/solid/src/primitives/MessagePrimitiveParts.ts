@@ -52,8 +52,7 @@ export const MessagePrimitiveParts = (props: {
         : null,
     );
     const mcpAppRender = useAuiState((s) =>
-      s.part.type === "tool-call" &&
-      isMcpAppToolCall(s.part)
+      s.part.type === "tool-call" && isMcpAppToolCall(s.part)
         ? (s.optional.tools?.mcpApp?.render ?? null)
         : null,
     );
