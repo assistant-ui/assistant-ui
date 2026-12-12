@@ -15,9 +15,8 @@ import { ChainOfThoughtPrimitiveParts } from "../chainOfThought/ChainOfThoughtPa
 const Named = () => <b>named</b>;
 const Fallback = () => <i>fallback</i>;
 const Mcp = () => <b>mcp</b>;
-const McpApp = resource(function McpApp() {
-  return { render: Mcp };
-});
+const useMcpApp = () => ({ render: Mcp });
+const McpApp = resource(useMcpApp);
 const mcpConfig = AuiConfig({ tools: Tools({ mcpApp: McpApp() }) });
 
 const renderParts = (

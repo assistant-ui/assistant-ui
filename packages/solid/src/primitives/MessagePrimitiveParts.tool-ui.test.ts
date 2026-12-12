@@ -235,9 +235,10 @@ describe("MessagePrimitiveParts tool UI registry", () => {
           return props.tool.part.toolName;
         },
       });
-    const McpApp = resource(function McpApp() {
+    const useMcpApp = () => {
       return { render: Mcp as never };
-    });
+    };
+    const McpApp = resource(useMcpApp);
     const { el, client } = mount(runtime, {
       tools: Tools({ mcpApp: McpApp() }),
     });
@@ -268,7 +269,7 @@ describe("MessagePrimitiveParts tool UI registry", () => {
 
   it("does not route host-resolved calls to tools.mcpApp", () => {
     const { runtime, replace } = createTestRuntime();
-    const McpApp = resource(function McpApp() {
+    const useMcpApp = () => {
       return {
         render: span("mcp", "mcp") as never,
         resolveApp: () => ({
@@ -276,7 +277,8 @@ describe("MessagePrimitiveParts tool UI registry", () => {
           result: {},
         }),
       };
-    });
+    };
+    const McpApp = resource(useMcpApp);
     const { el } = mount(runtime, { tools: Tools({ mcpApp: McpApp() }) });
     flushSync(() => replace(toolCallMessage("show_chart")));
     expect(el.querySelector("span.mcp")).toBeNull();
