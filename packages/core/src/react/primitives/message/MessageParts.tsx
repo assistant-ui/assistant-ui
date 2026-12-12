@@ -612,8 +612,13 @@ const MessagePartChildrenInner: FC<
   Pick<MessagePartChildrenProps, "children">
 > = ({ children }) => {
   const aui = useAui();
-  // Subscribed (not snapshotted like `tools`) so fallbacks registered
-  // after the first render trigger a re-render and `hasUI` re-evaluates.
+  // Host MCP app metadata can arrive without a change to the message part.
+  // Subscribe to eligibility rather than the entire tool registry.
+  const hasToolUI = useAuiState(
+    (s) =>
+      s.part.type === "tool-call" &&
+      resolveToolRender(s.tools, s.part) !== null,
+  );
   const dataRenderers = useAuiState((s) => s.dataRenderers);
 
   return (
@@ -625,12 +630,10 @@ const MessagePartChildrenInner: FC<
           get part() {
             const state = getItem();
             if (state.type === "tool-call") {
-              const toolsState = aui.tools.getState();
-              const hasUI = resolveToolRender(toolsState, state) !== null;
               const partMethods = aui.part;
               return {
                 ...state,
-                toolUI: hasUI ? <RegisteredToolUI /> : null,
+                toolUI: hasToolUI ? <RegisteredToolUI /> : null,
                 addResult: partMethods.addToolResult,
                 resume: partMethods.resumeToolCall,
                 respondToApproval: partMethods.respondToToolApproval,

@@ -237,6 +237,36 @@ describe("McpAppRenderer", () => {
     await waitFor(() => expect(view.container.textContent).toBe("fallback"));
   });
 
+  it("renders a late host app before its widget result is available", async () => {
+    const host = loadingHost();
+    const part = { ...createPartWithoutApp(), result: "model summary" };
+    const app = { resourceUri: "ui://host/chart" };
+    const view = render(<Harness host={host} part={part} />);
+    expect(host.loadResource).not.toHaveBeenCalled();
+    expect(view.container.textContent).toBe("fallback");
+
+    view.rerender(
+      <Harness
+        host={host}
+        part={part}
+        resolveApp={() => ({ app, result: undefined })}
+      />,
+    );
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)).toMatchObject({
+        app,
+        output: undefined,
+      }),
+    );
+
+    view.rerender(
+      <Harness host={host} part={part} resolveApp={() => ({ app, result: 3 })} />,
+    );
+    await waitFor(() => expect(framePropsCalls().at(-1)?.output).toBe(3));
+    expect(host.loadResource).toHaveBeenCalledOnce();
+    expect(part.result).toBe("model summary");
+  });
+
   it("prefers native app metadata and result over a host resolver", async () => {
     const host = loadingHost();
     const part = { ...createPart("native"), result: "native output" };
