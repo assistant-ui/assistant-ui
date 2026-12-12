@@ -301,7 +301,10 @@ describe("McpAppRenderer", () => {
       mimeType: "text/html;profile=mcp-app";
       html: string;
     }>();
-    const host = { ...loadingHost(), loadResource: vi.fn(() => pending.promise) };
+    const host = {
+      ...loadingHost(),
+      loadResource: vi.fn(() => pending.promise),
+    };
     const part = createPartWithoutApp();
     const app = { resourceUri: "ui://host/chart" };
     const view = render(
