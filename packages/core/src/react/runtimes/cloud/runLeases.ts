@@ -77,7 +77,7 @@ const findMessage = (
  * is stored yet. Checkpoints every 20 s store the reply once it has content
  * and update it after, and the runtime's own settled write lands on the same
  * row and ends the lease. A run that dies before its first write leaves no
- * message. A run a newer one superseded still stores its reply, which the
+ * message. A run superseded by a newer one still stores its reply, which the
  * server keeps as a branch beside the newer run's; a lease the persistence
  * lost (refused or unknown) gets no more writes.
  *

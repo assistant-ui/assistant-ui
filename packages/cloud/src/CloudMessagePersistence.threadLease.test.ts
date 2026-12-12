@@ -130,6 +130,30 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(runs.end).not.toHaveBeenCalled();
   });
 
+  it("sends no heartbeat after a supersession that a checkpoint raced", async () => {
+    const { cloud, runs } = createCloud();
+    let refuse!: (error: unknown) => void;
+    runs.heartbeat.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const persistence = new CloudMessagePersistence(cloud);
+    persistence.record("u1", "msg_u1");
+    await persistence.beginRun("t1", "a1", "u1");
+    await persistence.append("t1", "a1", "u1", "aui/v0", partial, "running");
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+    // A checkpoint lands while the beat is in flight and schedules the next one.
+    await persistence.update("t1", "a1", "aui/v0", partial, "running");
+    refuse(apiError(409, "run_ended"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runs.heartbeat).toHaveBeenCalledTimes(1);
+    expect(persistence.hasOpenRun("a1")).toBe(true);
+  });
+
   it("keeps a superseded run's stored reply: it stops beating, and its final write lands with the lease", async () => {
     const { cloud, messages, runs } = createCloud();
     runs.heartbeat.mockRejectedValue(apiError(409, "run_ended"));
@@ -143,6 +167,10 @@ describe("CloudMessagePersistence thread leases", () => {
     expect(persistence.hasOpenRun("a1")).toBe(true);
 
     await persistence.update("t1", "a1", "aui/v0", partial, "running");
+    expect(messages.update).toHaveBeenLastCalledWith("t1", "msg_a", {
+      content: partial,
+      lease_id: "lease_1",
+    });
     await persistence.update("t1", "a1", "aui/v0", done, "done");
     expect(messages.update).toHaveBeenLastCalledWith("t1", "msg_a", {
       content: done,

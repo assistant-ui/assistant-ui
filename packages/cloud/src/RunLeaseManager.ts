@@ -377,6 +377,8 @@ export class RunLeaseManager {
       // A newer run superseded the lease: the run stops beating and still stores its reply.
       if (lostLeaseCode(error) === "run_ended") {
         open.superseded = true;
+        if (open.timer !== undefined) clearTimeout(open.timer);
+        open.timer = undefined;
         return;
       }
       // Any other refusal, or a lease the server does not know, is final; a network error is retried on the next beat.
