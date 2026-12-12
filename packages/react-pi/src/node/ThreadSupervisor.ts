@@ -340,6 +340,7 @@ export class PiThreadSupervisor {
   async renameThread(threadId: string, title: string): Promise<void> {
     const record = this.records.get(threadId);
     if (record) {
+      this.assertNotReloading();
       record.session.setSessionName(title);
       this.invalidateCatalog(record.workspacePath);
       return;

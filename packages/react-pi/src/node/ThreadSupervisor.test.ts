@@ -505,6 +505,7 @@ describe("PiThreadSupervisor", () => {
     let finish!: () => void;
     Object.assign(session, {
       resourceLoader: { getExtensions: () => ({ errors: [] }) },
+      setSessionName: vi.fn(),
       reload: vi.fn(
         () =>
           new Promise<void>((resolve) => {
@@ -538,6 +539,10 @@ describe("PiThreadSupervisor", () => {
       await expect(
         supervisor.sendMessage("t1", { content: "hi" }),
       ).rejects.toThrow("reloading");
+      await expect(supervisor.renameThread("t1", "new")).rejects.toThrow(
+        "reloading",
+      );
+      expect(session.setSessionName).not.toHaveBeenCalled();
       expect(sdk.create).not.toHaveBeenCalled();
       await expect(supervisor.dispose()).resolves.toBeUndefined();
       finish();
