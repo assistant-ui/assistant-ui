@@ -288,6 +288,7 @@ describe("PiThreadSupervisor", () => {
         extensionPath,
         `
           import { appendFileSync } from "node:fs";
+          import { Type } from "typebox";
           export default function (pi) {
             pi.registerCommand("reload-runtime", {
               description: "Reload",
@@ -297,6 +298,15 @@ describe("PiThreadSupervisor", () => {
               description: "Version",
               handler: async (_args, ctx) => {
                 await ctx.ui.confirm("${version}", "Continue?");
+              },
+            });
+            pi.registerTool({
+              name: "${version}_tool",
+              label: "Version tool",
+              description: "Version tool",
+              parameters: Type.Object({}),
+              async execute() {
+                return { content: [{ type: "text", text: "${version}" }], details: {} };
               },
             });
             pi.on("session_start", (event) => {
@@ -309,7 +319,7 @@ describe("PiThreadSupervisor", () => {
         `,
       );
     let supervisor: PiThreadSupervisor | undefined;
-    let session: AgentSession | undefined;
+    const sessions: AgentSession[] = [];
     try {
       await writeExtension("old");
       const modelRuntime = await actual.ModelRuntime.create({
@@ -329,10 +339,16 @@ describe("PiThreadSupervisor", () => {
         additionalExtensionPaths: [extensionPath],
       });
       await resourceLoader.reload();
-      sdk.create.mockReturnValue(actual.SessionManager.inMemory(cwd));
+      const sessionManager = actual.SessionManager.inMemory(cwd);
+      sessionManager.appendMessage({
+        role: "user",
+        content: "prior history",
+        timestamp: 1,
+      });
+      sdk.create.mockReturnValue(sessionManager);
       sdk.createAgentSession.mockImplementation(async (options) => {
         const result = await actual.createAgentSession(options);
-        session = result.session;
+        sessions.push(result.session);
         return result;
       });
       supervisor = new PiThreadSupervisor({
@@ -343,7 +359,11 @@ describe("PiThreadSupervisor", () => {
       });
       const before = await supervisor.createThread({ title: "Keep me" });
       const id = before.metadata.id;
-      expect(session?.extensionRunner.getCommand("old")).toBeDefined();
+      expect(before.messages).not.toHaveLength(0);
+      expect(sessions[0]?.extensionRunner.getCommand("old")).toBeDefined();
+      expect(sessions[0]?.getAllTools().map((tool) => tool.name)).toContain(
+        "old_tool",
+      );
       await writeExtension("new");
       await supervisor.sendMessage(id, { content: "/reload-runtime" });
 
@@ -351,8 +371,12 @@ describe("PiThreadSupervisor", () => {
       expect(after.metadata.id).toBe(id);
       expect(after.metadata.title).toBe(before.metadata.title);
       expect(after.messages).toEqual(before.messages);
-      expect(session?.extensionRunner.getCommand("old")).toBeUndefined();
-      expect(session?.extensionRunner.getCommand("new")).toBeDefined();
+      expect(sessions[0]?.extensionRunner.getCommand("old")).toBeUndefined();
+      expect(sessions[0]?.extensionRunner.getCommand("new")).toBeDefined();
+      expect(sessions).toHaveLength(1);
+      const tools = sessions[0]?.getAllTools().map((tool) => tool.name);
+      expect(tools).toContain("new_tool");
+      expect(tools).not.toContain("old_tool");
       expect(await readFile(logPath, "utf8")).toContain(
         "old:shutdown:reload\nnew:start:reload",
       );
@@ -401,7 +425,7 @@ describe("PiThreadSupervisor", () => {
       await supervisor.createThread();
       prompt.mockImplementation(async (_content, options) => {
         const actions = vi.mocked(first.bindExtensions).mock.calls[0]?.[0]
-          .commandContextActions;
+          ?.commandContextActions;
         try {
           await actions?.reload();
         } catch {
@@ -424,7 +448,9 @@ describe("PiThreadSupervisor", () => {
     const session = createLiveSession(prompt);
     const failure = new Error("resource load failed");
     Object.assign(session, {
-      reload: vi.fn(async () => { throw failure; }),
+      reload: vi.fn(async () => {
+        throw failure;
+      }),
     });
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
@@ -437,7 +463,7 @@ describe("PiThreadSupervisor", () => {
       const errors = await subscribeToErrors(supervisor);
       prompt.mockImplementation(async (_content, options) => {
         const actions = vi.mocked(session.bindExtensions).mock.calls[0]?.[0]
-          .commandContextActions;
+          ?.commandContextActions;
         try {
           await actions?.reload();
         } catch {
