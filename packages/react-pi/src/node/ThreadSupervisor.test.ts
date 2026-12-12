@@ -538,7 +538,7 @@ describe("PiThreadSupervisor", () => {
       expect(sdk.create).not.toHaveBeenCalled();
       await expect(supervisor.dispose()).resolves.toBeUndefined();
       finish();
-      await reloading.catch(() => {});
+      await expect(reloading).resolves.toBeUndefined();
     } finally {
       await supervisor.dispose();
     }
