@@ -41,8 +41,9 @@ const useTools = ({
   /**
    * Fallback renderer for MCP app tool calls: a resource that returns
    * `{ render }`. It renders a tool call whose `mcp.app.resourceUri` is a
-   * `ui://` URI and that has no renderer registered under its tool name. It
-   * does not register any tools.
+   * `ui://` URI (or whose app is supplied by the resource's optional
+   * `resolveApp`) and that has no renderer registered under its tool name.
+   * It does not register any tools.
    */
   mcpApp?: ResourceElement<McpAppResourceOutput> | undefined;
 }): ClientOutput<"tools"> => {

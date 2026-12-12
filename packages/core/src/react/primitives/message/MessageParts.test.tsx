@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
-import { useState, type PropsWithChildren } from "react";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { memo, useState, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuiConfig } from "@assistant-ui/store";
 import { resource } from "@assistant-ui/tap";
@@ -611,6 +611,89 @@ describe("MessagePrimitive.Parts", () => {
   it("renders tools.mcpApp for a tool call with a ui:// resource", () => {
     expect(renderParts(mcpToolCall(), { tools: { Fallback } }, mcpConfig)).toBe(
       "<b>mcp</b>",
+    );
+  });
+
+  it("routes only host-resolved calls to the MCP app renderer", () => {
+    const HostApp = resource(function HostApp() {
+      return {
+        render: Mcp,
+        resolveApp: ({ toolCallId }: { toolCallId: string }) =>
+          toolCallId === "app"
+            ? { app: { resourceUri: "ui://chart" }, result: 3 }
+            : undefined,
+      };
+    });
+    const config = AuiConfig({ tools: Tools({ mcpApp: HostApp() }) });
+    const content: ThreadMessageLike["content"] = [
+      { type: "tool-call", toolCallId: "app", toolName: "chart", args: {} },
+      {
+        type: "tool-call",
+        toolCallId: "ordinary",
+        toolName: "chart",
+        args: {},
+      },
+    ];
+    expect(renderParts(content, { tools: { Fallback } }, config)).toBe(
+      "<b>mcp</b><i>fallback</i>",
+    );
+    expect(
+      renderParts(
+        content,
+        { tools: { by_name: { chart: Named }, Fallback } },
+        config,
+      ),
+    ).toBe("<b>named</b><b>named</b>");
+  });
+
+  it("updates children-based tool UI when host metadata arrives or is removed", async () => {
+    const messages: ThreadMessageLike[] = [
+      { id: "message", role: "assistant", content: toolCall("chart") },
+    ];
+    const HostApp = resource(function HostApp({
+      enabled,
+    }: {
+      enabled: boolean;
+    }) {
+      return {
+        render: Mcp,
+        resolveApp: () =>
+          enabled
+            ? { app: { resourceUri: "ui://chart" }, result: undefined }
+            : undefined,
+      };
+    });
+    const Message = memo(function Message() {
+      return (
+        <MessagePrimitiveParts>
+          {({ part }) =>
+            part.type === "tool-call" ? (part.toolUI ?? <Fallback />) : null
+          }
+        </MessagePrimitiveParts>
+      );
+    });
+    const App = ({ enabled }: { enabled: boolean }) => {
+      const runtime = useExternalStoreRuntime({
+        messages,
+        convertMessage: (message) => message,
+        onNew: async () => {},
+      });
+      return (
+        <AssistantRuntimeProvider
+          runtime={runtime}
+          config={AuiConfig({ tools: Tools({ mcpApp: HostApp({ enabled }) }) })}
+        >
+          <ThreadPrimitiveMessages components={{ Message }} />
+        </AssistantRuntimeProvider>
+      );
+    };
+    const view = render(<App enabled={false} />);
+    expect(view.container.innerHTML).toBe("<i>fallback</i>");
+    view.rerender(<App enabled />);
+    await waitFor(() => expect(view.container.innerHTML).toBe("<b>mcp</b>"));
+    view.rerender(<App enabled={false} />);
+    await waitFor(() =>
+      expect(view.container.innerHTML).toBe("<i>fallback</i>"),
     );
   });
 

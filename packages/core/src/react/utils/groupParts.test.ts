@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGroupTree,
   groupIdKeysByMember,
+  groupPartByType,
   type GroupNode,
 } from "./groupParts";
 
@@ -102,4 +103,38 @@ describe("group identity inheritance", () => {
       }
     },
   );
+});
+
+describe("groupPartByType host-resolved MCP apps", () => {
+  const part = {
+    type: "tool-call",
+    toolName: "search",
+    toolCallId: "c1",
+  } as never;
+  const resolveApp = () => ({
+    app: { resourceUri: "ui://search" },
+    result: {},
+  });
+  const groupBy = groupPartByType({
+    "tool-call": ["group-tool"],
+    "standalone-tool-call": [],
+  });
+  const registration = (standalone: boolean) => ({
+    search: [{ render: (() => null) as never, standalone }],
+  });
+
+  it("treats an unregistered host-resolved call as standalone", () => {
+    expect(groupBy(part, { toolUIs: {}, resolveApp })).toEqual([]);
+    expect(groupBy(part, { toolUIs: {} })).toEqual(["group-tool"]);
+  });
+
+  it("follows a non-standalone named registration over the host resolver", () => {
+    expect(groupBy(part, { toolUIs: registration(false), resolveApp })).toEqual(
+      ["group-tool"],
+    );
+  });
+
+  it("follows a standalone named registration without a resolver", () => {
+    expect(groupBy(part, { toolUIs: registration(true) })).toEqual([]);
+  });
 });

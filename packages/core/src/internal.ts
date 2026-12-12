@@ -154,7 +154,12 @@ export * from "./runtimes/internal";
 
 export { groupMessageParts } from "./utils/groupMessageParts";
 export { getDataRenderer } from "./utils/getDataRenderer";
-export { resolveToolUI, resolveToolRender } from "./utils/resolveToolRender";
+export {
+  resolveToolUI,
+  resolveToolRender,
+  isMcpAppToolCall,
+  resolveHostMcpApp,
+} from "./utils/resolveToolRender";
 export {
   bindAuiEvent,
   reportAuiDestroyError,

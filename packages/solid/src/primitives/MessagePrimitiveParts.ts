@@ -1,7 +1,9 @@
 import { createComponent, createMemo, For, type Component } from "solid-js";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { isMcpAppUri } from "@assistant-ui/core";
-import { getMessagePartKeys } from "@assistant-ui/core/internal";
+import {
+  getMessagePartKeys,
+  isMcpAppToolCall,
+} from "@assistant-ui/core/internal";
 import {
   resolveToolCallText,
   type PartMethods,
@@ -50,7 +52,7 @@ export const MessagePrimitiveParts = (props: {
         : null,
     );
     const mcpAppRender = useAuiState((s) =>
-      s.part.type === "tool-call" && isMcpAppUri(s.part.mcp?.app?.resourceUri)
+      s.part.type === "tool-call" && isMcpAppToolCall(s.part)
         ? (s.optional.tools?.mcpApp?.render ?? null)
         : null,
     );

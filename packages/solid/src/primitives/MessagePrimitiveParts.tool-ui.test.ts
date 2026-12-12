@@ -266,6 +266,23 @@ describe("MessagePrimitiveParts tool UI registry", () => {
     expect(el.querySelector("span.mcp")).toBeNull();
   });
 
+  it("does not route host-resolved calls to tools.mcpApp", () => {
+    const { runtime, replace } = createTestRuntime();
+    const McpApp = resource(function McpApp() {
+      return {
+        render: span("mcp", "mcp") as never,
+        resolveApp: () => ({
+          app: { resourceUri: "ui://chart" },
+          result: {},
+        }),
+      };
+    });
+    const { el } = mount(runtime, { tools: Tools({ mcpApp: McpApp() }) });
+    flushSync(() => replace(toolCallMessage("show_chart")));
+    expect(el.querySelector("span.mcp")).toBeNull();
+    expect(el.querySelector("span.slot")?.textContent).toBe("[slot]");
+  });
+
   it("renders a registered data renderer for a data part", () => {
     const { runtime, replace } = createTestRuntime();
     const { el, client } = mount(runtime, {}, { data: span("slot", "[slot]") });

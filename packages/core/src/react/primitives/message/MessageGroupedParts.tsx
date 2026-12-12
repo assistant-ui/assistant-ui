@@ -290,6 +290,7 @@ export function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>({
   const parts = useAuiState(useShallowSelector((s) => s.message.parts));
   // Handed to `groupBy` as its `context` argument (see GroupByContext).
   const toolUIs = useAuiState((s) => s.tools.toolUIs);
+  const resolveApp = useAuiState((s) => s.tools.mcpApp?.resolveApp);
   // Subscribe to a boolean, not the status object: the tree only needs to
   // re-render when running-ness flips, and `"never"` opts out entirely.
   const isRunning = useAuiState((s) =>
@@ -309,7 +310,7 @@ export function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>({
       : groupBy;
   const { tree, idKeys } = useMemo(() => {
     const partKeys = getMessagePartKeys(parts);
-    const context: GroupByContext = { toolUIs };
+    const context: GroupByContext = { toolUIs, resolveApp };
     const tree = buildGroupTree(
       parts.map((part) => currentGroupBy(part, context) ?? []),
       partKeys,
@@ -319,7 +320,7 @@ export function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>({
       tree,
       idKeys: groupIdKeysByMember(tree, partKeys),
     };
-  }, [parts, currentGroupBy, toolUIs, previous.idKeys]);
+  }, [parts, currentGroupBy, toolUIs, resolveApp, previous.idKeys]);
   if (
     previous.memoKey !== memoKey ||
     previous.idKeys.size !== idKeys.size ||

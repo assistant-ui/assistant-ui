@@ -63,6 +63,52 @@ const assistant = message("a1", "assistant", [
 ]);
 
 describe("createThreadRowsSelector", () => {
+  it("regroups unchanged messages when host-resolved app identity changes", () => {
+    const select = createThreadRowsSelector({
+      groupBy: groupPartByType({
+        "tool-call": ["group-tools"],
+        "standalone-tool-call": [],
+      }),
+    });
+    const messages = [assistant];
+    const toolUIs = {};
+    const withResolver = (id: string) =>
+      ({
+        thread: { messages },
+        optional: {
+          tools: {
+            toolUIs,
+            mcpApp: {
+              resolveApp: ({ toolCallId }: { toolCallId: string }) =>
+                toolCallId === id
+                  ? { app: { resourceUri: "ui://chart" }, result: 3 }
+                  : undefined,
+            },
+          },
+        },
+      }) as unknown as AssistantState;
+
+    expect(summary(select(state(messages, toolUIs)))).toContain(
+      "a1:group-tools[3,4]",
+    );
+    expect(summary(select(withResolver("t1")))).toEqual([
+      "a1:part[0]",
+      "a1:part[1]",
+      "a1:part[2]",
+      "a1:part[3]",
+      "a1:group-tools[4]",
+      "a1:turn-end",
+    ]);
+    expect(summary(select(withResolver("t2")))).toEqual([
+      "a1:part[0]",
+      "a1:part[1]",
+      "a1:part[2]",
+      "a1:group-tools[3]",
+      "a1:part[4]",
+      "a1:turn-end",
+    ]);
+  });
+
   it("flattens messages into message, part and turn-end rows", () => {
     const select = createThreadRowsSelector({
       groupBy: groupPartByType({ reasoning: ["group-reasoning"] }),
