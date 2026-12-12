@@ -61,12 +61,7 @@
     "theme/icons",
     "platforms/react-native"
   ],
-  "chart": [
-    "style/reduced-motion",
-    "theme/colors",
-    "theme/icons",
-    "platforms/react-native"
-  ],
+  "chart": ["theme/colors", "theme/icons", "platforms/react-native"],
   "chat-panel": [
     "theme/radius",
     "theme/type",
@@ -80,11 +75,7 @@
     "theme/icons",
     "platforms/react-native"
   ],
-  "code-diff": [
-    "style/reduced-motion",
-    "theme/colors",
-    "platforms/react-native"
-  ],
+  "code-diff": ["theme/colors", "platforms/react-native"],
   "code-runner": ["theme/colors", "theme/icons", "platforms/react-native"],
   "command-palette": [
     "style/reduced-motion",
@@ -233,7 +224,6 @@
   ],
   "file": ["style/focus", "style/reduced-motion", "theme/type", "theme/icons"],
   "file-tree": [
-    "style/reduced-motion",
     "theme/colors",
     "theme/type",
     "theme/icons",
@@ -363,7 +353,6 @@
     "demos/wired"
   ],
   "permission-grant": [
-    "style/reduced-motion",
     "theme/radius",
     "theme/type",
     "theme/icons",

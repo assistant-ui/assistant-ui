@@ -77,7 +77,7 @@ export function ToolTimeline({
             return (
               <div
                 key={step.id ? `id:${step.id}` : index}
-                className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-muted-foreground flex items-center gap-2 text-[13.5px] duration-300"
+                className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-muted-foreground flex items-center gap-2 text-[13.5px] duration-300 motion-reduce:animate-none"
               >
                 <Icon className="text-muted-foreground size-3.5 shrink-0" />
                 <ShimmerLabel
