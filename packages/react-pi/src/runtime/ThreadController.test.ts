@@ -169,6 +169,82 @@ describe("PiThreadController", () => {
     expect(state.messages).toHaveLength(1);
   });
 
+  it("projects only host-authorized MCP apps and separates widget and model output", async () => {
+    const call: PiAssistantMessage = {
+      ...assistantMessage(""),
+      content: [
+        { type: "toolCall", id: "app", name: "chart", arguments: {} },
+        { type: "toolCall", id: "plain", name: "chart", arguments: {} },
+      ],
+    };
+    const app = { resourceUri: "ui://chart", serverId: "charts" };
+    const result = { structuredContent: { count: 3 } };
+    const messages: PiAgentMessage[] = [
+      call,
+      {
+        role: "toolResult",
+        toolCallId: "plain",
+        toolName: "chart",
+        content: [{ type: "text", text: "ordinary result" }],
+        details: { mcp: { app }, result },
+        isError: false,
+        timestamp: 2,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "app",
+        toolName: "chart",
+        content: [
+          { type: "text", text: "model summary" },
+          { type: "text", text: " only" },
+        ],
+        isError: false,
+        timestamp: 3,
+      },
+    ];
+    const client = createFakeClient(snapshot({ messages: [call] }));
+    client.resolveMcpApp = (threadId, toolCallId) =>
+      threadId === THREAD && toolCallId === "app" ? { app, result } : undefined;
+    const controller = new PiThreadController(client, THREAD);
+    onTestFinished(() => controller.dispose());
+    await controller.load();
+    controller.connect();
+    expect(controller.getProjectedMessages()[0]!.content[0]).not.toHaveProperty(
+      "mcp",
+    );
+
+    for (const [index, message] of messages.slice(1).entries()) {
+      client.emit(ev({ type: "message_start", message }, index * 2 + 1));
+      client.emit(ev({ type: "message_end", message }, index * 2 + 2));
+    }
+
+    const parts = controller.getMessageRepository().messages[0]!.message.content;
+    expect(parts[0]).toMatchObject({
+      toolCallId: "app",
+      mcp: { app },
+      result,
+      modelContent: [
+        { type: "text", text: "model summary" },
+        { type: "text", text: " only" },
+      ],
+    });
+    expect(parts[1]).toMatchObject({
+      toolCallId: "plain",
+      result: "ordinary result",
+      artifact: { mcp: { app }, result },
+    });
+    expect(parts[1]).not.toHaveProperty("mcp");
+
+    const restoredClient = createFakeClient(snapshot({ messages }));
+    const restored = new PiThreadController(restoredClient, THREAD);
+    onTestFinished(() => restored.dispose());
+    await restored.load();
+    const restoredParts = restored.getProjectedMessages()[0]!.content;
+    expect(restoredParts[0]).toMatchObject({ result: "model summary only" });
+    expect(restoredParts[0]).not.toHaveProperty("mcp");
+    expect(restoredParts[1]).not.toHaveProperty("mcp");
+  });
+
   it("records the error and stays loaded when getThread rejects", async () => {
     const client = createFakeClient();
     client.getThread = async () => {

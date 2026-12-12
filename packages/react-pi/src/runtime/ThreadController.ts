@@ -462,7 +462,11 @@ export class PiThreadController implements PiThreadControllerLike {
     this.options = options;
     this.state = createPiThreadState(threadId);
     this.stateSnapshot = this.state;
-    this.messageProjector = new PiThreadMessageProjector();
+    this.messageProjector = new PiThreadMessageProjector(
+      client.resolveMcpApp
+        ? (toolCallId) => client.resolveMcpApp?.(threadId, toolCallId)
+        : undefined,
+    );
     this.projectedMessages = this.messageProjector.project({
       messages: this.state.messages,
       toolExecutions: this.state.toolExecutions,

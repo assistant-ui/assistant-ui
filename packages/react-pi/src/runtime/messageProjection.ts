@@ -25,6 +25,7 @@
  */
 
 import { ExportedMessageRepository } from "@assistant-ui/react";
+import { isMcpAppUri } from "@assistant-ui/core";
 import { isParsableUrl, parseDataUrl } from "@assistant-ui/core/internal";
 import type {
   ThreadMessageLike,
@@ -38,6 +39,7 @@ import type {
   PiAssistantMessage,
   PiBashExecutionMessage,
   PiBranchSummaryMessage,
+  PiClient,
   PiCompactionSummaryMessage,
   PiCustomMessage,
   PiHostUiRequest,
@@ -49,7 +51,10 @@ import type {
 
 type ContentPart = Exclude<ThreadMessageLike["content"], string>[number];
 type ToolCallPart = Extract<ContentPart, { type: "tool-call" }> &
-  Pick<ToolCallMessagePart, "modelContent">;
+  Pick<ToolCallMessagePart, "modelContent" | "mcp">;
+type ResolveMcpApp = (
+  toolCallId: string,
+) => ReturnType<NonNullable<PiClient["resolveMcpApp"]>>;
 type Step = NonNullable<
   NonNullable<ThreadMessageLike["metadata"]>["steps"]
 >[number];
@@ -72,6 +77,7 @@ const createdAtOf = (message: { timestamp?: number }): Date =>
 
 const projectToolResult = (
   content: readonly PiToolResultContent[] | undefined,
+  includeModelContent = false,
 ): Pick<ToolCallPart, "result" | "modelContent"> => {
   if (!content) return {};
   const result = content
@@ -81,7 +87,8 @@ const projectToolResult = (
     )
     .map((part) => part.text)
     .join("");
-  if (content.every((part) => part.type === "text")) return { result };
+  if (!includeModelContent && content.every((part) => part.type === "text"))
+    return { result };
 
   const modelContent = content.flatMap<ToolModelContentPart>((part) => {
     if (part.type === "text") {
@@ -144,25 +151,43 @@ const dataPart = (
 
 /** Build the toolCallId → result pairing map across the whole transcript so
  * out-of-order parallel results pair correctly. */
-type ProjectedToolResult = Pick<ToolCallPart, "result" | "modelContent"> & {
+type ProjectedToolResult = Pick<
+  ToolCallPart,
+  "result" | "modelContent" | "mcp"
+> & {
   isError: boolean;
   details: unknown;
 };
 
 const projectToolResultMessage = (
   message: PiToolResultMessage,
-): ProjectedToolResult => ({
-  ...projectToolResult(readToolResultContent({ content: message.content })),
-  isError: message.isError,
-  details: message.details,
-});
+  resolveMcpApp?: ResolveMcpApp,
+): ProjectedToolResult => {
+  const resolved = resolveMcpApp?.(message.toolCallId);
+  const mcpApp =
+    resolved &&
+    typeof resolved.app?.resourceUri === "string" &&
+    isMcpAppUri(resolved.app.resourceUri) &&
+    resolved.result !== undefined
+      ? resolved
+      : undefined;
+  return {
+    ...projectToolResult(readToolResultContent(message), mcpApp !== undefined),
+    ...(mcpApp ? { mcp: { app: mcpApp.app }, result: mcpApp.result } : {}),
+    isError: message.isError,
+    details: message.details,
+  };
+};
 
-const buildToolResultMap = (messages: readonly PiAgentMessage[]) => {
+const buildToolResultMap = (
+  messages: readonly PiAgentMessage[],
+  resolveMcpApp?: ResolveMcpApp,
+) => {
   const map = new Map<string, ProjectedToolResult>();
   for (const message of messages) {
     if (message.role !== "toolResult") continue;
     const m = message as PiToolResultMessage;
-    map.set(m.toolCallId, projectToolResultMessage(m));
+    map.set(m.toolCallId, projectToolResultMessage(m, resolveMcpApp));
   }
   return map;
 };
@@ -227,6 +252,7 @@ const projectAssistantInto = (
         ...(output.modelContent !== undefined
           ? { modelContent: output.modelContent }
           : {}),
+        ...(paired?.mcp ? { mcp: paired.mcp } : {}),
         ...(artifact !== undefined ? { artifact } : {}),
         ...(isError ? { isError: true } : {}),
         ...(paired === undefined &&
@@ -558,6 +584,7 @@ const updateToolResults = (
   previous: readonly PiAgentMessage[],
   next: readonly PiAgentMessage[],
   startIndex: number,
+  resolveMcpApp?: ResolveMcpApp,
 ) => {
   const removedIds = new Set<string>();
   for (let index = startIndex; index < previous.length; index++) {
@@ -573,7 +600,10 @@ const updateToolResults = (
     if (message.role === "toolResult") {
       const result = message as PiToolResultMessage;
       removedIds.delete(result.toolCallId);
-      toolResults.set(result.toolCallId, projectToolResultMessage(result));
+      toolResults.set(
+        result.toolCallId,
+        projectToolResultMessage(result, resolveMcpApp),
+      );
     }
   }
   for (const id of removedIds) {
@@ -589,7 +619,7 @@ const updateToolResults = (
       ) {
         toolResults.set(
           id,
-          projectToolResultMessage(message as PiToolResultMessage),
+          projectToolResultMessage(message as PiToolResultMessage, resolveMcpApp),
         );
         break;
       }
@@ -743,6 +773,8 @@ export class PiThreadMessageProjector {
   private toolResults = new Map<string, ProjectedToolResult>();
   private toolCallIndices = new Map<string, number>();
 
+  constructor(private readonly resolveMcpApp?: ResolveMcpApp) {}
+
   public getChangedProjectedIndex() {
     return this.changedProjectedIndex;
   }
@@ -751,7 +783,7 @@ export class PiThreadMessageProjector {
     const previousInput = this.previousInput;
     if (!previousInput) {
       const previousProjectedMessages = this.projectedMessages;
-      this.toolResults = buildToolResultMap(input.messages);
+      this.toolResults = buildToolResultMap(input.messages, this.resolveMcpApp);
       this.toolCallIndices = buildToolCallIndices(input.messages);
       this.projectedMessages = shareProjectedThreadMessages(
         projectPiThreadMessagesFrom(input, 0, this.toolResults),
@@ -816,6 +848,7 @@ export class PiThreadMessageProjector {
         previousInput.messages,
         input.messages,
         messageChangeIndex,
+        this.resolveMcpApp,
       );
       updateToolCallIndices(
         this.toolCallIndices,

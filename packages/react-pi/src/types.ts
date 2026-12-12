@@ -19,6 +19,8 @@
  *                            (`ExtensionUIContext`, `ContextUsage`)
  */
 
+import type { McpAppMetadata } from "@assistant-ui/core";
+
 // ---------------------------------------------------------------------------
 // Content parts — mirror of `@earendil-works/pi-ai` content blocks.
 // ---------------------------------------------------------------------------
@@ -596,6 +598,15 @@ export interface PiClient {
     initialMessage?: PiSendMessageInput;
   }): Promise<PiThreadSnapshot>;
   getThread(threadId: string): Promise<PiThreadSnapshot>;
+
+  /** Synchronous lookup of host-authorized metadata and widget output for a
+   * completed tool call. Available before the result message is delivered and
+   * stable for that result; return undefined for ordinary or untrusted calls.
+   * Never derive resource identity from model or tool content. */
+  resolveMcpApp?(
+    threadId: string,
+    toolCallId: string,
+  ): { app: McpAppMetadata; result: unknown } | undefined;
 
   sendMessage(threadId: string, input: PiSendMessageInput): Promise<void>;
   cancelRun(threadId: string): Promise<void>;
