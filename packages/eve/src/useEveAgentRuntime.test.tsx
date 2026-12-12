@@ -185,6 +185,41 @@ describe("useEveAgentRuntime status forwarding", () => {
     });
   });
 
+  it("preserves unchanged Eve messages across runtime updates", () => {
+    const unchanged = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Hello" }],
+    } as const;
+    const firstAssistant = {
+      id: "a1",
+      role: "assistant",
+      parts: [{ type: "text", text: "A" }],
+    } as const;
+    const agent = createAgent({
+      messages: [unchanged, firstAssistant],
+      status: "busy",
+    });
+    mockUseEveAgent.mockReturnValue(agent as never);
+
+    const { result, rerender } = renderHook(() => useEveAgentRuntime());
+    const before = result.current.thread.getState().messages;
+    const nextAssistant = {
+      ...firstAssistant,
+      parts: [{ type: "text", text: "AB" }],
+    } as const;
+    mockUseEveAgent.mockReturnValue({
+      ...agent,
+      messages: [unchanged, nextAssistant],
+    } as never);
+
+    rerender();
+
+    const after = result.current.thread.getState().messages;
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+  });
+
   it("forwards runConfig to eve as one-turn client context when sending", async () => {
     const agent = createAgent({
       messages: [],

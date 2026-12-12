@@ -28,7 +28,10 @@ import {
   useRemoteThreadListRuntime,
   useRuntimeAdapters,
 } from "@assistant-ui/core/react";
-import { invokeUserCallback } from "@assistant-ui/core/internal";
+import {
+  invokeUserCallback,
+  ThreadMessageConverter,
+} from "@assistant-ui/core/internal";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import { useAui } from "@assistant-ui/store";
 import type { AssistantCloud } from "assistant-cloud";
@@ -37,7 +40,7 @@ import { activeTurn, idle, type JsonObject } from "eve/events";
 import type { Delivery } from "eve/sessions";
 import {
   collectInterruptedTurnEvents,
-  convertEveMessages,
+  convertEveMessagesWithCache,
   findEveInputRequest,
   getEveMessageContent,
   toEveInputResponse,
@@ -233,6 +236,7 @@ const useEveThreadRuntime = (
     null,
   );
   const createdAtByMessageIdRef = useRef(new Map<string, Date>());
+  const messageConverterRef = useRef(new ThreadMessageConverter());
   const stagedInputsRef = useRef(
     new Map<
       string,
@@ -270,7 +274,8 @@ const useEveThreadRuntime = (
       if (!messageIds.has(messageId)) createdAtByMessageId.delete(messageId);
     }
 
-    return convertEveMessages(
+    return convertEveMessagesWithCache(
+      messageConverterRef.current,
       { messages: agent.messages },
       {
         isRunning: providerIsRunning,
