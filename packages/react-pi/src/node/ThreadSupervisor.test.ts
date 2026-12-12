@@ -737,27 +737,60 @@ describe("PiThreadSupervisor", () => {
         });
         pi.on("session_start", async (event, ctx) => {
           if (event.reason !== "reload") return;
+          const fs = await import("node:fs/promises"); await fs.writeFile(ctx.cwd + "/started", "1");
           await new Promise((resolve) => setTimeout(resolve, 150));
           await ctx.ui.confirm("late", "?");
         });
       }`,
     );
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { id } = (await host.supervisor.createThread()).metadata;
-      const reloading = host.supervisor.sendMessage(id, {
-        content: "/reload-runtime",
+      const reloading = host.supervisor
+        .sendMessage(id, { content: "/reload-runtime" })
+        .then(
+          () => "resolved",
+          (error: unknown) => `rejected:${String(error)}`,
+        );
+      await vi.waitFor(() => readFile(join(host.cwd, "started")), {
+        timeout: 3000,
       });
       await host.supervisor.dispose();
-      await expect(
-        Promise.race([
-          reloading.then(
-            () => "settled",
-            () => "settled",
-          ),
-          new Promise((resolve) => setTimeout(() => resolve("hung"), 3000)),
-        ]),
-      ).resolves.toBe("settled");
+      const outcome = await Promise.race([
+        reloading,
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve("hung"), 3000);
+        }),
+      ]);
+      expect(outcome).not.toBe("hung");
+      expect(host.sessions).toHaveLength(1);
       await expect(host.supervisor.createThread()).resolves.toBeDefined();
+    } finally {
+      clearTimeout(timer);
+      await host.supervisor.dispose();
+      await rm(host.cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps lastError when setModel runs after a failed real reload", async () => {
+    const host = await realReloadHost(true, reloadExtension("old"));
+    try {
+      const { id } = (await host.supervisor.createThread()).metadata;
+      await writeFile(host.extensionPath, "export default function (");
+      await expect(
+        host.supervisor.sendMessage(id, { content: "/reload-runtime" }),
+      ).rejects.toThrow(/extension\.ts/);
+      const model = host.sessions[0]!.modelRuntime.getModels()[0]!;
+      await writeFile(
+        join(host.cwd, "auth.json"),
+        JSON.stringify({ [model.provider]: { type: "api_key", key: "k" } }),
+      );
+      await host.supervisor.setModel(id, {
+        provider: model.provider,
+        modelId: model.id,
+      });
+      const snapshot = await host.supervisor.getThread(id);
+      expect(snapshot.lastError).toMatch(/extension\.ts/);
     } finally {
       await host.supervisor.dispose();
       await rm(host.cwd, { recursive: true, force: true });

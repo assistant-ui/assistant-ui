@@ -319,7 +319,7 @@ export class PiThreadSupervisor {
         );
       }
       await record.session.setModel(model);
-      record.lastError = undefined;
+      if (!record.reloadFailure) record.lastError = undefined;
       this.emit(record, {
         type: "snapshot",
         snapshot: this.snapshotOf(record),
