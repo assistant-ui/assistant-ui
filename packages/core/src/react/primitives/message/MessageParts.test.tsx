@@ -614,6 +614,29 @@ describe("MessagePrimitive.Parts", () => {
     );
   });
 
+  it("routes only host-resolved calls to the MCP app renderer", () => {
+    const HostApp = resource(function HostApp() {
+      return {
+        render: Mcp,
+        resolveApp: ({ toolCallId }: { toolCallId: string }) =>
+          toolCallId === "app"
+            ? { app: { resourceUri: "ui://chart" }, result: 3 }
+            : undefined,
+      };
+    });
+    const config = AuiConfig({ tools: Tools({ mcpApp: HostApp() }) });
+    const content: ThreadMessageLike["content"] = [
+      { type: "tool-call", toolCallId: "app", toolName: "chart", args: {} },
+      { type: "tool-call", toolCallId: "ordinary", toolName: "chart", args: {} },
+    ];
+    expect(renderParts(content, { tools: { Fallback } }, config)).toBe(
+      "<b>mcp</b><i>fallback</i>",
+    );
+    expect(
+      renderParts(content, { tools: { by_name: { chart: Named }, Fallback } }, config),
+    ).toBe("<b>named</b><b>named</b>");
+  });
+
   it("uses inline Fallback when the tool call has no ui:// resource", () => {
     expect(
       renderParts(toolCall("show_chart"), { tools: { Fallback } }, mcpConfig),

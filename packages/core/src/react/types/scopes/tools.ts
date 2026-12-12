@@ -1,9 +1,11 @@
 import type { ToolCallMessagePartComponent } from "../MessagePartComponentTypes";
 import type { Unsubscribe } from "../../..";
 import type { ToolCallText } from "../../../model-context/tool-call-text";
+import type { McpAppResolver } from "../../../utils/resolveToolRender";
 
 export type McpAppResourceOutput = {
   readonly render: ToolCallMessagePartComponent;
+  readonly resolveApp?: McpAppResolver | undefined;
 };
 
 /**

@@ -159,23 +159,6 @@ export function PiRuntimeProvider({ children }: { children: React.ReactNode }) {
 `usePiRuntime` requires `options.client` — there is no implicit transport. Drop
 the provider above any assistant-ui thread UI (`Thread`, `ThreadList`, …).
 
-### Host-supplied MCP Apps
-
-A custom `PiClient` can implement the optional synchronous
-`resolveMcpApp(threadId, toolCallId)` lookup for completed tool calls. Return
-`{ app, result }` from a host-authorized source, or `undefined` for ordinary
-calls. The metadata and widget result must be available before the tool result
-message is delivered and remain stable for that result. The host must authorize
-the resource and server identity independently of model text, tool details and
-untrusted transcripts.
-
-The adapter forwards the app metadata and widget output to the existing
-`McpAppRenderer`, keeping Pi's text/image content in `modelContent`. Configure
-the renderer and its `McpAppsHost` as described in the
-[MCP Apps guide](https://www.assistant-ui.com/docs/tools/mcp-apps). This does
-not add native Pi MCP discovery or widget tool/resource authorization; the host
-still owns those operations. Without the lookup, projection is unchanged.
-
 ## Assistant Cloud
 
 Pass `cloud` to back the thread list with [Assistant Cloud](https://www.assistant-ui.com/docs/cloud) instead of the Pi server's thread list. `cloud` is the only switch: unlike the runtimes whose list lives in the browser, `NEXT_PUBLIC_ASSISTANT_BASE_URL` alone keeps the Pi server's list, so setting it never moves an existing app's threads.

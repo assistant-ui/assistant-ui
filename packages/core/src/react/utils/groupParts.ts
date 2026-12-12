@@ -1,4 +1,4 @@
-import { isMcpAppUri } from "../../types/message";
+import { isMcpAppToolCall } from "../../utils/resolveToolRender";
 import type { PartState } from "../../store/scopes/part";
 import type { ToolsState } from "../types/scopes/tools";
 
@@ -11,6 +11,8 @@ import type { ToolsState } from "../types/scopes/tools";
 export type GroupByContext = {
   /** Tool UIs registered in the tool-UI registry, keyed by tool name. */
   readonly toolUIs?: ToolsState["toolUIs"];
+  /** Optional host resolver used by the registered MCP App renderer. */
+  readonly resolveApp?: NonNullable<ToolsState["mcpApp"]>["resolveApp"];
 };
 
 /**
@@ -63,7 +65,7 @@ export type GroupPartType =
  *
  * The synthetic `"standalone-tool-call"` key matches tool calls that should
  * render outside the chain-of-thought grouping. MCP-app calls are detected from
- * the part alone; the registry-driven cases (human tools, the generative-UI
+ * the part or the registered host resolver; other registry-driven cases (human tools, the generative-UI
  * tool, `display: "standalone"` opt-ins) are resolved from the
  * {@link GroupByContext} that `<MessagePrimitive.GroupedParts>` passes to the
  * `groupBy` function — the helper needs nothing threaded into it.
@@ -90,7 +92,7 @@ export const groupPartByType = <TKey extends `group-${string}`>(
   const lookup = map as Readonly<Record<string, readonly TKey[] | undefined>>;
   const fn = ((part, context) => {
     if (part.type === "tool-call") {
-      const isMcpApp = isMcpAppUri(part.mcp?.app?.resourceUri);
+      const isMcpApp = isMcpAppToolCall(part, context?.resolveApp);
       // Read the first registration's flag — the same one `resolveToolRender`
       // renders — so grouping and rendering never disagree for a tool name.
       const isStandalone =

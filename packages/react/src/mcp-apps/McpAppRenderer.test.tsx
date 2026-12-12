@@ -87,16 +87,20 @@ function Harness({
   serverId,
   handlers,
   part,
+  resolveApp,
 }: {
   host: McpAppsHost;
   serverId?: string;
   handlers?: McpAppRendererOptions["handlers"];
   part?: ToolCallMessagePartProps;
+  resolveApp?: McpAppRendererOptions["resolveApp"];
 }) {
   const renderer = useResource(
     McpAppRenderer({
       host: Host({ host }),
       ...(handlers === undefined ? {} : { handlers }),
+      resolveApp,
+      fallback: <span>fallback</span>,
     }),
   );
   const Renderer = renderer.render;
@@ -199,6 +203,44 @@ describe("McpAppRenderer", () => {
     appendMock.mockReset();
     setTextMock.mockReset();
     framePropsMock.mockReset();
+  });
+
+  it("uses host metadata and widget output without changing the model result", async () => {
+    const host = loadingHost();
+    const part = { ...createPartWithoutApp(), result: "model summary" };
+    const app = { resourceUri: "ui://host/chart", serverId: "charts" };
+    const result = { structuredContent: { count: 3 } };
+    const resolveApp = () => ({ app, result });
+    const view = render(<Harness host={host} part={part} resolveApp={resolveApp} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)).toMatchObject({
+      app,
+      output: result,
+    }));
+    expect(host.loadResource).toHaveBeenCalledWith({
+      uri: app.resourceUri,
+      serverId: app.serverId,
+    });
+    await framePropsCalls().at(-1)?.handlers?.callTool?.({ name: "refresh" });
+    expect(host.callTool).toHaveBeenCalledWith({ name: "refresh", serverId: "charts" });
+    expect(part.result).toBe("model summary");
+
+    view.rerender(<Harness host={host} part={part} resolveApp={() => undefined} />);
+    await waitFor(() => expect(view.container.textContent).toBe("fallback"));
+  });
+
+  it("prefers native app metadata and result over a host resolver", async () => {
+    const host = loadingHost();
+    const part = { ...createPart("native"), result: "native output" };
+    const resolveApp = vi.fn(() => ({
+      app: { resourceUri: "ui://host/chart" },
+      result: null,
+    }));
+    render(<Harness host={host} part={part} resolveApp={resolveApp} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)).toMatchObject({
+      app: { resourceUri: "ui://example/search", serverId: "native" },
+      output: "native output",
+    }));
+    expect(resolveApp).not.toHaveBeenCalled();
   });
 
   it("loads newly mounted parts through the committed host", async () => {

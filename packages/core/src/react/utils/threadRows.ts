@@ -158,11 +158,11 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
   const { groupBy } = options;
   const byInput = new WeakMap<
     readonly MessageState[],
-    { toolUIs: object; rows: readonly ThreadRow[] }
+    { toolUIs: object; resolveApp: GroupByContext["resolveApp"]; rows: readonly ThreadRow[] }
   >();
   const byMessage = new WeakMap<
     MessageState,
-    { toolUIs: object; turnMessageId: string; rows: readonly ThreadRow[] }
+    { toolUIs: object; resolveApp: GroupByContext["resolveApp"]; turnMessageId: string; rows: readonly ThreadRow[] }
   >();
   let previous = new Map<string, ThreadRow>();
   let previousRows: readonly ThreadRow[] = EMPTY_ROWS;
@@ -183,6 +183,7 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
     message: MessageState,
     turnMessageId: string,
     toolUIs: ToolsState["toolUIs"] | undefined,
+    resolveApp: GroupByContext["resolveApp"],
   ): readonly ThreadRow[] => {
     if (message.role !== "assistant" || message.composer.isEditing)
       return [
@@ -197,7 +198,7 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
     const parts = message.parts;
     if (parts.length === 0) return EMPTY_ROWS;
     const partKeys = getMessagePartKeys(parts);
-    const context: GroupByContext = toolUIs ? { toolUIs } : {};
+    const context: GroupByContext = { ...(toolUIs ? { toolUIs } : {}), resolveApp };
     const tree = buildGroupTree(
       parts.map((part) => groupBy?.(part, context) ?? []),
       partKeys,
@@ -232,8 +233,10 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
     const messages = state.thread.messages;
     const toolUIs = state.optional.tools?.toolUIs;
     const toolUIsKey = toolUIs ?? NO_TOOL_UIS;
+    const resolveApp = state.optional.tools?.mcpApp?.resolveApp;
     const cached = byInput.get(messages);
-    if (cached?.toolUIs === toolUIsKey) return cached.rows;
+    if (cached?.toolUIs === toolUIsKey && cached.resolveApp === resolveApp)
+      return cached.rows;
 
     const rows: ThreadRow[] = [];
     let turnMessageId: string | undefined;
@@ -256,12 +259,14 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
       const messageCache = byMessage.get(message);
       const messageRows =
         messageCache?.toolUIs === toolUIsKey &&
+        messageCache.resolveApp === resolveApp &&
         messageCache.turnMessageId === turnMessageId
           ? messageCache.rows
-          : rowsOfMessage(message, turnMessageId, toolUIs);
+          : rowsOfMessage(message, turnMessageId, toolUIs, resolveApp);
       if (messageCache?.rows !== messageRows)
         byMessage.set(message, {
           toolUIs: toolUIsKey,
+          resolveApp,
           turnMessageId,
           rows: messageRows,
         });
@@ -293,7 +298,7 @@ export const createThreadRowsSelector = (options: ThreadRowsOptions = {}) => {
       previous = new Map(result.map((row) => [row.key, row]));
       previousRows = result;
     }
-    byInput.set(messages, { toolUIs: toolUIsKey, rows: result });
+    byInput.set(messages, { toolUIs: toolUIsKey, resolveApp, rows: result });
     return result;
   };
 };

@@ -232,6 +232,29 @@ To fetch some other way (a client-side MCP client, say), write a resource that r
 | `maxHeight` | Upper bound in pixels for the widget-driven auto-resize. Defaults to 800. |
 | `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and when loading fails (a node or `(error) => node`, defaults to `fallback`). |
 | `forPart` | Resolve options for one app, see [Per-app options](#per-app-options). |
+| `resolveApp` | Optional host lookup for runtimes without native MCP App metadata. |
+
+### Host-supplied apps
+
+If a runtime does not carry MCP App metadata, the host can supply it without
+changing the runtime's message conversion. Use a thread-scoped lookup of
+authorized app metadata and widget results, keyed by tool call ID:
+
+```tsx
+McpAppRenderer({
+  host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
+  resolveApp: ({ toolCallId }) => authorizedApps.get(toolCallId),
+});
+```
+
+The lookup returns `{ app: { resourceUri, serverId }, result }` or
+`undefined` for ordinary calls. Use a pure synchronous lookup and replace its
+function identity when the underlying data changes. Only `ui://` resources
+are rendered; native metadata and named tool UIs retain their precedence.
+The host-supplied result goes only to the widget, leaving the runtime's
+model-facing result untouched. Never infer the resource URI or server identity
+from model text, tool arguments, or untrusted tool results. The host remains
+responsible for authorizing resource access and widget tool calls.
 
 ### Handlers
 

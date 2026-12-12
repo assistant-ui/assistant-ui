@@ -8,6 +8,7 @@ import type {
   ToolCallMessagePart,
 } from "@assistant-ui/core";
 import type {
+  McpAppResourceOutput,
   ToolCallMessagePartComponent,
   ToolCallMessagePartProps,
 } from "@assistant-ui/core/react";
@@ -25,7 +26,7 @@ import type {
   McpAppsHost,
 } from "./types";
 import { getMcpAppFromToolPart } from "./utils";
-import { isRecord } from "@assistant-ui/core/internal";
+import { isRecord, resolveHostMcpApp } from "@assistant-ui/core/internal";
 
 /**
  * Options that apply to a single MCP app. `McpAppRenderer` takes them as
@@ -70,6 +71,14 @@ export type McpAppRendererOptions = McpAppPartOptions & {
    * `McpAppsRemoteHost({ url })` for the default HTTP-route convention.
    */
   host: ResourceElement<McpAppsHost>;
+  /**
+   * Resolves trusted app metadata and widget output for a call without native
+   * MCP App metadata. Return undefined for ordinary calls. This synchronous,
+   * pure lookup must be scoped to the current thread and authorized host data,
+   * never model text or tool output. Change its identity when its data changes.
+   * Native ui:// metadata takes precedence.
+   */
+  resolveApp?: McpAppResourceOutput["resolveApp"];
   /**
    * Resolves the options for one part. Each returned value replaces the
    * thread-wide option of the same name, so a host can give every MCP app its
@@ -212,7 +221,8 @@ function InlineRenderer({
   useIsomorphicLayoutEffect(() => {
     if (app != null) cachedAppRef.current = app;
   }, [app]);
-  const appForRender = app ?? cachedAppRef.current;
+  const resolved = resolveHostMcpApp(part, rendererOptions.resolveApp);
+  const appForRender = app ?? resolved?.app ?? cachedAppRef.current;
 
   const [loadedResource, setLoadedResource] = useState<LoadedResourceState>();
 
@@ -339,7 +349,7 @@ function InlineRenderer({
       app={appForRender}
       resource={appResource}
       input={getInput(part)}
-      output={part.result}
+      output={resolved ? resolved.result : part.result}
       sandbox={opts.sandbox}
       handlers={bridgeHandlers}
       hostInfo={opts.hostInfo}
@@ -353,13 +363,13 @@ function InlineRenderer({
  * Creates a tool-call renderer for MCP Apps embedded in assistant messages.
  *
  * Compose this into the `Tools` resource through its `mcpApp` option. When a
- * tool-call part carries `mcp.app` metadata for a `ui://` resource, the
- * renderer loads that resource from the configured host and displays it in a
+ * tool-call part carries `mcp.app` metadata for a `ui://` resource (or the
+ * host supplies it through `resolveApp`), the renderer loads that resource from the configured host and displays it in a
  * sandboxed frame.
  */
 const useMcpAppRenderer = (
   options: McpAppRendererOptions,
-): { readonly render: ToolCallMessagePartComponent } => {
+): McpAppResourceOutput => {
   const host = useResource(options.host);
 
   // The rendered component identity has to stay stable, or every part remounts
@@ -383,7 +393,8 @@ const useMcpAppRenderer = (
     return Render;
   }, [useRendererStore]);
 
-  return { render };
+  const resolveApp = options.resolveApp;
+  return useMemo(() => ({ render, resolveApp }), [render, resolveApp]);
 };
 
 export const McpAppRenderer = resource(useMcpAppRenderer);
