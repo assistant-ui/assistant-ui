@@ -4846,7 +4846,7 @@ importers:
         specifier: ^2.12.1
         version: 2.12.1(@modelcontextprotocol/server@2.4.0)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.40
+        specifier: ^0.3.41
         version: link:../core
       assistant-stream:
         specifier: ^0.3.60
@@ -5287,7 +5287,7 @@ importers:
   packages/eve:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.39
+        specifier: ^0.3.41
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6146,7 +6146,7 @@ importers:
   packages/react-ink-markdown:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.40
+        specifier: ^0.3.41
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -7007,7 +7007,7 @@ importers:
   packages/solid:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.40
+        specifier: ^0.3.41
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7074,7 +7074,7 @@ importers:
   packages/svelte:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.40
+        specifier: ^0.3.41
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
