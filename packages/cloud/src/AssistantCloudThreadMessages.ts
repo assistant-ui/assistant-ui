@@ -8,6 +8,7 @@ import {
   readCloudJSONObject,
   readCloudNullableString,
   readCloudNumber,
+  readCloudPositiveNumber,
   readCloudRecord,
   readCloudString,
   readCloudTimestamp,
@@ -156,9 +157,13 @@ export const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
       run.last_heartbeat_ms_ago,
       "run.last_heartbeat_ms_ago",
     ),
-    ...(typeof run.heartbeat_interval_ms === "number" &&
-    run.heartbeat_interval_ms > 0
-      ? { heartbeat_interval_ms: run.heartbeat_interval_ms }
+    ...(run.heartbeat_interval_ms !== undefined
+      ? {
+          heartbeat_interval_ms: readCloudPositiveNumber(
+            run.heartbeat_interval_ms,
+            "run.heartbeat_interval_ms",
+          ),
+        }
       : undefined),
   };
 };
