@@ -305,3 +305,68 @@ describe("edit composer cancellation focus", () => {
     expect(document.activeElement).toBe(cancel);
   });
 });
+
+describe("stop control removal focus", () => {
+  const onCancel = vi.fn(async () => {});
+  const Thread = ({
+    isRunning,
+    elsewhere,
+  }: {
+    isRunning: boolean;
+    elsewhere?: boolean;
+  }) => (
+    <Provider isRunning={isRunning} onCancel={onCancel}>
+      <ThreadPrimitiveRoot>
+        <ThreadPrimitiveViewportProvider>
+          <ComposerPrimitiveRoot>
+            <ComposerPrimitiveInput aria-label="Main composer" />
+            {isRunning && (
+              <ComposerPrimitiveCancel>Stop run</ComposerPrimitiveCancel>
+            )}
+          </ComposerPrimitiveRoot>
+        </ThreadPrimitiveViewportProvider>
+      </ThreadPrimitiveRoot>
+      {elsewhere && <input aria-label="Elsewhere" autoFocus />}
+    </Provider>
+  );
+  const setup = () => {
+    const view = render(<Thread isRunning />);
+    const stop = screen.getByRole("button", { name: "Stop run" });
+    act(() => stop.focus());
+    return { ...view, stop };
+  };
+
+  it.each([
+    ["after the control is pressed", true],
+    ["when the run ends on its own", false],
+  ])("returns keyboard focus to the composer input %s", async (_, press) => {
+    const { rerender, stop } = setup();
+    if (press) {
+      fireEvent.click(stop, { detail: 0 });
+      expect(onCancel).toHaveBeenCalledOnce();
+    }
+    await act(async () => rerender(<Thread isRunning={false} />));
+    expect(stop.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Main composer" }),
+    );
+  });
+
+  it("leaves focus alone when a pointer focused the control", async () => {
+    const { rerender, stop } = setup();
+    const matches = stop.matches.bind(stop);
+    vi.spyOn(stop, "matches").mockImplementation(
+      (selector) => selector !== ":focus-visible" && matches(selector),
+    );
+    await act(async () => rerender(<Thread isRunning={false} />));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus that moved elsewhere as the control was removed", async () => {
+    const { rerender } = setup();
+    await act(async () => rerender(<Thread isRunning={false} elsewhere />));
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Elsewhere" }),
+    );
+  });
+});
