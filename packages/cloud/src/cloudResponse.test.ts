@@ -56,7 +56,7 @@ describe("readCloudPositiveNumber", () => {
     expect(readCloudPositiveNumber(0.5, "run.heartbeat_interval_ms")).toBe(0.5);
   });
 
-  it.each([0, -1, "1", Number.NaN])("rejects %s", (value) => {
+  it.each([0, -1, "1", Number.NaN, null])("rejects %s", (value) => {
     expect(() =>
       readCloudPositiveNumber(value, "run.heartbeat_interval_ms"),
     ).toThrow(CloudResponseError);

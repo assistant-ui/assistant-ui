@@ -472,7 +472,7 @@ describe("AssistantCloudThreadMessages run leases", () => {
       heartbeat_interval_ms: 20000,
     });
 
-    for (const heartbeat_interval_ms of ["20000", 0, -1]) {
+    for (const heartbeat_interval_ms of ["20000", null, 0, -1]) {
       makeRequest.mockResolvedValueOnce({
         messages: [],
         run: { ...run, heartbeat_interval_ms },
