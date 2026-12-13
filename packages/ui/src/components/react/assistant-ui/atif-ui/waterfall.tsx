@@ -305,7 +305,9 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
       status:
         trajectory.status === "running"
           ? "running"
-          : trajectory.status === undefined || trajectory.status === "completed"
+          : trajectory.status === undefined ||
+              trajectory.status === "completed" ||
+              trajectory.status === "interrupted"
             ? "completed"
             : "failed",
       detail: [],

@@ -202,6 +202,35 @@ describe("atifSpans", () => {
     ).toEqual(["First answer.", 0, 1_000, 1_000, false, 0]);
   });
 
+  it("draws an interrupted subagent as ended, not running or failed", () => {
+    const { spans } = atifSpans(
+      doc(
+        [
+          "root",
+          {},
+          [
+            { step_id: 1, source: "user", start_time: at(0) },
+            { step_id: 2, source: "agent", start_time: at(1), end_time: at(9) },
+          ],
+        ],
+        [
+          "sub",
+          {
+            title: "Helper",
+            parent_trajectory_id: "root",
+            parent_reason: "subagent",
+            parent_step_id: 2,
+            status: "interrupted",
+          },
+          [{ step_id: 1, source: "agent", start_time: at(2), end_time: at(3) }],
+        ],
+      ),
+    );
+    expect(spans.find((span) => span.name === "Helper")?.status).toBe(
+      "completed",
+    );
+  });
+
   it("has nothing to draw for a trace without timestamps", () => {
     expect(
       atifSpans(doc(["root", {}, [{ step_id: 1, source: "agent" }]])),
