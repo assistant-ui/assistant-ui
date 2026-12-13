@@ -263,6 +263,39 @@ describe("AtifTrace", () => {
     );
   });
 
+  it("hints a model call's recorded duration, not the time its tools ran", () => {
+    render(
+      <AtifTrace
+        document={doc([
+          "root",
+          { agent: { name: "claude-code" } },
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              start_time: at(0),
+              end_time: at(28),
+              metrics: { duration_ms: 1000 },
+              content: [{ type: "action", action_id: "read-1" }],
+              actions: [
+                {
+                  action_id: "read-1",
+                  name: "Read",
+                  arguments: { file_path: "a.ts" },
+                  start_time: at(1),
+                  end_time: at(28),
+                },
+              ],
+            },
+          ],
+        ])}
+      />,
+    );
+    expect(screen.getByText("27s").getAttribute("title")).toBe(
+      "Model call: 1s",
+    );
+  });
+
   it("says so when a run has no steps yet", () => {
     render(
       <AtifTrace
