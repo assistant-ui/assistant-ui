@@ -217,7 +217,8 @@ function Chevron({ open }: { open: boolean }) {
 
 function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
   const agent = entry.trajectory.agent;
-  const duration = atifDuration(step.start_time, step.end_time);
+  const duration =
+    step.metrics?.duration_ms ?? atifDuration(step.start_time, step.end_time);
   const metrics = step.metrics;
   const otherModel =
     step.model?.name !== undefined && step.model.name !== agent?.model?.name
