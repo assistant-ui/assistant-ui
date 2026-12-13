@@ -71,4 +71,17 @@ describe("AtifTraceHeader", () => {
     expect(container.textContent).toContain("1.2k in");
     expect(container.textContent).not.toContain("out");
   });
+
+  it("shows an interrupted run in grey, not in the running or failed color", () => {
+    const { getByText } = render(
+      <AtifTraceHeader
+        document={doc([
+          "root",
+          { agent: { name: "codex" }, status: "interrupted" },
+          [{ step_id: 1, source: "agent" }],
+        ])}
+      />,
+    );
+    expect(getByText("interrupted").className).toBe("text-muted-foreground");
+  });
 });

@@ -74,7 +74,11 @@ export function AtifTraceHeader({
       {status && status !== "completed" ? (
         <span
           className={
-            status === "running" ? live : "text-red-600 dark:text-red-400"
+            status === "running"
+              ? live
+              : status === "interrupted"
+                ? "text-muted-foreground"
+                : "text-red-600 dark:text-red-400"
           }
         >
           {status}
