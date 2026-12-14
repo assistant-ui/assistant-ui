@@ -6632,8 +6632,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1
       rehype-harden:
-        specifier: ^1.1.9
-        version: 1.1.9
+        specifier: ^1.1.12
+        version: 1.1.12
       rehype-raw:
         specifier: ^7.0.0
         version: 7.0.0
@@ -21871,8 +21871,8 @@ packages:
     resolution: {integrity: sha512-ZBYo+KTM71P9fdt2tN1WQKGxx0r0VJ/UrVzBAN/x+gLxU8h+jA5D4Alhc66PkrNk/Ii3wP4rcZ1F3M98qxWnDQ==}
     hasBin: true
 
-  rehype-harden@1.1.9:
-    resolution: {integrity: sha512-MdIR9vx9nPo7dTRC2DLb8Ywdx2oDcIuLAFKGA5CmTidkuxli55iRjfMvXL/Lqw7cRG4qMQj441AXxJ5Yw9nC9w==}
+  rehype-harden@1.1.12:
+    resolution: {integrity: sha512-iZBU1VdcR6Ba3h4IaiBIN47umBs5ipVMnKVsZmDM9ar4ACIjmzYwiBDcCudlBGVLXo7qc4PKtlsjrHhpimD1ng==}
 
   rehype-katex@7.0.1:
     resolution: {integrity: sha512-OiM2wrZ/wuhKkigASodFoo8wimG3H12LWQaH8qSPVJn9apWKFSH3YOCtbKpBorTVw/eI7cuT21XBbvwEswbIOA==}
@@ -41909,7 +41909,7 @@ snapshots:
     dependencies:
       jsesc: 3.1.0
 
-  rehype-harden@1.1.9:
+  rehype-harden@1.1.12:
     dependencies:
       unist-util-visit: 5.2.0
 
@@ -42822,7 +42822,7 @@ snapshots:
       marked: 18.4.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      rehype-harden: 1.1.9
+      rehype-harden: 1.1.12
       rehype-raw: 7.0.0
       rehype-sanitize: 6.0.0
       remark-gfm: 4.0.1(supports-color@11.0.0)

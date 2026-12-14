@@ -375,7 +375,7 @@ describe("StreamdownTextPrimitive", () => {
       ["security", { security: {} }],
       ["allowedTags", { allowedTags: { mark: ["id"] } }],
       ["user rehypePlugins", { rehypePlugins: [] }],
-    ])("prefixes ids and names from model output with %s", (_name, props) => {
+    ])("guards ids and names from model output with %s", (_name, props) => {
       const { container } = render(
         <TextMessagePartProvider
           text={
@@ -389,7 +389,7 @@ describe("StreamdownTextPrimitive", () => {
 
       expect(typeof document.createElement).toBe("function");
       const img = container.querySelector("img");
-      expect(img?.getAttribute("name")).toBe("user-content-createElement");
+      expect(img?.hasAttribute("name")).toBe(false);
       expect(img?.getAttribute("id")).toBe("user-content-getElementById");
     });
 
@@ -620,7 +620,7 @@ describe("StreamdownTextPrimitive", () => {
       it("handles fragments that are not valid in a selector", () => {
         const { container } = render(
           <TextMessagePartProvider
-            text={"[nl](#a%0Ab) [bad](#%E0%A4%A)"}
+            text={"[space](#a%20b) [bad](#%E0%A4%A)"}
             isRunning={false}
           >
             <StreamdownTextPrimitive
@@ -630,7 +630,7 @@ describe("StreamdownTextPrimitive", () => {
           </TextMessagePartProvider>,
         );
 
-        expect(clickLink(container, "nl").defaultPrevented).toBe(false);
+        expect(clickLink(container, "space").defaultPrevented).toBe(false);
         expect(clickLink(container, "bad").defaultPrevented).toBe(false);
       });
 
