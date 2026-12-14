@@ -127,7 +127,9 @@ const MemoizedPartById = memo(function MemoizedPartById({
   Renderer: ToolCallMessagePartComponent;
   toolCallId: string;
 }) {
-  return <Renderer {...createPart(undefined, toolCallId)} result="Model summary" />;
+  return (
+    <Renderer {...createPart(undefined, toolCallId)} result="Model summary" />
+  );
 });
 
 function OptionsHarness({
@@ -228,7 +230,13 @@ describe("McpAppRenderer", () => {
     view.unmount();
     framePropsMock.mockClear();
 
-    const cases = [undefined, null, false, 0, { structuredContent: { count: 3 } }];
+    const cases = [
+      undefined,
+      null,
+      false,
+      0,
+      { structuredContent: { count: 3 } },
+    ];
     for (const output of cases) {
       const current = render(
         <OptionsHarness host={host} forPart={() => ({ output })} />,

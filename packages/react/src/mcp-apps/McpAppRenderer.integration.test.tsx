@@ -61,13 +61,7 @@ const Message = memo(function Message() {
   );
 });
 
-function Harness({
-  host,
-  output,
-}: {
-  host: McpAppsHost;
-  output?: unknown;
-}) {
+function Harness({ host, output }: { host: McpAppsHost; output?: unknown }) {
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage: (message) => message,
