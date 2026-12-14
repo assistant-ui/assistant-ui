@@ -71,7 +71,7 @@ const usage = (steps: readonly Step[]) => {
  * The event start times in a trajectory, sorted, so a span that only
  * recorded its start can close where the next event begins.
  */
-function boundaries(entry: TrajectoryWithSteps, steps: readonly Step[]) {
+function boundaries(steps: readonly Step[], last: number | undefined) {
   const times = steps.flatMap((step) => [
     atifTime(step.start_time),
     ...(step.actions ?? []).map((action) => atifTime(action.start_time)),
@@ -79,7 +79,6 @@ function boundaries(entry: TrajectoryWithSteps, steps: readonly Step[]) {
   const sorted = [...new Set(times.filter((time) => time !== undefined))].sort(
     (a, b) => a - b,
   );
-  const last = atifTime(entry.trajectory.end_time);
   return (after: number) =>
     sorted.find((time) => time > after) ??
     (last !== undefined && last > after ? last : undefined);
@@ -98,7 +97,8 @@ function boundaries(entry: TrajectoryWithSteps, steps: readonly Step[]) {
  * A span takes its end from the trace when it was recorded: an action's
  * `end_time`, a model call's `metrics.duration_ms`, or the `end_time` of an
  * agent step that ran no tools. A span with only a start closes where the
- * next event in its trajectory starts and is marked `estimated`. Steps and
+ * next event in its turn (a subagent's: its trajectory) starts and is marked
+ * `estimated`; with none, it ends where it starts. Steps and
  * actions without timestamps are left out.
  */
 export function atifSpans(document: AtifTrajectoriesDocument): {
@@ -116,8 +116,14 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
     entry: TrajectoryWithSteps,
     steps: readonly Step[],
     depth: number,
+    // Where an end without a record may be estimated from: by default the
+    // whole trajectory; a turn's rows, only that turn.
+    within: { steps: readonly Step[]; last: number | undefined } = {
+      steps: own(entry),
+      last: atifTime(entry.trajectory.end_time),
+    },
   ) => {
-    const next = boundaries(entry, own(entry));
+    const next = boundaries(within.steps, within.last);
     const running = entry.trajectory.status === "running";
     const cwd = atifCwd(entry);
     for (const step of steps) {
@@ -365,7 +371,17 @@ export function atifSpans(document: AtifTrajectoriesDocument): {
         detail: [],
       };
       const at = drafts.push(draft) - 1;
-      calls(entry, steps, 1);
+      // An end estimated in this turn never reaches into the next one: past
+      // the turn's last event, only its recorded end (or the trajectory's,
+      // for the last turn) bounds it.
+      calls(entry, steps, 1, {
+        steps,
+        last:
+          atifTime(steps.at(-1)?.end_time) ??
+          (index === groups.length - 1
+            ? atifTime(entry.trajectory.end_time)
+            : undefined),
+      });
       const stepIds = new Set(steps.map((step) => step.step_id));
       for (const child of children) {
         if (stepIds.has(child.trajectory.parent_step_id)) {

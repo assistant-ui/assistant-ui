@@ -124,6 +124,51 @@ describe("atifSpans", () => {
     ]);
   });
 
+  it("keeps an estimated end inside its turn: a later question doesn't stretch an earlier edit", () => {
+    const turnOne: Step[] = [
+      {
+        step_id: 1,
+        source: "user",
+        start_time: at(0),
+        content: [{ text: "Change the prices" }],
+      },
+      {
+        step_id: 2,
+        source: "agent",
+        start_time: at(10),
+        actions: [{ action_id: "edit", name: "Edit" }],
+      },
+    ];
+    const later = (prompt: number, answer: number): Step[] => [
+      {
+        step_id: 3,
+        source: "user",
+        start_time: at(prompt),
+        content: [{ text: "Unrelated" }],
+      },
+      { step_id: 4, source: "agent", start_time: at(answer) },
+    ];
+    const edit = (steps: Step[]) =>
+      rows(
+        doc([
+          "root",
+          { agent: { name: "claude-code", model: { name: "opus" } } },
+          steps,
+        ]),
+      ).find(([name]) => name === "Edit");
+    expect(edit([...turnOne, ...later(30, 40)])).toEqual([
+      "Edit",
+      1,
+      10_000,
+      0,
+      true,
+      0,
+    ]);
+    expect(edit([...turnOne, ...later(50, 59)])).toEqual(
+      edit([...turnOne, ...later(30, 40)]),
+    );
+  });
+
   it("draws a self-contained fork's own calls only, and reads decimal-string durations", () => {
     const document = doc(
       [
