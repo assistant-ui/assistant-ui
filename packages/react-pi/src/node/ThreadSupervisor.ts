@@ -272,7 +272,9 @@ export class PiThreadSupervisor {
   async getAvailableModels(input?: {
     threadId?: string;
   }): Promise<PiModelInfo[]> {
-    const release = input?.threadId ? this.retainThread(input.threadId) : undefined;
+    const release = input?.threadId
+      ? this.retainThread(input.threadId)
+      : undefined;
     try {
       const runtime =
         (input?.threadId
@@ -309,7 +311,10 @@ export class PiThreadSupervisor {
       }
       await record.session.setModel(model);
       record.lastError = undefined;
-      this.emit(record, { type: "snapshot", snapshot: this.snapshotOf(record) });
+      this.emit(record, {
+        type: "snapshot",
+        snapshot: this.snapshotOf(record),
+      });
     } finally {
       release();
     }
@@ -381,7 +386,9 @@ export class PiThreadSupervisor {
       this.startingSends.has(threadId) ||
       this.activeThreadOperations.has(threadId)
     ) {
-      throw new Error(`Cannot evict Pi thread ${threadId}: operation in progress`);
+      throw new Error(
+        `Cannot evict Pi thread ${threadId}: operation in progress`,
+      );
     }
     const record = this.records.get(threadId);
     if (!record) return;
@@ -400,7 +407,9 @@ export class PiThreadSupervisor {
     }
     const sessionFile = session.sessionFile;
     if (!sessionFile || !existsSync(sessionFile)) {
-      throw new Error(`Cannot evict Pi thread ${threadId}: no persisted session`);
+      throw new Error(
+        `Cannot evict Pi thread ${threadId}: no persisted session`,
+      );
     }
 
     this.records.delete(threadId);

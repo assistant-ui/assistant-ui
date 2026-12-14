@@ -850,9 +850,12 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("does not evict during a pending model configuration operation", async () => {
-    const session = Object.assign(createLiveSession(async () => {}), {
-      setThinkingLevel: vi.fn(),
-    });
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      {
+        setThinkingLevel: vi.fn(),
+      },
+    );
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
@@ -871,10 +874,13 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("does not evict an active run or a session without persisted history", async () => {
-    const session = Object.assign(createLiveSession(async () => {}), {
-      isStreaming: true,
-      sessionFile: undefined,
-    });
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      {
+        isStreaming: true,
+        sessionFile: undefined,
+      },
+    );
     sdk.create.mockReturnValue({});
     sdk.createAgentSession.mockResolvedValue({ session });
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
