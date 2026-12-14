@@ -938,8 +938,11 @@ describe("McpAppView", () => {
     await expect(previous.callTool!({ name: "search" })).rejects.toThrow("no longer active");
     await expect(previous.readResource!({ uri: "ui://resource" })).rejects.toThrow("no longer active");
     await expect(previous.listResources!()).rejects.toThrow("no longer active");
-    expect(hostA.callTool).not.toHaveBeenCalled();
-    expect(hostB.callTool).not.toHaveBeenCalled();
+    for (const host of [hostA, hostB]) {
+      expect(host.callTool).not.toHaveBeenCalled();
+      expect(host.readResource).not.toHaveBeenCalled();
+      expect(host.listResources).not.toHaveBeenCalled();
+    }
     const current = framePropsCalls().at(-1)!.handlers!;
     await current.callTool!({ name: "search" });
     expect(hostB.callTool).toHaveBeenCalledWith({ name: "search", serverId: "other" });

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
+import { isMcpAppUri } from "@assistant-ui/core";
 import type {
   McpAppMetadata,
   TextMessagePart,
@@ -26,7 +27,6 @@ import type {
 } from "./types";
 import { getMcpAppFromToolPart } from "./utils";
 import { isRecord } from "@assistant-ui/core/internal";
-import { isMcpAppUri } from "@assistant-ui/core";
 
 /**
  * Options that apply to a single MCP app. `McpAppRenderer` takes them as
