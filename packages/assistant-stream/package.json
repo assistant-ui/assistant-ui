@@ -89,9 +89,9 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "ai": "^7.0.187",
+    "ai": "^7.1.5",
     "ai-v6": "npm:ai@^6.0.277",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.1.1",
     "ioredis-v5": "npm:ioredis@^5.11.1",
     "redis": "^6.4.0",
     "vitest": "^5.1.2"
