@@ -130,6 +130,33 @@ describe("AssistantCloudThreads responses", () => {
     expect("run" in listed[2]!).toBe(false);
   });
 
+  it("rejects the thread list when one thread carries a malformed heartbeat interval", async () => {
+    const { threads, makeRequest } = createCloudThreads();
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "msg_1",
+      last_heartbeat_ms_ago: 1200,
+    };
+
+    for (const heartbeat_interval_ms of ["20000", null, 0, -1]) {
+      makeRequest.mockResolvedValueOnce({
+        threads: [
+          { ...threadResponse, run: { ...run, heartbeat_interval_ms: 20_000 } },
+          {
+            ...threadResponse,
+            id: "thread-2",
+            run: { ...run, heartbeat_interval_ms },
+          },
+        ],
+      });
+
+      await expect(threads.list()).rejects.toThrow(
+        "run.heartbeat_interval_ms",
+      );
+    }
+  });
+
   it("unwraps and decodes a single thread response", async () => {
     const { threads, makeRequest } = createCloudThreads();
     makeRequest.mockResolvedValue({ thread: threadResponse });
