@@ -330,6 +330,10 @@ If a closed runtime does not expose `part.mcp.app`, render `McpAppView` from you
 ```tsx
 import { McpAppView, type ToolCallMessagePartProps } from "@assistant-ui/react";
 
+const isPlaceholderInput = (part: ToolCallMessagePartProps) =>
+  part.status.type === "running" &&
+  (part.argsText === "" || part.argsText === "{}");
+
 function ToolFallback(part: ToolCallMessagePartProps) {
   // Host-provided hook; subscribes to authorized, thread-scoped app state.
   const { host, app, output, scopeKey } = useAuthorizedWidget(part.toolCallId);
@@ -338,7 +342,7 @@ function ToolFallback(part: ToolCallMessagePartProps) {
       key={scopeKey}
       host={host}
       app={app}
-      input={part.status.type === "running" && part.argsText === "{}" ? undefined : part.args}
+      input={isPlaceholderInput(part) ? undefined : part.args}
       output={output}
       fallback={<span>{part.toolName}</span>}
     />
