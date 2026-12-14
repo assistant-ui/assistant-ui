@@ -5,9 +5,13 @@
  *
  *   - a doctype (no doctype means quirks mode, where an auto-height
  *     `<html>` fills the viewport and loops in an auto-height frame);
- *   - the runtime tag, first in `<head>` (unless the page has one);
  *   - a Content-Security-Policy for the network policy (as a header, or as
- *     a `<meta>` when the document is shown without headers: srcdoc, SCF).
+ *     a `<meta>` when the document is shown without headers: srcdoc, SCF);
+ *   - the runtime tag (unless the page has one).
+ *
+ * The tags go before any of the page's own bytes (`prependHead`), so no
+ * comment, attribute or raw-text element in the page can move them out of
+ * `<head>`.
  *
  * No DOM and no Node APIs here; `@assistant-ui/remote-components-serve/node` has a
  * middleware.
@@ -167,7 +171,11 @@ function openTagEnd(html: string, name: string): number {
   return -1;
 }
 
-/** Inserts `tag` as the first thing in `<head>` (creating the context the parser would). */
+/**
+ * Inserts `tag` as the first thing in `<head>` (creating the context the
+ * parser would). Best effort: it does not tokenize the page, so it is not
+ * for tags a policy depends on; use `prependHead` for those.
+ */
 export function injectHead(html: string, tag: string): string {
   const head = openTagEnd(html, "head");
   if (head !== -1) return html.slice(0, head) + tag + html.slice(head);
@@ -181,23 +189,44 @@ export function injectHead(html: string, tag: string): string {
     : html.slice(0, dt + 1) + tag + html.slice(dt + 1);
 }
 
+// A doctype the tokenizer reads as the first token: only HTML whitespace may
+// precede it, and the first `>` always ends it, quoted or not.
+const LEADING_DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
+
+/**
+ * Puts `tags` before every byte of `html` but its leading doctype (adding
+ * `<!doctype html>` when the page does not start with one). The parser opens
+ * `<head>` for them, and the page's own `<html>`, `<head>` and doctype that
+ * follow merge into or are ignored by it, so the page cannot move them.
+ */
+export function prependHead(html: string, tags: string): string {
+  const page = html.startsWith("\ufeff") ? html.slice(1) : html;
+  const doctype = LEADING_DOCTYPE.exec(page)?.[0];
+  return doctype === undefined
+    ? `<!doctype html>${tags}${page}`
+    : doctype + tags + page.slice(doctype.length);
+}
+
+/** The CSP as a `<meta>`, for documents shown without response headers. */
+export function cspMetaTag(policy?: NetworkPolicy): string {
+  return `<meta http-equiv="Content-Security-Policy" content="${attr(networkCsp(policy))}">`;
+}
+
 /** Normalizes any HTML into a remote component document (see the module comment). */
 export function normalizeHtml(
   input: string,
   options: NormalizeOptions = {},
 ): Normalized {
-  let html = hasDoctype(input) ? input : `<!doctype html>\n${input}`;
-  const csp = networkCsp(options.network);
-  let head = "";
-  if (options.cspMeta)
-    head += `<meta http-equiv="Content-Security-Policy" content="${attr(csp)}">`;
+  let head = options.cspMeta ? cspMetaTag(options.network) : "";
   if (!hasRuntime(input)) head += runtimeTag(options.runtime);
-  if (head !== "") html = injectHead(html, head);
   return {
-    html,
+    html: prependHead(input, head),
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": cspHeader(csp, options.frameAncestors),
+      "content-security-policy": cspHeader(
+        networkCsp(options.network),
+        options.frameAncestors,
+      ),
       // Lets a host tighten the policy with <iframe csp="…"> (CSP Embedded Enforcement).
       "allow-csp-from": "*",
       "x-content-type-options": "nosniff",

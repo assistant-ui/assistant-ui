@@ -28,8 +28,8 @@ A remote component is an HTML document with the runtime in it.
 - Any HTML is valid input: a page without a doctype, a fragment without
   `<html>`, a full page, a built single-page app. The serving layer
   normalizes it (§13): it adds a doctype if there is none, the runtime tag
-  first in `<head>` if the page has none, and a Content-Security-Policy
-  for the network policy (§12).
+  in `<head>` if the page has none, and a Content-Security-Policy for the
+  network policy (§12).
 - The runtime can come from three places, with the same file and the same
   protocol: a tag the author writes (`<script src=".../rc-runtime.js">`),
   the serving layer, or the host (inlined into documents it shows itself).
@@ -777,7 +777,9 @@ host callbacks, which the host implements and authorizes.
   https://api.example.com">`. The browser enforces every policy, so a page
   can never widen the host's.
 - Where it is enforced:
-  - documents the host shows (`html`, SCF): a CSP `<meta>` the host writes;
+  - documents the host shows (`html`, SCF): a CSP `<meta>` the host writes
+    before any of the page's own bytes (§13), so nothing in the page can
+    move it out of `<head>`;
   - URL remotes: the serving layer's CSP header. A host tightens it with
     `<iframe csp="connect-src …">` (CSP Embedded Enforcement): the serving
     layer sends `Allow-CSP-From: *` so the document accepts it. Only
@@ -796,14 +798,20 @@ host callbacks, which the host implements and authorizes.
 `@assistant-ui/remote-components-serve` normalizes any HTML into a remote:
 
 - `normalizeHtml(html, { runtime, network, frameAncestors, cspMeta })` →
-  `{ html, headers }`: adds `<!doctype html>` when the document does not
-  start with one (no doctype means quirks mode); adds the runtime tag
-  first in `<head>` (creating the head context a fragment implies) unless
-  the page loads `rc-runtime*.js` itself; returns
+  `{ html, headers }`: puts its tags (the CSP `<meta>` when `cspMeta`,
+  then the runtime tag unless the page loads `rc-runtime*.js` itself)
+  before the page's first byte, after the page's doctype when that is its
+  first token and after `<!doctype html>` otherwise (no doctype means
+  quirks mode). The parser opens `<head>` for them; the page's own
+  `<html>` attributes merge into the root and its `<head>` tag is
+  ignored. The tags never depend on parsing the page, so a comment,
+  attribute or raw-text element in it cannot move them. Returns
   `Content-Security-Policy: connect-src …` (§12; plus `frame-ancestors`),
   `Allow-CSP-From: *` and `X-Content-Type-Options: nosniff`.
   `runtime: { inline }` inlines the runtime; `cspMeta` puts the CSP in a
-  `<meta>` for documents shown without headers.
+  `<meta>` for documents shown without headers. The host prepares `html`
+  and SCF documents the same way, with `<base href>` (SCF `src`) after
+  the CSP: the first `<base>` wins, so a page's own does not move it.
 - `frameAncestors: ["https://app.example"]` (on `normalizeHtml`, the
   middleware and the Vite plugin) sets CSP `frame-ancestors`: which host
   pages may embed the remote. `[]` means none. Browsers ignore

@@ -6,17 +6,17 @@ import {
   hasRuntime,
   injectHead,
   normalizeHtml,
+  prependHead,
   streamPrefix,
 } from "./index.js";
 
 describe("normalizeHtml", () => {
-  it("adds a doctype and the runtime first in <head>", () => {
+  it("adds a doctype and the runtime before the page", () => {
     const { html, headers } = normalizeHtml(
       "<html><head><title>x</title></head><body>hi</body></html>",
     );
-    expect(html.startsWith("<!doctype html>")).toBe(true);
-    expect(html).toContain(
-      '<head><script src="/rc-runtime.js"></script><title>',
+    expect(html).toBe(
+      '<!doctype html><script src="/rc-runtime.js"></script><html><head><title>x</title></head><body>hi</body></html>',
     );
     expect(headers["content-security-policy"]).toBe("connect-src https: wss:");
     expect(headers["allow-csp-from"]).toBe("*");
@@ -24,12 +24,12 @@ describe("normalizeHtml", () => {
 
   it("accepts fragments and pages without <head>", () => {
     expect(normalizeHtml("<p>hi</p>").html).toBe(
-      '<!doctype html><script src="/rc-runtime.js"></script>\n<p>hi</p>',
+      '<!doctype html><script src="/rc-runtime.js"></script><p>hi</p>',
     );
     expect(
       normalizeHtml("<!DOCTYPE html><html><body>x</body></html>").html,
-    ).toContain(
-      '<html><head><script src="/rc-runtime.js"></script></head><body>',
+    ).toBe(
+      '<!DOCTYPE html><script src="/rc-runtime.js"></script><html><body>x</body></html>',
     );
   });
 
@@ -37,6 +37,9 @@ describe("normalizeHtml", () => {
     const own =
       '<!doctype html><head><script src="https://cdn.example/rc-runtime.js"></script></head>';
     expect(normalizeHtml(own).html).toBe(own);
+    expect(normalizeHtml("<!-- <head> -->" + own).html).toBe(
+      "<!doctype html><!-- <head> -->" + own,
+    );
     const inl = normalizeHtml("<p>x</p>", {
       runtime: { inline: "var a='</script>'" },
     }).html;
@@ -52,6 +55,33 @@ describe("normalizeHtml", () => {
     });
     expect(html).toContain(
       `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:">`,
+    );
+  });
+
+  it("puts the CSP before the page's first byte", () => {
+    const meta = `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data: blob:; media-src 'self' data: blob:">`;
+    const runtime = '<script src="/rc-runtime.js"></script>';
+    const page = '<!-- <head> --><head data-x="a>b"><title><head></title>';
+    expect(normalizeHtml(page, { cspMeta: true, network: "none" }).html).toBe(
+      `<!doctype html>${meta}${runtime}${page}`,
+    );
+  });
+
+  it("keeps only a doctype that is the page's first token in front", () => {
+    expect(prependHead("\ufeff\n<!DOCTYPE html>x", "T")).toBe(
+      "\n<!DOCTYPE html>Tx",
+    );
+    expect(prependHead('<!doctype html "a>b">', "T")).toBe(
+      '<!doctype html "a>Tb">',
+    );
+    expect(prependHead("<!-- c --><!doctype html>x", "T")).toBe(
+      "<!doctype html>T<!-- c --><!doctype html>x",
+    );
+    expect(prependHead("\u00a0<!doctype html>", "T")).toBe(
+      "<!doctype html>T\u00a0<!doctype html>",
+    );
+    expect(prependHead("<!doctype html", "T")).toBe(
+      "<!doctype html>T<!doctype html",
     );
   });
 
