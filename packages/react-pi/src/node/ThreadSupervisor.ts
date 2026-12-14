@@ -21,6 +21,7 @@ import {
   ModelRuntime,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
+import { existsSync } from "node:fs";
 import { readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -137,6 +138,7 @@ export class PiThreadSupervisor {
     Set<{ cancelled: boolean }>
   >();
   private readonly pendingDeletes = new Map<string, Promise<void>>();
+  private readonly activeThreadOperations = new Map<string, number>();
   private readonly recordsBySessionFile = new Map<string, ThreadRecord>();
   private readonly workspacePath: string;
   private readonly agentDir: string | undefined;
@@ -246,9 +248,14 @@ export class PiThreadSupervisor {
   }
 
   async cancelRun(threadId: string): Promise<void> {
-    const tokens = this.startingSends.get(threadId);
-    if (tokens) for (const token of tokens) token.cancelled = true;
-    await this.records.get(threadId)?.session.abort();
+    const release = this.retainThread(threadId);
+    try {
+      const tokens = this.startingSends.get(threadId);
+      if (tokens) for (const token of tokens) token.cancelled = true;
+      await this.records.get(threadId)?.session.abort();
+    } finally {
+      release();
+    }
   }
 
   /** Clear all queued messages, returning the cleared text. The session emits
@@ -265,45 +272,60 @@ export class PiThreadSupervisor {
   async getAvailableModels(input?: {
     threadId?: string;
   }): Promise<PiModelInfo[]> {
-    const runtime =
-      (input?.threadId
-        ? this.records.get(input.threadId)?.session.modelRuntime
-        : undefined) ?? (await this.getModelRuntime());
+    const release = input?.threadId ? this.retainThread(input.threadId) : undefined;
     try {
-      await runtime.refresh();
-    } catch {
-      // A failed availability refresh must not hide the cached catalog.
+      const runtime =
+        (input?.threadId
+          ? this.records.get(input.threadId)?.session.modelRuntime
+          : undefined) ?? (await this.getModelRuntime());
+      try {
+        await runtime.refresh();
+      } catch {
+        // A failed availability refresh must not hide the cached catalog.
+      }
+      const available = runtime.getAvailableSnapshot();
+      const catalog = available.length > 0 ? available : runtime.getModels();
+      return catalog.map(mapModelInfo);
+    } finally {
+      release?.();
     }
-    const available = runtime.getAvailableSnapshot();
-    const catalog = available.length > 0 ? available : runtime.getModels();
-    return catalog.map(mapModelInfo);
   }
 
   async setModel(
     threadId: string,
     input: { provider: string; modelId: string },
   ): Promise<void> {
-    const record = await this.ensureOpen(threadId);
-    const model = record.session.modelRuntime.getModel(
-      input.provider,
-      input.modelId,
-    );
-    if (!model) {
-      throw new Error(
-        `${input.provider}/${input.modelId} is not in Pi's model registry`,
+    const release = this.retainThread(threadId);
+    try {
+      const record = await this.ensureOpen(threadId);
+      const model = record.session.modelRuntime.getModel(
+        input.provider,
+        input.modelId,
       );
+      if (!model) {
+        throw new Error(
+          `${input.provider}/${input.modelId} is not in Pi's model registry`,
+        );
+      }
+      await record.session.setModel(model);
+      record.lastError = undefined;
+      this.emit(record, { type: "snapshot", snapshot: this.snapshotOf(record) });
+    } finally {
+      release();
     }
-    await record.session.setModel(model);
-    record.lastError = undefined;
-    this.emit(record, { type: "snapshot", snapshot: this.snapshotOf(record) });
   }
 
   async setThinkingLevel(
     threadId: string,
     level: PiThinkingLevel,
   ): Promise<void> {
-    const record = await this.ensureOpen(threadId);
-    record.session.setThinkingLevel(level as never);
+    const release = this.retainThread(threadId);
+    try {
+      const record = await this.ensureOpen(threadId);
+      record.session.setThinkingLevel(level as never);
+    } finally {
+      release();
+    }
   }
 
   async renameThread(threadId: string, title: string): Promise<void> {
@@ -346,6 +368,53 @@ export class PiThreadSupervisor {
         type: "snapshot",
         snapshot: this.snapshotOf(record),
       });
+    }
+  }
+
+  /** Return an idle, persisted session to cold state without deleting its
+   * history. The host must disconnect subscribers before eviction and create
+   * fresh subscriptions afterwards. A cold or unknown thread is a no-op. */
+  async evictThread(threadId: string): Promise<void> {
+    if (
+      this.pendingOpens.has(threadId) ||
+      this.pendingDeletes.has(threadId) ||
+      this.startingSends.has(threadId) ||
+      this.activeThreadOperations.has(threadId)
+    ) {
+      throw new Error(`Cannot evict Pi thread ${threadId}: operation in progress`);
+    }
+    const record = this.records.get(threadId);
+    if (!record) return;
+    const { session } = record;
+    if (
+      session.isStreaming ||
+      session.isCompacting ||
+      session.isRetrying ||
+      session.state.pendingToolCalls.size ||
+      session.getSteeringMessages().length ||
+      session.getFollowUpMessages().length ||
+      record.hostUiRequests.length ||
+      record.listeners.size
+    ) {
+      throw new Error(`Cannot evict Pi thread ${threadId}: session is in use`);
+    }
+    const sessionFile = session.sessionFile;
+    if (!sessionFile || !existsSync(sessionFile)) {
+      throw new Error(`Cannot evict Pi thread ${threadId}: no persisted session`);
+    }
+
+    this.records.delete(threadId);
+    this.recordsBySessionFile.delete(sessionFile);
+    this.catalogInfoByThreadId.delete(threadId);
+    this.invalidateCatalog(record.workspacePath);
+    try {
+      record.unsubscribe();
+    } finally {
+      try {
+        record.uiBridge.dismissAll();
+      } finally {
+        session.dispose();
+      }
     }
   }
 
@@ -402,6 +471,7 @@ export class PiThreadSupervisor {
   ): () => void {
     let active = true;
     let record: ThreadRecord | undefined;
+    const release = this.retainThread(threadId);
     void this.ensureOpen(threadId)
       .then((r) => {
         if (!active) return;
@@ -427,7 +497,8 @@ export class PiThreadSupervisor {
             seq: 0,
           });
         }
-      });
+      })
+      .finally(release);
     return () => {
       // Disconnect ≠ abort: keep the record and its run alive.
       active = false;
@@ -453,6 +524,18 @@ export class PiThreadSupervisor {
   }
 
   // --- Internals -------------------------------------------------------------
+
+  private retainThread(threadId: string): () => void {
+    this.activeThreadOperations.set(
+      threadId,
+      (this.activeThreadOperations.get(threadId) ?? 0) + 1,
+    );
+    return () => {
+      const count = this.activeThreadOperations.get(threadId)!;
+      if (count === 1) this.activeThreadOperations.delete(threadId);
+      else this.activeThreadOperations.set(threadId, count - 1);
+    };
+  }
 
   /** The process-wide Pi model/auth runtime, created on first use and shared by
    *  every catalog/picker/snapshot call. Passing `authPath` makes `ModelRuntime`
@@ -727,20 +810,28 @@ export class PiThreadSupervisor {
       if (success) settlePreflight();
     };
 
-    void record.session
-      .prompt(input.content, options)
-      .then(() => {
-        settlePreflight();
-        record.lastError = undefined;
-      })
-      .catch((err: unknown) => {
-        record.lastError = errorText(err);
-        if (preflightSettled) {
-          this.emit(record, { type: "error", error: record.lastError });
-        } else {
-          settlePreflight(err);
-        }
-      });
+    // Preflight can resolve before the prompt (including extension work) settles.
+    const release = this.retainThread(record.threadId);
+    try {
+      void record.session
+        .prompt(input.content, options)
+        .then(() => {
+          settlePreflight();
+          record.lastError = undefined;
+        })
+        .catch((err: unknown) => {
+          record.lastError = errorText(err);
+          if (preflightSettled) {
+            this.emit(record, { type: "error", error: record.lastError });
+          } else {
+            settlePreflight(err);
+          }
+        })
+        .finally(release);
+    } catch (error) {
+      release();
+      throw error;
+    }
 
     try {
       await accepted;

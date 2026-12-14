@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as PiSdk from "@earendil-works/pi-coding-agent";
@@ -807,6 +807,90 @@ describe("PiThreadSupervisor", () => {
     });
     expect(snapshot.seq).toBe(0);
     await supervisor.dispose();
+  });
+
+  it("does not evict a prompt after preflight but before it settles", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-evict-prompt-"));
+    const sessionFile = join(dir, "thread.jsonl");
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const session = Object.assign(
+      createLiveSession((_content, options) => {
+        options?.preflightResult?.("started");
+        return pending;
+      }),
+      { sessionFile },
+    );
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await writeFile(sessionFile, "");
+      await supervisor.createThread();
+      await supervisor.sendMessage("t1", { content: "hello" });
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      expect(session.dispose).not.toHaveBeenCalled();
+
+      finish();
+      await pending;
+      await vi.waitFor(async () => {
+        await expect(supervisor.evictThread("t1")).resolves.toBeUndefined();
+      });
+      expect(session.dispose).toHaveBeenCalledOnce();
+      expect(sdk.unlink).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await supervisor.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not evict during a pending model configuration operation", async () => {
+    const session = Object.assign(createLiveSession(async () => {}), {
+      setThinkingLevel: vi.fn(),
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await supervisor.createThread();
+      const configuring = supervisor.setThinkingLevel("t1", "high");
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      await configuring;
+      expect(session.setThinkingLevel).toHaveBeenCalledWith("high");
+      expect(session.dispose).not.toHaveBeenCalled();
+    } finally {
+      await supervisor.dispose();
+    }
+  });
+
+  it("does not evict an active run or a session without persisted history", async () => {
+    const session = Object.assign(createLiveSession(async () => {}), {
+      isStreaming: true,
+      sessionFile: undefined,
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await supervisor.createThread();
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "session is in use",
+      );
+      Object.assign(session, { isStreaming: false });
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "no persisted session",
+      );
+      expect(session.dispose).not.toHaveBeenCalled();
+    } finally {
+      await supervisor.dispose();
+    }
   });
 
   it("deletes a cold thread and forgets its cached catalog info", async () => {
