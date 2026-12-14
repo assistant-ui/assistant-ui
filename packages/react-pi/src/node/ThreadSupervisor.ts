@@ -204,12 +204,7 @@ export class PiThreadSupervisor {
       cwd,
       this.sessionDirectory(cwd),
     );
-    const record = await this.openSession(
-      sessionManager,
-      cwd,
-      undefined,
-      true,
-    );
+    const record = await this.openSession(sessionManager, cwd, undefined, true);
     this.invalidateCatalog(cwd);
     if (input?.title) record.session.setSessionName(input.title);
     if (input?.initialMessage) await this.send(record, input.initialMessage);
