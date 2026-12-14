@@ -127,7 +127,9 @@ function ToolFallback(part: ToolCallMessagePartProps) {
 }
 
 const HostMessage = memo(function HostMessage() {
-  return <MessagePrimitiveParts components={{ tools: { Fallback: ToolFallback } }} />;
+  return (
+    <MessagePrimitiveParts components={{ tools: { Fallback: ToolFallback } }} />
+  );
 });
 
 function HostHarness(state: HostWidgetState) {
@@ -279,7 +281,11 @@ describe("MCP Apps widget output integration", () => {
       view.rerender(<HostHarness host={host} app={app} output={result} />);
       await waitFor(() =>
         expect(outputNotifications()).toEqual([
-          { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result },
+          {
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: result,
+          },
         ]),
       );
       expect(host.loadResource).toHaveBeenCalledOnce();

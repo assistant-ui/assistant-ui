@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
 import { isMcpAppUri } from "@assistant-ui/core";
 import type {

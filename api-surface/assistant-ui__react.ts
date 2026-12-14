@@ -3029,7 +3029,7 @@ type McpAppToolCallParams = {
   arguments?: Record<string, unknown>;
 };
 
-declare function McpAppView(_param1: McpAppViewProps): ReactNode;
+declare function McpAppView(_param2: McpAppViewProps): ReactNode;
 
 type McpAppViewProps = McpAppPartOptions & {
   host: McpAppsHost;
@@ -3339,7 +3339,7 @@ declare namespace MessagePrimitiveGroupedParts {
   };
 }
 
-declare function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>(_param2: MessagePrimitiveGroupedParts.Props<TKey>): ReactNode;
+declare function MessagePrimitiveGroupedParts<TKey extends `group-${string}`>(_param3: MessagePrimitiveGroupedParts.Props<TKey>): ReactNode;
 
 declare namespace MessagePrimitiveGroupedParts {
   var displayName: string;
@@ -3517,7 +3517,7 @@ declare class MessageRepository {
   resetHead(messageId: string | null): void;
   clear(): void;
   export(): ExportedMessageRepository;
-  import(_param3: ExportedMessageRepository): void;
+  import(_param4: ExportedMessageRepository): void;
 }
 
 type MessageRole = ThreadMessage["role"];
@@ -3532,11 +3532,11 @@ type MessageRuntime = {
   reload(config?: ReloadConfig): void;
   speak(): void;
   stopSpeaking(): void;
-  submitFeedback(_param4: {
+  submitFeedback(_param5: {
     type: "positive" | "negative";
     comment?: string;
   }): void;
-  switchToBranch(_param5: {
+  switchToBranch(_param6: {
     position?: "previous" | "next" | undefined;
     branchId?: string | undefined;
   }): void;
@@ -3567,11 +3567,11 @@ declare class MessageRuntimeImpl implements MessageRuntime {
   reload(reloadConfig?: ReloadConfig): void;
   speak(): void;
   stopSpeaking(): void;
-  submitFeedback(_param6: {
+  submitFeedback(_param7: {
     type: "positive" | "negative";
     comment?: string;
   }): void;
-  switchToBranch(_param7: {
+  switchToBranch(_param8: {
     position?: "previous" | "next" | undefined;
     branchId?: string | undefined;
   }): void;
@@ -5818,7 +5818,7 @@ type ThreadViewportState = {
   readonly scrollToBottom: (config?: {
     behavior?: ScrollBehavior | undefined;
   }) => void;
-  readonly onScrollToBottom: (callback: (_param8: {
+  readonly onScrollToBottom: (callback: (_param9: {
     behavior: ScrollBehavior;
   }) => void) => Unsubscribe;
   readonly turnAnchor: "bottom" | "top";
@@ -6722,7 +6722,7 @@ declare const convertExternalMessages: <T extends WeakKey>(messages: T[], callba
 declare const createExternalMessageConversionCache: () => ExternalMessageConversionCache;
 
 declare const createMessageConverter: <T extends object>(callback: useExternalMessageConverter.Callback<T>) => {
-  useThreadMessages: (_param9: {
+  useThreadMessages: (_param10: {
     messages: T[];
     isRunning: boolean;
     joinStrategy?: JoinStrategy | undefined;
@@ -6990,7 +6990,7 @@ declare const unstable_useWebMcpProvider: (options?: Unstable_WebMcpProviderOpti
 
 declare const useActionBarEdit: () => (() => void) | null;
 
-declare const useActionBarExportMarkdown: (_param10?: {
+declare const useActionBarExportMarkdown: (_param11?: {
   filename?: string | undefined;
   onExport?: ((content: string) => void | Promise<void>) | undefined;
 }) => (() => Promise<void>) | null;
@@ -6999,7 +6999,7 @@ declare const useActionBarFeedbackNegative: () => () => void;
 
 declare const useActionBarFeedbackPositive: () => () => void;
 
-declare const useActionBarPrimitiveCopy: (_param11?: {
+declare const useActionBarPrimitiveCopy: (_param12?: {
   copiedDuration?: number | undefined;
 }) => (() => void) | null;
 
@@ -7017,7 +7017,7 @@ declare const useAssistantContext: (config: AssistantContextConfig) => void;
 
 declare const useAssistantDataUI: (dataUI: AssistantDataUIProps | null) => void;
 
-declare const useAssistantFrameHost: (_param12: UseAssistantFrameHostOptions) => void;
+declare const useAssistantFrameHost: (_param13: UseAssistantFrameHostOptions) => void;
 
 declare const useAssistantInstructions: (config: string | AssistantInstructionsConfig) => void;
 
@@ -7057,9 +7057,9 @@ declare const useBranchPickerPrevious: () => (() => void) | null;
 
 declare const useCloudThreadListAdapter: (adapter: CloudThreadListAdapterOptions) => RemoteThreadListAdapter & Pick<Required<RemoteThreadListAdapter>, "unarchive">;
 
-declare function useCloudThreadListRuntime(_param13: CloudThreadListAdapter): AssistantRuntime;
+declare function useCloudThreadListRuntime(_param14: CloudThreadListAdapter): AssistantRuntime;
 
-declare const useComposerAddAttachment: (_param14?: {
+declare const useComposerAddAttachment: (_param15?: {
   multiple?: boolean | undefined;
 }) => (() => void) | null;
 
@@ -7082,7 +7082,7 @@ declare namespace useExternalMessageConverter {
   type GetMetadataKey<T> = (message: T, metadata: ExternalMessageConverterMetadata) => unknown;
 }
 
-declare const useExternalMessageConverter: <T extends WeakKey>(_param15: {
+declare const useExternalMessageConverter: <T extends WeakKey>(_param16: {
   callback: useExternalMessageConverter.Callback<T>;
   messages: T[];
   isRunning: boolean;
@@ -7108,7 +7108,7 @@ declare const useInteractableState: <TState>(id: string, fallback: TState) => [
   }
 ];
 
-declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param16?: LocalRuntimeOptions) => AssistantRuntime;
+declare const useLocalRuntime: (chatModel: ChatModelAdapter, _param17?: LocalRuntimeOptions) => AssistantRuntime;
 
 declare const useMessagePartData: <T = any>(name?: string) => DataMessagePart<T> | null;
 
@@ -7277,7 +7277,7 @@ declare const useSmoothStatus: {
   }> | null;
 };
 
-declare const useSuggestionTrigger: (_param17: {
+declare const useSuggestionTrigger: (_param18: {
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
 }) => (() => void) | null;
@@ -7304,9 +7304,9 @@ declare namespace useThreadScrollToBottom {
   };
 }
 
-declare const useThreadScrollToBottom: (_param18?: useThreadScrollToBottom.Options) => (() => void) | null;
+declare const useThreadScrollToBottom: (_param19?: useThreadScrollToBottom.Options) => (() => void) | null;
 
-declare const useThreadSuggestion: (_param19: {
+declare const useThreadSuggestion: (_param20: {
   prompt: string;
   custom?: Record<string, unknown> | undefined;
   send?: boolean | undefined;
@@ -7341,7 +7341,7 @@ declare namespace useThreadViewportAutoScroll {
   };
 }
 
-declare const useThreadViewportAutoScroll: <TElement extends HTMLElement>(_param20: useThreadViewportAutoScroll.Options) => RefCallback<TElement>;
+declare const useThreadViewportAutoScroll: <TElement extends HTMLElement>(_param21: useThreadViewportAutoScroll.Options) => RefCallback<TElement>;
 
 declare const useToolArgsStatus: <TArgs extends Record<string, unknown> = Record<string, unknown>>() => ToolArgsStatus<TArgs>;
 

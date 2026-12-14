@@ -42,7 +42,11 @@ vi.mock("./app-frame", () => ({
   },
 }));
 
-import { McpAppRenderer, McpAppView, type McpAppRendererOptions } from "./McpAppRenderer";
+import {
+  McpAppRenderer,
+  McpAppView,
+  type McpAppRendererOptions,
+} from "./McpAppRenderer";
 import { McpAppsRemoteHost } from "./McpAppsRemoteHost";
 
 const useHost = ({ host }: { host: McpAppsHost }) => host;
@@ -127,7 +131,9 @@ const MemoizedPartById = memo(function MemoizedPartById({
   Renderer: ToolCallMessagePartComponent;
   toolCallId: string;
 }) {
-  return <Renderer {...createPart(undefined, toolCallId)} result="Model summary" />;
+  return (
+    <Renderer {...createPart(undefined, toolCallId)} result="Model summary" />
+  );
 });
 
 function OptionsHarness({
@@ -228,7 +234,13 @@ describe("McpAppRenderer", () => {
     view.unmount();
     framePropsMock.mockClear();
 
-    const cases = [undefined, null, false, 0, { structuredContent: { count: 3 } }];
+    const cases = [
+      undefined,
+      null,
+      false,
+      0,
+      { structuredContent: { count: 3 } },
+    ];
     for (const output of cases) {
       const current = render(
         <OptionsHarness host={host} forPart={() => ({ output })} />,
@@ -894,7 +906,9 @@ describe("McpAppView", () => {
   it("renders late authorized metadata and updates output without reloading", async () => {
     const host = loadingHost();
     const app = { resourceUri: "ui://charts/sales", serverId: "charts" };
-    const view = render(<McpAppView host={host} fallback={<span>Ordinary fallback</span>} />);
+    const view = render(
+      <McpAppView host={host} fallback={<span>Ordinary fallback</span>} />,
+    );
     expect(view.getByText("Ordinary fallback")).toBeTruthy();
     expect(host.loadResource).not.toHaveBeenCalled();
 
@@ -909,8 +923,15 @@ describe("McpAppView", () => {
   });
 
   it("ignores an in-flight load after authorization is withdrawn", async () => {
-    const resource = createDeferred<{ uri: string; mimeType: "text/html;profile=mcp-app"; html: string }>();
-    const host = { ...loadingHost(), loadResource: vi.fn(() => resource.promise) };
+    const resource = createDeferred<{
+      uri: string;
+      mimeType: "text/html;profile=mcp-app";
+      html: string;
+    }>();
+    const host = {
+      ...loadingHost(),
+      loadResource: vi.fn(() => resource.promise),
+    };
     const app = { resourceUri: "ui://charts/sales", serverId: "charts" };
     const view = render(<McpAppView host={host} app={app} />);
     await waitFor(() => expect(host.loadResource).toHaveBeenCalledOnce());
@@ -918,7 +939,11 @@ describe("McpAppView", () => {
     view.rerender(<McpAppView host={host} fallback={<span>Withdrawn</span>} />);
     expect(view.getByText("Withdrawn")).toBeTruthy();
     await act(async () => {
-      resource.resolve({ uri: app.resourceUri, mimeType: "text/html;profile=mcp-app", html: "stale" });
+      resource.resolve({
+        uri: app.resourceUri,
+        mimeType: "text/html;profile=mcp-app",
+        html: "stale",
+      });
       await resource.promise;
     });
     expect(framePropsMock).not.toHaveBeenCalled();
@@ -935,8 +960,12 @@ describe("McpAppView", () => {
     view.rerender(<McpAppView host={hostB} app={nextApp} />);
     await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(nextApp));
 
-    await expect(previous.callTool!({ name: "search" })).rejects.toThrow("no longer active");
-    await expect(previous.readResource!({ uri: "ui://resource" })).rejects.toThrow("no longer active");
+    await expect(previous.callTool!({ name: "search" })).rejects.toThrow(
+      "no longer active",
+    );
+    await expect(
+      previous.readResource!({ uri: "ui://resource" }),
+    ).rejects.toThrow("no longer active");
     await expect(previous.listResources!()).rejects.toThrow("no longer active");
     for (const host of [hostA, hostB]) {
       expect(host.callTool).not.toHaveBeenCalled();
@@ -945,13 +974,20 @@ describe("McpAppView", () => {
     }
     const current = framePropsCalls().at(-1)!.handlers!;
     await current.callTool!({ name: "search" });
-    expect(hostB.callTool).toHaveBeenCalledWith({ name: "search", serverId: "other" });
+    expect(hostB.callTool).toHaveBeenCalledWith({
+      name: "search",
+      serverId: "other",
+    });
   });
 
   it("does not load non-MCP resource URIs", () => {
     const host = loadingHost();
     const view = render(
-      <McpAppView host={host} app={{ resourceUri: "https://example.com" }} fallback={<span>Ordinary fallback</span>} />,
+      <McpAppView
+        host={host}
+        app={{ resourceUri: "https://example.com" }}
+        fallback={<span>Ordinary fallback</span>}
+      />,
     );
     expect(view.getByText("Ordinary fallback")).toBeTruthy();
     expect(host.loadResource).not.toHaveBeenCalled();
