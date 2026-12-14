@@ -231,7 +231,7 @@ To fetch some other way (a client-side MCP client, say), write a resource that r
 | `sandbox` | Iframe options, see [Sandbox](#sandbox-and-security). |
 | `maxHeight` | Upper bound in pixels for the widget-driven auto-resize. Defaults to 800. |
 | `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and when loading fails (a node or `(error) => node`, defaults to `fallback`). |
-| `output` | Override the widget's tool result without changing the model-facing result. Omit to use the part result; explicitly pass `undefined` to wait for widget output. Prefer a per-app override via `forPart`. |
+| `output` | Override the widget's tool result without changing the model-facing result. Omit to use the part result (or the renderer-wide value); explicitly pass `undefined` to withhold the result notification. Prefer a per-app override via `forPart`. |
 | `forPart` | Resolve options for one app, see [Per-app options](#per-app-options). |
 
 ### Handlers
@@ -303,16 +303,21 @@ The resolver closes over the part, so `requestDisplayMode` knows which app asked
 
 `onInitialized` receives what the app sent in `ui/initialize`, including `appCapabilities.availableDisplayModes`. The spec forbids switching an app into a mode missing from that list, so the example answers such a request with the last granted mode. The declared and granted modes live in refs because an app can send its next request before the host re-renders.
 
-To send widget-specific output instead of the model-facing result, return `output` from `forPart`. An omitted property keeps the existing result; `output: undefined` suppresses a new result notification until data arrives. This does not retract output already delivered. Keep the lookup scoped to the current thread and authorized tool calls, and return a new value (not an in-place mutation) when the data changes, because the widget is notified when `output` changes by reference.
+To send widget-specific output instead of the model-facing result, return `output` from `forPart`. An omitted `output` inherits the renderer-wide `output` option, and only when that is absent does the widget receive `part.result`; return `output: part.result` to restore the model result for one app. An explicit `output: undefined` withholds the result notification until a later value is supplied. This does not retract output already delivered. Keep the lookup scoped to the current thread and authorized tool calls.
+
+`forPart` has no subscription to your data. It re-runs when the part or the renderer options re-render, so keep the data in state of the component that creates the renderer config, and give `forPart` a new identity (for example with `useMemo` or `useCallback` over that state) so the update reaches it. The widget is notified when the returned `output` changes by reference (`Object.is`), so return a new value rather than mutating one in place, and keep a stable reference while the data is unchanged. Return an override only for the calls that have one, so other apps keep their `part.result`:
 
 ```tsx
 McpAppRenderer({
   host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
-  forPart: (part) => ({ output: widgetResults.get(part.toolCallId) }),
+  forPart: (part) =>
+    widgetResults.has(part.toolCallId)
+      ? { output: widgetResults.get(part.toolCallId) }
+      : {},
 });
 ```
 
-`forPart` resolves before a part's first render. A later change reaches the widget as follows: `hostContext` is delivered again whenever it changes; handlers are called through live references, but which handler keys exist is fixed when the frame mounts, so return the same keys for a part on every render; `hostInfo` and the `sandbox` frame settings (apart from `className` and `style`) are read once at mount, so changing them does nothing until the app's resource URI changes and the frame is rebuilt.
+`forPart` resolves before a part's first render. A later change reaches the widget as follows: `hostContext` and `output` are delivered again whenever they change; handlers are called through live references, but which handler keys exist is fixed when the frame mounts, so return the same keys for a part on every render; `hostInfo` and the `sandbox` frame settings (apart from `className` and `style`) are read once at mount, so changing them does nothing until the app's resource URI changes and the frame is rebuilt.
 
 ### Multiple MCP servers
 
