@@ -32,6 +32,9 @@ import { isRecord } from "@assistant-ui/core/internal";
  * thread-wide defaults, and its `forPart` resolver overrides them for one part.
  */
 export type McpAppPartOptions = {
+  /** Widget output instead of the model-facing part result. Omit to use part.result;
+   * explicitly pass undefined to withhold output until it is available. */
+  output?: unknown;
   /** Sandbox + container styling. Passes through to SafeContentFrame. */
   sandbox?: McpAppSandboxConfig;
   /**
@@ -339,7 +342,7 @@ function InlineRenderer({
       app={appForRender}
       resource={appResource}
       input={getInput(part)}
-      output={part.result}
+      output={Object.hasOwn(opts, "output") ? opts.output : part.result}
       sandbox={opts.sandbox}
       handlers={bridgeHandlers}
       hostInfo={opts.hostInfo}
