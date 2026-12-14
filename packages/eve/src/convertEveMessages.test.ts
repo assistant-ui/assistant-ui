@@ -1447,6 +1447,102 @@ describe("convertEveMessages", () => {
       });
     });
 
+    it("keeps an active streaming reply running when a queued user message follows it", () => {
+      const data = {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { status: "streaming", turnId: "turn_1" },
+            parts: [{ type: "text", text: "Still streaming" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            parts: [{ type: "text", text: "Queued follow-up" }],
+          },
+        ],
+      } satisfies MessageData;
+
+      const [assistant] = convertEveMessagesWithCache(
+        new ThreadMessageConverter(),
+        data,
+        {
+          isRunning: true,
+          activeTurnId: "turn_1",
+        },
+      );
+
+      expect(assistant?.status).toEqual({ type: "running" });
+    });
+
+    it("keeps a stale streaming message from an earlier turn cancelled when a newer turn is active", () => {
+      const data = {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { status: "streaming", turnId: "turn_1" },
+            parts: [{ type: "text", text: "Interrupted" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            metadata: { turnId: "turn_2" },
+            parts: [{ type: "text", text: "Next turn" }],
+          },
+        ],
+      } satisfies MessageData;
+
+      const [assistant] = convertEveMessagesWithCache(
+        new ThreadMessageConverter(),
+        data,
+        {
+          isRunning: true,
+          activeTurnId: "turn_2",
+        },
+      );
+
+      expect(assistant?.status).toEqual({
+        type: "incomplete",
+        reason: "cancelled",
+      });
+    });
+
+    it("maps a session error onto an active streaming reply even when a queued user message follows it", () => {
+      const data = {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { status: "streaming", turnId: "turn_1" },
+            parts: [{ type: "text", text: "Partial" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            parts: [{ type: "text", text: "Queued follow-up" }],
+          },
+        ],
+      } satisfies MessageData;
+
+      const [assistant] = convertEveMessagesWithCache(
+        new ThreadMessageConverter(),
+        data,
+        {
+          isRunning: false,
+          activeTurnId: "turn_1",
+          error: new Error("boom"),
+        },
+      );
+
+      expect(assistant?.status).toEqual({
+        type: "incomplete",
+        reason: "error",
+        error: { code: "unknown", message: "boom" },
+      });
+    });
+
     it("keeps a completed message complete even when the session error is set", () => {
       const [message] = convertEveMessages(withStatus("complete"), {
         isRunning: false,

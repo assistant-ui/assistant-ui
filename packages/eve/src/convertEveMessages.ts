@@ -64,7 +64,7 @@ const USER_FALLBACK_STATUS = {
 
 export type ConvertEveMessagesOptions = {
   /**
-   * Marks the last assistant message as running while Eve has a turn in
+   * Marks the active assistant message as running while Eve has a turn in
    * flight. When omitted, a message carrying Eve's `"streaming"` marker is
    * treated as running; pass `false` to settle interrupted messages to a
    * terminal status.
@@ -83,11 +83,15 @@ export type ConvertEveMessagesOptions = {
   readonly events?: readonly SessionStreamEvent[] | undefined;
 };
 
+export type ConvertEveMessagesWithCacheOptions = ConvertEveMessagesOptions & {
+  readonly activeTurnId?: string | undefined;
+};
+
 const toMessageStatus = (
   message: EveMessage,
   index: number,
   messages: readonly EveMessage[],
-  options: ConvertEveMessagesOptions,
+  options: ConvertEveMessagesWithCacheOptions,
   interruptedTurns: ReadonlyMap<string, MessageStatus>,
 ): MessageStatus => {
   if (message.role !== "assistant") return USER_FALLBACK_STATUS;
@@ -99,6 +103,10 @@ const toMessageStatus = (
   if (interrupted) return interrupted;
 
   const isLast = index === messages.length - 1;
+  const isActiveStreamingReply =
+    message.metadata?.status === "streaming" &&
+    options.activeTurnId !== undefined &&
+    message.metadata.turnId === options.activeTurnId;
   const interactions = message.parts.flatMap((part) =>
     part.type === "interaction"
       ? [part]
@@ -114,7 +122,7 @@ const toMessageStatus = (
   // own status; the hold only claims the fall-through that reads as cancelled.
   const hasPendingAuthorization =
     message.metadata?.status === "streaming" &&
-    (!isLast || options.error === undefined) &&
+    (!(isLast || isActiveStreamingReply) || options.error === undefined) &&
     interactions.some(
       (interaction) =>
         interaction.status === "open" && interaction.request.kind === "sign-in",
@@ -134,14 +142,14 @@ const toMessageStatus = (
     return { type: "incomplete", reason: "error" };
   }
 
-  if (isLast && options.isRunning === true) {
+  if ((isLast || isActiveStreamingReply) && options.isRunning === true) {
     return ASSISTANT_RUNNING_STATUS;
   }
   if (message.metadata?.status === "streaming") {
     if (options.isRunning === undefined) {
       return ASSISTANT_RUNNING_STATUS;
     }
-    if (isLast && options.error !== undefined) {
+    if ((isLast || isActiveStreamingReply) && options.error !== undefined) {
       return {
         type: "incomplete",
         reason: "error",
@@ -691,7 +699,7 @@ export const convertEveMessages = (
 export const convertEveMessagesWithCache = (
   converter: ThreadMessageConverter,
   data: Pick<ConversationState, "messages">,
-  options: ConvertEveMessagesOptions = {},
+  options: ConvertEveMessagesWithCacheOptions = {},
 ): ThreadMessage[] => {
   const interruptedTurns = getInterruptedTurns(options.events);
   return converter.convertMessages(data.messages, (cached, message, index) => {
