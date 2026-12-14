@@ -318,7 +318,6 @@ McpAppRenderer({
 
 When a part carries `mcp.app.serverId`, the renderer forwards it to the host operations as `params.serverId`, so your route can pick the client that owns the resource or tool. With `@ag-ui/mcp-apps-middleware`, assistant-ui uses the configured `serverId` and falls back to `serverHash` when `serverId` is absent or empty. Match the route's map keys to whichever identity your setup emits: configure an explicit `serverId` per middleware server, or key the map by the emitted hashes. A part with no `serverId` uses the fallback client, as in the route example.
 
-
 ### Render host-owned metadata explicitly
 
 If a closed runtime does not expose `part.mcp.app`, render `McpAppView` from your own tool fallback inside an assistant-ui provider. The view shares the existing renderer's resource loader, sandbox and bridge. Its `host` is a resolved `McpAppsHost` (not a resource element); `app`, `input` and `output` come from the host and current tool call.
