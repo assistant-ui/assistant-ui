@@ -216,6 +216,26 @@ describe("MessageRepository rejected operations", () => {
   });
 });
 
+describe("MessageRepository deleteMessage", () => {
+  it("selects the path to a replacement on another branch when the head moves to it", () => {
+    const repository = new MessageRepository();
+    repository.addOrUpdateMessage(null, message("a"));
+    repository.addOrUpdateMessage(null, message("b"));
+    repository.addOrUpdateMessage(null, message("e"));
+    repository.addOrUpdateMessage("a", message("c"));
+    repository.switchToBranch("c");
+
+    repository.deleteMessage("c", "b");
+    expect(repository.headId).toBe("b");
+
+    // Deleting the head falls back to its parent's last remaining child, here
+    // the root message e, as it does for a head reached by switchToBranch
+    repository.deleteMessage("b");
+    expect(repository.headId).toBe("e");
+    expect(repository.getMessages().map((m) => m.id)).toEqual(["e"]);
+  });
+});
+
 describe("MessageRepository import order", () => {
   it.each([
     ["a1", ["u1", "a1"]],
