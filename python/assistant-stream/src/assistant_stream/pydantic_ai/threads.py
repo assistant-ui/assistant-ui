@@ -9,9 +9,18 @@ import sqlite3
 import time
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypedDict
 
 DEFAULT_TABLE = "aui_threads"
+
+
+class _PendingCloudReply(TypedDict):
+    identity: str
+    thread_id: str
+    lease_id: str
+    message_id: str | None
+    reason: str
+    body: dict[str, Any] | None
 
 
 @dataclass
@@ -31,6 +40,7 @@ class ThreadRecord:
     owner: str | None = None
     updated_at: float = field(default_factory=time.time)
     cancel_requested: bool = False
+    pending_cloud_reply: _PendingCloudReply | None = field(default=None, repr=False)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))

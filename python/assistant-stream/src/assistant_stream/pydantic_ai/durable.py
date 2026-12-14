@@ -52,6 +52,7 @@ from assistant_stream.pydantic_ai.threads import (
     InMemoryThreadStore,
     ThreadRecord,
     ThreadStore,
+    _PendingCloudReply,
 )
 from assistant_stream.resumable import (
     ResumableStreamContext,
@@ -345,6 +346,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         ) -> None:
             nonlocal settled
             settled = True
+            pending = None
             try:
                 if cloud_run is not None:
                     # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
@@ -352,6 +354,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                         await cloud_run.finish(
                             reason, new_messages, trace_id=trace_id
                         )
+                        pending = cloud_run._pending_reply()
                     except Exception:
                         logger.warning(
                             "Assistant Cloud run not settled for %s",
@@ -372,6 +375,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                         run_id=run_id,
                         running=False,
                         owner=owner,
+                        pending_cloud_reply=pending,
                     ),
                 )
 
@@ -561,6 +565,12 @@ class DurableAGUI(Generic[AgentDepsT]):
         While `running` is true, `messages` holds only the run's input; the
         output comes from `resume_stream`.
         """
+        loaded = await self._load_thread(thread_id, owner)
+        return loaded[1] if loaded else None
+
+    async def _load_thread(
+        self, thread_id: str, owner: str | None
+    ) -> tuple[ThreadRecord, dict[str, Any]] | None:
         record = await self._record(thread_id, owner)
         if record is None:
             return None
@@ -575,7 +585,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                 record = latest
                 break
             record = latest
-        return {
+        return record, {
             "id": thread_id,
             "messages": record.messages,
             "running": running,
@@ -668,10 +678,22 @@ class DurableAGUI(Generic[AgentDepsT]):
             return JSONResponse(await self.list_threads(owner=owner))
 
         async def get_thread(request: Request, owner: str | None) -> Response:
-            thread = await self.get_thread(
-                request.path_params["thread_id"], owner=owner
-            )
-            return _not_found() if thread is None else JSONResponse(thread)
+            thread_id = request.path_params["thread_id"]
+            loaded = await self._load_thread(thread_id, owner)
+            if loaded is None:
+                return _not_found()
+            record, thread = loaded
+            if self._cloud is not None and record.pending_cloud_reply is not None:
+                async def save(remaining: _PendingCloudReply | None) -> None:
+                    await self.threads.put_if_current(
+                        thread_id, replace(record, pending_cloud_reply=remaining)
+                    )
+
+                try:
+                    await self._cloud._recover(request, record.pending_cloud_reply, save)
+                except Exception:
+                    logger.warning("could not resume cloud settlement", exc_info=True)
+            return JSONResponse(thread)
 
         async def stream(request: Request, owner: str | None) -> Response:
             thread_id = request.path_params["thread_id"]

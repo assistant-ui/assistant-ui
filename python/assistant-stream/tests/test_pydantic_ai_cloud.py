@@ -15,6 +15,7 @@ import pytest
 
 pytest.importorskip("pydantic_ai.ui.ag_ui", reason="needs the pydantic-ai extra")
 
+import httpx
 from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import (
@@ -23,6 +24,7 @@ from pydantic_ai.models.function import (
     DeltaToolCalls,
     FunctionModel,
 )
+from starlette.applications import Starlette
 from starlette.requests import Request
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder
@@ -30,6 +32,9 @@ from assistant_stream.pydantic_ai import (
     AssistantCloudRuns,
     CloudUser,
     DurableAGUI,
+    SqliteThreadStore,
+    ThreadRecord,
+    ThreadStore,
 )
 from assistant_stream.pydantic_ai.cloud import _USAGE_KEYS, run_report
 from assistant_stream.resumable import (
@@ -236,7 +241,13 @@ def _user(request: Request) -> CloudUser | None:
     return CloudUser(user_id=user, workspace_id="workspace") if user else None
 
 
-def _durable(cloud: FakeCloud, *, run_context: Any = None, **options: Any):
+def _durable(
+    cloud: FakeCloud,
+    *,
+    threads: ThreadStore | None = None,
+    run_context: Any = None,
+    **options: Any,
+):
     model = Model()
     finished = asyncio.Event()
     streams = create_resumable_stream_context(
@@ -246,6 +257,7 @@ def _durable(cloud: FakeCloud, *, run_context: Any = None, **options: Any):
     durable = DurableAGUI(
         Agent(FunctionModel(stream_function=model.stream)),
         streams=streams,
+        threads=threads,
         run_context=run_context,
         cloud=AssistantCloudRuns(
             api_key="key",
@@ -464,6 +476,119 @@ def test_the_lease_waits_for_the_browser_to_store_the_message() -> None:
 
         assert _text(cloud.reply) == "".join(WORDS)
         assert cloud.lease["reason"] == "done"
+
+    _run(scenario)
+
+
+def _client(durable: DurableAGUI) -> httpx.AsyncClient:
+    app = Starlette(routes=durable.routes())
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    )
+
+
+def test_recovering_the_first_write_preserves_a_newer_run() -> None:
+    class OfflineMessages(FakeCloud):
+        offline = True
+
+        async def send(self, method, url, headers, body):
+            if self.offline and method == "POST" and url.endswith("/messages"):
+                return 503, {}
+            return await super().send(method, url, headers, body)
+
+    async def scenario() -> None:
+        cloud = OfflineMessages()
+        cloud.add_user_message()
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        assert cloud.reply is None
+
+        newer = ThreadRecord(stream_id="next", run_id="next", running=True)
+
+        async def start_next():
+            await durable.threads.put("durable-1", newer)
+
+        cloud.offline = False
+        async def fail_end():
+            raise OSError("offline")
+
+        cloud.on_end = fail_end
+        async with _client(durable) as client:
+            await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert _text(cloud.reply) == "".join(WORDS)
+            cloud.on_end = start_next
+            response = await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert response.status_code == 200
+        assert _text(cloud.reply) == "".join(WORDS)
+        assert cloud.reply["parent_id"] == "msg_1"
+        assert cloud.paths().count("POST /threads/thread_1/messages") == 1
+        assert await durable.threads.get("durable-1") == newer
+
+    _run(scenario)
+
+
+@pytest.mark.parametrize("failure", ["write", "end", "superseded"])
+def test_thread_load_recovers_a_settled_reply_after_restart(tmp_path, failure) -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        path = tmp_path / "threads.db"
+        model, durable, finished = _durable(
+            cloud, threads=SqliteThreadStore(path), retry_for=0, checkpoint_interval=0.02
+        )
+        await _start(durable)
+        await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+        if failure == "end":
+            async def unavailable():
+                raise OSError("offline")
+
+            cloud.on_end = unavailable
+        else:
+            cloud.fail = 503
+        model.gate.set()
+        await finished.wait()
+        assert cloud.lease["status"] == "running"
+        writes = cloud.reply["writes"]
+        partial = "".join(WORDS[:GATE_AFTER])
+        assert _text(cloud.reply) == ("".join(WORDS) if failure == "end" else partial)
+
+        _, restarted, _ = _durable(cloud, threads=SqliteThreadStore(path))
+        async with _client(restarted) as client:
+            async def load(user="user-1"):
+                response = await client.get("/threads/durable-1", headers={"x-user": user})
+                assert response.status_code == 200
+                assert response.json() == await restarted.get_thread("durable-1")
+                assert "pending_cloud_reply" not in response.json()
+
+            await load()
+            cloud.fail = None
+            cloud.on_end = None
+            calls = cloud.paths()
+            await load("other")
+            assert cloud.paths() == calls
+            if failure == "superseded":
+                cloud.lease.update(status="ended", reason="superseded")
+                await load()
+                assert _text(cloud.reply) == partial
+                assert cloud.lease["reason"] == "superseded"
+            else:
+                cloud.stall = asyncio.Event()
+                first = asyncio.create_task(load())
+                await _until(lambda: len(cloud.calls) > len(calls))
+                second = asyncio.create_task(load())
+                await asyncio.sleep(0)
+                cloud.stall.set()
+                await asyncio.gather(first, second)
+                assert _text(cloud.reply) == "".join(WORDS)
+                assert cloud.reply["writes"] == writes + (failure == "write")
+                assert cloud.lease["reason"] == "done"
+            assert len(cloud.rows) == 2
+            assert cloud.paths().count("POST /threads/thread_1/runs") == 1
+            calls = cloud.paths()
+            await load()
+            assert cloud.paths() == calls
 
     _run(scenario)
 

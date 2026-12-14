@@ -33,6 +33,7 @@ from ag_ui.core import RunAgentInput
 from pydantic_ai.messages import ModelMessage, ModelResponse
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder, RunEndReason
+from assistant_stream.pydantic_ai.threads import _PendingCloudReply
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -214,6 +215,7 @@ class AssistantCloudRuns:
         self._settle_timeout = settle_timeout
         self._retry_for = retry_for
         self._telemetry = telemetry
+        self._settling_leases: dict[str, asyncio.Future[None]] = {}
 
     async def _request_headers(self, request: Request) -> dict[str, str] | None:
         if self._headers is not None:
@@ -232,6 +234,86 @@ class AssistantCloudRuns:
             "Aui-User-Id": user.user_id,
             "Aui-Workspace-Id": user.workspace_id,
         }
+
+    async def _write_reply(
+        self,
+        headers: Mapping[str, str],
+        thread_id: str,
+        message_id: str | None,
+        body: dict[str, Any],
+    ) -> str:
+        path = f"/threads/{thread_id}/messages"
+        if message_id is None:
+            stored = await self._call(headers, "POST", path, body=body)
+            return str(stored["message_id"])
+        await self._call(headers, "PUT", f"{path}/{message_id}", body=body)
+        return message_id
+
+    def _identity(self, headers: Mapping[str, str]) -> str:
+        scope = json.dumps([self._base_url, sorted(headers.items())])
+        return hashlib.sha256(scope.encode()).hexdigest()
+
+    async def _wait_for_settlement(
+        self, task: asyncio.Task[None], stored: asyncio.Future[None], lease: str | None
+    ) -> bool:
+        _settling.add(task)
+        task.add_done_callback(_settling.discard)
+        if lease is not None:
+            self._settling_leases[lease] = stored
+            stored.add_done_callback(lambda _: self._settling_leases.pop(lease, None))
+        done, _ = await asyncio.wait({stored}, timeout=self._settle_timeout)
+        return bool(done)
+
+    async def _recover(
+        self,
+        request: Request,
+        pending: _PendingCloudReply,
+        save: Callable[[_PendingCloudReply | None], Awaitable[None]],
+    ) -> None:
+        headers = await self._request_headers(request)
+        if headers is None or self._identity(headers) != pending["identity"]:
+            return
+        lease = pending["lease_id"]
+        active = self._settling_leases.get(lease)
+        if active is not None:
+            await asyncio.wait({active}, timeout=self._settle_timeout)
+            return
+
+        async def recover() -> None:
+            try:
+                remaining = await self._retry_reply(headers, pending)
+                await save(remaining)
+            except Exception:
+                logger.warning("could not recover the cloud reply", exc_info=True)
+
+        task = asyncio.create_task(recover())
+        await self._wait_for_settlement(task, task, lease)
+
+    async def _retry_reply(
+        self, headers: Mapping[str, str], pending: _PendingCloudReply
+    ) -> _PendingCloudReply | None:
+        thread = pending["thread_id"]
+        lease = pending["lease_id"]
+        message = None
+        try:
+            if pending["body"] is not None:
+                message = await self._write_reply(
+                    headers, thread, pending["message_id"], pending["body"]
+                )
+            await self._call(
+                headers,
+                "POST",
+                f"/threads/{thread}/runs/{lease}/end",
+                body={"reason": pending["reason"]},
+            )
+        except Exception as error:
+            if isinstance(error, _CloudError) and error.status in (404, 409):
+                return None
+            if message is None:
+                raise
+            logger.warning("could not finish cloud settlement: %s", error)
+            return {**pending, "message_id": message, "body": None}
+        return None
 
     async def begin(
         self,
@@ -335,6 +417,8 @@ class CloudRun:
         self._message_id: str | None = None
         self._heartbeat_interval = DEFAULT_HEARTBEAT_INTERVAL
         self._written_version = -1
+        self._settled = False
+        self._reply_stored = False
         self._signalled = False
         self._finished_at: float | None = None
         self._last_contact = 0.0
@@ -396,10 +480,7 @@ class CloudRun:
         if task is None or stored is None:
             return
         # The task outlives this call, to report the run and to settle past `settle_timeout`.
-        _settling.add(task)
-        task.add_done_callback(_settling.discard)
-        done, _ = await asyncio.wait({stored}, timeout=self._cloud._settle_timeout)
-        if not done:
+        if not await self._cloud._wait_for_settlement(task, stored, self._lease_id):
             logger.warning(
                 "Assistant Cloud is slow; the run's reply is stored in the background"
             )
@@ -482,34 +563,39 @@ class CloudRun:
         if threads:
             self._thread_id = str(threads[0]["id"])
 
+    def _pending_reply(self) -> _PendingCloudReply | None:
+        if self._settled or self._lease_id is None or self._reason is None:
+            return None
+        assert self._thread_id is not None
+        empty = self._reply.empty and self._message_id is None
+        return {
+            "identity": self._cloud._identity(self._headers),
+            "thread_id": self._thread_id,
+            "lease_id": self._lease_id,
+            "message_id": self._message_id,
+            "reason": self._reason,
+            "body": None if self._reply_stored or empty else self._write_body(),
+        }
+
+    def _write_body(self) -> dict[str, Any]:
+        body = {"content": self._reply.message(self._reason), "lease_id": self._lease_id}
+        if self._message_id is None:
+            body.update({
+                "parent_id": None,
+                **self._parent,
+                "external_id": _external_id(self._reply.message_id or self._run_id),
+                "format": "aui/v0",
+            })
+        return body
+
     async def _write(self) -> None:
         version = self._reply.version
-        content = self._reply.message(self._reason)
-        if self._message_id is None:
-            stored = await self._call(
-                "POST",
-                f"/threads/{self._thread_id}/messages",
-                body={
-                    "parent_id": None,
-                    **self._parent,
-                    # The id the run gave its first message: a tab that stores the reply uses the same, so Cloud keeps one row.
-                    "external_id": _external_id(
-                        self._reply.message_id or self._run_id
-                    ),
-                    "format": "aui/v0",
-                    "content": content,
-                    "lease_id": self._lease_id,
-                },
-            )
-            self._message_id = str(stored["message_id"])
-        else:
-            await self._call(
-                "PUT",
-                f"/threads/{self._thread_id}/messages/{self._message_id}",
-                body={"content": content, "lease_id": self._lease_id},
-            )
+        assert self._thread_id is not None
+        self._message_id = await self._cloud._write_reply(
+            self._headers, self._thread_id, self._message_id, self._write_body()
+        )
         self._written_version = version
-        self._last_write = time.monotonic()
+        self._last_contact = self._last_write = time.monotonic()
 
     async def _pause(self, timeout: float) -> None:
         self._wake.clear()
@@ -579,6 +665,7 @@ class CloudRun:
             except Exception as error:
                 if isinstance(error, _CloudError) and error.status == 409:
                     # A newer run took the thread's lease, or it was ended: this run writes no more.
+                    self._settled = True
                     logger.info("Assistant Cloud run lease is gone: %s", error.error)
                     return
                 failures += 1
@@ -594,25 +681,28 @@ class CloudRun:
         reason: RunEndReason = self._reason or "error"
         deadline = time.monotonic() + self._cloud._retry_for
         delay = 1.0
-        stored = self._reply.empty and self._message_id is None
+        self._reply_stored = self._reply.empty and self._message_id is None
         while True:
             try:
-                if not stored:
+                if not self._reply_stored:
                     await self._write()
-                    stored = True
+                    self._reply_stored = True
                 await self._call(
                     "POST",
                     f"/threads/{self._thread_id}/runs/{self._lease_id}/end",
                     body={"reason": reason},
                 )
+                self._settled = True
                 return
             except Exception as error:
                 status = error.status if isinstance(error, _CloudError) else None
                 if status == 409:
+                    self._settled = True
                     # A newer run took the thread's lease: the reply is no longer this run's to write.
                     return
                 logger.warning("could not settle the Assistant Cloud run: %s", error)
                 if status in (401, 403, 404):
+                    self._settled = True
                     # As in `_open`: waiting does not bring back a key, a permission or a thread.
                     return
             if time.monotonic() + delay > deadline:
