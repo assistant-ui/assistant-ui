@@ -151,9 +151,7 @@ describe("AssistantCloudThreads responses", () => {
         ],
       });
 
-      await expect(threads.list()).rejects.toThrow(
-        "run.heartbeat_interval_ms",
-      );
+      await expect(threads.list()).rejects.toThrow("run.heartbeat_interval_ms");
     }
   });
 
