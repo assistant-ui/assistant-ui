@@ -328,6 +328,7 @@ const useEveThreadRuntime = (
   const deliveryReadsRef = useRef(new AbortController());
   const sendChainRef = useRef<Promise<void>>(Promise.resolve());
   const approvalGateRef = useRef<Promise<void>>(Promise.resolve());
+  const activeApprovalCountRef = useRef(0);
   const sendEpochRef = useRef(0);
   // A cancel drops the queued send but keeps its draft for a later promotion;
   // only a reset discards the draft with the session, so the two need separate
@@ -366,17 +367,21 @@ const useEveThreadRuntime = (
       epochRef: { current: number } = sendEpochRef,
     ) => {
       const epoch = epochRef.current;
+      let settled!: Promise<void>;
       const next = sendChainRef.current.then(() => {
         if (!isMountedRef.current) throw sendAbandonedError;
         if (epoch !== epochRef.current) throw sendCancelledError;
+        approvalGateRef.current = settled;
         return dispatch();
       });
-      const settled = next.then(
+      settled = next.then(
         () => {},
         () => {},
       );
       sendChainRef.current = settled;
-      approvalGateRef.current = settled;
+      if (activeApprovalCountRef.current === 0) {
+        approvalGateRef.current = settled;
+      }
       return next;
     },
     [],
@@ -485,6 +490,7 @@ const useEveThreadRuntime = (
     deliveryReadsRef.current = new AbortController();
     sendChainRef.current = Promise.resolve();
     approvalGateRef.current = Promise.resolve();
+    activeApprovalCountRef.current = 0;
     setStagedMessages(null);
     stagedInputsRef.current.clear();
     agent.newSession();
@@ -622,6 +628,8 @@ const useEveThreadRuntime = (
         findEveInputRequest(agent, response.approvalId),
       );
       const epoch = sendEpochRef.current;
+      const resetEpoch = resetEpochRef.current;
+      activeApprovalCountRef.current += 1;
       const accepted = approvalGateRef.current.then(async () => {
         if (!isMountedRef.current) throw sendAbandonedError;
         if (epoch !== sendEpochRef.current) throw sendCancelledError;
@@ -636,10 +644,12 @@ const useEveThreadRuntime = (
       const settled = accepted.then(({ receipt, signal }) =>
         settleReceipt(receipt, signal),
       );
-      const settledBarrier = settled.then(
-        () => {},
-        () => {},
-      );
+      const releaseApproval = () => {
+        if (resetEpoch === resetEpochRef.current) {
+          activeApprovalCountRef.current -= 1;
+        }
+      };
+      const settledBarrier = settled.then(releaseApproval, releaseApproval);
       sendChainRef.current = Promise.all([
         sendChainRef.current,
         settledBarrier,

@@ -2294,4 +2294,69 @@ describe("useEveAgentRuntime queued replies and concurrent approvals", () => {
     });
     expect(resume).toHaveBeenCalledTimes(1);
   });
+
+  it("does not deadlock a second sibling approval when a send or refetch queues between answers", async () => {
+    let settleFirst!: () => void;
+    let settleSecond!: () => void;
+    const firstResult = new Promise<void>((resolve) => {
+      settleFirst = resolve;
+    });
+    const secondResult = new Promise<void>((resolve) => {
+      settleSecond = resolve;
+    });
+    const respond = vi
+      .fn()
+      .mockImplementationOnce(() => createEveDeliveryAfter(firstResult))
+      .mockImplementationOnce(() => createEveDeliveryAfter(secondResult));
+    const send = vi.fn().mockResolvedValue(createEveDelivery());
+    const resume = vi.fn(async () => {});
+
+    const agent = {
+      ...createAgent({
+        messages: twoApprovalsData.messages,
+        session: { id: "sess_1" },
+        resume,
+      }),
+      respond,
+      send,
+    };
+    mockUseEveAgent.mockReturnValue(agent as never);
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_1")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      result.current.thread.append({
+        role: "user",
+        content: [{ type: "text", text: "queued between approvals" }],
+      });
+    });
+    const refetchPromise = result.current.threads.reloadMainThread();
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_2")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(2));
+    expect(send).not.toHaveBeenCalled();
+    expect(resume).not.toHaveBeenCalled();
+
+    await act(async () => {
+      settleFirst();
+      settleSecond();
+      await refetchPromise;
+    });
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
 });

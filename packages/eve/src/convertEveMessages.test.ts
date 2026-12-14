@@ -1509,6 +1509,33 @@ describe("convertEveMessages", () => {
       });
     });
 
+    it("settles a stale streaming message to cancelled even when it is last while a newer turn is active", () => {
+      const data = {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { status: "streaming", turnId: "turn_1" },
+            parts: [{ type: "text", text: "Interrupted" }],
+          },
+        ],
+      } satisfies MessageData;
+
+      const [assistant] = convertEveMessagesWithCache(
+        new ThreadMessageConverter(),
+        data,
+        {
+          isRunning: true,
+          activeTurnId: "turn_2",
+        },
+      );
+
+      expect(assistant?.status).toEqual({
+        type: "incomplete",
+        reason: "cancelled",
+      });
+    });
+
     it("maps a session error onto an active streaming reply even when a queued user message follows it", () => {
       const data = {
         messages: [
