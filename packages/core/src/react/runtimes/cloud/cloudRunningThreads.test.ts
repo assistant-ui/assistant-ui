@@ -292,7 +292,7 @@ describe("cloudRunningThreads", () => {
     }
   });
 
-  it("prunes expired settledAt entries after the suppression window while keeping active ones", async () => {
+  it("suppresses a recently settled thread for the running poll window, then accepts it again", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
     const { cloud } = createCloud(() => []);
@@ -302,40 +302,40 @@ describe("cloudRunningThreads", () => {
     }));
 
     store.settled("a");
-    await vi.advanceTimersByTimeAsync(1_000);
-    store.settled("b");
-    store.record([runningThread("a"), runningThread("b")]);
+    store.record([runningThread("a")]);
     expect(store.getSnapshot().size).toBe(0);
 
-    const deleteSpy = vi.spyOn(Map.prototype, "delete");
-    store.record([]);
-    expect(deleteSpy).not.toHaveBeenCalled();
-
-    // Advance past POLL_RUNNING_MS (3_000 ms) for "a" (3_001 ms) while "b" (2_001 ms) stays active.
-    await vi.advanceTimersByTimeAsync(2_001);
-    store.settled("c");
-    expect(deleteSpy).toHaveBeenCalledWith("a");
-    expect(deleteSpy).not.toHaveBeenCalledWith("b");
-
-    store.record([runningThread("b")]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    store.record([runningThread("a")]);
     expect(store.getSnapshot().size).toBe(0);
 
-    deleteSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(1);
+    store.record([runningThread("a")]);
+    expect([...store.getSnapshot()]).toEqual(["a"]);
+
+    store.settled("a");
+    expect(store.getSnapshot().size).toBe(0);
+    store.record([runningThread("a")]);
+    expect(store.getSnapshot().size).toBe(0);
+
     await vi.advanceTimersByTimeAsync(3_001);
-    store.record([]);
-    expect(deleteSpy).toHaveBeenCalledWith("b");
-    expect(deleteSpy).toHaveBeenCalledWith("c");
+    store.record([runningThread("a")]);
+    expect([...store.getSnapshot()]).toEqual(["a"]);
   });
 
-  it("logs a warning when polling the thread list fails and keeps polling", async () => {
+  it("logs a warning once per thread-list poll failure streak and warns again after recovery", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const pollError = new Error("list failed");
+    const firstError = new Error("list failed 1");
+    const secondError = new Error("list failed 2");
+    const thirdError = new Error("list failed 3");
     const list = vi
       .fn<() => Promise<{ threads: unknown[] }>>()
-      .mockRejectedValueOnce(pollError)
-      .mockResolvedValueOnce({ threads: [runningThread("a")] });
+      .mockRejectedValueOnce(firstError)
+      .mockRejectedValueOnce(secondError)
+      .mockResolvedValueOnce({ threads: [runningThread("a")] })
+      .mockRejectedValueOnce(thirdError);
     const get = vi.fn(async () => undefined);
     const cloud = { threads: { list, get } } as unknown as AssistantCloud;
     const store = cloudRunningThreadsOf(cloud, () => ({
@@ -348,13 +348,26 @@ describe("cloudRunningThreads", () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         "[assistant-ui] Cloud running-threads poll failed:",
-        pollError,
+        firstError,
       );
       expect(store.getSnapshot().size).toBe(0);
+
+      // Consecutive failures within the same streak do not repeat the warning.
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(warn).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(15_000);
       expect([...store.getSnapshot()]).toEqual(["a"]);
       expect(warn).toHaveBeenCalledTimes(1);
+
+      // A new failure after recovery starts a new streak and warns once again.
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        "[assistant-ui] Cloud running-threads poll failed:",
+        thirdError,
+      );
     } finally {
       unsubscribe();
     }
