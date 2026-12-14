@@ -160,24 +160,28 @@ export const triggerSuggestion = (
   options: TriggerSuggestionOptions,
 ): void => {
   const { prompt, custom, send = false, clearComposer = true } = options;
+  // Suggestions feed the thread's composer. Inside a message (follow-up
+  // suggestions), the nearest composer is that message's edit composer,
+  // which does not exist unless the message is being edited.
+  const composer = aui.thread.composer();
   if (send) {
     const mode = suggestionSendMode(aui.thread.getState());
     if (mode === "blocked") return;
 
     aui.thread.append({
       content: [{ type: "text", text: prompt }],
-      runConfig: aui.composer.getState().runConfig,
+      runConfig: composer.getState().runConfig,
       ...(custom !== undefined && { metadata: { custom } }),
     });
     // A queued send must not clear the draft the user is still composing.
     if (clearComposer && mode === "now") {
-      aui.composer.setText("");
+      composer.setText("");
     }
   } else if (clearComposer) {
-    aui.composer.setText(prompt);
+    composer.setText(prompt);
   } else {
-    const currentText = aui.composer.getState().text;
-    aui.composer.setText(
+    const currentText = composer.getState().text;
+    composer.setText(
       [currentText, prompt].filter((part) => part.trim()).join(" "),
     );
   }
