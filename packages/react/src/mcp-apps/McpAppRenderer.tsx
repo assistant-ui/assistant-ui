@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
 import type {
   McpAppMetadata,
@@ -26,6 +26,7 @@ import type {
 } from "./types";
 import { getMcpAppFromToolPart } from "./utils";
 import { isRecord } from "@assistant-ui/core/internal";
+import { isMcpAppUri } from "@assistant-ui/core";
 
 /**
  * Options that apply to a single MCP app. `McpAppRenderer` takes them as
@@ -86,10 +87,22 @@ export type McpAppRendererOptions = McpAppPartOptions & {
   forPart?: (part: ToolCallMessagePart) => McpAppPartOptions;
 };
 
-type LoadedResourceState = {
+export type McpAppViewProps = McpAppPartOptions & {
+  /** Resolved host, e.g. from useResource(McpAppsRemoteHost(...)). */
   host: McpAppsHost;
-  resourceUri: string;
-  serverId?: string;
+  /** Trusted, currently authorized app metadata. Withdraw to unmount the widget. */
+  app?: McpAppMetadata | undefined;
+  input?: unknown;
+};
+
+type ResourceScope = {
+  host: McpAppsHost;
+  resourceUri: string | undefined;
+  serverId: string | undefined;
+};
+
+type LoadedResourceState = {
+  scope: ResourceScope;
   resource?: McpAppResource;
   error?: Error;
 };
@@ -200,63 +213,65 @@ function resolvePartOptions(
   };
 }
 
-function InlineRenderer({
-  part,
-  useRendererStore,
+function McpAppContent({
+  host,
+  app,
+  input,
+  output,
+  opts,
+  getCurrentHost,
 }: {
-  part: ToolCallMessagePartProps;
-  useRendererStore: UseRendererStore;
+  host: McpAppsHost;
+  app: McpAppMetadata | undefined;
+  input: unknown;
+  output: unknown;
+  opts: McpAppPartOptions;
+  getCurrentHost?: () => McpAppsHost;
 }) {
   const aui = useAui();
-  const rendererOptions = useRendererStore((state) => state.options);
-  const opts = resolvePartOptions(rendererOptions, part);
-  const app = getMcpAppFromToolPart(part);
-  const cachedAppRef = useRef<McpAppMetadata | undefined>(undefined);
-  useIsomorphicLayoutEffect(() => {
-    if (app != null) cachedAppRef.current = app;
-  }, [app]);
-  const appForRender = app ?? cachedAppRef.current;
+  const resourceUri = app?.resourceUri;
+  const serverId = app?.serverId;
+  const callerHandlers = opts.handlers;
+  const scope = useMemo<ResourceScope>(
+    () => ({ host, resourceUri, serverId }),
+    [host, resourceUri, serverId],
+  );
+  const activeScope = useRef<ResourceScope | undefined>(undefined);
+  useInsertionEffect(() => {
+    activeScope.current = scope;
+    return () => {
+      activeScope.current = undefined;
+    };
+  }, [scope]);
 
+  const isCurrent = useCallback(
+    () =>
+      activeScope.current === scope &&
+      (getCurrentHost === undefined || getCurrentHost() === host),
+    [scope, getCurrentHost, host],
+  );
   const [loadedResource, setLoadedResource] = useState<LoadedResourceState>();
 
-  const host = useRendererStore((state) => state.host);
-  const resourceUri = appForRender?.resourceUri;
-  const serverId = appForRender?.serverId;
-  const callerHandlers = opts.handlers;
   useEffect(() => {
     if (resourceUri == null) return;
     let cancelled = false;
-    const targetHost = host;
-    const targetUri = resourceUri;
-    const targetServerId = serverId;
 
-    // Host changes are published later in this passive flush. Defer until that
-    // publication lands, then verify this effect still owns the current host.
+    // The native renderer publishes its host in the passive flush. Check
+    // ownership after that publication, and again before committing a result.
     const loadResource = async () => {
       await Promise.resolve();
-      if (cancelled || useRendererStore.getState().host !== targetHost) return;
+      if (cancelled || !isCurrent()) return;
       try {
-        const res = await targetHost.loadResource({
-          uri: targetUri,
-          ...(targetServerId ? { serverId: targetServerId } : {}),
+        const res = await host.loadResource({
+          uri: resourceUri,
+          ...(serverId ? { serverId } : {}),
         });
-        if (!cancelled)
-          setLoadedResource({
-            host: targetHost,
-            resourceUri: targetUri,
-            ...(targetServerId !== undefined
-              ? { serverId: targetServerId }
-              : {}),
-            resource: res,
-          });
+        if (!cancelled && isCurrent())
+          setLoadedResource({ scope, resource: res });
       } catch (error: unknown) {
-        if (!cancelled) {
+        if (!cancelled && isCurrent()) {
           setLoadedResource({
-            host: targetHost,
-            resourceUri: targetUri,
-            ...(targetServerId !== undefined
-              ? { serverId: targetServerId }
-              : {}),
+            scope,
             error: error instanceof Error ? error : new Error(String(error)),
           });
         }
@@ -267,7 +282,12 @@ function InlineRenderer({
     return () => {
       cancelled = true;
     };
-  }, [host, resourceUri, serverId, useRendererStore]);
+  }, [host, resourceUri, serverId, scope, isCurrent]);
+
+  const requireCurrentHost = useCallback(() => {
+    if (!isCurrent()) throw new Error("MCP app is no longer active");
+    return host;
+  }, [host, isCurrent]);
 
   const bridgeHandlers = useMemo<McpAppBridgeHandlers>(
     () => ({
@@ -291,40 +311,37 @@ function InlineRenderer({
           );
           return { ok: true };
         }),
-      callTool: (params) =>
-        useRendererStore.getState().host.callTool({
+      callTool: async (params) =>
+        requireCurrentHost().callTool({
           ...params,
           ...(serverId ? { serverId } : {}),
         }),
-      readResource: (params) =>
-        useRendererStore.getState().host.readResource({
+      readResource: async (params) =>
+        requireCurrentHost().readResource({
           ...params,
           ...(serverId ? { serverId } : {}),
         }),
-      listResources: (params) => {
+      listResources: async (params) => {
+        const currentHost = requireCurrentHost();
         if (!serverId) {
-          return useRendererStore.getState().host.listResources(params);
+          return currentHost.listResources(params);
         }
-        return useRendererStore.getState().host.listResources({
+        return currentHost.listResources({
           ...(isRecord(params) ? params : {}),
           serverId,
         });
       },
     }),
-    [aui, callerHandlers, serverId, useRendererStore],
+    [aui, callerHandlers, serverId, requireCurrentHost],
   );
 
   const loadedResourceForApp =
-    loadedResource?.host === host &&
-    loadedResource?.resourceUri === appForRender?.resourceUri &&
-    loadedResource?.serverId === appForRender?.serverId
-      ? loadedResource
-      : undefined;
+    loadedResource?.scope === scope ? loadedResource : undefined;
   const appResource = loadedResourceForApp?.resource;
   const error = loadedResourceForApp?.error;
 
   const fallback = opts.fallback ?? null;
-  if (appForRender == null) {
+  if (app == null) {
     return <>{fallback}</>;
   }
   if (error != null) {
@@ -339,15 +356,71 @@ function InlineRenderer({
 
   return (
     <McpAppFrame
-      app={appForRender}
+      app={app}
       resource={appResource}
-      input={getInput(part)}
-      output={Object.hasOwn(opts, "output") ? opts.output : part.result}
+      input={input}
+      output={output}
       sandbox={opts.sandbox}
       handlers={bridgeHandlers}
       hostInfo={opts.hostInfo}
       hostContext={opts.hostContext}
       maxHeight={opts.maxHeight}
+    />
+  );
+}
+
+/**
+ * Renders an explicitly authorized MCP App inside an assistant-ui provider.
+ * Hosts control placement and must scope metadata to the current tool call.
+ */
+export function McpAppView({
+  host,
+  app,
+  input,
+  ...opts
+}: McpAppViewProps): ReactNode {
+  if (!app || !isMcpAppUri(app.resourceUri)) {
+    return <>{opts.fallback ?? null}</>;
+  }
+  return (
+    <McpAppContent
+      host={host}
+      app={app}
+      input={input}
+      output={opts.output}
+      opts={opts}
+    />
+  );
+}
+
+function InlineRenderer({
+  part,
+  useRendererStore,
+}: {
+  part: ToolCallMessagePartProps;
+  useRendererStore: UseRendererStore;
+}) {
+  const rendererOptions = useRendererStore((state) => state.options);
+  const opts = resolvePartOptions(rendererOptions, part);
+  const app = getMcpAppFromToolPart(part);
+  const cachedAppRef = useRef<McpAppMetadata | undefined>(undefined);
+  useIsomorphicLayoutEffect(() => {
+    if (app != null) cachedAppRef.current = app;
+  }, [app]);
+  const host = useRendererStore((state) => state.host);
+  const getCurrentHost = useCallback(
+    () => useRendererStore.getState().host,
+    [useRendererStore],
+  );
+
+  return (
+    <McpAppContent
+      host={host}
+      app={app ?? cachedAppRef.current}
+      input={getInput(part)}
+      output={Object.hasOwn(opts, "output") ? opts.output : part.result}
+      opts={opts}
+      getCurrentHost={getCurrentHost}
     />
   );
 }
