@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, startTransition, Suspense } from "react";
+import { act, startTransition, Suspense, useLayoutEffect } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -582,6 +582,59 @@ describe("McpAppFrame", () => {
     rendered.rerender(view(new Date(2)));
     expect(bridge.notifyHostContextChanged).toHaveBeenCalledTimes(1);
 
+    sandboxBridge.dispose();
+  });
+
+  it("does not flush output withheld in the same commit as initialization", () => {
+    let createBridge: SandboxHostProps["createBridge"] | null = null;
+    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
+      createBridge ??= props.createBridge;
+      return null;
+    });
+    const bridge: McpAppBridge = {
+      onMessage: vi.fn(),
+      dispose: vi.fn(),
+      notifyToolInput: vi.fn(),
+      notifyToolResult: vi.fn(),
+      notifyHostContextChanged: vi.fn(),
+    };
+    createMcpAppBridgeMock.mockReturnValue(bridge);
+
+    let initialize: (() => void) | undefined;
+    function InitializeBeforePassiveEffects() {
+      useLayoutEffect(() => initialize?.());
+      return null;
+    }
+    const view = (output: unknown) => (
+      <>
+        <McpAppFrame
+          app={{ resourceUri: "ui://example/widget" }}
+          resource={{
+            uri: "ui://example/widget",
+            mimeType: MCP_APP_MIME_TYPE,
+            html: "",
+          }}
+          output={output}
+        />
+        <InitializeBeforePassiveEffects />
+      </>
+    );
+    const rendered = render(view("stale"));
+    const sandboxBridge = createBridge!(
+      {
+        iframe: document.createElement("iframe"),
+        origin: "https://widget.example",
+        sendMessage: vi.fn(),
+      },
+      { setHeight: vi.fn() },
+    );
+    const options = createMcpAppBridgeMock.mock
+      .calls[0]![0] as CreateMcpAppBridgeOptions;
+    initialize = () => options.handlers?.onInitialized?.({});
+
+    rendered.rerender(view(undefined));
+
+    expect(bridge.notifyToolResult).not.toHaveBeenCalled();
     sandboxBridge.dispose();
   });
 
