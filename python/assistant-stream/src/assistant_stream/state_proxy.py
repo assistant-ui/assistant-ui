@@ -8,7 +8,8 @@ class StateProxyJSONEncoder(json.JSONEncoder):
     """Custom JSON encoder that can handle StateProxy objects.
 
     NaN and Infinity are written as null, as `JSON.stringify` does: they are
-    not JSON, so a client drops the whole frame that holds one.
+    not JSON, so a client drops the whole frame that holds one. This covers
+    `json.dumps`; `json.dump` and `iterencode` write in parts and skip it.
     """
 
     def encode(self, o: Any) -> str:
