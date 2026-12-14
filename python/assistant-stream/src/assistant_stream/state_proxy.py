@@ -1,20 +1,7 @@
 import json
-import math
 from typing import Any
 
 from assistant_stream.state import StateProxy
-
-
-def _null_non_finite(value: Any) -> Any:
-    if isinstance(value, StateProxy):
-        value = value._get_value()
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {key: _null_non_finite(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_null_non_finite(item) for item in value]
-    return value
 
 
 class StateProxyJSONEncoder(json.JSONEncoder):
@@ -28,7 +15,7 @@ class StateProxyJSONEncoder(json.JSONEncoder):
         encoded = super().encode(o)
         # The names may also be plain text, where the second pass changes nothing.
         if "NaN" in encoded or "Infinity" in encoded:
-            return super().encode(_null_non_finite(o))
+            return super().encode(json.loads(encoded, parse_constant=lambda _: None))
         return encoded
 
     def default(self, obj: Any) -> Any:
