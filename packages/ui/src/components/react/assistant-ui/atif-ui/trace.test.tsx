@@ -238,6 +238,31 @@ describe("AtifTrace", () => {
     ).toContain("The cookie expired.");
   });
 
+  it("hands renderText the text without its blank lines around it, keeping the first line's indent", () => {
+    render(
+      <AtifTrace
+        document={doc([
+          "root",
+          {},
+          [
+            {
+              step_id: 1,
+              source: "agent",
+              content: [
+                { type: "text", text: "\n  \n    indented code\nnext\n\n" },
+              ],
+            },
+          ],
+        ])}
+        renderText={(text) => <pre data-testid="said">{text}</pre>}
+      />,
+    );
+
+    expect(screen.getByTestId("said").textContent).toBe(
+      "    indented code\nnext",
+    );
+  });
+
   it("nests a subagent under the action that spawned it, not as a root", () => {
     render(<AtifTrace document={session} />);
 
