@@ -560,6 +560,42 @@ describe("CloudMessagePersistence run leases", () => {
     ).toEqual({ status: "in-progress", staleInMs: 60_000 });
   });
 
+  it("judges a run by its own heartbeat interval, falling back to the recorded one", () => {
+    const { cloud } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+
+    expect(
+      persistence.runStateOf({
+        status: "running",
+        last_heartbeat_ms_ago: 60_000,
+        heartbeat_interval_ms: 60_000,
+      }),
+    ).toEqual({ status: "in-progress", staleInMs: 90_000 });
+
+    persistence.recordThreadRun("t1", {
+      status: "running",
+      message_id: "msg_1",
+      parent_id: null,
+      last_heartbeat_ms_ago: 0,
+      heartbeat_interval_ms: 60_000,
+    });
+
+    expect(
+      persistence.runStateOf({
+        status: "running",
+        last_heartbeat_ms_ago: 60_000,
+        heartbeat_interval_ms: 5_000,
+      }),
+    ).toEqual({ status: "stale" });
+
+    expect(
+      persistence.runStateOf({
+        status: "running",
+        last_heartbeat_ms_ago: 60_000,
+      }),
+    ).toEqual({ status: "in-progress", staleInMs: 90_000 });
+  });
+
   it("keeps heartbeating through a network error", async () => {
     const { cloud, runs } = createCloud();
     runs.heartbeat.mockRejectedValueOnce(new TypeError("offline"));
