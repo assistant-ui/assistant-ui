@@ -2073,3 +2073,290 @@ describe("useEveAgentRuntime createdAt derivation", () => {
     expect(result.current.thread.getState().messages).toBe(first);
   });
 });
+
+describe("useEveAgentRuntime queued replies and concurrent approvals", () => {
+  const twoApprovalsData: MessageFixture = {
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Do both" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        metadata: { status: "streaming", turnId: "turn_1" },
+        parts: [
+          {
+            type: "tool",
+            callId: "call_1",
+            stepIndex: 0,
+            kind: "tool",
+            name: "first_tool",
+            label: "first_tool",
+            state: "approval",
+            input: {},
+            interaction: {
+              interactionId: "req_1",
+              turnId: "turn_1",
+              stepIndex: 0,
+              status: "open",
+              request: {
+                kind: "approval",
+                prompt: "Allow first?",
+                display: "confirmation",
+                options: [
+                  { id: "approve", label: "Approve" },
+                  { id: "deny", label: "Deny" },
+                ],
+              },
+              call: { callId: "call_1", name: "first_tool", input: {} },
+            },
+          },
+          {
+            type: "tool",
+            callId: "call_2",
+            stepIndex: 0,
+            kind: "tool",
+            name: "second_tool",
+            label: "second_tool",
+            state: "approval",
+            input: {},
+            interaction: {
+              interactionId: "req_2",
+              turnId: "turn_1",
+              stepIndex: 0,
+              status: "open",
+              request: {
+                kind: "approval",
+                prompt: "Allow second?",
+                display: "confirmation",
+                options: [
+                  { id: "approve", label: "Approve" },
+                  { id: "deny", label: "Deny" },
+                ],
+              },
+              call: { callId: "call_2", name: "second_tool", input: {} },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  it("keeps an active streaming reply running when a queued user message follows it", () => {
+    const view = foldEvents(
+      emptySessionView(),
+      createEveEvents([
+        {
+          at: "2026-01-02T10:00:00.000Z",
+          event: {
+            type: "turn.started",
+            data: {
+              turnId: "turn_1",
+              cause: { deliveryId: "del_1" },
+              follows: null,
+            },
+          },
+        },
+      ]),
+    );
+    const agent = createAgent({
+      status: "busy",
+      view,
+      messages: [
+        {
+          id: "u1",
+          role: "user",
+          metadata: { turnId: "turn_1" },
+          parts: [{ type: "text", text: "First" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          metadata: { status: "streaming", turnId: "turn_1" },
+          parts: [{ type: "text", text: "Working..." }],
+        },
+        {
+          id: "u2",
+          role: "user",
+          parts: [{ type: "text", text: "Queued follow-up" }],
+        },
+      ],
+    });
+    mockUseEveAgent.mockReturnValue(agent as never);
+
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    expect(result.current.thread.getState().messages[1]?.status).toEqual({
+      type: "running",
+    });
+  });
+
+  it("dispatches sibling tool approval answers concurrently without waiting for the first delivery to settle", async () => {
+    let settleFirst!: () => void;
+    let settleSecond!: () => void;
+    const firstResult = new Promise<void>((resolve) => {
+      settleFirst = resolve;
+    });
+    const secondResult = new Promise<void>((resolve) => {
+      settleSecond = resolve;
+    });
+    const respond = vi
+      .fn()
+      .mockImplementationOnce(() => createEveDeliveryAfter(firstResult))
+      .mockImplementationOnce(() => createEveDeliveryAfter(secondResult));
+
+    const agent = {
+      ...createAgent({ messages: twoApprovalsData.messages }),
+      respond,
+    };
+    mockUseEveAgent.mockReturnValue(agent as never);
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_1")
+        .respondToToolApproval({ optionId: "approve" });
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_2")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(2));
+    expect(respond.mock.calls[0]?.[0]).toEqual([
+      { interactionId: "req_1", optionId: "approve" },
+    ]);
+    expect(respond.mock.calls[1]?.[0]).toEqual([
+      { interactionId: "req_2", optionId: "approve" },
+    ]);
+
+    await act(async () => {
+      settleFirst();
+      settleSecond();
+    });
+  });
+
+  it("keeps subsequent sends, cancel draft restoration, and refetches serialized behind an unsettled approval delivery", async () => {
+    let settleApproval!: () => void;
+    const approvalResult = new Promise<void>((resolve) => {
+      settleApproval = resolve;
+    });
+    const respond = vi
+      .fn()
+      .mockImplementationOnce(() => createEveDeliveryAfter(approvalResult));
+    const send = vi.fn().mockResolvedValue(createEveDelivery());
+    const resume = vi.fn(async () => {});
+
+    const agent = {
+      ...createAgent({
+        messages: twoApprovalsData.messages,
+        session: { id: "sess_1" },
+        resume,
+      }),
+      respond,
+      send,
+    };
+    mockUseEveAgent.mockReturnValue(agent as never);
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_1")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      result.current.thread.composer.setText("follow-up");
+      result.current.thread.composer.send();
+    });
+    const refetchPromise = result.current.threads.reloadMainThread();
+
+    // Neither the queued send nor the refetch should run while the approval's
+    // delivery is still settling.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    expect(resume).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.thread.cancelRun();
+    });
+
+    await act(async () => {
+      settleApproval();
+      await refetchPromise;
+    });
+
+    expect(send).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.thread.composer.getState().text).toBe("follow-up");
+    });
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not deadlock a second sibling approval when a send or refetch queues between answers", async () => {
+    let settleFirst!: () => void;
+    let settleSecond!: () => void;
+    const firstResult = new Promise<void>((resolve) => {
+      settleFirst = resolve;
+    });
+    const secondResult = new Promise<void>((resolve) => {
+      settleSecond = resolve;
+    });
+    const respond = vi
+      .fn()
+      .mockImplementationOnce(() => createEveDeliveryAfter(firstResult))
+      .mockImplementationOnce(() => createEveDeliveryAfter(secondResult));
+    const send = vi.fn().mockResolvedValue(createEveDelivery());
+    const resume = vi.fn(async () => {});
+
+    const agent = {
+      ...createAgent({
+        messages: twoApprovalsData.messages,
+        session: { id: "sess_1" },
+        resume,
+      }),
+      respond,
+      send,
+    };
+    mockUseEveAgent.mockReturnValue(agent as never);
+    const { result } = renderHook(() => useEveAgentRuntime());
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_1")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      result.current.thread.append({
+        role: "user",
+        content: [{ type: "text", text: "queued between approvals" }],
+      });
+    });
+    const refetchPromise = result.current.threads.reloadMainThread();
+
+    act(() => {
+      result.current.thread
+        .getMessageByIndex(1)
+        .getMessagePartByToolCallId("call_2")
+        .respondToToolApproval({ optionId: "approve" });
+    });
+
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(2));
+    expect(send).not.toHaveBeenCalled();
+    expect(resume).not.toHaveBeenCalled();
+
+    await act(async () => {
+      settleFirst();
+      settleSecond();
+      await refetchPromise;
+    });
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+});

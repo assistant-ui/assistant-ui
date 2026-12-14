@@ -83,11 +83,15 @@ export type ConvertEveMessagesOptions = {
   readonly events?: readonly SessionStreamEvent[] | undefined;
 };
 
+export type ConvertEveMessagesWithCacheOptions = ConvertEveMessagesOptions & {
+  readonly activeTurnId?: string | undefined;
+};
+
 const toMessageStatus = (
   message: EveMessage,
   index: number,
   messages: readonly EveMessage[],
-  options: ConvertEveMessagesOptions,
+  options: ConvertEveMessagesWithCacheOptions,
   interruptedTurns: ReadonlyMap<string, MessageStatus>,
 ): MessageStatus => {
   if (message.role !== "assistant") return USER_FALLBACK_STATUS;
@@ -99,6 +103,16 @@ const toMessageStatus = (
   if (interrupted) return interrupted;
 
   const isLast = index === messages.length - 1;
+  const belongsToOtherTurn =
+    options.activeTurnId !== undefined &&
+    message.metadata?.turnId !== undefined &&
+    message.metadata.turnId !== options.activeTurnId;
+  const isActiveTarget =
+    !belongsToOtherTurn &&
+    (isLast ||
+      (message.metadata?.status === "streaming" &&
+        options.activeTurnId !== undefined &&
+        message.metadata.turnId === options.activeTurnId));
   const interactions = message.parts.flatMap((part) =>
     part.type === "interaction"
       ? [part]
@@ -114,7 +128,7 @@ const toMessageStatus = (
   // own status; the hold only claims the fall-through that reads as cancelled.
   const hasPendingAuthorization =
     message.metadata?.status === "streaming" &&
-    (!isLast || options.error === undefined) &&
+    (!isActiveTarget || options.error === undefined) &&
     interactions.some(
       (interaction) =>
         interaction.status === "open" && interaction.request.kind === "sign-in",
@@ -134,14 +148,14 @@ const toMessageStatus = (
     return { type: "incomplete", reason: "error" };
   }
 
-  if (isLast && options.isRunning === true) {
+  if (isActiveTarget && options.isRunning === true) {
     return ASSISTANT_RUNNING_STATUS;
   }
   if (message.metadata?.status === "streaming") {
     if (options.isRunning === undefined) {
       return ASSISTANT_RUNNING_STATUS;
     }
-    if (isLast && options.error !== undefined) {
+    if (isActiveTarget && options.error !== undefined) {
       return {
         type: "incomplete",
         reason: "error",
@@ -691,7 +705,7 @@ export const convertEveMessages = (
 export const convertEveMessagesWithCache = (
   converter: ThreadMessageConverter,
   data: Pick<ConversationState, "messages">,
-  options: ConvertEveMessagesOptions = {},
+  options: ConvertEveMessagesWithCacheOptions = {},
 ): ThreadMessage[] => {
   const interruptedTurns = getInterruptedTurns(options.events);
   return converter.convertMessages(data.messages, (cached, message, index) => {
