@@ -355,7 +355,7 @@ export const ComposerPrimitiveInput = forwardRef<
       focus();
     }, [focus, canTakeFocusOnRunStart]);
 
-    useEffect(() => focus(), [focus]);
+    useEffect(() => focusOnRunStart(), [focusOnRunStart]);
 
     useOnScrollToBottom(() => {
       if (
