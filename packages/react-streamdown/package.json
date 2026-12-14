@@ -44,12 +44,12 @@
     "@assistant-ui/react-markdown": "^0.14.27",
     "@types/hast": "^3.0.5",
     "micromark-util-html-tag-name": "^2.0.1",
-    "rehype-harden": "^1.1.12",
+    "rehype-harden": "^1.1.9",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-rehype": "^11.1.2",
-    "remend": "^1.5.2",
-    "streamdown": "^2.8.2"
+    "remend": "^1.5.1",
+    "streamdown": "^2.8.1"
   },
   "peerDependencies": {
     "@assistant-ui/react": "^0.15.0",
@@ -88,7 +88,7 @@
     "@streamdown/mermaid": "^1.0.5",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
-    "jsdom": "^31.3.0",
+    "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vitest": "^5.1.2"

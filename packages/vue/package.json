@@ -47,7 +47,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "assistant-cloud": "workspace:*",
-    "jsdom": "^31.3.0",
+    "jsdom": "^31.0.1",
     "vitest": "^5.1.2",
     "vue": "^3.5.47"
   },

@@ -83,7 +83,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "ai": "^7.1.5",
-    "jsdom": "^31.3.0",
+    "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
