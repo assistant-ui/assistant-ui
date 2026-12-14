@@ -41,8 +41,8 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "jsdom": "^31.0.1",
-    "vite": "^8.4.1",
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

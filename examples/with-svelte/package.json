@@ -14,16 +14,16 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/svelte": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
-    "@lucide/svelte": "^1.88.0",
-    "svelte": "^5.60.2"
+    "@lucide/svelte": "^1.91.0",
+    "svelte": "^5.61.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
-    "svelte-check": "^4.7.9",
+    "svelte-check": "^4.8.0",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   }
 }

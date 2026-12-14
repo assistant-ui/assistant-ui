@@ -73,7 +73,7 @@
     "ink": "^8.0.0",
     "ink-testing-library": "^4.0.0",
     "react": "^19.3.1",
-    "shiki": "^4.6.0",
+    "shiki": "^4.6.1",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

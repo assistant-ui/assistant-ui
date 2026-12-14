@@ -89,7 +89,7 @@
     "commonmark-spec": "^0.31.2",
     "ink": "^8.0.0",
     "ink-testing-library": "^4.0.0",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-native": "^0.88.1",

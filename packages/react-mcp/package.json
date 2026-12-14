@@ -39,9 +39,9 @@
     "@assistant-ui/core": "workspace:^",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/core": "^2.4.0",
-    "@radix-ui/react-primitive": "^2.2.1",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/core": "^2.5.0",
+    "@radix-ui/react-primitive": "^2.2.3",
     "assistant-stream": "workspace:^"
   },
   "peerDependencies": {
@@ -59,7 +59,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "react": "^19.3.1",
     "vitest": "^5.1.2"
   },
