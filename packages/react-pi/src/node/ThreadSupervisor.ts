@@ -204,7 +204,12 @@ export class PiThreadSupervisor {
       cwd,
       this.sessionDirectory(cwd),
     );
-    const record = await this.openSession(sessionManager, cwd);
+    const record = await this.openSession(
+      sessionManager,
+      cwd,
+      undefined,
+      true,
+    );
     this.invalidateCatalog(cwd);
     if (input?.title) record.session.setSessionName(input.title);
     if (input?.initialMessage) await this.send(record, input.initialMessage);
@@ -573,6 +578,7 @@ export class PiThreadSupervisor {
     sessionManager: SessionManager,
     cwd: string,
     signal?: AbortSignal,
+    isNew = false,
   ): Promise<ThreadRecord> {
     const generation = this.generation;
     this.throwIfOpenCancelled(signal, generation);
@@ -594,7 +600,7 @@ export class PiThreadSupervisor {
       sessionManager,
       ...(this.hostModelRuntime ? { modelRuntime: this.hostModelRuntime } : {}),
       ...(this.agentDir ? { agentDir: this.agentDir } : {}),
-      ...(this.model ? { model: this.model } : {}),
+      ...(isNew && this.model ? { model: this.model } : {}),
     });
     if (this.openWasCancelled(signal, generation)) {
       session.dispose();
