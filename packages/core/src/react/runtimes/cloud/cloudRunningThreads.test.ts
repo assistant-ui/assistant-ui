@@ -1,16 +1,17 @@
-import type { AssistantCloud } from "assistant-cloud";
+import { type AssistantCloud, CloudAPIError } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cloudRunningThreadsOf } from "./cloudRunningThreads";
+import { type CloudThread, cloudRunningThreadsOf } from "./cloudRunningThreads";
 
-const runningThread = (id: string) => ({
-  id,
-  run: {
-    status: "running" as const,
-    message_id: null,
-    parent_id: null,
-    last_heartbeat_ms_ago: 0,
-  },
-});
+const runningThread = (id: string) =>
+  ({
+    id,
+    run: {
+      status: "running" as const,
+      message_id: null,
+      parent_id: null,
+      last_heartbeat_ms_ago: 0,
+    },
+  }) as unknown as CloudThread;
 
 const createCloud = (threads: () => unknown[]) => {
   const list = vi.fn(async () => ({ threads: threads() }));
@@ -52,6 +53,7 @@ const createVisibility = (hidden: boolean) => {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -285,6 +287,108 @@ describe("cloudRunningThreads", () => {
 
       expect(list).toHaveBeenCalledTimes(2);
       expect([...store.getSnapshot()]).toEqual(["b"]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("prunes expired settledAt entries after the suppression window while keeping active ones", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const { cloud } = createCloud(() => []);
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+
+    store.settled("a");
+    await vi.advanceTimersByTimeAsync(1_000);
+    store.settled("b");
+    store.record([runningThread("a"), runningThread("b")]);
+    expect(store.getSnapshot().size).toBe(0);
+
+    const deleteSpy = vi.spyOn(Map.prototype, "delete");
+    store.record([]);
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    // Advance past POLL_RUNNING_MS (3_000 ms) for "a" (3_001 ms) while "b" (2_001 ms) stays active.
+    await vi.advanceTimersByTimeAsync(2_001);
+    store.settled("c");
+    expect(deleteSpy).toHaveBeenCalledWith("a");
+    expect(deleteSpy).not.toHaveBeenCalledWith("b");
+
+    store.record([runningThread("b")]);
+    expect(store.getSnapshot().size).toBe(0);
+
+    deleteSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(3_001);
+    store.record([]);
+    expect(deleteSpy).toHaveBeenCalledWith("b");
+    expect(deleteSpy).toHaveBeenCalledWith("c");
+  });
+
+  it("logs a warning when polling the thread list fails and keeps polling", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pollError = new Error("list failed");
+    const list = vi
+      .fn<() => Promise<{ threads: unknown[] }>>()
+      .mockRejectedValueOnce(pollError)
+      .mockResolvedValueOnce({ threads: [runningThread("a")] });
+    const get = vi.fn(async () => undefined);
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "[assistant-ui] Cloud running-threads poll failed:",
+        pollError,
+      );
+      expect(store.getSnapshot().size).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(["a"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("logs a warning for non-404 off-page thread read failures, but not for 404", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let listed = [runningThread("missing"), runningThread("broken")];
+    const list = vi.fn(async () => ({ threads: listed }));
+    const getError = new Error("server error");
+    const get = vi.fn(async (id: string) => {
+      if (id === "missing") throw new CloudAPIError("not found", 404);
+      throw getError;
+    });
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(["missing", "broken"]);
+
+      listed = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([...store.getSnapshot()]).toEqual(["broken"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[assistant-ui] Could not read cloud thread "broken":',
+        getError,
+      );
     } finally {
       unsubscribe();
     }

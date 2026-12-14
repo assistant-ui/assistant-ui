@@ -57,6 +57,12 @@ const createCloudRunningThreads = (
   const pageHidden = () =>
     typeof document !== "undefined" && document.hidden === true;
 
+  const pruneSettledAt = (now: number) => {
+    for (const [id, at] of settledAt) {
+      if (now - at > POLL_RUNNING_MS) settledAt.delete(id);
+    }
+  };
+
   const set = (next: ReadonlySet<string>) => {
     if (next.size === running.size && [...next].every((id) => running.has(id)))
       return;
@@ -72,6 +78,8 @@ const createCloudRunningThreads = (
       set(EMPTY);
       return;
     }
+    const now = Date.now();
+    pruneSettledAt(now);
     const staleAfter = getOptions().staleAfter ?? DEFAULT_RUN_STALE_AFTER_MS;
     const next = new Set(running);
     for (const thread of threads) {
@@ -82,7 +90,7 @@ const createCloudRunningThreads = (
       // The list read it, so a failed off-page read of it no longer counts.
       unlistedFailures.delete(thread.id);
       if (
-        Date.now() - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
+        now - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
         thread.run &&
         thread.run.last_heartbeat_ms_ago <
           runStaleAfterMs(staleAfter, thread.run.heartbeat_interval_ms)
@@ -119,11 +127,16 @@ const createCloudRunningThreads = (
         cloud.threads
           .get(id)
           // Only a thread Cloud no longer has is gone; any other failure leaves its state as it was.
-          .catch((error) =>
-            error instanceof CloudAPIError && error.status === 404
-              ? undefined
-              : null,
-          ),
+          .catch((error: unknown) => {
+            if (error instanceof CloudAPIError && error.status === 404) {
+              return undefined;
+            }
+            console.warn(
+              `[assistant-ui] Could not read cloud thread "${id}":`,
+              error,
+            );
+            return null;
+          }),
       ),
     );
     const gone = batch.filter((_, index) => fetched[index] === undefined);
@@ -187,7 +200,12 @@ const createCloudRunningThreads = (
         if (polling || !supported || pageHidden()) return;
         polling = true;
         void poll()
-          .catch(() => undefined)
+          .catch((error: unknown) => {
+            console.warn(
+              "[assistant-ui] Cloud running-threads poll failed:",
+              error,
+            );
+          })
           .finally(() => {
             polling = false;
             const immediate = refreshPending;
@@ -226,7 +244,10 @@ const createCloudRunningThreads = (
     },
     record,
     settled: (threadId) => {
-      settledAt.set(threadId, Date.now());
+      const now = Date.now();
+      pruneSettledAt(now);
+      settledAt.delete(threadId);
+      settledAt.set(threadId, now);
       unlistedFailures.delete(threadId);
       if (!running.has(threadId)) return;
       const next = new Set(running);
