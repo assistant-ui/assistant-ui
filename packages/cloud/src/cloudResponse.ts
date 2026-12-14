@@ -39,6 +39,15 @@ export const readCloudNumber = (value: unknown, field: string): number => {
   return value;
 };
 
+export const readCloudPositiveNumber = (
+  value: unknown,
+  field: string,
+): number => {
+  const number = readCloudNumber(value, field);
+  if (number <= 0) throw invalidCloudResponse(field, "a positive number");
+  return number;
+};
+
 export const readCloudNullableNumber = (
   value: unknown,
   field: string,
