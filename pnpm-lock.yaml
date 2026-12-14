@@ -452,8 +452,8 @@ importers:
         specifier: ^0.0.19
         version: 0.0.19(@ai-sdk/provider@4.0.40)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@assistant-ui/appos-host':
-        specifier: ^0.0.14
-        version: 0.0.14(react@19.3.1)
+        specifier: ^0.0.49
+        version: 0.0.49(react@19.3.1)
       '@assistant-ui/docs-theme':
         specifier: workspace:*
         version: link:../../packages/docs-theme
@@ -8641,8 +8641,8 @@ packages:
       zod:
         optional: true
 
-  '@assistant-ui/appos-host@0.0.14':
-    resolution: {integrity: sha512-+AsGXFvp7ysLvqdWYeZHYW7LUgH4acXlUgjnBlXu+fVEMNAxgI55VTyxHum8zHzdxhzs7k/N5eguxZGwzL570w==}
+  '@assistant-ui/appos-host@0.0.49':
+    resolution: {integrity: sha512-c82xb8WEYCUi6oZS+gj/TeXpNdh/flIC0ycnnBFuD1UhvsGATx9Hc2DB9mauKn/bStY/1wP1r0r26oFeMIfdRQ==}
     peerDependencies:
       react: ^19.0.0
     peerDependenciesMeta:
@@ -24238,9 +24238,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@assistant-ui/appos-host@0.0.14(react@19.3.1)':
-    dependencies:
-      wbn: 0.0.10
+  '@assistant-ui/appos-host@0.0.49(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
