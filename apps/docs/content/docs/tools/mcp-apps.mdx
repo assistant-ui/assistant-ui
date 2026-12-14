@@ -338,7 +338,7 @@ function ToolFallback(part: ToolCallMessagePartProps) {
       key={scopeKey}
       host={host}
       app={app}
-      input={part.args}
+      input={part.status.type === "running" && part.argsText === "{}" ? undefined : part.args}
       output={output}
       fallback={<span>{part.toolName}</span>}
     />
