@@ -687,7 +687,9 @@ describe("McpAppFrame", () => {
 
     rendered.rerender(view("current"));
 
-    expect(bridge.notifyToolResult.mock.calls).toEqual([["current"]]);
+    expect(vi.mocked(bridge.notifyToolResult).mock.calls).toEqual([
+      ["current"],
+    ]);
     sandboxBridge.dispose();
   });
 
