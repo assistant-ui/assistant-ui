@@ -35,6 +35,17 @@ export const runStatusOf = (state: CloudRunState | undefined) =>
       ? RUN_STALE_STATUS
       : runInProgressStatus(state.staleInMs);
 
+export const loadedThreadRunOf = (
+  persistence: CloudMessagePersistence,
+  threadId: string,
+) => {
+  const read = persistence.threadRunOf(threadId);
+  return {
+    run: read?.run,
+    sinceReadMs: read ? Math.max(0, Date.now() - read.readAt) : 0,
+  };
+};
+
 /**
  * The row a loaded thread opens on while a run is in progress in it: the
  * run's reply once stored, else the message it answers. So the newest run
@@ -47,11 +58,11 @@ export const runHeadRowOf = (
   threadId: string,
   loaded: (rowId: string) => boolean,
 ): string | undefined => {
-  const read = persistence.threadRunOf(threadId);
-  if (!read?.run) return undefined;
-  const state = persistence.runStateOf(read.run, Date.now() - read.readAt);
+  const { run, sinceReadMs } = loadedThreadRunOf(persistence, threadId);
+  if (!run) return undefined;
+  const state = persistence.runStateOf(run, sinceReadMs);
   if (state?.status !== "in-progress") return undefined;
-  const row = read.run.message_id ?? read.run.parent_id;
+  const row = run.message_id ?? run.parent_id;
   return row !== null && loaded(row) ? row : undefined;
 };
 

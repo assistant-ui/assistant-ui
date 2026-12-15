@@ -21,6 +21,7 @@ import {
 } from "./CloudHistoryScope";
 import {
   endPhaseOf,
+  loadedThreadRunOf,
   runHeadRowOf,
   runPhaseOf,
   runStatusOf,
@@ -218,6 +219,10 @@ export class FormattedCloudHistory {
         );
         scope.assertCurrent(context);
         // Rows come newest first; a row with a run carries the status it implies, which the runtime shows and never stores.
+        const { run: threadRun, sinceReadMs } = loadedThreadRunOf(
+          context.persistence,
+          remoteId,
+        );
         const byRow = new Map(
           rows
             .filter((row) => row.format === formatAdapter.format)
@@ -230,7 +235,10 @@ export class FormattedCloudHistory {
                 content: row.content as TStorageFormat,
               });
               const status = runStatusOf(
-                context.persistence.runStateOf(row.run),
+                context.persistence.runStateOf(
+                  row.run,
+                  row.id === threadRun?.message_id ? sinceReadMs : 0,
+                ),
               );
               return [
                 row.id,

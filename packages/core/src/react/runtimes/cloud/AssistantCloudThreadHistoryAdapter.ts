@@ -40,7 +40,12 @@ import {
 } from "./CloudHistoryScope";
 import { FormattedCloudHistory } from "./FormattedCloudHistory";
 import { createCloudBranchCopy } from "./copyCloudBranch";
-import { runHeadRowOf, runPhaseOf, runStatusOf } from "./cloudRunStatus";
+import {
+  loadedThreadRunOf,
+  runHeadRowOf,
+  runPhaseOf,
+  runStatusOf,
+} from "./cloudRunStatus";
 import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
 export const DEFAULT_CLOUD_SCOPE = Symbol("assistant-ui:cloud-default-scope");
@@ -621,13 +626,16 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       .reverse();
 
     // A run the backend drives is followed from its stream: its stored partial reply is left out, and the runtime resumes from the message the run answers.
-    const serverRun = this.serverRuns
-      ? context.persistence.threadRunOf(remoteId)?.run
-      : undefined;
+    const { run: threadRun, sinceReadMs } = loadedThreadRunOf(
+      context.persistence,
+      remoteId,
+    );
+    const serverRun = this.serverRuns ? threadRun : undefined;
     const resumed =
       serverRun &&
       rows.some((row) => row.id === serverRun.parent_id) &&
-      context.persistence.runStateOf(serverRun)?.status === "in-progress"
+      context.persistence.runStateOf(serverRun, sinceReadMs)?.status ===
+        "in-progress"
         ? serverRun
         : undefined;
 
@@ -640,7 +648,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       if (!decoded) continue;
       const status =
         decoded.message.role === "assistant"
-          ? runStatusOf(context.persistence.runStateOf(row.run))
+          ? runStatusOf(
+              context.persistence.runStateOf(
+                row.run,
+                row.id === threadRun?.message_id ? sinceReadMs : 0,
+              ),
+            )
           : undefined;
       const item = status
         ? {
