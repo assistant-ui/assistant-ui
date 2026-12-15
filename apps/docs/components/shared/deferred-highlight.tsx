@@ -24,7 +24,7 @@ const ShikiHighlighter = lazyComponent(
 export function DeferredHighlight(props: ShikiHighlighterProps) {
   return (
     <Suspense fallback={<PlainCode {...props} />}>
-      <ShikiHighlighter {...props} />
+      <ShikiHighlighter engine="javascript" {...props} />
     </Suspense>
   );
 }
