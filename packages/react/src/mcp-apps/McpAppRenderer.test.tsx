@@ -922,7 +922,46 @@ describe("McpAppView", () => {
     expect(host.loadResource).toHaveBeenCalledOnce();
   });
 
-  it("ignores an in-flight load after authorization is withdrawn", async () => {
+  it("ignores an in-flight load superseded by another app on the same view", async () => {
+    const stale = createDeferred<{
+      uri: string;
+      mimeType: "text/html;profile=mcp-app";
+      html: string;
+    }>();
+    const host = {
+      ...loadingHost(),
+      loadResource: vi.fn(({ uri }: { uri: string }) =>
+        uri === "ui://charts/old"
+          ? stale.promise
+          : Promise.resolve({
+              uri,
+              mimeType: "text/html;profile=mcp-app" as const,
+              html: "fresh",
+            }),
+      ),
+    };
+    const oldApp = { resourceUri: "ui://charts/old", serverId: "charts" };
+    const newApp = { resourceUri: "ui://charts/new", serverId: "charts" };
+    const view = render(<McpAppView host={host} app={oldApp} />);
+    await waitFor(() => expect(host.loadResource).toHaveBeenCalledOnce());
+
+    view.rerender(<McpAppView host={host} app={newApp} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(newApp));
+    await act(async () => {
+      stale.resolve({
+        uri: oldApp.resourceUri,
+        mimeType: "text/html;profile=mcp-app",
+        html: "stale",
+      });
+      await stale.promise;
+    });
+    expect(framePropsCalls().at(-1)?.app).toEqual(newApp);
+    expect(
+      framePropsCalls().some((props) => props.resource.html === "stale"),
+    ).toBe(false);
+  });
+
+  it("does not render an in-flight load after authorization is withdrawn", async () => {
     const resource = createDeferred<{
       uri: string;
       mimeType: "text/html;profile=mcp-app";
