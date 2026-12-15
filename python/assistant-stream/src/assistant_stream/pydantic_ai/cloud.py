@@ -453,10 +453,12 @@ class CloudRun:
                 deadline = started + self._cloud._open_timeout
                 if ended is not None:
                     deadline = min(deadline, ended + _OPEN_GRACE_AFTER_END)
-                await asyncio.sleep(min(_OPEN_RETRY_INTERVAL, max(0, deadline - now)))
-                if time.monotonic() >= deadline:
+                if deadline - now <= _OPEN_RETRY_INTERVAL:
                     break
                 delay = _OPEN_RETRY_INTERVAL
+                await asyncio.sleep(delay)
+                if time.monotonic() >= deadline:
+                    break
             else:
                 if ended is not None and now >= ended + self._cloud._retry_for:
                     logger.warning(
