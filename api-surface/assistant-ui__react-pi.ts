@@ -2165,6 +2165,7 @@ declare class PiThreadSupervisor {
   renameThread(threadId: string, title: string): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
   unarchiveThread(threadId: string): Promise<void>;
+  evictThread(threadId: string): Promise<void>;
   deleteThread(threadId: string): Promise<void>;
   respondToHostUiRequest(threadId: string, response: PiHostUiResponse): Promise<void>;
   subscribe(threadId: string, listener: (event: PiClientEvent) => void, options?: {

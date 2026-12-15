@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { PiThreadSupervisor } from "./ThreadSupervisor";
 
 let root: string;
@@ -133,6 +133,64 @@ describe("PiThreadSupervisor model directories", () => {
     const updated = await supervisor.getThread(thread.metadata.id);
     expect(updated.metadata.config).toMatchObject({
       provider: "host-fixture",
+      modelId: "second",
+    });
+  });
+
+  it("keeps the selected model when an evicted thread is reopened", async () => {
+    await writeFile(
+      join(agentDir, "auth.json"),
+      JSON.stringify({ "custom-fixture": { type: "api_key", key: "unused" } }),
+    );
+    const runtime = await ModelRuntime.create({
+      authPath: join(agentDir, "auth.json"),
+      modelsPath: join(agentDir, "models.json"),
+      refreshOnCreate: false,
+    });
+    await runtime.refresh();
+    const first = runtime.getModel("custom-fixture", "first");
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: root,
+      agentDir,
+      modelRuntime: runtime,
+      ...(first ? { model: first } : {}),
+    });
+    supervisors.push(supervisor);
+
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    const saved = SessionManager.create(root);
+    saved.appendMessage({ role: "user", content: "hi", timestamp: 1 });
+    saved.appendMessage({
+      role: "assistant",
+      content: [{ type: "text", text: "hello" }],
+      api: "openai-completions",
+      provider: "custom-fixture",
+      model: "second",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "stop",
+      timestamp: 2,
+    });
+    saved.appendModelChange("custom-fixture", "second");
+    const id = saved.getSessionId();
+
+    await supervisor.setThinkingLevel(id, "off");
+    expect((await supervisor.getThread(id)).metadata.config).toMatchObject({
+      modelId: "second",
+    });
+    await supervisor.evictThread(id);
+    await supervisor.setThinkingLevel(id, "off");
+
+    const reopened = await supervisor.getThread(id);
+    expect(reopened.seq).toBeDefined();
+    expect(reopened.metadata.config).toMatchObject({
+      provider: "custom-fixture",
       modelId: "second",
     });
   });

@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
+import {
+  DefaultResourceLoader,
+  SessionManager,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 import { PiThreadSupervisor } from "./ThreadSupervisor";
 
 let root: string;
@@ -151,5 +155,125 @@ describe("PiThreadSupervisor session directories", () => {
       linked.getSessionId(),
     );
     expect(snapshot.metadata.id).toBe(linked.getSessionId());
+  });
+});
+
+describe("PiThreadSupervisor eviction", () => {
+  it("reopens a persisted thread with fresh resources without evicting another thread", async () => {
+    const secondSession = seedSession(cwd, agentDir);
+    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
+    let revision = 1;
+    const initialized: number[] = [];
+    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
+      const settingsManager = SettingsManager.inMemory();
+      const currentRevision = revision;
+      const resourceLoader = new DefaultResourceLoader({
+        cwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on("session_start", () => {
+              initialized.push(currentRevision);
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      return { tools: [], resourceLoader, settingsManager };
+    });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      agentDir,
+      configureSession,
+    });
+    supervisors.push(supervisor);
+    const threadId = customSession.getSessionId();
+    const secondId = secondSession.getSessionId();
+    const sessionFile = customSession.getSessionFile()!;
+
+    await supervisor.setThinkingLevel(threadId, "off");
+    await supervisor.setThinkingLevel(secondId, "off");
+    const before = await supervisor.getThread(threadId);
+    const fileBefore = await readFile(sessionFile, "utf8");
+    expect(initialized).toEqual([1, 1]);
+
+    await supervisor.evictThread(threadId);
+    await supervisor.evictThread(threadId);
+    expect(await readFile(sessionFile, "utf8")).toBe(fileBefore);
+    const cold = await supervisor.getThread(threadId);
+    expect(cold.metadata.id).toBe(threadId);
+    expect(cold.messages).toEqual(before.messages);
+    expect(cold.seq).toBeUndefined();
+
+    await supervisor.setThinkingLevel(secondId, "off");
+    expect(configureSession).toHaveBeenCalledTimes(2);
+    expect((await supervisor.getThread(secondId)).seq).toBeDefined();
+
+    revision = 2;
+    await supervisor.setThinkingLevel(threadId, "off");
+    expect(initialized).toEqual([1, 1, 2]);
+    const reopened = await supervisor.getThread(threadId);
+    expect(reopened.metadata.id).toBe(threadId);
+    expect(reopened.metadata.sessionFile).toBe(sessionFile);
+    expect(reopened.messages).toEqual(before.messages);
+  });
+
+  it("rejects eviction while a subscription is pending or attached", async () => {
+    const supervisor = createSupervisor(agentDir);
+    const threadId = customSession.getSessionId();
+    await supervisor.setThinkingLevel(threadId, "off");
+
+    const listener = vi.fn();
+    const unsubscribe = supervisor.subscribe(threadId, listener);
+    try {
+      await expect(supervisor.evictThread(threadId)).rejects.toThrow(
+        "operation in progress",
+      );
+      await vi.waitFor(() =>
+        expect(listener).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "snapshot", threadId }),
+        ),
+      );
+      await expect(supervisor.evictThread(threadId)).rejects.toThrow(
+        "session is in use",
+      );
+    } finally {
+      unsubscribe();
+    }
+
+    await supervisor.evictThread(threadId);
+    const cold = await supervisor.getThread(threadId);
+    expect(cold.seq).toBeUndefined();
+  });
+
+  it("can retry a cold open after resource configuration fails", async () => {
+    const configureSession = vi.fn(async () => ({ tools: [] }));
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      agentDir,
+      configureSession,
+    });
+    supervisors.push(supervisor);
+    const threadId = customSession.getSessionId();
+    await supervisor.setThinkingLevel(threadId, "off");
+    await supervisor.evictThread(threadId);
+
+    configureSession.mockRejectedValueOnce(new Error("invalid extension"));
+    await expect(supervisor.setThinkingLevel(threadId, "off")).rejects.toThrow(
+      "invalid extension",
+    );
+    expect((await supervisor.getThread(threadId)).messages).toMatchObject([
+      { role: "user", content: "saved prompt" },
+      { role: "assistant" },
+    ]);
+
+    await supervisor.setThinkingLevel(threadId, "off");
+    expect(configureSession).toHaveBeenCalledTimes(3);
+    expect((await supervisor.getThread(threadId)).seq).toBeDefined();
   });
 });

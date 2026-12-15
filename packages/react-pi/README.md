@@ -114,6 +114,31 @@ export const piClient = createPiNodeClient({
 });
 ```
 
+#### Refresh resources for one idle thread
+
+A Node host that needs to refresh resources can call
+`getPiThreadSupervisor().evictThread(threadId)` after the thread is idle and
+all of its live subscriptions have been disconnected. The helper disposes only
+the live session, keeps its persisted JSONL history and thread ID, and leaves
+the next live operation to reopen the session through `configureSession`.
+
+```ts
+import { getPiThreadSupervisor } from "@assistant-ui/react-pi/node";
+
+// Use the existing supervisor, after initializing it with your host options.
+// Stop sending operations for this thread and disconnect its subscriptions.
+await getPiThreadSupervisor().evictThread(threadId);
+// Reconnect with a fresh subscription (including its initial snapshot).
+```
+
+Eviction rejects if the thread is still opening, being used, running,
+compacting, retrying, has queued work or pending host UI, has live
+subscribers, or has no persisted session file. It is a no-op for a cold or
+unknown thread. Hosts must quiesce their own detached extension work before
+eviction; this does not migrate live subscriptions or reload resources
+inside an active session. An explicitly shared model runtime retains its
+shared-provider semantics. There is no new browser or HTTP client method.
+
 ### 2. Server: the route layer
 
 Expose the `PiClient` methods over HTTP, and `subscribe` over SSE. The wire
