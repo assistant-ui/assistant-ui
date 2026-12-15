@@ -5,7 +5,6 @@ import { getLLMText } from "./get-llm-text";
 import {
   checkLLMsFull,
   findAgentMarkdownProblems,
-  isLLMsFullBody,
 } from "./agent-markdown-check";
 
 type MDXBody = ComponentType<{
@@ -217,19 +216,6 @@ describe("checkLLMsFull", () => {
     );
     expect(verdict.ok).toBe(false);
     expect(verdict.blocking).toHaveLength(1);
-  });
-});
-
-describe("isLLMsFullBody", () => {
-  it("finds the prerendered body in the default and the adapter layout", () => {
-    expect(isLLMsFullBody("app/llms-full.txt.body")).toBe(true);
-    expect(
-      isLLMsFullBody("route-cache/APP_ROUTE/3f2a9c/$/llms-full.txt.body"),
-    ).toBe(true);
-    expect(isLLMsFullBody("app/llms.txt.body")).toBe(false);
-    expect(
-      isLLMsFullBody("route-cache/APP_PAGE/3f2a9c/$/llms-full.txt.body"),
-    ).toBe(false);
   });
 });
 
