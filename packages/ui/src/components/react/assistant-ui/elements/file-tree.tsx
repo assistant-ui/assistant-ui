@@ -60,7 +60,7 @@ export function FileTree({
         {take(nodes, visibleCount).map((node) => (
           <div
             key={node.path}
-            className="fade-in slide-in-from-left-1 animate-in fill-mode-both hover:bg-foreground/[0.03] flex items-center gap-2 rounded-lg px-1 py-1 text-[13px] transition-colors duration-300"
+            className="fade-in slide-in-from-left-1 animate-in fill-mode-both hover:bg-foreground/[0.03] flex items-center gap-2 rounded-lg px-1 py-1 text-[13px] transition-colors duration-300 motion-reduce:animate-none"
             style={{ paddingInlineStart: `${0.25 + node.depth * 0.85}rem` }}
           >
             {node.kind === "folder" ? (
