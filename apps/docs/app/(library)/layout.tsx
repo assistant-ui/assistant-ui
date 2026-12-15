@@ -15,8 +15,6 @@ export default function LibraryLayout({ children }: { children: ReactNode }) {
   );
 }
 
-// Farm leaves an async layout static under the root layout, which hydrates the
-// whole route, so the data the header needs loads in a child.
 async function Header() {
   return (
     <LibraryHeader sections={LIBRARY_TABS} setup={await getSetupSteps()} />

@@ -30,8 +30,6 @@ export default function LibrarySectionLayout({
   );
 }
 
-// Farm leaves an async layout static under the root layout, which hydrates the
-// whole route, so the data the sidebar needs loads in a child.
 async function Sidebar({
   slug,
   label,
