@@ -42,6 +42,26 @@ def test_data_stream_encoder_serializes_draft_proxies() -> None:
     assert json.loads(encoded[2:]) == [{"root": {"items": [1]}, "items": [1]}]
 
 
+def test_data_stream_encoder_writes_non_finite_numbers_as_null() -> None:
+    draft = AssistantState({"loss": float("nan")}).draft(lambda _ops: None)
+
+    encoded = DataStreamEncoder().encode_chunk(
+        ToolResultChunk(
+            tool_call_id="t1",
+            result={
+                "values": [1.5, float("inf"), (float("-inf"),)],
+                "state": draft,
+                "text": "NaN",
+            },
+        )
+    )
+
+    assert json.loads(encoded[2:], parse_constant=pytest.fail) == {
+        "toolCallId": "t1",
+        "result": {"values": [1.5, None, [None]], "state": {"loss": None}, "text": "NaN"},
+    }
+
+
 def test_data_stream_encoder_update_state_shape() -> None:
     encoder = DataStreamEncoder()
     operations = [
