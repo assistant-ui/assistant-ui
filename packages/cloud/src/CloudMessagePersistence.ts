@@ -118,9 +118,7 @@ export class CloudMessagePersistence {
    * none. Undefined for no run or an ended one.
    */
   runStateOf(
-    run:
-      | (CloudMessageRun & { heartbeat_interval_ms?: number | undefined })
-      | undefined,
+    run: CloudMessageRun | undefined,
     sinceReadMs = 0,
   ): CloudRunState | undefined {
     if (run?.status !== "running") return undefined;

@@ -6,6 +6,7 @@ import {
   createFormattedPersistence,
   type MessageFormatAdapter,
 } from "./FormattedCloudPersistence";
+import { decodeCloudMessage } from "./AssistantCloudThreadMessages";
 
 const run = {
   lease_id: "lease_1",
@@ -594,6 +595,38 @@ describe("CloudMessagePersistence run leases", () => {
         last_heartbeat_ms_ago: 60_000,
       }),
     ).toEqual({ status: "in-progress", staleInMs: 90_000 });
+  });
+
+  it("judges a listed message's run by the interval its decoder kept", () => {
+    const { cloud } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    persistence.recordThreadRun("t1", {
+      status: "running",
+      message_id: "msg_1",
+      parent_id: null,
+      last_heartbeat_ms_ago: 0,
+      heartbeat_interval_ms: 60_000,
+    });
+
+    const listed = decodeCloudMessage(
+      {
+        id: "msg_1",
+        parent_id: null,
+        height: 0,
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+        format: "aui/v0",
+        content: {},
+        run: {
+          status: "running",
+          last_heartbeat_ms_ago: 60_000,
+          heartbeat_interval_ms: 5_000,
+        },
+      },
+      "messages[0]",
+    );
+
+    expect(persistence.runStateOf(listed.run)).toEqual({ status: "stale" });
   });
 
   it("keeps heartbeating through a network error", async () => {

@@ -554,9 +554,7 @@ declare class CloudMessagePersistence {
   #private;
   constructor(cloud: AssistantCloud, options?: CloudMessagePersistenceOptions);
   constructor(getCloud: () => AssistantCloud, options?: CloudMessagePersistenceOptions);
-  runStateOf(run: (CloudMessageRun & {
-    heartbeat_interval_ms?: number | undefined;
-  }) | undefined, sinceReadMs?: number): CloudRunState | undefined;
+  runStateOf(run: CloudMessageRun | undefined, sinceReadMs?: number): CloudRunState | undefined;
   beginRun(threadId: string, messageId: string, parentId: string | null): Promise<boolean>;
   threadRunOf(threadId: string): CloudThreadRunRead | undefined;
   recordThreadRun(threadId: string, run: CloudThreadRun | null, readAt?: number): void;
@@ -580,6 +578,7 @@ type CloudMessagePersistenceOptions = {
 type CloudMessageRun = {
   status: "ended" | "running";
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 type CloudMessageRunPhase = "running" | CloudRunEndReason;
