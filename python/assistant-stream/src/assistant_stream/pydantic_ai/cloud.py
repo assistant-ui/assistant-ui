@@ -376,9 +376,11 @@ class AssistantCloudRuns:
         thread_external_id: str,
         messages: Sequence[Mapping[str, Any]],
         run_id: str | None,
+        current: Callable[[], Awaitable[bool]],
     ) -> None:
         """Repairs the thread's last reply in the background, once this
-        process's runs on the thread stored theirs; see `_repair`.
+        process's runs on the thread stored theirs; see `_repair`. `current`
+        tells whether the thread's transcript still holds `messages`.
         """
         found = _last_reply(messages, run_id)
         if found is None:
@@ -396,7 +398,7 @@ class AssistantCloudRuns:
                 if writers:
                     await asyncio.wait(writers)
                 done = await self._repair(
-                    request, thread_external_id, parent, external_id, reply, later
+                    request, thread_external_id, parent, external_id, reply, later, current
                 )
             except Exception as error:
                 # A refusal does not change on the next load, unless the parent is not stored yet.
@@ -425,6 +427,7 @@ class AssistantCloudRuns:
         external_id: str,
         reply: AgUiMessageFolder,
         later: Sequence[str],
+        current: Callable[[], Awaitable[bool]],
     ) -> bool:
         """Stores the reply that follows the transcript's last user message
         when Cloud has none of it or only a checkpoint: its run gave up after
@@ -483,6 +486,9 @@ class AssistantCloudRuns:
                 break
             # The reply's run may still be writing it: look again once it would read as interrupted.
             await asyncio.sleep(quiet_for / 1000)
+        if not await current():
+            # A regenerated or edited run replaced the reply meanwhile.
+            return True
         await self._call(
             headers,
             "POST",

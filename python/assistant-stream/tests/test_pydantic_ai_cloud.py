@@ -770,6 +770,36 @@ def test_a_repair_refused_for_a_missing_parent_is_tried_again() -> None:
     _run(scenario)
 
 
+def test_a_repair_waiting_on_a_regenerated_run_drops_the_replaced_reply(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(cloud_module, "_STALE_AFTER_MS", 300)
+
+    async def scenario() -> None:
+        cloud = OfflineWrites(heartbeat_interval_ms=40)
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        cloud.offline = False
+
+        async with _client(durable) as client:
+            # The lost reply's lease is still live, so the repair waits.
+            await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+        finished.clear()
+        await _start(durable, run_id="run-2")
+        await finished.wait()
+        await asyncio.gather(*_settling)
+        assert len(cloud.rows) == 2
+        assert cloud.reply["external_id"] == (
+            await durable.threads.get("durable-1")
+        ).messages[1]["id"]
+
+    _run(scenario)
+
+
 def test_a_regenerated_reply_does_not_repair_the_one_it_replaces() -> None:
     async def scenario() -> None:
         cloud = OfflineWrites()

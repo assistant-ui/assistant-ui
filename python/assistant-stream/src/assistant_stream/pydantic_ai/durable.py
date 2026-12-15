@@ -324,7 +324,11 @@ class DurableAGUI(Generic[AgentDepsT]):
                 == [m.get("id") for m in previous.messages]
             ):
                 self._cloud._repair_later(
-                    request, thread_id, previous.messages, previous.run_id
+                    request,
+                    thread_id,
+                    previous.messages,
+                    previous.run_id,
+                    self._holds(thread_id, previous.messages),
                 )
             try:
                 cloud_run = await self._cloud.begin(
@@ -579,6 +583,20 @@ class DurableAGUI(Generic[AgentDepsT]):
             raise
         return SSEResponse(self._keepalive(body))
 
+    def _holds(
+        self, thread_id: str, messages: Sequence[dict[str, Any]]
+    ) -> Callable[[], Awaitable[bool]]:
+        """Whether the thread's stored transcript still starts with `messages`."""
+        ids = [message.get("id") for message in messages]
+
+        async def holds() -> bool:
+            record = await self.threads.get(thread_id)
+            return record is not None and [
+                message.get("id") for message in record.messages[: len(ids)]
+            ] == ids
+
+        return holds
+
     async def get_thread(
         self, thread_id: str, *, owner: str | None = None
     ) -> dict[str, Any] | None:
@@ -702,7 +720,11 @@ class DurableAGUI(Generic[AgentDepsT]):
                 return _not_found()
             if self._cloud is not None and not thread["running"]:
                 self._cloud._repair_later(
-                    request, thread["id"], thread["messages"], thread["runId"]
+                    request,
+                    thread["id"],
+                    thread["messages"],
+                    thread["runId"],
+                    self._holds(thread["id"], thread["messages"]),
                 )
             return JSONResponse(thread)
 
