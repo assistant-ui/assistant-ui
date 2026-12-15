@@ -32,6 +32,7 @@ from assistant_stream.pydantic_ai import (
     AssistantCloudRuns,
     CloudUser,
     DurableAGUI,
+    InMemoryThreadStore,
     SqliteThreadStore,
     ThreadRecord,
     ThreadStore,
@@ -246,9 +247,10 @@ def _durable(
     *,
     threads: ThreadStore | None = None,
     run_context: Any = None,
+    model: Model | None = None,
     **options: Any,
 ):
-    model = Model()
+    model = model or Model()
     finished = asyncio.Event()
     streams = create_resumable_stream_context(
         store=create_in_memory_resumable_stream_store(),
@@ -589,6 +591,85 @@ def test_thread_load_recovers_a_settled_reply_after_restart(tmp_path, failure) -
             calls = cloud.paths()
             await load()
             assert cloud.paths() == calls
+
+    _run(scenario)
+
+
+def test_a_load_on_another_worker_leaves_the_settling_writer_alone() -> None:
+    class SecondGate(Model):
+        def __init__(self) -> None:
+            super().__init__()
+            self.rest = threading.Event()
+
+        async def stream(self, messages, info):
+            async for word in super().stream(messages, info):
+                if word == WORDS[GATE_AFTER + 1]:
+                    while not self.rest.is_set():
+                        await asyncio.sleep(0.005)
+                yield word
+
+    class HeldCheckpoint(FakeCloud):
+        def __init__(self) -> None:
+            super().__init__()
+            self.hold = False
+            self.held: asyncio.Event | None = None
+            self.landed = asyncio.Event()
+            self.answered = asyncio.Event()
+
+        async def send(self, method, url, headers, body):
+            if self.hold and method == "PUT":
+                self.hold = False
+                self.held = asyncio.Event()
+                await self.held.wait()
+                answer = await super().send(method, url, headers, body)
+                self.landed.set()
+                # The writer hears back only after the write landed.
+                await self.answered.wait()
+                return answer
+            return await super().send(method, url, headers, body)
+
+        async def land(self) -> None:
+            if self.held is not None and not self.held.is_set():
+                self.held.set()
+                await self.landed.wait()
+
+    async def scenario() -> None:
+        cloud = HeldCheckpoint()
+        cloud.add_user_message()
+        threads = InMemoryThreadStore()
+        model = SecondGate()
+        _, writer, finished = _durable(
+            cloud,
+            threads=threads,
+            model=model,
+            checkpoint_interval=0.02,
+            settle_timeout=0.05,
+        )
+        await _start(writer)
+        await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+        cloud.hold = True
+        model.gate.set()
+        await _until(lambda: cloud.held is not None)
+        model.rest.set()
+        await finished.wait()
+        record = await threads.get("durable-1")
+        assert record.pending_cloud_reply is not None
+        assert cloud.lease["status"] == "running"
+
+        # The held checkpoint lands between another writer's last write and the end of the lease.
+        cloud.on_end = cloud.land
+        _, other, _ = _durable(cloud, threads=threads)
+        async with _client(other) as client:
+            response = await client.get(
+                "/threads/durable-1", headers={"x-user": "user-1"}
+            )
+            assert response.status_code == 200
+        await cloud.land()
+        cloud.answered.set()
+        await _until(lambda: cloud.lease["status"] == "ended")
+        assert _text(cloud.reply) == "".join(WORDS)
+        assert cloud.lease["reason"] == "done"
+        await _until(lambda: threads._records["durable-1"].pending_cloud_reply is None)
 
     _run(scenario)
 

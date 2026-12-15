@@ -18,6 +18,7 @@ import hashlib
 import inspect
 import logging
 import math
+import time
 from collections.abc import (
     AsyncGenerator,
     AsyncIterator,
@@ -28,6 +29,7 @@ from collections.abc import (
 )
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import replace
+from functools import partial
 from typing import Any, Generic, TypeVar, cast
 
 from ag_ui.core import EventType, Message, RunAgentInput, RunErrorEvent
@@ -354,7 +356,6 @@ class DurableAGUI(Generic[AgentDepsT]):
                         await cloud_run.finish(
                             reason, new_messages, trace_id=trace_id
                         )
-                        pending = cloud_run._pending_reply()
                     except Exception:
                         logger.warning(
                             "Assistant Cloud run not settled for %s",
@@ -362,8 +363,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                             exc_info=True,
                         )
             finally:
+                if cloud_run is not None:
+                    pending = cloud_run._pending_reply()
                 # Also when the wait on Cloud was cancelled: the transcript is saved and the thread stops reading as running.
-                await self.threads.put_if_current(
+                saved = await self.threads.put_if_current(
                     thread_id,
                     ThreadRecord(
                         messages=input_messages
@@ -378,6 +381,12 @@ class DurableAGUI(Generic[AgentDepsT]):
                         pending_cloud_reply=pending,
                     ),
                 )
+                if saved and cloud_run is not None and pending is not None:
+                    cloud_run._keep_pending(
+                        partial(
+                            self._save_pending, thread_id, stream_id, pending["lease_id"]
+                        )
+                    )
 
         # A finished run's messages, kept until its RUN_FINISHED event, which
         # comes after `on_complete` and carries the outcome (an approval
@@ -557,16 +566,67 @@ class DurableAGUI(Generic[AgentDepsT]):
         return SSEResponse(self._keepalive(body))
 
     async def get_thread(
-        self, thread_id: str, *, owner: str | None = None
+        self,
+        thread_id: str,
+        *,
+        owner: str | None = None,
+        request: Request | None = None,
     ) -> dict[str, Any] | None:
         """The thread as `{id, messages, running, runId}`, or None when it does
         not exist or belongs to another owner. Served as GET /threads/{id}.
 
         While `running` is true, `messages` holds only the run's input; the
         output comes from `resume_stream`.
+
+        With `request` and `cloud=`, a load also retries the Cloud work an
+        earlier run left pending, as the request's Cloud identity, and waits
+        up to `settle_timeout` for it.
         """
         loaded = await self._load_thread(thread_id, owner)
+        if loaded is None:
+            return None
+        record, thread = loaded
+        pending = record.pending_cloud_reply
+        if request is None or self._cloud is None or pending is None:
+            return thread
+        try:
+            await self._cloud._recover(
+                request,
+                pending,
+                partial(
+                    self._save_pending,
+                    thread_id,
+                    record.stream_id,
+                    pending["lease_id"],
+                ),
+            )
+        except Exception:
+            logger.warning("could not resume cloud settlement", exc_info=True)
+        # A run may have started during the wait.
+        loaded = await self._load_thread(thread_id, owner)
         return loaded[1] if loaded else None
+
+    async def _save_pending(
+        self,
+        thread_id: str,
+        stream_id: str | None,
+        lease_id: str,
+        pending: _PendingCloudReply | None,
+        claim: bool,
+    ) -> bool:
+        record = await self.threads.get(thread_id)
+        current = record.pending_cloud_reply if record is not None else None
+        if (
+            record is None
+            or current is None
+            or record.stream_id != stream_id
+            or current["lease_id"] != lease_id
+            or (claim and current["claimed_until"] > time.time())
+        ):
+            return False
+        return await self.threads.put_if_current(
+            thread_id, replace(record, pending_cloud_reply=pending)
+        )
 
     async def _load_thread(
         self, thread_id: str, owner: str | None
@@ -678,22 +738,10 @@ class DurableAGUI(Generic[AgentDepsT]):
             return JSONResponse(await self.list_threads(owner=owner))
 
         async def get_thread(request: Request, owner: str | None) -> Response:
-            thread_id = request.path_params["thread_id"]
-            loaded = await self._load_thread(thread_id, owner)
-            if loaded is None:
-                return _not_found()
-            record, thread = loaded
-            if self._cloud is not None and record.pending_cloud_reply is not None:
-                async def save(remaining: _PendingCloudReply | None) -> None:
-                    await self.threads.put_if_current(
-                        thread_id, replace(record, pending_cloud_reply=remaining)
-                    )
-
-                try:
-                    await self._cloud._recover(request, record.pending_cloud_reply, save)
-                except Exception:
-                    logger.warning("could not resume cloud settlement", exc_info=True)
-            return JSONResponse(thread)
+            thread = await self.get_thread(
+                request.path_params["thread_id"], owner=owner, request=request
+            )
+            return _not_found() if thread is None else JSONResponse(thread)
 
         async def stream(request: Request, owner: str | None) -> Response:
             thread_id = request.path_params["thread_id"]

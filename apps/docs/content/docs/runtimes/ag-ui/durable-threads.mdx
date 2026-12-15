@@ -109,7 +109,7 @@ durable = DurableAGUI(agent, threads=threads, run_context=mcp_session)
 | Method | Returns |
 | --- | --- |
 | `await start_run(request)` | A streaming response for a new run. It reads the `RunAgentInput` body and calls `owner` itself. |
-| `await get_thread(thread_id, owner=)` | `{ id, messages, running, runId }`, or `None`. |
+| `await get_thread(thread_id, owner=, request=)` | `{ id, messages, running, runId }`, or `None`. With `cloud=`, pass `request` so the load retries Cloud work a run left pending. |
 | `await list_threads(owner=, limit=)` | `[{ id, title, running, updatedAt }]`, newest first. |
 | `await resume_stream(thread_id, owner=)` | The latest run's SSE bytes from its first frame, or `None`. |
 | `await cancel(thread_id, run_id, owner=)` | Whether the cancel reached the run. |
@@ -135,7 +135,9 @@ async def start(request: Request):
 
 @app.get("/chat/threads/{thread_id}")
 async def thread(thread_id: str, request: Request):
-    found = await durable.get_thread(thread_id, owner=await require_user(request))
+    found = await durable.get_thread(
+        thread_id, owner=await require_user(request), request=request
+    )
     if found is None:
         raise HTTPException(404)
     return found
@@ -216,9 +218,9 @@ For each run, the server:
 
 A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` after the run ends (6 hours by default, as long as Cloud keeps a silent lease). Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
 
-If the run finishes with an open lease and a write still pending, the thread store keeps the pending work with the transcript. After a restart, loading the thread through `GET /threads/{id}` retries that work under the original lease. The request waits up to `settle_timeout` for the write, then returns the transcript while the write continues in the background.
+If the run finishes with an open lease and Cloud settlement still pending, the thread store keeps the pending work with the transcript. The worker that settles it in the background holds a claim on it, renews the claim while it works, and clears the work once it settles. After a restart, loading the thread through `GET /threads/{id}` (or `get_thread(..., request=)`) retries that work under the original lease, once no worker holds the claim, about 30 seconds after the original worker stopped. The request waits up to `settle_timeout` for recovery, then returns the thread while recovery continues in the background.
 
-Recovery requires the same Cloud endpoint and resolved headers. The store keeps a fingerprint of them. A new run replaces the pending work, and an expired or superseded lease cannot be recovered.
+Recovery requires the same Cloud endpoint and resolved headers. The store keeps a fingerprint of them. A new run replaces the pending work, and an expired lease cannot be recovered. Before Cloud v0.2.14, neither can a superseded lease; from v0.2.14, Cloud still stores a superseded run's reply until six hours after its last heartbeat, unless a newer run took that message over.
 
 `assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message, the message a tab with `joinStrategy: "concat-content"` stores for the same events: text, reasoning with its signatures, tool calls with their results and approvals, custom and activity events as data parts, and each subagent's messages under the tool call that started it. A reloaded thread sends the reasoning signatures back to the model. A2UI surfaces are not stored. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 

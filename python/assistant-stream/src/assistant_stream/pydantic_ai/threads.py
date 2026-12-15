@@ -16,6 +16,7 @@ DEFAULT_TABLE = "aui_threads"
 
 class _PendingCloudReply(TypedDict):
     identity: str
+    claimed_until: float
     thread_id: str
     lease_id: str
     message_id: str | None

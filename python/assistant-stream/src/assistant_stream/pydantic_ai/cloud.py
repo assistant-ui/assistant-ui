@@ -50,6 +50,10 @@ _OPEN_RETRY_INTERVAL = 0.25
 _OPEN_GRACE_AFTER_END = 2.0
 _MAX_EXTERNAL_ID = 255
 _REQUEST_TIMEOUT = 10.0
+# How long saved pending work stays claimed by the worker settling it, which renews the claim while it works.
+# It outlasts a request, so a write sent before the claim lapsed has landed before another worker writes.
+_CLAIM_TTL = 3 * _REQUEST_TIMEOUT
+_CLAIM_RENEW = _REQUEST_TIMEOUT
 _USER_AGENT = "assistant-stream-python"
 _SEND_WORKERS = 16
 # How many of a thread's newest messages are looked through for the run's user message.
@@ -80,6 +84,10 @@ CloudSend = Callable[
 """Sends one Cloud request (method, URL, headers, JSON body or None) and
 returns the status and the decoded JSON body, or the text when it is not
 JSON."""
+_SavePending = Callable[[_PendingCloudReply | None, bool], Awaitable[bool]]
+"""Saves a thread's pending Cloud work, or clears it with None, while the
+thread still holds the same run's work; with True, only once no worker claims
+it. Returns whether it saved."""
 CloudHeadersResolver = Callable[
     [Request], "Mapping[str, str] | None | Awaitable[Mapping[str, str] | None]"
 ]
@@ -268,7 +276,7 @@ class AssistantCloudRuns:
         self,
         request: Request,
         pending: _PendingCloudReply,
-        save: Callable[[_PendingCloudReply | None], Awaitable[None]],
+        save: _SavePending,
     ) -> None:
         headers = await self._request_headers(request)
         if headers is None or self._identity(headers) != pending["identity"]:
@@ -280,11 +288,26 @@ class AssistantCloudRuns:
             return
 
         async def recover() -> None:
+            claim = {**pending, "claimed_until": time.time() + _CLAIM_TTL}
+            try:
+                # Another worker may still settle the reply, with an older write in flight that would land after this one.
+                if not await save(claim, True):
+                    return
+            except Exception:
+                logger.warning("could not claim the cloud reply", exc_info=True)
+                return
             try:
                 remaining = await self._retry_reply(headers, pending)
-                await save(remaining)
             except Exception:
                 logger.warning("could not recover the cloud reply", exc_info=True)
+                remaining = pending
+            try:
+                await save(
+                    None if remaining is None else {**remaining, "claimed_until": 0.0},
+                    False,
+                )
+            except Exception:
+                logger.warning("could not save the cloud reply state", exc_info=True)
 
         task = asyncio.create_task(recover())
         await self._wait_for_settlement(task, task, lease)
@@ -568,14 +591,38 @@ class CloudRun:
             return None
         assert self._thread_id is not None
         empty = self._reply.empty and self._message_id is None
+        settling = self._stored is not None and not self._stored.done()
         return {
             "identity": self._cloud._identity(self._headers),
+            "claimed_until": time.time() + _CLAIM_TTL if settling else 0.0,
             "thread_id": self._thread_id,
             "lease_id": self._lease_id,
             "message_id": self._message_id,
             "reason": self._reason,
             "body": None if self._reply_stored or empty else self._write_body(),
         }
+
+    def _keep_pending(self, save: _SavePending) -> None:
+        """Renews this worker's claim on the saved pending work while it still
+        settles the reply, then clears the work, or releases it when the
+        settlement gave up.
+        """
+        stored = self._stored
+        if stored is None:
+            return
+
+        async def keep() -> None:
+            try:
+                while True:
+                    await asyncio.wait({stored}, timeout=_CLAIM_RENEW)
+                    if not await save(self._pending_reply(), False) or stored.done():
+                        return
+            except Exception:
+                logger.warning("could not save the cloud reply state", exc_info=True)
+
+        task = asyncio.create_task(keep())
+        _settling.add(task)
+        task.add_done_callback(_settling.discard)
 
     def _write_body(self) -> dict[str, Any]:
         body = {"content": self._reply.message(self._reason), "lease_id": self._lease_id}
