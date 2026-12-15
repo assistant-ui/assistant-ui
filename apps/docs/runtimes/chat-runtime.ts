@@ -5,7 +5,8 @@ import {
   AssistantCloud,
   WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter,
-  createSuggestionAdapter,
+  type SuggestionAdapter,
+  type ThreadMessage,
   readAnonymousRefreshToken,
 } from "@assistant-ui/react";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@assistant-ui/ai-sdk";
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { anonymousSessionFetch } from "@/lib/anonymous-session-client";
+import { MAX_FOLLOW_UP_TURNS } from "@/lib/follow-up-request";
 import { followAnalyticsConsent } from "@/lib/consent";
 import { refreshDemoUsage } from "@/lib/demo-usage-client";
 import { useSession } from "@/lib/session";
@@ -34,33 +36,48 @@ const cloudTelemetry = {
     : {}),
 };
 
-export const followUpSuggestionAdapter = createSuggestionAdapter({
-  count: 3,
-  maxMessages: 6,
-  instructions:
-    "Prefer follow-ups that exercise a different capability than the last reply: a deeper question on the same topic, a request to visualize or diagram it, or a request to remember a preference. Keep each under 60 characters.",
-  async complete({ prompt, signal }) {
+const turnText = (message: ThreadMessage) =>
+  message.content
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("\n")
+    .trim();
+
+/**
+ * Follow-up chips from `/api/suggestions`, which owns the prompt: the client
+ * sends only the last turns as text.
+ */
+export const followUpSuggestionAdapter: SuggestionAdapter = {
+  async generate({ messages, signal }) {
+    const turns = messages
+      .filter((message) => message.role !== "system")
+      .map((message) => ({ role: message.role, text: turnText(message) }))
+      .filter((turn) => turn.text.length > 0)
+      .slice(-MAX_FOLLOW_UP_TURNS);
+    if (turns.length === 0) return [];
     try {
       const response = await anonymousSessionFetch("/api/suggestions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ messages: turns }),
         ...(signal ? { signal } : {}),
       });
       if (!response.ok) return [];
 
       const body = (await response.json()) as { suggestions?: unknown };
       return Array.isArray(body.suggestions)
-        ? body.suggestions.filter(
-            (suggestion): suggestion is string =>
-              typeof suggestion === "string",
-          )
+        ? body.suggestions
+            .filter(
+              (suggestion): suggestion is string =>
+                typeof suggestion === "string" && suggestion.trim() !== "",
+            )
+            .slice(0, 3)
+            .map((suggestion) => ({ prompt: suggestion.trim() }))
         : [];
     } catch {
       return [];
     }
   },
-});
+};
 
 let claim: { key: string; request: Promise<number | null> } | null = null;
 

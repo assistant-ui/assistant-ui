@@ -1,5 +1,13 @@
 # @assistant-ui/store
 
+## 0.3.26
+
+### Patch Changes
+
+- [#11107](https://github.com/assistant-ui/assistant-ui/pull/11107) [`e74b33d`](https://github.com/assistant-ui/assistant-ui/commit/e74b33de98d7247d9d7e7b762af8cd65b8bfbd34) - Move the thread viewport's message anchor measurement and restoration into its own module. ([@okisdev](https://github.com/okisdev))
+
+- [#10959](https://github.com/assistant-ui/assistant-ui/pull/10959) [`0649d02`](https://github.com/assistant-ui/assistant-ui/commit/0649d02c098f4159d4dfa77bfc2d4ac498ee322e) - Loading earlier messages keeps the reader's place when the transcript overflows by less than the `ViewportFooter`'s height ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.25
 
 ### Patch Changes

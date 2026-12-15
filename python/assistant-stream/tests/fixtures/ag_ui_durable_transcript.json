@@ -1,0 +1,56 @@
+{
+  "description": "A thread transcript as DurableAGUI stores it (no Assistant Cloud) for a run that stopped on a tool approval: the run's interrupts ride on its last assistant message under metadata.custom.agui.interrupts. DurableAGUI must store exactly `messages` (tests/test_pydantic_ai_durable.py, the assistant message's generated id aside), and fromAgUiMessages must restore the pending approval from it (packages/react-ag-ui/src/runtime/adapter/conversions.metadata.test.ts).",
+  "messages": [
+    {
+      "id": "u1",
+      "role": "user",
+      "content": "Hi"
+    },
+    {
+      "id": "a1",
+      "role": "assistant",
+      "content": "Deleting it.",
+      "toolCalls": [
+        {
+          "id": "call-1",
+          "type": "function",
+          "function": {
+            "name": "delete_file",
+            "arguments": "{\"path\":\"a.txt\"}"
+          }
+        }
+      ],
+      "metadata": {
+        "custom": {
+          "agui": {
+            "interrupts": [
+              {
+                "id": "int-call-1",
+                "reason": "tool_call",
+                "message": "Approve delete_file({\"path\":\"a.txt\"})?",
+                "toolCallId": "call-1",
+                "responseSchema": {
+                  "properties": {
+                    "approved": {
+                      "type": "boolean"
+                    },
+                    "editedArgs": {
+                      "type": "object"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "approved"
+                  ],
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

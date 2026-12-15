@@ -30,7 +30,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import replace
 from typing import Any, Generic, TypeVar, cast
 
-from ag_ui.core import Message, RunAgentInput
+from ag_ui.core import EventType, Message, RunAgentInput, RunErrorEvent
 from pydantic import ValidationError
 from pydantic_ai import CancellationToken
 from pydantic_ai.agent import AbstractAgent
@@ -42,6 +42,12 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 from starlette.types import Send
 
+from assistant_stream.pydantic_ai.cloud import (
+    AssistantCloudRuns,
+    CloudRun,
+    RunEndReason,
+    trace_id_of,
+)
 from assistant_stream.pydantic_ai.threads import (
     InMemoryThreadStore,
     ThreadRecord,
@@ -107,6 +113,36 @@ def _dump(messages: Sequence[Message]) -> list[dict[str, Any]]:
     ]
 
 
+def _interrupts(run_finished: Any) -> list[dict[str, Any]] | None:
+    """The interrupts a RUN_FINISHED event stops the run on, as wire JSON."""
+    outcome = getattr(run_finished, "outcome", None)
+    if getattr(outcome, "type", None) != "interrupt":
+        return None
+    return [
+        interrupt.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for interrupt in outcome.interrupts
+    ] or None
+
+
+def _with_interrupts(
+    messages: list[dict[str, Any]], interrupts: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Puts a run's interrupts on its last assistant message, under
+    `metadata.custom.agui.interrupts`, where `fromAgUiMessages` restores
+    them as a pending approval.
+    """
+    if not interrupts:
+        return messages
+    for message in reversed(messages):
+        if message.get("role") == "assistant":
+            metadata = dict(message.get("metadata") or {})
+            custom = dict(metadata.get("custom") or {})
+            custom["agui"] = {**(custom.get("agui") or {}), "interrupts": interrupts}
+            message["metadata"] = {**metadata, "custom": custom}
+            break
+    return messages
+
+
 def _title(messages: Sequence[dict[str, Any]]) -> str:
     for message in messages:
         if message.get("role") == "user":
@@ -157,6 +193,13 @@ class DurableAGUI(Generic[AgentDepsT]):
             record for a cancel requested on another worker, or for a newer
             run that replaced it. None turns the check off, and cancel then
             reaches only this process.
+        cloud: An `AssistantCloudRuns`. Each run then holds its Assistant
+            Cloud thread's run lease and stores its reply there, so no
+            browser tab owns the run. The reply and the end of the lease
+            reach Cloud before the thread reads as not running, unless
+            Cloud takes longer than `settle_timeout`; they are then
+            written in the background. Then a run whose Cloud thread is
+            found is reported to Cloud's runs, unless `telemetry=False`.
     """
 
     def __init__(
@@ -172,6 +215,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         run_context: RunContextFactory | None = None,
         keepalive_interval: float | None = None,
         cancel_poll_interval: float | None = DEFAULT_CANCEL_POLL_INTERVAL,
+        cloud: AssistantCloudRuns | None = None,
     ) -> None:
         if adapter_factory is not None and adapter_options is not None:
             raise ValueError("pass adapter_factory or adapter_options, not both")
@@ -190,6 +234,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         self._cancel_poll_interval = _interval(
             "cancel_poll_interval", cancel_poll_interval
         )
+        self._cloud = cloud
         self._tokens: dict[str, CancellationToken] = {}
 
     async def start_run(self, request: Request) -> Response:
@@ -228,7 +273,10 @@ class DurableAGUI(Generic[AgentDepsT]):
         status = await self._safe_status(stream_id)
         if status is None:
             return JSONResponse({"error": "invalid thread or run id"}, status_code=400)
-        if status != "missing":
+        # The thread can outlive its replay stream, including across a restart.
+        if status != "missing" or (
+            previous is not None and previous.stream_id == stream_id
+        ):
             return JSONResponse({"error": "run already exists"}, status_code=409)
 
         adapter = await self._adapter(request, run_input)
@@ -238,6 +286,30 @@ class DurableAGUI(Generic[AgentDepsT]):
             else {}
         )
         input_messages = _dump(run_input.messages)
+
+        async def read_run_state() -> tuple[str | None, bool] | None:
+            run_state = getattr(self.threads, "run_state", None)
+            if run_state is not None:
+                return await run_state(thread_id)
+            record = await self.threads.get(thread_id)
+            if record is None:
+                return None
+            return record.stream_id, record.cancel_requested
+
+        async def is_current() -> bool:
+            state = await read_run_state()
+            return state is not None and state[0] == stream_id
+
+        cloud_run: CloudRun | None = None
+        if self._cloud is not None:
+            try:
+                cloud_run = await self._cloud.begin(
+                    request, run_input, is_current=is_current
+                )
+            except Exception:
+                logger.warning(
+                    "Assistant Cloud run not set up for %s", stream_id, exc_info=True
+                )
         token = CancellationToken()
         ready: asyncio.Future[asyncio.Task[bool] | None] = (
             asyncio.get_running_loop().create_future()
@@ -265,43 +337,87 @@ class DurableAGUI(Generic[AgentDepsT]):
             if wait_until is not None:
                 wait_until(task)
 
-        async def settle(new_messages: Sequence[ModelMessage]) -> None:
+        async def settle(
+            new_messages: Sequence[ModelMessage],
+            reason: RunEndReason,
+            interrupts: list[dict[str, Any]] | None = None,
+            trace_id: str | None = None,
+        ) -> None:
             nonlocal settled
             settled = True
-            await self.threads.put_if_current(
-                thread_id,
-                ThreadRecord(
-                    messages=input_messages
-                    + _dump(AGUIAdapter.dump_messages(new_messages)),
-                    stream_id=stream_id,
-                    run_id=run_id,
-                    running=False,
-                    owner=owner,
-                ),
-            )
+            try:
+                if cloud_run is not None:
+                    # Cloud has the reply before the thread reads as not running, when it answers within `settle_timeout`.
+                    try:
+                        await cloud_run.finish(
+                            reason, new_messages, trace_id=trace_id
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Assistant Cloud run not settled for %s",
+                            stream_id,
+                            exc_info=True,
+                        )
+            finally:
+                # Also when the wait on Cloud was cancelled: the transcript is saved and the thread stops reading as running.
+                await self.threads.put_if_current(
+                    thread_id,
+                    ThreadRecord(
+                        messages=input_messages
+                        + _with_interrupts(
+                            _dump(AGUIAdapter.dump_messages(new_messages)),
+                            interrupts,
+                        ),
+                        stream_id=stream_id,
+                        run_id=run_id,
+                        running=False,
+                        owner=owner,
+                    ),
+                )
+
+        # A finished run's messages, kept until its RUN_FINISHED event, which
+        # comes after `on_complete` and carries the outcome (an approval
+        # interrupt, the tool calls the run waits on) the reply stores.
+        ended: tuple[Sequence[ModelMessage], RunEndReason, str | None] | None = None
 
         async def on_complete(result: Any) -> None:
-            await settle(result.new_messages())
+            nonlocal ended
+            ended = (result.new_messages(), "done", trace_id_of(result))
 
         async def on_cancel(cancelled: Any) -> None:
-            await settle(cancelled.new_messages())
+            # A cancelled run's RUN_FINISHED carries no outcome for a client
+            # older than AG-UI 1.0, which would read as complete.
+            await settle(cancelled.new_messages(), "cancelled")
+
+        async def settle_at_finish(events: AsyncIterator[Any]) -> AsyncIterator[Any]:
+            # Settles once RUN_FINISHED is folded into the reply and before
+            # it reaches a client, so a client that sees the run end reads
+            # the settled reply.
+            async for event in events:
+                if (
+                    ended is not None
+                    and not settled
+                    and getattr(event, "type", None) == EventType.RUN_FINISHED
+                ):
+                    try:
+                        messages, reason, trace_id = ended
+                        await settle(
+                            messages, reason, _interrupts(event), trace_id=trace_id
+                        )
+                    except Exception as error:
+                        # As Pydantic AI reports an `on_complete` that raises.
+                        logger.exception("run %s not saved", stream_id)
+                        yield RunErrorEvent(message=str(error))
+                        return
+                yield event
 
         async def watch_for_cancel(interval: float) -> None:
             # A cancel sent to another worker, or a newer run started on
             # another worker, shows up only in the shared thread record.
-            run_state = getattr(self.threads, "run_state", None)
             while not token.cancelled:
                 await asyncio.sleep(interval)
                 try:
-                    if run_state is not None:
-                        state = await run_state(thread_id)
-                    else:
-                        record = await self.threads.get(thread_id)
-                        state = (
-                            None
-                            if record is None
-                            else (record.stream_id, record.cancel_requested)
-                        )
+                    state = await read_run_state()
                 except Exception:
                     logger.warning(
                         "cancel check failed for %s", stream_id, exc_info=True
@@ -344,12 +460,20 @@ class DurableAGUI(Generic[AgentDepsT]):
                         on_cancel=on_cancel,
                         **run_kwargs,
                     )
+                    if cloud_run is not None:
+                        cloud_run.start()
+                        events = cloud_run.follow(events)
+                    events = settle_at_finish(events)
                     async for frame in adapter.encode_stream(events):
                         yield frame.encode("utf-8")
             finally:
                 self._tokens.pop(stream_id, None)
                 if claimed and not settled:
-                    await settle([])
+                    if ended is not None:
+                        messages, reason, trace_id = ended
+                        await settle(messages, reason, trace_id=trace_id)
+                    else:
+                        await settle([], "cancelled" if token.cancelled else "error")
 
         try:
             body = await replace(
@@ -404,7 +528,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                             if previous is not None and previous.stream_id:
                                 self._cancel_local(previous.stream_id)
                             if producer_stopped():
-                                await settle([])
+                                await settle([], "error")
                             return True
                     return False
 

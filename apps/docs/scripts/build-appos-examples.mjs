@@ -3,11 +3,11 @@
 //
 // The examples carry nothing for this, since they are also create-CLI
 // templates. `next build` runs in each one with appOS's Next.js adapter set
-// through NEXT_ADAPTER_PATH (Next's default `adapterPath`), which writes the
-// app to `.next/appos/`, and the bundle is packed here. The examples are
-// workspace devDependencies of the docs, so Turbo runs their own build first
-// (never alongside this one, in the same `.next`) and Vercel installs them
-// with the docs.
+// through NEXT_ADAPTER_PATH (Next's default `adapterPath`), which builds in
+// the example's `.next/cache/appos/`, apart from its own build, and packs the
+// bundle to APPOS_OUT. The examples are workspace devDependencies of the
+// docs, so Turbo builds what they import first and Vercel installs them with
+// the docs.
 //
 // generated/appos-examples.json maps each example to its bundle and what it
 // was built from (buildHashes in appos-example-hashes.mts): the Turbo hash of
@@ -23,7 +23,6 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { pack } from "@assistant-ui/appos/pack";
 import { getAppOSExamples } from "../lib/examples.ts";
 import { buildHashes, builtFrom } from "./appos-example-hashes.mts";
 
@@ -55,11 +54,13 @@ const previous = ifMissing
 /** Builds one example with the adapter and returns its bundle's public filename. */
 async function build(name) {
   const dir = join(repo, "examples", name);
+  const out = join(tmpdir(), `appos-example-${name}-${process.pid}.wbn`);
   await promisify(execFile)("pnpm", ["exec", "next", "build"], {
     cwd: dir,
     env: {
       ...process.env,
       NEXT_ADAPTER_PATH: adapter,
+      APPOS_OUT: out,
       NEXT_TELEMETRY_DISABLED: "1",
     },
     maxBuffer: 64 * 1024 * 1024,
@@ -69,8 +70,6 @@ async function build(name) {
       { cause: error },
     );
   });
-  const out = join(tmpdir(), `appos-example-${name}-${process.pid}.wbn`);
-  await pack({ dir: join(dir, ".next/appos"), out });
   const bundle = await readFile(out);
   await rm(out, { force: true });
   const filename = `${name}.${hash("sha256", bundle).slice(0, 12)}.wbn`;

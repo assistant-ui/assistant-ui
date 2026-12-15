@@ -70,9 +70,6 @@
   }
 }
 
-@plugin "tailwind-scrollbar";
-@plugin "@fumadocs/tailwind/typography";
-
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

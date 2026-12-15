@@ -345,7 +345,7 @@ test(
     assert.equal(Object.hasOwn(coverage.inputs, "README.md"), false);
     for (const file of [
       "lib/durable-agent.ts",
-      "lib/cloud-durable.unit.test.ts",
+      "lib/cloud-durable.test.ts",
       ...sharedTestInputs.map((file) =>
         path.posix.relative(coverage.directory, file),
       ),

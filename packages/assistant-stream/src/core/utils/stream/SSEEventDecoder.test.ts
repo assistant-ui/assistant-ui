@@ -249,6 +249,18 @@ describe("SSEEventDecoder", () => {
     expect(decoder.flush()).toBeNull();
   });
 
+  it("does not dispatch the trailing line that flush rejected", () => {
+    const decoder = new SSEEventDecoder({
+      trailing: "dispatch",
+      maxEventLength: 1,
+    });
+    expect(decoder.push("data: a\ndata")).toEqual([]);
+    expect(() => decoder.flush()).toThrow(
+      "SSE event exceeds maxEventLength (2 > 1)",
+    );
+    expect(decoder.flush()).toBeNull();
+  });
+
   it("validates configured limits", () => {
     expect(() => new SSEEventDecoder({ maxLineLength: 0 })).toThrowError(
       SSEEventDecoderError,

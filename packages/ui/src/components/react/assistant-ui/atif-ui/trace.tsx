@@ -217,7 +217,8 @@ function Chevron({ open }: { open: boolean }) {
 
 function StepView({ entry, step }: { entry: TrajectoryWithSteps; step: Step }) {
   const agent = entry.trajectory.agent;
-  const duration = atifDuration(step.start_time, step.end_time);
+  const duration =
+    step.metrics?.duration_ms ?? atifDuration(step.start_time, step.end_time);
   const metrics = step.metrics;
   const otherModel =
     step.model?.name !== undefined && step.model.name !== agent?.model?.name
@@ -352,17 +353,20 @@ function Part({
 }) {
   const { renderText } = useTrace();
   if (part.reasoning) return <Thinking reasoning={part.reasoning} />;
+  // Drop blank lines around the text, but keep the first line's indent:
+  // Markdown reads four leading spaces as a code block.
+  const text = part.text?.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   const body =
     part.text !== undefined ? (
       tone === "muted" ? (
         <LongText text={part.text} tone="muted" />
-      ) : part.text.trim() === "" ? null : renderText ? (
+      ) : !text ? null : renderText ? (
         <div className="text-foreground min-w-0 pt-1.5 text-sm leading-relaxed break-words">
-          {renderText(part.text.trim())}
+          {renderText(text)}
         </div>
       ) : (
         <p className="text-foreground pt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {part.text.trim()}
+          {text}
         </p>
       )
     ) : part.data !== undefined ? (

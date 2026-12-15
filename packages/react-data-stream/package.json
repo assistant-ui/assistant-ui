@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-data-stream",
-  "version": "0.12.43",
+  "version": "0.12.44",
   "description": "Data stream adapter for assistant-ui",
   "keywords": [
     "data-stream",
@@ -38,9 +38,9 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.40",
-    "@assistant-ui/core": "^0.3.38",
+    "@assistant-ui/core": "^0.3.39",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.59"
+    "assistant-stream": "^0.3.60"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",

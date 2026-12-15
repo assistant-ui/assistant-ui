@@ -22,7 +22,10 @@ export type AssistantCloudThreadRunOpenBody = {
 /**
  * Run leases on threads. A thread holds at most one running lease: opening
  * one ends the thread's other running lease, so the newest run wins and the
- * older holder's next beat or write answers `409 run_ended`. A lease runs
+ * older holder's next beat answers `409 run_ended`. From Assistant Cloud
+ * v0.2.14 the older holder still stores or updates its own reply with the
+ * lease, kept as a branch beside the newer run's; before v0.2.14 its writes
+ * answer `409 run_ended` too. A lease runs
  * until its holder ends it, or the server ends it after six hours without
  * a beat. The holder heartbeats on the server's `heartbeat_interval_ms`,
  * and message lists report the thread's running lease with how long ago it

@@ -318,10 +318,10 @@ class AssistantClient:
         """
         return ThreadClient(self, thread_id)
     
-    async def _get_headers(self) -> Dict[str, str]:
+    async def _get_headers(self) -> httpx.Headers:
         """Get headers, resolving async functions if needed."""
         if self._headers is None:
-            return {"Content-Type": "application/json"}
+            return httpx.Headers({"Content-Type": "application/json"})
         
         if callable(self._headers):
             headers = self._headers()
@@ -330,18 +330,15 @@ class AssistantClient:
         else:
             headers = self._headers
         
-        if isinstance(headers, dict):
-            headers = dict(headers)  # Make a copy
-            headers.setdefault("Content-Type", "application/json")
-        else:
-            headers = {"Content-Type": "application/json"}
+        resolved_headers = httpx.Headers(headers if isinstance(headers, dict) else None)
+        resolved_headers.setdefault("Content-Type", "application/json")
         
-        return headers
+        return resolved_headers
     
-    def _get_headers_sync(self) -> Dict[str, str]:
+    def _get_headers_sync(self) -> httpx.Headers:
         """Get headers synchronously."""
         if self._headers is None:
-            return {"Content-Type": "application/json"}
+            return httpx.Headers({"Content-Type": "application/json"})
         
         if callable(self._headers):
             headers = self._headers()
@@ -350,13 +347,10 @@ class AssistantClient:
         else:
             headers = self._headers
         
-        if isinstance(headers, dict):
-            headers = dict(headers)  # Make a copy
-            headers.setdefault("Content-Type", "application/json")
-        else:
-            headers = {"Content-Type": "application/json"}
+        resolved_headers = httpx.Headers(headers if isinstance(headers, dict) else None)
+        resolved_headers.setdefault("Content-Type", "application/json")
         
-        return headers
+        return resolved_headers
     
     async def _ensure_async_client(self) -> httpx.AsyncClient:
         """Ensure async client is initialized."""

@@ -22,9 +22,14 @@ pytest.importorskip("pydantic_ai.ui.ag_ui", reason="needs the pydantic-ai extra"
 import httpx
 import uvicorn
 from ag_ui.core import RunAgentInput
-from pydantic_ai import Agent
+from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.messages import ModelMessage, UserPromptPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaToolCall,
+    DeltaToolCalls,
+    FunctionModel,
+)
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -2228,10 +2233,37 @@ def test_a_cancel_naming_the_current_run_stops_it(server: Server) -> None:
         _wait_until(lambda: _thread(client, thread_id)["running"] is False)
 
 
+def test_retry_after_restart_preserves_the_saved_reply(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        model = Model()
+        model.gate.set()
+        agent = Agent(FunctionModel(stream_function=model.stream))
+        db = tmp_path / "threads.db"
+        first = DurableAGUI(agent, threads=SqliteThreadStore(db))
+        request = _run_input("thread", [_user("Hi")], "run")
+        await _drain(await _start_run(first, request))
+        saved = await first.get_thread("thread")
+        assert saved is not None and _assistant_texts(saved) == ["".join(WORDS)]
+
+        restarted = DurableAGUI(agent, threads=SqliteThreadStore(db))
+        assert await restarted.resume_stream("thread") is None
+        retry = await _start_run(restarted, request)
+        assert retry.status_code == 409
+        assert await restarted.get_thread("thread") == saved
+
+        next_run = _run_input("thread", [_user("Another question")], "next")
+        response = await _start_run(restarted, next_run)
+        assert response.status_code == 200
+        assert _text(_frames(await _drain(response))) == "".join(WORDS)
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
 def test_dotted_ids_do_not_collide_across_threads(server: Server) -> None:
     server.model.gate.set()
     with httpx.Client(base_url=server.base_url, timeout=10) as client:
-        for thread_id, run_id in [("a", "b.c"), ("a.b", "c")]:
+        prefix = uuid.uuid4().hex
+        for thread_id, run_id in [(prefix, "b.c"), (f"{prefix}.b", "c")]:
             with client.stream(
                 "POST", "/agent", json=_run_input(thread_id, [_user("x")], run_id)
             ) as response:
@@ -2853,5 +2885,83 @@ def test_a_client_gone_during_keepalive_closes_the_read_but_not_the_run() -> Non
         await finished.wait()
         thread = await durable.get_thread("thread")
         assert thread is not None and _assistant_texts(thread) == ["".join(WORDS)]
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+def test_a_finished_run_whose_transcript_is_not_saved_ends_with_run_error() -> None:
+    async def scenario() -> None:
+        threads = InMemoryThreadStore()
+        put_if_current = threads.put_if_current
+
+        async def failing_put(thread_id: str, record: ThreadRecord) -> bool:
+            if not record.running:
+                raise RuntimeError("store is down")
+            return await put_if_current(thread_id, record)
+
+        threads.put_if_current = failing_put  # type: ignore[method-assign]
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo):
+            yield "Done."
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)), threads=threads
+        )
+        response = await _start_run(durable, _run_input("thread", [_user("Hi")]))
+        lines = [
+            chunk.decode() if isinstance(chunk, bytes) else chunk
+            async for chunk in response.body_iterator
+        ]
+        events = list(_events("".join(lines).splitlines()))
+
+        assert [event["type"] for event in events][-1] == "RUN_ERROR"
+        assert events[-1]["message"] == "store is down"
+        assert "RUN_FINISHED" not in [event["type"] for event in events]
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+def test_a_run_that_stops_for_approval_keeps_its_interrupt_in_the_transcript() -> None:
+    # A tab that reloads the thread restores the pending approval from it
+    # (fromAgUiMessages, held to the same fixture in react-ag-ui).
+    expected = json.loads(
+        (Path(__file__).parent / "fixtures/ag_ui_durable_transcript.json").read_text(
+            encoding="utf-8"
+        )
+    )["messages"]
+
+    async def scenario() -> None:
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str | DeltaToolCalls]:
+            yield "Deleting it."
+            yield {
+                0: DeltaToolCall(
+                    name="delete_file", json_args='{"path": "a.txt"}', tool_call_id="call-1"
+                )
+            }
+
+        agent = Agent(
+            FunctionModel(stream_function=stream),
+            output_type=[str, DeferredToolRequests],
+        )
+
+        @agent.tool_plain(requires_approval=True)
+        def delete_file(path: str) -> str:
+            return path
+
+        durable = DurableAGUI(agent)
+        response = await _start_run(
+            durable, _run_input("thread", [{"id": "u1", "role": "user", "content": "Hi"}])
+        )
+        async for _ in response.body_iterator:
+            pass
+
+        thread = await durable.get_thread("thread")
+        assert thread is not None and thread["running"] is False
+        messages = thread["messages"]
+        # The assistant message's id is generated by Pydantic AI.
+        messages[-1]["id"] = "a1"
+        assert messages == expected
 
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))

@@ -682,6 +682,7 @@ type CloudThread = {
   updated_at: Date;
   workspace_id: string;
   is_archived: boolean;
+  run?: CloudThreadRun | null;
 };
 
 type CloudThreadRun = {
@@ -689,6 +690,7 @@ type CloudThreadRun = {
   message_id: string | null;
   parent_id: string | null;
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 type CompleteAttachment = BaseAttachment & {
@@ -1849,6 +1851,7 @@ type RemoteThreadListAdapter = {
   storeKey?: string | undefined;
   unstable_Provider?: RemoteThreadListProviderComponent | undefined;
   unstable_useAdapters?: (() => RuntimeAdapters | null | undefined) | undefined;
+  unstable_runningThreads?: RemoteThreadListRunningStore | undefined;
 };
 
 type RemoteThreadListPageOptions = {
@@ -1864,6 +1867,11 @@ type RemoteThreadListProviderProps = {
 type RemoteThreadListResponse = {
   threads: RemoteThreadMetadata[];
   nextCursor?: string | undefined;
+};
+
+type RemoteThreadListRunningStore = {
+  getSnapshot(): ReadonlySet<string>;
+  subscribe(listener: () => void): () => void;
 };
 
 type RemoteThreadMetadata = {

@@ -1,5 +1,27 @@
 # assistant-stream
 
+## 0.3.60
+
+### Patch Changes
+
+- [#11124](https://github.com/assistant-ui/assistant-ui/pull/11124) [`a991d26`](https://github.com/assistant-ui/assistant-ui/commit/a991d26da9eb76d5e0aa3447dc91ea478fc46937) - The assistant message accumulator is split into part, tool call, step and metadata modules behind the same exports. ([@okisdev](https://github.com/okisdev))
+
+- [#10969](https://github.com/assistant-ui/assistant-ui/pull/10969) [`d100669`](https://github.com/assistant-ui/assistant-ui/commit/d1006697e3dcea18a4757fa08923f99558a426ce) - handle AI SDK v7 `reset-step` by discarding the failed step's parts and queued tool calls. earlier steps keep their content and pending tool results. tools already running may finish, and the stream ignores late results, argument deltas, and approvals for discarded calls. the data stream format does not carry the reset yet, so data stream clients still see both attempts. ([@pratik340](https://github.com/pratik340))
+
+- [#11166](https://github.com/assistant-ui/assistant-ui/pull/11166) [`a7dbb80`](https://github.com/assistant-ui/assistant-ui/commit/a7dbb800ca9b676325161196627cdb9317f16746) - The data stream format carries `step-reset` as the data frame `2:[{"type":"aui-step-reset"}]`, so a retried step replaces the failed one, including a retry that reuses a tool call id; decoders that predate it read the frame as ordinary data. ([@okisdev](https://github.com/okisdev))
+
+- [#11117](https://github.com/assistant-ui/assistant-ui/pull/11117) [`ad3398f`](https://github.com/assistant-ui/assistant-ui/commit/ad3398f172d3e4ac7ca683c6d5b78c112c0729af) - The data stream encoder, decoder and value rules live in separate modules behind the same `DataStream` exports. ([@okisdev](https://github.com/okisdev))
+
+- [#11149](https://github.com/assistant-ui/assistant-ui/pull/11149) [`4e44e77`](https://github.com/assistant-ui/assistant-ui/commit/4e44e77052573415c6887f6e208893aa0a5dea17) - A client tool call stays `executing` until its enqueued result chunk has been delivered, while dropped executions (such as `step-reset`, `Promise<undefined>`, or a closed stream) clear immediately so hosts holding work on executing calls neither release early nor stall. ([@ali1rathore](https://github.com/ali1rathore))
+
+- [#11101](https://github.com/assistant-ui/assistant-ui/pull/11101) [`b2c76f7`](https://github.com/assistant-ui/assistant-ui/commit/b2c76f70eb60751adc528564da219ddfa05c20ba) - MCP connections in the browser and in AI SDK tools share one connect-and-list deadline. A `connectionTimeout` above 2,147,483,647 ms now waits the full time instead of firing almost at once, and a connection that rejects after its deadline no longer surfaces an unhandled rejection. Pi event subscriptions use core's run leases for stale event checks. ([@okisdev](https://github.com/okisdev))
+
+- [#11233](https://github.com/assistant-ui/assistant-ui/pull/11233) [`355ddda`](https://github.com/assistant-ui/assistant-ui/commit/355ddda88168c73bf230d600cfd9f05a7e00d289) - Reject top-level arrays in `parsePartialJsonObject` and align live `fromThreadMessageLike` conversion with stored-history part validation. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11086](https://github.com/assistant-ui/assistant-ui/pull/11086) [`8dae77b`](https://github.com/assistant-ui/assistant-ui/commit/8dae77b53ae97acebf9110b6c492a9b131ab7faa) - A2A and Google ADK read server-sent event streams through one shared reader in assistant-stream, and A2A, Google ADK and Pi share its event stream content type check. ([@okisdev](https://github.com/okisdev))
+
+- [#11078](https://github.com/assistant-ui/assistant-ui/pull/11078) [`4dffb96`](https://github.com/assistant-ui/assistant-ui/commit/4dffb962dbd5c4f79cfb8f6c110d5d8da41a281c) - Remove the commented-out `SpanContainerMerger` and `SpanContainerSplitter` draft from the shipped `merge.ts` source. ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.59
 
 ### Patch Changes

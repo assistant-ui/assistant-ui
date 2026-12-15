@@ -4,10 +4,13 @@ import { AssistantTransportDecoder } from "./AssistantTransport";
 import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import type { AssistantMessage } from "../../utils/types";
-import interop from "./__fixtures__/python-encoder.json";
+import interop from "../../../../../../python/assistant-stream/tests/fixtures/interop/assistant-transport.json";
 
 const fixture = readFileSync(
-  new URL("./__fixtures__/python-encoder.sse", import.meta.url),
+  new URL(
+    "../../../../../../python/assistant-stream/tests/fixtures/interop/assistant-transport.sse",
+    import.meta.url,
+  ),
 );
 
 const decodeFixture = async (chunkSize: number) => {

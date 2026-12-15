@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAui, useAuiState, type AssistantClient } from "@assistant-ui/store";
 import type { AssistantCloud, CloudMessage } from "assistant-cloud";
@@ -109,6 +109,7 @@ const renderRuntime = async (
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -122,13 +123,16 @@ describe("thread run state before the reply is stored", () => {
   });
 
   it("turns a quiet lease into interrupted once it crosses staleAfter", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { hooks } = await renderRuntime(makeCloud([userRow], threadRun(0)), {
       staleAfter: 1_000,
     });
     await waitFor(() => expect(hooks.runState).toBe("in-progress"));
-    await waitFor(() => expect(hooks.runState).toBe("interrupted"), {
-      timeout: 4_000,
+    // staleAfter plus the 500 ms margin, before the 2 s poll reads a fresh beat.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
     });
+    await waitFor(() => expect(hooks.runState).toBe("interrupted"));
   });
 
   it.each([
@@ -143,6 +147,7 @@ describe("thread run state before the reply is stored", () => {
   );
 
   it("reads a thread another tab is answering with short reads, and reads it whole once the reply is stored", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const cloud = makeCloud([userRow], threadRun(0));
     const list = vi.mocked(cloud.threads.messages.list);
     const { hooks, getAui } = await renderRuntime(cloud, { staleAfter: 3_000 });
@@ -153,14 +158,16 @@ describe("thread run state before the reply is stored", () => {
       ).length;
     const loads = fullReads();
 
-    await waitFor(
-      () =>
-        expect(
-          list.mock.calls.some(
-            ([, query]) => query?.limit === RUN_STATE_PAGE_SIZE,
-          ),
-        ).toBe(true),
-      { timeout: 5_000 },
+    // Each poll comes 500 ms after the lease would turn stale: staleAfter plus the margin.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    await waitFor(() =>
+      expect(
+        list.mock.calls.some(
+          ([, query]) => query?.limit === RUN_STATE_PAGE_SIZE,
+        ),
+      ).toBe(true),
     );
     expect(fullReads()).toBe(loads);
     expect(hooks.runState).toBe("in-progress");
@@ -179,13 +186,15 @@ describe("thread run state before the reply is stored", () => {
       },
     };
     list.mockResolvedValue({ messages: [reply, userRow], run: null });
-    await waitFor(
-      () => expect(getAui().thread.getState().messages).toHaveLength(2),
-      { timeout: 8_000 },
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    await waitFor(() =>
+      expect(getAui().thread.getState().messages).toHaveLength(2),
     );
     expect(fullReads()).toBeGreaterThan(loads);
     expect(hooks.runState).toBeUndefined();
-  }, 15_000);
+  });
 
   it.each(["first", "second"] as const)(
     "keeps one provider's run state when the %s provider on the same thread unmounts",

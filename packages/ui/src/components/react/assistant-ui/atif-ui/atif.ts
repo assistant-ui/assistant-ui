@@ -351,6 +351,8 @@ export interface EnvironmentDefinition {
 
 export type TrajectoryStatus = Open<
   | "running"
+  /** A converter's: it would read as running, but nothing new came for hours (the agent was stopped). */
+  | "interrupted"
   | "completed"
   | "failed"
   | "cancelled"

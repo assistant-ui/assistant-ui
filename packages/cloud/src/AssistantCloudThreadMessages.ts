@@ -8,6 +8,7 @@ import {
   readCloudJSONObject,
   readCloudNullableString,
   readCloudNumber,
+  readCloudPositiveNumber,
   readCloudRecord,
   readCloudString,
   readCloudTimestamp,
@@ -45,7 +46,19 @@ export type CloudThreadRun = {
   parent_id: string | null;
   /** Time since the lease's last heartbeat or write, measured by the server when it listed the thread. */
   last_heartbeat_ms_ago: number;
+  /** How often the holder beats. Absent from Assistant Cloud before v0.2.13. */
+  heartbeat_interval_ms?: number | undefined;
 };
+
+/**
+ * How long a run may go quiet before a reader shows it as stale: `staleAfter`,
+ * or two and a half beats when the server reports a longer interval, so one
+ * missed beat never reads as a dead holder.
+ */
+export const runStaleAfterMs = (
+  staleAfter: number,
+  heartbeatIntervalMs: number | undefined,
+): number => Math.max(staleAfter, (heartbeatIntervalMs ?? 0) * 2.5);
 
 /** A run lease the server granted. */
 export type CloudRunLease = {
@@ -133,7 +146,7 @@ const decodeCloudMessageRun = (
   };
 };
 
-const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
+export const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
   if (value === null || value === undefined) return null;
   const run = readCloudRecord(value, "run");
   return {
@@ -144,6 +157,14 @@ const decodeCloudThreadRun = (value: unknown): CloudThreadRun | null => {
       run.last_heartbeat_ms_ago,
       "run.last_heartbeat_ms_ago",
     ),
+    ...(run.heartbeat_interval_ms !== undefined
+      ? {
+          heartbeat_interval_ms: readCloudPositiveNumber(
+            run.heartbeat_interval_ms,
+            "run.heartbeat_interval_ms",
+          ),
+        }
+      : undefined),
   };
 };
 
@@ -194,6 +215,7 @@ export const decodeCloudMessage = (
   };
 };
 
+/** Pages through a thread's messages in server order, calling only the client's `list`. */
 export async function* listThreadMessagePages(
   client: Pick<AssistantCloudThreadMessages, "list">,
   threadId: string,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AssistantCloudAPI } from "./AssistantCloudAPI";
 import { AssistantCloudThreads } from "./AssistantCloudThreads";
+import { runStaleAfterMs } from "./AssistantCloudThreadMessages";
 
 const createCloudThreads = () => {
   const makeRequest = vi.fn();
@@ -106,6 +107,54 @@ describe("AssistantCloudThreads responses", () => {
     });
   });
 
+  it("decodes a thread's running lease, and leaves it out for a server that sends none", async () => {
+    const { threads, makeRequest } = createCloudThreads();
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "msg_1",
+      last_heartbeat_ms_ago: 1200,
+      heartbeat_interval_ms: 20_000,
+    };
+    makeRequest.mockResolvedValueOnce({
+      threads: [
+        { ...threadResponse, run },
+        { ...threadResponse, id: "thread-2", run: null },
+        { ...threadResponse, id: "thread-3" },
+      ],
+    });
+
+    const listed = (await threads.list()).threads;
+    expect(listed[0]!.run).toEqual(run);
+    expect(listed[1]!.run).toBeNull();
+    expect("run" in listed[2]!).toBe(false);
+  });
+
+  it("rejects the thread list when one thread carries a malformed heartbeat interval", async () => {
+    const { threads, makeRequest } = createCloudThreads();
+    const run = {
+      status: "running",
+      message_id: null,
+      parent_id: "msg_1",
+      last_heartbeat_ms_ago: 1200,
+    };
+
+    for (const heartbeat_interval_ms of ["20000", null, 0, -1]) {
+      makeRequest.mockResolvedValueOnce({
+        threads: [
+          { ...threadResponse, run: { ...run, heartbeat_interval_ms: 20_000 } },
+          {
+            ...threadResponse,
+            id: "thread-2",
+            run: { ...run, heartbeat_interval_ms },
+          },
+        ],
+      });
+
+      await expect(threads.list()).rejects.toThrow("run.heartbeat_interval_ms");
+    }
+  });
+
   it("unwraps and decodes a single thread response", async () => {
     const { threads, makeRequest } = createCloudThreads();
     makeRequest.mockResolvedValue({ thread: threadResponse });
@@ -137,5 +186,13 @@ describe("AssistantCloudThreads responses", () => {
     await expect(threads.get("thread-1")).rejects.toThrow(
       'Invalid Assistant Cloud response for "thread.updated_at": expected a canonical ISO timestamp',
     );
+  });
+});
+
+describe("runStaleAfterMs", () => {
+  it("waits two and a half reported beats when that is longer than staleAfter", () => {
+    expect(runStaleAfterMs(30_000, undefined)).toBe(30_000);
+    expect(runStaleAfterMs(30_000, 20_000)).toBe(50_000);
+    expect(runStaleAfterMs(120_000, 20_000)).toBe(120_000);
   });
 });

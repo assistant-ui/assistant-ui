@@ -111,7 +111,13 @@ export function ownerOf(
       return (
         buffers(messages).find(
           (buffer) =>
-            buffer.reasoningParts.has(id) || buffer.hiddenReasoningIds.has(id),
+            buffer.reasoningParts.has(id) ||
+            buffer.hiddenReasoningIds.has(id) ||
+            (event.type === "REASONING_ENCRYPTED_VALUE" &&
+              (buffer.toolCalls.has(id) ||
+                Array.from(buffer.toolCalls.values()).some(
+                  (call) => call.toolMessageId === id,
+                ))),
         ) ?? messages.current
       );
     }

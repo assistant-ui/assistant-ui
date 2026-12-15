@@ -205,6 +205,22 @@ export function handleReasoningEncryptedValue(
   message: RunMessageContext,
   event: Extract<AgUiEvent, { type: "REASONING_ENCRYPTED_VALUE" }>,
 ) {
+  if (event.subtype === "tool-call") {
+    const call = message.buffer.toolCalls.get(event.entityId);
+    if (call) {
+      call.encryptedValue = event.encryptedValue;
+      message.emit();
+    }
+    return;
+  }
+  const resultOf = Array.from(message.buffer.toolCalls.values()).find(
+    (call) => call.toolMessageId === event.entityId,
+  );
+  if (event.subtype === "message" && resultOf) {
+    resultOf.resultEncryptedValue = event.encryptedValue;
+    message.emit();
+    return;
+  }
   if (event.subtype === "message") {
     const scope = scopeOf(event);
     const entityKey = partKey(scope, event.entityId);

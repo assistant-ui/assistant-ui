@@ -35,6 +35,26 @@ export const runStatusOf = (state: CloudRunState | undefined) =>
       ? RUN_STALE_STATUS
       : runInProgressStatus(state.staleInMs);
 
+/**
+ * The row a loaded thread opens on while a run is in progress in it: the
+ * run's reply once stored, else the message it answers. So the newest run
+ * stays current, also over a reply stored after it opened, such as a
+ * superseded run's. Undefined when no fresh run is listed or that row did
+ * not load; the newest row is then the head.
+ */
+export const runHeadRowOf = (
+  persistence: CloudMessagePersistence,
+  threadId: string,
+  loaded: (rowId: string) => boolean,
+): string | undefined => {
+  const read = persistence.threadRunOf(threadId);
+  if (!read?.run) return undefined;
+  const state = persistence.runStateOf(read.run, Date.now() - read.readAt);
+  if (state?.status !== "in-progress") return undefined;
+  const row = read.run.message_id ?? read.run.parent_id;
+  return row !== null && loaded(row) ? row : undefined;
+};
+
 export const endPhaseOf = (message: ThreadMessage): CloudMessageRunPhase => {
   const { status } = message;
   if (status?.type !== "incomplete") return "done";

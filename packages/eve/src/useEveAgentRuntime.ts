@@ -28,7 +28,10 @@ import {
   useRemoteThreadListRuntime,
   useRuntimeAdapters,
 } from "@assistant-ui/core/react";
-import { invokeUserCallback } from "@assistant-ui/core/internal";
+import {
+  invokeUserCallback,
+  ThreadMessageConverter,
+} from "@assistant-ui/core/internal";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import { useAui } from "@assistant-ui/store";
 import type { AssistantCloud } from "assistant-cloud";
@@ -37,7 +40,7 @@ import { activeTurn, idle, type JsonObject } from "eve/events";
 import type { Delivery } from "eve/sessions";
 import {
   collectInterruptedTurnEvents,
-  convertEveMessages,
+  convertEveMessagesWithCache,
   findEveInputRequest,
   getEveMessageContent,
   toEveInputResponse,
@@ -233,6 +236,7 @@ const useEveThreadRuntime = (
     null,
   );
   const createdAtByMessageIdRef = useRef(new Map<string, Date>());
+  const [messageConverter] = useState(() => new ThreadMessageConverter());
   const stagedInputsRef = useRef(
     new Map<
       string,
@@ -240,10 +244,12 @@ const useEveThreadRuntime = (
     >(),
   );
 
+  const currentActiveTurn = activeTurn(agent.view);
+  const activeTurnId = currentActiveTurn?.turnId;
   const providerIsRunning =
     agent.status === "busy" ||
     (agent.status !== "resuming" &&
-      activeTurn(agent.view) !== undefined &&
+      currentActiveTurn !== undefined &&
       !idle(agent.view));
 
   // Kept apart from the message memo so events that teach no timestamp keep
@@ -270,10 +276,12 @@ const useEveThreadRuntime = (
       if (!messageIds.has(messageId)) createdAtByMessageId.delete(messageId);
     }
 
-    return convertEveMessages(
+    return convertEveMessagesWithCache(
+      messageConverter,
       { messages: agent.messages },
       {
         isRunning: providerIsRunning,
+        activeTurnId,
         error: agent.error,
         events: interruptionEvents,
         getCreatedAt: (message) => {
@@ -294,9 +302,11 @@ const useEveThreadRuntime = (
       },
     );
   }, [
+    activeTurnId,
     agent.messages,
     agent.error,
     interruptionEvents,
+    messageConverter,
     providerIsRunning,
     turnTimestamps,
   ]);
@@ -312,11 +322,13 @@ const useEveThreadRuntime = (
   }, [agent, messages]);
 
   // Eve commands resolve on acceptance, so each dispatch also waits for its
-  // delivery to settle; a pending chain link is exactly an unsettled turn, and
-  // chaining every dispatch serializes them without watching status.
+  // delivery to settle; sendChainRef holds full turn settlement for sends and
+  // resumes, while approvalGateRef lets sibling interaction answers dispatch as
+  // soon as the prior answer is accepted without unblocking later sends early.
   const deliveryReadsRef = useRef(new AbortController());
-  const lastDeliveryFailedRef = useRef(false);
   const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+  const approvalGateRef = useRef<Promise<void>>(Promise.resolve());
+  const activeApprovalCountRef = useRef(0);
   const sendEpochRef = useRef(0);
   // A cancel drops the queued send but keeps its draft for a later promotion;
   // only a reset discards the draft with the session, so the two need separate
@@ -328,34 +340,48 @@ const useEveThreadRuntime = (
     null,
   );
 
-  const settleDelivery = async (pending: Promise<Delivery>) => {
-    const signal = deliveryReadsRef.current.signal;
-    const receipt = await pending;
+  const settleReceipt = async (
+    receipt: Delivery,
+    signal: AbortSignal,
+  ): Promise<boolean> => {
     try {
       const result = await receipt.result({ signal });
-      if (!signal.aborted) {
-        lastDeliveryFailedRef.current = result.status === "failed";
-      }
+      return !signal.aborted && result.status === "failed";
     } catch (error) {
       // Only a reset aborts these reads, and the delivery already reached the
       // old session, so it settles instead of handing its draft back.
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       throw error;
     }
   };
 
+  const settleDelivery = async (pending: Promise<Delivery>) => {
+    const signal = deliveryReadsRef.current.signal;
+    const receipt = await pending;
+    return settleReceipt(receipt, signal);
+  };
+
   const enqueueSend = useCallback(
-    (
-      dispatch: () => Promise<void>,
+    <T>(
+      dispatch: () => Promise<T>,
       epochRef: { current: number } = sendEpochRef,
     ) => {
       const epoch = epochRef.current;
+      let settled!: Promise<void>;
       const next = sendChainRef.current.then(() => {
         if (!isMountedRef.current) throw sendAbandonedError;
         if (epoch !== epochRef.current) throw sendCancelledError;
+        approvalGateRef.current = settled;
         return dispatch();
       });
-      sendChainRef.current = next.catch(() => {});
+      settled = next.then(
+        () => {},
+        () => {},
+      );
+      sendChainRef.current = settled;
+      if (activeApprovalCountRef.current === 0) {
+        approvalGateRef.current = settled;
+      }
       return next;
     },
     [],
@@ -460,10 +486,11 @@ const useEveThreadRuntime = (
     // into the new one.
     sendEpochRef.current += 1;
     resetEpochRef.current += 1;
-    lastDeliveryFailedRef.current = false;
     deliveryReadsRef.current.abort();
     deliveryReadsRef.current = new AbortController();
     sendChainRef.current = Promise.resolve();
+    approvalGateRef.current = Promise.resolve();
+    activeApprovalCountRef.current = 0;
     setStagedMessages(null);
     stagedInputsRef.current.clear();
     agent.newSession();
@@ -555,8 +582,9 @@ const useEveThreadRuntime = (
                 stagedMessage.id === parentId && hasRunConfig(config.runConfig)
                   ? config.runConfig
                   : input.runConfig;
+              let failed = false;
               try {
-                await enqueueSend(() =>
+                failed = await enqueueSend(() =>
                   settleDelivery(
                     agent.send(
                       getEveMessageContent(input.message),
@@ -575,7 +603,7 @@ const useEveThreadRuntime = (
                 if (isDroppedSend(error)) return;
                 throw error;
               }
-              if (lastDeliveryFailedRef.current) return;
+              if (failed) return;
             }
           },
         }
@@ -599,7 +627,35 @@ const useEveThreadRuntime = (
         response,
         findEveInputRequest(agent, response.approvalId),
       );
-      return enqueueSend(() => settleDelivery(agent.respond([answer]))).catch(
+      const epoch = sendEpochRef.current;
+      const resetEpoch = resetEpochRef.current;
+      activeApprovalCountRef.current += 1;
+      const accepted = approvalGateRef.current.then(async () => {
+        if (!isMountedRef.current) throw sendAbandonedError;
+        if (epoch !== sendEpochRef.current) throw sendCancelledError;
+        const signal = deliveryReadsRef.current.signal;
+        const receipt = await agentRef.current.respond([answer]);
+        return { receipt, signal };
+      });
+      approvalGateRef.current = accepted.then(
+        () => {},
+        () => {},
+      );
+      const settled = accepted.then(({ receipt, signal }) =>
+        settleReceipt(receipt, signal),
+      );
+      const releaseApproval = () => {
+        if (resetEpoch === resetEpochRef.current) {
+          activeApprovalCountRef.current -= 1;
+        }
+      };
+      const settledBarrier = settled.then(releaseApproval, releaseApproval);
+      sendChainRef.current = Promise.all([
+        sendChainRef.current,
+        settledBarrier,
+      ]).then(() => {});
+      return settled.then(
+        () => {},
         (error) => {
           if (!isDroppedSend(error)) throw error;
         },

@@ -16,13 +16,14 @@ import {
   toThreadMessages,
   type DurableThreadSummary,
 } from "@/lib/durable-agent";
+import { createRandomId } from "@/lib/random-id";
 
 const baseUrl =
   process.env["NEXT_PUBLIC_DURABLE_AGENT_URL"] ?? "http://localhost:8000";
 
 const initialThreadId = () => {
   const fromUrl = new URLSearchParams(window.location.search).get("thread");
-  return fromUrl ?? crypto.randomUUID();
+  return fromUrl ?? createRandomId();
 };
 
 const showThread = (threadId: string) => {
@@ -76,7 +77,7 @@ export function MyRuntimeProvider({
         id,
         title,
       })),
-      onSwitchToNewThread: () => select(crypto.randomUUID()),
+      onSwitchToNewThread: () => select(createRandomId()),
       onSwitchToThread: async (id: string) => {
         // Load first, so a failed load leaves the current thread selected.
         const thread = await agent.getThread(id);

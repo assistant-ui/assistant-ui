@@ -23,6 +23,7 @@ export type AgUiToolCall = {
   id: string;
   type: "function";
   function: { name: string; arguments: string };
+  encryptedValue?: string;
 };
 
 export type AgUiMessage =
@@ -61,6 +62,7 @@ export type AgUiMessage =
       content: string | ContentPart[];
       toolCallId: string;
       error?: string;
+      encryptedValue?: string;
       metadata?: Record<string, unknown>;
     };
 

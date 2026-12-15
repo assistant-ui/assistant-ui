@@ -65,6 +65,7 @@ type AgUiMessage = {
   content: string | ContentPart[];
   toolCallId: string;
   error?: string;
+  encryptedValue?: string;
   metadata?: Record<string, unknown>;
 };
 
@@ -93,6 +94,7 @@ type AgUiToolCall = {
     name: string;
     arguments: string;
   };
+  encryptedValue?: string;
 };
 
 type AppendMessage = Omit<ThreadMessage, "id"> & {

@@ -15,6 +15,7 @@ import { AssistantCloud } from "assistant-cloud";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAgUiRuntime } from "./useAgUiRuntime";
 import { agUiWireMessageId } from "./runtime/adapter/conversions";
+import storedReply from "../../../python/assistant-stream/tests/fixtures/ag_ui_stored_reply.json";
 
 // A thread switch settles once React renders the new main thread.
 const settleOutsideAct = createSettleOutsideAct(act, waitFor);
@@ -30,7 +31,12 @@ type Row = {
 
 type Call = { method: string; path: string; body: any };
 
-const createServer = (rows: Row[], run: unknown = null) => {
+// `agentEvents` is what the agent at http://agent.test streams, as server-sent events.
+const createServer = (
+  rows: Row[],
+  run: unknown = null,
+  agentEvents: readonly unknown[] = [],
+) => {
   const calls: Call[] = [];
   let created = 0;
   const at = new Date(0).toISOString();
@@ -42,6 +48,13 @@ const createServer = (rows: Row[], run: unknown = null) => {
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
+      if (url.host === "agent.test")
+        return new Response(
+          agentEvents
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join(""),
+          { headers: { "content-type": "text/event-stream" } },
+        );
       const method = init?.method ?? "GET";
       const path = url.pathname.replace(/^\/v1/, "");
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -157,9 +170,17 @@ class ScriptedAgent extends HttpAgent {
   override abortRun() {}
 }
 
-const renderApp = async (
+const renderApp = async <Agent extends HttpAgent = ScriptedAgent>(
   server: ReturnType<typeof createServer>,
-  staleAfter?: number,
+  {
+    staleAfter,
+    agent = new ScriptedAgent() as HttpAgent as Agent,
+    joinStrategy,
+  }: {
+    staleAfter?: number;
+    agent?: Agent;
+    joinStrategy?: "concat-content";
+  } = {},
 ) => {
   const cloud = new AssistantCloud({
     baseUrl: "http://cloud.test",
@@ -168,7 +189,6 @@ const renderApp = async (
     workspaceId: "workspace",
     telemetry: false,
   });
-  const agent = new ScriptedAgent();
   let aui!: AssistantClient;
   let runtime!: AssistantRuntime;
   const hooks: {
@@ -189,7 +209,10 @@ const renderApp = async (
     runtime = useRemoteThreadListRuntime({
       adapter,
       runtimeHook: function RuntimeHook() {
-        return useAgUiRuntime({ agent });
+        return useAgUiRuntime({
+          agent,
+          ...(joinStrategy ? { joinStrategy } : undefined),
+        });
       },
     });
     return (
@@ -211,6 +234,18 @@ const renderApp = async (
     getRuntime: () => runtime,
   };
 };
+
+// A subagent's message is stamped with the clock of whoever stores it.
+const storedReplyShape = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(storedReplyShape)
+    : value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => key !== "createdAt")
+            .map(([key, entry]) => [key, storedReplyShape(entry)]),
+        )
+      : value;
 
 const userRow: Row = {
   id: "u1",
@@ -262,6 +297,31 @@ describe("useAgUiRuntime with Assistant Cloud run leases", () => {
     });
     expect(replyCreates(server.calls)).toHaveLength(1);
   });
+
+  // The durable server's AgUiMessageFolder (python/assistant-stream) is held to the same fixture.
+  it.each(storedReply.cases)(
+    "stores the reply the durable server stores for the same events: $name",
+    async ({ events, stored }) => {
+      const server = createServer([], null, events);
+      const { getAui } = await renderApp(server, {
+        agent: new HttpAgent({ url: "http://agent.test" }),
+        joinStrategy: "concat-content",
+      });
+      await act(async () => {
+        getAui().thread.append("hello");
+      });
+      await waitFor(() => expect(replyCreates(server.calls)).toHaveLength(1));
+      const { status, content, metadata } = replyCreates(server.calls)[0]!.body
+        .content;
+      expect(
+        storedReplyShape({
+          status,
+          content,
+          metadata: { custom: metadata.custom },
+        }),
+      ).toEqual(stored);
+    },
+  );
 
   it("resumes an interrupted thread from the user's message without a branch", async () => {
     const server = createServer([userRow], {

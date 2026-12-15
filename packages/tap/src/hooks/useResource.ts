@@ -73,10 +73,16 @@ export function useResource<E extends ResourceElement<any>>(
 
   const cell = useHostLifecycle(fiber);
   useEffect(() => {
+    const previous = state.fiber;
     state.currentDeps = state.wipDeps;
     state.current = state.wip;
     state.fiber = fiber;
     state.key = element.key;
+    // A disconnect runs the cleanup below while `previous` is still hosted, so
+    // it keeps it; the commit that replaces it releases it instead
+    if (cell !== null && previous !== fiber && !previous.isReleased) {
+      unmountResourceFiber(previous, true);
+    }
     commitResourceFiber(fiber);
     if (cell !== null) {
       return () => {

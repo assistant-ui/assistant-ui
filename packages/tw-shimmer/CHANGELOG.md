@@ -1,5 +1,11 @@
 # tw-shimmer
 
+## 0.4.15
+
+### Patch Changes
+
+- [#11053](https://github.com/assistant-ui/assistant-ui/pull/11053) [`c058a2d`](https://github.com/assistant-ui/assistant-ui/commit/c058a2d270eb1de13d7cf87361101fae9997be96) - chore: format sources with oxfmt 0.81 ([@okisdev](https://github.com/okisdev))
+
 ## 0.4.14
 
 ### Patch Changes

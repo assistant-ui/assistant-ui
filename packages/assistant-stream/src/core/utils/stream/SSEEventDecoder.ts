@@ -140,12 +140,14 @@ class SSEEventDecoderImpl {
       return null;
     }
 
-    if (this.lineChunks.length > 0) {
-      this.processLine(this.lineChunks.join(""));
+    try {
+      if (this.lineChunks.length > 0) {
+        this.processLine(this.lineChunks.join(""));
+      }
+    } finally {
+      this.resetLine();
+      this.pendingLF = false;
     }
-
-    this.resetLine();
-    this.pendingLF = false;
     return this.dispatchEvent();
   }
 

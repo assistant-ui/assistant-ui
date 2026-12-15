@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-a2a",
-  "version": "0.2.55",
+  "version": "0.2.56",
   "description": "A2A (Agent-to-Agent) v1.0 protocol adapter for assistant-ui",
   "keywords": [
     "a2a",
@@ -38,9 +38,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.38",
-    "@assistant-ui/generative-ui": "^0.0.13",
-    "assistant-stream": "^0.3.59"
+    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/generative-ui": "^0.0.14",
+    "assistant-stream": "^0.3.60"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",

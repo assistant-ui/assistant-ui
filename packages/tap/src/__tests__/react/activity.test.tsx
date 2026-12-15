@@ -12,6 +12,7 @@ import {
 } from "../../index";
 import { useState as useResourceState } from "../../react-hooks/useState";
 import { useEffect as useResourceEffect } from "../../react-hooks/useEffect";
+import { useInsertionEffect as useResourceInsertionEffect } from "../../react-hooks/useInsertionEffect";
 
 const onReact18 = version.startsWith("18.");
 
@@ -224,6 +225,42 @@ describe.skipIf(onReact18)("resources under <Activity>", () => {
     events.length = 0;
     rerender(<App hidden={false} swapped={true} />);
     expect(events).toEqual(["mount:second"]);
+  });
+
+  it("useResource inside a resource releases a child it swapped while hidden", () => {
+    const events: string[] = [];
+    const useFirst = () => {
+      useResourceInsertionEffect(() => {
+        events.push("insert:first");
+        return () => events.push("remove:first");
+      }, []);
+      return "first";
+    };
+    const useSecond = () => "second";
+    const First = resource(useFirst);
+    const Second = resource(useSecond);
+    const useParent = ({ swapped }: { swapped: boolean }) =>
+      useResource(swapped ? Second() : First());
+    const Parent = resource(useParent);
+
+    const Inner = memo(function Inner({ swapped }: { swapped: boolean }) {
+      return <>{useResource(Parent({ swapped }))}</>;
+    });
+    function App({ hidden, swapped }: { hidden: boolean; swapped: boolean }) {
+      return (
+        <Activity mode={hidden ? "hidden" : "visible"}>
+          <Inner swapped={swapped} />
+        </Activity>
+      );
+    }
+
+    const { rerender } = render(<App hidden={false} swapped={false} />);
+    rerender(<App hidden={true} swapped={false} />);
+    rerender(<App hidden={true} swapped={true} />);
+    expect(events).toEqual(["insert:first"]);
+
+    rerender(<App hidden={false} swapped={true} />);
+    expect(events).toEqual(["insert:first", "remove:first"]);
   });
 
   it("useTapRoot does not replay a hidden re-render's record over a later tap update", () => {

@@ -431,6 +431,8 @@ export class MessageRepository {
 
     if (this.head === message) {
       this.head = findHead(replacement ?? this.root);
+      // A replacement on another branch is not on the selected path yet
+      if (this.head) this.selectPathTo(this.head);
     }
 
     this._messages.dirty();

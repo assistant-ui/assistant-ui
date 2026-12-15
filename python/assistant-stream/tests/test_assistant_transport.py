@@ -463,6 +463,21 @@ async def test_assistant_transport_encoder_update_state_shape():
 
 
 @pytest.mark.anyio
+async def test_assistant_transport_encoder_writes_non_finite_numbers_as_null():
+    async def run(controller: RunController):
+        controller.state = {"loss": float("nan")}
+
+    frames = [
+        line async for line in AssistantTransportEncoder().encode_stream(create_run(run))
+    ]
+
+    assert json.loads(frames[0][len("data: ") :], parse_constant=pytest.fail) == {
+        "type": "update-state",
+        "operations": [{"type": "set", "path": [], "value": {"loss": None}}],
+    }
+
+
+@pytest.mark.anyio
 async def test_assistant_transport_encoder_canonical_wire_shape():
     """Cross-language wire contract: the encoder emits the canonical
     assistant-transport shape consumed by the TS AssistantTransportDecoder and
