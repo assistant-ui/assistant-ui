@@ -27,14 +27,26 @@ describe("viewport", () => {
   });
 });
 
+// Both forms Farm reads as an async default export.
+function hasAsyncDefaultExport(source: string) {
+  if (/\bexport\s+default\s+async\b/.test(source)) return true;
+  const name =
+    /\bexport\s+default\s+(?!function\b|class\b)([A-Za-z_]\w*)\s*(?:;|$)/m.exec(
+      source,
+    )?.[1];
+  return (
+    name !== undefined &&
+    new RegExp(
+      `\\basync\\s+function\\s+${name}\\b|\\b${name}\\s*=\\s*async\\b`,
+    ).test(source)
+  );
+}
+
 describe("layouts", () => {
   it("are synchronous, so Farm hydrates their client components", () => {
     const app = import.meta.dirname;
     const asyncLayouts = globSync("**/layout.tsx", { cwd: app }).filter(
-      (file) =>
-        /\bexport\s+default\s+async\b/.test(
-          readFileSync(join(app, file), "utf8"),
-        ),
+      (file) => hasAsyncDefaultExport(readFileSync(join(app, file), "utf8")),
     );
 
     expect(asyncLayouts).toEqual([]);
