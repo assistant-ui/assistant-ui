@@ -44,7 +44,7 @@ export function ChatPanelUserMessage({
       data-slot="chat-panel-user-message"
       className={cn(
         field,
-        "fade-in slide-in-from-bottom-1 animate-in self-end rounded-2xl px-3 py-1.5 text-xs duration-300",
+        "fade-in slide-in-from-bottom-1 animate-in self-end rounded-2xl px-3 py-1.5 text-xs duration-300 motion-reduce:animate-none",
         className,
       )}
       {...props}
@@ -76,7 +76,7 @@ export function ChatPanelTyping({
     <div
       data-slot="chat-panel-typing"
       className={cn(
-        "fade-in animate-in flex gap-1 self-start px-1 duration-300",
+        "fade-in animate-in flex gap-1 self-start px-1 duration-300 motion-reduce:animate-none",
         className,
       )}
       {...props}

@@ -638,6 +638,61 @@ describe("McpAppFrame", () => {
     sandboxBridge.dispose();
   });
 
+  it("flushes only the current output when it changes in the commit that initializes", () => {
+    let createBridge: SandboxHostProps["createBridge"] | null = null;
+    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
+      createBridge ??= props.createBridge;
+      return null;
+    });
+    const bridge: McpAppBridge = {
+      onMessage: vi.fn(),
+      dispose: vi.fn(),
+      notifyToolInput: vi.fn(),
+      notifyToolResult: vi.fn(),
+      notifyHostContextChanged: vi.fn(),
+    };
+    createMcpAppBridgeMock.mockReturnValue(bridge);
+
+    let initialize: (() => void) | undefined;
+    function InitializeBeforePassiveEffects() {
+      useLayoutEffect(() => initialize?.());
+      return null;
+    }
+    const view = (output: unknown) => (
+      <>
+        <McpAppFrame
+          app={{ resourceUri: "ui://example/widget" }}
+          resource={{
+            uri: "ui://example/widget",
+            mimeType: MCP_APP_MIME_TYPE,
+            html: "",
+          }}
+          output={output}
+        />
+        <InitializeBeforePassiveEffects />
+      </>
+    );
+    const rendered = render(view("stale"));
+    const sandboxBridge = createBridge!(
+      {
+        iframe: document.createElement("iframe"),
+        origin: "https://widget.example",
+        sendMessage: vi.fn(),
+      },
+      { setHeight: vi.fn() },
+    );
+    const options = createMcpAppBridgeMock.mock
+      .calls[0]![0] as CreateMcpAppBridgeOptions;
+    initialize = () => options.handlers?.onInitialized?.({});
+
+    rendered.rerender(view("current"));
+
+    expect(vi.mocked(bridge.notifyToolResult).mock.calls).toEqual([
+      ["current"],
+    ]);
+    sandboxBridge.dispose();
+  });
+
   it("does not repeat the empty context the bridge already delivered", () => {
     let createBridge: SandboxHostProps["createBridge"] | null = null;
     sandboxHostMock.mockImplementation((props: SandboxHostProps) => {

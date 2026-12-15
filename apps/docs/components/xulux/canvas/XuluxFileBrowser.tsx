@@ -202,6 +202,7 @@ export function XuluxSourceCode({
     <div className="[&_code]:!text-xs [&_pre]:!bg-transparent [&_pre]:!p-4 [&_pre]:!text-xs [&_pre]:!leading-relaxed">
       <ShikiHighlighter
         language={language}
+        engine="javascript"
         theme={{
           dark: "github-dark-default",
           light: "github-light-default",

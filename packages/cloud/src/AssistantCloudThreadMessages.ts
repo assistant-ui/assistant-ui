@@ -35,6 +35,8 @@ export type CloudMessageRun = {
   status: "running" | "ended";
   /** Time since the lease's last heartbeat, measured by the server when it listed the message. */
   last_heartbeat_ms_ago: number;
+  /** How often the holder beats. Absent from Assistant Cloud before v0.2.13. */
+  heartbeat_interval_ms?: number | undefined;
 };
 
 /** A thread's running lease, as a message list reports it. */
@@ -143,6 +145,14 @@ const decodeCloudMessageRun = (
       run.last_heartbeat_ms_ago,
       `${field}.last_heartbeat_ms_ago`,
     ),
+    ...(run.heartbeat_interval_ms !== undefined
+      ? {
+          heartbeat_interval_ms: readCloudPositiveNumber(
+            run.heartbeat_interval_ms,
+            `${field}.heartbeat_interval_ms`,
+          ),
+        }
+      : undefined),
   };
 };
 

@@ -393,8 +393,11 @@ describe("primitive predicates", () => {
         runConfig: { custom: { model: "gpt-test" } },
       };
       const aui = {
-        thread: { getState: () => thread, append },
-        composer: { getState: () => composer, setText },
+        thread: {
+          getState: () => thread,
+          append,
+          composer: () => ({ getState: () => composer, setText }),
+        },
       } as unknown as Parameters<typeof triggerSuggestion>[0];
       return { append, setText, aui };
     };

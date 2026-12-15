@@ -45,6 +45,7 @@ const createCloudRunningThreads = (
   let fastUntil = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let polling = false;
+  let pollFailing = false;
   let refreshPending = false;
   // When a run this session followed ended: a list read before that must not report its thread as running again.
   const settledAt = new Map<string, number>();
@@ -57,6 +58,12 @@ const createCloudRunningThreads = (
   const pageHidden = () =>
     typeof document !== "undefined" && document.hidden === true;
 
+  const pruneSettledAt = (now: number) => {
+    for (const [id, at] of settledAt) {
+      if (now - at > POLL_RUNNING_MS) settledAt.delete(id);
+    }
+  };
+
   const set = (next: ReadonlySet<string>) => {
     if (next.size === running.size && [...next].every((id) => running.has(id)))
       return;
@@ -68,6 +75,8 @@ const createCloudRunningThreads = (
   };
 
   const record = (threads: readonly CloudThread[]) => {
+    const now = Date.now();
+    pruneSettledAt(now);
     if (!getOptions().enabled) {
       set(EMPTY);
       return;
@@ -82,7 +91,7 @@ const createCloudRunningThreads = (
       // The list read it, so a failed off-page read of it no longer counts.
       unlistedFailures.delete(thread.id);
       if (
-        Date.now() - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
+        now - (settledAt.get(thread.id) ?? 0) > POLL_RUNNING_MS &&
         thread.run &&
         thread.run.last_heartbeat_ms_ago <
           runStaleAfterMs(staleAfter, thread.run.heartbeat_interval_ms)
@@ -95,6 +104,7 @@ const createCloudRunningThreads = (
 
   const poll = async () => {
     if (pageHidden() || !getOptions().enabled) return;
+    pruneSettledAt(Date.now());
     const { threads } = await cloud.threads.list({ limit: POLL_PAGE_SIZE });
     record(threads);
     if (pageHidden() || !getOptions().enabled) return;
@@ -119,11 +129,16 @@ const createCloudRunningThreads = (
         cloud.threads
           .get(id)
           // Only a thread Cloud no longer has is gone; any other failure leaves its state as it was.
-          .catch((error) =>
-            error instanceof CloudAPIError && error.status === 404
-              ? undefined
-              : null,
-          ),
+          .catch((error: unknown) => {
+            if (error instanceof CloudAPIError && error.status === 404) {
+              return undefined;
+            }
+            console.warn(
+              `[assistant-ui] Could not read cloud thread "${id}":`,
+              error,
+            );
+            return null;
+          }),
       ),
     );
     const gone = batch.filter((_, index) => fetched[index] === undefined);
@@ -171,6 +186,7 @@ const createCloudRunningThreads = (
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     if (!getOptions().enabled) {
+      pollFailing = false;
       refreshPending = false;
       set(EMPTY);
       return;
@@ -180,6 +196,7 @@ const createCloudRunningThreads = (
       () => {
         timer = undefined;
         if (!getOptions().enabled) {
+          pollFailing = false;
           refreshPending = false;
           set(EMPTY);
           return;
@@ -187,7 +204,18 @@ const createCloudRunningThreads = (
         if (polling || !supported || pageHidden()) return;
         polling = true;
         void poll()
-          .catch(() => undefined)
+          .then(() => {
+            pollFailing = false;
+          })
+          .catch((error: unknown) => {
+            if (!pollFailing) {
+              pollFailing = true;
+              console.warn(
+                "[assistant-ui] Cloud running-threads poll failed:",
+                error,
+              );
+            }
+          })
           .finally(() => {
             polling = false;
             const immediate = refreshPending;
@@ -226,7 +254,9 @@ const createCloudRunningThreads = (
     },
     record,
     settled: (threadId) => {
-      settledAt.set(threadId, Date.now());
+      const now = Date.now();
+      pruneSettledAt(now);
+      settledAt.set(threadId, now);
       unlistedFailures.delete(threadId);
       if (!running.has(threadId)) return;
       const next = new Set(running);

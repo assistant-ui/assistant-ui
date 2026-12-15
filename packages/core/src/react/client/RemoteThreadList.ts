@@ -430,10 +430,24 @@ const useRemoteThreadListView = ({
   // The one rule for an item's isMounted, read by the list item, the body's
   // copy of it, and (through the store) a hosting runtime's item state.
   const isBodyMounted = (bodyId: string) => hasThreadRuntime?.(bodyId) ?? true;
-  // Threads the backend runs, mounted here or not.
+  // Threads the backend runs, mounted here or not. A store may be a class
+  // instance, so its methods are called on it rather than through detached
+  // references.
+  const subscribeRunning = useMemo(
+    () =>
+      runningThreads
+        ? (listener: () => void) => runningThreads.subscribe(listener)
+        : subscribeToNothing,
+    [runningThreads],
+  );
+  const readRunning = useMemo(
+    () =>
+      runningThreads ? () => runningThreads.getSnapshot() : getNoRunningThreads,
+    [runningThreads],
+  );
   const remoteRunning = useSyncExternalStore(
-    runningThreads?.subscribe ?? subscribeToNothing,
-    runningThreads?.getSnapshot ?? getNoRunningThreads,
+    subscribeRunning,
+    readRunning,
     getNoRunningThreads,
   );
   const runsRemotely = (data: RemoteThreadData) =>
