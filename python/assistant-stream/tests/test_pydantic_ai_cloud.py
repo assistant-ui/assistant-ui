@@ -476,6 +476,7 @@ def test_a_run_whose_message_never_reaches_cloud_stores_nothing() -> None:
         await _start(durable)
         await finished.wait()
 
+        assert cloud.paths("POST").count("POST /threads/thread_1/runs") == 1
         assert cloud.rows == []
         assert cloud.leases == {}
         thread = await durable.get_thread("durable-1")

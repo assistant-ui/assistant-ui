@@ -450,11 +450,15 @@ class CloudRun:
             ended = self._finished_at
             if missing:
                 # A run that already ended waits a little longer for its message, then gives up.
-                if now >= started + self._cloud._open_timeout or (
-                    ended is not None and now >= ended + _OPEN_GRACE_AFTER_END
-                ):
+                deadline = started + self._cloud._open_timeout
+                if ended is not None:
+                    deadline = min(deadline, ended + _OPEN_GRACE_AFTER_END)
+                if deadline - now <= _OPEN_RETRY_INTERVAL:
                     break
                 delay = _OPEN_RETRY_INTERVAL
+                await asyncio.sleep(delay)
+                if time.monotonic() >= deadline:
+                    break
             else:
                 if ended is not None and now >= ended + self._cloud._retry_for:
                     logger.warning(
@@ -463,7 +467,7 @@ class CloudRun:
                     )
                     return False
                 delay = min(delay * 2, _MAX_RETRY_DELAY)
-            await asyncio.sleep(delay)
+                await asyncio.sleep(delay)
         logger.warning(
             "Assistant Cloud has no thread %r with message %r; "
             "the run's reply is not stored there",
