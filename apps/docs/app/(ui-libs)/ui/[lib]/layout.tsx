@@ -6,7 +6,7 @@ import { UI_LIBS, getUiLib } from "@/lib/ui-libs";
 
 // A UI library's gallery is reached from /oss, so it keeps that page's chrome
 // rather than the site nav, which lists only /elements.
-export default async function UiLibLayout({
+export default function UiLibLayout({
   children,
   params,
 }: LayoutProps<"/ui/[lib]">) {

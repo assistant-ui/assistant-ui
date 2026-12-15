@@ -4,13 +4,13 @@ import { CatalogDetailLayout } from "@/components/pages/elements/catalog-detail-
 import { CatalogSidebar } from "@/components/pages/elements/elements-sidebar";
 import { getUiLib } from "@/lib/ui-libs";
 
-export default async function UiLibDetailLayout({
+export default function UiLibDetailLayout({
   children,
   params,
 }: LayoutProps<"/ui/[lib]">) {
   const lib = getUiLib(params.lib);
   if (!lib) notFound();
-  const { sections } = await lib.registry();
+  const { sections } = lib.registry;
 
   return (
     <CatalogDetailLayout

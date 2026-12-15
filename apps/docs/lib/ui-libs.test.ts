@@ -13,8 +13,8 @@ import { UI_LIBS, getUiLib, uiLibRegistryName } from "./ui-libs";
 const installable = new Set(registry.map((item) => item.name));
 
 describe.each(UI_LIBS.map((lib) => [lib.id, lib] as const))("%s", (id, lib) => {
-  it("installs every entry under its own prefix, with a page for each", async () => {
-    const { sections } = await lib.registry();
+  it("installs every entry under its own prefix, with a page for each", () => {
+    const { sections } = lib.registry;
     const slugs = sections.flatMap((section) =>
       section.elements.map((entry) => entry.slug),
     );

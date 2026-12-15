@@ -29,25 +29,20 @@ function tocTitle(node: unknown): string {
   return "";
 }
 
-async function lookup(params: { lib: string; slug: string }) {
+function lookup(params: { lib: string; slug: string }) {
   const { lib: id, slug } = params;
   const lib = getUiLib(id);
   if (!lib) return undefined;
-  const registry = await lib.registry();
-  const entries = registry.sections.flatMap((section) => section.elements);
+  const entries = lib.registry.sections.flatMap((section) => section.elements);
   const index = entries.findIndex((entry) => entry.slug === slug);
   if (index === -1) return undefined;
   return { lib, entries, index, entry: entries[index]! };
 }
 
-export async function generateStaticParams({
-  params,
-}: {
-  params: { lib: string };
-}) {
+export function generateStaticParams({ params }: { params: { lib: string } }) {
   const lib = getUiLib(params.lib);
   if (!lib) return [];
-  const { sections } = await lib.registry();
+  const { sections } = lib.registry;
   return sections.flatMap((section) =>
     section.elements.map((entry) => ({ slug: entry.slug })),
   );
@@ -56,7 +51,7 @@ export async function generateStaticParams({
 export async function generateMetadata({
   params,
 }: PageProps<"/ui/[lib]/[slug]">): Promise<Metadata> {
-  const found = await lookup(params);
+  const found = lookup(params);
   if (!found) return {};
   const title = `${found.entry.title} | ${found.lib.title}`;
   return {
@@ -74,7 +69,7 @@ function docsFor(lib: UiLib, slug: string) {
 export default async function UiLibEntryPage({
   params,
 }: PageProps<"/ui/[lib]/[slug]">) {
-  const found = await lookup(params);
+  const found = lookup(params);
   if (!found) notFound();
   const { lib, entries, index, entry } = found;
   const page = docsFor(lib, entry.slug);

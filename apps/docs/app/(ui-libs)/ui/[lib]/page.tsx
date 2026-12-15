@@ -31,7 +31,7 @@ export async function generateMetadata({
 export default async function UiLibPage({ params }: PageProps<"/ui/[lib]">) {
   const lib = getUiLib(params.lib);
   if (!lib) notFound();
-  const { sections } = await lib.registry();
+  const { sections } = lib.registry;
   const entries = sections.flatMap((section) => section.elements);
   // The cart is shared with /elements, so a library's entries are keyed by
   // their path to keep them apart.
