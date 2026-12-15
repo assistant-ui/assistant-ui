@@ -103,6 +103,7 @@ export function BuilderCodeOutput({ config }: BuilderCodeOutputProps) {
         >
           <ShikiHighlighter
             language={source.language}
+            engine="javascript"
             theme={{ dark: "vitesse-dark", light: "vitesse-light" }}
             addDefaultStyles={false}
             showLanguage={false}

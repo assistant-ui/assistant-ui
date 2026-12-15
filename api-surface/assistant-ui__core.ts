@@ -1334,6 +1334,7 @@ type CloudMessage = {
 type CloudMessageRun = {
   status: "ended" | "running";
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 type CloudRunEndReason = "cancelled" | "done" | "error";

@@ -942,6 +942,7 @@ const createSyntaxHighlighter = (
   }) => (
     <ShikiHighlighter
       language={language ?? "text"}
+      engine="javascript"
       theme={SHIKI_THEME_MAP[theme]}
       addDefaultStyles={false}
       showLanguage={false}

@@ -106,6 +106,7 @@ const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({ code, language }) => {
   return (
     <ShikiHighlighter
       language={language}
+      engine="javascript"
       theme={{ dark: "github-dark-default", light: "github-light-default" }}
       addDefaultStyles={false}
       showLanguage={false}

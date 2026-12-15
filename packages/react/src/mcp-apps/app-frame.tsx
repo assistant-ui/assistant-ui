@@ -214,9 +214,10 @@ export function McpAppFrame({
         lastSentInputRef.current = pendingInputRef.current;
         pendingInputRef.current = undefined;
       }
-      if (pendingOutputRef.current !== undefined) {
-        b.notifyToolResult(pendingOutputRef.current);
-        lastSentOutputRef.current = pendingOutputRef.current;
+      const output = liveRef.current.output;
+      if (pendingOutputRef.current !== undefined && output !== undefined) {
+        b.notifyToolResult(output);
+        lastSentOutputRef.current = output;
         pendingOutputRef.current = undefined;
       }
       if (pendingHostContextRef.current !== undefined) {
