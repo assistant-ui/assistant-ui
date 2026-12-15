@@ -29,10 +29,10 @@ const mocks = vi.hoisted(() => {
       thread: {
         getState: () => state.thread,
         append,
-      },
-      composer: {
-        getState: () => composerState,
-        setText,
+        composer: () => ({
+          getState: () => composerState,
+          setText,
+        }),
       },
     },
   };
