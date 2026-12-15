@@ -249,4 +249,47 @@ describe("POST /api/assistant-token", () => {
       error: "Request aborted",
     });
   });
+
+  it("returns 499 when the caller aborts while reading the response body", async () => {
+    process.env["ASSISTANT_API_KEY"] = "test-api-key";
+    const callerController = new AbortController();
+
+    let capturedSignal: AbortSignal | undefined;
+    let bodyPending!: () => void;
+    const bodyReady = new Promise<void>((resolve) => {
+      bodyPending = resolve;
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return {
+        ok: true,
+        status: 200,
+        json: () => {
+          bodyPending();
+          return new Promise<unknown>((_resolve, reject) => {
+            capturedSignal?.addEventListener("abort", () => {
+              reject(
+                capturedSignal?.reason ??
+                  new DOMException("Aborted", "AbortError"),
+              );
+            });
+          });
+        },
+      } as unknown as Response;
+    });
+
+    const responsePromise = POST(
+      makeRequest(VALID_USER_ID, callerController.signal),
+    );
+    await bodyReady;
+    callerController.abort();
+    const response = await responsePromise;
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(response.status).toBe(499);
+    await expect(response.json()).resolves.toEqual({
+      error: "Request aborted",
+    });
+  });
 });
