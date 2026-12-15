@@ -4313,6 +4313,7 @@ type SandboxHostConfig = {
   useShadowDom?: boolean;
   enableBrowserCaching?: boolean;
   salt?: string;
+  unsafeShimDomain?: string;
   product?: string;
   className?: string;
   style?: CSSProperties;

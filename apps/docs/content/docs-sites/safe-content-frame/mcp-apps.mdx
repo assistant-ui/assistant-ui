@@ -28,11 +28,12 @@ McpAppRenderer({
 | `enableBrowserCaching` | `false` | Derives the salt from the content, so repeated renders reuse one origin and its HTTP cache. Without it, each render uses a random salt. |
 | `salt` | random per render | Sets the salt yourself, for tests or a stable origin. |
 | `product` | `"assistant-ui-mcp-app"` | Scopes the hashed origin. |
+| `unsafeShimDomain` | `"scf.auiusercontent.com"` | Loads the shim from `<hash>-h184756.<domain>/<product>/shim.html` on a domain you host. Isolation holds only if the domain is a public suffix on the Public Suffix List; [Hosting the shim yourself](/generative-frame/docs/security#hosting-the-shim-yourself) lists what serving it needs. |
 | `useShadowDom` | `false` | Mounts the iframe inside a closed shadow root. |
 | `unsafeDocumentWrite` | unset | Forwarded to the frame together with the HTML. |
 | `className`, `style` | none | Applied to the container the frame mounts in. |
 
-The renderer does not expose `unsafeShimDomain`. Each option is described in the [API reference](/safe-content-frame/docs/api-reference).
+Each option is described in the [API reference](/safe-content-frame/docs/api-reference).
 
 Skip `allow-forms`. The widget document carries a content security policy with `form-action 'none'`, so a submitted form is blocked whatever the sandbox allows. Add `allow-popups` only when the widget itself opens windows; a link opened through the bridge's [`openLink`](/docs/tools/mcp-apps#bridge-protocol) goes through your handler instead.
 

@@ -19,6 +19,7 @@ export type SandboxHostConfig = {
   useShadowDom?: boolean;
   enableBrowserCaching?: boolean;
   salt?: string;
+  unsafeShimDomain?: string;
   product?: string;
   className?: string;
   style?: CSSProperties;
@@ -123,6 +124,9 @@ export function SandboxHost({
         enableBrowserCaching: sb.enableBrowserCaching,
       }),
       ...(sb?.salt !== undefined && { salt: sb.salt }),
+      ...(sb?.unsafeShimDomain !== undefined && {
+        unsafeShimDomain: sb.unsafeShimDomain,
+      }),
     });
 
     const renderOpts = {
