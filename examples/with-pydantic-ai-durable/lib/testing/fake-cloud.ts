@@ -87,6 +87,36 @@ export const startFakeCloud = async () => {
     return null;
   };
 
+  const paginate = <T extends { id: string }>(
+    items: T[],
+    query: URLSearchParams,
+    defaultLimit?: number,
+  ) => {
+    const after = query.get("after");
+    const cursorIndex = after
+      ? items.findIndex((item) => item.id === after)
+      : -1;
+    const start = cursorIndex >= 0 ? cursorIndex + 1 : 0;
+    const rawLimit = query.get("limit");
+    const parsedLimit = rawLimit === null ? defaultLimit : Number(rawLimit);
+    const limit =
+      parsedLimit !== undefined &&
+      Number.isFinite(parsedLimit) &&
+      parsedLimit > 0
+        ? Math.floor(parsedLimit)
+        : undefined;
+    const page =
+      limit === undefined
+        ? items.slice(start)
+        : items.slice(start, start + limit);
+    const hasMore = start + page.length < items.length;
+    return {
+      page,
+      has_more: hasMore,
+      next_cursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    };
+  };
+
   const handle = (
     caller: Caller,
     method: string,
@@ -99,19 +129,18 @@ export const startFakeCloud = async () => {
     if (path === "/threads" && method === "GET") {
       const externalId = query.get("external_id");
       const archived = query.get("is_archived") === "true";
+      const ordered = threads
+        .filter(
+          (thread) =>
+            thread.is_archived === archived &&
+            (!externalId || thread.external_id === externalId),
+        )
+        .toSorted((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+      const { page } = paginate(ordered, query);
       return [
         200,
         {
-          threads: threads
-            .filter(
-              (thread) =>
-                thread.is_archived === archived &&
-                (!externalId || thread.external_id === externalId),
-            )
-            .toSorted((a, b) =>
-              b.last_message_at.localeCompare(a.last_message_at),
-            )
-            .map(threadDto),
+          threads: page.map(threadDto),
         },
       ];
     }
@@ -142,34 +171,35 @@ export const startFakeCloud = async () => {
     if (section === "messages" && !itemId) {
       if (method === "GET") {
         const run = runOf(thread);
-        const limit = Number(query.get("limit") ?? 200);
+        const { page, has_more, next_cursor } = paginate(
+          thread.rows.toReversed(),
+          query,
+          200,
+        );
         return [
           200,
           {
-            messages: thread.rows
-              .toReversed()
-              .slice(0, limit)
-              .map((row) => ({
-                id: row.id,
-                external_id: row.external_id,
-                parent_id: row.parent_id,
-                created_at: at,
-                updated_at: at,
-                format: row.format,
-                content: row.content,
-                height: row.height,
-                ...(run && run.message_id === row.id
-                  ? {
-                      run: {
-                        status: run.status,
-                        last_heartbeat_ms_ago: run.last_heartbeat_ms_ago,
-                      },
-                    }
-                  : undefined),
-              })),
+            messages: page.map((row) => ({
+              id: row.id,
+              external_id: row.external_id,
+              parent_id: row.parent_id,
+              created_at: at,
+              updated_at: at,
+              format: row.format,
+              content: row.content,
+              height: row.height,
+              ...(run && run.message_id === row.id
+                ? {
+                    run: {
+                      status: run.status,
+                      last_heartbeat_ms_ago: run.last_heartbeat_ms_ago,
+                    },
+                  }
+                : undefined),
+            })),
             run,
-            has_more: false,
-            next_cursor: null,
+            has_more,
+            next_cursor,
           },
         ];
       }
@@ -194,7 +224,10 @@ export const startFakeCloud = async () => {
         if (existing) {
           existing.content = body.content;
           existing.writtenBy.push(caller);
-          if (lease) lease.beatAt = Date.now();
+          if (lease) {
+            lease.messageId = existing.id;
+            lease.beatAt = Date.now();
+          }
           return [200, { message_id: existing.id }];
         }
         const parent = parentOf(thread, body);
@@ -277,29 +310,55 @@ export const startFakeCloud = async () => {
 
   const server = createServer(
     async (request: IncomingMessage, response: ServerResponse) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(chunk as Buffer);
-      const text = Buffer.concat(chunks).toString();
-      const url = new URL(request.url ?? "/", "http://cloud.test");
-      const caller: Caller = String(
-        request.headers["user-agent"] ?? "",
-      ).startsWith("assistant-stream")
-        ? "server"
-        : "browser";
-      const [status, result] = handle(
-        caller,
-        request.method ?? "GET",
-        url.pathname.replace(/^\/v1/, ""),
-        url.searchParams,
-        text ? JSON.parse(text) : undefined,
-      );
-      response.writeHead(status, {
-        "content-type":
-          typeof result === "string" ? "text/plain" : "application/json",
-      });
-      response.end(
-        typeof result === "string" ? result : JSON.stringify(result),
-      );
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const text = Buffer.concat(chunks).toString();
+        let body: unknown;
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch {
+            response.writeHead(400, { "content-type": "application/json" });
+            response.end(JSON.stringify({ error: "Invalid JSON" }));
+            return;
+          }
+        }
+        const url = new URL(request.url ?? "/", "http://cloud.test");
+        const caller: Caller = String(
+          request.headers["user-agent"] ?? "",
+        ).startsWith("assistant-stream")
+          ? "server"
+          : "browser";
+        const [status, result] = handle(
+          caller,
+          request.method ?? "GET",
+          url.pathname.replace(/^\/v1/, ""),
+          url.searchParams,
+          body,
+        );
+        response.writeHead(status, {
+          "content-type":
+            typeof result === "string" ? "text/plain" : "application/json",
+        });
+        response.end(
+          typeof result === "string" ? result : JSON.stringify(result),
+        );
+      } catch (error) {
+        if (!response.headersSent) {
+          response.writeHead(500, { "content-type": "application/json" });
+          response.end(
+            JSON.stringify({
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Internal server error",
+            }),
+          );
+        } else {
+          response.end();
+        }
+      }
     },
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
