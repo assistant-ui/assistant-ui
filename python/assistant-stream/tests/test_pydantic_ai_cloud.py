@@ -20,6 +20,8 @@ from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import (
     AgentInfo,
+    DeltaThinkingCalls,
+    DeltaThinkingPart,
     DeltaToolCall,
     DeltaToolCalls,
     FunctionModel,
@@ -548,7 +550,7 @@ class OfflineWrites(FakeCloud):
     offline = False
 
     async def send(self, method, url, headers, body):
-        if self.offline and "/messages" in url and method in ("POST", "PUT"):
+        if self.offline and "/messages" in url and "lease_id" in (body or {}):
             self.calls.append((method, url, body, dict(headers)))
             return 503, {"error": "unavailable"}
         return await super().send(method, url, headers, body)
@@ -559,6 +561,11 @@ def _client(durable: DurableAGUI) -> httpx.AsyncClient:
         transport=httpx.ASGITransport(app=Starlette(routes=durable.routes())),
         base_url="http://test",
     )
+
+
+async def _drain(response: Any) -> None:
+    async for _ in response.body_iterator:
+        pass
 
 
 def _writes(cloud: FakeCloud) -> int:
@@ -647,6 +654,86 @@ def test_a_reply_lost_before_a_newer_run_is_repaired_when_it_starts() -> None:
         assert replies[lost["id"]]["content"]["status"]["type"] == "complete"
         newer = next(row for key, row in replies.items() if key != lost["id"])
         assert newer["parent_id"] == "msg_2"
+
+    _run(scenario)
+
+
+def test_a_reply_still_retrying_when_a_newer_run_starts_is_repaired_once_it_gives_up() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=1.5, settle_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        lost = (await durable.threads.get("durable-1")).messages[1]
+
+        cloud.add_user_message("u2")
+        finished.clear()
+        await _start(
+            durable,
+            run_id="run-2",
+            messages=[
+                {"id": "u1", "role": "user", "content": "Hi"},
+                lost,
+                {"id": "u2", "role": "user", "content": "Again"},
+            ],
+        )
+        await finished.wait()
+        await _until(
+            lambda: any(row["external_id"] == lost["id"] for row in cloud.rows),
+            timeout=10,
+        )
+        repaired = next(row for row in cloud.rows if row["external_id"] == lost["id"])
+        assert _text(repaired) == "".join(WORDS)
+        assert repaired["parent_id"] == "msg_1"
+
+    _run(scenario)
+
+
+def test_a_reasoning_only_reply_is_repaired_under_its_run_id() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        thought = asyncio.Event()
+
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[DeltaThinkingCalls]:
+            yield {0: DeltaThinkingPart(content="thinking", signature="sig")}
+            thought.set()
+            await asyncio.Event().wait()
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)),
+            cloud=AssistantCloudRuns(
+                api_key="key",
+                user=_user,
+                base_url="http://cloud.test",
+                send=cloud.send,
+                retry_for=0,
+            ),
+        )
+        response = await _start(durable)
+        drained = asyncio.create_task(_drain(response))
+        await thought.wait()
+        # Stopped while thinking: the reply has no message id, so Cloud knows it by the run id.
+        assert await durable.cancel("durable-1", owner=None)
+        await drained
+        await asyncio.gather(*_settling)
+        assert len(cloud.rows) == 1
+        cloud.offline = False
+        cloud.quiet(60)
+
+        async with _client(durable) as client:
+            await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            await asyncio.gather(*_settling)
+        (row,) = cloud.rows[1:]
+        assert row["external_id"] == "run-1"
+        assert row["content"]["content"][0]["type"] == "reasoning"
+        assert row["content"]["content"][0]["text"] == "thinking"
 
     _run(scenario)
 

@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter, OrderedDict
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -152,10 +152,12 @@ def _external_id(value: str) -> str:
 
 
 def _last_reply(
-    messages: Sequence[Mapping[str, Any]],
-) -> tuple[str, AgUiMessageFolder, list[str]] | None:
-    """The transcript's last user message id, the reply that follows it
-    folded, and the ids of the assistant messages after the reply's first.
+    messages: Sequence[Mapping[str, Any]], run_id: str | None
+) -> tuple[str, str, AgUiMessageFolder, list[str]] | None:
+    """The transcript's last user message id, the `external_id` of the reply
+    that follows it, as `CloudRun` names it, the reply folded, and the ids of
+    the assistant messages after the reply's first. `run_id` is the run that
+    wrote the transcript.
     """
     start = next(
         (i for i in reversed(range(len(messages))) if messages[i].get("role") == "user"),
@@ -168,10 +170,12 @@ def _last_reply(
     reply = AgUiMessageFolder()
     for event in _reply_events(output):
         reply.add(event)
-    if reply.empty or reply.message_id is None:
+    reply_id = reply.message_id or run_id
+    if reply.empty or not reply_id:
         return None
     assistants = [m.get("id") for m in output if m.get("role") == "assistant"]
-    return parent, reply, [id_ for id_ in assistants[1:] if isinstance(id_, str)]
+    later = [id_ for id_ in assistants[1:] if isinstance(id_, str)]
+    return parent, _external_id(reply_id), reply, later
 
 
 def _reply_events(messages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -299,8 +303,8 @@ class AssistantCloudRuns:
         self._settle_timeout = settle_timeout
         self._retry_for = retry_for
         self._telemetry = telemetry
-        # Threads with a run of this process still storing its reply.
-        self._busy: Counter[str] = Counter()
+        # The runs of this process still storing a reply, by thread.
+        self._busy: dict[str, set[asyncio.Future[None]]] = {}
         self._repairing: set[tuple[str, str]] = set()
         self._repaired: OrderedDict[tuple[str, str], None] = OrderedDict()
 
@@ -371,22 +375,28 @@ class AssistantCloudRuns:
         request: Request,
         thread_external_id: str,
         messages: Sequence[Mapping[str, Any]],
+        run_id: str | None,
     ) -> None:
-        """Repairs the thread's last reply in the background; see `_repair`."""
-        found = _last_reply(messages)
-        if found is None or self._busy[thread_external_id]:
+        """Repairs the thread's last reply in the background, once this
+        process's runs on the thread stored theirs; see `_repair`.
+        """
+        found = _last_reply(messages, run_id)
+        if found is None:
             return
-        parent, reply, later = found
-        key = (thread_external_id, _external_id(str(reply.message_id)))
+        parent, external_id, reply, later = found
+        key = (thread_external_id, external_id)
         if key in self._repaired or key in self._repairing:
             return
         self._repairing.add(key)
+        writers = set(self._busy.get(thread_external_id, ()))
 
         async def repair() -> None:
             done = False
             try:
+                if writers:
+                    await asyncio.wait(writers)
                 done = await self._repair(
-                    request, thread_external_id, parent, reply, later
+                    request, thread_external_id, parent, external_id, reply, later
                 )
             except Exception as error:
                 # A refusal does not change on the next load.
@@ -408,6 +418,7 @@ class AssistantCloudRuns:
         request: Request,
         thread_external_id: str,
         parent: str,
+        external_id: str,
         reply: AgUiMessageFolder,
         later: Sequence[str],
     ) -> bool:
@@ -441,7 +452,6 @@ class AssistantCloudRuns:
             for row in listed.get("messages") or []
             if isinstance(row, dict)
         }
-        external_id = _external_id(str(reply.message_id))
         stored = rows.get(external_id)
         content = stored.get("content") if stored is not None else None
         if stored is not None and (
@@ -551,7 +561,9 @@ class CloudRun:
             self._started_at = time.monotonic()
             self._started_wall = time.time()
             self._stored = asyncio.get_running_loop().create_future()
-            self._cloud._busy[self._thread_external_id] += 1
+            self._cloud._busy.setdefault(self._thread_external_id, set()).add(
+                self._stored
+            )
             self._task = asyncio.create_task(self._work())
 
     async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
@@ -735,10 +747,10 @@ class CloudRun:
         finally:
             if self._stored is not None and not self._stored.done():
                 self._stored.set_result(None)
-            busy = self._cloud._busy
-            busy[self._thread_external_id] -= 1
-            if busy[self._thread_external_id] <= 0:
-                del busy[self._thread_external_id]
+            writers = self._cloud._busy.get(self._thread_external_id, set())
+            writers.difference_update({self._stored})
+            if not writers:
+                self._cloud._busy.pop(self._thread_external_id, None)
         # A run whose lease is gone or never opened still ran: it is reported once it ends.
         await self._finished.wait()
         if not self._cloud._telemetry:
