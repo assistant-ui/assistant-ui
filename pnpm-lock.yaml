@@ -200,7 +200,7 @@ overrides:
   path-to-regexp@>=6.0.0 <6.3.0: ^6.3.0
   path-to-regexp@>=8.0.0 <8.4.0: ^8.4.0
   seroval-plugins@>=1.0.0 <1.7.8: ^1.7.8
-  seroval@>=1.0.0 <1.8.2: ^1.8.2
+  seroval@>=1.0.0 <1.9.4: ^1.9.4
   smol-toml@>=1.0.0 <1.9.0: ^1.9.0
   tar@>=7.0.0 <7.5.24: ^7.5.24
   undici@>=7.0.0 <7.30.2: ^7.30.2
@@ -22117,10 +22117,10 @@ packages:
     resolution: {integrity: sha512-ddtf+2TXibqr8vjqbRCgszdiXrP8Zj1J6Xp+oyJHSIAv2ug66FCjBlJfjYYZEs3UUn9J4QuKxlGMpaFS9+YsEg==}
     engines: {node: '>=20'}
     peerDependencies:
-      seroval: ^1.8.2
+      seroval: ^1.9.4
 
-  seroval@1.9.3:
-    resolution: {integrity: sha512-m7QUncaWmhcYUdvla2I4v0jFtFe5FyFYNCtoprXpfL4fPG4Ic/cchbW0S0PITKLjSJndRXQJjfK9CVWim/MiVg==}
+  seroval@1.9.4:
+    resolution: {integrity: sha512-BJkJTbVUlkbQhP5E2ItIL5Ud5wb3wpJTBC0u1SjD/Ga64rhd1pE5M3vUsf8MjNG+neFgJod0zYobrW815qOw4w==}
     engines: {node: '>=20'}
 
   serve-placeholder@2.0.2:
@@ -28944,7 +28944,7 @@ snapshots:
       pkg-types: 2.4.0
       postcss: 8.5.35
       rolldown-string: 0.3.1(rolldown@1.5.0)
-      seroval: 1.9.3
+      seroval: 1.9.4
       std-env: 4.3.0
       tinyglobby: 0.2.17
       ufo: 1.6.4
@@ -29023,7 +29023,7 @@ snapshots:
       pkg-types: 2.4.0
       postcss: 8.5.35
       rolldown-string: 0.3.1(rolldown@1.5.0)
-      seroval: 1.9.3
+      seroval: 1.9.4
       std-env: 4.3.0
       tinyglobby: 0.2.17
       ufo: 1.6.4
@@ -29102,7 +29102,7 @@ snapshots:
       pkg-types: 2.4.0
       postcss: 8.5.35
       rolldown-string: 0.3.1(rolldown@1.5.0)
-      seroval: 1.9.3
+      seroval: 1.9.4
       std-env: 4.3.0
       tinyglobby: 0.2.17
       ufo: 1.6.4
@@ -31910,8 +31910,8 @@ snapshots:
   '@solidjs/web@2.0.5(solid-js@2.0.5)':
     dependencies:
       csstype: 3.2.4
-      seroval: 1.9.3
-      seroval-plugins: 1.9.0(seroval@1.9.3)
+      seroval: 1.9.4
+      seroval-plugins: 1.9.0(seroval@1.9.4)
       solid-js: 2.0.5
 
   '@speed-highlight/core@1.2.24': {}
@@ -32283,8 +32283,8 @@ snapshots:
     dependencies:
       '@tanstack/history': 1.162.5
       cookie-es: 3.1.1
-      seroval: 1.9.3
-      seroval-plugins: 1.9.0(seroval@1.9.3)
+      seroval: 1.9.4
+      seroval-plugins: 1.9.0(seroval@1.9.4)
 
   '@tanstack/router-generator@1.169.1(supports-color@11.0.0)':
     dependencies:
@@ -32341,7 +32341,7 @@ snapshots:
       '@tanstack/router-core': 1.172.0
       '@tanstack/start-fn-stubs': 1.162.0
       '@tanstack/start-storage-context': 1.167.42
-      seroval: 1.9.3
+      seroval: 1.9.4
 
   '@tanstack/start-fn-stubs@1.162.0': {}
 
@@ -32360,7 +32360,7 @@ snapshots:
       lightningcss: 1.33.0
       pathe: 2.0.3
       picomatch: 4.0.7
-      seroval: 1.9.3
+      seroval: 1.9.4
       source-map: 0.7.6
       srvx: 1.0.10
       tinyglobby: 0.2.17
@@ -32391,7 +32391,7 @@ snapshots:
       '@tanstack/start-storage-context': 1.167.42
       cookie-es: 3.1.1
       fetchdts: 0.2.2
-      seroval: 1.9.3
+      seroval: 1.9.4
 
   '@tanstack/start-storage-context@1.167.42':
     dependencies:
@@ -42181,11 +42181,11 @@ snapshots:
 
   serialize-javascript@7.1.5: {}
 
-  seroval-plugins@1.9.0(seroval@1.9.3):
+  seroval-plugins@1.9.0(seroval@1.9.4):
     dependencies:
-      seroval: 1.9.3
+      seroval: 1.9.4
 
-  seroval@1.9.3: {}
+  seroval@1.9.4: {}
 
   serve-placeholder@2.0.2:
     dependencies:
@@ -42419,8 +42419,8 @@ snapshots:
   solid-js@2.0.5:
     dependencies:
       '@solidjs/signals': 2.0.5
-      seroval: 1.9.3
-      seroval-plugins: 1.9.0(seroval@1.9.3)
+      seroval: 1.9.4
+      seroval-plugins: 1.9.0(seroval@1.9.4)
 
   sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
