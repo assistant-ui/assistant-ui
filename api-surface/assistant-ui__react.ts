@@ -1521,6 +1521,7 @@ type CloudMessage = {
 type CloudMessageRun = {
   status: "ended" | "running";
   last_heartbeat_ms_ago: number;
+  heartbeat_interval_ms?: number | undefined;
 };
 
 declare function CloudRendererHost(_param1: CloudRendererHostProps): ReactNode;
