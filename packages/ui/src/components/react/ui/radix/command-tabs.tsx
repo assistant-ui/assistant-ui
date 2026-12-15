@@ -97,10 +97,12 @@ export function CommandTabs({
     ? active
     : (labels[0] ?? "");
   const command = commands[activeLabel] ?? "";
-  const highlighted = useShikiHighlighter(command, "bash", {
-    light: "catppuccin-latte",
-    dark: "catppuccin-mocha",
-  });
+  const highlighted = useShikiHighlighter(
+    command,
+    "bash",
+    { light: "catppuccin-latte", dark: "catppuccin-mocha" },
+    { engine: "javascript" },
+  );
 
   return (
     <figure
