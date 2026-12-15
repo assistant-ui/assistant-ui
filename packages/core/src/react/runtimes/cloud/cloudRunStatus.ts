@@ -30,14 +30,14 @@ const runInProgressStatus = (staleInMs: number) => ({
 });
 
 /** The status a listed message shows for its run: none once the run ended. */
-export const runStatusOf = (state: CloudRunState | undefined) =>
+const runStatusOf = (state: CloudRunState | undefined) =>
   state === undefined
     ? undefined
     : state.status === "stale"
       ? RUN_STALE_STATUS
       : runInProgressStatus(state.staleInMs);
 
-export type LoadedThreadRun = {
+type LoadedThreadRun = {
   readonly run: CloudThreadRun | null;
   readonly sinceReadMs: number;
 };
