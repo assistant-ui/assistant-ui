@@ -143,6 +143,19 @@ def _with_interrupts(
     return messages
 
 
+def _with_reply_id(
+    messages: list[dict[str, Any]], reply_id: str | None
+) -> list[dict[str, Any]]:
+    """Gives a run's first assistant message the id its streamed reply had,
+    the id Cloud stores the reply under.
+    """
+    for message in messages if reply_id else []:
+        if message.get("role") == "assistant":
+            message["id"] = reply_id
+            break
+    return messages
+
+
 def _title(messages: Sequence[dict[str, Any]]) -> str:
     for message in messages:
         if message.get("role") == "user":
@@ -302,6 +315,15 @@ class DurableAGUI(Generic[AgentDepsT]):
 
         cloud_run: CloudRun | None = None
         if self._cloud is not None:
+            # Only a run that continues the stored transcript: a reply stored now must not read as newer than the run's own.
+            if (
+                previous is not None
+                and not previous.running
+                and len(input_messages) > len(previous.messages)
+                and [m.get("id") for m in input_messages[: len(previous.messages)]]
+                == [m.get("id") for m in previous.messages]
+            ):
+                self._cloud._repair_later(request, thread_id, previous.messages)
             try:
                 cloud_run = await self._cloud.begin(
                     request, run_input, is_current=is_current
@@ -365,7 +387,10 @@ class DurableAGUI(Generic[AgentDepsT]):
                     ThreadRecord(
                         messages=input_messages
                         + _with_interrupts(
-                            _dump(AGUIAdapter.dump_messages(new_messages)),
+                            _with_reply_id(
+                                _dump(AGUIAdapter.dump_messages(new_messages)),
+                                None if cloud_run is None else cloud_run._reply_id,
+                            ),
                             interrupts,
                         ),
                         stream_id=stream_id,
@@ -671,7 +696,11 @@ class DurableAGUI(Generic[AgentDepsT]):
             thread = await self.get_thread(
                 request.path_params["thread_id"], owner=owner
             )
-            return _not_found() if thread is None else JSONResponse(thread)
+            if thread is None:
+                return _not_found()
+            if self._cloud is not None and not thread["running"]:
+                self._cloud._repair_later(request, thread["id"], thread["messages"])
+            return JSONResponse(thread)
 
         async def stream(request: Request, owner: str | None) -> Response:
             thread_id = request.path_params["thread_id"]
