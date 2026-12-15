@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   expectedPageStatus,
   MISSING_PAGE,
+  missingSourceFallbacks,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
 
@@ -51,6 +52,30 @@ describe("uncheckedPageRoutes", () => {
       uncheckedPageRoutes(
         ["/view/full/thread", "/view/thread", "/blocks/chat", "/docs/intro"],
         patterns,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("missingSourceFallbacks", () => {
+  it("reports each fallback a page renders for a file it could not read", () => {
+    const html = [
+      '{"code":"// Error reading file: components/pages/design/specimens","codeVariant":"base"}',
+      '<div class="text-sm">Source for &quot;<!-- -->button<!-- -->&quot; not found</div>',
+      '<p class="text-sm">The example isn&#x27;t built. Run<!-- --> <code>pnpm build:appos-examples</code></p>',
+    ].join("");
+
+    expect(missingSourceFallbacks(html)).toEqual([
+      "// Error reading file: components/pages/design/specimens",
+      "Source for &quot;<!-- -->button<!-- -->&quot; not found",
+      "The example isn&#x27;t built",
+    ]);
+  });
+
+  it("reports nothing for a page that rendered its sources", () => {
+    expect(
+      missingSourceFallbacks(
+        "<pre><code>export function Button() {}</code></pre><p>Page not found</p>",
       ),
     ).toEqual([]);
   });

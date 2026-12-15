@@ -58,3 +58,18 @@ export function uncheckedPageRoutes(
     (pattern) => pattern.includes("[") && !reached.has(pattern),
   );
 }
+
+// What a page renders in place of a file it could not read from disk. The page
+// still answers 200, so only its HTML shows that the read failed.
+const MISSING_SOURCE_FALLBACKS = [
+  /\/\/ Error reading file: [\w./-]+/,
+  /Source for &quot;(?:<!-- -->)?[\w-]+(?:<!-- -->)?&quot; not found/,
+  /The example isn(?:&#x27;|')t built/,
+];
+
+/** The fallbacks `html` renders for files the server could not read, e.g. `// Error reading file: components/pages/design/specimens`. */
+export function missingSourceFallbacks(html: string): string[] {
+  return MISSING_SOURCE_FALLBACKS.flatMap(
+    (pattern) => pattern.exec(html)?.[0] ?? [],
+  );
+}

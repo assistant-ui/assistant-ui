@@ -28,8 +28,23 @@ type PreviewCodeProps = {
   className?: string;
 };
 
+// The built server runs from Farm's output, which carries the app's sources
+// only in the repository snapshot (scripts/repo-source-output.mts).
+function appPath(file: string): string {
+  return process.env.NODE_ENV === "production"
+    ? path.join(
+        process.cwd(),
+        "generated",
+        ".repo-source",
+        "apps",
+        "docs",
+        file,
+      )
+    : path.join(process.cwd(), file);
+}
+
 function buildPreviewCode(file: string, name: string): string {
-  const filePath = path.join(process.cwd(), `${file}.tsx`);
+  const filePath = appPath(`${file}.tsx`);
   try {
     const { source, code } = resolveFunctionSource(filePath, name);
     const cleanedCode = cleanupCode(code);
@@ -58,9 +73,7 @@ export async function PreviewCode({
   base,
   className,
 }: PreviewCodeProps) {
-  const hasRadixVariant = fs.existsSync(
-    path.join(process.cwd(), `${file}.radix.tsx`),
-  );
+  const hasRadixVariant = fs.existsSync(appPath(`${file}.radix.tsx`));
   const code = hasRadixVariant
     ? buildPreviewCode(`${file}.radix`, name)
     : buildPreviewCode(file, name);
@@ -92,7 +105,7 @@ export async function PreviewCode({
 ).llm = ({ file, name, description }: PreviewCodeProps, ctx) => {
   const sourceFile =
     (ctx?.flavor ?? "base") === "radix" &&
-    fs.existsSync(path.join(process.cwd(), `${file}.radix.tsx`))
+    fs.existsSync(appPath(`${file}.radix.tsx`))
       ? `${file}.radix`
       : file;
 

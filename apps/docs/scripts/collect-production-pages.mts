@@ -24,6 +24,7 @@ import {
 import {
   expectedPageStatus,
   MISSING_PAGE,
+  missingSourceFallbacks,
   UNLISTED_PAGES,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
@@ -192,6 +193,11 @@ try {
           /<template\b[^>]*\bdata-msg=/.test(html)
         )
           throw new Error("The response contains a server rendering error.");
+        const fallbacks = missingSourceFallbacks(html);
+        if (fallbacks.length > 0)
+          throw new Error(
+            `The page renders files the server could not read: ${fallbacks.join("; ")}. List them in RUNTIME_FILES in scripts/repo-source-output.mts, or read them from generated/.repo-source in production.`,
+          );
         const pattern = missing
           ? "/_not-found"
           : matchPageRoute(route, patterns);

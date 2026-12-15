@@ -34,6 +34,7 @@ function createApp() {
   write(root, "node_modules/shiki/package.json", '{"name":"shiki"}');
   write(root, "generated/.repo-source/packages/ui/src/a.ts", "export {};\n");
   write(root, "generated/registry/base/thread.json", "{}\n");
+  write(root, "generated/appos-examples.json", "{}\n");
   write(root, "assets/logo.txt", "logo\n");
   write(root, "content/design.md", "# Design\n");
   write(root, "components/diagrammatic/examples/e.tsx", "export {};\n");
@@ -71,6 +72,11 @@ describe("shipRepoSource", () => {
         path.join(functionRoot, "node_modules/shiki/package.json"),
       ).isFile(),
     ).toBe(true);
+    expect(
+      statSync(
+        path.join(functionRoot, "generated/appos-examples.json"),
+      ).isFile(),
+    ).toBe(true);
   });
 
   it("names the registry build when its items are missing", () => {
@@ -84,5 +90,18 @@ describe("shipRepoSource", () => {
         outputDir: path.join(root, ".vercel/output"),
       }),
     ).toThrow("Build @assistant-ui/shadcn-registry");
+  });
+
+  it("names the appOS build when its manifest is missing", () => {
+    const root = createApp();
+    rmSync(path.join(root, "generated/appos-examples.json"));
+
+    expect(() =>
+      shipRepoSource.afterNitroBuild({
+        root,
+        preset: "vercel",
+        outputDir: path.join(root, ".vercel/output"),
+      }),
+    ).toThrow("Run `pnpm build:appos-examples`");
   });
 });
