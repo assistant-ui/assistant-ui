@@ -101,15 +101,16 @@ describe("POST /api/assistant-token", () => {
     );
   });
 
-  it("returns 502 when Assistant Cloud returns a non-OK status", async () => {
+  it("returns 502 and cancels the upstream body when Assistant Cloud returns a non-OK status", async () => {
     process.env["ASSISTANT_API_KEY"] = "test-api-key";
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("upstream unavailable", { status: 503 }),
-    );
+    const upstream = new Response("upstream unavailable", { status: 503 });
+    const cancelSpy = vi.spyOn(upstream.body!, "cancel");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(upstream);
 
     const response = await POST(makeRequest(VALID_USER_ID));
 
     expect(response.status).toBe(502);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
     await expect(response.json()).resolves.toEqual({
       error: "Assistant Cloud answered 503",
     });
@@ -156,6 +157,39 @@ describe("POST /api/assistant-token", () => {
     });
   });
 
+  it("returns 504 when reading the Assistant Cloud response body times out", async () => {
+    vi.useFakeTimers();
+    process.env["ASSISTANT_API_KEY"] = "test-api-key";
+
+    let capturedSignal: AbortSignal | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return {
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise<unknown>((_resolve, reject) => {
+            capturedSignal?.addEventListener("abort", () => {
+              reject(
+                capturedSignal?.reason ??
+                  new DOMException("Aborted", "AbortError"),
+              );
+            });
+          }),
+      } as unknown as Response;
+    });
+
+    const responsePromise = POST(makeRequest(VALID_USER_ID));
+    await vi.advanceTimersByTimeAsync(10_000);
+    const response = await responsePromise;
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(response.status).toBe(504);
+    await expect(response.json()).resolves.toEqual({
+      error: "Assistant Cloud timed out",
+    });
+  });
+
   it("returns 502 when Assistant Cloud returns invalid JSON", async () => {
     process.env["ASSISTANT_API_KEY"] = "test-api-key";
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -170,7 +204,7 @@ describe("POST /api/assistant-token", () => {
     });
   });
 
-  it.each([{}, { token: "" }, { token: 123 }, null])(
+  it.each([{}, { token: "" }, { token: "   " }, { token: 123 }, null])(
     "returns 502 when Assistant Cloud returns an invalid token payload (%j)",
     async (payload) => {
       process.env["ASSISTANT_API_KEY"] = "test-api-key";

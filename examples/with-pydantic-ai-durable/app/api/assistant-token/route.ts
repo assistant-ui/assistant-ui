@@ -42,9 +42,7 @@ export async function POST(request: Request) {
 
   const timeoutController = new AbortController();
   const timer = setTimeout(() => timeoutController.abort(), TOKEN_TIMEOUT_MS);
-  const signal = request.signal
-    ? AbortSignal.any([request.signal, timeoutController.signal])
-    : timeoutController.signal;
+  const signal = AbortSignal.any([request.signal, timeoutController.signal]);
 
   try {
     let response: Response;
@@ -61,16 +59,18 @@ export async function POST(request: Request) {
     } catch {
       return upstreamErrorResponse(
         timeoutController.signal.aborted,
-        Boolean(request.signal?.aborted),
+        request.signal.aborted,
         "Assistant Cloud request failed",
       );
     }
 
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return Response.json(
         { error: `Assistant Cloud answered ${response.status}` },
         { status: 502 },
       );
+    }
 
     let data: unknown;
     try {
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     } catch {
       return upstreamErrorResponse(
         timeoutController.signal.aborted,
-        Boolean(request.signal?.aborted),
+        request.signal.aborted,
         "Assistant Cloud returned an invalid token response",
       );
     }
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
       typeof data === "object" && data !== null && "token" in data
         ? (data as { token?: unknown }).token
         : undefined;
-    if (typeof token !== "string" || token.length === 0)
+    if (typeof token !== "string" || !token.trim())
       return Response.json(
         { error: "Assistant Cloud returned an invalid token response" },
         { status: 502 },
