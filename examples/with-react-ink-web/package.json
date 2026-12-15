@@ -13,7 +13,7 @@
     "@assistant-ui/react-ink-markdown": "workspace:*",
     "@wterm/dom": "^0.6.1",
     "@wterm/react": "^0.6.1",
-    "ai": "^7.1.1",
+    "ai": "^7.1.5",
     "ink": "^8.0.0",
     "ink-web": "^0.2.0",
     "next": "^16.5.1",
@@ -23,7 +23,7 @@
     "scheduler": "^0.28.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "typescript": "^7.0.2",
     "vercel": "^68.2.0",

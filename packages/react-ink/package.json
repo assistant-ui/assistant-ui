@@ -64,12 +64,12 @@
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-performance": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "ink": "^8.0.0",
     "ink-testing-library": "^4.0.0",
     "react": "^19.3.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

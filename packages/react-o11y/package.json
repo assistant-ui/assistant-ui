@@ -38,7 +38,7 @@
   "dependencies": {
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
-    "@radix-ui/react-primitive": "^2.2.1"
+    "@radix-ui/react-primitive": "^2.2.3"
   },
   "peerDependencies": {
     "@types/react": "*",

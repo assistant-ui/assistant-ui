@@ -42,8 +42,8 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@types/node": "^26.6.11",
-    "vite": "^8.4.1",
+    "@types/node": "^26.6.12",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

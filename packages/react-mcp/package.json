@@ -39,9 +39,9 @@
     "@assistant-ui/core": "workspace:^",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/core": "^2.4.0",
-    "@radix-ui/react-primitive": "^2.2.1",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/core": "^2.5.0",
+    "@radix-ui/react-primitive": "^2.2.3",
     "assistant-stream": "workspace:^"
   },
   "peerDependencies": {

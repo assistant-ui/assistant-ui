@@ -36,7 +36,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@radix-ui/react-popper": "^1.4.1"
+    "@radix-ui/react-popper": "^1.4.3"
   },
   "peerDependencies": {
     "@types/react": "*",

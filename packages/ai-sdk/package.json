@@ -57,8 +57,8 @@
     "test:types:peer-react18": "aui-react18-types"
   },
   "dependencies": {
-    "@ai-sdk/mcp": "^2.0.110",
-    "@ai-sdk/react": "^4.0.196",
+    "@ai-sdk/mcp": "^2.0.115",
+    "@ai-sdk/react": "^4.0.201",
     "@assistant-ui/core": "^0.3.39",
     "@assistant-ui/store": "^0.3.26",
     "@assistant-ui/tap": "^0.9.28",
@@ -85,7 +85,7 @@
     "@types/json-schema": "^7.0.15",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "ai": "^7.1.1",
+    "ai": "^7.1.5",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

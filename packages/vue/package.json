@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "assistant-cloud": "workspace:*",
     "jsdom": "^31.0.1",
