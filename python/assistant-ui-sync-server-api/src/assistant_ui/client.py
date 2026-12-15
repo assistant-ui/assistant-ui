@@ -1,3 +1,4 @@
+from inspect import isawaitable
 from typing import Dict, List, Any, Optional, Union, Callable, Awaitable
 import warnings
 import httpx
@@ -325,7 +326,7 @@ class AssistantClient:
         
         if callable(self._headers):
             headers = self._headers()
-            if hasattr(headers, "__await__"):
+            if isawaitable(headers):
                 headers = await headers
         else:
             headers = self._headers
@@ -342,7 +343,7 @@ class AssistantClient:
         
         if callable(self._headers):
             headers = self._headers()
-            if hasattr(headers, "__await__"):
+            if isawaitable(headers):
                 raise ValueError("Synchronous methods do not support async header functions")
         else:
             headers = self._headers
