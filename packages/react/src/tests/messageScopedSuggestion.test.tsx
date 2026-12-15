@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { FC, PropsWithChildren } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useAuiState } from "@assistant-ui/store";
 import {
   AssistantRuntimeProvider,
@@ -16,11 +16,14 @@ const messages: ThreadMessageLike[] = [
   { id: "a1", role: "assistant", content: [{ type: "text", text: "Hello" }] },
 ];
 
-const Provider: FC<PropsWithChildren> = ({ children }) => {
+const Provider: FC<PropsWithChildren<{ onNew?: () => Promise<void> }>> = ({
+  children,
+  onNew = async () => {},
+}) => {
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage: (m: ThreadMessageLike) => m,
-    onNew: async () => {},
+    onNew,
   });
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -33,9 +36,14 @@ const Provider: FC<PropsWithChildren> = ({ children }) => {
 // nearest composer scope is that message's edit composer, which does not
 // exist unless the message is being edited.
 const AssistantMessage: FC = () => (
-  <ThreadPrimitive.Suggestion prompt="Tell me more">
-    Tell me more
-  </ThreadPrimitive.Suggestion>
+  <>
+    <ThreadPrimitive.Suggestion prompt="Tell me more">
+      Tell me more
+    </ThreadPrimitive.Suggestion>
+    <ThreadPrimitive.Suggestion prompt="Go on" send>
+      Go on
+    </ThreadPrimitive.Suggestion>
+  </>
 );
 
 const ThreadComposerText: FC = () => {
@@ -58,6 +66,25 @@ describe("ThreadPrimitive.Suggestion inside a message", () => {
 
     expect(screen.getByTestId("composer-text").textContent).toBe(
       "Tell me more",
+    );
+  });
+
+  it("sends the prompt as a new message", () => {
+    const onNew = vi.fn(async () => {});
+    render(
+      <Provider onNew={onNew}>
+        <ThreadPrimitive.Messages
+          components={{ UserMessage: () => null, AssistantMessage }}
+        />
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+
+    expect(onNew).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: [{ type: "text", text: "Go on" }],
+      }),
     );
   });
 });
