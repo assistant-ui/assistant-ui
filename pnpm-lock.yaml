@@ -449,8 +449,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ai-sdk
       '@assistant-ui/appos':
-        specifier: ^0.0.33
-        version: 0.0.33(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+        specifier: ^0.0.19
+        version: 0.0.19(@ai-sdk/provider@4.0.40)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       '@assistant-ui/appos-host':
         specifier: ^0.0.49
         version: 0.0.49(react@19.3.1)
@@ -8649,12 +8649,15 @@ packages:
       react:
         optional: true
 
-  '@assistant-ui/appos@0.0.33':
-    resolution: {integrity: sha512-9LVw4vPFGb90kXpARuO5v62K5gI8VcSwdPoi21sXig2tjoGEa8Tbi1R4Yvfwpte9Y3dsRSXf+41S/IMaTZeL2w==}
+  '@assistant-ui/appos@0.0.19':
+    resolution: {integrity: sha512-yiq72DCwH/WSIjxdhjnIGybduXiAff5Z0apAvRQ9Z6BNHbE/u35D2jsBhKsgY8H/hbmAzXkNwQilYYDqdSk0Tg==}
     hasBin: true
     peerDependencies:
+      '@ai-sdk/provider': ^4.0.0
       vite: ^8.0.0
     peerDependenciesMeta:
+      '@ai-sdk/provider':
+        optional: true
       vite:
         optional: true
 
@@ -24127,11 +24130,12 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@assistant-ui/appos@0.0.33(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
+  '@assistant-ui/appos@0.0.19(@ai-sdk/provider@4.0.40)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       esbuild-wasm: 0.28.2
       wbn: 0.0.10
     optionalDependencies:
+      '@ai-sdk/provider': 4.0.40
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
 
   '@assistant-ui/passport@0.1.6':
