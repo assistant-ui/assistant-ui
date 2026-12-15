@@ -785,9 +785,13 @@ def test_a_repair_waiting_on_a_regenerated_run_drops_the_replaced_reply(
         await finished.wait()
         cloud.offline = False
 
+        lists = cloud.paths().count("GET /threads/thread_1/messages")
         async with _client(durable) as client:
-            # The lost reply's lease is still live, so the repair waits.
-            await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            response = await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert response.status_code == 200
+        # The lost reply's lease is still live, so the repair waits.
+        await _until(lambda: cloud.paths().count("GET /threads/thread_1/messages") > lists)
+        assert cloud.reply is None
         finished.clear()
         await _start(durable, run_id="run-2")
         await finished.wait()
@@ -796,6 +800,38 @@ def test_a_repair_waiting_on_a_regenerated_run_drops_the_replaced_reply(
         assert cloud.reply["external_id"] == (
             await durable.threads.get("durable-1")
         ).messages[1]["id"]
+
+    _run(scenario)
+
+
+def test_a_run_that_edits_an_earlier_message_does_not_repair_its_reply() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        cloud.offline = False
+        cloud.quiet(60)
+        lost = (await durable.threads.get("durable-1")).messages[1]
+
+        # The same message id with new text: the lost reply answered the old text.
+        cloud.add_user_message("u2")
+        finished.clear()
+        await _start(
+            durable,
+            run_id="run-2",
+            messages=[
+                {"id": "u1", "role": "user", "content": "Hi, edited"},
+                lost,
+                {"id": "u2", "role": "user", "content": "Again"},
+            ],
+        )
+        await finished.wait()
+        await asyncio.gather(*_settling)
+        assert all(row["external_id"] != lost["id"] for row in cloud.rows)
 
     _run(scenario)
 

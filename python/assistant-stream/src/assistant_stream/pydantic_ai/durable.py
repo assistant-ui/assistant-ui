@@ -156,6 +156,19 @@ def _with_reply_id(
     return messages
 
 
+def _starts_with(
+    messages: Sequence[dict[str, Any]], prefix: Sequence[dict[str, Any]]
+) -> bool:
+    """Whether `messages` begins with the messages of `prefix`, unedited."""
+
+    def key(message: dict[str, Any]) -> tuple[Any, ...]:
+        return message.get("id"), message.get("role"), message.get("content")
+
+    return len(messages) >= len(prefix) and all(
+        key(a) == key(b) for a, b in zip(messages, prefix)
+    )
+
+
 def _title(messages: Sequence[dict[str, Any]]) -> str:
     for message in messages:
         if message.get("role") == "user":
@@ -320,8 +333,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                 previous is not None
                 and not previous.running
                 and len(input_messages) > len(previous.messages)
-                and [m.get("id") for m in input_messages[: len(previous.messages)]]
-                == [m.get("id") for m in previous.messages]
+                and _starts_with(input_messages, previous.messages)
             ):
                 self._cloud._repair_later(
                     request,
@@ -587,13 +599,10 @@ class DurableAGUI(Generic[AgentDepsT]):
         self, thread_id: str, messages: Sequence[dict[str, Any]]
     ) -> Callable[[], Awaitable[bool]]:
         """Whether the thread's stored transcript still starts with `messages`."""
-        ids = [message.get("id") for message in messages]
 
         async def holds() -> bool:
             record = await self.threads.get(thread_id)
-            return record is not None and [
-                message.get("id") for message in record.messages[: len(ids)]
-            ] == ids
+            return record is not None and _starts_with(record.messages, messages)
 
         return holds
 
