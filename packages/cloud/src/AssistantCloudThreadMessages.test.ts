@@ -482,4 +482,35 @@ describe("AssistantCloudThreadMessages run leases", () => {
       );
     }
   });
+
+  it("keeps a message run's heartbeat interval and rejects a malformed one", async () => {
+    const { messages, makeRequest } = createCloudThreadMessages();
+    const row = {
+      id: "msg_1",
+      parent_id: null,
+      height: 0,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      format: "aui/v0",
+      content: {},
+    };
+    const run = { status: "running", last_heartbeat_ms_ago: 1200 };
+
+    makeRequest.mockResolvedValueOnce({
+      messages: [{ ...row, run: { ...run, heartbeat_interval_ms: 5000 } }],
+    });
+    expect((await messages.list("t1")).messages[0]?.run).toEqual({
+      ...run,
+      heartbeat_interval_ms: 5000,
+    });
+
+    for (const heartbeat_interval_ms of ["5000", null, 0, -1]) {
+      makeRequest.mockResolvedValueOnce({
+        messages: [{ ...row, run: { ...run, heartbeat_interval_ms } }],
+      });
+      await expect(messages.list("t1")).rejects.toThrow(
+        "messages[0].run.heartbeat_interval_ms",
+      );
+    }
+  });
 });

@@ -113,7 +113,9 @@ export class CloudMessagePersistence {
 
   /**
    * Reads a listed message's run against `staleAfter`; `sinceReadMs` is the
-   * time since the list was read. Undefined for no run or an ended one.
+   * time since the list was read. The run's own heartbeat interval wins over
+   * the last recorded interval, which stands in only for runs that carry
+   * none. Undefined for no run or an ended one.
    */
   runStateOf(
     run: CloudMessageRun | undefined,
@@ -121,7 +123,10 @@ export class CloudMessagePersistence {
   ): CloudRunState | undefined {
     if (run?.status !== "running") return undefined;
     const quietMs = run.last_heartbeat_ms_ago + sinceReadMs;
-    const staleAfter = runStaleAfterMs(this.staleAfter, this.heartbeatInterval);
+    const staleAfter = runStaleAfterMs(
+      this.staleAfter,
+      run.heartbeat_interval_ms ?? this.heartbeatInterval,
+    );
     return quietMs >= staleAfter
       ? { status: "stale" }
       : { status: "in-progress", staleInMs: staleAfter - quietMs };
