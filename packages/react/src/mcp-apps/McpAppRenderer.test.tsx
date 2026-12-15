@@ -38,7 +38,12 @@ vi.mock("@assistant-ui/store", async (importOriginal) => ({
 vi.mock("./app-frame", () => ({
   McpAppFrame: (props: unknown) => {
     framePropsMock(props);
-    return null;
+    return (
+      <div
+        data-testid="mcp-frame"
+        data-html={(props as { resource: { html: string } }).resource.html}
+      />
+    );
   },
 }));
 
@@ -959,6 +964,9 @@ describe("McpAppView", () => {
     expect(
       framePropsCalls().some((props) => props.resource.html === "stale"),
     ).toBe(false);
+    const frames = view.getAllByTestId("mcp-frame");
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.getAttribute("data-html")).toBe("fresh");
   });
 
   it("does not render an in-flight load after authorization is withdrawn", async () => {

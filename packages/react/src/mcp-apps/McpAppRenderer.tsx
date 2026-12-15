@@ -101,6 +101,12 @@ export type McpAppViewProps = McpAppPartOptions & {
   /** Trusted, currently authorized app metadata. Withdraw to unmount the widget. */
   app?: McpAppMetadata | undefined;
   input?: unknown;
+  /**
+   * Tool output forwarded to the widget as `ui/notifications/tool-result`.
+   * A view has no tool-call part to fall back to, so omitting it withholds the
+   * result rather than defaulting to a part's result.
+   */
+  output?: unknown;
 };
 
 type ResourceScope = {

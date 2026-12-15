@@ -3036,6 +3036,7 @@ type McpAppViewProps = McpAppPartOptions & {
   host: McpAppsHost;
   app?: McpAppMetadata | undefined;
   input?: unknown;
+  output?: unknown;
 };
 
 type McpAppsHost = {
