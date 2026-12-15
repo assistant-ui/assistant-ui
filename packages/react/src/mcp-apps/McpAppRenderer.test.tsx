@@ -127,7 +127,9 @@ const MemoizedPartById = memo(function MemoizedPartById({
   Renderer: ToolCallMessagePartComponent;
   toolCallId: string;
 }) {
-  return <Renderer {...createPart(undefined, toolCallId)} />;
+  return (
+    <Renderer {...createPart(undefined, toolCallId)} result="Model summary" />
+  );
 });
 
 function OptionsHarness({
@@ -216,6 +218,52 @@ describe("McpAppRenderer", () => {
     await waitFor(() => expect(hostB.loadResource).toHaveBeenCalled());
 
     expect(hostA.loadResource).not.toHaveBeenCalled();
+  });
+
+  it("uses the part result only when no output override is supplied", async () => {
+    const host = loadingHost();
+    const part = { ...createPart(), result: "Model summary" };
+    const view = render(<Harness host={host} part={part} />);
+    await waitFor(() =>
+      expect(framePropsCalls().at(-1)?.output).toBe("Model summary"),
+    );
+    view.unmount();
+    framePropsMock.mockClear();
+
+    const cases = [
+      undefined,
+      null,
+      false,
+      0,
+      { structuredContent: { count: 3 } },
+    ];
+    for (const output of cases) {
+      const current = render(
+        <OptionsHarness host={host} forPart={() => ({ output })} />,
+      );
+      await waitFor(() => {
+        expect(framePropsCalls().at(-1)).toBeDefined();
+        expect(framePropsCalls().at(-1)?.output).toBe(output);
+      });
+      current.unmount();
+      framePropsMock.mockClear();
+    }
+  });
+
+  it("keeps widget output scoped to each tool call", async () => {
+    const host = loadingHost();
+    render(
+      <OptionsHarness
+        host={host}
+        toolCallIds={["a", "b"]}
+        forPart={(part) => ({ output: part.toolCallId })}
+      />,
+    );
+    await waitFor(() =>
+      expect(framePropsCalls().map((props) => props.output)).toEqual(
+        expect.arrayContaining(["a", "b"]),
+      ),
+    );
   });
 
   it("merges forPart handlers over the thread-wide handlers", async () => {

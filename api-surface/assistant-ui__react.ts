@@ -2975,6 +2975,7 @@ type McpAppMetadata = {
 };
 
 type McpAppPartOptions = {
+  output?: unknown;
   sandbox?: McpAppSandboxConfig;
   maxHeight?: number;
   hostInfo?: McpAppHostInfo;
