@@ -1,7 +1,9 @@
 import type {
   CloudMessagePersistence,
+  CloudMessageRun,
   CloudMessageRunPhase,
   CloudRunState,
+  CloudThreadRun,
 } from "assistant-cloud";
 import type { ThreadMessage } from "../../../types";
 
@@ -35,16 +37,38 @@ export const runStatusOf = (state: CloudRunState | undefined) =>
       ? RUN_STALE_STATUS
       : runInProgressStatus(state.staleInMs);
 
+export type LoadedThreadRun = {
+  readonly run: CloudThreadRun | null;
+  readonly sinceReadMs: number;
+};
+
 export const loadedThreadRunOf = (
   persistence: CloudMessagePersistence,
   threadId: string,
-) => {
+): LoadedThreadRun | undefined => {
   const read = persistence.threadRunOf(threadId);
+  if (!read) return undefined;
   return {
-    run: read?.run,
-    sinceReadMs: read ? Math.max(0, Date.now() - read.readAt) : 0,
+    run: read.run,
+    sinceReadMs: Math.max(0, Date.now() - read.readAt),
   };
 };
+
+// When a row carries the active thread run, evaluate the first-page run snapshot
+// against its own `sinceReadMs` instead of adding page-1 elapsed time to a row
+// that may have been listed on a later page.
+export const rowRunStatusOf = (
+  persistence: CloudMessagePersistence,
+  row: { readonly id: string; readonly run?: CloudMessageRun | undefined },
+  threadRun: LoadedThreadRun | undefined,
+) =>
+  runStatusOf(
+    row.run?.status === "running" &&
+      threadRun?.run &&
+      row.id === threadRun.run.message_id
+      ? persistence.runStateOf(threadRun.run, threadRun.sinceReadMs)
+      : persistence.runStateOf(row.run),
+  );
 
 /**
  * The row a loaded thread opens on while a run is in progress in it: the
@@ -58,11 +82,11 @@ export const runHeadRowOf = (
   threadId: string,
   loaded: (rowId: string) => boolean,
 ): string | undefined => {
-  const { run, sinceReadMs } = loadedThreadRunOf(persistence, threadId);
-  if (!run) return undefined;
-  const state = persistence.runStateOf(run, sinceReadMs);
+  const read = loadedThreadRunOf(persistence, threadId);
+  if (!read?.run) return undefined;
+  const state = persistence.runStateOf(read.run, read.sinceReadMs);
   if (state?.status !== "in-progress") return undefined;
-  const row = run.message_id ?? run.parent_id;
+  const row = read.run.message_id ?? read.run.parent_id;
   return row !== null && loaded(row) ? row : undefined;
 };
 

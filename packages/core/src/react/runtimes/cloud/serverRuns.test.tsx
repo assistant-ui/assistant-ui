@@ -330,6 +330,64 @@ describe("cloud history with unstable_serverRuns", () => {
     });
   });
 
+  it("does not double-count paging time when the running row arrives on a later page", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const cloud = makeCloud({ rows: [user, partial], run: null });
+    vi.mocked(cloud.threads.messages.list).mockImplementation((async (
+      _threadId: string,
+      query?: { after?: string },
+    ) => {
+      if (!query?.after) {
+        return {
+          messages: [],
+          run: {
+            status: "running",
+            message_id: "msg_a1",
+            parent_id: "msg_u1",
+            last_heartbeat_ms_ago: 5_000,
+          },
+          has_more: true,
+          next_cursor: "page-2",
+        };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      return {
+        messages: [
+          {
+            ...partial,
+            run: { status: "running", last_heartbeat_ms_ago: 20_000 },
+          },
+          user,
+        ],
+        run: null,
+        has_more: false,
+      };
+    }) as typeof cloud.threads.messages.list);
+
+    const formatted = mount(cloud).withFormat!<
+      { id: string },
+      Record<string, unknown>
+    >({
+      format: "aui/v0",
+      encode: (item) => item.message,
+      decode: (storedRow) => ({
+        parentId: storedRow.parent_id,
+        message: { id: storedRow.id },
+      }),
+      getId: (m) => m.id,
+    });
+    const loadPromise = formatted.load();
+    await vi.advanceTimersByTimeAsync(15_000);
+    const loaded = await loadPromise;
+
+    expect(loaded.headId).toBe("msg_a1");
+    expect(loaded.messages[1]!.unstable_status).toMatchObject({
+      type: "incomplete",
+      error: { code: "run_in_progress", stale_in_ms: 10_000 },
+    });
+  });
+
   const replyId = (m: ThreadMessage) =>
     (m.metadata.custom as { wireId?: string }).wireId;
   const reply = (status?: ThreadMessage["status"]) =>

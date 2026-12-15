@@ -42,9 +42,9 @@ import { FormattedCloudHistory } from "./FormattedCloudHistory";
 import { createCloudBranchCopy } from "./copyCloudBranch";
 import {
   loadedThreadRunOf,
+  rowRunStatusOf,
   runHeadRowOf,
   runPhaseOf,
-  runStatusOf,
 } from "./cloudRunStatus";
 import { cloudRunningThreadsOf } from "./cloudRunningThreads";
 
@@ -471,14 +471,14 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     const remoteThreadId = threadListItem?.getState().remoteId;
     if (!threadListItem || !remoteThreadId) return undefined;
     const persistence = this.historyScope.getPersistence(threadListItem);
-    const read = persistence.threadRunOf(remoteThreadId);
+    const read = loadedThreadRunOf(persistence, remoteThreadId);
     if (!read || !persistence.isPersisted(key)) return undefined;
     const headId = persistence.getResolvedRemoteId(key) ?? key;
     if (!read.run || read.run.parent_id !== headId) return null;
     return {
       persistence,
       run: read.run,
-      sinceReadMs: Date.now() - read.readAt,
+      sinceReadMs: read.sinceReadMs,
     };
   }
 
@@ -626,16 +626,13 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       .reverse();
 
     // A run the backend drives is followed from its stream: its stored partial reply is left out, and the runtime resumes from the message the run answers.
-    const { run: threadRun, sinceReadMs } = loadedThreadRunOf(
-      context.persistence,
-      remoteId,
-    );
-    const serverRun = this.serverRuns ? threadRun : undefined;
+    const threadRun = loadedThreadRunOf(context.persistence, remoteId);
+    const serverRun = this.serverRuns ? threadRun?.run : undefined;
     const resumed =
       serverRun &&
       rows.some((row) => row.id === serverRun.parent_id) &&
-      context.persistence.runStateOf(serverRun, sinceReadMs)?.status ===
-        "in-progress"
+      context.persistence.runStateOf(serverRun, threadRun!.sinceReadMs)
+        ?.status === "in-progress"
         ? serverRun
         : undefined;
 
@@ -648,12 +645,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
       if (!decoded) continue;
       const status =
         decoded.message.role === "assistant"
-          ? runStatusOf(
-              context.persistence.runStateOf(
-                row.run,
-                row.id === threadRun?.message_id ? sinceReadMs : 0,
-              ),
-            )
+          ? rowRunStatusOf(context.persistence, row, threadRun)
           : undefined;
       const item = status
         ? {
