@@ -804,7 +804,8 @@ def test_a_repair_waiting_on_a_regenerated_run_drops_the_replaced_reply(
     _run(scenario)
 
 
-def test_a_run_that_edits_an_earlier_message_does_not_repair_its_reply() -> None:
+@pytest.mark.parametrize("edit", ["content", "metadata"])
+def test_a_run_that_edits_an_earlier_message_does_not_repair_its_reply(edit) -> None:
     async def scenario() -> None:
         cloud = OfflineWrites()
         cloud.add_user_message()
@@ -817,17 +818,18 @@ def test_a_run_that_edits_an_earlier_message_does_not_repair_its_reply() -> None
         cloud.quiet(60)
         lost = (await durable.threads.get("durable-1")).messages[1]
 
-        # The same message id with new text: the lost reply answered the old text.
+        # The same message id, edited: the lost reply answered the old message.
+        user = {"id": "u1", "role": "user", "content": "Hi"}
+        if edit == "content":
+            user["content"] = "Hi, edited"
+        else:
+            lost = {**lost, "metadata": {"custom": {"agui": {"interrupts": []}}}}
         cloud.add_user_message("u2")
         finished.clear()
         await _start(
             durable,
             run_id="run-2",
-            messages=[
-                {"id": "u1", "role": "user", "content": "Hi, edited"},
-                lost,
-                {"id": "u2", "role": "user", "content": "Again"},
-            ],
+            messages=[user, lost, {"id": "u2", "role": "user", "content": "Again"}],
         )
         await finished.wait()
         await asyncio.gather(*_settling)

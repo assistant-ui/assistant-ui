@@ -160,13 +160,7 @@ def _starts_with(
     messages: Sequence[dict[str, Any]], prefix: Sequence[dict[str, Any]]
 ) -> bool:
     """Whether `messages` begins with the messages of `prefix`, unedited."""
-
-    def key(message: dict[str, Any]) -> tuple[Any, ...]:
-        return message.get("id"), message.get("role"), message.get("content")
-
-    return len(messages) >= len(prefix) and all(
-        key(a) == key(b) for a, b in zip(messages, prefix)
-    )
+    return list(messages[: len(prefix)]) == list(prefix)
 
 
 def _title(messages: Sequence[dict[str, Any]]) -> str:
