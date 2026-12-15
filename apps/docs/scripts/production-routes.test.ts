@@ -72,6 +72,19 @@ describe("missingSourceFallbacks", () => {
     ]);
   });
 
+  it("names every file a page could not read, each once", () => {
+    const html = [
+      '{"code":"// Error reading file: components/pages/design/specimens"}',
+      '{"code":"// Error reading file: components/pages/docs/samples/select"}',
+      '{"code":"// Error reading file: components/pages/design/specimens"}',
+    ].join("");
+
+    expect(missingSourceFallbacks(html)).toEqual([
+      "// Error reading file: components/pages/design/specimens",
+      "// Error reading file: components/pages/docs/samples/select",
+    ]);
+  });
+
   it("reports nothing for a page that rendered its sources", () => {
     expect(
       missingSourceFallbacks(
