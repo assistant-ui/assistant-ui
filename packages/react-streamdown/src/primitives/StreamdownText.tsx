@@ -96,7 +96,9 @@ const sanitizeEntry: unknown = defaultRehypePlugins["sanitize"];
 // Streamdown clears the clobber prefix, so an `id` or `name` from model output
 // would land on the element as written and could shadow properties of
 // `document` or `window`. Every id and name gets this prefix, and in-page
-// links reach them through followPrefixedFragment.
+// links reach the ids through followPrefixedFragment. rehype-harden then drops
+// `name` on the tags where it reaches `document` or `window` (img, a, form and
+// the like) and `id` on object, embed and map.
 const CLOBBER_PREFIX = "user-content-";
 
 const streamdownSanitizeSchema: SanitizeSchema = {

@@ -1,16 +1,17 @@
-import type { AssistantCloud } from "assistant-cloud";
+import { type AssistantCloud, CloudAPIError } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cloudRunningThreadsOf } from "./cloudRunningThreads";
+import { type CloudThread, cloudRunningThreadsOf } from "./cloudRunningThreads";
 
-const runningThread = (id: string) => ({
-  id,
-  run: {
-    status: "running" as const,
-    message_id: null,
-    parent_id: null,
-    last_heartbeat_ms_ago: 0,
-  },
-});
+const runningThread = (id: string) =>
+  ({
+    id,
+    run: {
+      status: "running" as const,
+      message_id: null,
+      parent_id: null,
+      last_heartbeat_ms_ago: 0,
+    },
+  }) as unknown as CloudThread;
 
 const createCloud = (threads: () => unknown[]) => {
   const list = vi.fn(async () => ({ threads: threads() }));
@@ -52,6 +53,7 @@ const createVisibility = (hidden: boolean) => {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -285,6 +287,121 @@ describe("cloudRunningThreads", () => {
 
       expect(list).toHaveBeenCalledTimes(2);
       expect([...store.getSnapshot()]).toEqual(["b"]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("suppresses a recently settled thread for the running poll window, then accepts it again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const { cloud } = createCloud(() => []);
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+
+    store.settled("a");
+    store.record([runningThread("a")]);
+    expect(store.getSnapshot().size).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    store.record([runningThread("a")]);
+    expect(store.getSnapshot().size).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    store.record([runningThread("a")]);
+    expect([...store.getSnapshot()]).toEqual(["a"]);
+
+    store.settled("a");
+    expect(store.getSnapshot().size).toBe(0);
+    store.record([runningThread("a")]);
+    expect(store.getSnapshot().size).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(3_001);
+    store.record([runningThread("a")]);
+    expect([...store.getSnapshot()]).toEqual(["a"]);
+  });
+
+  it("logs a warning once per thread-list poll failure streak and warns again after recovery", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const firstError = new Error("list failed 1");
+    const secondError = new Error("list failed 2");
+    const thirdError = new Error("list failed 3");
+    const list = vi
+      .fn<() => Promise<{ threads: unknown[] }>>()
+      .mockRejectedValueOnce(firstError)
+      .mockRejectedValueOnce(secondError)
+      .mockResolvedValueOnce({ threads: [runningThread("a")] })
+      .mockRejectedValueOnce(thirdError);
+    const get = vi.fn(async () => undefined);
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "[assistant-ui] Cloud running-threads poll failed:",
+        firstError,
+      );
+      expect(store.getSnapshot().size).toBe(0);
+
+      // Consecutive failures within the same streak do not repeat the warning.
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(["a"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      // A new failure after recovery starts a new streak and warns once again.
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        "[assistant-ui] Cloud running-threads poll failed:",
+        thirdError,
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("logs a warning for non-404 off-page thread read failures, but not for 404", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let listed = [runningThread("missing"), runningThread("broken")];
+    const list = vi.fn(async () => ({ threads: listed }));
+    const getError = new Error("server error");
+    const get = vi.fn(async (id: string) => {
+      if (id === "missing") throw new CloudAPIError("not found", 404);
+      throw getError;
+    });
+    const cloud = { threads: { list, get } } as unknown as AssistantCloud;
+    const store = cloudRunningThreadsOf(cloud, () => ({
+      enabled: true,
+      staleAfter: undefined,
+    }));
+    const unsubscribe = store.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect([...store.getSnapshot()]).toEqual(["missing", "broken"]);
+
+      listed = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([...store.getSnapshot()]).toEqual(["broken"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[assistant-ui] Could not read cloud thread "broken":',
+        getError,
+      );
     } finally {
       unsubscribe();
     }

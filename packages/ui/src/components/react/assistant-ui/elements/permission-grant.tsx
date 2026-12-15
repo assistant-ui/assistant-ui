@@ -76,14 +76,14 @@ export function PermissionGrant({
               <button
                 type="button"
                 onClick={() => onGrant("denied")}
-                className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
+                className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96] motion-reduce:transition-none"
               >
                 Deny
               </button>
               <button
                 type="button"
                 onClick={() => onGrant("session")}
-                className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
+                className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96] motion-reduce:transition-none"
               >
                 This session
               </button>
@@ -104,7 +104,7 @@ export function PermissionGrant({
               className={cn(
                 field,
                 mono,
-                "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300",
+                "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300 motion-reduce:animate-none",
               )}
             >
               pending
@@ -118,7 +118,7 @@ export function PermissionGrant({
             className={cn(
               field,
               mono,
-              "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300",
+              "fade-in animate-in text-muted-foreground rounded-full px-2.5 py-1.5 duration-300 motion-reduce:animate-none",
             )}
           >
             {scope === "denied" ? "denied" : `granted · ${scope}`}
