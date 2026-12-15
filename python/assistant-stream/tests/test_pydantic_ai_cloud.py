@@ -37,6 +37,7 @@ from assistant_stream.pydantic_ai import (
     SqliteThreadStore,
     ThreadStore,
 )
+from assistant_stream.pydantic_ai import cloud as cloud_module
 from assistant_stream.pydantic_ai.cloud import (
     _USAGE_KEYS,
     _reply_events,
@@ -246,6 +247,7 @@ class FakeCloud:
                     "status": "running",
                     "message_id": lease["message_id"],
                     "parent_id": lease["parent_id"],
+                    "heartbeat_interval_ms": self.heartbeat_interval_ms,
                     "last_heartbeat_ms_ago": int(
                         (time.monotonic() - self.heard[lease_id]) * 1000
                     ),
@@ -573,9 +575,13 @@ def _writes(cloud: FakeCloud) -> int:
 
 
 @pytest.mark.parametrize("lost", ["restart", "retry_for"])
-def test_a_reply_cloud_lost_is_repaired_when_the_thread_loads(tmp_path, lost) -> None:
+def test_a_reply_cloud_lost_is_repaired_when_the_thread_loads(
+    tmp_path, monkeypatch, lost
+) -> None:
+    monkeypatch.setattr(cloud_module, "_STALE_AFTER_MS", 300)
+
     async def scenario() -> None:
-        cloud = OfflineWrites()
+        cloud = OfflineWrites(heartbeat_interval_ms=40)
         cloud.add_user_message()
         path = tmp_path / "threads.db"
         model, durable, finished = _durable(
@@ -601,13 +607,15 @@ def test_a_reply_cloud_lost_is_repaired_when_the_thread_loads(tmp_path, lost) ->
                 assert response.status_code == 200
                 await asyncio.gather(*_settling)
 
-            # A lease heard from just now may still be writing the reply.
+            # A lease heard from just now may still be writing the reply: the repair waits until it reads as interrupted.
             writes = _writes(cloud)
-            await load()
+            lists = cloud.paths().count("GET /threads/thread_1/messages")
+            response = await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert response.status_code == 200
+            await _until(
+                lambda: cloud.paths().count("GET /threads/thread_1/messages") > lists
+            )
             assert _writes(cloud) == writes
-
-            cloud.quiet(60)
-            await load()
             await _until(lambda: _text(cloud.reply) == "".join(WORDS))
             assert cloud.reply["content"]["status"]["type"] == "complete"
             assert cloud.reply["parent_id"] == "msg_1"
@@ -734,6 +742,30 @@ def test_a_reasoning_only_reply_is_repaired_under_its_run_id() -> None:
         assert row["external_id"] == "run-1"
         assert row["content"]["content"][0]["type"] == "reasoning"
         assert row["content"]["content"][0]["text"] == "thinking"
+
+    _run(scenario)
+
+
+def test_a_repair_refused_for_a_missing_parent_is_tried_again() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        model, durable, finished = _durable(cloud, retry_for=0, open_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await asyncio.gather(*_settling)
+
+        async with _client(durable) as client:
+            async def load() -> None:
+                await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+                await asyncio.gather(*_settling)
+
+            await load()
+            assert cloud.reply is None
+            # The browser stores the user message late.
+            cloud.add_user_message()
+            await load()
+        assert _text(cloud.reply) == "".join(WORDS)
 
     _run(scenario)
 

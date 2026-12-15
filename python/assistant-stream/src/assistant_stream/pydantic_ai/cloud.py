@@ -399,8 +399,12 @@ class AssistantCloudRuns:
                     request, thread_external_id, parent, external_id, reply, later
                 )
             except Exception as error:
-                # A refusal does not change on the next load.
-                done = isinstance(error, _CloudError) and 400 <= error.status < 500
+                # A refusal does not change on the next load, unless the parent is not stored yet.
+                done = (
+                    isinstance(error, _CloudError)
+                    and 400 <= error.status < 500
+                    and "Parent message" not in error.error
+                )
                 logger.warning("could not repair the reply in Assistant Cloud: %s", error)
             finally:
                 self._repairing.discard(key)
@@ -441,36 +445,44 @@ class AssistantCloudRuns:
         if not threads:
             return False
         thread_id = str(threads[0]["id"])
-        listed = await self._call(
-            headers,
-            "GET",
-            f"/threads/{thread_id}/messages",
-            params={"limit": str(_USER_MESSAGE_LOOKUP)},
-        )
-        rows = {
-            row.get("external_id"): row
-            for row in listed.get("messages") or []
-            if isinstance(row, dict)
-        }
-        stored = rows.get(external_id)
-        content = stored.get("content") if stored is not None else None
-        if stored is not None and (
-            not isinstance(content, dict) or content.get("status") != {"type": "running"}
-        ):
-            return True
-        if any(_external_id(id_) in rows for id_ in later):
-            # Later replies stored on their own: the transcript holds more than one run here.
-            return True
-        run = listed.get("run")
-        answers = (rows.get(parent) or {}).get("id", parent)
-        if (
-            isinstance(run, dict)
-            and run.get("status") == "running"
-            and run.get("parent_id") == answers
-        ):
+        while True:
+            listed = await self._call(
+                headers,
+                "GET",
+                f"/threads/{thread_id}/messages",
+                params={"limit": str(_USER_MESSAGE_LOOKUP)},
+            )
+            rows = {
+                row.get("external_id"): row
+                for row in listed.get("messages") or []
+                if isinstance(row, dict)
+            }
+            stored = rows.get(external_id)
+            content = stored.get("content") if stored is not None else None
+            if stored is not None and (
+                not isinstance(content, dict)
+                or content.get("status") != {"type": "running"}
+            ):
+                return True
+            if any(_external_id(id_) in rows for id_ in later):
+                # Later replies stored on their own: the transcript holds more than one run here.
+                return True
+            run = listed.get("run")
+            answers = (rows.get(parent) or {}).get("id", parent)
+            if not (
+                isinstance(run, dict)
+                and run.get("status") == "running"
+                and run.get("parent_id") == answers
+            ):
+                break
             interval = run.get("heartbeat_interval_ms") or DEFAULT_HEARTBEAT_INTERVAL * 1000
-            if run.get("last_heartbeat_ms_ago", 0) < max(_STALE_AFTER_MS, 2.5 * interval):
-                return False
+            quiet_for = max(_STALE_AFTER_MS, 2.5 * interval) - run.get(
+                "last_heartbeat_ms_ago", 0
+            )
+            if quiet_for <= 0:
+                break
+            # The reply's run may still be writing it: look again once it would read as interrupted.
+            await asyncio.sleep(quiet_for / 1000)
         await self._call(
             headers,
             "POST",
