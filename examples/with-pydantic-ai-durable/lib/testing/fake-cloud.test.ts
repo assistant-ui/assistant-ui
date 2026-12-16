@@ -184,4 +184,66 @@ describe("fake-cloud", () => {
     expect(handlerError.status).toBe(500);
     expect(typeof handlerError.body.error).toBe("string");
   });
+
+  it("orders messages by height then id and breaks thread timestamp ties by id", async () => {
+    cloud = await startFakeCloud();
+    const t1 = (await request("/threads", { method: "POST", body: {} })).body
+      .thread_id as string;
+    const t2 = (await request("/threads", { method: "POST", body: {} })).body
+      .thread_id as string;
+    cloud.threads[0]!.last_message_at = "2026-01-01T00:00:00.000Z";
+    cloud.threads[1]!.last_message_at = "2026-01-01T00:00:00.000Z";
+
+    const listed = await request("/threads?limit=1");
+    expect(listed.status).toBe(200);
+    expect(listed.body.threads.map((t: { id: string }) => t.id)).toEqual([t2]);
+    const nextPage = await request(`/threads?limit=1&after=${t2}`);
+    expect(nextPage.body.threads.map((t: { id: string }) => t.id)).toEqual([
+      t1,
+    ]);
+
+    // Insert root1 (height 0), child (height 1), then root2 (height 0).
+    // Height ordering places child before root2 despite root2 being inserted later.
+    const root1 = (
+      await request(`/threads/${t1}/messages`, {
+        method: "POST",
+        body: { format: "aui/v0", content: { text: "r1" } },
+      })
+    ).body.message_id as string;
+    const child = (
+      await request(`/threads/${t1}/messages`, {
+        method: "POST",
+        body: { parent_id: root1, format: "aui/v0", content: { text: "c1" } },
+      })
+    ).body.message_id as string;
+    const root2 = (
+      await request(`/threads/${t1}/messages`, {
+        method: "POST",
+        body: { format: "aui/v0", content: { text: "r2" } },
+      })
+    ).body.message_id as string;
+
+    const msgs = await request(`/threads/${t1}/messages?limit=3`);
+    expect(msgs.status).toBe(200);
+    expect(msgs.body.messages.map((m: { id: string }) => m.id)).toEqual([
+      child,
+      root2,
+      root1,
+    ]);
+  });
+
+  it("rejects non-integer and out-of-range pagination limits with 400", async () => {
+    cloud = await startFakeCloud();
+    const threadId = (await request("/threads", { method: "POST", body: {} }))
+      .body.thread_id as string;
+
+    for (const bad of ["0", "0.5", "-1", "101", "abc"]) {
+      const res = await request(`/threads?limit=${bad}`);
+      expect(res.status).toBe(400);
+    }
+    for (const bad of ["0", "0.5", "-1", "201", "abc"]) {
+      const res = await request(`/threads/${threadId}/messages?limit=${bad}`);
+      expect(res.status).toBe(400);
+    }
+  });
 });

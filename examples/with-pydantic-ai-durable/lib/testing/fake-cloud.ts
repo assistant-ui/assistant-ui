@@ -90,27 +90,33 @@ export const startFakeCloud = async () => {
   const paginate = <T extends { id: string }>(
     items: T[],
     query: URLSearchParams,
-    defaultLimit?: number,
-  ) => {
+    defaultLimit: number,
+    maxLimit: number,
+  ):
+    | {
+        ok: true;
+        page: T[];
+        has_more: boolean;
+        next_cursor: string | null;
+      }
+    | { ok: false; error: string } => {
+    const rawLimit = query.get("limit");
+    const limit = rawLimit === null ? defaultLimit : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
+      return {
+        ok: false,
+        error: `limit must be an integer between 1 and ${maxLimit}`,
+      };
+    }
     const after = query.get("after");
     const cursorIndex = after
       ? items.findIndex((item) => item.id === after)
       : -1;
     const start = cursorIndex >= 0 ? cursorIndex + 1 : 0;
-    const rawLimit = query.get("limit");
-    const parsedLimit = rawLimit === null ? defaultLimit : Number(rawLimit);
-    const limit =
-      parsedLimit !== undefined &&
-      Number.isFinite(parsedLimit) &&
-      parsedLimit > 0
-        ? Math.floor(parsedLimit)
-        : undefined;
-    const page =
-      limit === undefined
-        ? items.slice(start)
-        : items.slice(start, start + limit);
+    const page = items.slice(start, start + limit);
     const hasMore = start + page.length < items.length;
     return {
+      ok: true,
       page,
       has_more: hasMore,
       next_cursor: hasMore ? (page.at(-1)?.id ?? null) : null,
@@ -135,12 +141,17 @@ export const startFakeCloud = async () => {
             thread.is_archived === archived &&
             (!externalId || thread.external_id === externalId),
         )
-        .toSorted((a, b) => b.last_message_at.localeCompare(a.last_message_at));
-      const { page } = paginate(ordered, query);
+        .toSorted(
+          (a, b) =>
+            b.last_message_at.localeCompare(a.last_message_at) ||
+            b.id.localeCompare(a.id),
+        );
+      const paged = paginate(ordered, query, 20, 100);
+      if (!paged.ok) return [400, { error: paged.error }];
       return [
         200,
         {
-          threads: page.map(threadDto),
+          threads: paged.page.map(threadDto),
         },
       ];
     }
@@ -171,15 +182,15 @@ export const startFakeCloud = async () => {
     if (section === "messages" && !itemId) {
       if (method === "GET") {
         const run = runOf(thread);
-        const { page, has_more, next_cursor } = paginate(
-          thread.rows.toReversed(),
-          query,
-          200,
+        const ordered = thread.rows.toSorted(
+          (a, b) => b.height - a.height || b.id.localeCompare(a.id),
         );
+        const paged = paginate(ordered, query, 200, 200);
+        if (!paged.ok) return [400, { error: paged.error }];
         return [
           200,
           {
-            messages: page.map((row) => ({
+            messages: paged.page.map((row) => ({
               id: row.id,
               external_id: row.external_id,
               parent_id: row.parent_id,
@@ -198,8 +209,8 @@ export const startFakeCloud = async () => {
                 : undefined),
             })),
             run,
-            has_more,
-            next_cursor,
+            has_more: paged.has_more,
+            next_cursor: paged.next_cursor,
           },
         ];
       }
