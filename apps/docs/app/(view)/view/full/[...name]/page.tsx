@@ -1,9 +1,9 @@
 import { LibraryDesignStyle } from "@/components/pages/library/library-design";
-import { notFound } from "next/navigation";
+import { notFound } from "@farm.js/core/navigation";
 import { libraryInstallBuilds } from "@/components/pages/library/install-builds";
-import { PreviewStage } from "@/components/pages/library/preview-stage";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { FullPreviewStage } from "@/components/pages/library/full-preview-stage";
 import { getLibraryDemoItems, getLibraryDemos } from "@/lib/registry";
+import { routeSegments } from "@/lib/route-segments";
 
 export async function generateStaticParams() {
   return (await getLibraryDemos()).map((demo) => ({
@@ -12,9 +12,9 @@ export async function generateStaticParams() {
 }
 
 export default async function FullPreviewPage(props: {
-  params: Promise<{ name: string[] }>;
+  params: Promise<{ name: string | string[] }>;
 }) {
-  const name = (await props.params).name.join("/");
+  const name = routeSegments((await props.params).name).join("/");
   const item = (await getLibraryDemoItems()).find((entry) =>
     entry.examples.some((example) => example.name === name),
   );
@@ -22,9 +22,9 @@ export default async function FullPreviewPage(props: {
   if (!item || !first) notFound();
 
   return (
-    <TooltipProvider>
+    <>
       <LibraryDesignStyle />
-      <PreviewStage
+      <FullPreviewStage
         full
         examples={[first, ...rest]}
         initialExample={name}
@@ -35,6 +35,6 @@ export default async function FullPreviewPage(props: {
         }}
         className="h-full p-3"
       />
-    </TooltipProvider>
+    </>
   );
 }

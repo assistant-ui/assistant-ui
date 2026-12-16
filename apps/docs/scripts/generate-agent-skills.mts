@@ -45,7 +45,7 @@ function githubHeaders(): Record<string, string> {
 
 async function fetchText(url: string, headers?: Record<string, string>) {
   const response = await fetch(url, {
-    headers,
+    ...(headers ? { headers } : {}),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!response.ok) {

@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedFetch } from "./cached-fetch";
 import { withTimeout } from "./with-timeout";
 
 const REPO = "assistant-ui/assistant-ui";
@@ -29,27 +30,16 @@ function ghHeaders(extra?: HeadersInit): HeadersInit {
   return h;
 }
 
-const cacheInit = (
-  revalidate: number,
-): { cache: "no-store" } | { next: { revalidate: number } } =>
-  revalidate === 0 ? { cache: "no-store" } : { next: { revalidate } };
-
 async function ghFetch(
   path: string,
   revalidate: number,
   init?: RequestInit & { headers?: Record<string, string> },
   base: string = API_BASE,
 ): Promise<Response> {
-  const { next: initNext, ...rest } = init ?? {};
-  const cache = cacheInit(revalidate);
-  const res = await withTimeout(
-    fetch(`${base}${path}`, {
-      ...rest,
-      headers: ghHeaders(init?.headers),
-      ...("next" in cache
-        ? { next: { ...cache.next, ...(initNext ?? {}) } }
-        : cache),
-    }),
+  const res = await cachedFetch(
+    `${base}${path}`,
+    revalidate,
+    ghHeaders(init?.headers),
   );
   // Every caller degrades to a placeholder, so an outage is otherwise invisible.
   if (!res.ok) {
@@ -296,11 +286,10 @@ async function fetchGitHubUserOrThrow(
   path: string,
   revalidate: number,
 ): Promise<GitHubUser | null> {
-  const res = await withTimeout(
-    fetch(`https://api.github.com/${path}`, {
-      headers: ghHeaders(),
-      ...cacheInit(revalidate),
-    }),
+  const res = await cachedFetch(
+    `https://api.github.com/${path}`,
+    revalidate,
+    ghHeaders(),
   );
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`GitHub user lookup failed: ${res.status}`);
@@ -436,11 +425,12 @@ export async function getDependents(
   packages: number;
 } | null> {
   try {
-    const res = await withTimeout(
-      fetch(`${HTML_BASE}/network/dependents`, {
-        headers: { "User-Agent": "Mozilla/5.0 (assistant-ui-traction)" },
-        ...cacheInit(revalidate),
-      }),
+    const res = await cachedFetch(
+      `${HTML_BASE}/network/dependents`,
+      revalidate,
+      {
+        "User-Agent": "Mozilla/5.0 (assistant-ui-traction)",
+      },
     );
     if (!res.ok) return null;
     const html = await withTimeout(res.text());

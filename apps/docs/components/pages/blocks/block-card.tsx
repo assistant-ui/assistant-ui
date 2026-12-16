@@ -1,5 +1,5 @@
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@farm.js/core/image";
+import { Link } from "@farm.js/core/client";
 import { ArrowUpRight } from "lucide-react";
 import { PackageIcon } from "@/components/pages/blocks/package-icon";
 import {

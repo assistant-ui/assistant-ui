@@ -1,6 +1,6 @@
 ci:
   collect:
-    startServerCommand: next start -p 3332
+    startServerCommand: farm start --port 3332
     # The home page, a typical docs page, and the playground, which has the
     # slowest largest contentful paint of the pages measured.
     url:

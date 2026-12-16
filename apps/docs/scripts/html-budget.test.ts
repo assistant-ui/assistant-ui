@@ -1,40 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkHtmlBudget,
-  formatHtmlBudgetReport,
-  routeFromServerPath,
-} from "./html-budget.mts";
-
-describe("routeFromServerPath", () => {
-  it("maps the default prerender files to routes", () => {
-    expect(routeFromServerPath("app/index.html")).toBe("/");
-    expect(routeFromServerPath("app/docs.html")).toBe("/docs");
-    expect(routeFromServerPath("app/docs/runtimes/ai-sdk/v7.html")).toBe(
-      "/docs/runtimes/ai-sdk/v7",
-    );
-    expect(routeFromServerPath("app\\changelog\\2.html")).toBe("/changelog/2");
-  });
-
-  it("maps a deployment adapter's route cache files to routes", () => {
-    const hash = "a".repeat(64);
-    expect(
-      routeFromServerPath(`route-cache/APP_PAGE/${hash}/$/index.html`),
-    ).toBe("/");
-    expect(
-      routeFromServerPath(
-        `route-cache/APP_PAGE/${hash}/$/docs/architecture.html`,
-      ),
-    ).toBe("/docs/architecture");
-  });
-
-  it("skips files that are not prerendered pages", () => {
-    expect(routeFromServerPath("app/docs/architecture.rsc")).toBeNull();
-    expect(routeFromServerPath("pages/404.html")).toBeNull();
-    expect(
-      routeFromServerPath("route-cache/APP_ROUTE/abc/$/styles/x.html"),
-    ).toBeNull();
-  });
-});
+import { checkHtmlBudget, formatHtmlBudgetReport } from "./html-budget.mts";
 
 describe("checkHtmlBudget", () => {
   const pages = [

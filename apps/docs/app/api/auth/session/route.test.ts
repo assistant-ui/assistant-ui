@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   auth: null as { core: { resolve: ReturnType<typeof vi.fn> } } | null,
-  connection: vi.fn(() => Promise.resolve()),
-}));
-
-vi.mock("next/server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/server")>()),
-  connection: mocks.connection,
 }));
 
 // accounts-auth reads aui.json and the request scope behind a server-only
@@ -27,7 +20,7 @@ const user = {
 };
 
 const request = (headers: HeadersInit = {}) =>
-  new NextRequest("https://www.assistant-ui.com/api/auth/session", { headers });
+  new Request("https://www.assistant-ui.com/api/auth/session", { headers });
 
 const configured = (resolution: { session: unknown; cookies: string[] }) => {
   const resolve = vi.fn().mockResolvedValue({
@@ -49,16 +42,6 @@ afterEach(() => {
 });
 
 describe("GET /api/auth/session", () => {
-  it("waits for a request before answering, so a build cannot freeze its answer", async () => {
-    mocks.connection.mockReturnValueOnce(new Promise<void>(() => {}));
-    const answered = vi.fn();
-
-    void GET(request()).then(answered);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(answered).not.toHaveBeenCalled();
-  });
-
   it("lets only the setup app read the session across origins", async () => {
     const setup = await GET(
       request({

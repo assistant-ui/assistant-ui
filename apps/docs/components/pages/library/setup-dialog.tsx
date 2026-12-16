@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import { Link } from "@farm.js/core/client";
 import { CodeBox } from "@/components/pages/library/code-box";
 import {
   Dialog,

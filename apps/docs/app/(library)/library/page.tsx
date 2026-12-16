@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
 import { PageFrame } from "@/components/shared/page-frame";
 import { createOgMetadata } from "@/lib/og";
 import {

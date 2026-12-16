@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useHeaderPortalContainer } from "@/hooks/use-header-portal-container";
 import { createPortal } from "react-dom";
-import dynamic from "next/dynamic";
+import dynamic from "@/lib/dynamic";
 import {
   CodeIcon,
   XIcon,
@@ -51,8 +51,8 @@ import { guardLazy } from "@/lib/lazy-component";
 import { ChunkFailed } from "@/components/shared/chunk-failed";
 import { PlaygroundRuntimeProvider } from "@/runtimes/playground";
 
-// The AI Builder renders from the page's first render, so it gets no Suspense
-// boundary (see lib/lazy-component.tsx).
+// The AI Builder loads through lib/dynamic, which suspends it inside its own
+// boundary; guardLazy shows ChunkFailed if its chunk fails to load.
 const XuluxApp = isAiPlaygroundEnabled
   ? guardLazy(
       dynamic(() =>

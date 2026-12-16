@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { BlockSource } from "@/lib/blocks";
@@ -36,22 +36,22 @@ const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json|css|mdx?)$/;
 const ENV_FILE = /^\.env(?:\.|$)/;
 const ENV_TEMPLATE = ".env.example";
 
-export async function readBlockSource(
-  source: BlockSource,
-): Promise<BlockFile[]> {
-  "use cache";
-  cacheLife("max");
-  // Routes that read these files list them in `outputFileTracingIncludes`.
-  return readBlockFiles(
-    path.join(
-      /* turbopackIgnore: true */ process.cwd(),
-      "..",
-      "..",
-      source.directory,
-    ),
-    source.include,
-  );
-}
+export const readBlockSource = unstable_cache(
+  async function readBlockSource(source: BlockSource): Promise<BlockFile[]> {
+    return readBlockFiles(
+      path.join(
+        /* turbopackIgnore: true */ process.cwd(),
+        ...(process.env.NODE_ENV === "production"
+          ? ["generated", ".repo-source"]
+          : ["..", ".."]),
+        source.directory,
+      ),
+      source.include,
+    );
+  },
+  ["components/pages/blocks/block-source.ts#readBlockSource"],
+  { revalidate: false },
+);
 
 export async function readBlockFiles(
   root: string,
@@ -362,16 +362,18 @@ export function blockDependencies(
   return Object.entries(dependencies).map(([name, range]) => ({ name, range }));
 }
 
-export async function readPublishedDependencies(
-  dependencies: readonly BlockDependency[],
-): Promise<BlockDependency[]> {
-  "use cache";
-  cacheLife("max");
-  return publishedDependencies(
-    dependencies,
-    path.join(/* turbopackIgnore: true */ process.cwd(), "node_modules"),
-  );
-}
+export const readPublishedDependencies = unstable_cache(
+  async function readPublishedDependencies(
+    dependencies: readonly BlockDependency[],
+  ): Promise<BlockDependency[]> {
+    return publishedDependencies(
+      dependencies,
+      path.join(/* turbopackIgnore: true */ process.cwd(), "node_modules"),
+    );
+  },
+  ["components/pages/blocks/block-source.ts#readPublishedDependencies"],
+  { revalidate: false },
+);
 
 /**
  * Swaps each `workspace:` range, which installs only inside this monorepo,

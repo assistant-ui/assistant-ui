@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import { ArrowUpRight } from "lucide-react";
 import { createOgMetadata } from "@/lib/og";
 import { ShowcaseCard } from "@/components/pages/showcase/showcase-card";
@@ -6,6 +6,8 @@ import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { SHOWCASE_COUNT, SHOWCASE_SECTIONS } from "@/lib/showcase";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 const title = "Showcase";
 const description =

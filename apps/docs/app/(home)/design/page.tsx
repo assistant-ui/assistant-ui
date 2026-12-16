@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MotionSample, TintKnob } from "@/components/pages/design/instruments";
@@ -16,6 +16,8 @@ import { DESIGN_COMPONENTS } from "@/components/pages/design/registry-meta";
 import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage, typeSection } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 const title = "Design";
 const description =

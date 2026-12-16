@@ -1,7 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
+import dynamic from "@/lib/dynamic";
 import { guardLazy } from "@/lib/lazy-component";
 import type { UiLibId } from "@/lib/ui-libs";
 

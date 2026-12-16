@@ -1,6 +1,6 @@
 import { BASE_URL } from "@/lib/constants";
 import { SETUP_SNIPPETS } from "@/lib/home-setup";
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import { HomeDemo } from "@/components/pages/home/demo";
 import { Hero } from "@/components/pages/home/hero";
 import { LibraryBody } from "@/components/pages/home/library-body";
@@ -45,15 +45,42 @@ function markChangedLines(html: string, lines: readonly number[]): string {
   });
 }
 
-async function getHomeStats() {
-  "use cache";
-  cacheLife("hours");
-  return Promise.all([getRepo(), getWeeklyDownloads()]);
+class IncompleteHomeStatsError extends Error {
+  readonly stats: readonly [
+    Awaited<ReturnType<typeof getRepo>>,
+    Awaited<ReturnType<typeof getWeeklyDownloads>>,
+  ];
+
+  constructor(
+    stats: readonly [
+      Awaited<ReturnType<typeof getRepo>>,
+      Awaited<ReturnType<typeof getWeeklyDownloads>>,
+    ],
+  ) {
+    super("Incomplete home stats");
+    this.stats = stats;
+  }
 }
+
+const getHomeStats = unstable_cache(
+  async function getHomeStats() {
+    const stats = await Promise.all([getRepo(), getWeeklyDownloads()]);
+    if (stats[0] === null || stats[1] === null) {
+      throw new IncompleteHomeStatsError(stats);
+    }
+    return stats;
+  },
+  ["app/(home)/page.tsx#getHomeStats"],
+  { revalidate: 3600 },
+);
 
 export default async function HomePage() {
   const [[repo, downloads], setupHtml] = await Promise.all([
-    getHomeStats(),
+    getHomeStats().catch((error) =>
+      error instanceof IncompleteHomeStatsError
+        ? error.stats
+        : ([null, null] as const),
+    ),
     Promise.all(
       SETUP_SNIPPETS.map((snippet) =>
         highlightElementSource(snippet.code, "tsx"),

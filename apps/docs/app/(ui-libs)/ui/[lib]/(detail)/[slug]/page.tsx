@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import type { Metadata, PageProps } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
+import { notFound } from "@farm.js/core/navigation";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { demoCanvasClass } from "@/components/demo/utils/canvas";
 import { ShadcnInstallTabs } from "@/components/pages/docs/fumadocs/install/package-manager-tabs";
@@ -29,25 +29,20 @@ function tocTitle(node: unknown): string {
   return "";
 }
 
-async function lookup(params: Promise<{ lib: string; slug: string }>) {
-  const { lib: id, slug } = await params;
+function lookup(params: { lib: string; slug: string }) {
+  const { lib: id, slug } = params;
   const lib = getUiLib(id);
   if (!lib) return undefined;
-  const registry = await lib.registry();
-  const entries = registry.sections.flatMap((section) => section.elements);
+  const entries = lib.registry.sections.flatMap((section) => section.elements);
   const index = entries.findIndex((entry) => entry.slug === slug);
   if (index === -1) return undefined;
   return { lib, entries, index, entry: entries[index]! };
 }
 
-export async function generateStaticParams({
-  params,
-}: {
-  params: { lib: string };
-}) {
+export function generateStaticParams({ params }: { params: { lib: string } }) {
   const lib = getUiLib(params.lib);
   if (!lib) return [];
-  const { sections } = await lib.registry();
+  const { sections } = lib.registry;
   return sections.flatMap((section) =>
     section.elements.map((entry) => ({ slug: entry.slug })),
   );
@@ -56,7 +51,7 @@ export async function generateStaticParams({
 export async function generateMetadata({
   params,
 }: PageProps<"/ui/[lib]/[slug]">): Promise<Metadata> {
-  const found = await lookup(params);
+  const found = lookup(params);
   if (!found) return {};
   const title = `${found.entry.title} | ${found.lib.title}`;
   return {
@@ -74,7 +69,7 @@ function docsFor(lib: UiLib, slug: string) {
 export default async function UiLibEntryPage({
   params,
 }: PageProps<"/ui/[lib]/[slug]">) {
-  const found = await lookup(params);
+  const found = lookup(params);
   if (!found) notFound();
   const { lib, entries, index, entry } = found;
   const page = docsFor(lib, entry.slug);

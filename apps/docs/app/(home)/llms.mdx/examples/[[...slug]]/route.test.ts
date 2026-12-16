@@ -1,4 +1,3 @@
-import type { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import "@/test/mock-content";
 
@@ -30,7 +29,7 @@ import { GET } from "./route";
 describe("GET", () => {
   it("returns cache validators with rendered example markdown", async () => {
     const response = await GET(
-      new Request("https://example.com/examples/page.md") as NextRequest,
+      new Request("https://example.com/examples/page.md"),
       { params: Promise.resolve({ slug: ["page"] }) },
     );
 
@@ -49,7 +48,7 @@ describe("GET", () => {
 
   it("suggests a nearby example when the requested example is missing", async () => {
     const response = await GET(
-      new Request("https://example.com/examples/pages.md") as NextRequest,
+      new Request("https://example.com/examples/pages.md"),
       { params: Promise.resolve({ slug: ["pages"] }) },
     );
 

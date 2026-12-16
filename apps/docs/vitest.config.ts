@@ -19,7 +19,7 @@ const radixOnlyUi = Object.fromEntries(
 );
 
 export default {
-  // Vite rejects Next's string-valued PostCSS plugins; DOM tests do not assert transformed styles.
+  // DOM tests do not assert transformed styles.
   css: { postcss: { plugins: [] } },
   test: {
     coverage: {
@@ -31,7 +31,7 @@ export default {
         "runtimes/**/*.{ts,tsx}",
         "instrumentation.ts",
         "instrumentation-client.ts",
-        "proxy.ts",
+        "app/middleware.ts",
         "mdx-components.tsx",
       ],
       exclude: [
@@ -56,7 +56,12 @@ export default {
     setupFiles: ["./test/setup.ts"],
     // The generated repo source tree is a verbatim copy of the monorepo, and
     // vitest discovers dotted directories, so its tests would be collected here.
-    exclude: [...defaultExclude, "generated/.repo-source/**"],
+    exclude: [
+      ...defaultExclude,
+      "generated/.repo-source/**",
+      ".farm/**",
+      ".vercel/output/**",
+    ],
     // Extensionless next imports in aui-auth's ESM build only resolve once vitest transforms it.
     server: { deps: { inline: ["aui-auth"] } },
   },

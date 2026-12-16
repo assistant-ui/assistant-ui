@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@farm.js/core/navigation";
 import { Menu } from "@base-ui/react/menu";
 import {
   CheckIcon,

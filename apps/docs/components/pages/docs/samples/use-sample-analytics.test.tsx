@@ -4,7 +4,8 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useSampleAnalytics } from "./use-sample-analytics";
 
-afterEach(() => {
+afterEach(async () => {
+  await vi.dynamicImportSettled();
   delete window.posthog;
 });
 

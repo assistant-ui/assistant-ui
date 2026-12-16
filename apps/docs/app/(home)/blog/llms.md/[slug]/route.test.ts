@@ -1,4 +1,3 @@
-import type { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import "@/test/mock-content";
 
@@ -21,7 +20,8 @@ vi.mock("@/lib/source", async (importOriginal) => {
     ...actual,
     blog: {
       ...actual.blog,
-      getPage: (slug: string[]) => (slug.join("/") === "post" ? post : undefined),
+      getPage: (slug: string[]) =>
+        slug.join("/") === "post" ? post : undefined,
       getPages: () => [post],
     },
   };
@@ -32,7 +32,7 @@ import { GET } from "./route";
 describe("GET", () => {
   it("returns cache validators with blog markdown", async () => {
     const response = await GET(
-      new Request("https://example.com/blog/post.md") as NextRequest,
+      new Request("https://example.com/blog/post.md") as Request,
       { params: Promise.resolve({ slug: "post" }) },
     );
 
@@ -43,15 +43,13 @@ describe("GET", () => {
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("ETag")).toMatch(
-      /^"sha256-[a-f0-9]{64}"$/,
-    );
+    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 
   it("suggests a nearby blog post when the requested post is missing", async () => {
     const response = await GET(
-      new Request("https://example.com/blog/posts.md") as NextRequest,
+      new Request("https://example.com/blog/posts.md"),
       { params: Promise.resolve({ slug: "posts" }) },
     );
 

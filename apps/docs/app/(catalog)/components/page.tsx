@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
 import { ArrowRightIcon } from "lucide-react";
 import { DemoCard } from "@/components/pages/elements/demo-card";
-import { ElementDemo } from "@/components/pages/elements/element-demos";
+import { CardDemo } from "@/components/pages/elements/card-demo";
 import {
   ELEMENT_COUNT,
   getElement,
@@ -23,6 +23,8 @@ import { agentTools } from "@/lib/catalog/products/agent-tools";
 import { GUIDE_PRODUCTS } from "@/lib/catalog/products/guides";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 const title = "Components";
 const description = "Everything you can add to an assistant-ui project.";
@@ -237,7 +239,7 @@ export default function ShopPage() {
                           </SetupPromptTrigger>
                         }
                       >
-                        <ElementDemo demo={element.slug} />
+                        <CardDemo demo={element.slug} />
                       </DemoCard>
                     </li>,
                   ]

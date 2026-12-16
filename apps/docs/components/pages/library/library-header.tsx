@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "@farm.js/core/client";
+import { usePathname } from "@farm.js/core/navigation";
 import { McpDialog } from "@/components/pages/library/mcp-dialog";
 import { SavedSheet } from "@/components/pages/library/saved-sheet";
 import { DesignMenu } from "@/components/pages/library/library-design";

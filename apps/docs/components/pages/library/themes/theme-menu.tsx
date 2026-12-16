@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
+import { Link } from "@farm.js/core/client";
 import { CheckIcon, PaletteIcon } from "lucide-react";
 import { MenuPopup, menuItem } from "@/components/pages/library/preview-stage";
 import {

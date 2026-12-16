@@ -1,5 +1,5 @@
 import { ArrowRightIcon } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@farm.js/core/client";
 
 export function AgentbaseLink() {
   return (

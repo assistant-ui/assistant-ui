@@ -1,3 +1,4 @@
+import { registry as atifUiRegistry } from "@/components/ui-libs/atif-ui/registry";
 import type { UiLibRegistry } from "@/components/ui-libs/types";
 
 /**
@@ -14,7 +15,7 @@ export interface UiLib {
   registryPrefix: string;
   /** Where the source lives, from the repository root. */
   path: string;
-  registry: () => Promise<UiLibRegistry>;
+  registry: UiLibRegistry;
 }
 
 export const UI_LIBS = [
@@ -25,8 +26,7 @@ export const UI_LIBS = [
       "Blocks that render any agent run recorded in ATIF v2.0: the transcript, a summary, and a timeline.",
     registryPrefix: "atif-ui-",
     path: "packages/ui/src/components/react/assistant-ui/atif-ui",
-    registry: () =>
-      import("@/components/ui-libs/atif-ui/registry").then((m) => m.registry),
+    registry: atifUiRegistry,
   },
 ] as const satisfies readonly UiLib[];
 

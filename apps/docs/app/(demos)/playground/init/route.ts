@@ -1,4 +1,3 @@
-import { type NextRequest, NextResponse } from "next/server";
 import { getPresetById } from "@/components/pages/playground/presets";
 import {
   DEFAULT_CONFIG,
@@ -7,8 +6,8 @@ import {
 import { decodeConfig } from "@/lib/playground-config-codec";
 import { generateRegistryJson } from "@/lib/playground-registry";
 
-export function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
+export function GET(request: Request) {
+  const searchParams = new URL(request.url).searchParams;
   const presetId = searchParams.get("preset");
   const configEncoded = searchParams.get("c");
 
@@ -17,7 +16,7 @@ export function GET(request: NextRequest) {
   if (presetId) {
     const preset = getPresetById(presetId);
     if (!preset) {
-      return NextResponse.json(
+      return Response.json(
         { error: `Preset "${presetId}" not found` },
         { status: 404 },
       );
@@ -27,7 +26,7 @@ export function GET(request: NextRequest) {
     try {
       config = decodeConfig(configEncoded);
     } catch {
-      return NextResponse.json(
+      return Response.json(
         { error: "Invalid configuration encoding" },
         { status: 400 },
       );
@@ -38,7 +37,7 @@ export function GET(request: NextRequest) {
 
   const registryJson = generateRegistryJson(config);
 
-  return NextResponse.json(registryJson, {
+  return Response.json(registryJson, {
     headers: {
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
     },

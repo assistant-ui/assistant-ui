@@ -1,6 +1,8 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
+import { toJsxRuntime } from "hast-util-to-jsx-runtime";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { FC, ReactNode } from "react";
-import { highlight } from "fumadocs-core/highlight";
+import { highlightHast } from "fumadocs-core/highlight";
 
 import {
   TypeTableClient,
@@ -23,14 +25,24 @@ type PropDef = {
   children?: Array<{ type?: string; parameters: PropDef[] }>;
 };
 
+const highlightTypeHast = unstable_cache(
+  async function highlightTypeHast(type: string) {
+    return highlightHast(type, {
+      lang: "typescript",
+      themes: { light: "github-light", dark: "github-dark" },
+      defaultColor: false,
+    });
+  },
+  ["components/pages/docs/primitives-type-table.tsx#highlightType"],
+  { revalidate: false },
+);
+
 async function highlightType(type: string): Promise<ReactNode> {
-  "use cache";
-  cacheLife("max");
   if (!type) return null;
-  return highlight(type, {
-    lang: "typescript",
-    themes: { light: "github-light", dark: "github-dark" },
-    defaultColor: false,
+  return toJsxRuntime(await highlightTypeHast(type), {
+    Fragment,
+    jsx,
+    jsxs,
   });
 }
 

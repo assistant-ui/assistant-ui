@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import type { Metadata } from "@farm.js/core";
+import { notFound } from "@farm.js/core/navigation";
 import { DemoStage } from "@/components/demo/elements/demo-stage";
 import { demoCanvasClass } from "@/components/demo/utils/canvas";
 import { DemoCard } from "@/components/pages/elements/demo-card";
@@ -13,6 +13,8 @@ import { Step, Steps } from "@/components/ui/steps";
 import { CATALOG, formatMinutes, getProduct } from "@/lib/catalog";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
+
+export const ppr = true;
 
 export function generateStaticParams() {
   return CATALOG.map((product) => ({ slug: product.slug }));

@@ -1,10 +1,11 @@
-import type { Analytics } from "@vercel/analytics/next";
-import type { SpeedInsights } from "@vercel/speed-insights/next";
+import type { Analytics } from "@vercel/analytics/react";
+import type { SpeedInsights } from "@vercel/speed-insights/react";
 import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  pathname: "/docs/installation",
   analytics: vi.fn<(props: ComponentProps<typeof Analytics>) => null>(
     () => null,
   ),
@@ -13,13 +14,18 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
-vi.mock("@vercel/analytics/next", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@vercel/analytics/next")>()),
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
+  usePathname: () => mocks.pathname,
+}));
+
+vi.mock("@vercel/analytics/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/analytics/react")>()),
   Analytics: mocks.analytics,
 }));
 
-vi.mock("@vercel/speed-insights/next", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@vercel/speed-insights/next")>()),
+vi.mock("@vercel/speed-insights/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/speed-insights/react")>()),
   SpeedInsights: mocks.speedInsights,
 }));
 
@@ -71,6 +77,10 @@ describe("vercel analytics gate", () => {
     stubBrowser();
 
     const send = await renderGate();
+    expect(mocks.analytics.mock.lastCall?.[0].route).toBeUndefined();
+    expect(mocks.speedInsights.mock.lastCall?.[0].route).toBe(
+      "/docs/installation",
+    );
     expect(send.analytics(analyticsEvent)).toBe(analyticsEvent);
     expect(send.speedInsights(speedEvent)).toBe(speedEvent);
   });
@@ -79,6 +89,10 @@ describe("vercel analytics gate", () => {
     stubBrowser({ consent: "granted" });
 
     const send = await renderGate();
+    expect(mocks.analytics.mock.lastCall?.[0].route).toBeUndefined();
+    expect(mocks.speedInsights.mock.lastCall?.[0].route).toBe(
+      "/docs/installation",
+    );
     expect(send.analytics(analyticsEvent)).toBe(analyticsEvent);
     expect(send.speedInsights(speedEvent)).toBe(speedEvent);
   });
