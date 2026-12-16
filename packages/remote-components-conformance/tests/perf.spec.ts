@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { settle } from "./helpers.js";
 
 /**
  * Performance numbers, not pass/fail checks (bounds are loose). Runs only
@@ -50,7 +51,9 @@ const out: Record<string, unknown> = {};
 test("startup and position-watch cost", async ({ page, browserName }, info) => {
   test.setTimeout(120_000);
   await page.goto("/?case=perf");
-  await page.waitForTimeout(500);
+  const clock = page.locator("#clock");
+  await expect(clock).toHaveText("0");
+  await settle(page, 0);
   const cold1 = await mount(page, 1);
   await unmount(page);
   const warm1 = await mount(page, 1);
@@ -86,25 +89,34 @@ test("startup and position-watch cost", async ({ page, browserName }, info) => {
       };
     };
     // Calibration: 20ms of script every 100ms is 200ms/s.
-    await page.evaluate(() => {
-      const t = setInterval(() => {
-        const end = performance.now() + 20;
-        while (performance.now() < end);
-      }, 100);
-      setTimeout(() => clearInterval(t), 3200);
-    });
+    const calibrated = page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const t = setInterval(() => {
+            const end = performance.now() + 20;
+            while (performance.now() < end);
+          }, 100);
+          setTimeout(() => {
+            clearInterval(t);
+            resolve();
+          }, 3200);
+        }),
+    );
     out.calibration200 = await busy(3000);
     out.oopifs = (await cdp.send("Target.getTargets")).targetInfos.filter(
       (t) => t.type === "iframe",
     ).length;
-    await page.waitForTimeout(1000);
+    await calibrated;
     const idle50 = await busy(3000);
-    await page.evaluate(() => window.__case.set({ tick: true }));
-    await page.waitForTimeout(500);
+    const startClock = async () => {
+      const before = await clock.innerText();
+      await page.evaluate(() => window.__case.set({ tick: true }));
+      await expect(clock).not.toHaveText(before);
+    };
+    await startClock();
     const tick50 = await busy(3000);
     await unmount(page);
-    await page.evaluate(() => window.__case.set({ tick: true }));
-    await page.waitForTimeout(500);
+    await startClock();
     const tick0 = await busy(3000);
     await unmount(page);
     out.mainThreadMsPerSecond = { idle50, tick50, tick0 };

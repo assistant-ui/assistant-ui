@@ -1,32 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import "@/test/mock-content";
 
 vi.mock("@/lib/source", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/source")>();
-  const emptyCollection = { getPages: () => [] };
+  const collection = (title: string) => ({
+    getPages: () => [
+      {
+        url: `/${title}`,
+        data: { title, load: async () => ({ body: () => title }) },
+      },
+    ],
+  });
 
   return {
     ...actual,
-    design: emptyCollection,
-    elementsDocs: emptyCollection,
-    examples: emptyCollection,
-    source: emptyCollection,
+    design: collection("design"),
+    elementsDocs: collection("elementsDocs"),
+    examples: collection("examples"),
+    source: collection("source"),
   };
 });
 
 import { GET } from "./route";
 
 describe("GET", () => {
-  it("returns the complete plain-text response contract", async () => {
+  it("includes each documentation collection in the plain text response", async () => {
     const response = await GET();
 
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/plain; charset=utf-8",
-    );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
+    const body = await response.text();
+    for (const title of ["source", "examples", "design", "elementsDocs"]) {
+      expect(body).toContain(`# ${title}\nURL: /${title}`);
+    }
+    expectMarkdownHeaders(response, "text/plain");
   });
 });

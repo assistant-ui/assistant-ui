@@ -392,9 +392,6 @@
     "packages/solid/src/primitives/threadListStructural.test.ts": ["react"],
     "packages/solid/src/testUtils.ts": ["react"],
     "packages/svelte/src/__tests__/clients.ts": ["react"],
-    "packages/ui/src/components/react-native/assistant-ui/elements/markdown-text.compiler.test.ts": [
-      "@babel/core"
-    ],
     "packages/vue/src/__tests__/fixtures.ts": ["react"],
     "packages/x-buildutils/src/declared-imports.ts": ["pkg"]
   }

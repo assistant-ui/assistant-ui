@@ -307,16 +307,28 @@ test.describe("teardown", () => {
       );
       await page.evaluate(() => window.__case.set({ hidden: true }));
       await expect(page.locator("#empty")).toBeVisible();
-      await page.waitForTimeout(700); // let bursts and timers end
-      return snapshot();
+      let previous = await snapshot();
+      await expect
+        .poll(async () => {
+          const current = await snapshot();
+          const stable = JSON.stringify(current) === JSON.stringify(previous);
+          previous = current;
+          return (
+            stable &&
+            current.iframes === 0 &&
+            current.overlays === 0 &&
+            current.ports <= 1 &&
+            current.observers <= 1
+          );
+        })
+        .toBe(true);
+      return previous;
     };
     const first = await cycle();
     const second = await cycle();
     // React's scheduler keeps one MessageChannel for its whole life; ours must all close.
     expect(second.ports, "open message ports").toBeLessThanOrEqual(1);
     expect(second.ports, "open message ports").toBe(first.ports);
-    expect(second.iframes).toBe(0);
-    expect(second.overlays).toBe(0);
     // Playwright's injected script keeps one MutationObserver; ours must all disconnect.
     expect(second.observers, "active observers").toBeLessThanOrEqual(1);
     expect(second.observers, "active observers").toBe(first.observers);

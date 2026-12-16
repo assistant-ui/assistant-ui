@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 
 const get = async (query: string) => {
   vi.resetModules();
@@ -15,12 +16,7 @@ describe("install guide route", () => {
   it("serves the install prompt for known products", async () => {
     const response = await get("?items=cloud");
     expect(response.status).toBe(200);
-    expect(Object.fromEntries(response.headers)).toMatchObject({
-      "cache-control": "no-cache, must-revalidate",
-      "content-type": "text/markdown; charset=utf-8",
-      "x-robots-tag": "noindex, follow",
-    });
-    expect(response.headers.get("etag")).toMatch(/^"sha256-[0-9a-f]{64}"$/);
+    expectMarkdownHeaders(response);
     expect(await response.text()).toContain("cloud");
   });
 

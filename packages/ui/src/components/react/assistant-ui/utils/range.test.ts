@@ -36,7 +36,6 @@ describe("take", () => {
 
   it("takes nothing for a negative count, rather than counting from the end", () => {
     expect(take(items, -2)).toEqual([]);
-    expect(items.slice(0, -2)).toEqual(["a"]);
   });
 
   it("takes everything for a count past the end", () => {

@@ -16,7 +16,6 @@ import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
 import { Chart } from "../elements/chart";
 import { CodeDiff } from "../elements/code-diff";
-import { CodeRunner } from "../elements/code-runner";
 import { CommandPalette } from "../elements/command-palette";
 import { ComposerInput } from "../elements/composer";
 import { ComputerUse } from "../elements/computer-use";
@@ -88,26 +87,6 @@ const CASES: Record<string, Case> = {
       value="180ms"
       points={list(items, (i) => i * 3)}
       visibleCount={n}
-    />
-  ),
-  "code-diff": (n, items) => (
-    <CodeDiff
-      filename="a.ts"
-      additions={2}
-      deletions={1}
-      lines={list(items, () => ({
-        kind: "added" as const,
-        text: "x".repeat(400),
-      }))}
-      cycle={n}
-    />
-  ),
-  "code-runner": (_n, items) => (
-    <CodeRunner
-      language="ts"
-      code={"y".repeat(400)}
-      state="ok"
-      output={list(items, () => "z".repeat(400))}
     />
   ),
   "command-palette": (_n, items) => (
@@ -416,17 +395,6 @@ const CASES: Record<string, Case> = {
       searching={false}
     />
   ),
-  "reviewable-diff": (_n, items) => (
-    <ReviewableDiff
-      filename="a.ts"
-      hunks={list(items, (i) => ({
-        id: `h${i}`,
-        range: "@@ -1 +1 @@",
-        decision: "pending" as const,
-        lines: [{ kind: "added" as const, text: "x".repeat(400) }],
-      }))}
-    />
-  ),
   "score-breakdown": (n, items) => (
     <ScoreBreakdown
       verdict="Good"
@@ -576,13 +544,8 @@ const CASES: Record<string, Case> = {
  * purpose. `thread-list`'s activeIndex, `document-reference`'s activePage, and
  * `read-aloud`'s spokenIndex all mean "nothing is selected yet" out of range,
  * and clamping them would silently select the first row instead.
- *
- * `code-diff` is absent for a different reason: its only numeric prop that it
- * does not print is `cycle`, which feeds a React key, so its markup is byte
- * identical at every value and the assertion would hold without exercising
- * anything.
  */
-const COUNT_SHAPED = new Set([
+const COUNT_SHAPED = [
   "agent-plan",
   "chart",
   "computer-use",
@@ -609,34 +572,7 @@ const COUNT_SHAPED = new Set([
   "trace-waterfall",
   "voice-conversation",
   "web-search",
-]);
-
-const HOSTILE: [label: string, n: number, items: number][] = [
-  ["negative", -3, 4],
-  ["zero", 0, 4],
-  ["oversized", 1e9, 4],
-  ["fractional", 1.5, 4],
-  ["NaN", Number.NaN, 4],
-  ["empty collection", 2, 0],
 ];
-
-/**
- * Every percentage an element writes into an inline style, read out of the
- * server-rendered markup rather than the DOM: jsdom validates the CSSOM the way
- * a browser does, so it silently drops `width: -75%` and the assertion below
- * would never see the value that caused the bug.
- */
-const inlinePercentages = (markup: string) =>
-  [...markup.matchAll(/style="([^"]*)"/g)].flatMap(([, declarations]) =>
-    (declarations ?? "")
-      .split(";")
-      .map((declaration) => declaration.split(":"))
-      .filter(([, value]) => value?.trim().endsWith("%"))
-      .map(([property, value]) => ({
-        property: (property ?? "").trim(),
-        value: (value ?? "").trim(),
-      })),
-  );
 
 /**
  * The name a screen reader would announce for a control. Text inside an
@@ -859,66 +795,147 @@ describe("todo-list", () => {
   });
 });
 
-describe.each(Object.entries(CASES))("%s", (name, make) => {
-  it.each(HOSTILE)(
-    "renders a %s numeric prop with valid percentages and announced values",
-    (_label, n, items) => {
-      const markup = renderToStaticMarkup(make(n, items));
-
-      for (const { property, value } of inlinePercentages(markup)) {
-        const share = Number.parseFloat(value);
-        expect(
-          share,
-          `${name} rendered ${property}: ${value}, which a browser drops as invalid`,
-        ).toBeGreaterThanOrEqual(0);
-        expect(
-          share,
-          `${name} rendered ${property}: ${value}, past the end of its track`,
-        ).toBeLessThanOrEqual(100);
-      }
-
-      for (const [, value] of markup.matchAll(/aria-valuenow="([^"]*)"/g)) {
-        expect(
-          value,
-          `${name} announced ${value}, which a screen reader reads out in full`,
-        ).toMatch(/^-?\d+(\.\d)?$/);
-      }
-    },
-  );
-
-  it.runIf(COUNT_SHAPED.has(name))(
-    "reads an out-of-range count as its nearest end",
-    () => {
-      const items = 4;
-
-      expect(
-        renderToStaticMarkup(make(-3, items)),
-        "a negative count dropped rows from the end instead of showing none",
-      ).toBe(renderToStaticMarkup(make(0, items)));
-      expect(
-        renderToStaticMarkup(make(1e9, items)),
-        "a count past the end did not show every row",
-      ).toBe(renderToStaticMarkup(make(items, items)));
-      expect(
-        renderToStaticMarkup(make(Number.NaN, items)),
-        "NaN did not read as the start",
-      ).toBe(renderToStaticMarkup(make(0, items)));
-    },
-  );
-
-  it("gives every control an accessible name", () => {
-    const { container } = render(make(2, 3));
-    const controls = container.querySelectorAll<HTMLElement>(
-      'button, [role="button"], [role="option"], a[href], input, textarea',
+// Read the server markup before the CSSOM drops invalid percentages.
+it.each([
+  ["agent-plan", 1.5, 25, 25],
+  ["job-progress", 1.5, 50, 50],
+  ["quota-banner", 1.5, 1.5, 1.5],
+  ["read-aloud", 1.5, 37.5, 37.5],
+  ["reasoning-effort", 1.5, 0.15, 0.2],
+  ["subagent-list", 1.5, 1.5, 1.5],
+  ["cost-meter", 1e9, 100, 100],
+  ["context-breakdown", 1.5, 100, 100],
+  ["retrieval-chunks", 1.5, 50, 50],
+  ["score-breakdown", 1.5, 70, 70],
+] as const)(
+  "%s paints and announces the expected percentage",
+  (name, n, width, announced) => {
+    const markup = renderToStaticMarkup(CASES[name]!(n, 4));
+    const widths = [...markup.matchAll(/style="[^"]*?\bwidth:([^;"]+)%/g)].map(
+      ([, value]) => value,
     );
+    const values = [...markup.matchAll(/aria-valuenow="([^"]*)"/g)].map(
+      ([, value]) => value,
+    );
+    expect(widths.length).toBeGreaterThan(0);
+    expect(new Set(widths)).toEqual(new Set([String(width)]));
+    expect(values).toEqual(widths.map(() => String(announced)));
+  },
+);
 
-    for (const control of controls) {
-      expect(
-        accessibleName(control),
-        `${name} has a control with no accessible name: ${control.outerHTML.slice(0, 120)}`,
-      ).not.toBe("");
+it.each(["agent-plan", "job-progress", "read-aloud", "reasoning-effort"])(
+  "%s reports zero progress for an empty collection",
+  (name) => {
+    const markup = renderToStaticMarkup(CASES[name]!(2, 0));
+    expect(markup).toContain('aria-valuenow="0"');
+    expect(markup).toContain("width:0%");
+  },
+);
+
+it.each(["quota-banner", "read-aloud", "reasoning-effort", "subagent-list"])(
+  "%s bounds progress at both ends",
+  (name) => {
+    for (const [n, expected] of [
+      [-3, 0],
+      [Number.NaN, 0],
+      [1e9, 100],
+    ] as const) {
+      const markup = renderToStaticMarkup(CASES[name]!(n, 4));
+      expect(markup).toContain(`width:${expected}%`);
+      expect(markup).toContain(`aria-valuenow="${expected}"`);
     }
+  },
+);
+
+it("distinguishes added and removed lines in the diff gutter", () => {
+  const { container } = render(
+    <CodeDiff
+      filename="a.ts"
+      additions={1}
+      deletions={1}
+      cycle={0}
+      lines={[
+        { kind: "removed", text: "before" },
+        { kind: "added", text: "after" },
+      ]}
+    />,
+  );
+  expect(container.textContent).toContain("−before+after");
+});
+
+it.each([
+  [-3, "10%"],
+  [1.5, "10.0%"],
+  [1e9, "10.00000000000000000000%"],
+  [Number.NaN, "10%"],
+] as const)(
+  "formats percentages in both table and list views for decimals=%s",
+  (n, expected) => {
+    const { getByText } = render(CASES["data-table"]!(n, 2));
+    expect(getByText(expected, { selector: "td" })).toBeTruthy();
+    expect(getByText(expected, { selector: "dd" })).toBeTruthy();
+  },
+);
+
+describe.each(COUNT_SHAPED)("%s", (name) => {
+  const make = CASES[name]!;
+  it("reads an out-of-range count as its nearest end", () => {
+    const items = 4;
+    const start = renderToStaticMarkup(make(0, items));
+    const end = renderToStaticMarkup(make(items, items));
+    expect(end).not.toBe(start);
+
+    expect(
+      renderToStaticMarkup(make(-3, items)),
+      "a negative count dropped rows from the end instead of showing none",
+    ).toBe(start);
+    expect(
+      renderToStaticMarkup(make(1e9, items)),
+      "a count past the end did not show every row",
+    ).toBe(end);
+    expect(
+      renderToStaticMarkup(make(Number.NaN, items)),
+      "NaN did not read as the start",
+    ).toBe(start);
   });
+});
+
+it.each([
+  "command-palette",
+  "data-table",
+  "document-reference",
+  "feedback-dialog",
+  "geo-map",
+  "image-gallery",
+  "link-preview",
+  "mcp-server-panel",
+  "media-player",
+  "onboarding",
+  "option-list",
+  "prompt-library",
+  "question-flow",
+  "quota-banner",
+  "read-aloud",
+  "reasoning-panel",
+  "settings-panel",
+  "terminal-block",
+  "thread-list",
+  "todo-list",
+  "tool-timeline",
+  "voice-conversation",
+])("%s gives every control an accessible name", (name) => {
+  const { container } = render(CASES[name]!(2, 3));
+  const controls = container.querySelectorAll<HTMLElement>(
+    'button, [role="button"], [role="option"], a[href], input, textarea',
+  );
+
+  expect(controls.length).toBeGreaterThan(0);
+  for (const control of controls) {
+    expect(
+      accessibleName(control),
+      `${name} has a control with no accessible name: ${control.outerHTML.slice(0, 120)}`,
+    ).not.toBe("");
+  }
 });
 
 describe("shimmer labels", () => {

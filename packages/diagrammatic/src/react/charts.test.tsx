@@ -72,17 +72,19 @@ describe("every chart form", () => {
   });
 
   it("ignores a highlight pointing past the last dendrogram merge", () => {
-    const html = renderToStaticMarkup(
-      <dg.Dendrogram
-        leaves={["a", "b", "c"]}
-        merges={[
-          { a: 0, b: 1, height: 1 },
-          { a: 3, b: 2, height: 2 },
-        ]}
-        highlight={9}
-      />,
-    );
-    expect(html).toContain("<svg");
+    const render = (highlight?: number) =>
+      renderToStaticMarkup(
+        <dg.Dendrogram
+          leaves={["a", "b", "c"]}
+          merges={[
+            { a: 0, b: 1, height: 1 },
+            { a: 3, b: 2, height: 2 },
+          ]}
+          {...(highlight === undefined ? {} : { highlight })}
+        />,
+      );
+    expect(render(2)).toBe(render());
+    expect(render(1)).not.toBe(render());
   });
 
   it("forwards refs on every chart form", () => {

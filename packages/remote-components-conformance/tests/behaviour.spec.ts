@@ -374,13 +374,17 @@ test.describe("focus", () => {
     await expect.poll(() => focused(page)).toBe("/focus/:first");
     await page.locator("#focus-first").click();
     await expect.poll(() => focused(page)).toBe("/focus/:first");
-    // Keyboard: Tab to the button and press Enter (no pointer to end the Tab).
-    await page.waitForTimeout(600); // the remote holds a focused stop for 30 frames
-    await page.evaluate(() =>
-      document.activeElement instanceof HTMLIFrameElement
-        ? document.activeElement.blur()
-        : undefined,
-    );
+
+    // The remote holds programmatic focus for 30 frames after the click.
+    await frame(page)
+      .locator("body")
+      .evaluate(async () => {
+        for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      });
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLIFrameElement)
+        document.activeElement.blur();
+    });
     await page.locator("#after").focus();
     await page.keyboard.press("Tab");
     await expect.poll(() => focused(page)).toBe("host:focus-first");
@@ -893,14 +897,20 @@ test.describe("resize feedback loops", () => {
     await countPortMessages(page, "rc/notifications/size-changed");
     await page.goto("/?case=feedback-loop");
     await ready(page);
-    await page.waitForTimeout(1500);
-    const before = await sizes(page);
-    await page.waitForTimeout(1000);
-    expect(await sizes(page), "size messages after settling").toBe(before);
+    const box = page.locator("[data-loop-box]");
+    await expect.poll(() => sizes(page)).toBeGreaterThan(0);
+    await expect
+      .poll(
+        async () => {
+          const before = await sizes(page);
+          await page.waitForTimeout(1000);
+          return (await sizes(page)) - before;
+        },
+        { message: "size messages after settling" },
+      )
+      .toBe(0);
     // Settled the way browsers settle scrollbars: narrow width, tall height.
-    const box = (await page.locator("[data-loop-box]").boundingBox())!;
-    expect(box.width).toBe(200);
-    expect(box.height).toBe(300);
+    expect(await box.boundingBox()).toMatchObject({ width: 200, height: 300 });
   });
 
   test("scrollbar case sends a bounded number of size messages", async ({

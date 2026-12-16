@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import { createMarkdownResponse } from "./markdown-response";
 
 describe("markdown response headers", () => {
@@ -6,14 +7,7 @@ describe("markdown response headers", () => {
     const response = createMarkdownResponse("# Documentation");
 
     expect(await response.text()).toBe("# Documentation");
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
+    expectMarkdownHeaders(response);
   });
 
   it("uses plain text without changing the cache policy", () => {
@@ -22,14 +16,7 @@ describe("markdown response headers", () => {
       "text/plain; charset=utf-8",
     );
 
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/plain; charset=utf-8",
-    );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
+    expectMarkdownHeaders(response, "text/plain");
   });
 
   it("changes the validator when the content changes", () => {

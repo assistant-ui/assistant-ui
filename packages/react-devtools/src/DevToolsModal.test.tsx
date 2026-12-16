@@ -1,25 +1,36 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { DevToolsModal } from "./DevToolsModal";
+import { expect, it, vi } from "vitest";
+import type { DevToolsModal } from "./DevToolsModal";
 
-describe("DevToolsModal", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
+it("renders nothing and never loads the panel in a production bundle without process", async () => {
+  const buildRequire = createRequire(
+    resolve(__dirname, "../../x-buildutils/package.json"),
+  );
+  const { build } = buildRequire("rolldown");
+  const { output } = await build({
+    input: resolve(__dirname, "DevToolsModal.tsx"),
+    external: ["react", "react/jsx-runtime", "./DevToolsModalImpl"],
+    transform: { define: { "process.env.NODE_ENV": '"production"' } },
+    output: { format: "cjs", dynamicImportInCjs: false },
+    logLevel: "silent",
+    write: false,
   });
 
-  it("renders nothing in production", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    expect(renderToString(<DevToolsModal />)).toBe("");
+  const require = createRequire(import.meta.url);
+  const loadPanel = vi.fn();
+  const exports = {} as { DevToolsModal: typeof DevToolsModal };
+  runInNewContext(output[0].code, {
+    exports,
+    require: (id: string) =>
+      id === "./DevToolsModalImpl" ? loadPanel() : require(id),
   });
 
-  it("reads NODE_ENV as a literal process.env member, the only form Vite and other bundlers without a browser process global replace", () => {
-    const source = readFileSync(
-      new URL("./DevToolsModal.tsx", import.meta.url),
-      "utf-8",
-    );
-    expect(source).toContain('process.env.NODE_ENV === "production"');
-    expect(source).not.toMatch(/typeof process|process\??\.env\?\./);
-  });
+  const html = renderToString(<exports.DevToolsModal />);
+  await Promise.resolve();
+  expect(loadPanel).not.toHaveBeenCalled();
+  expect(html).toBe("");
 });

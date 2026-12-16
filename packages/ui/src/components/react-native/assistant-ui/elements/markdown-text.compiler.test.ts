@@ -1,44 +1,77 @@
-// @vitest-environment node
 /// <reference types="node" />
-
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { resolve } from "node:path";
+import { compileFunction } from "node:vm";
+import { act, render } from "@testing-library/react";
+import * as React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { expect, it, vi } from "vitest";
+import { reactCompiler } from "../../../../../../x-buildutils/src/react-compiler";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const xBuildutilsRoot = resolve(here, "../../../../../../x-buildutils");
-const xBuildutilsRequire = createRequire(
-  resolve(xBuildutilsRoot, "package.json"),
-);
-const { transformAsync } = xBuildutilsRequire(
-  "@babel/core",
-) as typeof import("@babel/core");
-const reactCompilerPlugin = xBuildutilsRequire.resolve(
-  "babel-plugin-react-compiler",
-);
-const markdownTextPath = resolve(here, "markdown-text.tsx");
-const source = readFileSync(markdownTextPath, "utf8");
+it("reuses a compiled block's renderer until its raw markdown changes", async () => {
+  const buildRequire = createRequire(
+    resolve(__dirname, "../../../../../../x-buildutils/package.json"),
+  );
+  const { build } = buildRequire("rolldown");
+  const { output } = await build({
+    input: resolve(__dirname, "markdown-text.tsx"),
+    plugins: [reactCompiler()],
+    external: (_id: string, importer?: string) => !!importer,
+    output: { format: "cjs" },
+    write: false,
+  });
 
-const compile = async (input: string) =>
-  (
-    await transformAsync(input, {
-      filename: markdownTextPath,
-      babelrc: false,
-      configFile: false,
-      parserOpts: { plugins: ["typescript", "jsx"] },
-      plugins: [[reactCompilerPlugin, {}]],
-    })
-  )?.code ?? "";
+  const require = createRequire(import.meta.url);
+  const markedRequire = createRequire(
+    require.resolve("react-native-marked/package.json"),
+  );
+  const { lexer, Tokenizer } = markedRequire("marked");
+  const Renderer = vi.fn(class {});
+  const useMarkdown = vi.fn((raw: string) => raw);
+  const modules: Record<string, unknown> = {
+    react: React,
+    "react/jsx-runtime": jsxRuntime,
+    "react/compiler-runtime": require("@assistant-ui/tap/react-shim/compiler-runtime"),
+    "react-native": { View: "div", Platform: { select: () => "monospace" } },
+    "react-native-marked": {
+      Renderer,
+      MarkedTokenizer: Tokenizer,
+      MarkedLexer: lexer,
+      useMarkdown,
+    },
+    "@/components/assistant-ui/elements/surfaces": { useHydrated: () => false },
+    uniwind: { useUniwind: () => ({}), useCSSVariable: () => [] },
+  };
+  const exports = {} as typeof import("./markdown-text");
+  compileFunction(output[0].code, ["exports", "require"])(
+    exports,
+    (id: string) => modules[id] ?? {},
+  );
 
-const rendererConstructionGuard =
-  /if \(\$\[\d+\] !== raw\) \{\s*t\d+ = new MarkdownRenderer\(raw\);\s*\$\[\d+\] = raw;\s*\$\[\d+\] = t\d+;\s*\} else \{\s*t\d+ = \$\[\d+\];\s*\}/;
+  const markdown = (text: string, variant?: "muted") =>
+    React.createElement(exports.MarkdownText, {
+      type: "text",
+      text,
+      status: { type: "complete" },
+      ...(variant && { variant }),
+    });
 
-it("guards the MarkdownBlock renderer construction on raw", async () => {
-  expect(
-    JSON.parse(readFileSync(resolve(xBuildutilsRoot, "package.json"), "utf8"))
-      .name,
-  ).toBe("@assistant-ui/x-buildutils");
-  expect(await compile(source)).toMatch(rendererConstructionGuard);
+  vi.useFakeTimers();
+  try {
+    const { container, rerender } = render(markdown("hello"));
+    expect(container.textContent).toBe("hello");
+    expect(Renderer).toHaveBeenCalledOnce();
+
+    useMarkdown.mockClear();
+    rerender(markdown("hello", "muted"));
+    expect(useMarkdown).toHaveBeenCalled();
+    expect(Renderer).toHaveBeenCalledOnce();
+
+    rerender(markdown("hello world", "muted"));
+    await act(() => vi.runOnlyPendingTimersAsync());
+    expect(container.textContent).toBe("hello world");
+    expect(Renderer).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

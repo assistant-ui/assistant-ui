@@ -1,8 +1,9 @@
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { cases } from "../host/cases.js";
 import {
   compareGeometry,
   comparePixels,
+  frame,
   remoteFrames,
   settle,
   VARIANT,
@@ -36,15 +37,17 @@ const steps: Record<string, (page: Page) => Promise<void>> = {
         width,
       );
     }
-    await page.waitForTimeout(Number(process.env.RC_EXTRA_WAIT || 0));
+    if (process.env.RC_EXTRA_WAIT)
+      await page.waitForTimeout(Number(process.env.RC_EXTRA_WAIT));
   },
   "container-query": async (page) => {
     await page.evaluate(() => window.__case.set({ width: 360 }));
   },
   "theme-transition": async (page) => {
     await page.evaluate(() => window.__case.set({ dark: true }));
-    // Let the 300ms transitions finish in both columns.
-    await page.waitForTimeout(600);
+    const text = frame(page).locator("[data-probe=text]");
+    await expect(text).toHaveCSS("color", "rgb(220, 38, 38)");
+    await expect(text).toHaveCSS("letter-spacing", "2px");
   },
   "dark-mode-light": async (page) => {
     await page.evaluate(() => window.__case.set({ light: true }));
@@ -87,7 +90,10 @@ test.describe("dark-mode (switch to light)", () => {
     await settle(page);
     await steps["dark-mode-light"]!(page);
     await settle(page);
-    await page.waitForTimeout(100);
+    await expect(frame(page).locator("[data-probe=swatch]")).toHaveCSS(
+      "background-color",
+      "rgb(37, 99, 235)",
+    );
     await comparePixels(page, "dark-mode-light");
   });
 });

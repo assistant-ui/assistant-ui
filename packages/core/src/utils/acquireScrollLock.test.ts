@@ -65,6 +65,63 @@ describe("acquireScrollLock", () => {
     outer.remove();
   });
 
+  it.each([
+    { gutter: 6, padding: "10px" },
+    { gutter: 0, padding: "4px" },
+  ])(
+    "pads an element scroller by its $gutter px gutter",
+    ({ gutter, padding }) => {
+      const scroller = document.createElement("div");
+      document.body.append(scroller);
+      scroller.style.cssText =
+        "overflow-y: auto; border-width: 0px; padding-right: 4px";
+      Object.defineProperties(scroller, {
+        offsetWidth: { value: 300 + gutter },
+        clientWidth: { value: 300 },
+      });
+
+      const release = acquireScrollLock(scroller)!;
+      expect(scroller.style.paddingRight).toBe(padding);
+      release();
+      expect(scroller.style.paddingRight).toBe("4px");
+      scroller.remove();
+    },
+  );
+
+  it.each([
+    { rootOverflow: "visible", bodyGutter: 6, padding: "6px" },
+    { rootOverflow: "visible", bodyGutter: 0, padding: "15px" },
+    { rootOverflow: "hidden", bodyGutter: 0, padding: "" },
+  ])(
+    "restores a $bodyGutter px body gutter with $rootOverflow root overflow",
+    ({ rootOverflow, bodyGutter, padding }) => {
+      const frame = document.createElement("iframe");
+      document.body.append(frame);
+      const doc = frame.contentDocument!;
+      const root = doc.documentElement;
+      const body = doc.body;
+      root.style.overflowX = rootOverflow;
+      root.style.overflowY = rootOverflow;
+      body.style.cssText = "overflow-y: auto; border-width: 0px";
+      Object.defineProperty(doc, "scrollingElement", { value: root });
+      const width = frame.contentWindow!.innerWidth - 15;
+      Object.defineProperties(root, {
+        offsetWidth: { value: width },
+        clientWidth: { value: width },
+      });
+      Object.defineProperties(body, {
+        offsetWidth: { value: width + bodyGutter },
+        clientWidth: { value: width },
+      });
+
+      const release = acquireScrollLock(body)!;
+      expect(body.style.paddingRight).toBe(padding);
+      release();
+      expect(body.style.paddingRight).toBe("");
+      frame.remove();
+    },
+  );
+
   it("uses the owning document's viewport gutter and scroll events", () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);

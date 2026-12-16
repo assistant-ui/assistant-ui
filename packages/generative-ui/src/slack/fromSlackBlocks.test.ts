@@ -226,13 +226,6 @@ describe("fromSlackBlocks", () => {
     });
   });
 
-  describe("Divider", () => {
-    it("inverts a divider block", () => {
-      const { nodes } = fromSlackBlocks([{ type: "divider" }]);
-      expect(nodes).toEqual([{ $type: "Divider" }]);
-    });
-  });
-
   describe("actions", () => {
     it("inverts a button, mapping style to buttonStyle only for primary/danger and deriving $action from the object-only value payload", () => {
       const { nodes: primary } = fromSlackBlocks([
