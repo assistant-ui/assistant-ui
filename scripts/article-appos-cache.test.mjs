@@ -159,7 +159,12 @@ writeFileSync("generated/appos-examples.json", "{}");`,
   const cachedAppos = plan("build:appos-examples");
 
   write(`${docs}/app/layout.tsx`, "export default function Layout() {}\n");
-  assert.notEqual(plan().hash, cached.hash, "a docs edit misses docs#build");
+  const afterDocsEdit = plan();
+  assert.notEqual(
+    afterDocsEdit.hash,
+    cached.hash,
+    "a docs edit misses docs#build",
+  );
   assert.equal(
     plan("build:appos-examples").hash,
     cachedAppos.hash,
@@ -170,13 +175,22 @@ writeFileSync("generated/appos-examples.json", "{}");`,
     `${app}/app/page.tsx`,
     "export default function Page() { return 1; }\n",
   );
-  assert.notEqual(plan().hash, cached.hash, "an example edit misses");
+  assert.notEqual(
+    plan().hash,
+    afterDocsEdit.hash,
+    "an example edit misses docs#build",
+  );
   assert.notEqual(
     plan("build:appos-examples").hash,
     cachedAppos.hash,
     "an example edit misses build:appos-examples",
   );
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
+  assert.equal(
+    plan().hash,
+    afterDocsEdit.hash,
+    "reverting the example hits docs#build again",
+  );
   assert.equal(
     plan("build:appos-examples").hash,
     cachedAppos.hash,

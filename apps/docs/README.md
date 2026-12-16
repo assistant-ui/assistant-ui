@@ -30,9 +30,7 @@ Lite mode also:
 The site builds with Farm.js. Run the complete build from the repository root:
 
 ```sh
-pnpm turbo build --filter='@assistant-ui/docs-site^...'
-pnpm -C apps/docs generate:type-docs
-NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm -C apps/docs build
+NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm turbo build --filter=@assistant-ui/docs-site
 ```
 
 The build generates content before Farm discovers routes, bundles the client and server, and copies the repository source needed by code examples into the server artifact. The content plugin also preserves the full import graph during Farm's production Vite configuration passes, including those marked `serve`.
