@@ -1617,6 +1617,53 @@ describe("useStreamRuntime fork ownership", () => {
     view.unmount();
     runtime.unmount();
   });
+
+  it("keeps a pending edit when a message is only staged", async () => {
+    const lookup = deferred<ForkHistory>();
+    const stream = createMockStream([
+      message("u1", "human", "original"),
+      message("a1", "ai", "reply"),
+    ]);
+    const getHistory = vi.fn(() => lookup.promise);
+    stream.client = { threads: { getHistory } };
+    const { runtime, view } = await renderFork(stream);
+
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: null,
+        sourceId: "u1",
+        content: [{ type: "text", text: "edited" }],
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getHistory).toHaveBeenCalledOnce());
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: "a1",
+        content: [{ type: "text", text: "staged note" }],
+        startRun: false,
+      });
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      lookup.resolve([
+        { values: { messages: [] }, checkpoint: { checkpoint_id: "cp-1" } },
+      ]);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenCalledExactlyOnceWith(
+        { messages: [{ type: "human", content: "edited" }] },
+        { forkFrom: "cp-1" },
+      ),
+    );
+    view.unmount();
+    runtime.unmount();
+  });
 });
 
 describe("useStreamRuntime pending tool call cancellation", () => {
