@@ -655,7 +655,7 @@ function PendingToolCalls() {
 
 ## Subagent and subgraph discovery
 
-For multi-agent graphs, `useStream` tracks the subagents the thread's runs started and the subgraphs they entered as cheap discovery maps. A thread loaded from history lists its subagents, while subgraphs come from the runs streamed since the thread opened. `useLangChainSubagents` and `useLangChainSubgraphs` surface those maps, subagents keyed by the id of the `task` tool call that started them and subgraphs by namespace, with each value a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot`. Both default to a stable empty map, so you can iterate without a guard.
+For multi-agent graphs, `useStream` tracks the subagents the thread's runs started and the subgraphs they entered as cheap discovery maps. A thread loaded from history lists its subagents, while subgraphs come from the runs streamed since the thread opened. `useLangChainSubagents` and `useLangChainSubgraphs` surface those maps, subagents keyed by the id of the `task` tool call that started them and subgraphs by subgraph id, with each value a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot` that carries its `namespace`. Both default to a stable empty map, so you can iterate without a guard.
 
 These replace `react-langgraph`'s subgraph `eventHandlers`: `useStream` surfaces discovery as maps you read reactively rather than per-event callbacks.
 

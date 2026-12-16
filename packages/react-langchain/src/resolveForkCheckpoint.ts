@@ -7,13 +7,13 @@ import {
 
 /**
  * Matches the fork point against the thread's history by message id when a
- * regenerate or an edit asks for it, the head's included: reading
- * `useMessageMetadata`'s `parentCheckpointId` while rendering would read the
- * history whenever a run ends or a thread loads. Tool messages at the fork
- * parent may have been sent with the next input, as cancellation stubs are,
- * so a checkpoint before them still forks the same turn. A `null` `parentId`
- * edits the first human message and forks from the thread's initial
- * (empty-message) checkpoint.
+ * regenerate or an edit asks for it, for the newest message too. Reading
+ * `useMessageMetadata`'s `parentCheckpointId` while rendering would instead
+ * read the history whenever a run ends or a thread loads. Tool messages at the
+ * fork parent may have been sent with the next input, as cancellation stubs
+ * are, so a checkpoint before them still forks the same turn. A `null`
+ * `parentId` edits the first human message and forks from the thread's
+ * initial (empty-message) checkpoint.
  */
 export const resolveForkCheckpoint = async (
   client: ForkCheckpointClient,

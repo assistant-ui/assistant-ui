@@ -65,7 +65,7 @@ export const useLangChainSubagents = () =>
 
 /**
  * Subgraphs entered by the runs streamed since the thread opened, by
- * namespace. A thread loaded from history lists none until a run streams.
+ * subgraph id. A thread loaded from history lists none until a run streams.
  */
 export const useLangChainSubgraphs = () =>
   langChainExtras.useExtras(
