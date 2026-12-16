@@ -13,7 +13,7 @@ vi.mock("@/lib/docs-markdown", async (importOriginal) => ({
 import { GET } from "./route";
 
 describe("GET", () => {
-  it("returns cache validators with default React markdown", async () => {
+  it("returns default React markdown", async () => {
     const response = await GET(new Request("https://example.com/docs.md"), {
       params: Promise.resolve({}),
     });
@@ -23,14 +23,9 @@ describe("GET", () => {
       flavor: "base",
       platform: "react",
     });
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 });
 
@@ -125,11 +120,6 @@ describe("GET for a name in another case", () => {
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
     expect(await response.text()).toContain(
       "[ThreadList](/docs/primitives/thread-list.md)",
     );

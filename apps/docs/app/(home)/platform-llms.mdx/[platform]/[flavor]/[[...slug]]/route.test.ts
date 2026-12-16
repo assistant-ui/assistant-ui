@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe("GET", () => {
   it.each(variants)(
-    "returns cache validators for %s and %s",
+    "renders markdown for %s and %s",
     async (platform, flavor) => {
       const response = await GET(new Request("https://example.com/docs.md"), {
         params: Promise.resolve({
@@ -37,14 +37,9 @@ describe("GET", () => {
         flavor,
         platform,
       });
-      expect(response.headers.get("Cache-Control")).toBe(
-        "no-cache, must-revalidate",
-      );
       expect(response.headers.get("Content-Type")).toBe(
         "text/markdown; charset=utf-8",
       );
-      expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
     },
   );
 

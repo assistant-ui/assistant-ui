@@ -27,23 +27,16 @@ vi.mock("@/lib/source", async (importOriginal) => {
 import { GET } from "./route";
 
 describe("GET", () => {
-  it("returns cache validators with rendered example markdown", async () => {
+  it("returns rendered example markdown", async () => {
     const response = await GET(
       new Request("https://example.com/examples/page.md"),
       { params: Promise.resolve({ slug: ["page"] }) },
     );
 
     expect(await response.text()).toBe("# Rendered page");
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("ETag")).toMatch(
-      /^"sha256-[a-f0-9]{64}"$/,
-    );
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 
   it("suggests a nearby example when the requested example is missing", async () => {

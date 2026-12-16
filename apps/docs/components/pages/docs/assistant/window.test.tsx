@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { AssistantPanelProvider } from "./context";
 import { AskAiWindow } from "./window";
 
@@ -24,14 +24,9 @@ const chunk = vi.hoisted(() => {
 });
 
 vi.mock("./session", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./session")>();
   chunk.requested();
   await chunk.pending;
-  return { ...original };
-});
-
-beforeAll(async () => {
-  await vi.importActual("./session");
+  return { ...(await importOriginal<typeof import("./session")>()) };
 });
 
 afterEach(() => {

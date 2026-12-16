@@ -50,6 +50,7 @@ for (const section of ELEMENT_SECTIONS) {
           ]),
     );
     for (const key of keys) {
+      if (key === element.standaloneItem) continue;
       const [slug = key, variant] = key.split("/");
       const variants = variantsBySlug.get(slug) ?? new Set();
       variants.add(variant);
@@ -58,11 +59,18 @@ for (const section of ELEMENT_SECTIONS) {
   }
 }
 
+const fixtures = await Promise.all(
+  [...variantsBySlug].map(async ([slug, variants]) => ({
+    slug,
+    variants,
+    states: await loadLibraryStates(slug),
+  })),
+);
+
 describe("Library states", () => {
-  for (const [slug, variants] of variantsBySlug) {
-    it(`${slug}: draws every state in every variant it applies to`, async () => {
-      const states = await loadLibraryStates(slug);
-      if (!states) return;
+  for (const { slug, variants, states } of fixtures) {
+    it(`${slug}: draws every state in every variant it applies to`, () => {
+      expect.assert(states, `Missing states for ${slug}`);
       expect(states[0].key).toBe(DEFAULT_STATE_KEY);
       const keys = states.map((state) => state.key);
       expect(new Set(keys).size, "duplicate state key").toBe(keys.length);

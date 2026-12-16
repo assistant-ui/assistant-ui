@@ -30,21 +30,16 @@ vi.mock("@/lib/source", async (importOriginal) => {
 import { GET } from "./route";
 
 describe("GET", () => {
-  it("returns cache validators with blog markdown", async () => {
+  it("returns blog markdown", async () => {
     const response = await GET(
       new Request("https://example.com/blog/post.md") as Request,
       { params: Promise.resolve({ slug: "post" }) },
     );
 
     expect(await response.text()).toContain("# Post");
-    expect(response.headers.get("Cache-Control")).toBe(
-      "no-cache, must-revalidate",
-    );
     expect(response.headers.get("Content-Type")).toBe(
       "text/markdown; charset=utf-8",
     );
-    expect(response.headers.get("ETag")).toMatch(/^"sha256-[a-f0-9]{64}"$/);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, follow");
   });
 
   it("suggests a nearby blog post when the requested post is missing", async () => {

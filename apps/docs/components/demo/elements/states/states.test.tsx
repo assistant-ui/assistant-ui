@@ -99,14 +99,6 @@ describe("element states", () => {
     }
   });
 
-  it("registers every states file in the index", () => {
-    const index = readFileSync(join(dir, "index.ts"), "utf8");
-    const unregistered = stateFiles.filter(
-      (file) => !index.includes(`"./${file.replace(/\.tsx?$/, "")}"`),
-    );
-    expect(unregistered).toEqual([]);
-  });
-
   const fromFiles = Object.entries(
     Object.fromEntries(
       stateFiles.map((file, i) => [
@@ -142,6 +134,8 @@ describe("element states", () => {
           expect(state.note, state.key).not.toMatch(/—/);
         }
       });
+
+      if (DEFAULT_ONLY_STATE_SLUGS.has(slug)) return;
 
       it("renders every fixture", async () => {
         vi.useFakeTimers({

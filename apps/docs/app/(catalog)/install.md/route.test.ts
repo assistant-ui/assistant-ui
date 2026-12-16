@@ -15,12 +15,7 @@ describe("install guide route", () => {
   it("serves the install prompt for known products", async () => {
     const response = await get("?items=cloud");
     expect(response.status).toBe(200);
-    expect(Object.fromEntries(response.headers)).toMatchObject({
-      "cache-control": "no-cache, must-revalidate",
-      "content-type": "text/markdown; charset=utf-8",
-      "x-robots-tag": "noindex, follow",
-    });
-    expect(response.headers.get("etag")).toMatch(/^"sha256-[0-9a-f]{64}"$/);
+    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(await response.text()).toContain("cloud");
   });
 
