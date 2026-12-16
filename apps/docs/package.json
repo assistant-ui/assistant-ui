@@ -7,7 +7,7 @@
     "dev": "pnpm build:remote-components && pnpm build:appos-examples --if-missing && farm dev",
     "dev:full": "node ./scripts/with-env.mjs DOCS_FULL=1 pnpm dev",
     "dev:lite": "node ./scripts/with-env.mjs DOCS_LITE=1 pnpm dev",
-    "build": "pnpm generate:source-snapshot && pnpm build:remote-components && pnpm build:appos-examples && pnpm generate:content && farm build && pnpm verify:repo-source-traces && pnpm collect:production && pnpm check:bundle-budget && pnpm check:html-budget && pnpm check:agent-markdown",
+    "build": "node ./scripts/run-parallel.mjs ./scripts/generate-source-snapshot.mts ./scripts/generate-content.mts && farm build && node ./scripts/run-parallel.mjs ./scripts/check-repo-source-traces.mts ./scripts/collect-production-pages.mts && node ./scripts/run-parallel.mjs ./scripts/check-bundle-budget.mts ./scripts/check-html-budget.mts ./scripts/check-agent-markdown.mts",
     "build:remote-components": "node ./scripts/build-remote-components.mjs",
     "build:appos-examples": "node ./scripts/build-appos-examples.mjs",
     "build:brand-kit": "tsx ./scripts/build-brand-kit.mts",

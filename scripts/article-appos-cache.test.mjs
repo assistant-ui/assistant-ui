@@ -73,7 +73,11 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
   write(`${docs}/package.json`, {
     name: docsName,
     private: true,
-    scripts: { ...scripts, build: "node build.mjs" },
+    scripts: {
+      ...scripts,
+      "build:appos-examples": "node ./scripts/build-appos-examples.mjs",
+      build: "node build.mjs",
+    },
     devDependencies: { [name]: "workspace:*" },
   });
   write(`${app}/package.json`, {
@@ -89,11 +93,14 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
   });
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
   write(
-    `${docs}/build.mjs`,
+    `${docs}/scripts/build-appos-examples.mjs`,
     `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("public/appos", {recursive: true});
-writeFileSync("${bundle}", "built");`,
+mkdirSync("generated", {recursive: true});
+writeFileSync("${bundle}", "built");
+writeFileSync("generated/appos-examples.json", "{}");`,
   );
+  write(`${docs}/build.mjs`, `process.exit(0);`);
 
   const turbo = (task, ...args) =>
     execFileSync(
@@ -149,11 +156,58 @@ writeFileSync("${bundle}", "built");`,
   );
 
   const cached = plan();
+  const cachedAppos = plan("build:appos-examples");
+
+  write(`${docs}/app/layout.tsx`, "export default function Layout() {}\n");
+  const afterDocsEdit = plan();
+  assert.notEqual(
+    afterDocsEdit.hash,
+    cached.hash,
+    "a docs edit misses docs#build",
+  );
+  assert.equal(
+    plan("build:appos-examples").hash,
+    cachedAppos.hash,
+    "an unrelated docs edit keeps build:appos-examples cached",
+  );
+
   write(
     `${app}/app/page.tsx`,
     "export default function Page() { return 1; }\n",
   );
-  assert.notEqual(plan().hash, cached.hash, "an example edit misses");
+  assert.notEqual(
+    plan().hash,
+    afterDocsEdit.hash,
+    "an example edit misses docs#build",
+  );
+  assert.notEqual(
+    plan("build:appos-examples").hash,
+    cachedAppos.hash,
+    "an example edit misses build:appos-examples",
+  );
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
-  assert.equal(plan().hash, cached.hash, "reverting it hits again");
+  assert.equal(
+    plan().hash,
+    afterDocsEdit.hash,
+    "reverting the example hits docs#build again",
+  );
+  assert.equal(
+    plan("build:appos-examples").hash,
+    cachedAppos.hash,
+    "reverting the example hits build:appos-examples again",
+  );
+
+  write(
+    `${docs}/scripts/build-appos-examples.mjs`,
+    `// changed\nimport {mkdirSync, writeFileSync} from "node:fs";
+mkdirSync("public/appos", {recursive: true});
+mkdirSync("generated", {recursive: true});
+writeFileSync("${bundle}", "built");
+writeFileSync("generated/appos-examples.json", "{}");`,
+  );
+  assert.notEqual(
+    plan("build:appos-examples").hash,
+    cachedAppos.hash,
+    "a direct build:appos-examples script edit misses its cache",
+  );
 });

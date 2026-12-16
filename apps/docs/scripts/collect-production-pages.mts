@@ -183,12 +183,27 @@ try {
   console.log(
     `Checking ${routes.length} production pages on ${origins.length} built servers.`,
   );
+  // Start full agent markdown on the last server while the others render HTML
+  // pages; once it finishes, that server joins the HTML queue.
+  const markdownLane = origins.length - 1;
+  const markdownTask =
+    origins.length > 1
+      ? get(origins[markdownLane]!, "/llms-full.txt").then((response) =>
+          response.text(),
+        )
+      : undefined;
+  const markdownReady = markdownTask?.catch(() => undefined);
+  let markdownLaneReleased = markdownReady === undefined;
   let checked = 0;
   let failed = 0;
   const results = await checkInOrder(
     routes,
     origins.length,
     async (route, lane) => {
+      if (lane === markdownLane && !markdownLaneReleased) {
+        await markdownReady;
+        markdownLaneReleased = true;
+      }
       try {
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
@@ -255,12 +270,32 @@ try {
     path.join(DIAGNOSTICS_ROOT, "production-errors.json"),
     JSON.stringify(failures, null, 2),
   );
-  if (failures.length > 0)
-    throw new AggregateError(
-      failures.map(({ route, error }) => new Error(`${route}: ${error}`)),
-      `${failures.length}/${routes.length} production pages failed.`,
+  let markdownError: unknown;
+  let markdown: string | undefined;
+  if (markdownTask) {
+    try {
+      markdown = await markdownTask;
+    } catch (error) {
+      markdownError = error;
+    }
+  }
+  if (failures.length > 0 || markdownError !== undefined) {
+    const errors = failures.map(
+      ({ route, error }) => new Error(`${route}: ${error}`),
     );
-  const markdown = await (await get(origins[0]!, "/llms-full.txt")).text();
+    if (markdownError !== undefined) {
+      errors.push(
+        new Error(
+          `/llms-full.txt: ${markdownError instanceof Error ? markdownError.message : String(markdownError)}`,
+        ),
+      );
+    }
+    throw new AggregateError(
+      errors,
+      `${errors.length} production check(s) failed.`,
+    );
+  }
+  markdown ??= await (await get(origins[0]!, "/llms-full.txt")).text();
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await writeFile(
     path.join(DIAGNOSTICS_ROOT, "production-pages.json"),

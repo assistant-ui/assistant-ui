@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -55,7 +55,10 @@ const previous = ifMissing
 async function build(name) {
   const dir = join(repo, "examples", name);
   const out = join(tmpdir(), `appos-example-${name}-${process.pid}.wbn`);
-  await promisify(execFile)("pnpm", ["exec", "next", "build"], {
+  const nextBin = createRequire(join(dir, "package.json")).resolve(
+    "next/dist/bin/next",
+  );
+  await promisify(execFile)(process.execPath, [nextBin, "build"], {
     cwd: dir,
     env: {
       ...process.env,
@@ -78,11 +81,14 @@ async function build(name) {
   return filename;
 }
 
-// Next builds are heavy: a few at a time.
+// Run Next builds directly via node (avoiding concurrent pnpm invocations) with
+// CPU and memory-aware concurrency (~4 GB per concurrent Next build).
 const manifest = {};
 const queue = [...names];
+const cpuCap = Math.floor(availableParallelism() / 2);
+const memCap = Math.floor(totalmem() / (4 * 1024 ** 3));
 const workers = Array.from(
-  { length: Math.max(1, Math.floor(availableParallelism() / 4)) },
+  { length: Math.min(names.length, Math.max(1, Math.min(cpuCap, memCap))) },
   async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const file =
