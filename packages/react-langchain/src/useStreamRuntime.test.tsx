@@ -36,11 +36,16 @@ const { conversionSpy, mockUseChannel, mockUseMessages, mockUseStream } =
         (
           stream: unknown,
           channels: unknown,
-          target?: { id: string },
+          target?: { namespace: readonly string[] },
         ) => unknown[]
       >(),
     mockUseMessages:
-      vi.fn<(stream: unknown, target: { id: string }) => unknown[]>(),
+      vi.fn<
+        (
+          stream: unknown,
+          target?: { namespace: readonly string[] },
+        ) => unknown[]
+      >(),
     mockUseStream: vi.fn(),
   }));
 
@@ -1504,18 +1509,22 @@ describe("useStreamRuntime subagent transcripts", () => {
     useSyncExternalStore(source.subscribe, source.get, source.get);
 
   const serveSubagent = (subagentEvents: Source<unknown[]>) => {
-    const rootEvents = createSource<unknown[]>([]);
-    const transcript = createSource([
+    const nothing = createSource<unknown[]>([]);
+    const transcript = createSource<unknown[]>([
       message("nested-ai", "ai", "nested answer"),
     ]);
+    const isTaskOne = (target?: { namespace: readonly string[] }) =>
+      target?.namespace.join("|") === "tools:task-one";
     mockUseChannel.mockImplementation(
       function useFakeChannel(_stream, _channels, target) {
-        return useSource(target ? subagentEvents : rootEvents);
+        return useSource(isTaskOne(target) ? subagentEvents : nothing);
       },
     );
-    mockUseMessages.mockImplementation(function useFakeMessages() {
-      return useSource(transcript);
-    });
+    mockUseMessages.mockImplementation(
+      function useFakeMessages(_stream, target) {
+        return useSource(isTaskOne(target) ? transcript : nothing);
+      },
+    );
   };
 
   const customEvent = (payload: unknown) => ({
