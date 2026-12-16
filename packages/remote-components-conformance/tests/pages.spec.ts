@@ -1,7 +1,7 @@
 import { expect, test, type Frame, type Page } from "@playwright/test";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { OUT } from "./helpers.js";
+import { OUT, remoteFrames, settle } from "./helpers.js";
 
 /**
  * Arbitrary pages as remote components: 11 edge-case pages (pages/) and 36
@@ -134,8 +134,10 @@ async function measure(
   );
   const out: Record<string, unknown> = { name: s.name, layout, project };
   if (layout === "raw") {
-    await page.waitForTimeout(1500);
-    const f = page.frames().find((fr) => fr !== page.mainFrame())!;
+    const iframe = await page.locator("[data-raw-frame]").elementHandle();
+    const f = (await iframe.contentFrame())!;
+    await f.waitForURL(s.src);
+    await f.evaluate(() => document.fonts.ready.then(() => undefined));
     Object.assign(out, {
       revealed: true,
       slotH: 300,
@@ -254,21 +256,17 @@ test.describe("pages: streaming", () => {
         .locator("[data-rc-slot][data-rc-revealed]")
         .waitFor({ timeout: 15_000 });
       const firstReveal = Date.now() - t0;
-      // Wait for the stream to end, then compare with the same page served whole.
-      let last = -1;
-      for (let i = 0; i < 100; i++) {
-        await page.waitForTimeout(250);
-        const h = (await page.locator("[data-rc-slot]").boundingBox())!.height;
-        if (h === last && i > 8) break;
-        last = h;
-      }
+      const [stream] = await remoteFrames(page);
+      await stream!.waitForLoadState("load");
+      await settle(page, 1);
+      const last = (await page.locator("[data-rc-slot]").boundingBox())!.height;
       await page.goto(
         `/?case=page&layout=block&width=480&src=${encodeURIComponent(`${R}/__html/corpus/${f}`)}`,
       );
       await page
         .locator("[data-rc-slot][data-rc-revealed]")
         .waitFor({ timeout: 9000 });
-      await page.waitForTimeout(800);
+      await settle(page, 1);
       const whole = (await page.locator("[data-rc-slot]").boundingBox())!
         .height;
       const dir = path.join(
