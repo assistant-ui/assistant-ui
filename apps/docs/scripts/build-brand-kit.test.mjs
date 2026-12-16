@@ -10,7 +10,7 @@ const assetRoot = new URL("../", import.meta.url);
 const assets = [
   ["public/favicon/icon.svg", 24, 24],
   ["public/brand/logotype.svg", 150, 25],
-  ["app/icon0.svg", 24, 24],
+  ["public/icon0.svg", 24, 24],
 ];
 
 describe("brand assets", () => {
