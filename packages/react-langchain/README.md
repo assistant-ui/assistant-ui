@@ -9,8 +9,10 @@ assistant-ui also ships `@assistant-ui/react-langgraph`, which integrates with `
 ## Installation
 
 ```bash
-npm install @assistant-ui/react @assistant-ui/react-langchain @langchain/react @langchain/langgraph-sdk
+npm install @assistant-ui/react @assistant-ui/react-langchain @langchain/react
 ```
+
+Needs `@langchain/react` 2.1 or a later 2.x. It works with any Agent Server, and its full behavior, such as streaming each subagent transcript on its own and showing live UI that a subagent pushes before its first message has rendered, needs Agent Server 0.20 or later. Use the latest Agent Server where you can.
 
 ## Usage
 

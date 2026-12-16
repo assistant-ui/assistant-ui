@@ -32,7 +32,7 @@ import {
 } from "@assistant-ui/core/react";
 import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
-import { STREAM_CONTROLLER, useChannel, useStream } from "@langchain/react";
+import { useChannel, useStream } from "@langchain/react";
 import type {
   LangChainBaseMessage,
   LangChainToolCall,
@@ -144,12 +144,20 @@ const toStagedHumanMessage = (
   content: getMessageContent(msg),
 });
 
-const toStagedMessageInput = (message: LangChainBaseMessage) => ({
+const toMessageInput = (message: LangChainBaseMessage) => ({
   id: message.id,
-  type: getMessageType(message) === "ai" ? ("ai" as const) : ("human" as const),
+  type: getMessageType(message),
   content: message.content,
+  ...(message.name !== undefined && { name: message.name }),
   ...(message.additional_kwargs && {
     additional_kwargs: message.additional_kwargs,
+  }),
+  ...(message.tool_calls !== undefined &&
+    message.tool_calls.length > 0 && { tool_calls: message.tool_calls }),
+  ...(message.tool_call_id !== undefined && {
+    tool_call_id: message.tool_call_id,
+    status: message.status,
+    artifact: message.artifact,
   }),
 });
 
@@ -221,7 +229,9 @@ const useStreamThreadRuntime = (
     uiSnapshotMemo,
   );
 
-  const customEvents = useChannel(stream, UI_CUSTOM_CHANNELS);
+  const customEvents = useChannel(stream, UI_CUSTOM_CHANNELS, undefined, {
+    subgraphs: true,
+  });
   const [uiFoldMemo] = useState(createUIFoldMemo);
   const liveUiMessages = useMemo(
     () => foldUIUpdates(customEvents, uiFoldMemo),
@@ -246,9 +256,19 @@ const useStreamThreadRuntime = (
     effectiveIsRunning,
   );
 
-  const subagentTranscripts = useSubagentTranscripts(
-    stream,
-    uiMessagesByParent,
+  const { transcripts: subagentTranscripts, ui: subagentUiMessages } =
+    useSubagentTranscripts(stream, uiMessagesByParent);
+  const threadUiMessagesByParent = useMemo(
+    () =>
+      subagentUiMessages.length === 0
+        ? uiMessagesByParent
+        : groupUIMessagesByParent<UIMessage>(
+            mergeUIMessages(
+              [...liveUiMessages, ...subagentUiMessages],
+              uiStateValue,
+            ),
+          ),
+    [uiMessagesByParent, liveUiMessages, subagentUiMessages, uiStateValue],
   );
 
   const toolApprovalBatch = useMemo(
@@ -273,13 +293,13 @@ const useStreamThreadRuntime = (
   const [getConverterMetadataKey] = useState(createLangChainMetadataKey);
   const converterMetadata = useMemo<LangChainMessageConverterMetadata>(
     () => ({
-      uiMessagesByParent: uiMessagesByParent,
+      uiMessagesByParent: threadUiMessagesByParent,
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
       toolApprovals,
     }),
     [
-      uiMessagesByParent,
+      threadUiMessagesByParent,
       messageTiming,
       stream.isLoading,
       visibleMessages,
@@ -529,6 +549,12 @@ const useStreamThreadRuntime = (
     return threadController.getState().forkGeneration;
   };
 
+  const rethrowIfCurrentFork = (forkGeneration: number) => (error: unknown) => {
+    if (threadController.getState().forkGeneration === forkGeneration)
+      throw error;
+    return null;
+  };
+
   const extras = useMemo(
     () =>
       langChainExtras.provide({
@@ -584,6 +610,8 @@ const useStreamThreadRuntime = (
       }
 
       const stagedMessage = stageUserMessage(msg, true);
+      if (threadController.getState().forkPending)
+        threadController.dispatch({ type: "cancelFork" });
       const stagedMessageId = stagedMessage.id;
       setActiveRunConfig(msg.runConfig);
       const content = getMessageContent(msg);
@@ -608,7 +636,7 @@ const useStreamThreadRuntime = (
             {
               [messagesKey]: [
                 ...cancellations,
-                ...transcripts.map(toStagedMessageInput),
+                ...transcripts.map(toMessageInput),
                 {
                   id: stagedMessageId,
                   type: "human",
@@ -717,7 +745,7 @@ const useStreamThreadRuntime = (
           await submitCarryingTranscripts(stagedRun.messages, () =>
             stream.submit(
               {
-                [messagesKey]: stagedRun.messages.map(toStagedMessageInput),
+                [messagesKey]: stagedRun.messages.map(toMessageInput),
               },
               runConfigToSubmitOptions(runConfig),
             ),
@@ -729,28 +757,28 @@ const useStreamThreadRuntime = (
         if (!threadId || parentId == null) return;
         const s = streamRef.current;
         const fork = planForkTranscripts(parentId);
-        const checkpointId = await resolveForkCheckpoint(
+        const checkpoint = await resolveForkCheckpoint(
           s.client,
           threadId,
           s.messages as readonly LangChainBaseMessage[],
           fork.forkParentId,
           config.sourceId,
-          s[STREAM_CONTROLLER]?.messageMetadataStore?.getSnapshot?.(),
           messagesKey,
           fork.transcripts.length === 0,
-        );
+        ).catch(rethrowIfCurrentFork(forkGeneration));
         if (threadController.getState().forkGeneration !== forkGeneration)
           return;
-        if (!checkpointId) return;
+        if (!checkpoint) return;
         dropTranscripts(fork.truncated);
         setActiveRunConfig(config.runConfig);
+        const input = [...checkpoint.carried, ...fork.transcripts];
         await submitCarryingTranscripts(fork.transcripts, () =>
           s.submit(
-            fork.transcripts.length > 0
-              ? { [messagesKey]: fork.transcripts.map(toStagedMessageInput) }
+            input.length > 0
+              ? { [messagesKey]: input.map(toMessageInput) }
               : null,
             {
-              forkFrom: checkpointId,
+              forkFrom: checkpoint.checkpointId,
               ...runConfigToSubmitOptions(config.runConfig),
             },
           ),
@@ -791,19 +819,18 @@ const useStreamThreadRuntime = (
         if (!threadId) return;
         const s = streamRef.current;
         const fork = planForkTranscripts(message.parentId);
-        const checkpointId = await resolveForkCheckpoint(
+        const checkpoint = await resolveForkCheckpoint(
           s.client,
           threadId,
           s.messages as readonly LangChainBaseMessage[],
           fork.forkParentId,
           message.sourceId,
-          s[STREAM_CONTROLLER]?.messageMetadataStore?.getSnapshot?.(),
           messagesKey,
           fork.transcripts.length === 0,
-        );
+        ).catch(rethrowIfCurrentFork(forkGeneration));
         if (threadController.getState().forkGeneration !== forkGeneration)
           return;
-        if (!checkpointId) return;
+        if (!checkpoint) return;
         dropTranscripts(fork.truncated);
         const content = getMessageContent(message);
         setActiveRunConfig(message.runConfig);
@@ -811,12 +838,13 @@ const useStreamThreadRuntime = (
           s.submit(
             {
               [messagesKey]: [
-                ...fork.transcripts.map(toStagedMessageInput),
+                ...checkpoint.carried.map(toMessageInput),
+                ...fork.transcripts.map(toMessageInput),
                 { type: "human", content },
               ],
             },
             {
-              forkFrom: checkpointId,
+              forkFrom: checkpoint.checkpointId,
               ...runConfigToSubmitOptions(message.runConfig),
             },
           ),

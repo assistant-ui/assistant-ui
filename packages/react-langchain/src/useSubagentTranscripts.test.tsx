@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
 
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadMessage } from "@assistant-ui/core";
 import type { LangChainBaseMessage, UIMessage } from "./types";
 
-const { streamController } = vi.hoisted(() => ({
-  streamController: Symbol("STREAM_CONTROLLER"),
+type Target = { readonly namespace: readonly string[] };
+
+const { mockUseChannel, mockUseMessages } = vi.hoisted(() => ({
+  mockUseChannel:
+    vi.fn<(stream: unknown, channels: unknown, target: Target) => unknown[]>(),
+  mockUseMessages: vi.fn<(stream: unknown, target: Target) => unknown[]>(),
 }));
 
-vi.mock("@langchain/react", () => ({
-  STREAM_CONTROLLER: streamController,
+vi.mock("@langchain/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@langchain/react")>()),
+  useChannel: mockUseChannel,
+  useMessages: mockUseMessages,
 }));
 
 import {
@@ -18,44 +25,69 @@ import {
   useSubagentTranscripts,
 } from "./useSubagentTranscripts";
 
-type FakeStore<T> = {
-  getSnapshot(): T;
-  subscribe(listener: () => void): () => void;
+type Source<T> = {
+  readonly listeners: ReadonlySet<() => void>;
+  get(): T;
+  set(next: T): void;
   notify(): void;
-  setSnapshot(snapshot: T): void;
+  subscribe(listener: () => void): () => void;
 };
 
-const createFakeStore = <T,>(initial: T): FakeStore<T> => {
-  let snapshot = initial;
+const createSource = <T,>(initial: T): Source<T> => {
+  let value = initial;
   const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
   return {
-    getSnapshot: () => snapshot,
+    listeners,
+    get: () => value,
+    set(next) {
+      value = next;
+      notify();
+    },
+    notify,
     subscribe(listener) {
       listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    notify() {
-      for (const listener of listeners) listener();
-    },
-    setSnapshot(next) {
-      snapshot = next;
-      for (const listener of listeners) listener();
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 };
 
-const createStore = (messages: LangChainBaseMessage[] = []) =>
-  createFakeStore(messages);
+const useSource = <T,>(source: Source<T>) =>
+  useSyncExternalStore(source.subscribe, source.get, source.get);
 
-const createUIStore = (events: UIChannelEvent[] = []) =>
-  createFakeStore(events);
+type CustomEvent = {
+  method: "custom";
+  params: { namespace: readonly string[]; timestamp: number; data: unknown };
+};
 
-const createDeferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
+const customEvent = (
+  namespace: readonly string[],
+  payload: unknown,
+): CustomEvent => ({
+  method: "custom",
+  params: { namespace, timestamp: 0, data: { payload } },
+});
+
+type MessageSources = Map<string, Source<LangChainBaseMessage[]>>;
+type EventSources = Map<string, Source<CustomEvent[]>>;
+
+const serve = (messages: MessageSources, events: EventSources = new Map()) => {
+  const noMessages = createSource<LangChainBaseMessage[]>([]);
+  const noEvents = createSource<CustomEvent[]>([]);
+  mockUseMessages
+    .mockReset()
+    .mockImplementation(function useFakeMessages(_stream, target) {
+      return useSource(messages.get(target.namespace.join("/")) ?? noMessages);
+    });
+  mockUseChannel
+    .mockReset()
+    .mockImplementation(function useFakeChannel(_stream, _channels, target) {
+      return useSource(events.get(target.namespace.join("/")) ?? noEvents);
+    });
 };
 
 const message = (
@@ -68,6 +100,13 @@ const message = (
   content,
 });
 
+const delegating = (id: string, taskId: string): LangChainBaseMessage => ({
+  id,
+  _getType: () => "ai",
+  content: "delegating",
+  tool_calls: [{ id: taskId, name: "task", args: {} }],
+});
+
 const subagent = (
   id: string,
   namespace: readonly string[],
@@ -78,6 +117,7 @@ const subagent = (
   completedAt: Date | null = status === "running" ? null : new Date(4_000),
 ) => ({
   id,
+  name: "researcher",
   namespace,
   status,
   parentId,
@@ -86,43 +126,44 @@ const subagent = (
   completedAt,
 });
 
+type Subagent = ReturnType<typeof subagent>;
+
+const streamOf = (subagents: Subagent[]) => ({
+  subagents: new Map(subagents.map((s) => [s.id, s])),
+});
+
+const renderTranscripts = (
+  stream: ReturnType<typeof streamOf>,
+  uiMessagesByParent: () => Map<string, UIMessage[]> = () => noUIMessages,
+) =>
+  renderHook(
+    () =>
+      useSubagentTranscripts(stream as never, uiMessagesByParent()).transcripts,
+  );
+
+const setSubagents = (
+  hook: ReturnType<typeof renderTranscripts>,
+  stream: ReturnType<typeof streamOf>,
+  subagents: Subagent[],
+) => {
+  act(() => {
+    stream.subagents = streamOf(subagents).subagents;
+    hook.rerender();
+  });
+};
+
 const messagesOf = (
   transcripts: ReadonlyMap<string, { messages: readonly ThreadMessage[] }>,
   id: string,
 ) => transcripts.get(id)?.messages;
 
-const createStream = (
-  subagents: ReadonlyMap<string, ReturnType<typeof subagent>>,
-  stores: Map<string, FakeStore<LangChainBaseMessage[]>>,
-  uiStores = new Map<string, FakeStore<UIChannelEvent[]>>(),
-) => {
-  const releases = new Map<string, ReturnType<typeof vi.fn>>();
-  const uiReleases = new Map<string, ReturnType<typeof vi.fn>>();
-  const acquire = vi.fn(
-    (spec: { key: string; namespace: readonly string[] }) => {
-      const key = spec.namespace.join("/");
-      const release = vi.fn();
-      if (spec.key.startsWith("channel|")) {
-        uiReleases.set(key, release);
-        return { store: uiStores.get(key) ?? createUIStore(), release };
-      }
-      releases.set(key, release);
-      return { store: stores.get(key)!, release };
-    },
+const taskCallOf = (
+  transcripts: ReadonlyMap<string, { messages: readonly ThreadMessage[] }>,
+  id: string,
+) =>
+  messagesOf(transcripts, id)?.[0]?.content.find(
+    (part) => part.type === "tool-call",
   );
-  const resolveSubagentNamespace = vi.fn(async () => {});
-  return {
-    subagents,
-    [streamController]: {
-      resolveSubagentNamespace,
-      registry: { acquire },
-    },
-    acquire,
-    releases,
-    uiReleases,
-    resolveSubagentNamespace,
-  };
-};
 
 const noUIMessages = new Map<string, UIMessage[]>();
 
@@ -134,277 +175,127 @@ const chart = (id: string, messageId: string): UIMessage => ({
   metadata: { message_id: messageId },
 });
 
-type UIChannelEvent = {
-  method: "custom";
-  params: { namespace: readonly string[]; data: unknown };
-};
-
-const uiEvent = (
-  namespace: readonly string[],
-  data: unknown,
-): UIChannelEvent => ({
-  method: "custom",
-  params: { namespace, data },
-});
-
-const nestedSubagents = () =>
-  new Map([
-    ["task-parent", subagent("task-parent", ["tools:parent"])],
-    [
-      "task-child",
-      subagent(
-        "task-child",
-        ["tools:parent", "tools:child"],
-        "running",
-        "task-parent",
-        2,
-      ),
-    ],
-  ]);
+const nestedSubagents = () => [
+  subagent("task-parent", ["tools:parent"]),
+  subagent(
+    "task-child",
+    ["tools:parent", "tools:child"],
+    "running",
+    "task-parent",
+    2,
+  ),
+];
 
 describe("useSubagentTranscripts", () => {
-  it("acquires each namespace once and releases every projection on unmount", async () => {
-    const stores = new Map([
-      ["tools:one", createStore()],
-      ["tools:two", createStore()],
-    ]);
-    const stream = createStream(
+  it("reads each subagent's messages and custom events once and stops reading on unmount", () => {
+    const one = createSource([message("one-ai", "ai", "one")]);
+    const two = createSource([message("two-ai", "ai", "two")]);
+    const oneEvents = createSource<CustomEvent[]>([]);
+    const twoEvents = createSource<CustomEvent[]>([]);
+    serve(
       new Map([
-        ["task-one", subagent("task-one", ["tools:one"])],
-        ["task-two", subagent("task-two", ["tools:two"])],
+        ["tools:one", one],
+        ["tools:two", two],
       ]),
-      stores,
+      new Map([
+        ["tools:one", oneEvents],
+        ["tools:two", twoEvents],
+      ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() => expect(stream.acquire).toHaveBeenCalledTimes(2));
+    const stream = streamOf([
+      subagent("task-one", ["tools:one"]),
+      subagent("task-two", ["tools:two"]),
+    ]);
+    const hook = renderTranscripts(stream);
     hook.rerender();
 
-    expect(stream.acquire).toHaveBeenCalledTimes(2);
-    expect(stream.resolveSubagentNamespace).not.toHaveBeenCalled();
+    expect(mockUseMessages).toHaveBeenCalledWith(
+      stream,
+      stream.subagents.get("task-one"),
+    );
+    expect(mockUseChannel).toHaveBeenCalledWith(
+      stream,
+      ["custom"],
+      stream.subagents.get("task-two"),
+      { subgraphs: true },
+    );
+    expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
+    expect(messagesOf(hook.result.current, "task-two")).toHaveLength(1);
+    for (const source of [one, two, oneEvents, twoEvents])
+      expect(source.listeners.size).toBe(1);
+
     hook.unmount();
-    await act(async () => {});
-    expect(stream.releases.get("tools:one")).toHaveBeenCalledOnce();
-    expect(stream.releases.get("tools:two")).toHaveBeenCalledOnce();
+
+    for (const source of [one, two, oneEvents, twoEvents])
+      expect(source.listeners.size).toBe(0);
   });
 
-  it("serializes a bounded retry for a later unresolved status", async () => {
-    const stores = new Map([["tools:task-one", createStore()]]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
-      stores,
-    );
-    const firstRequest = createDeferred();
-    const secondRequest = createDeferred();
-    stream.resolveSubagentNamespace
-      .mockImplementationOnce(() => firstRequest.promise)
-      .mockImplementationOnce(() => secondRequest.promise);
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() =>
-      expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce(),
-    );
-    act(() => {
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"])],
-      ]);
-      hook.rerender();
-    });
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
-
-    act(() => {
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]);
-      hook.rerender();
-    });
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      firstRequest.resolve();
-    });
-
-    await waitFor(() =>
-      expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2),
-    );
-    act(() => {
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]);
-      hook.rerender();
-    });
-    secondRequest.resolve();
-    await act(() => Promise.resolve());
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2);
-  });
-
-  it("retries only after an unresolved namespace changes status", async () => {
-    const stores = new Map([["tools:task-one", createStore()]]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
-      stores,
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() =>
-      expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce(),
-    );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"])],
-      ]);
-      hook.rerender();
-    });
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]);
-      hook.rerender();
-    });
-    await waitFor(() =>
-      expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2),
-    );
-
-    act(() => {
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]);
-      hook.rerender();
-    });
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2);
-  });
-
-  it("retries an initially terminal unresolved namespace once", async () => {
-    const stores = new Map([["tools:task-one", createStore()]]);
-    const stream = createStream(
-      new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]),
-      stores,
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() =>
-      expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2),
-    );
-    await act(async () => {
-      await Promise.resolve();
-      stream.subagents = new Map([
-        ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
-      ]);
-      hook.rerender();
-    });
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not acquire depth-17 subagents and releases projections that move past the depth cap", async () => {
-    const stores = new Map([["tools:task-one", createStore()]]);
-    const stream = createStream(
-      new Map([
-        [
-          "task-one",
-          subagent("task-one", ["tools:task-one"], "running", null, 16),
-        ],
-      ]),
-      stores,
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() => expect(stream.acquire).toHaveBeenCalledOnce());
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
-
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:one"], "running", null, 17)],
-      ["task-two", subagent("task-two", ["tools:two"], "running", null, 17)],
+  it("does not read depth-17 subagents and stops reading one that moves past the depth cap", () => {
+    const store = createSource([message("one-ai", "ai", "one")]);
+    serve(new Map([["tools:one", store]]));
+    const stream = streamOf([
+      subagent("task-one", ["tools:one"], "running", null, 16),
     ]);
-    hook.rerender();
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(stream.releases.get("tools:task-one")).toHaveBeenCalledOnce(),
+    expect(hook.result.current.has("task-one")).toBe(true);
+    expect(store.listeners.size).toBe(1);
+
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:one"], "running", null, 17),
+      subagent("task-two", ["tools:two"], "running", null, 17),
+    ]);
+
+    expect(hook.result.current.size).toBe(0);
+    expect(store.listeners.size).toBe(0);
+    expect(mockUseMessages).not.toHaveBeenCalledWith(
+      stream,
+      expect.objectContaining({ id: "task-two" }),
     );
-    expect(stream.acquire).toHaveBeenCalledOnce();
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
   });
 
-  it("rebinds a transcript projection when a subagent namespace is promoted", async () => {
-    const placeholderStore = createStore([
+  it("follows a subagent to the namespace it is promoted to", () => {
+    const placeholder = createSource([
       message("placeholder-ai", "ai", "placeholder"),
     ]);
-    const promotedStore = createStore([
-      message("promoted-ai", "ai", "promoted"),
-    ]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
+    const promoted = createSource([message("promoted-ai", "ai", "promoted")]);
+    serve(
       new Map([
-        ["tools:task-one", placeholderStore],
-        ["tools:promoted", promotedStore],
+        ["tools:task-one", placeholder],
+        ["tools:promoted", promoted],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.content,
-      ).toMatchObject([{ type: "text", text: "placeholder" }]),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([{ type: "text", text: "placeholder" }]);
 
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:promoted"])],
-    ]);
-    hook.rerender();
+    setSubagents(hook, stream, [subagent("task-one", ["tools:promoted"])]);
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.content,
-      ).toMatchObject([{ type: "text", text: "promoted" }]),
-    );
-    expect(stream.releases.get("tools:task-one")).toHaveBeenCalledOnce();
-    expect(stream.acquire).toHaveBeenCalledWith(
-      expect.objectContaining({ namespace: ["tools:promoted"] }),
-    );
-    expect(stream.resolveSubagentNamespace).toHaveBeenCalledOnce();
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([{ type: "text", text: "promoted" }]);
+    expect(placeholder.listeners.size).toBe(0);
+    expect(promoted.listeners.size).toBe(1);
   });
 
-  it("rebuilds after a projection update and preserves identity otherwise", async () => {
-    const store = createStore([message("subagent-ai", "ai", "one")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:one"])]]),
-      new Map([["tools:one", store]]),
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
+  it("rebuilds after a messages update and preserves identity otherwise", () => {
+    const store = createSource([message("subagent-ai", "ai", "one")]);
+    serve(new Map([["tools:one", store]]));
+    const hook = renderTranscripts(
+      streamOf([subagent("task-one", ["tools:one"])]),
     );
 
-    await waitFor(() => expect(hook.result.current.has("task-one")).toBe(true));
     const initial = hook.result.current;
     hook.rerender();
     expect(hook.result.current).toBe(initial);
 
-    await act(async () => {
-      store.notify();
-    });
-
+    act(() => store.notify());
     expect(hook.result.current).toBe(initial);
 
-    await act(async () => {
-      store.setSnapshot([message("subagent-ai", "ai", "two")]);
-    });
+    act(() => store.set([message("subagent-ai", "ai", "two")]));
 
     expect(hook.result.current).not.toBe(initial);
     expect(
@@ -412,25 +303,18 @@ describe("useSubagentTranscripts", () => {
     ).toMatchObject([{ type: "text", text: "two" }]);
   });
 
-  it("keeps unchanged transcript messages when a projection update replaces one", async () => {
+  it("keeps unchanged transcript messages when an update replaces one", () => {
     const question = message("subagent-human", "human", "question");
-    const store = createStore([question, message("subagent-ai", "ai", "par")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:one"])]]),
-      new Map([["tools:one", store]]),
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
+    const store = createSource([question, message("subagent-ai", "ai", "par")]);
+    serve(new Map([["tools:one", store]]));
+    const hook = renderTranscripts(
+      streamOf([subagent("task-one", ["tools:one"])]),
     );
 
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-one")).toHaveLength(2),
-    );
     const initial = messagesOf(hook.result.current, "task-one");
+    expect(initial).toHaveLength(2);
 
-    await act(async () => {
-      store.setSnapshot([question, message("subagent-ai", "ai", "partial")]);
-    });
+    act(() => store.set([question, message("subagent-ai", "ai", "partial")]));
 
     const updated = messagesOf(hook.result.current, "task-one");
     expect(updated).toHaveLength(2);
@@ -439,53 +323,50 @@ describe("useSubagentTranscripts", () => {
     expect(updated?.[1]).not.toBe(initial?.[1]);
   });
 
-  it("adds UI messages to the nested message they belong to", async () => {
-    const store = createStore([message("subagent-ai", "ai", "answer")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:one"])]]),
-      new Map([["tools:one", store]]),
+  it("adds UI messages to the nested message they belong to", () => {
+    serve(
+      new Map([
+        ["tools:one", createSource([message("subagent-ai", "ai", "answer")])],
+      ]),
     );
     let uiMessagesByParent = noUIMessages;
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, uiMessagesByParent),
+    const hook = renderTranscripts(
+      streamOf([subagent("task-one", ["tools:one"])]),
+      () => uiMessagesByParent,
     );
 
-    await waitFor(() => expect(hook.result.current.has("task-one")).toBe(true));
+    expect(hook.result.current.has("task-one")).toBe(true);
     uiMessagesByParent = new Map([
       ["subagent-ai", [chart("ui-1", "subagent-ai")]],
     ]);
     hook.rerender();
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.content,
-      ).toMatchObject([
-        { type: "text", text: "answer" },
-        { type: "data", name: "chart", data: { points: [1, 2, 3] } },
-      ]),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([
+      { type: "text", text: "answer" },
+      { type: "data", name: "chart", data: { points: [1, 2, 3] } },
+    ]);
   });
 
-  it("rebuilds only the transcripts whose UI messages changed", async () => {
-    const oneStore = createStore([message("one-ai", "ai", "one")]);
-    const twoStore = createStore([message("two-ai", "ai", "two")]);
-    const stream = createStream(
+  it("rebuilds only the transcripts whose UI messages changed", () => {
+    serve(
       new Map([
-        ["task-one", subagent("task-one", ["tools:one"])],
-        ["task-two", subagent("task-two", ["tools:two"])],
-      ]),
-      new Map([
-        ["tools:one", oneStore],
-        ["tools:two", twoStore],
+        ["tools:one", createSource([message("one-ai", "ai", "one")])],
+        ["tools:two", createSource([message("two-ai", "ai", "two")])],
       ]),
     );
     let uiMessagesByParent = noUIMessages;
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, uiMessagesByParent),
+    const hook = renderTranscripts(
+      streamOf([
+        subagent("task-one", ["tools:one"]),
+        subagent("task-two", ["tools:two"]),
+      ]),
+      () => uiMessagesByParent,
     );
 
-    await waitFor(() => expect(hook.result.current.size).toBe(2));
     const initial = hook.result.current;
+    expect(initial.size).toBe(2);
 
     uiMessagesByParent = new Map([["root-ai", [chart("ui-root", "root-ai")]]]);
     hook.rerender();
@@ -494,12 +375,10 @@ describe("useSubagentTranscripts", () => {
     const ui = chart("ui-1", "one-ai");
     uiMessagesByParent = new Map([["one-ai", [ui]]]);
     hook.rerender();
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-one")).not.toBe(
-        initial.get("task-one"),
-      ),
-    );
     const withUI = hook.result.current;
+    expect(messagesOf(withUI, "task-one")).not.toBe(
+      messagesOf(initial, "task-one"),
+    );
     expect(withUI.get("task-two")).toBe(initial.get("task-two"));
 
     uiMessagesByParent = new Map([["one-ai", [ui]]]);
@@ -507,143 +386,102 @@ describe("useSubagentTranscripts", () => {
     expect(hook.result.current).toBe(withUI);
   });
 
-  it("sets the trailing transcript message status from the subagent status", async () => {
-    const store = createStore([message("subagent-ai", "ai", "answer")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:one"])]]),
-      new Map([["tools:one", store]]),
+  it("sets the trailing transcript message status from the subagent status", () => {
+    serve(
+      new Map([
+        ["tools:one", createSource([message("subagent-ai", "ai", "answer")])],
+      ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const stream = streamOf([subagent("task-one", ["tools:one"])]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.status,
-      ).toMatchObject({
-        type: "running",
-      }),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.status,
+    ).toMatchObject({ type: "running" });
 
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:one"], "complete")],
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:one"], "complete"),
     ]);
-    hook.rerender();
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.status,
-      ).toMatchObject({
-        type: "complete",
-      }),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.status,
+    ).toMatchObject({ type: "complete" });
   });
 
-  it("keeps unchanged sibling transcript identities after a projection update", async () => {
-    const oneStore = createStore([message("one-ai", "ai", "one")]);
-    const twoStore = createStore([message("two-ai", "ai", "two")]);
-    const stream = createStream(
+  it("keeps unchanged sibling transcript identities after an update", () => {
+    const one = createSource([message("one-ai", "ai", "one")]);
+    serve(
       new Map([
-        ["task-one", subagent("task-one", ["tools:one"])],
-        ["task-two", subagent("task-two", ["tools:two"])],
-      ]),
-      new Map([
-        ["tools:one", oneStore],
-        ["tools:two", twoStore],
+        ["tools:one", one],
+        ["tools:two", createSource([message("two-ai", "ai", "two")])],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
+    const hook = renderTranscripts(
+      streamOf([
+        subagent("task-one", ["tools:one"]),
+        subagent("task-two", ["tools:two"]),
+      ]),
     );
 
-    await waitFor(() => expect(hook.result.current.size).toBe(2));
     const initial = hook.result.current;
     const initialOne = messagesOf(initial, "task-one");
     const initialTwo = messagesOf(initial, "task-two");
 
-    await act(async () => {
-      oneStore.setSnapshot([message("one-ai", "ai", "updated")]);
-    });
+    act(() => one.set([message("one-ai", "ai", "updated")]));
 
     expect(hook.result.current).not.toBe(initial);
     expect(messagesOf(hook.result.current, "task-one")).not.toBe(initialOne);
     expect(messagesOf(hook.result.current, "task-two")).toBe(initialTwo);
   });
 
-  it("nests a child discovered at the same depth as its parent", async () => {
-    const parentMessage: LangChainBaseMessage = {
-      id: "parent-ai",
-      _getType: () => "ai",
-      content: "delegating",
-      tool_calls: [{ id: "task-child", name: "task", args: {} }],
-    };
-    const childStore = createStore([message("child-ai", "ai", "child answer")]);
-    const parentStore = createStore([parentMessage]);
-    const stream = createStream(
+  it("nests a child discovered at the same depth as its parent", () => {
+    serve(
       new Map([
-        ["task-parent", subagent("task-parent", ["tools:parent"])],
-        [
-          "task-child",
-          subagent("task-child", ["tools:child"], "complete", "task-parent", 1),
-        ],
-      ]),
-      new Map([
-        ["tools:parent", parentStore],
-        ["tools:child", childStore],
+        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
+        ["tools:child", createSource([message("child-ai", "ai", "answer")])],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
+    const hook = renderTranscripts(
+      streamOf([
+        subagent("task-parent", ["tools:parent"]),
+        subagent("task-child", ["tools:child"], "complete", "task-parent", 1),
+      ]),
     );
 
-    await waitFor(() => expect(hook.result.current.size).toBe(2));
-    const taskCall = messagesOf(
-      hook.result.current,
-      "task-parent",
-    )?.[0]?.content.find((part) => part.type === "tool-call");
-
-    expect(taskCall).toMatchObject({
+    expect(hook.result.current.size).toBe(2);
+    expect(taskCallOf(hook.result.current, "task-parent")).toMatchObject({
       messages: messagesOf(hook.result.current, "task-child"),
     });
   });
 
-  it("stops attaching descendants past sixteen levels of actual nesting", async () => {
-    const subagents = new Map<string, ReturnType<typeof subagent>>();
-    const stores = new Map<string, FakeStore<LangChainBaseMessage[]>>();
+  it("stops attaching descendants past sixteen levels of actual nesting", () => {
+    const subagents: Subagent[] = [];
+    const sources: MessageSources = new Map();
     const levels = MAX_SUBAGENT_DEPTH + 2;
     for (let level = 1; level <= levels; level += 1) {
-      const id = `task-${level}`;
-      const childId = `task-${level + 1}`;
       const namespace = [`tools:${level}`];
-      subagents.set(
-        id,
+      subagents.push(
         subagent(
-          id,
+          `task-${level}`,
           namespace,
           "complete",
           level === 1 ? null : `task-${level - 1}`,
           1,
         ),
       );
-      stores.set(
+      sources.set(
         namespace.join("/"),
-        createStore([
-          {
-            id: `ai-${level}`,
-            _getType: () => "ai",
-            content: `level ${level}`,
-            tool_calls:
-              level < levels ? [{ id: childId, name: "task", args: {} }] : [],
-          },
+        createSource<LangChainBaseMessage[]>([
+          level < levels
+            ? delegating(`ai-${level}`, `task-${level + 1}`)
+            : message(`ai-${level}`, "ai", `level ${level}`),
         ]),
       );
     }
-    const stream = createStream(subagents, stores);
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    serve(sources);
+    const hook = renderTranscripts(streamOf(subagents));
 
-    await waitFor(() => expect(hook.result.current.size).toBe(levels));
+    expect(hook.result.current.size).toBe(levels);
     let transcript = messagesOf(hook.result.current, "task-1");
     let nested = 1;
     while (transcript) {
@@ -656,96 +494,72 @@ describe("useSubagentTranscripts", () => {
     }
 
     expect(nested).toBe(MAX_SUBAGENT_DEPTH);
-    const deepest = messagesOf(
-      hook.result.current,
-      `task-${MAX_SUBAGENT_DEPTH + 1}`,
-    )?.[0]?.content.find((part) => part.type === "tool-call");
-    expect(deepest).not.toHaveProperty("messages");
+    expect(
+      taskCallOf(hook.result.current, `task-${MAX_SUBAGENT_DEPTH + 1}`),
+    ).not.toHaveProperty("messages");
   });
 
-  it("nests child transcripts under the task call in their parent transcript", async () => {
-    const parentMessage: LangChainBaseMessage = {
-      id: "parent-ai",
-      _getType: () => "ai",
-      content: "delegating",
-      tool_calls: [{ id: "task-child", name: "task", args: {} }],
-    };
-    const childStore = createStore([message("child-ai", "ai", "child answer")]);
-    const parentStore = createStore([parentMessage]);
-    const stream = createStream(
+  it("nests child transcripts under the task call in their parent transcript", () => {
+    serve(
       new Map([
-        ["task-parent", subagent("task-parent", ["tools:parent"])],
+        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
         [
-          "task-child",
-          subagent(
-            "task-child",
-            ["tools:parent", "tools:child"],
-            "complete",
-            "task-parent",
-            2,
-          ),
+          "tools:parent/tools:child",
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
-      new Map([
-        ["tools:parent", parentStore],
-        ["tools:parent/tools:child", childStore],
+    );
+    const hook = renderTranscripts(
+      streamOf([
+        subagent("task-parent", ["tools:parent"]),
+        subagent(
+          "task-child",
+          ["tools:parent", "tools:child"],
+          "complete",
+          "task-parent",
+          2,
+        ),
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
 
-    await waitFor(() => expect(hook.result.current.size).toBe(2));
-    const parentTranscript = messagesOf(hook.result.current, "task-parent");
-    const childTranscript = messagesOf(hook.result.current, "task-child");
-    const taskCall = parentTranscript?.[0]?.content.find(
-      (part) => part.type === "tool-call",
-    );
-
-    expect(taskCall).toMatchObject({ messages: childTranscript });
+    expect(taskCallOf(hook.result.current, "task-parent")).toMatchObject({
+      messages: messagesOf(hook.result.current, "task-child"),
+    });
   });
-  it("renders live UI a subagent pushed from its own nested namespace", async () => {
-    const childStore = createStore([message("child-ai", "ai", "child answer")]);
-    const childUIStore = createUIStore([
-      uiEvent(["tools:parent", "tools:child"], chart("ui-child", "child-ai")),
-      uiEvent(
-        ["tools:parent", "tools:child", "tools:grandchild"],
-        chart("ui-grandchild", "grandchild-ai"),
-      ),
+
+  it("renders live UI a nested subagent pushed from its own namespace", () => {
+    const childNamespace = ["tools:parent", "tools:child"];
+    const childEvents = createSource([
+      customEvent(childNamespace, chart("ui-child", "child-ai")),
     ]);
-    const stream = createStream(
-      nestedSubagents(),
+    serve(
       new Map([
         [
           "tools:parent",
-          createStore([message("parent-ai", "ai", "delegating")]),
+          createSource([message("parent-ai", "ai", "delegating")]),
         ],
-        ["tools:parent/tools:child", childStore],
+        [
+          "tools:parent/tools:child",
+          createSource([message("child-ai", "ai", "child answer")]),
+        ],
       ]),
-      new Map([["tools:parent/tools:child", childUIStore]]),
+      new Map([["tools:parent/tools:child", childEvents]]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const hook = renderTranscripts(streamOf(nestedSubagents()));
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-child")?.[0]?.content,
-      ).toMatchObject([
-        { type: "text", text: "child answer" },
-        { type: "data", name: "chart", data: { points: [1, 2, 3] } },
+    expect(
+      messagesOf(hook.result.current, "task-child")?.[0]?.content,
+    ).toMatchObject([
+      { type: "text", text: "child answer" },
+      { type: "data", name: "chart", data: { points: [1, 2, 3] } },
+    ]);
+
+    act(() =>
+      childEvents.set([
+        ...childEvents.get(),
+        customEvent(childNamespace, { type: "remove-ui", id: "ui-child" }),
       ]),
     );
-
-    await act(async () => {
-      childUIStore.setSnapshot([
-        uiEvent(["tools:parent", "tools:child"], chart("ui-child", "child-ai")),
-        uiEvent(["tools:parent", "tools:child"], {
-          type: "remove-ui",
-          id: "ui-child",
-        }),
-      ]);
-    });
 
     expect(
       messagesOf(hook.result.current, "task-child")?.[0]?.content.some(
@@ -754,133 +568,92 @@ describe("useSubagentTranscripts", () => {
     ).toBe(false);
   });
 
-  it("opens a custom projection only for subagents the root channel cannot reach", async () => {
-    const stream = createStream(
-      nestedSubagents(),
+  it("ignores live UI whose message is absent from this transcript", () => {
+    const childNamespace = ["tools:parent", "tools:child"];
+    const childEvents = createSource([
+      customEvent(childNamespace, chart("ui-child", "child-ai")),
+    ]);
+    serve(
       new Map([
-        ["tools:parent", createStore()],
-        ["tools:parent/tools:child", createStore()],
-      ]),
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() => expect(stream.acquire).toHaveBeenCalledTimes(3));
-    const channelSpecs = stream.acquire.mock.calls
-      .map(([spec]) => spec)
-      .filter((spec) => spec.key.startsWith("channel|"));
-    expect(channelSpecs).toHaveLength(1);
-    expect(channelSpecs[0]?.namespace).toEqual(["tools:parent", "tools:child"]);
-
-    hook.unmount();
-    await act(async () => {});
-    expect(
-      stream.uiReleases.get("tools:parent/tools:child"),
-    ).toHaveBeenCalledOnce();
-  });
-
-  it("ignores live UI whose message is absent from this transcript", async () => {
-    const childUI = uiEvent(
-      ["tools:parent", "tools:child"],
-      chart("ui-child", "child-ai"),
-    );
-    const childUIStore = createUIStore([childUI]);
-    const stream = createStream(
-      nestedSubagents(),
-      new Map([
-        ["tools:parent", createStore()],
         [
           "tools:parent/tools:child",
-          createStore([message("child-ai", "ai", "child answer")]),
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
-      new Map([["tools:parent/tools:child", childUIStore]]),
+      new Map([["tools:parent/tools:child", childEvents]]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const hook = renderTranscripts(streamOf(nestedSubagents()));
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-child")?.[0]?.content.some(
-          (part) => part.type === "data",
-        ),
-      ).toBe(true),
-    );
     const transcript = messagesOf(hook.result.current, "task-child");
+    expect(transcript?.[0]?.content.some((part) => part.type === "data")).toBe(
+      true,
+    );
 
-    await act(async () => {
-      childUIStore.setSnapshot([
-        childUI,
-        uiEvent(
-          ["tools:parent", "tools:child", "tools:grandchild"],
-          chart("ui-grandchild", "grandchild-ai"),
-        ),
-      ]);
-    });
+    act(() =>
+      childEvents.set([
+        ...childEvents.get(),
+        customEvent(childNamespace, chart("ui-other", "other-ai")),
+      ]),
+    );
 
     expect(messagesOf(hook.result.current, "task-child")).toBe(transcript);
   });
 
-  it("keeps a nested transcript stable while a streamed UI update repeats", async () => {
-    const streamedChart = (props: Record<string, unknown>): UIMessage => ({
-      type: "ui",
-      id: "ui-child",
-      name: "chart",
-      props,
-      metadata: { message_id: "child-ai", merge: true },
-    });
-    const parentStore = createStore([message("parent-ai", "ai", "delegating")]);
-    const childUIStore = createUIStore([
-      uiEvent(["tools:parent", "tools:child"], streamedChart({ points: [1] })),
-      uiEvent(["tools:parent", "tools:child"], streamedChart({ label: "a" })),
+  it("keeps a nested transcript stable while a streamed UI update repeats", () => {
+    const childNamespace = ["tools:parent", "tools:child"];
+    const streamedChart = (props: Record<string, unknown>) =>
+      customEvent(childNamespace, {
+        type: "ui",
+        id: "ui-child",
+        name: "chart",
+        props,
+        metadata: { message_id: "child-ai", merge: true },
+      });
+    const childEvents = createSource([
+      streamedChart({ points: [1] }),
+      streamedChart({ label: "a" }),
     ]);
-    const stream = createStream(
-      nestedSubagents(),
+    serve(
       new Map([
-        ["tools:parent", parentStore],
         [
           "tools:parent/tools:child",
-          createStore([message("child-ai", "ai", "child answer")]),
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
-      new Map([["tools:parent/tools:child", childUIStore]]),
+      new Map([["tools:parent/tools:child", childEvents]]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const hook = renderTranscripts(streamOf(nestedSubagents()));
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-child")?.[0]?.content.some(
-          (part) => part.type === "data",
-        ),
-      ).toBe(true),
-    );
     const transcript = messagesOf(hook.result.current, "task-child");
+    expect(transcript?.[0]?.content).toMatchObject([
+      { type: "text", text: "child answer" },
+      { type: "data", name: "chart", data: { points: [1], label: "a" } },
+    ]);
 
-    await act(async () => {
-      parentStore.notify();
-    });
+    act(() => childEvents.set([...childEvents.get()]));
 
     expect(messagesOf(hook.result.current, "task-child")).toBe(transcript);
   });
 
-  it("keeps graph state authoritative over a live nested update", async () => {
-    const childUIStore = createUIStore([
-      uiEvent(["tools:parent", "tools:child"], chart("ui-child", "child-ai")),
-    ]);
-    const stream = createStream(
-      nestedSubagents(),
+  it("keeps graph state authoritative over a live nested update", () => {
+    serve(
       new Map([
-        ["tools:parent", createStore()],
         [
           "tools:parent/tools:child",
-          createStore([message("child-ai", "ai", "child answer")]),
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
-      new Map([["tools:parent/tools:child", childUIStore]]),
+      new Map([
+        [
+          "tools:parent/tools:child",
+          createSource([
+            customEvent(
+              ["tools:parent", "tools:child"],
+              chart("ui-child", "child-ai"),
+            ),
+          ]),
+        ],
+      ]),
     );
     const stateUiMessages = new Map<string, UIMessage[]>([
       [
@@ -896,134 +669,72 @@ describe("useSubagentTranscripts", () => {
         ],
       ],
     ]);
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, stateUiMessages),
+    const hook = renderTranscripts(
+      streamOf(nestedSubagents()),
+      () => stateUiMessages,
     );
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-child")?.[0]?.content,
-      ).toMatchObject([
-        { type: "text", text: "child answer" },
-        { type: "data", name: "chart", data: { points: [9] } },
-      ]),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-child")?.[0]?.content,
+    ).toMatchObject([
+      { type: "text", text: "child answer" },
+      { type: "data", name: "chart", data: { points: [9] } },
+    ]);
   });
 
-  it("carries the subagent's wall clock onto its task call", async () => {
-    const parentMessage: LangChainBaseMessage = {
-      id: "parent-ai",
-      _getType: () => "ai",
-      content: "delegating",
-      tool_calls: [{ id: "task-child", name: "task", args: {} }],
-    };
-    const stream = createStream(
+  it("carries the subagent's wall clock onto its task call", () => {
+    serve(
       new Map([
-        ["task-parent", subagent("task-parent", ["tools:parent"])],
-        [
-          "task-child",
-          subagent(
-            "task-child",
-            ["tools:parent", "tools:child"],
-            "running",
-            "task-parent",
-            2,
-            new Date(1_000),
-            null,
-          ),
-        ],
-      ]),
-      new Map([
-        ["tools:parent", createStore([parentMessage])],
+        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
         [
           "tools:parent/tools:child",
-          createStore([message("child-ai", "ai", "child answer")]),
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    const taskCall = () =>
-      messagesOf(hook.result.current, "task-parent")?.[0]?.content.find(
-        (part) => part.type === "tool-call",
-      );
-
-    await waitFor(() =>
-      expect(taskCall()).toMatchObject({ timing: { startedAt: 1_000 } }),
-    );
-    expect(taskCall()).not.toHaveProperty("timing.completedAt");
-
-    stream.subagents = new Map([
-      ["task-parent", subagent("task-parent", ["tools:parent"])],
-      [
+    const child = (status: "running" | "complete", completedAt: Date | null) =>
+      subagent(
         "task-child",
-        subagent(
-          "task-child",
-          ["tools:parent", "tools:child"],
-          "complete",
-          "task-parent",
-          2,
-          new Date(1_000),
-          new Date(4_500),
-        ),
-      ],
-    ]);
-    hook.rerender();
+        ["tools:parent", "tools:child"],
+        status,
+        "task-parent",
+        2,
+        new Date(1_000),
+        completedAt,
+      );
+    const parent = subagent("task-parent", ["tools:parent"]);
+    const stream = streamOf([parent, child("running", null)]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(taskCall()).toMatchObject({
-        timing: { startedAt: 1_000, completedAt: 4_500 },
-      }),
+    expect(taskCallOf(hook.result.current, "task-parent")).toMatchObject({
+      timing: { startedAt: 1_000 },
+    });
+    expect(taskCallOf(hook.result.current, "task-parent")).not.toHaveProperty(
+      "timing.completedAt",
     );
+
+    setSubagents(hook, stream, [parent, child("complete", new Date(4_500))]);
+
+    expect(taskCallOf(hook.result.current, "task-parent")).toMatchObject({
+      timing: { startedAt: 1_000, completedAt: 4_500 },
+    });
   });
 
   it("records streaming timing for a nested message once its subagent finishes", async () => {
-    const store = createStore([message("child-ai", "ai", "partial")]);
-    const stream = createStream(
-      new Map([
-        [
-          "task-child",
-          subagent(
-            "task-child",
-            ["tools:parent", "tools:child"],
-            "running",
-            null,
-            2,
-          ),
-        ],
-      ]),
-      new Map([["tools:parent/tools:child", store]]),
-    );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const store = createSource([message("child-ai", "ai", "partial")]);
+    serve(new Map([["tools:parent/tools:child", store]]));
+    const child = (status: "running" | "complete") =>
+      subagent("task-child", ["tools:parent", "tools:child"], status, null, 2);
+    const stream = streamOf([child("running")]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-child")).toHaveLength(1),
-    );
+    expect(messagesOf(hook.result.current, "task-child")).toHaveLength(1);
     expect(
       messagesOf(hook.result.current, "task-child")?.[0]?.metadata,
     ).not.toHaveProperty("timing");
 
-    await act(async () => {
-      store.setSnapshot([message("child-ai", "ai", "partial answer")]);
-    });
-
-    stream.subagents = new Map([
-      [
-        "task-child",
-        subagent(
-          "task-child",
-          ["tools:parent", "tools:child"],
-          "complete",
-          null,
-          2,
-        ),
-      ],
-    ]);
-    hook.rerender();
+    act(() => store.set([message("child-ai", "ai", "partial answer")]));
+    setSubagents(hook, stream, [child("complete")]);
 
     await waitFor(() =>
       expect(
@@ -1036,188 +747,136 @@ describe("useSubagentTranscripts", () => {
     expect(timing?.totalStreamTime).toBeGreaterThanOrEqual(0);
   });
 
-  it("gives a task seeded from a checkpoint no wall clock", async () => {
-    const parentMessage: LangChainBaseMessage = {
-      id: "parent-ai",
-      _getType: () => "ai",
-      content: "delegating",
-      tool_calls: [{ id: "task-child", name: "task", args: {} }],
-    };
-    const seeded = new Date(2_000);
-    const stream = createStream(
+  it("gives a task seeded from a checkpoint no wall clock", () => {
+    serve(
       new Map([
-        ["task-parent", subagent("task-parent", ["tools:parent"])],
-        [
-          "task-child",
-          subagent(
-            "task-child",
-            ["tools:parent", "tools:child"],
-            "complete",
-            "task-parent",
-            2,
-            seeded,
-            seeded,
-          ),
-        ],
-      ]),
-      new Map([
-        ["tools:parent", createStore([parentMessage])],
+        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
         [
           "tools:parent/tools:child",
-          createStore([message("child-ai", "ai", "child answer")]),
+          createSource([message("child-ai", "ai", "child answer")]),
         ],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
+    const seeded = new Date(2_000);
+    const hook = renderTranscripts(
+      streamOf([
+        subagent("task-parent", ["tools:parent"]),
+        subagent(
+          "task-child",
+          ["tools:parent", "tools:child"],
+          "complete",
+          "task-parent",
+          2,
+          seeded,
+          seeded,
+        ),
+      ]),
     );
 
-    await waitFor(() =>
-      expect(hook.result.current.has("task-child")).toBe(true),
-    );
-    const taskCall = messagesOf(
-      hook.result.current,
-      "task-parent",
-    )?.[0]?.content.find((part) => part.type === "tool-call");
-
+    expect(hook.result.current.has("task-child")).toBe(true);
+    const taskCall = taskCallOf(hook.result.current, "task-parent");
     expect(taskCall).toMatchObject({ toolCallId: "task-child" });
     expect(taskCall).not.toHaveProperty("timing");
   });
 
-  it("keeps the wall clock of a task whose namespace resolves after it finished", async () => {
-    const stream = createStream(
+  it("keeps the wall clock of a task whose namespace resolves after it finished", () => {
+    serve(
       new Map([
-        [
-          "task-one",
-          subagent(
-            "task-one",
-            ["tools:task-one"],
-            "running",
-            null,
-            1,
-            new Date(1_000),
-            null,
-          ),
-        ],
-      ]),
-      new Map([
-        ["tools:task-one", createStore([message("one-ai", "ai", "partial")])],
-        ["tools:promoted", createStore([message("one-ai", "ai", "answer")])],
+        ["tools:task-one", createSource([message("one-ai", "ai", "partial")])],
+        ["tools:promoted", createSource([message("one-ai", "ai", "answer")])],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
-
-    await waitFor(() =>
-      expect(hook.result.current.get("task-one")?.timing).toMatchObject({
-        startedAt: 1_000,
-      }),
-    );
-
-    stream.subagents = new Map([
-      [
+    const stream = streamOf([
+      subagent(
         "task-one",
-        subagent(
-          "task-one",
-          ["tools:promoted"],
-          "complete",
-          null,
-          1,
-          new Date(1_000),
-          new Date(6_000),
-        ),
-      ],
+        ["tools:task-one"],
+        "running",
+        null,
+        1,
+        new Date(1_000),
+        null,
+      ),
     ]);
-    hook.rerender();
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(hook.result.current.get("task-one")?.timing).toMatchObject({
-        startedAt: 1_000,
-        completedAt: 6_000,
-      }),
-    );
+    expect(hook.result.current.get("task-one")?.timing).toMatchObject({
+      startedAt: 1_000,
+    });
+
+    setSubagents(hook, stream, [
+      subagent(
+        "task-one",
+        ["tools:promoted"],
+        "complete",
+        null,
+        1,
+        new Date(1_000),
+        new Date(6_000),
+      ),
+    ]);
+
+    expect(hook.result.current.get("task-one")?.timing).toEqual({
+      startedAt: 1_000,
+      completedAt: 6_000,
+    });
   });
 
   it("keeps finalized nested timing when the namespace resolves after completion", async () => {
-    const placeholderStore = createStore([message("one-ai", "ai", "partial")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
+    const placeholder = createSource([message("one-ai", "ai", "partial")]);
+    serve(
       new Map([
-        ["tools:task-one", placeholderStore],
-        ["tools:promoted", createStore([message("one-ai", "ai", "answer")])],
+        ["tools:task-one", placeholder],
+        ["tools:promoted", createSource([message("one-ai", "ai", "answer")])],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1),
-    );
-    await act(async () => {
-      placeholderStore.setSnapshot([message("one-ai", "ai", "partial answer")]);
-    });
-
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:task-one"], "complete")],
+    act(() => placeholder.set([message("one-ai", "ai", "partial answer")]));
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:task-one"], "complete"),
     ]);
-    hook.rerender();
     await waitFor(() =>
       expect(
         messagesOf(hook.result.current, "task-one")?.[0]?.metadata?.timing,
       ).toBeDefined(),
     );
 
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:promoted"], "complete")],
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:promoted"], "complete"),
     ]);
-    hook.rerender();
 
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.content,
-      ).toMatchObject([{ type: "text", text: "answer" }]),
-    );
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([{ type: "text", text: "answer" }]);
     expect(
       messagesOf(hook.result.current, "task-one")?.[0]?.metadata?.timing,
     ).toBeDefined();
   });
 
-  it("keeps counting a streaming message across a namespace rebind", async () => {
-    const placeholderStore = createStore([message("one-ai", "ai", "partial")]);
-    const promotedStore = createStore([
-      message("one-ai", "ai", "partial answer"),
-    ]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
+  it("keeps counting a streaming message across a namespace promotion", async () => {
+    serve(
       new Map([
-        ["tools:task-one", placeholderStore],
-        ["tools:promoted", promotedStore],
+        ["tools:task-one", createSource([message("one-ai", "ai", "partial")])],
+        [
+          "tools:promoted",
+          createSource([message("one-ai", "ai", "partial answer")]),
+        ],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1),
-    );
+    expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
 
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:promoted"])],
+    setSubagents(hook, stream, [subagent("task-one", ["tools:promoted"])]);
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([{ type: "text", text: "partial answer" }]);
+
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:promoted"], "complete"),
     ]);
-    hook.rerender();
-    await waitFor(() =>
-      expect(
-        messagesOf(hook.result.current, "task-one")?.[0]?.content,
-      ).toMatchObject([{ type: "text", text: "partial answer" }]),
-    );
-
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:promoted"], "complete")],
-    ]);
-    hook.rerender();
 
     await waitFor(() =>
       expect(
@@ -1227,29 +886,23 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("finalizes nested timing when one update both promotes and completes", async () => {
-    const placeholderStore = createStore([message("one-ai", "ai", "partial")]);
-    const stream = createStream(
-      new Map([["task-one", subagent("task-one", ["tools:task-one"])]]),
+    serve(
       new Map([
-        ["tools:task-one", placeholderStore],
+        ["tools:task-one", createSource([message("one-ai", "ai", "partial")])],
         [
           "tools:promoted",
-          createStore([message("one-ai", "ai", "partial answer")]),
+          createSource([message("one-ai", "ai", "partial answer")]),
         ],
       ]),
     );
-    const hook = renderHook(() =>
-      useSubagentTranscripts(stream as never, noUIMessages),
-    );
+    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
+    const hook = renderTranscripts(stream);
 
-    await waitFor(() =>
-      expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1),
-    );
+    expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
 
-    stream.subagents = new Map([
-      ["task-one", subagent("task-one", ["tools:promoted"], "complete")],
+    setSubagents(hook, stream, [
+      subagent("task-one", ["tools:promoted"], "complete"),
     ]);
-    hook.rerender();
 
     await waitFor(() =>
       expect(

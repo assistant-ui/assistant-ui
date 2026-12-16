@@ -14,12 +14,17 @@ export const runtime = "edge";
 function isAllowedPath(path: string, method: string) {
   const thread = "[a-zA-Z0-9_-]+";
   if (method === "GET")
-    return new RegExp(`^threads/${thread}/state$`).test(path);
+    return (
+      path === "info" ||
+      new RegExp(
+        `^threads/${thread}/(?:state|stream|runs|runs/${thread}|runs/${thread}/stream)$`,
+      ).test(path)
+    );
   if (method !== "POST") return false;
   return (
     path === "threads" ||
     new RegExp(
-      `^threads/${thread}/(?:commands|stream/events|history|runs/stream|runs/${thread}/cancel)$`,
+      `^threads/${thread}/(?:history|runs|runs/stream|runs/${thread}/cancel)$`,
     ).test(path)
   );
 }
@@ -81,6 +86,9 @@ async function handleRequest(req: Request, method: string) {
 
     const contentType = req.headers.get("content-type");
     if (contentType) headers.set("content-type", contentType);
+
+    const lastEventId = req.headers.get("last-event-id");
+    if (lastEventId) headers.set("last-event-id", lastEventId);
 
     const options: RequestInit = {
       method,

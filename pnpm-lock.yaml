@@ -276,8 +276,8 @@ importers:
         specifier: ^1.18.3
         version: 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@langchain/react':
-        specifier: ^1.3.0
-        version: 1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@modelcontextprotocol/client':
         specifier: ^2.5.0
         version: 2.5.0
@@ -3225,12 +3225,9 @@ importers:
       '@assistant-ui/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@langchain/langgraph-sdk':
-        specifier: ^1.18.3
-        version: 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@langchain/react':
-        specifier: ^1.3.0
-        version: 1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3299,8 +3296,8 @@ importers:
         specifier: ^1.18.3
         version: 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@langchain/react':
-        specifier: ^1.3.0
-        version: 1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -6213,12 +6210,9 @@ importers:
       '@langchain/core':
         specifier: ^1.5.5
         version: 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
-      '@langchain/langgraph-sdk':
-        specifier: ~1.17.1
-        version: 1.17.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@langchain/react':
-        specifier: ^1.3.0
-        version: 1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -8097,12 +8091,9 @@ importers:
       '@langchain/langgraph':
         specifier: ^1.8.1
         version: 1.8.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
-      '@langchain/langgraph-sdk':
-        specifier: ^1.18.3
-        version: 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@langchain/react':
-        specifier: ^1.3.0
-        version: 1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -10848,18 +10839,6 @@ packages:
     engines: {node: ^18.19.0 || >=20.16.0}
     hasBin: true
 
-  '@langchain/langgraph-sdk@1.17.1':
-    resolution: {integrity: sha512-wHOBZ84jMKhi54p89EdG2QjwF5LAL4SPlZGlTy6d0YWCQjxYIuM7kTqNrcGUmRV/Wv7aLWItSacIx9h2/bQj0Q==}
-    peerDependencies:
-      '@langchain/core': ^1.3.2
-      react: ^18 || ^19
-      react-dom: ^18 || ^19
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
-
   '@langchain/langgraph-sdk@1.18.3':
     resolution: {integrity: sha512-os1OPccElTkGqhzzvTHbfo/Xki/IAKzt5jJYl4wSGCEf7oD1Ln26E6oDmFbRtnIqQS7HjM6DR9RwdcgYSCljjA==}
     peerDependencies:
@@ -10887,8 +10866,8 @@ packages:
   '@langchain/protocol@0.0.21':
     resolution: {integrity: sha512-HJS8Cd5GJ437MIrCnbrPHx0FJcluyOk5HdZzD081ap4SBzfWpAj/6AtI7fqpNSMo6VZEoEdaN9fIts8R0XR1AQ==}
 
-  '@langchain/react@1.3.1':
-    resolution: {integrity: sha512-S3U3L1dTJgK92nTBddJ3a2LmsWycjD2dVPNv2T8DobgEaTAYQFahFYqlXB5R2tHMZdRu23kvEd7TK/wgWPS49g==}
+  '@langchain/react@2.1.1':
+    resolution: {integrity: sha512-QJq4HUMw9WYlWr4wAj2zN0itNu/orFlB7wQU6zamF7zBZZpcgIv9T4xF/AuRBd817q1uyohUuLEnKcoz4FUoFA==}
     peerDependencies:
       '@langchain/core': ^1.1.48
       react: ^18 || ^19
@@ -27364,28 +27343,6 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@langchain/langgraph-sdk@1.17.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@langchain/core': 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
-      '@langchain/protocol': 0.0.21
-      '@types/json-schema': 7.0.15
-      p-queue: 9.3.5
-      p-retry: 7.1.1
-    optionalDependencies:
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-
-  '@langchain/langgraph-sdk@1.17.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@langchain/core': 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
-      '@langchain/protocol': 0.0.21
-      '@types/json-schema': 7.0.15
-      p-queue: 9.3.5
-      p-retry: 7.1.1
-    optionalDependencies:
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-
   '@langchain/langgraph-sdk@1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@langchain/core': 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
@@ -27430,18 +27387,18 @@ snapshots:
 
   '@langchain/protocol@0.0.21': {}
 
-  '@langchain/react@1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@langchain/react@2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@langchain/core': 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
-      '@langchain/langgraph-sdk': 1.17.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@langchain/langgraph-sdk': 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
     transitivePeerDependencies:
       - react-dom
 
-  '@langchain/react@1.3.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@langchain/react@2.1.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@langchain/core': 1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2)
-      '@langchain/langgraph-sdk': 1.17.1(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@langchain/langgraph-sdk': 1.18.3(@langchain/core@1.5.5(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.10.0)(openai@7.74.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.2)(zod@4.6.7))(ws@8.23.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
     transitivePeerDependencies:
       - react-dom

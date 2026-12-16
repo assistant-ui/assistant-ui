@@ -106,6 +106,22 @@ describe("LangGraph proxy", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("forwards Last-Event-ID so a joined run's stream can replay or resume", async () => {
+    vi.stubEnv("LANGGRAPH_API_URL", "https://agent.example");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await GET(
+      new NextRequest(
+        "https://app.example/api/threads/thread-1/runs/run-1/stream",
+        { headers: { "last-event-id": "-1", "sec-fetch-site": "same-origin" } },
+      ),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get("last-event-id")).toBe("-1");
+  });
+
   it("fails closed when the upstream URL is missing", async () => {
     vi.stubEnv("LANGGRAPH_API_URL", "");
     const fetchMock = vi.fn();
@@ -197,10 +213,14 @@ describe("LangGraph proxy", () => {
 
   it.each([
     ["POST", "threads"],
+    ["GET", "info"],
     ["GET", "threads/thread-1/state"],
-    ["POST", "threads/thread-1/commands"],
-    ["POST", "threads/thread-1/stream/events"],
+    ["GET", "threads/thread-1/stream"],
+    ["GET", "threads/thread-1/runs"],
+    ["GET", "threads/thread-1/runs/run-1"],
+    ["GET", "threads/thread-1/runs/run-1/stream"],
     ["POST", "threads/thread-1/history"],
+    ["POST", "threads/thread-1/runs"],
     ["POST", "threads/thread-1/runs/stream"],
     ["POST", "threads/thread-1/runs/run-1/cancel"],
   ])("forwards %s /%s", async (method, path) => {
@@ -227,6 +247,8 @@ describe("LangGraph proxy", () => {
     ["POST", "threads/prune"],
     ["POST", "threads/thread-1/runs/run-1"],
     ["POST", "threads/thread-1/runs/%2Fadmin/cancel"],
+    ["POST", "threads/thread-1/commands"],
+    ["POST", "threads/thread-1/stream/events"],
   ])("returns 404 for %s /%s", async (method, path) => {
     vi.stubEnv("LANGGRAPH_API_URL", "https://agent.example");
     const fetchMock = vi.fn();

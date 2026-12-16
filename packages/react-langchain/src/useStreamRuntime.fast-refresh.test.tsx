@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { act, useEffect } from "react";
-import { STREAM_CONTROLLER } from "@langchain/react";
 import { installFastRefresh } from "@assistant-ui/x-react18/testing";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import {
@@ -32,7 +31,15 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
       toolCall: { id: "call-one", name: "lookup", args: { query: "hello" } },
     },
   };
-  const initialValues = { messages: [], __interrupt__: [interrupt] };
+  const transport = {
+    stream: async () =>
+      (async function* () {
+        yield {
+          event: "values",
+          data: { messages: [], __interrupt__: [interrupt] },
+        };
+      })(),
+  };
   const setup = vi.fn();
   let runtime!: ReturnType<typeof useStreamRuntime>;
   let stream: ReturnType<typeof useLangChainStream>;
@@ -43,19 +50,16 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
   let rendered = "";
   const host = (name: string) => () => {
     rendered = name;
-    const adapter = useCloudThreadListAdapter({});
+    const adapter = useCloudThreadListAdapter({
+      create: async () => ({ externalId: "thread-one" }),
+    });
     runtime = useRemoteThreadListRuntime({
       adapter,
       runtimeHook: function useHostedStreamRuntime() {
         useEffect(() => {
           setup(name);
         }, []);
-        return useStreamRuntime({
-          apiUrl: "http://localhost:2024",
-          assistantId: "agent",
-          initialValues,
-          tools,
-        });
+        return useStreamRuntime({ transport, tools });
       },
     });
     return (
@@ -67,6 +71,12 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
   const Before = host("before");
   const After = host("after");
   const view = render(<Before />);
+  await act(async () => {
+    runtime.thread.append({
+      role: "user",
+      content: [{ type: "text", text: "hello" }],
+    });
+  });
   await waitFor(() => expect(execute).toHaveBeenCalledOnce());
   expect(execute).toHaveBeenCalledWith({ query: "hello" });
   expect(setup).toHaveBeenLastCalledWith("before");
@@ -75,7 +85,7 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
   expect(setup).toHaveBeenCalledOnce();
   expect(execute).toHaveBeenCalledOnce();
   const originalRuntime = runtime;
-  const controller = stream![STREAM_CONTROLLER];
+  const submit = stream!.submit;
   const threadId = runtime.threads.getState().mainThreadId;
 
   await scheduleRefresh(Before, After, act);
@@ -85,7 +95,7 @@ it("replays hosted setup without executing a pending headless tool twice on Fast
   expect(runtime).toBe(originalRuntime);
   expect(runtime.threads.getState().mainThreadId).toBe(threadId);
   expect(stream!.values).toMatchObject({ __interrupt__: [interrupt] });
-  expect(stream![STREAM_CONTROLLER]).toBe(controller);
+  expect(stream!.submit).toBe(submit);
   expect(execute).toHaveBeenCalledOnce();
   expect(setup).toHaveBeenCalledTimes(2);
   expect(setup).toHaveBeenLastCalledWith("after");

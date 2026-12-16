@@ -33,6 +33,7 @@ Shared adapters (attachments, speech, dictation, voice, feedback) work the same 
 ## Requirements
 
 - A LangGraph Cloud API server (locally via [LangGraph Studio](https://docs.langchain.com/langsmith/quick-start-studio) or hosted via [LangSmith](https://www.langchain.com/langsmith)).
+- `@langchain/react` 2.1 or a later 2.x. It works with any Agent Server, and needs Agent Server 0.20 or later for its full behavior, such as streaming each subagent transcript on its own instead of every event of the run, and showing live UI that a subagent pushes before its first message has rendered. Use the latest Agent Server where you can.
 - The graph state must include a `messages` key with LangChain-alike messages, or pass a custom `messagesKey`.
 
 ## Quickstart
@@ -45,17 +46,17 @@ Shared adapters (attachments, speech, dictation, voice, feedback) work the same 
 <PlatformTabs>
 <Tab value="React">
 
-<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk"]} />
+<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/react-langchain", "@langchain/react"]} />
 
 </Tab>
 <Tab value="React Native">
 
-<InstallCommand expo={["@assistant-ui/react-native", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk"]} />
+<InstallCommand expo={["@assistant-ui/react-native", "@assistant-ui/react-langchain", "@langchain/react"]} />
 
 </Tab>
 <Tab value="React Ink">
 
-<InstallCommand npm={["@assistant-ui/react-ink", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk", "ink", "react"]} />
+<InstallCommand npm={["@assistant-ui/react-ink", "@assistant-ui/react-langchain", "@langchain/react", "ink", "react"]} />
 
 </Tab>
 </PlatformTabs>
@@ -585,7 +586,7 @@ If any request in the review can't be answered with approve or reject, none of i
 
 ## Tool calls
 
-`useLangChainToolCalls` exposes the root tool calls `useStream` assembles from the `tools` channel. Each entry carries a `name`, `args`, and `id`. Use it to render pending or streamed tool calls and approval UIs. It defaults to an empty array, so you can `.map` without a guard.
+`useLangChainToolCalls` exposes the root tool calls `useStream` assembles from the main conversation's messages. Each entry carries a `name`, `args`, `id` and `status`, and once the call finishes, its result in `output`. Use it to render pending or streamed tool calls and approval UIs. It defaults to an empty array, so you can `.map` without a guard.
 
 <PlatformTabs>
 <Tab value="React">
@@ -654,9 +655,9 @@ function PendingToolCalls() {
 
 ## Subagent and subgraph discovery
 
-For multi-agent graphs, `useStream` tracks which subagents and subgraphs it has seen on the current run as cheap discovery maps. `useLangChainSubagents` and `useLangChainSubgraphs` surface those maps, keyed by namespace, with each value a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot`. Both default to a stable empty map, so you can iterate without a guard.
+For multi-agent graphs, `useStream` tracks the subagents the thread's runs started and the subgraphs they entered as cheap discovery maps. A thread loaded from history lists its subagents, while subgraphs come from the runs streamed since the thread opened. `useLangChainSubagents` and `useLangChainSubgraphs` surface those maps, subagents keyed by the id of the `task` tool call that started them and subgraphs by subgraph id, with each value a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot` that carries its `namespace`. Both default to a stable empty map, so you can iterate without a guard.
 
-These replace `react-langgraph`'s subgraph `eventHandlers`: v1 surfaces discovery as maps you read reactively rather than per-event callbacks.
+These replace `react-langgraph`'s subgraph `eventHandlers`: `useStream` surfaces discovery as maps you read reactively rather than per-event callbacks.
 
 ```tsx
 import {
@@ -669,8 +670,8 @@ function Discovered() {
   const subgraphs = useLangChainSubgraphs();
   return (
     <ul>
-      {[...subagents.keys()].map((ns) => (
-        <li key={ns}>subagent: {ns}</li>
+      {[...subagents.keys()].map((id) => (
+        <li key={id}>subagent: {id}</li>
       ))}
       {[...subgraphs.keys()].map((ns) => (
         <li key={ns}>subgraph: {ns}</li>
@@ -682,9 +683,9 @@ function Discovered() {
 
 ## Subagent and subgraph views
 
-Every `task` subagent transcript is attached to its spawning tool call as `ToolCallMessagePart.messages`, keyed by the `task` tool call id. It streams while the subagent runs and nests recursively up to sixteen levels deep when subagents spawn subagents. `MessagePartPrimitive.Messages` renders the transcript and `s.thread.tasks` lists it. See [Multi-agent tools](/docs/tools/multi-agent). Threads loaded from history carry these transcripts because the SDK seeds `stream.subagents` from checkpoint messages and seeds the scoped message projections from history.
+Every `task` subagent transcript is attached to its spawning tool call as `ToolCallMessagePart.messages`, keyed by the `task` tool call id. It streams while the subagent runs. `useStream` tracks the subagents the main graph starts, so a subagent that another subagent starts has no transcript. `MessagePartPrimitive.Messages` renders the transcript and `s.thread.tasks` lists it. See [Multi-agent tools](/docs/tools/multi-agent). Threads loaded from history carry these transcripts too: `useStream` lists a loaded thread's subagents, and a finished subagent's messages come from the thread's history.
 
-The discovery maps above pair with v1's scoped selector hooks to build a custom subagent or subgraph view. `useLangChainStream` exposes the underlying `useStream` handle; feed it to `useMessages(stream, target)` / `useToolCalls(stream, target)` from `@langchain/react`, with a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot` from `useLangChainSubagents` / `useLangChainSubgraphs` as the target. `useLangChainStream` returns `undefined` outside the runtime provider.
+The discovery maps above pair with the scoped selector hooks of `@langchain/react` to build a custom subagent or subgraph view. `useLangChainStream` exposes the underlying `useStream` handle; feed it to `useMessages(stream, target)` / `useToolCalls(stream, target)` from `@langchain/react`, with a `SubagentDiscoverySnapshot` / `SubgraphDiscoverySnapshot` from `useLangChainSubagents` / `useLangChainSubgraphs` as the target. `useLangChainStream` returns `undefined` outside the runtime provider.
 
 ```tsx
 import {
@@ -698,7 +699,7 @@ function SubagentCard({ stream, subagent }) {
   const toolCalls = useToolCalls(stream, subagent);
   return (
     <div>
-      <strong>{subagent.namespace.join("/")}</strong>
+      <strong>{subagent.name}</strong>
       <pre>{messages.map((m) => m.content).join("\n")}</pre>
       <ul>
         {toolCalls.map((tc) => (
@@ -714,14 +715,14 @@ function Subagents() {
   const subagents = useLangChainSubagents();
   if (!stream) return null;
   return [...subagents.values()].map((s) => (
-    <SubagentCard key={s.namespace.join("/")} stream={stream} subagent={s} />
+    <SubagentCard key={s.id} stream={stream} subagent={s} />
   ));
 }
 ```
 
 ## Per-message metadata
 
-`useMessageMetadata` (from `@langchain/react`) reads per-message metadata (e.g. `parentCheckpointId`) for a given message id. Pair it with `useLangChainStream`, which returns `undefined` outside the runtime provider; guard the stream before calling the selector, since `useMessageMetadata` throws on an undefined stream.
+`useMessageMetadata` (from `@langchain/react`) reads per-message metadata (e.g. `parentCheckpointId`) for a given message id. Read `parentCheckpointId` while rendering, as below: reading it is what makes the stream look it up in the thread's history, and it stays `undefined` until that lookup returns and while the message streams. Pair it with `useLangChainStream`, which returns `undefined` outside the runtime provider; guard the stream before calling the selector, since `useMessageMetadata` throws on an undefined stream.
 
 ```tsx
 import { useLangChainStream } from "@assistant-ui/react-langchain";
@@ -747,28 +748,7 @@ function MessageInfo({ messageId }: { messageId: string }) {
 
 ## Media
 
-The v1 media hooks surface multimodal media streamed by the agent. Feed the `useLangChainStream` handle to them, as in the views and metadata sections above.
-
-```tsx
-import { useLangChainStream } from "@assistant-ui/react-langchain";
-import { useImages, useAudio } from "@langchain/react";
-
-function MediaView({
-  stream,
-}: {
-  stream: NonNullable<ReturnType<typeof useLangChainStream>>;
-}) {
-  const images = useImages(stream);
-  // useAudio / useVideo / useFiles likewise
-  return <>{/* …render media… */}</>;
-}
-
-function Media() {
-  const stream = useLangChainStream();
-  if (!stream) return null;
-  return <MediaView stream={stream} />;
-}
-```
+Images, audio and files a model returns in its message's content render with the rest of the message: the runtime turns an image block with a URL, or with base64 data and a MIME type, into an `image` part, and any other media block into a `file` part, including an image that only names a provider file id. Audio output from OpenAI-style providers arrives in `additional_kwargs.audio` instead, and the runtime keeps only its transcript, as the message's text when it has none. `@langchain/react` has no media hooks. To read the blocks yourself, take a message from `useMessages` and read its `content` or `contentBlocks` once it is complete.
 
 ## Generative UI
 
@@ -806,7 +786,7 @@ function App() {
 
 This covers two paths. The **state-snapshot** path renders whatever UI the graph has committed to its state. The **live** path renders UI streamed over the `custom` channel by `push_ui_message` / `delete_ui_message` before (or instead of) it lands in state, so components appear as the graph emits them. The runtime accumulates the live events and merges them with the state snapshot, with the snapshot authoritative once a UI lands in state. Both feed the same `makeAssistantDataUI` renderers.
 
-The live path requires the graph's `streamMode` to include `"custom"` so the UI events reach the client.
+`useStream` streams the `custom` mode on every run, so the live path needs no setup, and it carries the UI that subagents and subgraphs push, nested subgraphs included. UI a subagent pushes renders on the messages of that subagent's transcript, and on the main thread's messages when the main graph started that subagent. On servers before Agent Server 0.20, UI that a subagent pushes before its first message has rendered is not shown.
 
 ## Errors
 
@@ -883,13 +863,13 @@ Both packages connect assistant-ui to LangGraph backends. They are independent a
 | Regenerate (checkpoint fork) | Yes (`getCheckpointId`) | Yes (auto-resolved) |
 | Edit message (checkpoint fork) | Yes | Yes (auto-resolved) |
 | Per-message metadata (`messages-tuple`) | Yes | Yes (`useMessageMetadata` via `useLangChainStream`) |
-| Multimodal media (audio/image/video/file) | Via parts | Yes (v1 media hooks via `useLangChainStream`) |
+| Multimodal media (audio/image/video/file) | Via parts | Via parts |
 | Generative UI (state snapshot) | Yes | Yes (`uiStateKey`) |
-| Generative UI (live `push_ui_message`) | Yes | Yes (`streamMode: ["custom"]`) |
+| Generative UI (live `push_ui_message`) | Yes | Yes |
 | Subgraph / namespaced stream events | Yes (via `eventHandlers`) | Replaced by `useLangChainSubagents` / `useLangChainSubgraphs` + views |
 | Subagent discovery | Via `eventHandlers` | Yes (`useLangChainSubagents`) |
 | Subgraph discovery | Via `eventHandlers` | Yes (`useLangChainSubgraphs`) |
-| Subagent/subgraph message views | Via `eventHandlers` | Yes (via `useLangChainStream` + v1 selector hooks) |
+| Subagent/subgraph message views | Via `eventHandlers` | Yes (via `useLangChainStream` + `@langchain/react` selector hooks) |
 | End-to-end cancellation primitive | Yes (`unstable_createLangGraphStream`) | n/a; cancellation via `useStream().stop()` (Cancel button on by default) |
 | Message accumulator utility | Yes (`LangGraphMessageAccumulator`) | n/a; `useStream` owns accumulation |
 | Message queue and steering | Yes (`unstable_enableMessageQueue`) | No |
@@ -900,7 +880,7 @@ Per-message streaming timing is attached automatically to `message.metadata.timi
 
 `react-langchain` is the newer, thinner wrapper. It delegates to upstream `useStream` rather than re-implementing the stream plumbing.
 
-Regenerate works without configuration. Clicking regenerate resolves the server checkpoint to fork from (the checkpoint each message records as it streams in, falling back to a `stream.client.threads.getHistory(threadId)` id match for older turns), then re-runs with `submit(null, { forkFrom })`. It works on checkpoint-enabled backends (for example LangGraph Cloud); when no checkpoint resolves, regenerate is a no-op. `react-langgraph` instead requires a user-supplied `getCheckpointId` callback. Editing a message forks from the same checkpoint and submits the edited human content instead of re-running the prior turn; editing the first message forks from the thread's initial checkpoint to restart it.
+Regenerate works without configuration. Clicking regenerate resolves the server checkpoint to fork from (a `stream.client.threads.getHistory(threadId)` id match, read when you click), then re-runs with `submit(null, { forkFrom })`. It works on checkpoint-enabled backends (for example LangGraph Cloud); when no checkpoint resolves, regenerate is a no-op. `react-langgraph` instead requires a user-supplied `getCheckpointId` callback. Editing a message forks from the same checkpoint and submits the edited human content instead of re-running the prior turn; editing the first message forks from the thread's initial checkpoint to restart it.
 
 ### Hook name mapping
 
@@ -908,7 +888,7 @@ Regenerate works without configuration. Clicking regenerate resolves the server 
 | --- | --- | --- |
 | `useLangGraphRuntime` | `useStreamRuntime` | Options extend upstream `UseStreamOptions`; no `stream` / `create` / `load` to write. |
 | `useLangGraphInterruptState` | `useLangChainInterruptState` | Same return shape. |
-| `useLangGraphSendCommand` | `useLangChainSendCommand` | Submits a v1 command (`{ resume?, goto?, update? }`) via `useLangChainSubmit(null, { command })`. To carry a response payload, prefer `useLangChainRespond`. |
+| `useLangGraphSendCommand` | `useLangChainSendCommand` | Submits a `useStream` command (`{ resume?, goto?, update? }`) via `useLangChainSubmit(null, { command })`. To carry a response payload, prefer `useLangChainRespond`. |
 | `useLangGraphSend` | `useLangChainSend` | Submits messages via `useStream().submit({ [messagesKey]: messages }, options)`. |
 | `useLangGraphMessageMetadata` | _(use `useMessageMetadata(useLangChainStream(), id)`)_ | Per-message metadata via the upstream selector hook. |
 | `useLangGraphUIMessages` | _(UI renders as data parts; register with `makeAssistantDataUI`)_ | See [Generative UI](#generative-ui). |
@@ -917,9 +897,9 @@ Regenerate works without configuration. Clicking regenerate resolves the server 
 | _(none)_ | `useLangChainError()` | Reads the last run/hydration error reactively. |
 | _(none)_ | `useLangChainRespondAll` | Resume multiple interrupts at one checkpoint (`stream.respondAll`). |
 | _(none)_ | `useLangChainInterrupts` | Every interrupt pending at the checkpoint, each with `id` and `value`. |
-| _(via `eventHandlers`)_ | `useLangChainSubagents` | Subagents discovered on the current run; replaces subgraph event handlers. |
-| _(via `eventHandlers`)_ | `useLangChainSubgraphs` | Subgraphs discovered on the current run; replaces subgraph event handlers. |
-| _(none)_ | `useLangChainStream` | The raw `useStream` handle for v1's scoped `useMessages` / `useToolCalls` selector hooks. |
+| _(via `eventHandlers`)_ | `useLangChainSubagents` | Subagents the thread's runs started, also on a loaded thread; replaces subgraph event handlers. |
+| _(via `eventHandlers`)_ | `useLangChainSubgraphs` | Subgraphs entered by the runs streamed since the thread opened; replaces subgraph event handlers. |
+| _(none)_ | `useLangChainStream` | The raw `useStream` handle for the scoped `useMessages` / `useToolCalls` selector hooks of `@langchain/react`. |
 
 ## Related
 

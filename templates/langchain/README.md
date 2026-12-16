@@ -45,7 +45,7 @@ langgraph.json      LangGraph CLI config (graph id, node version, env file)
 
 The bundled proxy in `app/api/[..._path]/route.ts` adds `LANGCHAIN_API_KEY` to the requests it forwards, so the key never reaches the browser. It limits what it forwards:
 
-- Only the calls the chat UI makes: `POST threads`, `GET threads/<id>/state`, and `POST` to a thread's `runs/stream`, `runs/<run>/cancel`, `history`, `commands` and `stream/events`. Other paths and methods get 404.
+- Only the calls the chat UI makes: `POST threads`, `GET info`, `GET` on a thread's `state`, `stream`, `runs`, `runs/<run>` and `runs/<run>/stream`, and `POST` to a thread's `runs`, `runs/stream`, `runs/<run>/cancel` and `history`. Other paths and methods get 404.
 - Browser requests from other sites get 403, judged by `Sec-Fetch-Site` or, when a browser omits it, `Origin`. Reverse proxies must keep the public scheme and host in the request URL for the `Origin` comparison.
 
 Paths and methods are checked after the request context, so a refused browser request gets 403 whatever its path.

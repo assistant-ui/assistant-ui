@@ -6,7 +6,7 @@ import { createLangChainStreamingTimingAccessors } from "./converter";
 import { getMessageType } from "./convertMessages";
 import type { LangChainBaseMessage } from "./types";
 
-export const langChainStreamingTimingAccessors =
+const langChainStreamingTimingAccessors =
   createLangChainStreamingTimingAccessors<LangChainBaseMessage>(getMessageType);
 
 /**

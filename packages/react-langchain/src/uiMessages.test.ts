@@ -103,9 +103,11 @@ describe("applyUIUpdate", () => {
 });
 
 describe("extractUIUpdate", () => {
-  it("reads a UI update straight from params.data", () => {
+  it("reads a UI update from params.data.payload", () => {
     const event = {
-      params: { data: { type: "ui", id: "a", name: "x", props: {} } },
+      params: {
+        data: { payload: { type: "ui", id: "a", name: "x", props: {} } },
+      },
     };
     expect(extractUIUpdate(event)).toEqual({
       type: "ui",
@@ -115,7 +117,7 @@ describe("extractUIUpdate", () => {
     });
   });
 
-  it("falls back to params.data.payload when data wraps the update", () => {
+  it("reads a remove-ui update", () => {
     const event = {
       params: { data: { payload: { type: "remove-ui", id: "a" } } },
     };
@@ -124,7 +126,7 @@ describe("extractUIUpdate", () => {
 
   it("reads an array of updates", () => {
     const event = {
-      params: { data: [ui("a"), { type: "remove-ui", id: "b" }] },
+      params: { data: { payload: [ui("a"), { type: "remove-ui", id: "b" }] } },
     };
     expect(extractUIUpdate(event)).toEqual([
       ui("a"),
@@ -133,7 +135,10 @@ describe("extractUIUpdate", () => {
   });
 
   it("returns undefined for non-UI custom events and malformed shapes", () => {
-    expect(extractUIUpdate({ params: { data: { foo: 1 } } })).toBeUndefined();
+    expect(
+      extractUIUpdate({ params: { data: { payload: { foo: 1 } } } }),
+    ).toBeUndefined();
+    expect(extractUIUpdate({ params: { data: {} } })).toBeUndefined();
     expect(extractUIUpdate({ params: {} })).toBeUndefined();
     expect(extractUIUpdate({})).toBeUndefined();
     expect(extractUIUpdate(null)).toBeUndefined();
@@ -264,17 +269,13 @@ describe("mergeUIMessages", () => {
 });
 
 describe("foldUIUpdates", () => {
-  const evt = (data: unknown) => ({ params: { data } });
+  const evt = (payload: unknown) => ({ params: { data: { payload } } });
 
   it("folds a sequence of custom events into a UI list", () => {
     expect(foldUIUpdates([evt(ui("a")), evt(ui("b"))])).toEqual([
       ui("a"),
       ui("b"),
     ]);
-  });
-
-  it("reads updates nested under params.data.payload", () => {
-    expect(foldUIUpdates([evt({ payload: ui("a") })])).toEqual([ui("a")]);
   });
 
   it("applies a remove across events", () => {

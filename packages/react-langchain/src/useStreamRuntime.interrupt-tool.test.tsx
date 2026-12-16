@@ -10,15 +10,14 @@ import { type ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import type { LangChainBaseMessage } from "./types";
 
-const { mockUseStream, streamController } = vi.hoisted(() => ({
+const { mockUseStream } = vi.hoisted(() => ({
   mockUseStream: vi.fn(),
-  streamController: Symbol("STREAM_CONTROLLER"),
 }));
 
 vi.mock("@langchain/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@langchain/react")>()),
-  STREAM_CONTROLLER: streamController,
   useChannel: vi.fn(() => []),
+  useMessageMetadata: vi.fn(),
   useStream: mockUseStream,
 }));
 
@@ -43,11 +42,6 @@ const renderWithDeleteTool = (initial: {
     respondAll: vi.fn(),
     stop: vi.fn(async () => {}),
     client: {},
-    [streamController]: {
-      messageMetadataStore: { getSnapshot: vi.fn() },
-      resolveSubagentNamespace: vi.fn(async () => {}),
-      registry: { acquire: vi.fn() },
-    },
   };
   mockUseStream.mockReturnValue(stream);
   const execute = vi.fn(async () => ({ deleted: true }));
