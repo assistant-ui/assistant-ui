@@ -7,3 +7,5 @@ dist
 .lighthouseci
 /public/rc/
 /public/appos/
+
+.farm

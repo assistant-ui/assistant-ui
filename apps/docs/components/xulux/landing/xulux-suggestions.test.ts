@@ -29,6 +29,7 @@ describe("Xulux Learn suggestions", () => {
       href: "/learn",
       description: "Build your first AI app, step by step",
       external: false,
+      glyph: "playground",
     };
     if (isAiPlaygroundEnabled) {
       expect(learn?.items[0]).toEqual(interactiveCourse);

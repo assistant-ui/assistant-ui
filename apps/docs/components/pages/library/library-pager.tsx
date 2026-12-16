@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@farm.js/core/client";
+import { useRouter } from "@farm.js/core/navigation";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { floating } from "@/components/assistant-ui/elements/surfaces";
 import { FilterInput } from "@/components/pages/elements/filter-input";

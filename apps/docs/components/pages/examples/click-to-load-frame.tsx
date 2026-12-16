@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
-import Image from "next/image";
+import Image from "@farm.js/core/image";
 import { useState } from "react";
 import { useFullscreenOverlay } from "@/components/pages/home/demo/fullscreen";
 import { Button } from "@/components/ui/button";

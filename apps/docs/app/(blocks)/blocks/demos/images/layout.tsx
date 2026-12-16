@@ -1,12 +1,19 @@
 import type { ReactNode } from "react";
-import { Geist, Geist_Mono } from "next/font/google";
+import { localFont } from "@farm.js/core/font";
 import { cn } from "@/lib/utils";
 import "./block.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geist = localFont({
+  src: "geist/dist/fonts/geist-sans/Geist-Variable.woff2",
+  family: "Geist Sans",
+  weight: "100 900",
+  variable: "--font-sans",
+});
 
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
+const geistMono = localFont({
+  src: "geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  family: "Geist Mono",
+  weight: "100 900",
   variable: "--font-mono",
 });
 

@@ -6,7 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import Link from "next/link";
+import { Link } from "@farm.js/core/client";
 import { toast } from "sonner";
 import { ChevronDownIcon, CopyIcon, BookOpenIcon } from "lucide-react";
 import {

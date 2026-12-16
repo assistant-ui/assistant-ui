@@ -12,19 +12,6 @@ export type AgentMarkdownPage = { url: string; markdown: string };
 
 const PAGE_START = /^# .*\nURL: (\S+)/gm;
 
-/**
- * Whether a file under `.next/server` is the prerendered llms-full.txt body:
- * `app/llms-full.txt.body` by default, or, when a deployment adapter is set
- * (as on Vercel), `route-cache/APP_ROUTE/<source route hash>/$/llms-full.txt.body`.
- */
-export function isLLMsFullBody(relativePath: string): boolean {
-  const file = relativePath.replace(/\\/g, "/");
-  return (
-    file === "app/llms-full.txt.body" ||
-    /^route-cache\/APP_ROUTE\/[^/]+\/\$\/llms-full\.txt\.body$/.test(file)
-  );
-}
-
 /** Splits llms-full.txt back into its pages. */
 export function splitLLMsFull(text: string): AgentMarkdownPage[] {
   const starts = [...text.matchAll(PAGE_START)];

@@ -75,3 +75,34 @@ it("replaces stale output with filtered tracked sources by default", () => {
     "hello 🌱",
   );
 });
+
+it("copies only the built registry items beside the snapshot", () => {
+  const dist = path.join(root, "apps/registry/dist");
+  for (const file of [
+    "thread.json",
+    "registry.json",
+    "base/thread.json",
+    "base/registry.json",
+    "files/thread/thread.tsx",
+    "base/files/thread/thread.tsx",
+    "native/thread.json",
+  ]) {
+    mkdirSync(path.dirname(path.join(dist, file)), { recursive: true });
+    writeFileSync(path.join(dist, file), "{}");
+  }
+
+  expect(generate().status).toBe(0);
+  expect(
+    readdirSync(path.join(docs, "generated/registry"), {
+      recursive: true,
+      encoding: "utf8",
+    })
+      .map((file) => file.split(path.sep).join("/"))
+      .sort(),
+  ).toEqual(["base", "base/thread.json", "thread.json"]);
+});
+
+it("writes no registry items when the registry has not been built", () => {
+  expect(generate().status).toBe(0);
+  expect(existsSync(path.join(docs, "generated/registry"))).toBe(false);
+});

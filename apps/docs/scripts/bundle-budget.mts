@@ -2,8 +2,8 @@
 // on. A route's first-load chunks are the union over every page it serves, so
 // one static import of a heavy library in shared code (an MDX sample, the Ask
 // AI runtime, the header) lands on every page of that route. The budgets sit
-// about 5% above the measured size; when a route goes over, load the new code
-// with next/dynamic or React.lazy instead of raising the number.
+// about 5% above the former Next.js measurement; when a route goes over, load the new code
+// with React.lazy instead of raising the number.
 export const FIRST_LOAD_JS_BUDGETS: Record<string, number> = {
   // Measured 881 kB.
   "/": 925_000,
@@ -95,8 +95,8 @@ export function formatBudgetReport(results: BudgetResult[]): {
     lines.push(
       "",
       "A route is over its first-load JS budget or missing from the build stats.",
-      "Find the new static import of a heavy module and load it with next/dynamic",
-      "or React.lazy where it renders. Raise the budget in scripts/bundle-budget.mts",
+      "Find the new static import of a heavy module and load it with React.lazy",
+      "where it renders. Raise the budget in scripts/bundle-budget.mts",
       "only when the extra code is needed for first paint on every page of the route.",
     );
   }

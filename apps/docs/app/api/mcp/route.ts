@@ -1,6 +1,5 @@
-import { cacheLife } from "next/cache";
+import { unstable_cache } from "@farm.js/core/cache";
 import type * as PageTree from "fumadocs-core/page-tree";
-import { NextResponse, type NextRequest } from "next/server";
 import {
   CLIENT_INFO_META_KEY,
   DEFAULT_MAX_REQUEST_BODY_SIZE,
@@ -846,7 +845,7 @@ function buildMcpServer(request: Request) {
 }
 
 function jsonResponse(body: unknown, init?: ResponseInit) {
-  return NextResponse.json(body, {
+  return Response.json(body, {
     ...init,
     headers: {
       "Cache-Control": "no-store",
@@ -855,28 +854,30 @@ function jsonResponse(body: unknown, init?: ResponseInit) {
   });
 }
 
-function acceptsEventStream(request: NextRequest) {
+function acceptsEventStream(request: Request) {
   return (request.headers.get("accept") ?? "")
     .toLowerCase()
     .split(",")
     .some((range) => range.split(";")[0]?.trim() === "text/event-stream");
 }
 
-async function getManifest() {
-  "use cache";
-  cacheLife("max");
-  return {
-    name: "assistant-ui-docs",
-    protocol: "mcp",
-    endpoints: ["/mcp", "/.well-known/mcp", "/docs/mcp"],
-    tools: toolDefinitions.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-    })),
-  };
-}
+const getManifest = unstable_cache(
+  async function getManifest() {
+    return {
+      name: "assistant-ui-docs",
+      protocol: "mcp",
+      endpoints: ["/mcp", "/.well-known/mcp", "/docs/mcp"],
+      tools: toolDefinitions.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+      })),
+    };
+  },
+  ["app/api/mcp/route.ts#getManifest"],
+  { revalidate: false },
+);
 
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   // `Accept: text/event-stream` opens the Streamable HTTP server-to-client
   // stream, which this stateless endpoint does not offer; a 200 reads as a
   // stream that opened and closed, and clients answer that by reconnecting.
@@ -962,7 +963,7 @@ function sessionClient(message: unknown) {
 // place their name shows. One event when a request is refused, with the
 // reason and the JSON-RPC method, because the CDN logs show only the status.
 function countMcpRequest(
-  request: NextRequest,
+  request: Request,
   message: unknown,
   response: Response,
 ) {
@@ -1013,7 +1014,7 @@ const modernMcp = createMcpHandler(
 // The 2025 protocol, stateless: a fresh server and transport per request,
 // answered with JSON rather than a stream.
 async function serveLegacy(
-  request: NextRequest,
+  request: Request,
   normalizedRequest: Request,
   options: { parsedBody: unknown } | undefined,
 ) {
@@ -1047,7 +1048,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
   }
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   const normalizedRequest = await normalizeMcpRequestHeaders(request);
   // Parsed once for routing, both eras and the event. A body that is not
   // JSON is left to the 2025 transport, which answers it with a parse error.
@@ -1061,7 +1062,7 @@ export async function POST(request: NextRequest) {
 }
 
 export function OPTIONS() {
-  return new NextResponse(null, {
+  return new Response(null, {
     status: 204,
     headers: {
       Allow: "GET, POST, OPTIONS",

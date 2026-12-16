@@ -1,6 +1,9 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PreviewCode } from "./preview-code.server";
 import type { LLMRenderContext } from "@/lib/get-llm-text";
 
@@ -140,4 +143,39 @@ describe("PreviewCode", () => {
       expect(markup).not.toContain("@assistant-ui/react&quot;");
     },
   );
+});
+
+describe("PreviewCode in production", () => {
+  let root: string | undefined;
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    if (root) await rm(root, { recursive: true, force: true });
+    root = undefined;
+  });
+
+  // A deployed function's working directory is its own root, where
+  // scripts/repo-source-output.mts puts generated/; the app's sources are not there.
+  it("reads the sample from the repository snapshot", async () => {
+    root = await mkdtemp(path.join(tmpdir(), "preview-code-"));
+    const sample = path.join(
+      root,
+      "generated/.repo-source/apps/docs/components/samples/demo.tsx",
+    );
+    await mkdir(path.dirname(sample), { recursive: true });
+    await writeFile(
+      sample,
+      "export function DemoSample() {\n  return null;\n}\n",
+    );
+    vi.stubEnv("NODE_ENV", "production");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+
+    const { code } = await getPreviewCode(
+      "components/samples/demo",
+      "DemoSample",
+    );
+
+    expect(code).toContain("function DemoSample()");
+  });
 });

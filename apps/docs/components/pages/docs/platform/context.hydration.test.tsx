@@ -6,8 +6,8 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlatformProvider } from "./context";
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
   usePathname: () => "/docs",
 }));
 

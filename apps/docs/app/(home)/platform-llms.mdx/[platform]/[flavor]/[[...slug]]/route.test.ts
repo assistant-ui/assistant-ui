@@ -11,7 +11,7 @@ vi.mock("@/lib/docs-markdown", async (importOriginal) => ({
   getDocsMarkdown,
 }));
 
-import { GET, generateStaticParams } from "./route";
+import { GET } from "./route";
 
 const variants = PLATFORMS.flatMap((platform) =>
   (["base", "radix"] as const).map((flavor) => [platform, flavor] as const),
@@ -56,7 +56,7 @@ describe("GET", () => {
       GET(new Request("https://example.com/docs.md"), {
         params: Promise.resolve({ platform, flavor }),
       }),
-    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    ).rejects.toMatchObject({ digest: "FARM_NOT_FOUND" });
     expect(getDocsMarkdown).not.toHaveBeenCalled();
   });
 });
@@ -86,7 +86,7 @@ describe("GET for a folder", () => {
           }),
         }),
       ).rejects.toMatchObject({
-        digest: `NEXT_REDIRECT;replace;/docs/runtimes/ag-ui/overview.md${query};307;`,
+        digest: `FARM_REDIRECT;307;/docs/runtimes/ag-ui/overview.md${query}`,
       });
       getPage.mockRestore();
     },
@@ -139,7 +139,7 @@ describe("GET for a name in another case", () => {
   it("redirects an API name with the platform and view kept", async () => {
     await expect(get(["primitives", "ThreadList"])).rejects.toMatchObject({
       digest: expect.stringMatching(
-        /^NEXT_REDIRECT;replace;\/docs\/primitives\/thread-list\.md\?platform=vue&view=radix-ui;307;/,
+        /^FARM_REDIRECT;307;\/docs\/primitives\/thread-list\.md\?platform=vue&view=radix-ui$/,
       ),
     });
   });
@@ -154,12 +154,10 @@ describe("GET for a name in another case", () => {
   });
 });
 
-describe("generateStaticParams", () => {
-  it("prerenders one valid variant so the rest are cached after their first request", async () => {
-    const params = generateStaticParams();
-    expect(params).toEqual([{ platform: "react", flavor: "base", slug: [] }]);
+describe("the docs root", () => {
+  it("answers for the React base variant", async () => {
     const response = await GET(new Request("https://example.com/docs.md"), {
-      params: Promise.resolve(params[0]!),
+      params: Promise.resolve({ platform: "react", flavor: "base", slug: [] }),
     });
     expect(response.status).toBe(200);
   });

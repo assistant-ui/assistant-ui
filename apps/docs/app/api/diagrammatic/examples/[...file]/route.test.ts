@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { GET, generateStaticParams } from "./route";
 
-vi.mock("next/cache", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/cache")>()),
-  cacheLife: () => {},
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: <T>(fn: T) => fn,
 }));
 
 const get = (file: string[]) =>

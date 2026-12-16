@@ -12,9 +12,14 @@ const IGNORED_DEPS = new Set([
 ]);
 
 function readFlavor(name: string, flavor: "base" | "radix") {
+  // The built server runs from Farm's output, which carries the repository as
+  // the snapshot of its tracked files (scripts/repo-source-output.mts).
   const filePath = path.join(
     process.cwd(),
-    "../../packages/ui/src/components/react/ui",
+    ...(process.env.NODE_ENV === "production"
+      ? ["generated", ".repo-source"]
+      : ["..", ".."]),
+    "packages/ui/src/components/react/ui",
     flavor,
     `${name}.tsx`,
   );

@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   blockAssistantUi,
   blockDependencies,
   blockElements,
   publishedDependencies,
   readBlockFiles,
+  readBlockSource,
 } from "./block-source";
 
 describe("readBlockFiles", () => {
@@ -364,5 +365,54 @@ describe("blockElements", () => {
         [{ slug: "thread" }],
       ),
     ).toEqual([]);
+  });
+});
+
+describe("readBlockSource", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "block-source-root-"));
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function write(file: string, contents: string) {
+    const target = path.join(root, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, contents);
+  }
+
+  const source = {
+    directory: "examples/demo",
+    include: ["app"],
+    entry: "app/page.tsx",
+  } as Parameters<typeof readBlockSource>[0];
+
+  it("reads the repository snapshot that ships with the built server in production", async () => {
+    await write(
+      "generated/.repo-source/examples/demo/app/page.tsx",
+      "export default 1;\n",
+    );
+    vi.stubEnv("NODE_ENV", "production");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+
+    expect(await readBlockSource(source)).toEqual([
+      { path: "app/page.tsx", code: "export default 1;" },
+    ]);
+  });
+
+  it("reads the checkout two levels up outside production", async () => {
+    await write("examples/demo/app/page.tsx", "export default 2;\n");
+    vi.stubEnv("NODE_ENV", "development");
+    vi.spyOn(process, "cwd").mockReturnValue(path.join(root, "apps", "docs"));
+
+    expect(await readBlockSource(source)).toEqual([
+      { path: "app/page.tsx", code: "export default 2;" },
+    ]);
   });
 });

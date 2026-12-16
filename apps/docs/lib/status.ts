@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedFetch } from "./cached-fetch";
 import { STATUS_URL } from "./constants";
 import { normalizeStatusState, type StatusState } from "./status-state";
 import { withTimeout } from "./with-timeout";
@@ -14,10 +15,13 @@ export async function getStatusState(): Promise<StatusState | null> {
   try {
     const payload = await withTimeout(
       (async () => {
-        const res = await fetch(`${STATUS_URL}/index.json`, {
-          headers: { Accept: "application/json" },
-          next: { revalidate: STATUS_REVALIDATE },
-        });
+        const res = await cachedFetch(
+          `${STATUS_URL}/index.json`,
+          STATUS_REVALIDATE,
+          {
+            Accept: "application/json",
+          },
+        );
         if (!res.ok) return null;
         return (await res.json()) as StatusPagePayload;
       })(),

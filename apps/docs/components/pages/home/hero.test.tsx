@@ -1,10 +1,22 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock("@vercel/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/analytics")>()),
+  track,
+}));
+
+vi.mock("@farm.js/core/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/navigation")>()),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -55,6 +67,12 @@ describe("hero", () => {
     expect(prompt.textContent).not.toContain("Tell your coding agent");
     fireEvent.click(prompt);
     expect(writeText).toHaveBeenCalledWith("install and set up assistant-ui");
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith("prompt_copied", {
+        page: "home",
+        section: "hero",
+      }),
+    );
     expect(screen.queryByRole("link", { name: "Install manually" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Quick Start" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();

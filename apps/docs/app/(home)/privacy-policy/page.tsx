@@ -1,8 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import type { ReactNode } from "react";
 import { createOgMetadata } from "@/lib/og";
 import { PageCopy, PageFrame } from "@/components/shared/page-frame";
 import { CookieSettingsNotice } from "@/components/cookie-settings-link";
+
+export const ppr = true;
 
 const title = "Privacy Policy";
 const description =

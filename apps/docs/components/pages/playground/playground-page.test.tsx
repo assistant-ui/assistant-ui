@@ -4,10 +4,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import PlaygroundPage from "./playground-page";
 
-// The app directory's `next/dynamic`, as in element-demos.test.tsx.
-vi.mock("next/dynamic", async () => ({
-  default: (await import("next/dist/shared/lib/app-dynamic")).default,
-}));
 // Production turns the AI Builder on.
 vi.mock("@/lib/feature-flags", () => ({
   isAiPlaygroundEnabled: true,

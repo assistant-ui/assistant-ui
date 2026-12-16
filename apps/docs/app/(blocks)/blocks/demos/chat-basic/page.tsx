@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@farm.js/core";
 import { Chat } from "./components/chat";
 
 export const metadata: Metadata = { title: "Chat basic" };

@@ -1,10 +1,10 @@
+import { Link } from "@farm.js/core/client";
 import type { ComponentType, ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { getLLMText } from "./get-llm-text";
 import {
   checkLLMsFull,
   findAgentMarkdownProblems,
-  isLLMsFullBody,
 } from "./agent-markdown-check";
 
 type MDXBody = ComponentType<{
@@ -219,19 +219,6 @@ describe("checkLLMsFull", () => {
   });
 });
 
-describe("isLLMsFullBody", () => {
-  it("finds the prerendered body in the default and the adapter layout", () => {
-    expect(isLLMsFullBody("app/llms-full.txt.body")).toBe(true);
-    expect(
-      isLLMsFullBody("route-cache/APP_ROUTE/3f2a9c/$/llms-full.txt.body"),
-    ).toBe(true);
-    expect(isLLMsFullBody("app/llms.txt.body")).toBe(false);
-    expect(
-      isLLMsFullBody("route-cache/APP_PAGE/3f2a9c/$/llms-full.txt.body"),
-    ).toBe(false);
-  });
-});
-
 describe("findAgentMarkdownProblems", () => {
   it("flags placeholders, raw component tags and emptied sections, not code", () => {
     const markdown = [
@@ -267,4 +254,12 @@ describe("findAgentMarkdownProblems", () => {
       "empty-section Props",
     ]);
   });
+});
+
+it("keeps native Farm links in agent markdown", async () => {
+  const markdown = await render(() => (
+    <Link href="/docs/runtimes">Runtimes</Link>
+  ));
+  expect(markdown).toContain("[Runtimes](/docs/runtimes)");
+  expect(markdown).not.toMatch(/^- href/m);
 });

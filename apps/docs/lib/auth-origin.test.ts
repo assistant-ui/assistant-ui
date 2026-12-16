@@ -1,15 +1,14 @@
 import { applySetCookies, type AuiJson, resolveEnvironment } from "aui-auth";
-import { createNextAuth } from "aui-auth/next";
 import { createLocalIssuer } from "aui-auth/testing";
-import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import aui from "@/aui.json";
+import { createDocsAuth } from "./accounts-auth";
 
 /**
  * Production signs in as the origin client https://www.assistant-ui.com and
  * still accepts tokens for the registered urn:aui:assistant-ui-demo. The real
- * aui-auth binding, with the production environment resolved from aui.json
- * and only the issuer swapped for a local one.
+ * app's aui-auth binding, with the production environment resolved from
+ * aui.json and only the issuer swapped for a local one.
  */
 const ORIGIN = "https://www.assistant-ui.com";
 const production = resolveEnvironment(aui as AuiJson, {
@@ -20,31 +19,28 @@ async function setup() {
   const issuer = await createLocalIssuer();
   const proofs: string[] = [];
   const registrations: Record<string, unknown>[] = [];
-  const auth = createNextAuth(
-    {
-      ...production,
-      issuer: issuer.issuer,
-      sleep: async () => {},
-      clientAssertion: async (endpoint) => {
-        proofs.push(endpoint);
-        return { type: "workload", assertion: "vercel-oidc" };
-      },
-      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input).endsWith("/api/auth/origin-client")) {
-          registrations.push(JSON.parse(String(init?.body)));
-          return Response.json({ client_id: ORIGIN });
-        }
-        return issuer.fetch(input, init);
-      }) as typeof fetch,
+  const auth = createDocsAuth({
+    ...production,
+    issuer: issuer.issuer,
+    sleep: async () => {},
+    clientAssertion: async (endpoint) => {
+      proofs.push(endpoint);
+      return { type: "workload", assertion: "vercel-oidc" };
     },
-    { public: ["/:path*"] },
-  );
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/api/auth/origin-client")) {
+        registrations.push(JSON.parse(String(init?.body)));
+        return Response.json({ client_id: ORIGIN });
+      }
+      return issuer.fetch(input, init);
+    }) as typeof fetch,
+  });
   let jar = "";
   const request = (path: string, init: RequestInit = {}) =>
-    new NextRequest(new URL(path, ORIGIN), {
+    new Request(new URL(path, ORIGIN), {
       ...init,
       headers: { cookie: jar, ...(init.headers as Record<string, string>) },
-    } as ConstructorParameters<typeof NextRequest>[1]);
+    });
   const take = (response: Response) => {
     jar = applySetCookies(jar, response.headers.getSetCookie());
     return response;
@@ -111,25 +107,34 @@ describe("origin client", () => {
     expect(await session()).toMatchObject({ id: "acct-1", email: "a@b.c" });
   });
 
-  it("lets a signed-out visitor through the proxy on a session route, with no session", async () => {
+  // A session route as the app wraps one: it answers with the user it sees.
+  const sessionRoute = (auth: Awaited<ReturnType<typeof setup>>["auth"]) =>
+    auth.withSession(async () =>
+      Response.json({ user: (await auth.auth())?.user.id ?? null }),
+    );
+
+  it("lets a signed-out visitor through to a session route, with no session", async () => {
     const { auth, request, session } = await setup();
-    const response = await auth.proxy(request("/api/chat", { method: "POST" }));
+    const response = await sessionRoute(auth)(
+      request("/api/chat", { method: "POST" }),
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
+    expect(await response.json()).toEqual({ user: null });
     expect(await session()).toBeNull();
   });
 
-  it("refreshes an expiring session in the proxy and hands the route the new token", async () => {
+  it("refreshes an expiring session in front of a session route and hands the route the new token", async () => {
     const { auth, issuer, request, signIn, jar } = await setup();
     await signIn();
     const before = issuer.requests.length;
-    // A cookie whose token is about to expire is what the proxy refreshes.
+    // A cookie whose token is about to expire is what the wrapper refreshes.
     const expiring = await issuer.mintAccessToken(
       { sub: "acct-1", clientId: ORIGIN, sid: "s1" },
       { expiresIn: 30 },
     );
-    const response = await auth.proxy(
+    const response = await sessionRoute(auth)(
       request("/api/chat", {
         headers: {
           cookie: jar().replace(
@@ -146,6 +151,18 @@ describe("origin client", () => {
         .getSetCookie()
         .some((c) => c.startsWith("__Host-aui.at=")),
     ).toBe(true);
+    expect(await response.json()).toEqual({ user: "acct-1" });
+  });
+
+  it("keeps the session of a token that is far from expiry, with no call to accounts", async () => {
+    const { auth, issuer, request, signIn } = await setup();
+    await signIn();
+    const before = issuer.requests.length;
+    const response = await sessionRoute(auth)(request("/api/chat"));
+
+    expect(issuer.requests.length).toBe(before);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.json()).toEqual({ user: "acct-1" });
   });
 
   it("only signs out on a POST", async () => {

@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import type { Metadata } from "@farm.js/core";
+import { Link } from "@farm.js/core/client";
+import { notFound } from "@farm.js/core/navigation";
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -52,6 +52,8 @@ import { getNativeRegistryName } from "@/components/pages/elements/native-elemen
 import { RuntimeSetup } from "@/components/pages/elements/runtime-setup";
 import { getMDXComponents } from "@/mdx-components";
 import { SampleRuntimeProvider } from "@/components/pages/docs/samples/sample-runtime-provider";
+
+export const ppr = true;
 
 function tocTitle(node: unknown): string {
   if (node == null || typeof node === "boolean") return "";

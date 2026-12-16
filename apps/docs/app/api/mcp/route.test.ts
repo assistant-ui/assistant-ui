@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   afterTasks: [] as (() => unknown)[],
 }));
 
-vi.mock("next/server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/server")>()),
+vi.mock("@farm.js/core/after", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/after")>()),
   after: (task: () => unknown) => {
     mocks.afterTasks.push(task);
   },

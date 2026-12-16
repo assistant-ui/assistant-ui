@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup, render } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { findDynamicCalls } from "../scripts/lazy-chunk-preloads.mts";
 import { guardLazy, lazyComponent } from "./lazy-component";
 
 afterEach(cleanup);
@@ -62,9 +63,21 @@ it("renders the fallback, from the props, when a guarded component fails", async
 // The rule the helpers exist for: a lazily loaded component is guarded where
 // it is defined, so every place that renders it is safe.
 const docsRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+// lib/dynamic is the loader itself, as next/dynamic was, and its own lazy()
+// is what callers guard; its tests and those of the server build's rewrite of
+// its calls call it unguarded. Build output holds copies of the sources.
 const sources = globSync("**/*.{ts,tsx}", {
   cwd: docsRoot,
-  exclude: ["node_modules/**", ".next/**"],
+  exclude: [
+    "node_modules/**",
+    ".farm/**",
+    ".vercel/**",
+    ".source/**",
+    "generated/**",
+    "lib/dynamic.tsx",
+    "lib/dynamic.test.tsx",
+    "scripts/lazy-chunk-preloads.test.ts",
+  ],
 }).map((file) => ({
   file,
   // Without comments that start a line: a `lazy(` in prose is not a call,
@@ -75,7 +88,7 @@ const sources = globSync("**/*.{ts,tsx}", {
   ),
 }));
 
-it("wraps every React.lazy and next/dynamic call in guardLazy", () => {
+it("wraps every React.lazy and lib/dynamic call in guardLazy", () => {
   const unguarded = sources.flatMap(({ file, source }) =>
     [...source.matchAll(/\b(?:lazy|dynamic)\(/g)]
       .filter((call) => !/\bguardLazy\(\s*$/.test(source.slice(0, call.index)))
@@ -84,21 +97,22 @@ it("wraps every React.lazy and next/dynamic call in guardLazy", () => {
   expect(unguarded).toEqual([]);
 });
 
-// Next preloads a dynamic component's chunk on the server only from an
-// import() written inside the dynamic( call itself.
-it("writes each next/dynamic loader as a literal import()", () => {
-  const indirect = sources.flatMap(({ file, source }) =>
-    [...source.matchAll(/\bdynamic\((?!\s*\(\)\s*=>\s*import\()/g)].map(
-      (call) => `${file}: ${source.slice(call.index, call.index + 40)}`,
-    ),
-  );
+// scripts/lazy-chunk-preloads.mts preloads a dynamic( call's chunk on the
+// server only when it finds the call, which takes an import() written in it.
+it("writes each lib/dynamic loader as an import() in the call", () => {
+  const indirect = sources.flatMap(({ file, source }) => {
+    const found = new Set(findDynamicCalls(source).map(({ index }) => index));
+    return [...source.matchAll(/(?<![\w$.])dynamic\(/g)]
+      .filter((call) => !found.has(call.index))
+      .map((call) => `${file}: ${source.slice(call.index, call.index + 40)}`);
+  });
   expect(indirect).toEqual([]);
 });
 
 it("imports lazy and dynamic under their own names", () => {
   const aliased = sources
     .filter(({ source }) =>
-      /\blazy\s+as\b|import\s+(?!dynamic\s)[^;]*?from\s*["']next\/dynamic["']/.test(
+      /\blazy\s+as\b|import\s+(?!dynamic\s)[^;]*?from\s*["'](?:@\/lib\/dynamic|next\/dynamic)["']/.test(
         source,
       ),
     )

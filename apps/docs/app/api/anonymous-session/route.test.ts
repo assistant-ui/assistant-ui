@@ -55,8 +55,34 @@ describe("anonymous session route", () => {
     expect(
       verifyAnonymousSessionToken({ token: token!, secret }),
     ).not.toBeNull();
-    expect(setCookie).toContain("HttpOnly");
-    expect(setCookie).toContain("SameSite=lax");
+    expect(setCookie.split("; ").slice(1)).toEqual([
+      "Path=/",
+      "Max-Age=86400",
+      "HttpOnly",
+      "SameSite=lax",
+    ]);
+  });
+
+  it("marks the cookie Secure in production", async () => {
+    vi.stubEnv("AUI_ANONYMOUS_SESSION_SECRET", secret);
+    vi.stubEnv("NODE_ENV", "production");
+    mocks.checkIssuance.mockResolvedValue(null);
+
+    const response = await GET(
+      new Request("https://www.assistant-ui.com/api/anonymous-session", {
+        headers: browserHeaders,
+      }),
+    );
+
+    expect(
+      (response.headers.get("set-cookie") ?? "").split("; ").slice(1),
+    ).toEqual([
+      "Path=/",
+      "Max-Age=86400",
+      "HttpOnly",
+      "SameSite=lax",
+      "Secure",
+    ]);
   });
 
   it("reuses an existing valid session without rotating it", async () => {
