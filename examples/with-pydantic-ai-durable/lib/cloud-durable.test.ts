@@ -4,7 +4,7 @@ import type {
   ThreadMessage,
 } from "@assistant-ui/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { withDurableRuns, type WithDurableRunsOptions } from "./cloud-durable";
+import { withDurableRuns } from "./cloud-durable";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -24,7 +24,6 @@ const reply = { parentId: "u1", message: message("a1", "assistant") };
 const setup = (
   stored: ExportedMessageRepository,
   thread: { running: boolean } | null | Error,
-  options?: WithDurableRunsOptions,
 ) => {
   const order: string[] = [];
   const history = {
@@ -47,7 +46,7 @@ const setup = (
       return thread;
     }),
   };
-  return { history: withDurableRuns(history, agent, options), agent, order };
+  return { history: withDurableRuns(history, agent), agent, order };
 };
 
 describe("withDurableRuns", () => {
@@ -80,11 +79,14 @@ describe("withDurableRuns", () => {
   });
 
   it("retries, logs a warning, and loads from Cloud when the durable server cannot be read", async () => {
+    vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const stored = { messages: [user] };
     const error = new Error("unavailable");
-    const { history, agent } = setup(stored, error, { retryDelayMs: 0 });
-    expect(await history.load()).toBe(stored);
+    const { history, agent } = setup(stored, error);
+    const loadPromise = history.load();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await loadPromise).toBe(stored);
     expect(agent.getThread).toHaveBeenCalledTimes(2);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
@@ -94,6 +96,7 @@ describe("withDurableRuns", () => {
   });
 
   it("retries a transient getThread failure and resumes when the retry succeeds", async () => {
+    vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const stored = { messages: [user] };
     const historyAdapter = {
@@ -112,11 +115,11 @@ describe("withDurableRuns", () => {
         .mockRejectedValueOnce(new Error("temporary outage"))
         .mockResolvedValueOnce({ running: true }),
     };
-    const history = withDurableRuns(historyAdapter, agent, {
-      retryDelayMs: 0,
-    });
+    const history = withDurableRuns(historyAdapter, agent);
 
-    expect(await history.load()).toEqual({
+    const loadPromise = history.load();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await loadPromise).toEqual({
       headId: "u1",
       messages: [user],
       unstable_resume: true,
@@ -141,16 +144,12 @@ describe("withDurableRuns", () => {
         return new Promise<{ running: boolean } | null>(() => {});
       }),
     };
-    const history = withDurableRuns(historyAdapter, agent, {
-      timeoutMs: 1_000,
-      retries: 1,
-      retryDelayMs: 100,
-    });
+    const history = withDurableRuns(historyAdapter, agent);
 
     const loadPromise = history.load();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_100);
+    await vi.advanceTimersByTimeAsync(5_250);
     expect(signals[1]?.aborted).toBe(true);
     expect(await loadPromise).toBe(stored);
     expect(agent.getThread).toHaveBeenCalledTimes(2);
