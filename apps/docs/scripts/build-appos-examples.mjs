@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { hash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -82,16 +82,13 @@ async function build(name) {
 }
 
 // Run Next builds directly via node (avoiding concurrent pnpm invocations) with
-// bounded concurrency so cold builds scale across build-machine cores.
+// CPU and memory-aware concurrency (~4 GB per concurrent Next build).
 const manifest = {};
 const queue = [...names];
+const cpuCap = Math.floor(availableParallelism() / 2);
+const memCap = Math.floor(totalmem() / (4 * 1024 ** 3));
 const workers = Array.from(
-  {
-    length: Math.min(
-      names.length,
-      Math.max(1, Math.floor(availableParallelism() / 2)),
-    ),
-  },
+  { length: Math.min(names.length, Math.max(1, Math.min(cpuCap, memCap))) },
   async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const file =

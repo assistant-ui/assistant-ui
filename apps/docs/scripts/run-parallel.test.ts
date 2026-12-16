@@ -19,26 +19,36 @@ function createFixtureDir() {
 }
 
 describe("runParallel", () => {
-  it("runs js and mts scripts concurrently and resolves when all succeed", async () => {
+  it("runs js and mts scripts concurrently in cwd and resolves when all succeed", async () => {
     const dir = createFixtureDir();
-    const outA = path.join(dir, "a.txt");
-    const outB = path.join(dir, "b.txt");
     const scriptA = path.join(dir, "a.mjs");
     const scriptB = path.join(dir, "b.mts");
 
-    writeFileSync(
-      scriptA,
-      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(outA)}, "ok-a");`,
-    );
-    writeFileSync(
-      scriptB,
-      `import { writeFileSync } from "node:fs"; const msg: string = "ok-b"; writeFileSync(${JSON.stringify(outB)}, msg);`,
-    );
+    // Mutual file barrier: sequential execution deadlocks and times out.
+    const barrierScript = (
+      selfFile: string,
+      peerFile: string,
+      output: string,
+      typed: boolean,
+    ) => `
+      import { existsSync, writeFileSync } from "node:fs";
+      writeFileSync(${JSON.stringify(selfFile)}, "ready");
+      const deadline = Date.now() + 5000;
+      while (!existsSync(${JSON.stringify(peerFile)})) {
+        if (Date.now() > deadline) throw new Error("peer never started concurrently");
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      ${typed ? `const msg: string = ${JSON.stringify(output)};` : `const msg = ${JSON.stringify(output)};`}
+      writeFileSync(${JSON.stringify(`${selfFile}.out`)}, msg);
+    `;
+
+    writeFileSync(scriptA, barrierScript("a.ready", "b.ready", "ok-a", false));
+    writeFileSync(scriptB, barrierScript("b.ready", "a.ready", "ok-b", true));
 
     await runParallel([scriptA, scriptB], { cwd: dir });
 
-    expect(readFileSync(outA, "utf8")).toBe("ok-a");
-    expect(readFileSync(outB, "utf8")).toBe("ok-b");
+    expect(readFileSync(path.join(dir, "a.ready.out"), "utf8")).toBe("ok-a");
+    expect(readFileSync(path.join(dir, "b.ready.out"), "utf8")).toBe("ok-b");
   });
 
   it("rejects with the failing script when any child exits non-zero", async () => {

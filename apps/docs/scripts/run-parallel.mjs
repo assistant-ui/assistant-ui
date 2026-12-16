@@ -25,39 +25,49 @@ export async function runParallel(scripts, { cwd = process.cwd() } = {}) {
     return spawn(command, args, { cwd, env: process.env, stdio: "inherit" });
   });
 
-  const forwardSignal = (signal) => {
+  const killChildren = (signal) => {
     for (const child of children) {
       if (child.exitCode === null && !child.killed) child.kill(signal);
     }
   };
-  process.once("SIGINT", forwardSignal);
-  process.once("SIGTERM", forwardSignal);
+  process.once("SIGINT", killChildren);
+  process.once("SIGTERM", killChildren);
 
   try {
     const results = await Promise.all(
       children.map(
         (child, index) =>
-          new Promise((resolve, reject) => {
-            child.once("error", reject);
+          new Promise((resolve) => {
+            child.once("error", (error) => {
+              killChildren("SIGTERM");
+              resolve({
+                script: scripts[index],
+                error,
+                code: null,
+                signal: null,
+              });
+            });
             child.once("close", (code, signal) =>
-              resolve({ script: scripts[index], code, signal }),
+              resolve({ script: scripts[index], error: null, code, signal }),
             );
           }),
       ),
     );
 
     const failure = results.find(
-      ({ code, signal }) => code !== 0 || signal !== null,
+      ({ error, code, signal }) =>
+        error !== null || code !== 0 || signal !== null,
     );
     if (failure) {
+      if (failure.error) throw failure.error;
       const reason = failure.signal
         ? `signal ${failure.signal}`
         : `exit code ${failure.code}`;
       throw new Error(`${failure.script} failed with ${reason}`);
     }
   } finally {
-    process.off("SIGINT", forwardSignal);
-    process.off("SIGTERM", forwardSignal);
+    process.off("SIGINT", killChildren);
+    process.off("SIGTERM", killChildren);
   }
 }
 
@@ -68,10 +78,11 @@ if (
   const scripts = process.argv.slice(2);
   if (scripts.length === 0) {
     console.error("Usage: node ./scripts/run-parallel.mjs <script>...");
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    runParallel(scripts).catch((error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    });
   }
-  runParallel(scripts).catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
 }

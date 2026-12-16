@@ -270,13 +270,32 @@ try {
     path.join(DIAGNOSTICS_ROOT, "production-errors.json"),
     JSON.stringify(failures, null, 2),
   );
-  if (failures.length > 0)
-    throw new AggregateError(
-      failures.map(({ route, error }) => new Error(`${route}: ${error}`)),
-      `${failures.length}/${routes.length} production pages failed.`,
+  let markdownError: unknown;
+  let markdown: string | undefined;
+  if (markdownTask) {
+    try {
+      markdown = await markdownTask;
+    } catch (error) {
+      markdownError = error;
+    }
+  }
+  if (failures.length > 0 || markdownError !== undefined) {
+    const errors = failures.map(
+      ({ route, error }) => new Error(`${route}: ${error}`),
     );
-  const markdown = await (markdownTask ??
-    get(origins[0]!, "/llms-full.txt").then((response) => response.text()));
+    if (markdownError !== undefined) {
+      errors.push(
+        new Error(
+          `/llms-full.txt: ${markdownError instanceof Error ? markdownError.message : String(markdownError)}`,
+        ),
+      );
+    }
+    throw new AggregateError(
+      errors,
+      `${errors.length} production check(s) failed.`,
+    );
+  }
+  markdown ??= await (await get(origins[0]!, "/llms-full.txt")).text();
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await writeFile(
     path.join(DIAGNOSTICS_ROOT, "production-pages.json"),

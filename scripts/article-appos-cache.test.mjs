@@ -75,7 +75,7 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
     private: true,
     scripts: {
       ...scripts,
-      "build:appos-examples": "node build-appos.mjs",
+      "build:appos-examples": "node ./scripts/build-appos-examples.mjs",
       build: "node build.mjs",
     },
     devDependencies: { [name]: "workspace:*" },
@@ -93,7 +93,7 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
   });
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
   write(
-    `${docs}/build-appos.mjs`,
+    `${docs}/scripts/build-appos-examples.mjs`,
     `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("public/appos", {recursive: true});
 mkdirSync("generated", {recursive: true});
@@ -195,5 +195,19 @@ writeFileSync("generated/appos-examples.json", "{}");`,
     plan("build:appos-examples").hash,
     cachedAppos.hash,
     "reverting the example hits build:appos-examples again",
+  );
+
+  write(
+    `${docs}/scripts/build-appos-examples.mjs`,
+    `// changed\nimport {mkdirSync, writeFileSync} from "node:fs";
+mkdirSync("public/appos", {recursive: true});
+mkdirSync("generated", {recursive: true});
+writeFileSync("${bundle}", "built");
+writeFileSync("generated/appos-examples.json", "{}");`,
+  );
+  assert.notEqual(
+    plan("build:appos-examples").hash,
+    cachedAppos.hash,
+    "a direct build:appos-examples script edit misses its cache",
   );
 });
