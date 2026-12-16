@@ -77,7 +77,7 @@ describe("vercel analytics gate", () => {
     stubBrowser();
 
     const send = await renderGate();
-    expect(mocks.analytics.mock.lastCall?.[0].route).toBe("/docs/installation");
+    expect(mocks.analytics.mock.lastCall?.[0].route).toBeUndefined();
     expect(mocks.speedInsights.mock.lastCall?.[0].route).toBe(
       "/docs/installation",
     );
@@ -89,7 +89,7 @@ describe("vercel analytics gate", () => {
     stubBrowser({ consent: "granted" });
 
     const send = await renderGate();
-    expect(mocks.analytics.mock.lastCall?.[0].route).toBe("/docs/installation");
+    expect(mocks.analytics.mock.lastCall?.[0].route).toBeUndefined();
     expect(mocks.speedInsights.mock.lastCall?.[0].route).toBe(
       "/docs/installation",
     );

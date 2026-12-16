@@ -27,7 +27,6 @@ export function AnalyticsGate() {
   return (
     <>
       <Analytics
-        route={pathname}
         beforeSend={(event) =>
           analyticsAllowed() && (event.type !== "event" || customEventsAllowed)
             ? event
