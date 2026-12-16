@@ -19,7 +19,7 @@
     "@assistant-ui/vue": "workspace:*",
     "@lucide/vue": "^1.91.0",
     "ai": "^7.1.5",
-    "markdown-it": "^15.0.3",
+    "markdown-it": "^15.1.0",
     "nuxt": "^4.7.1",
     "react": "^19.3.1",
     "reka-ui": "^2.12.0",
@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vue-tsc": "^3.4.1"

@@ -65,7 +65,7 @@
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-performance": "workspace:*",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "ink": "^8.0.0",
     "ink-testing-library": "^4.0.0",
     "react": "^19.3.1",

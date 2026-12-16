@@ -13,7 +13,7 @@ The private website in `apps/docs` is named `@assistant-ui/docs-site`.
 ## Install
 
 ```sh
-pnpm add @assistant-ui/docs-theme @farming-labs/docs@0.2.158 @farming-labs/theme@0.2.158 fumadocs-core@16.17.8 fumadocs-ui@16.17.8 motion@^14
+pnpm add @assistant-ui/docs-theme @farming-labs/docs@0.2.164 @farming-labs/theme@0.2.164 fumadocs-core@16.17.8 fumadocs-ui@16.17.8 motion@^14
 ```
 
 Add your framework's adapter at the same version: `@farming-labs/next`,
@@ -22,7 +22,7 @@ Add your framework's adapter at the same version: `@farming-labs/next`,
 The Farming Labs Docs and Theme peers start at 0.2.158, the first release whose
 prose inline code styles skip `not-prose` components, so a component restyles its
 inline `<code>` with plain utilities. Development and the assistant-ui site use
-0.2.158.
+0.2.164.
 Keep Docs, Theme, and your adapter on the same version. The floor also provides
 the theme options, shared-layout page features, theme-supplied MDX components,
 and focused `@farming-labs/docs/config` entry this package uses.

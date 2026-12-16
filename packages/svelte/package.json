@@ -46,7 +46,7 @@
     "@assistant-ui/x-buildutils": "workspace:*",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "jsdom": "^31.0.1",
     "svelte": "^5.61.0",
     "vitest": "^5.1.2"

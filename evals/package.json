@@ -18,7 +18,7 @@
     "@json-render/react": "^0.24.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "ai": "^7.1.5",
     "generative-frame": "workspace:*",

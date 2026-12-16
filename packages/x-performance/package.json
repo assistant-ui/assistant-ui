@@ -30,7 +30,7 @@
     "@assistant-ui/tap": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@tailwindcss/cli": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "assistant-stream": "workspace:*",
     "jsdom": "^31.0.1",
