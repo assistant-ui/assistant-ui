@@ -748,7 +748,7 @@ function MessageInfo({ messageId }: { messageId: string }) {
 
 ## Media
 
-Images, audio and files a model returns in its message's content render with the rest of the message: the runtime turns image blocks into `image` parts and other media blocks into `file` parts. Audio output from OpenAI-style providers arrives in `additional_kwargs.audio` instead, and the runtime keeps only its transcript, as the message's text when it has none. `@langchain/react` has no media hooks. To read the blocks yourself, take a message from `useMessages` and read its `content` or `contentBlocks` once it is complete.
+Images, audio and files a model returns in its message's content render with the rest of the message: the runtime turns an image block with a URL, or with base64 data and a MIME type, into an `image` part, and any other media block into a `file` part, including an image that only names a provider file id. Audio output from OpenAI-style providers arrives in `additional_kwargs.audio` instead, and the runtime keeps only its transcript, as the message's text when it has none. `@langchain/react` has no media hooks. To read the blocks yourself, take a message from `useMessages` and read its `content` or `contentBlocks` once it is complete.
 
 ## Generative UI
 
