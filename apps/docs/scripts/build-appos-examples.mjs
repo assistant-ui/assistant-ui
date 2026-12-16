@@ -55,7 +55,10 @@ const previous = ifMissing
 async function build(name) {
   const dir = join(repo, "examples", name);
   const out = join(tmpdir(), `appos-example-${name}-${process.pid}.wbn`);
-  await promisify(execFile)("pnpm", ["exec", "next", "build"], {
+  const nextBin = createRequire(join(dir, "package.json")).resolve(
+    "next/dist/bin/next",
+  );
+  await promisify(execFile)(process.execPath, [nextBin, "build"], {
     cwd: dir,
     env: {
       ...process.env,
@@ -78,11 +81,17 @@ async function build(name) {
   return filename;
 }
 
-// Next builds are heavy: a few at a time.
+// Run Next builds directly via node (avoiding concurrent pnpm invocations) with
+// bounded concurrency so cold builds scale across build-machine cores.
 const manifest = {};
 const queue = [...names];
 const workers = Array.from(
-  { length: Math.max(1, Math.floor(availableParallelism() / 4)) },
+  {
+    length: Math.min(
+      names.length,
+      Math.max(1, Math.floor(availableParallelism() / 2)),
+    ),
+  },
   async () => {
     for (let name = queue.shift(); name; name = queue.shift()) {
       const file =

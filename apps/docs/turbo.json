@@ -6,6 +6,8 @@
       "dependsOn": [
         "^build:dependency",
         "generate:type-docs",
+        "build:appos-examples",
+        "build:remote-components",
         "//#docs-source-inputs"
       ],
       "inputs": [
@@ -35,6 +37,26 @@
         "build/**"
       ],
       "passThroughEnv": ["DOCS_BUILD_CPUS"]
+    },
+    "build:appos-examples": {
+      "dependsOn": ["^build:dependency"],
+      "env": ["!NEXT_PUBLIC_*"],
+      "inputs": [
+        "scripts/build-appos-examples.mjs",
+        "scripts/appos-example-hashes.mts",
+        "lib/examples.ts",
+        "package.json"
+      ],
+      "outputs": ["public/appos/**", "generated/appos-examples.json"]
+    },
+    "build:remote-components": {
+      "dependsOn": ["^build:dependency"],
+      "env": ["!NEXT_PUBLIC_*"],
+      "inputs": [
+        "scripts/build-remote-components.mjs",
+        "components/pages/docs/samples/remote-components/rating.tsx"
+      ],
+      "outputs": ["public/rc/rating.html"]
     },
     "generate:type-docs": {
       "dependsOn": ["^build:dependency"],
