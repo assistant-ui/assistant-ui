@@ -863,11 +863,17 @@ it("distinguishes added and removed lines in the diff gutter", () => {
   expect(container.textContent).toContain("−before+after");
 });
 
-it.each([-3, 1e9, Number.NaN])(
-  "formats table percentages with %s decimal places",
-  (n) => {
-    const { container } = render(CASES["data-table"]!(n, 2));
-    expect(container.textContent).toMatch(/10(?:[.,]0+)?%/);
+it.each([
+  [-3, "10%"],
+  [1.5, "10.0%"],
+  [1e9, "10.00000000000000000000%"],
+  [Number.NaN, "10%"],
+] as const)(
+  "formats percentages in both table and list views for decimals=%s",
+  (n, expected) => {
+    const { getByText } = render(CASES["data-table"]!(n, 2));
+    expect(getByText(expected, { selector: "td" })).toBeTruthy();
+    expect(getByText(expected, { selector: "dd" })).toBeTruthy();
   },
 );
 
