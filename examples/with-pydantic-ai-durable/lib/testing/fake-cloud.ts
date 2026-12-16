@@ -141,11 +141,8 @@ export const startFakeCloud = async () => {
             thread.is_archived === archived &&
             (!externalId || thread.external_id === externalId),
         )
-        .toSorted(
-          (a, b) =>
-            b.last_message_at.localeCompare(a.last_message_at) ||
-            b.id.localeCompare(a.id),
-        );
+        .toReversed()
+        .toSorted((a, b) => b.last_message_at.localeCompare(a.last_message_at));
       const paged = paginate(ordered, query, 20, 100);
       if (!paged.ok) return [400, { error: paged.error }];
       return [
@@ -182,9 +179,9 @@ export const startFakeCloud = async () => {
     if (section === "messages" && !itemId) {
       if (method === "GET") {
         const run = runOf(thread);
-        const ordered = thread.rows.toSorted(
-          (a, b) => b.height - a.height || b.id.localeCompare(a.id),
-        );
+        const ordered = thread.rows
+          .toReversed()
+          .toSorted((a, b) => b.height - a.height);
         const paged = paginate(ordered, query, 200, 200);
         if (!paged.ok) return [400, { error: paged.error }];
         return [

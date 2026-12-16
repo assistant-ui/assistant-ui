@@ -230,6 +230,26 @@ describe("fake-cloud", () => {
       root2,
       root1,
     ]);
+
+    // Ensure newest-first creation ordering holds past msg_9 -> msg_10 (no lexicographic inversion).
+    const siblingIds: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const res = await request(`/threads/${t1}/messages`, {
+        method: "POST",
+        body: {
+          parent_id: root1,
+          format: "aui/v0",
+          content: { text: `s${i}` },
+        },
+      });
+      siblingIds.push(res.body.message_id as string);
+    }
+    const latestTwo = await request(`/threads/${t1}/messages?limit=2`);
+    expect(latestTwo.status).toBe(200);
+    expect(latestTwo.body.messages.map((m: { id: string }) => m.id)).toEqual([
+      siblingIds[7],
+      siblingIds[6],
+    ]);
   });
 
   it("rejects non-integer and out-of-range pagination limits with 400", async () => {
