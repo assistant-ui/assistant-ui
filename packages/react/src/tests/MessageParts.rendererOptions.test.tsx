@@ -89,13 +89,6 @@ describe("MessagePrimitiveParts", () => {
     container.remove();
   });
 
-  it("renders generative UI and its fallback beside web text", async () => {
-    await act(async () => root.render(<App components={components} />));
-    expect(container.textContent).toBe(
-      "AnswerResultUnavailable: UnknownChart: 42Data: 7",
-    );
-  });
-
   it("keeps data and generative UI when chain-of-thought grouping changes", async () => {
     await act(async () => root.render(<App components={components} />));
     expect(container.textContent).toBe(

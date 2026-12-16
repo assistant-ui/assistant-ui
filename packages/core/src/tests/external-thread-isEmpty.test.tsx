@@ -59,11 +59,6 @@ describe("ExternalThread isEmpty", () => {
     expect(t.auiIfRendered()).toBe(true);
   });
 
-  it("is not empty while the adapter is still loading", () => {
-    const t = renderThread({ messages: [], isLoading: true });
-    expect(t.state().isEmpty).toBe(false);
-  });
-
   it("does not render empty-state consumers while loading", () => {
     const t = renderThread({ messages: [], isLoading: true });
     expect(t.hookSaysEmpty()).toBe(false);

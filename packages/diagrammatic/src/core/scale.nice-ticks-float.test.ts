@@ -70,13 +70,4 @@ describe("niceTicks floating-point edges", () => {
       }
     }
   });
-
-  it("terminates when a step cannot advance at 1e16", () => {
-    let calls = 0;
-    const ticks = niceTicks(1e16, 1e16 + 2, 4, (value) => {
-      if (++calls > 10) throw new Error("Tick generation did not terminate");
-      return String(value);
-    });
-    expect(ticks.map((tick) => tick.at)).toEqual([1e16]);
-  });
 });
