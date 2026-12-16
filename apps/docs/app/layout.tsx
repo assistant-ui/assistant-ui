@@ -70,7 +70,7 @@ export const metadata = {
         alt: "assistant-ui",
       },
     ],
-    // Next resolves og:image against metadataBase but emits og:video as written.
+    // og:video must carry an absolute URL rather than relying on metadataBase.
     videos: [
       {
         url: new URL("/og/home.mp4", metadataBase).href,

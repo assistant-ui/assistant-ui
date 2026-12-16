@@ -29,6 +29,15 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
   writeFile: async (file: string, value: string) => {
     disk.set(file, value);
   },
+  rename: async (from: string, to: string) => {
+    const value = disk.get(from);
+    if (value === undefined) throw new Error("ENOENT");
+    disk.delete(from);
+    disk.set(to, value);
+  },
+  rm: async (file: string) => {
+    disk.delete(file);
+  },
   mkdir: async () => undefined,
 }));
 

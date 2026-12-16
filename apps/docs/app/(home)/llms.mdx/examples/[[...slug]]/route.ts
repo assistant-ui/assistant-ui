@@ -6,8 +6,7 @@ import { createMarkdownResponse } from "@/lib/markdown-response";
 
 const getMarkdown = unstable_cache(
   async function getMarkdown(slug: string[] | undefined) {
-    const page = examples.getPage(slug);
-    if (!page) return null;
+    const page = examples.getPage(slug)!;
     return getLLMText(page);
   },
   ["app/(home)/llms.mdx/examples/[[...slug]]/route.ts#getMarkdown"],
@@ -19,12 +18,11 @@ export async function GET(
   { params }: { params: Promise<{ slug?: string[] }> },
 ) {
   const { slug } = await params;
-  const markdown = await getMarkdown(slug);
-  if (markdown === null) {
+  if (!examples.getPage(slug)) {
     return missingMarkdownResponse(
       ["/examples", ...(slug ?? [])].join("/"),
       examples.getPages(),
     );
   }
-  return createMarkdownResponse(markdown);
+  return createMarkdownResponse(await getMarkdown(slug));
 }

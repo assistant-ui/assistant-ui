@@ -34,7 +34,7 @@ import {
 
 const entry = path.join(SERVER_ROOT, "index.mjs");
 
-function startServer() {
+function startServer(index: number) {
   const child = spawn(
     process.execPath,
     process.env.VERCEL
@@ -48,18 +48,22 @@ function startServer() {
         HOST: "127.0.0.1",
         NODE_ENV: "production",
         DOCS_CODE_SEED_DIR: CODE_HIGHLIGHT_STORE,
+        ...(index === 0 ? { DOCS_CODE_VERIFY_HIGHLIGHT: "1" } : {}),
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
   const log = { output: "" };
+  let stdout = "";
   child.stdout.on("data", (data) => {
-    log.output += data;
+    const chunk = String(data);
+    stdout += chunk;
+    log.output += chunk;
   });
   child.stderr.on("data", (data) => {
     log.output += data;
   });
-  const closed = once(child, "close");
+  const closed = once(child, "close").catch(() => {});
   const origin = new Promise<string>((resolve, reject) => {
     const timeout = setTimeout(
       () => reject(new Error(`Built server did not start.\n${log.output}`)),
@@ -71,9 +75,9 @@ function startServer() {
       child.off("exit", exited);
       error ? reject(error) : resolve(value!);
     };
-    const ready = (data: Buffer) => {
-      const match = String(data).match(
-        /Listening on (http:\/\/127\.0\.0\.1:\d+)/,
+    const ready = () => {
+      const match = stdout.match(
+        /Listening on (http:\/\/127\.0\.0\.1:\d+)(?:\r?\n|\s)/,
       );
       if (match) done(undefined, match[1]);
     };
@@ -86,7 +90,20 @@ function startServer() {
   return { child, closed, log, origin };
 }
 
-const servers = Array.from({ length: productionServerCount() }, startServer);
+const servers = Array.from({ length: productionServerCount() }, (_, index) =>
+  startServer(index),
+);
+const stopServers = () => {
+  for (const { child } of servers) {
+    if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+  }
+};
+const onSignal = (signal: NodeJS.Signals) => {
+  stopServers();
+  process.exit(signal === "SIGINT" ? 130 : 143);
+};
+process.once("SIGINT", onSignal);
+process.once("SIGTERM", onSignal);
 try {
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await rm(path.join(DIAGNOSTICS_ROOT, "production-pages.json"), {
@@ -143,13 +160,19 @@ try {
   ) as ViteManifest;
   // Each page walks the same chunks, so each one is read and parsed once.
   const clientImports = new Map<string, string[] | undefined>();
+  const resolvedPublicRoot = path.resolve(PUBLIC_ROOT);
   const clientModuleImports = (file: string) => {
     if (!clientImports.has(file)) {
+      const target = path.resolve(resolvedPublicRoot, file);
+      if (
+        target !== resolvedPublicRoot &&
+        !target.startsWith(`${resolvedPublicRoot}${path.sep}`)
+      ) {
+        clientImports.set(file, undefined);
+        return undefined;
+      }
       try {
-        clientImports.set(
-          file,
-          staticImports(readFileSync(path.join(PUBLIC_ROOT, file), "utf8")),
-        );
+        clientImports.set(file, staticImports(readFileSync(target, "utf8")));
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         clientImports.set(file, undefined);
@@ -272,6 +295,15 @@ try {
   });
   if (peaks.length > 0)
     console.log(`Built servers' peak memory: ${peaks.join(", ")}.`);
-  for (const { child } of servers) child.kill("SIGTERM");
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+  stopServers();
+  const forceKill = setTimeout(() => {
+    for (const { child } of servers) {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  }, 5_000);
+  forceKill.unref();
   await Promise.allSettled(servers.map(({ closed }) => closed));
+  clearTimeout(forceKill);
 }

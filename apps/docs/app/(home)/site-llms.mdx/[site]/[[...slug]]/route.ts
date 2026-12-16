@@ -5,12 +5,13 @@ import { docsSiteSources } from "@/lib/source";
 import {
   docsSiteBaseUrl,
   getDocsSite,
-  type DocsSite,
+  type DocsSiteId,
 } from "@/lib/docs-sites";
 import { createMarkdownResponse } from "@/lib/markdown-response";
 
 const getMarkdown = unstable_cache(
-  async function getMarkdown(site: DocsSite, slug: string[] | undefined) {
+  async function getMarkdown(siteId: DocsSiteId, slug: string[] | undefined) {
+    const site = getDocsSite(siteId)!;
     const loader = docsSiteSources[site.id];
 
     if (!slug || slug.length === 0) {
@@ -30,9 +31,7 @@ const getMarkdown = unstable_cache(
       ].join("\n");
     }
 
-    const page = loader.getPage(slug);
-    if (!page) return null;
-    return getLLMText(page);
+    return getLLMText(loader.getPage(slug)!);
   },
   ["app/(home)/site-llms.mdx/[site]/[[...slug]]/route.ts#getMarkdown"],
   { revalidate: false },
@@ -50,12 +49,12 @@ export async function GET(
       [],
     );
   }
-  const markdown = await getMarkdown(site, slug);
-  if (markdown === null) {
+  const loader = docsSiteSources[site.id];
+  if (slug && slug.length > 0 && !loader.getPage(slug)) {
     return missingMarkdownResponse(
-      [docsSiteBaseUrl(site.id), ...(slug ?? [])].join("/"),
-      docsSiteSources[site.id].getPages(),
+      [docsSiteBaseUrl(site.id), ...slug].join("/"),
+      loader.getPages(),
     );
   }
-  return createMarkdownResponse(markdown);
+  return createMarkdownResponse(await getMarkdown(site.id, slug));
 }

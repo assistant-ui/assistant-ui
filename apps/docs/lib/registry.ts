@@ -746,7 +746,7 @@ export async function getLibraryItems(
   return [
     ...publishedItems.map(toLibraryItem).map((item) => {
       const primitives = primitiveItems()
-        .filter((primitive) => users.get(primitive.title)?.includes(item.name))
+        .filter((primitive) => users[primitive.title]?.includes(item.name))
         .map((primitive) => ({
           title: primitive.title,
           href: `/library/components/${primitive.slug}`,
@@ -763,7 +763,7 @@ export async function getLibraryItems(
     }),
     ...shadcnItems(),
     ...primitiveItems().map((primitive) => {
-      const usedIn = publishedLinks(users.get(primitive.title) ?? []);
+      const usedIn = publishedLinks(users[primitive.title] ?? []);
       return usedIn.length > 0
         ? { ...primitive, related: [{ label: "Used in", items: usedIn }] }
         : primitive;
@@ -780,8 +780,8 @@ export function getPageItems(): LibraryItem[] {
 
 /** The registry items whose source uses each primitive, by the primitive's name. */
 const getPrimitiveUsers = unstable_cache(
-  async function getPrimitiveUsers(): Promise<Map<string, string[]>> {
-    const users = new Map<string, string[]>();
+  async function getPrimitiveUsers(): Promise<Record<string, string[]>> {
+    const users: Record<string, string[]> = {};
     await Promise.all(
       publishedItems.map(async (item) => {
         const sources = await Promise.all(
@@ -800,8 +800,9 @@ const getPrimitiveUsers = unstable_cache(
             ),
           ),
         );
-        for (const name of names)
-          users.set(name, [...(users.get(name) ?? []), item.name]);
+        for (const name of names) {
+          users[name] = [...(users[name] ?? []), item.name];
+        }
       }),
     );
     return users;
@@ -824,14 +825,14 @@ export async function getLibraryItem(
  * shallow clone, whose oldest commit would otherwise date every file it holds.
  */
 const getFileUpdatedTimes = unstable_cache(
-  async function getFileUpdatedTimes(): Promise<Map<string, string>> {
+  async function getFileUpdatedTimes(): Promise<Record<string, string>> {
     const git = (args: string[]) =>
       execFileAsync("git", args, {
         cwd: repoRoot(),
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
       }).then(({ stdout }) => stdout.trim());
-    const times = new Map<string, string>();
+    const times: Record<string, string> = {};
     try {
       if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
         return times;
@@ -846,7 +847,7 @@ const getFileUpdatedTimes = unstable_cache(
         const [time, ...files] = commit.trim().split("\n");
         if (!time) continue;
         for (const file of files)
-          if (file && !times.has(file)) times.set(file, time);
+          if (file && !Object.hasOwn(times, file)) times[file] = time;
       }
     } catch {
       // Without git history the pages show no date.
@@ -867,11 +868,11 @@ export async function getLibraryItemUpdatedAt(
     .flatMap((file) =>
       "sourcePath" in file && typeof file.sourcePath === "string"
         ? [
-            times.get(
+            times[
               path.posix.normalize(
                 path.posix.join("apps/registry", file.sourcePath),
-              ),
-            ),
+              )
+            ],
           ]
         : [],
     )

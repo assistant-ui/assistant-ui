@@ -96,12 +96,17 @@ describe("Farm production assets", () => {
     ["/docs/a/b", "/docs/[[...slug]]"],
     ["/diagrammatic/docs/charts", "/[site]/docs/[[...slug]]"],
     ["/elements/thread", "/elements/[slug]"],
+    ["/elements/vocabulary", "/elements/vocabulary"],
+    ["/view/full/thread", "/view/full/[...name]"],
   ])("groups %s under %s for the route's union budget", (path, expected) => {
     expect(
       matchPageRoute(path, [
-        "/elements/[slug]",
-        "/docs/[[...slug]]",
         "/[site]/docs/[[...slug]]",
+        "/view/[...name]",
+        "/view/full/[...name]",
+        "/elements/[slug]",
+        "/elements/vocabulary",
+        "/docs/[[...slug]]",
         "/",
       ]),
     ).toBe(expected);

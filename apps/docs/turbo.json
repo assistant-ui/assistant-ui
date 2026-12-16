@@ -15,6 +15,14 @@
         "$TURBO_ROOT$/scripts/lib/script-options.mjs",
         "$TURBO_ROOT$/packages/*/vitest.peer-*.config.ts"
       ],
+      "env": [
+        "$TURBO_EXTENDS$",
+        "VERCEL",
+        "VERCEL_ENV",
+        "VERCEL_GIT_COMMIT_SHA",
+        "AUI_ENV",
+        "NEXT_PUBLIC_*"
+      ],
       "outputs": [
         "dist/**",
         ".farm/**",

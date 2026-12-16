@@ -68,10 +68,12 @@ async function proxyAnalytics(
   } catch {
     return new Response(null, { status: 502 });
   }
-  // fetch decodes the body, so its encoding headers no longer describe it.
+  // fetch decodes the body, so its encoding headers no longer describe it,
+  // and third-party analytics hosts must not set cookies on this origin.
   const responseHeaders = new Headers(upstream.headers);
   responseHeaders.delete("content-encoding");
   responseHeaders.delete("content-length");
+  responseHeaders.delete("set-cookie");
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,

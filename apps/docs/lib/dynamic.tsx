@@ -32,7 +32,7 @@ function createDynamic<P extends object>(
     const loaded = await load();
     return "default" in loaded ? loaded : { default: loaded };
   });
-  const fallback = options.loading?.() ?? null;
+  const Loading = options.loading;
   const ssr = options.ssr ?? true;
   return function Dynamic(props: P) {
     // The crossorigin request matches the module fetch, so import() reuses
@@ -45,6 +45,7 @@ function createDynamic<P extends object>(
           crossOrigin: "",
         });
     const mounted = useMounted();
+    const fallback = Loading ? <Loading /> : null;
     if (!ssr && !mounted) return fallback;
     return (
       <Suspense fallback={fallback}>

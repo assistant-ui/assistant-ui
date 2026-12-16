@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-const keys = vi.hoisted(() => [] as unknown[][]);
+const { keys, cached } = vi.hoisted(() => ({
+  keys: [] as unknown[][],
+  cached: [] as unknown[],
+}));
 
 vi.mock("@farm.js/core/cache", () => ({
   unstable_cache:
@@ -8,9 +11,11 @@ vi.mock("@farm.js/core/cache", () => ({
       fn: (...args: A) => Promise<R>,
       keyParts: unknown[],
     ) =>
-    (...args: A) => {
+    async (...args: A) => {
       keys.push([...keyParts, ...args]);
-      return fn(...args);
+      const value = await fn(...args);
+      cached.push(value);
+      return value;
     },
 }));
 
@@ -18,6 +23,7 @@ import { cachedFetch } from "./cached-fetch";
 
 afterEach(() => {
   keys.length = 0;
+  cached.length = 0;
   vi.unstubAllGlobals();
 });
 
@@ -65,4 +71,44 @@ it("gives the same headers in any order one key, and other headers another", asy
   const [first, second, third] = keys.map((key) => key[3]);
   expect(second).toBe(first);
   expect(third).not.toBe(first);
+});
+
+it("strips decoded encoding headers and handles 204 responses without throwing", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"ok":true}', {
+          status: 200,
+          headers: {
+            "content-encoding": "gzip",
+            "content-length": "99",
+            "content-type": "application/json",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 })),
+  );
+
+  const ok = await read({});
+  expect(await ok.json()).toEqual({ ok: true });
+  expect(ok.headers.has("content-encoding")).toBe(false);
+  expect(ok.headers.has("content-length")).toBe(false);
+  expect(ok.headers.get("content-type")).toBe("application/json");
+
+  const empty = await read({});
+  expect(empty.status).toBe(204);
+  expect(empty.body).toBeNull();
+});
+
+it("returns 202 responses without caching them", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 202 })),
+  );
+
+  const response = await read({});
+  expect(response.status).toBe(202);
+  expect(cached).toEqual([]);
 });

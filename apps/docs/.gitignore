@@ -9,3 +9,5 @@ dist
 /public/appos/
 
 .farm
+farm.d.ts
+lib/api.generated.ts

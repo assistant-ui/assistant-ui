@@ -11,8 +11,7 @@ const processor = remark().use(remarkMdx).use(remarkGfm);
 
 const getMarkdown = unstable_cache(
   async function getMarkdown(slug: string) {
-    const page = blog.getPage([slug]) as BlogPage | undefined;
-    if (!page) return null;
+    const page = blog.getPage([slug]) as BlogPage;
 
     const processed = await processor.process({
       path: page.path,
@@ -37,9 +36,8 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
-  const markdown = await getMarkdown(slug);
-  if (markdown === null) {
+  if (!blog.getPage([slug])) {
     return missingMarkdownResponse(`/blog/${slug}`, blog.getPages());
   }
-  return createMarkdownResponse(markdown);
+  return createMarkdownResponse(await getMarkdown(slug));
 }

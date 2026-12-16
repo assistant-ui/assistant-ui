@@ -12,6 +12,8 @@ function headersDigest(headers: Record<string, string>) {
     .digest("hex");
 }
 
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
 export async function cachedFetch(
   url: string,
   revalidate: number,
@@ -29,18 +31,27 @@ export async function cachedFetch(
         const response = await withTimeout(
           fetch(url, { headers: requestHeaders }),
         );
-        if (!response.ok) throw response;
+        // 202 (e.g. GitHub stats still computing) is not a final answer to cache.
+        if (!response.ok || response.status === 202) throw response;
+        const responseHeaders = new Headers(response.headers);
+        responseHeaders.delete("content-encoding");
+        responseHeaders.delete("content-length");
         return {
-          body: await withTimeout(response.text()),
+          body: NULL_BODY_STATUSES.has(response.status)
+            ? null
+            : await withTimeout(response.text()),
           status: response.status,
-          headers: Object.fromEntries(response.headers),
+          headers: Object.fromEntries(responseHeaders),
         };
       },
       ["docs-upstream", revalidate],
       { revalidate },
     );
     const response = await read(url, headersDigest(requestHeaders));
-    return new Response(response.body, response);
+    return new Response(response.body, {
+      status: response.status,
+      headers: response.headers,
+    });
   } catch (error) {
     if (error instanceof Response) return error;
     throw error;

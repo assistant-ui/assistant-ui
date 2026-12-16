@@ -11,7 +11,7 @@ import {
 import path from "node:path";
 
 // Read through process.cwd() at request time, which the bundler cannot follow.
-const RUNTIME_FILES = [
+export const RUNTIME_FILES = [
   "generated/.repo-source",
   "generated/registry",
   "generated/appos-examples.json",

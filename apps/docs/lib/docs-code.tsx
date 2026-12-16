@@ -1,6 +1,6 @@
 import "server-only";
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Element, Root } from "hast";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
@@ -78,11 +78,17 @@ const plain = (tree: Root): Root =>
   );
 
 async function persist(file: string, contents: string) {
+  const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, contents);
-  } catch {}
+    await writeFile(tmp, contents);
+    await rename(tmp, file);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {});
+  }
 }
+
+let verifiedRuntimeHighlighter = false;
 
 // Highlighted trees persist in .farm/cache, so a rebuild or a dev restart
 // skips shiki for every block it has seen. A miss or a read-only disk just
@@ -94,22 +100,28 @@ async function highlightCached(lang: string, meta: string, code: string) {
     .digest("hex");
   const entry = path.join(key.slice(0, 2), `${key}.json`);
   const file = path.join(CACHE_DIR, entry);
-  try {
-    return JSON.parse(await readFile(file, "utf8")) as Root;
-  } catch {}
-  // The build's page check points this at the previous build's highlights;
-  // production leaves it unset.
-  const seedDir = process.env.DOCS_CODE_SEED_DIR;
-  if (seedDir) {
+  const mustVerifyHighlighter =
+    process.env.DOCS_CODE_VERIFY_HIGHLIGHT === "1" &&
+    !verifiedRuntimeHighlighter;
+  if (!mustVerifyHighlighter) {
     try {
-      const seeded = await readFile(path.join(seedDir, entry), "utf8");
-      const result = JSON.parse(seeded) as Root;
-      await persist(file, seeded);
-      return result;
+      return JSON.parse(await readFile(file, "utf8")) as Root;
     } catch {}
+    // The build's page check points this at the previous build's highlights;
+    // production leaves it unset.
+    const seedDir = process.env.DOCS_CODE_SEED_DIR;
+    if (seedDir) {
+      try {
+        const seeded = await readFile(path.join(seedDir, entry), "utf8");
+        const result = JSON.parse(seeded) as Root;
+        await persist(file, seeded);
+        return result;
+      } catch {}
+    }
   }
   const tree = codeTree(lang, meta, code);
   await highlightTree(tree, undefined);
+  verifiedRuntimeHighlighter = true;
   const result = plain(tree);
   await persist(file, JSON.stringify(result));
   return result;

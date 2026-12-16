@@ -7,7 +7,7 @@ import { APPS_DOCUMENT_HEADERS } from "./lib/apex-redirect";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { defineConfig } from "@farm.js/core";
+import { defineConfig, type FarmUserConfig } from "@farm.js/core";
 import { type AuiJson, resolveEnvironment } from "aui-auth";
 import { withDocs } from "@farming-labs/farmjs/config";
 import tailwindcss from "@tailwindcss/vite";
@@ -30,12 +30,17 @@ import { DOCS_SITE_REDIRECTS } from "./lib/docs-sites.ts";
 const isDev = process.env.NODE_ENV === "development";
 const lite =
   isDev && process.env.DOCS_FULL !== "1" && process.env.DOCS_LITE === "1";
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const devAliases = lite
   ? Object.entries({
       ...liteAliases(process.cwd()),
       ...writeLiteDemos(process.cwd()),
     }).map(([find, replacement]) => ({
-      find,
+      // Anchor exact specifiers so a root export like "@assistant-ui/store"
+      // does not prefix-match subpath imports like "@assistant-ui/store/client".
+      find: new RegExp(`^${escapeRegExp(find)}$`),
       replacement: path.resolve(process.cwd(), replacement),
     }))
   : [];
@@ -305,13 +310,16 @@ export default withDocs(
       },
     ],
     vite: {
+      // @farm.js/core pins vite 8.4.1 while workspace plugins peer on vite 8.4.2.
       plugins: [
         runtimeConfig(process.cwd()),
         tailwindcss(),
         aui(),
         docsContent(),
         lazyChunkPreloads(),
-      ],
+      ] as NonNullable<
+        Extract<FarmUserConfig["vite"], { plugins?: unknown }>["plugins"]
+      >,
       resolve: {
         tsconfigPaths: true,
         alias: [...devAliases, ...tsconfigAliases(process.cwd())],

@@ -83,7 +83,9 @@ test("the docs Vercel install selects the root with its workspace dependencies",
 });
 
 const SKIPPED_DIRS = new Set([
+  ".farm",
   ".next",
+  ".repo-source",
   ".turbo",
   ".vercel",
   "coverage",

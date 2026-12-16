@@ -1,4 +1,4 @@
-import type { Metadata } from "@farm.js/core";
+import type { Metadata } from "next";
 import { RuntimeProvider } from "../components/runtime-provider";
 import "./globals.css";
 

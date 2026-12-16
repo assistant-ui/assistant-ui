@@ -44,7 +44,7 @@ export function findDynamicCalls(
 
 const PLACEHOLDER = "__DOCS_LAZY_CHUNKS__";
 const PLACEHOLDER_LITERAL = new RegExp(
-  `(["'\`])${PLACEHOLDER}\\(([^)"'\`]+)\\)\\1`,
+  `(["'\`])${PLACEHOLDER}\\(([^"'\`]+)\\)\\1`,
   "g",
 );
 

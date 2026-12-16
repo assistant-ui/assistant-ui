@@ -4,7 +4,7 @@ import { getLLMText, type LLMRenderContext } from "@/lib/get-llm-text";
 import { createMarkdownResponse } from "@/lib/markdown-response";
 import { design } from "@/lib/source";
 
-export const getDesignMarkdown = unstable_cache(
+const getCachedDesignMarkdown = unstable_cache(
   async function getDesignMarkdown(
     slug: string[] | undefined,
     flavor: LLMRenderContext["flavor"],
@@ -25,14 +25,20 @@ export const getDesignMarkdown = unstable_cache(
       ].join("\n");
     }
 
-    const page = design.getPage(slug);
-    if (!page) return null;
-
-    return getLLMText(page, { flavor });
+    return getLLMText(design.getPage(slug)!, { flavor });
   },
   ["lib/design-markdown.ts#getDesignMarkdown"],
   { revalidate: false },
 );
+
+export async function getDesignMarkdown(
+  slug: string[] | undefined,
+  flavor: LLMRenderContext["flavor"],
+) {
+  const isIndex = !slug || slug.length === 0 || slug.join("/") === "components";
+  if (!isIndex && !design.getPage(slug)) return null;
+  return getCachedDesignMarkdown(slug, flavor);
+}
 
 export async function getDesignMarkdownResponse(
   slug: string[] | undefined,

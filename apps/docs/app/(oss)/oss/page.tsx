@@ -31,14 +31,24 @@ export const metadata: Metadata = {
 
 const getOssStats = unstable_cache(
   async function getOssStats() {
-    return fetchOssStats();
+    const stats = await fetchOssStats();
+    if (
+      Object.keys(stats.stars).length === 0 &&
+      Object.keys(stats.weekly).length === 0
+    ) {
+      throw new Error("Unable to load OSS stats");
+    }
+    return stats;
   },
   ["app/(oss)/oss/page.tsx#getOssStats"],
   { revalidate: 3600 },
 );
 
 export default async function OssPage() {
-  const stats = await getOssStats();
+  const stats = await getOssStats().catch((): OssStats => ({
+    stars: {},
+    weekly: {},
+  }));
 
   const flagship = OSS_PROJECTS.find((project) => project.tier === "flagship");
   const major = OSS_PROJECTS.filter((project) => project.tier === "major");

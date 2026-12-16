@@ -74,6 +74,7 @@
     "**/*.tsx",
     ".farm/types/**/*.ts",
     "farm.config.ts",
+    "scripts/*.mts",
     "scripts/content/**/*.mts"
   ],
   "exclude": [

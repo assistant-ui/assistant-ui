@@ -45,9 +45,30 @@ function markChangedLines(html: string, lines: readonly number[]): string {
   });
 }
 
+class IncompleteHomeStatsError extends Error {
+  readonly stats: readonly [
+    Awaited<ReturnType<typeof getRepo>>,
+    Awaited<ReturnType<typeof getWeeklyDownloads>>,
+  ];
+
+  constructor(
+    stats: readonly [
+      Awaited<ReturnType<typeof getRepo>>,
+      Awaited<ReturnType<typeof getWeeklyDownloads>>,
+    ],
+  ) {
+    super("Incomplete home stats");
+    this.stats = stats;
+  }
+}
+
 const getHomeStats = unstable_cache(
   async function getHomeStats() {
-    return Promise.all([getRepo(), getWeeklyDownloads()]);
+    const stats = await Promise.all([getRepo(), getWeeklyDownloads()]);
+    if (stats[0] === null || stats[1] === null) {
+      throw new IncompleteHomeStatsError(stats);
+    }
+    return stats;
   },
   ["app/(home)/page.tsx#getHomeStats"],
   { revalidate: 3600 },
@@ -55,7 +76,11 @@ const getHomeStats = unstable_cache(
 
 export default async function HomePage() {
   const [[repo, downloads], setupHtml] = await Promise.all([
-    getHomeStats(),
+    getHomeStats().catch((error) =>
+      error instanceof IncompleteHomeStatsError
+        ? error.stats
+        : ([null, null] as const),
+    ),
     Promise.all(
       SETUP_SNIPPETS.map((snippet) =>
         highlightElementSource(snippet.code, "tsx"),

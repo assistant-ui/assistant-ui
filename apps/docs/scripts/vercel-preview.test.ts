@@ -7,9 +7,15 @@ describe("Vercel production collection", () => {
     const server = createVercelPreviewServer({
       async fetch(request: Request) {
         const path = new URL(request.url).pathname;
+        const headers = new Headers({
+          "content-type": "text/markdown",
+          "x-verified": "yes",
+        });
+        headers.append("set-cookie", "a=1; Path=/");
+        headers.append("set-cookie", "b=2; Path=/");
         return new Response(`${path}:${request.headers.get("accept")}`, {
           status: 404,
-          headers: { "content-type": "text/markdown", "x-verified": "yes" },
+          headers,
         });
       },
     });
@@ -25,6 +31,10 @@ describe("Vercel production collection", () => {
       });
       expect(response.status).toBe(404);
       expect(response.headers.get("x-verified")).toBe("yes");
+      expect(response.headers.getSetCookie()).toEqual([
+        "a=1; Path=/",
+        "b=2; Path=/",
+      ]);
       expect(await response.text()).toBe("/missing:text/markdown");
     } finally {
       server.close();

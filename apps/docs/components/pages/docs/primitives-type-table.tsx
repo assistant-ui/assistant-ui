@@ -1,6 +1,8 @@
 import { unstable_cache } from "@farm.js/core/cache";
+import { toJsxRuntime } from "hast-util-to-jsx-runtime";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { FC, ReactNode } from "react";
-import { highlight } from "fumadocs-core/highlight";
+import { highlightHast } from "fumadocs-core/highlight";
 
 import {
   TypeTableClient,
@@ -23,10 +25,9 @@ type PropDef = {
   children?: Array<{ type?: string; parameters: PropDef[] }>;
 };
 
-const highlightType = unstable_cache(
-  async function highlightType(type: string): Promise<ReactNode> {
-    if (!type) return null;
-    return highlight(type, {
+const highlightTypeHast = unstable_cache(
+  async function highlightTypeHast(type: string) {
+    return highlightHast(type, {
       lang: "typescript",
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
@@ -35,6 +36,15 @@ const highlightType = unstable_cache(
   ["components/pages/docs/primitives-type-table.tsx#highlightType"],
   { revalidate: false },
 );
+
+async function highlightType(type: string): Promise<ReactNode> {
+  if (!type) return null;
+  return toJsxRuntime(await highlightTypeHast(type), {
+    Fragment,
+    jsx,
+    jsxs,
+  });
+}
 
 function stripTrailingUndefined(typeRaw: string): string {
   return typeRaw.replace(/\s*\|\s*undefined\s*$/, "").trim();

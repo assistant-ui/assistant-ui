@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { useId } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import dynamic from "./dynamic";
 
@@ -50,5 +51,18 @@ describe("dynamic", () => {
   it("preloads nothing for a component the server build didn't rewrite", () => {
     const Sample = dynamic(load);
     expect(preloads(renderDocument(() => <Sample />))).toEqual([]);
+  });
+
+  it("renders loading lazily inside React so hooks work and unused definitions never call it", () => {
+    const loading = vi.fn(() => {
+      const id = useId();
+      return <span data-id={id}>loading</span>;
+    });
+    const Sample = dynamic(load, { ssr: false, loading });
+    expect(loading).not.toHaveBeenCalled();
+
+    const html = renderDocument(() => <Sample />);
+    expect(loading).toHaveBeenCalledOnce();
+    expect(html).toContain("loading</span>");
   });
 });

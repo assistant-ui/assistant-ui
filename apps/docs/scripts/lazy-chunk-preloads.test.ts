@@ -127,6 +127,18 @@ b(dynamic.preloading([]));`);
   it("returns null for code without a placeholder", () => {
     expect(fillChunkPreloads("const a = 1;", manifest)).toBe(null);
   });
+
+  it("handles route group paths containing parentheses", () => {
+    const groupManifest: ClientManifest = {
+      "app/(demos)/playground/demo.tsx": { file: "chunks/demo-h5.js" },
+    };
+    expect(
+      fillChunkPreloads(
+        `dynamic.preloading("__DOCS_LAZY_CHUNKS__(app/(demos)/playground/demo.tsx)")`,
+        groupManifest,
+      ),
+    ).toBe(`dynamic.preloading(["chunks/demo-h5.js"])`);
+  });
 });
 
 describe("lazyChunkPreloads", () => {

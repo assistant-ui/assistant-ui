@@ -34,8 +34,7 @@ function missingSkillResponse(name: string, head: boolean) {
 
 const getDocument = unstable_cache(
   async function getDocument(name: string) {
-    const skill = getSkill(name);
-    return skill ? agentSkillDocument(skill) : null;
+    return agentSkillDocument(getSkill(name)!);
   },
   ["app/(home)/.well-known/agent-skills/[skill]/SKILL.md/route.ts#getDocument"],
   { revalidate: false },
@@ -43,8 +42,8 @@ const getDocument = unstable_cache(
 
 async function respond(context: Context, head: boolean) {
   const { skill: name } = await context.params;
+  if (!getSkill(name)) return missingSkillResponse(name, head);
   const document = await getDocument(name);
-  if (!document) return missingSkillResponse(name, head);
   return createDiscoveryResponse(document, {
     contentType: "text/markdown; charset=utf-8",
     head,

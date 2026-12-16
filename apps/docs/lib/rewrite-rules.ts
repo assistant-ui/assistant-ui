@@ -28,22 +28,43 @@ const compileSource = (source: string) => {
   return new RegExp(`^${pattern}${escape(source.slice(last))}$`);
 };
 
-const compiled = new WeakMap<RewriteRule, RegExp>();
+type CompiledRule = {
+  source: RegExp;
+  conditions: readonly {
+    type: "header" | "query";
+    key: string;
+    pattern: RegExp | undefined;
+  }[];
+};
+
+const compiled = new WeakMap<RewriteRule, CompiledRule>();
+
+const compileRule = (rule: RewriteRule): CompiledRule => ({
+  source: compileSource(rule.source),
+  conditions: (rule.has ?? []).map((condition) => ({
+    type: condition.type,
+    key: condition.key,
+    pattern:
+      condition.value === undefined
+        ? undefined
+        : new RegExp(`^(?:${condition.value})$`),
+  })),
+});
 
 const conditionsMatch = (
-  rule: RewriteRule,
+  conditions: CompiledRule["conditions"],
   request: Request,
   url: URL,
   captures: Record<string, string>,
 ) => {
-  for (const condition of rule.has ?? []) {
+  for (const condition of conditions) {
     const actual =
       condition.type === "header"
         ? request.headers.get(condition.key)
         : url.searchParams.get(condition.key);
     if (actual === null) return false;
-    if (condition.value === undefined) continue;
-    const match = new RegExp(`^(?:${condition.value})$`).exec(actual);
+    if (condition.pattern === undefined) continue;
+    const match = condition.pattern.exec(actual);
     if (!match) return false;
     Object.assign(captures, match.groups);
   }
@@ -63,12 +84,12 @@ export function matchRewrite(
 ): string | undefined {
   const url = new URL(request.url);
   for (const rule of rules) {
-    let source = compiled.get(rule);
-    if (!source) compiled.set(rule, (source = compileSource(rule.source)));
-    const match = source.exec(url.pathname);
+    let entry = compiled.get(rule);
+    if (!entry) compiled.set(rule, (entry = compileRule(rule)));
+    const match = entry.source.exec(url.pathname);
     if (!match) continue;
     const captures: Record<string, string> = { ...match.groups };
-    if (!conditionsMatch(rule, request, url, captures)) continue;
+    if (!conditionsMatch(entry.conditions, request, url, captures)) continue;
     const destination = interpolate(rule.destination, captures);
     return destination.includes("?") ? destination : destination + url.search;
   }

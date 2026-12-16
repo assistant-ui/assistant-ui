@@ -2,8 +2,12 @@
 
 import "@/instrumentation-client";
 import { ThemeProvider, useTheme } from "next-themes";
-import { NuqsAdapter } from "nuqs/adapters/react";
+import { enableHistorySync, NuqsAdapter } from "nuqs/adapters/react";
 import { useEffect, type ReactNode } from "react";
+
+if (typeof window !== "undefined") {
+  enableHistorySync();
+}
 import { flushSync } from "react-dom";
 import { SearchProvider } from "@/components/shared/search-provider";
 import { WebMcpTools } from "@/components/shared/webmcp-tools";

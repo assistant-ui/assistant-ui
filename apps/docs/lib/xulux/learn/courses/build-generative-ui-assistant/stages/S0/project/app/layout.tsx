@@ -1,4 +1,4 @@
-import type { Metadata } from "@farm.js/core";
+import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {

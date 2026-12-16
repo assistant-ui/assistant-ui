@@ -87,11 +87,31 @@ export function firstLoadAssets(
   return [...files].sort();
 }
 
+function segmentRank(segment: string): number {
+  if (/^\[\[\.\.\..+\]\]$/.test(segment)) return 0;
+  if (/^\[\.\.\..+\]$/.test(segment)) return 1;
+  if (/^\[.+\]$/.test(segment)) return 2;
+  return 3;
+}
+
+function compareRouteSpecificity(a: string, b: string): number {
+  const segA = a.split("/").filter(Boolean);
+  const segB = b.split("/").filter(Boolean);
+  const len = Math.max(segA.length, segB.length);
+  for (let i = 0; i < len; i++) {
+    const rankA = segA[i] === undefined ? -1 : segmentRank(segA[i]!);
+    const rankB = segB[i] === undefined ? -1 : segmentRank(segB[i]!);
+    if (rankA !== rankB) return rankB - rankA;
+  }
+  return segB.length - segA.length;
+}
+
 export function matchPageRoute(
   pathname: string,
   patterns: readonly string[],
 ): string | undefined {
-  return patterns.find((pattern) => {
+  const ordered = [...patterns].sort(compareRouteSpecificity);
+  return ordered.find((pattern) => {
     const segments = pattern.split("/").slice(1);
     const source = segments
       .map((segment) => {

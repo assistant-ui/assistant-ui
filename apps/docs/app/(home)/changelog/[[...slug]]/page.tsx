@@ -73,7 +73,9 @@ export async function generateStaticParams(): Promise<Params[]> {
 
 const getReleases = unstable_cache(
   async function getReleases() {
-    return fetchReleases();
+    const groups = await fetchReleases();
+    if (groups.length === 0) throw new Error("Unable to load releases");
+    return groups;
   },
   ["app/(home)/changelog/[[...slug]]/page.tsx#getReleases"],
   { revalidate: 3600 },
@@ -85,7 +87,7 @@ export default async function ChangelogPage({
   params: Promise<Params>;
 }) {
   const { pkg, page } = parseSlug(routeSegments((await params).slug));
-  const allGroups = await getReleases();
+  const allGroups = await getReleases().catch(() => [] as ReleaseGroup[]);
 
   const allPackages = Array.from(
     new Set(allGroups.flatMap((g) => g.releases.map((r) => r.pkg))),

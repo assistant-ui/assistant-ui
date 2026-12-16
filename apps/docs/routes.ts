@@ -31,7 +31,6 @@ import * as skillMd from "./app/(home)/skill.md/route";
 import * as staticJson from "./app/static.json/route";
 import * as tractionDarkPng from "./app/traction-dark.png/route";
 import * as tractionPng from "./app/traction.png/route";
-import * as umamiSend from "./lib/umami-send";
 
 const METHODS = ["GET", "HEAD", "POST"] as const;
 type Handler = (
@@ -96,5 +95,4 @@ export default defineRoutes(({ api }) => [
   api("/static.json", methods(staticJson)),
   api("/traction-dark.png", methods(tractionDarkPng)),
   api("/traction.png", methods(tractionPng)),
-  api("/umami/api/send", methods(umamiSend)),
 ]);

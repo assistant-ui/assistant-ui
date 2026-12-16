@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "@farm.js/core/navigation";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import {
@@ -22,9 +23,11 @@ if (typeof window !== "undefined") {
 }
 
 export function AnalyticsGate() {
+  const pathname = usePathname();
   return (
     <>
       <Analytics
+        route={pathname}
         beforeSend={(event) =>
           analyticsAllowed() && (event.type !== "event" || customEventsAllowed)
             ? event
@@ -32,6 +35,7 @@ export function AnalyticsGate() {
         }
       />
       <SpeedInsights
+        route={pathname}
         beforeSend={(event) => (analyticsAllowed() ? event : null)}
       />
     </>

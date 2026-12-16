@@ -17,7 +17,11 @@ beforeEach(() => {
   upstream.mockReset();
   upstream.mockResolvedValue(
     new Response("ok", {
-      headers: { "content-encoding": "gzip", "content-length": "20" },
+      headers: {
+        "content-encoding": "gzip",
+        "content-length": "20",
+        "set-cookie": "tracker=1; Path=/",
+      },
     }),
   );
   vi.stubGlobal("fetch", upstream);
@@ -102,6 +106,7 @@ describe("middleware", () => {
     expect(await response?.text()).toBe("ok");
     expect(response?.headers.has("content-encoding")).toBe(false);
     expect(response?.headers.has("content-length")).toBe(false);
+    expect(response?.headers.has("set-cookie")).toBe(false);
   });
 
   it("serves the Umami tracker script", async () => {

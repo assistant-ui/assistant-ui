@@ -1,16 +1,11 @@
 // Shiki's inlined Oniguruma WASM calls Response#bytes() when its module loads,
-// and Safari before 18 and Chrome before 132 lack it. One function installs
-// it: this module runs it, and the root layout inlines its source as a classic
-// script in <head>, which runs before any module script. Farm has no client
-// entry that runs first, so a client chunk that loads Shiki could otherwise
-// evaluate before this module. It reads only globals, so its source runs on
-// its own.
-function installResponseBytes() {
-  if (
-    typeof Response === "undefined" ||
-    typeof Response.prototype.bytes === "function"
-  )
-    return;
+// and Safari before 18 and Chrome before 132 lack it. The module installs it
+// directly, and the root layout inlines the static classic script in <head> so
+// it runs ahead of every module script.
+if (
+  typeof Response !== "undefined" &&
+  typeof Response.prototype.bytes !== "function"
+) {
   Object.defineProperty(Response.prototype, "bytes", {
     configurable: true,
     writable: true,
@@ -22,6 +17,5 @@ function installResponseBytes() {
   });
 }
 
-installResponseBytes();
-
-export const responseBytesPolyfillScript = `(${installResponseBytes.toString()})();`;
+export const responseBytesPolyfillScript =
+  '(function(){if(typeof Response==="undefined"||typeof Response.prototype.bytes==="function")return;Object.defineProperty(Response.prototype,"bytes",{configurable:true,writable:true,value:async function bytes(){return new Uint8Array(await this.arrayBuffer());}});})();';
