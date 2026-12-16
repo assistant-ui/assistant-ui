@@ -14,7 +14,7 @@ it("reserves the TOC column in the server HTML when the page has a TOC", () => {
   expect(withoutToc).toMatch(/<div class="docs-layout">/);
 });
 
-it("sizes the TOC column from the server-rendered marker", () => {
+it("sizes the TOC column from the server-rendered marker and keeps the footer in column 1", () => {
   const css = readFileSync(
     fileURLToPath(new URL("../../styles/site.css", import.meta.url)),
     "utf8",
@@ -22,5 +22,19 @@ it("sizes the TOC column from the server-rendered marker", () => {
 
   expect(css).toMatch(
     /&\[data-toc\],\s*&:has\(\.docs-toc\)\s*\{\s*grid-template-columns: minmax\(0, 1fr\) 14rem;/,
+  );
+  expect(css).toMatch(/&\s*>\s*footer\s*\{\s*grid-column:\s*1;/);
+});
+
+it("keeps footer as a direct .docs-layout child when a supplied TOC renders null", () => {
+  const EmptyToc = () => null;
+  const html = renderToString(
+    <DocsPageShell toc={<EmptyToc />} footer={<span>legal</span>}>
+      article
+    </DocsPageShell>,
+  );
+
+  expect(html).toMatch(
+    /<div class="docs-layout" data-toc=""><main[^>]*>article<\/main><footer[^>]*>.*legal.*<\/footer><\/div>/,
   );
 });
