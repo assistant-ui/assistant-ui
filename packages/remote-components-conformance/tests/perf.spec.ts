@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { settle } from "./helpers.js";
 
 /**
  * Performance numbers, not pass/fail checks (bounds are loose). Runs only
@@ -52,6 +53,7 @@ test("startup and position-watch cost", async ({ page, browserName }, info) => {
   await page.goto("/?case=perf");
   const clock = page.locator("#clock");
   await expect(clock).toHaveText("0");
+  await settle(page, 0);
   const cold1 = await mount(page, 1);
   await unmount(page);
   const warm1 = await mount(page, 1);

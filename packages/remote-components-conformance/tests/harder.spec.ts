@@ -307,8 +307,22 @@ test.describe("teardown", () => {
       );
       await page.evaluate(() => window.__case.set({ hidden: true }));
       await expect(page.locator("#empty")).toBeVisible();
-      await expect.poll(snapshot).toMatchObject({ iframes: 0, overlays: 0 });
-      return snapshot();
+      let previous = await snapshot();
+      await expect
+        .poll(async () => {
+          const current = await snapshot();
+          const stable = JSON.stringify(current) === JSON.stringify(previous);
+          previous = current;
+          return (
+            stable &&
+            current.iframes === 0 &&
+            current.overlays === 0 &&
+            current.ports <= 1 &&
+            current.observers <= 1
+          );
+        })
+        .toBe(true);
+      return previous;
     };
     const first = await cycle();
     const second = await cycle();

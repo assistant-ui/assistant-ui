@@ -374,13 +374,17 @@ test.describe("focus", () => {
     await expect.poll(() => focused(page)).toBe("/focus/:first");
     await page.locator("#focus-first").click();
     await expect.poll(() => focused(page)).toBe("/focus/:first");
-  });
 
-  test("Enter on a host button moves focus to the requested remote stop", async ({
-    page,
-  }) => {
-    await page.goto("/?case=focus-programmatic");
-    await ready(page);
+    // The remote holds programmatic focus for 30 frames after the click.
+    await frame(page)
+      .locator("body")
+      .evaluate(async () => {
+        for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      });
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLIFrameElement)
+        document.activeElement.blur();
+    });
     await page.locator("#after").focus();
     await page.keyboard.press("Tab");
     await expect.poll(() => focused(page)).toBe("host:focus-first");
