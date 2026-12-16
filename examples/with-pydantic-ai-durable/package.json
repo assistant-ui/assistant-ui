@@ -20,7 +20,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.91.0",
-    "next": "^16.5.1",
+    "next": "^16.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -30,7 +30,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.1",
     "postcss": "^8.5.35",

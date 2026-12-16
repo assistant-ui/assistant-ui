@@ -52,7 +52,7 @@
     "@assistant-ui/metro": "workspace:*",
     "@babel/core": "^7.29.7",
     "@react-native/metro-config": "0.88.2",
-    "@types/react": "~19.3.3",
+    "@types/react": "~19.3.4",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-7": "npm:typescript@~7.0.2",

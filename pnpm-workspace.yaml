@@ -61,20 +61,6 @@ update:
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - '@expo/cli@58.1.23'
-  - '@expo/metro-config@58.0.25'
-  - '@expo/metro-file-map@58.0.8'
-  - '@expo/metro-runtime@58.0.18'
-  - '@expo/router-server@58.0.25'
-  - '@farming-labs/docs@0.2.158'
-  - '@farming-labs/next@0.2.158'
-  - '@farming-labs/theme@0.2.158'
-  - 'babel-preset-expo@58.0.28'
-  - 'expo-file-system@58.0.16'
-  - 'expo-modules-core@58.2.1'
-  - 'expo-router@58.0.34'
-  - 'expo-server@58.1.1'
-  - 'expo@58.1.1'
   - '@assistant-ui/*'
   - '@next/*'
   - '@openuidev/assistant-ui'
