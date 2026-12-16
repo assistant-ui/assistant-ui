@@ -1,13 +1,12 @@
 import { expect, it } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import { GET } from "./route";
 
 it("renders the homepage markdown", async () => {
   const response = await GET();
 
   expect(response.status).toBe(200);
-  expect(response.headers.get("Content-Type")).toBe(
-    "text/markdown; charset=utf-8",
-  );
+  expectMarkdownHeaders(response);
 
   const body = await response.text();
   expect(body).toMatch(/^# assistant-ui · The frontend library for AI agents\n\n> For AI agents:/);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import { GET } from "./route";
 
 describe("GET", () => {
@@ -8,8 +9,6 @@ describe("GET", () => {
     expect(body).toContain("## The library");
     expect(body).toMatch(/## assistant-cloud[\s\S]+Price: .+[\s\S]+URL: .+/);
 
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
+    expectMarkdownHeaders(response);
   });
 });

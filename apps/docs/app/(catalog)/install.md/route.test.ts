@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 
 const get = async (query: string) => {
   vi.resetModules();
@@ -15,7 +16,7 @@ describe("install guide route", () => {
   it("serves the install prompt for known products", async () => {
     const response = await get("?items=cloud");
     expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expectMarkdownHeaders(response);
     expect(await response.text()).toContain("cloud");
   });
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import "@/test/mock-content";
 import { PLATFORMS } from "@/lib/constants";
 
@@ -37,9 +38,7 @@ describe("GET", () => {
         flavor,
         platform,
       });
-      expect(response.headers.get("Content-Type")).toBe(
-        "text/markdown; charset=utf-8",
-      );
+      expectMarkdownHeaders(response);
     },
   );
 

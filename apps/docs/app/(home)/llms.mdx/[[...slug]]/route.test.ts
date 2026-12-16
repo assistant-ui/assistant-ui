@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import "@/test/mock-content";
 
 const { getDocsMarkdown } = vi.hoisted(() => ({
@@ -23,9 +24,7 @@ describe("GET", () => {
       flavor: "base",
       platform: "react",
     });
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
+    expectMarkdownHeaders(response);
   });
 });
 
@@ -117,9 +116,7 @@ describe("GET for a name in another case", () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
+    expectMarkdownHeaders(response);
     expect(await response.text()).toContain(
       "[ThreadList](/docs/primitives/thread-list.md)",
     );

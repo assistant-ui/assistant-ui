@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import "@/test/mock-content";
 
 const { post } = vi.hoisted(() => ({
@@ -37,9 +38,7 @@ describe("GET", () => {
     );
 
     expect(await response.text()).toContain("# Post");
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
+    expectMarkdownHeaders(response);
   });
 
   it("suggests a nearby blog post when the requested post is missing", async () => {
@@ -49,9 +48,7 @@ describe("GET", () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/markdown; charset=utf-8",
-    );
+    expectMarkdownHeaders(response);
     const body = await response.text();
     expect(body).toContain("There is no page at `/blog/posts`.");
     expect(body).toContain("[Post](/blog/post.md)");

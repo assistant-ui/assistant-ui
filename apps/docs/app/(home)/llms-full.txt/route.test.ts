@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { expectMarkdownHeaders } from "@/test/markdown-response";
 import "@/test/mock-content";
 
 vi.mock("@/lib/source", async (importOriginal) => {
@@ -31,8 +32,6 @@ describe("GET", () => {
     for (const title of ["source", "examples", "design", "elementsDocs"]) {
       expect(body).toContain(`# ${title}\nURL: /${title}`);
     }
-    expect(response.headers.get("Content-Type")).toBe(
-      "text/plain; charset=utf-8",
-    );
+    expectMarkdownHeaders(response, "text/plain");
   });
 });
