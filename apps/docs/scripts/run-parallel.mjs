@@ -54,10 +54,9 @@ export async function runParallel(scripts, { cwd = process.cwd() } = {}) {
       ),
     );
 
-    const failure = results.find(
-      ({ error, code, signal }) =>
-        error !== null || code !== 0 || signal !== null,
-    );
+    const failure =
+      results.find(({ error }) => error !== null) ??
+      results.find(({ code, signal }) => code !== 0 || signal !== null);
     if (failure) {
       if (failure.error) throw failure.error;
       const reason = failure.signal
