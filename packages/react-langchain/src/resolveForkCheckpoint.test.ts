@@ -21,7 +21,7 @@ const makeClient = (history: HistoryState[]): ForkCheckpointClient => ({
 });
 
 describe("resolveForkCheckpoint", () => {
-  it("forks before a cancellation stub that was sent with the next input", async () => {
+  it("forks before a cancellation stub sent with the next input and carries the stub", async () => {
     const messages: LangChainBaseMessage[] = [
       msg("h1"),
       {
@@ -57,7 +57,7 @@ describe("resolveForkCheckpoint", () => {
       false,
     );
 
-    expect(result).toBe("cp-ai1");
+    expect(result).toEqual({ checkpointId: "cp-ai1", carried: [messages[2]] });
     expect(client.threads.getHistory).toHaveBeenCalledTimes(1);
   });
 
@@ -78,7 +78,7 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-before-h2");
+    expect(result).toEqual({ checkpointId: "cp-before-h2", carried: [] });
     expect(client.threads.getHistory).toHaveBeenCalled();
   });
 
@@ -122,10 +122,10 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-before-followup");
+    expect(result).toEqual({ checkpointId: "cp-before-followup", carried: [] });
   });
 
-  it("uses the longest checkpoint prefix when a cancellation and followup share a step", async () => {
+  it("uses the longest checkpoint prefix when a cancellation and followup share a step and carries the cancellation", async () => {
     const ids = [
       "h-hi",
       "a-hi",
@@ -172,11 +172,11 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-ai-c");
+    expect(result).toEqual({ checkpointId: "cp-ai-c", carried: [messages[8]] });
     expect(client.threads.getHistory).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to the parent checkpoint when a cancellation stub shares the edited message's step", async () => {
+  it("falls back to the parent checkpoint when a cancellation stub shares the edited message's step and carries the stub", async () => {
     const messages: LangChainBaseMessage[] = [
       msg("h1"),
       {
@@ -216,7 +216,7 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-ai1");
+    expect(result).toEqual({ checkpointId: "cp-ai1", carried: [messages[2]] });
   });
 
   it("matches the head's fork point in one history read", async () => {
@@ -236,7 +236,7 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-h1");
+    expect(result).toEqual({ checkpointId: "cp-h1", carried: [] });
     expect(client.threads.getHistory).toHaveBeenCalledTimes(1);
   });
 
@@ -261,7 +261,7 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-parent");
+    expect(result).toEqual({ checkpointId: "cp-parent", carried: [] });
   });
 
   it("returns null when a non-null parentId is not in the messages", async () => {
@@ -301,7 +301,7 @@ describe("resolveForkCheckpoint", () => {
       "messages",
     );
 
-    expect(result).toBe("cp-initial");
+    expect(result).toEqual({ checkpointId: "cp-initial", carried: [] });
   });
 
   it("returns null when no checkpoint resolves", async () => {
@@ -324,7 +324,7 @@ describe("resolveForkCheckpoint", () => {
     expect(result).toBeNull();
   });
 
-  it("swallows history search errors and returns null", async () => {
+  it("passes a history error to the caller", async () => {
     const client: ForkCheckpointClient = {
       threads: {
         getHistory: vi.fn(async () => {
@@ -333,15 +333,15 @@ describe("resolveForkCheckpoint", () => {
       },
     };
 
-    const result = await resolveForkCheckpoint(
-      client,
-      "thread-1",
-      [msg("h1"), msg("a1")],
-      "h1",
-      undefined,
-      "messages",
-    );
-
-    expect(result).toBeNull();
+    await expect(
+      resolveForkCheckpoint(
+        client,
+        "thread-1",
+        [msg("h1"), msg("a1")],
+        "h1",
+        undefined,
+        "messages",
+      ),
+    ).rejects.toThrow("network");
   });
 });

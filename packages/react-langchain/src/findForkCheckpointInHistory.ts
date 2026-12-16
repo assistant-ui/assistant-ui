@@ -27,7 +27,7 @@ export const findForkCheckpointInHistory = async (
   messagesKey: string,
   pageSize = 100,
   minimumPrefixLength = messagesUpToParent.length,
-): Promise<string | null> => {
+): Promise<{ checkpointId: string; messageCount: number } | null> => {
   if (!messagesUpToParent.every((m) => typeof m.id === "string")) return null;
 
   const scanned = new Set<string>();
@@ -68,7 +68,7 @@ export const findForkCheckpointInHistory = async (
       );
       if (isMatch && checkpointId) {
         if (stateMessages.length === messagesUpToParent.length)
-          return checkpointId;
+          return { checkpointId, messageCount: stateMessages.length };
         bestCheckpointId = checkpointId;
         bestLength = stateMessages.length;
       }
@@ -76,7 +76,9 @@ export const findForkCheckpointInHistory = async (
 
     // `advanced` halts paging if the backend ignores `before` and repeats a page
     if (page.length < limit || oldestCheckpointId === undefined || !advanced)
-      return bestCheckpointId;
+      return bestCheckpointId === null
+        ? null
+        : { checkpointId: bestCheckpointId, messageCount: bestLength };
     // `langgraphjs dev` before @langchain/langgraph-api 1.7.1 answers 400 to a
     // `before` config, so a thread under `pageSize` checkpoints never sends one.
     if (limit < pageSize) {

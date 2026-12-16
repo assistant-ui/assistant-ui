@@ -11,8 +11,10 @@ import {
  * `useMessageMetadata`'s `parentCheckpointId` while rendering would instead
  * read the history whenever a run ends or a thread loads. Tool messages at the
  * fork parent may have been sent with the next input, as cancellation stubs
- * are, so a checkpoint before them still forks the same turn. A `null`
- * `parentId` edits the first human message and forks from the thread's
+ * are, so the match may end before them. `carried` holds the messages between
+ * the match and the fork point, which the fork sends again: without them the
+ * fork would leave a tool call unanswered, and model APIs reject that. A
+ * `null` `parentId` edits the first human message and forks from the thread's
  * initial (empty-message) checkpoint.
  */
 export const resolveForkCheckpoint = async (
@@ -23,7 +25,10 @@ export const resolveForkCheckpoint = async (
   sourceId: string | null | undefined,
   messagesKey: string,
   useSourceBoundary = true,
-): Promise<string | null> => {
+): Promise<{
+  checkpointId: string;
+  carried: readonly LangChainBaseMessage[];
+} | null> => {
   const sourceIndex =
     !useSourceBoundary || sourceId == null
       ? -1
@@ -37,18 +42,22 @@ export const resolveForkCheckpoint = async (
     getMessageType(messages[minimumIndex]!) === "tool"
   )
     minimumIndex--;
-  try {
-    return await findForkCheckpointInHistory(
-      client,
-      threadId,
-      sourceIndex === -1
-        ? messages.slice(0, parentIndex + 1)
-        : messages.slice(0, sourceIndex),
-      messagesKey,
-      100,
-      minimumIndex + 1,
-    );
-  } catch {
-    return null;
-  }
+  const upToForkPoint =
+    sourceIndex === -1
+      ? messages.slice(0, parentIndex + 1)
+      : messages.slice(0, sourceIndex);
+  const match = await findForkCheckpointInHistory(
+    client,
+    threadId,
+    upToForkPoint,
+    messagesKey,
+    100,
+    minimumIndex + 1,
+  );
+  return (
+    match && {
+      checkpointId: match.checkpointId,
+      carried: upToForkPoint.slice(match.messageCount),
+    }
+  );
 };

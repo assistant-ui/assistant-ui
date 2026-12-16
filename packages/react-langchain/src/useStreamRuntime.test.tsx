@@ -1129,7 +1129,7 @@ describe("useStreamRuntime fork ownership", () => {
     runtime.unmount();
   });
 
-  it("edits the head after a cancelled tool call and voice transcript from its fork point in history", async () => {
+  it("edits the head after a cancelled tool call and voice transcript from before the cancellation, sending it again", async () => {
     const ai = {
       ...message("ai1", "ai", ""),
       tool_calls: [{ id: "call-1", name: "lookup", args: {} }],
@@ -1171,6 +1171,12 @@ describe("useStreamRuntime fork ownership", () => {
       {
         messages: [
           {
+            id: "cancel-c",
+            type: "tool",
+            content: "cancelled",
+            tool_call_id: "call-1",
+          },
+          {
             id: "t1",
             type: "human",
             content: "Spoken question",
@@ -1182,6 +1188,135 @@ describe("useStreamRuntime fork ownership", () => {
       { forkFrom: "cp-before-input" },
     );
     expect(getHistory).toHaveBeenCalledOnce();
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("reloads the reply after a cancelled tool call and voice transcript from before the cancellation, sending it again", async () => {
+    const ai = {
+      ...message("ai1", "ai", ""),
+      tool_calls: [{ id: "call-1", name: "lookup", args: {} }],
+    };
+    const stream = createMockStream([
+      ai,
+      {
+        id: "cancel-c",
+        _getType: () => "tool",
+        content: "cancelled",
+        tool_call_id: "call-1",
+      },
+      {
+        ...message("t1", "human", "Spoken question"),
+        additional_kwargs: { modality: "voice" },
+      },
+      message("a2", "ai", "Answer"),
+    ]);
+    stream.client = {
+      threads: {
+        getHistory: vi.fn(async () => [
+          {
+            values: { messages: [ai] },
+            checkpoint: { checkpoint_id: "cp-before-input" },
+          },
+        ]),
+      },
+    };
+    const { runtime, view } = await renderFork(stream);
+
+    await act(async () => {
+      runtime.result.current.thread.getMessageById("a2").reload();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(stream.submit).toHaveBeenCalledExactlyOnceWith(
+        {
+          messages: [
+            {
+              id: "cancel-c",
+              type: "tool",
+              content: "cancelled",
+              tool_call_id: "call-1",
+            },
+            {
+              id: "t1",
+              type: "human",
+              content: "Spoken question",
+              additional_kwargs: { modality: "voice" },
+            },
+          ],
+        },
+        { forkFrom: "cp-before-input" },
+      );
+    });
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("edits the message after a cancelled tool call from before the cancellation, sending it again", async () => {
+    const messages = [
+      message("h1", "human", "look it up"),
+      {
+        ...message("ai1", "ai", ""),
+        tool_calls: [{ id: "call-1", name: "lookup", args: {} }],
+      },
+      {
+        id: "cancel-c",
+        _getType: () => "tool",
+        content: '{"cancelled":true}',
+        name: "lookup",
+        tool_call_id: "call-1",
+        status: "error" as const,
+      },
+      message("h2", "human", "never mind"),
+      message("a2", "ai", "ok"),
+    ];
+    const stream = createMockStream(messages);
+    stream.client = {
+      threads: {
+        getHistory: vi.fn(async () => [
+          { values: { messages }, checkpoint: { checkpoint_id: "cp-a2" } },
+          {
+            values: { messages: messages.slice(0, 4) },
+            checkpoint: { checkpoint_id: "cp-h2" },
+          },
+          {
+            values: { messages: messages.slice(0, 2) },
+            checkpoint: { checkpoint_id: "cp-ai1" },
+          },
+        ]),
+      },
+    };
+    const { runtime, view } = await renderFork(stream);
+
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: "ai1",
+        sourceId: "h2",
+        content: [{ type: "text", text: "edited" }],
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(stream.submit).toHaveBeenCalledExactlyOnceWith(
+        {
+          messages: [
+            {
+              id: "cancel-c",
+              type: "tool",
+              content: '{"cancelled":true}',
+              name: "lookup",
+              tool_call_id: "call-1",
+              status: "error",
+            },
+            { type: "human", content: "edited" },
+          ],
+        },
+        { forkFrom: "cp-ai1" },
+      );
+    });
     view.unmount();
     runtime.unmount();
   });
@@ -1360,6 +1495,125 @@ describe("useStreamRuntime fork ownership", () => {
         .getState()
         .messages.find((m) => m.id === "a1")?.metadata,
     ).not.toHaveProperty("timing");
+    view.unmount();
+    runtime.unmount();
+  });
+
+  const coreOf = (runtime: AssistantRuntime) =>
+    (
+      runtime.thread as unknown as {
+        __internal_threadBinding: {
+          getState(): { append(message: AppendMessage): Promise<void> };
+        };
+      }
+    ).__internal_threadBinding.getState();
+
+  const editOf = (sourceId: string, text: string): AppendMessage => ({
+    role: "user",
+    content: [{ type: "text", text }],
+    parentId: null,
+    sourceId,
+    runConfig: undefined,
+    attachments: [],
+    metadata: { custom: {} },
+    createdAt: new Date(0),
+  });
+
+  it("rejects an edit whose checkpoint lookup fails", async () => {
+    const stream = createMockStream([
+      message("u1", "human", "original"),
+      message("a1", "ai", "reply"),
+    ]);
+    stream.client = {
+      threads: {
+        getHistory: vi.fn(async () => {
+          throw new Error("history unavailable");
+        }),
+      },
+    };
+    const { runtime, view } = await renderFork(stream);
+
+    let edit!: Promise<void>;
+    await act(async () => {
+      edit = coreOf(runtime.result.current).append(editOf("u1", "edited"));
+      await edit.catch(() => {});
+    });
+
+    await expect(edit).rejects.toThrow("history unavailable");
+    expect(stream.submit).not.toHaveBeenCalled();
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("drops an edit whose checkpoint lookup fails after Stop without an error", async () => {
+    const lookup = deferred<ForkHistory>();
+    const stream = createMockStream([
+      message("u1", "human", "original"),
+      message("a1", "ai", "reply"),
+    ]);
+    const getHistory = vi.fn(() => lookup.promise);
+    stream.client = { threads: { getHistory } };
+    const { runtime, view } = await renderFork(stream);
+
+    let edit!: Promise<void>;
+    await act(async () => {
+      edit = coreOf(runtime.result.current).append(editOf("u1", "edited"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getHistory).toHaveBeenCalledOnce());
+    await act(async () => {
+      await runtime.result.current.thread.cancelRun();
+    });
+    await act(async () => {
+      lookup.reject(new Error("history unavailable"));
+      await edit.catch(() => {});
+    });
+
+    await expect(edit).resolves.toBeUndefined();
+    expect(stream.submit).not.toHaveBeenCalled();
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("drops a pending edit when a new message starts a run", async () => {
+    const lookup = deferred<ForkHistory>();
+    const stream = createMockStream([
+      message("u1", "human", "original"),
+      message("a1", "ai", "reply"),
+    ]);
+    const getHistory = vi.fn(() => lookup.promise);
+    stream.client = { threads: { getHistory } };
+    const { runtime, view } = await renderFork(stream);
+
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: null,
+        sourceId: "u1",
+        content: [{ type: "text", text: "edited" }],
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(getHistory).toHaveBeenCalledOnce());
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: "a1",
+        content: [{ type: "text", text: "new question" }],
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(stream.submit).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      lookup.resolve([
+        { values: { messages: [] }, checkpoint: { checkpoint_id: "cp-1" } },
+      ]);
+      await Promise.resolve();
+    });
+
+    expect(stream.submit).toHaveBeenCalledOnce();
+    expect(stream.submit.mock.calls[0]![1]).not.toHaveProperty("forkFrom");
     view.unmount();
     runtime.unmount();
   });
