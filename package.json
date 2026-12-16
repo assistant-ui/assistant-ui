@@ -76,7 +76,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "knip": "^6.56.0",
     "lint-staged": "^17.7.0",
-    "oxfmt": "^0.82.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.97.0",
     "pkg-pr-new": "^0.0.95",
     "sharp": "^0.35.6",

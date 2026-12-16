@@ -218,7 +218,7 @@ jobs:
 
       - name: Pack packages to publish
         id: pack
-        uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # ratchet:changesets/action/pack@v2.1.2
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # ratchet:changesets/action/pack@v2.2.0
 
   publish:
     name: Publish to npm
@@ -283,7 +283,7 @@ jobs:
 
       - name: Publish to npm
         id: changesets-publish
-        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # ratchet:changesets/action/publish@v2.1.2
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # ratchet:changesets/action/publish@v2.2.0
         with:
           script: node node_modules/@changesets/cli/bin.js publish --from-pack-dir ${{ runner.temp }}/changeset-pack
           # The action pins tags and releases to the run's GITHUB_SHA, which differs

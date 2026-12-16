@@ -19,17 +19,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
+    "@anthropic-ai/sdk": "^1.21.0",
     "@assistant-ui/remote-components-vite": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
-    "vite": "^8.4.2"
+    "vite": "^8.4.3"
   }
 }

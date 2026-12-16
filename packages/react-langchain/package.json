@@ -76,10 +76,10 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
-    "@langchain/core": "^1.5.4",
+    "@langchain/core": "^1.5.5",
     "@langchain/react": "^2.1.1",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "vitest": "^5.1.2"

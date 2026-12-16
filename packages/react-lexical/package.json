@@ -66,7 +66,7 @@
     "@lexical/plain-text": "^0.54.0",
     "@lexical/react": "^0.54.0",
     "@lexical/utils": "^0.54.0",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "jsdom": "^31.0.1",
     "lexical": "^0.54.0",
     "react": "^19.3.1",
