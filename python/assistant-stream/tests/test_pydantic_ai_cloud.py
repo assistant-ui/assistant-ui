@@ -467,13 +467,23 @@ def test_a_run_that_fails_before_any_content_stores_its_error() -> None:
             ),
         )
         response = await _start(durable)
-        folder = AgUiMessageFolder()
+        events: list[dict[str, Any]] = []
         async for chunk in response.body_iterator:
             text = chunk.decode() if isinstance(chunk, bytes) else chunk
             for line in text.splitlines():
                 if line.startswith("data: "):
-                    folder.add(json.loads(line.removeprefix("data: ")))
+                    events.append(json.loads(line.removeprefix("data: ")))
         await _until(lambda: cloud.reports)
+
+        # The tab needs the id before the run ends.
+        assert [event["type"] for event in events][-3:] == [
+            "TEXT_MESSAGE_START",
+            "TEXT_MESSAGE_END",
+            "RUN_ERROR",
+        ]
+        folder = AgUiMessageFolder()
+        for event in events:
+            folder.add(event)
 
         reply = cloud.reply
         assert reply is not None
