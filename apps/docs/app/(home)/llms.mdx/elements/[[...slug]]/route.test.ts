@@ -22,7 +22,10 @@ describe("GET", () => {
       params: Promise.resolve({}),
     });
 
-    expect(await response.text()).toMatch(/^# Elements\n/);
+    const body = await response.text();
+    expect(body).toMatch(/^# Elements\n/);
+    expect(body).toContain("](/elements/tool-group)");
+    expect(body).toContain("](/elements/vocabulary)");
     expectMarkdownHeaders(response);
   });
 });
