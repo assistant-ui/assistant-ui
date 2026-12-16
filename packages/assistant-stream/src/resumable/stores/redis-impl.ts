@@ -139,6 +139,7 @@ export interface RedisLikeClient {
     key: string,
     start: string,
     end: string,
+    count?: number,
   ): Promise<
     Array<{ id: string; fields: Record<string, string | Uint8Array> }>
   >;
@@ -161,6 +162,8 @@ export type RedisResumableStreamStoreOptions = {
   /** Defaults to 100ms. Lower values reduce read latency, raise traffic. */
   readonly pollIntervalMs?: number;
   readonly maxChunkBytes?: number;
+  /** Maximum entries returned by one XRANGE read during replay. */
+  readonly readBatchSize?: number;
 };
 
 export class RedisResumableStreamStore implements ResumableStreamStore {
@@ -169,16 +172,27 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
   private readonly defaultTtlMs: number;
   private readonly pollIntervalMs: number;
   private readonly maxChunkBytes: number | undefined;
+  private readonly readBatchSize: number | undefined;
 
   constructor(
     client: RedisLikeClient,
     options: RedisResumableStreamStoreOptions = {},
   ) {
+    if (
+      options.readBatchSize !== undefined &&
+      (!Number.isSafeInteger(options.readBatchSize) ||
+        options.readBatchSize <= 0)
+    ) {
+      throw new RangeError(
+        `readBatchSize must be a positive integer (got ${options.readBatchSize})`,
+      );
+    }
     this.client = client;
     this.keyPrefix = options.keyPrefix ?? DEFAULT_KEY_PREFIX;
     this.defaultTtlMs = options.defaultTtlMs ?? DEFAULT_TTL_MS;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.maxChunkBytes = options.maxChunkBytes;
+    this.readBatchSize = options.readBatchSize;
   }
 
   // Fencing state for lease-less callers on this instance: an append or
@@ -379,7 +393,12 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
       if (signal.aborted) return;
 
       const start = lastId === STREAM_START_ID ? "-" : `(${lastId}`;
-      const entries = await this.client.xRange(dataKey, start, "+");
+      const entries = await this.client.xRange(
+        dataKey,
+        start,
+        "+",
+        this.readBatchSize,
+      );
 
       for (const entry of entries) {
         if (signal.aborted) return;
