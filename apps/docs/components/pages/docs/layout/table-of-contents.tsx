@@ -1,10 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { DocsTableOfContents } from "@assistant-ui/docs-theme/ui";
 import { Copy, EditIcon, FileText, SparklesIcon } from "lucide-react";
 import { BASE_URL } from "@/lib/constants";
-import { useMarkdownCopy } from "@/hooks/use-markdown-copy";
+import {
+  supportsPendingClipboardWrite,
+  useMarkdownCopy,
+} from "@/hooks/use-markdown-copy";
 import { useAssistantPanel } from "@/components/pages/docs/assistant/context";
 import { useCurrentPage } from "@/components/pages/docs/contexts/current-page";
 import { analytics } from "@/lib/analytics";
@@ -36,7 +39,11 @@ function TOCActions({
     markdownUrl,
     platformAwareMarkdown,
   );
-  const { copy, isLoading } = useMarkdownCopy(resolvedMarkdownUrl);
+  const { copy, prefetch, isLoading } = useMarkdownCopy(resolvedMarkdownUrl);
+  useEffect(() => {
+    // A text-only clipboard needs the Markdown ready while the click is active.
+    if (!supportsPendingClipboardWrite()) prefetch();
+  }, [prefetch]);
   const { askAI } = useAssistantPanel();
   const currentPage = useCurrentPage();
 

@@ -209,9 +209,11 @@ try {
       try {
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
-        const html = await response.text();
-        if (!response.headers.get("content-type")?.includes("text/html"))
+        if (!response.headers.get("content-type")?.includes("text/html")) {
+          await response.body?.cancel();
           throw new Error(`${route} did not return HTML.`);
+        }
+        const html = await response.text();
         if (!missing && missingPprHeader(route, sitemapPages, response.headers))
           throw new Error(
             "The sitemap lists this page, but the response has no `X-Farm-PPR` header. Export `ppr = true` for a shared shell or add the route to `PER_REQUEST_PAGES` if it must render per request.",

@@ -4,8 +4,15 @@ import { useRef, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
 
+export function supportsPendingClipboardWrite() {
+  return (
+    typeof ClipboardItem !== "undefined" &&
+    typeof navigator.clipboard?.write === "function"
+  );
+}
+
 async function copyPendingMarkdown(content: Promise<string>) {
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+  if (supportsPendingClipboardWrite()) {
     // Safari needs the write to start during the click, before the fetch resolves.
     const text = content.then(
       (value) => new Blob([value], { type: "text/plain" }),
