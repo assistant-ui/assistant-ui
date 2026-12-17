@@ -1,8 +1,9 @@
 /**
  * A hand-written ATIF v2.0 run that calls every common coding-agent tool
- * once or more: shell commands (with Bakeoff's per-command record on two of
- * them), file reads, writes and edits, searches, the web, a todo list, a
- * subagent, an MCP tool, and a call that fails.
+ * once or more: shell commands (some with Bakeoff's per-command record: each
+ * command's streams, what it discarded, and the files it redirected to), file
+ * reads, writes and edits, searches, the web, a todo list, a subagent, an MCP
+ * tool, and a call that fails.
  */
 
 import type {
@@ -477,6 +478,55 @@ const steps: Step[] = [
       LONG_OUTPUT,
       0,
       { seconds: 8 },
+    ),
+    bash(
+      "echo coverage/ >> .gitignore && pnpm vitest run --coverage > coverage.txt 2> vitest-errors.txt && curl -s http://localhost:3000/favicon.ico > /dev/null",
+      "",
+      0,
+      {
+        seconds: 5,
+        extensions: {
+          [BAKEOFF]: {
+            commands: [
+              {
+                text: "echo coverage/ >> .gitignore",
+                exit_code: 0,
+                redirects: [
+                  {
+                    path: ".gitignore",
+                    mode: "append",
+                    fd: "stdout",
+                    bytes: 10,
+                  },
+                ],
+              },
+              {
+                text: "pnpm vitest run --coverage > coverage.txt 2> vitest-errors.txt",
+                exit_code: 0,
+                redirects: [
+                  {
+                    path: "coverage.txt",
+                    mode: "write",
+                    fd: "stdout",
+                    bytes: 1843,
+                  },
+                  {
+                    path: "vitest-errors.txt",
+                    mode: "write",
+                    fd: "stderr",
+                    bytes: 0,
+                  },
+                ],
+              },
+              {
+                text: "curl -s http://localhost:3000/favicon.ico > /dev/null",
+                exit_code: 0,
+                discarded: { truncated: true },
+              },
+            ],
+          },
+        },
+      },
     ),
   ),
   agent(

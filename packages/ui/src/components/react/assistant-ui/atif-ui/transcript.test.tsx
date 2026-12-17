@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -178,7 +179,7 @@ describe("AtifTranscript", () => {
     ).toEqual(["completed", "in_progress"]);
   });
 
-  it("opens a call's response in a dialog", async () => {
+  it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
       <AtifTranscript
         document={doc([
@@ -196,11 +197,17 @@ describe("AtifTranscript", () => {
 
     fireEvent.click(screen.getByText("Glob"));
     const dialog = await screen.findByRole("dialog");
+    expect(dialog.getAttribute("aria-label")).toBe(
+      "Response: Glob src/**/*.ts",
+    );
     expect(
       within(dialog).getByText("src/a.ts src/b.ts", {
         normalizer: (s) => s.replace(/\s+/g, " "),
       }),
     ).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Glob"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("opens a subagent's steps under the call that spawned it", () => {
@@ -292,7 +299,7 @@ describe("AtifTranscript", () => {
     const terminal = dialog.querySelector(
       '[data-slot="atif-transcript-terminal"]',
     )!;
-    expect(within(dialog).getByText("Bash")).toBeTruthy();
+    expect(dialog.getAttribute("aria-label")).toBe(`Response: ${command}`);
     expect(terminal.textContent).toContain("$");
     expect(within(dialog).getByText("1 failed")).toBeTruthy();
     expect(within(dialog).getByText("exit 1")).toBeTruthy();
