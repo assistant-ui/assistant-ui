@@ -38,7 +38,6 @@ function stubItemClipboard() {
 describe("useMarkdownCopy", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.clearAllMocks();
     Reflect.deleteProperty(document, "execCommand");
   });
 
