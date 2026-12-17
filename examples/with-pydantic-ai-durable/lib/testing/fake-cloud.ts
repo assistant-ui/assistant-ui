@@ -5,7 +5,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-// Assistant Cloud's threads, messages and run leases (v0.2.13), in memory behind a real HTTP port, so the Python server and the tabs under test talk to the same store.
+// Assistant Cloud's threads, messages and run leases (v0.2.14), in memory behind a real HTTP port, so the Python server and the tabs under test talk to the same store.
 
 type Lease = {
   id: string;
@@ -14,6 +14,7 @@ type Lease = {
   beatAt: number;
   messageId: string | null;
   parentId: string | null;
+  sequence: number | null;
   openedBy: Caller;
 };
 type Row = {
@@ -240,9 +241,24 @@ export const startFakeCloud = async () => {
     }
     if (section === "runs" && method === "POST") {
       if (!itemId) {
+        const sequence = body?.sequence;
+        if (
+          sequence !== undefined &&
+          (!Number.isSafeInteger(sequence) || sequence < 1)
+        ) {
+          return [400, { error: "Schema validation error" }];
+        }
         const parent = parentOf(thread, body ?? {});
         if (parent === undefined)
           return [400, { error: "Parent message not found in thread" }];
+        if (
+          sequence !== undefined &&
+          thread.leases.some(
+            (l) => l.sequence !== null && l.sequence > sequence,
+          )
+        ) {
+          return [409, { error: "run_superseded" }];
+        }
         // The newest open wins.
         for (const lease of thread.leases)
           if (lease.status === "running") {
@@ -255,6 +271,7 @@ export const startFakeCloud = async () => {
           beatAt: Date.now(),
           messageId: null,
           parentId: parent?.id ?? null,
+          sequence: sequence ?? null,
           openedBy: caller,
         };
         thread.leases.push(lease);

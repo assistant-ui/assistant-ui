@@ -18,6 +18,7 @@ import hashlib
 import inspect
 import logging
 import math
+import time
 from collections.abc import (
     AsyncGenerator,
     AsyncIterator,
@@ -353,6 +354,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         producer = False
         claimed = False
         settled = False
+        run_sequence = 0
 
         on_acquire = self.streams._on_acquire
         wait_until = self.streams._wait_until
@@ -409,6 +411,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                         run_id=run_id,
                         running=False,
                         owner=owner,
+                        run_sequence=run_sequence,
                     ),
                 )
 
@@ -498,7 +501,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                         **run_kwargs,
                     )
                     if cloud_run is not None:
-                        cloud_run.start()
+                        cloud_run.start(sequence=run_sequence)
                         events = cloud_run.follow(events)
                     events = settle_at_finish(events)
                     async for frame in adapter.encode_stream(events):
@@ -545,9 +548,13 @@ class DurableAGUI(Generic[AgentDepsT]):
                     )
 
                 async def install() -> bool:
-                    nonlocal claimed
+                    nonlocal claimed, run_sequence
                     previous = await self.threads.get(thread_id)
                     while not ready.done():
+                        prev_sequence = (
+                            previous.run_sequence if previous is not None else 0
+                        )
+                        next_sequence = max(int(time.time() * 1000), prev_sequence + 1)
                         if producer_stopped():
                             if previous is None or (
                                 previous.owner == owner
@@ -555,13 +562,21 @@ class DurableAGUI(Generic[AgentDepsT]):
                                 and await self.threads.get(thread_id) == previous
                             ):
                                 await write_if_stream(
-                                    replace(record, running=False), previous
+                                    replace(
+                                        record,
+                                        running=False,
+                                        run_sequence=next_sequence,
+                                    ),
+                                    previous,
                                 )
                             return True
                         if previous is not None and previous.owner != owner:
                             return False
-                        claimed, previous = await write_if_stream(record, previous)
+                        claimed, previous = await write_if_stream(
+                            replace(record, run_sequence=next_sequence), previous
+                        )
                         if claimed:
+                            run_sequence = next_sequence
                             if previous is not None and previous.stream_id:
                                 self._cancel_local(previous.stream_id)
                             if producer_stopped():

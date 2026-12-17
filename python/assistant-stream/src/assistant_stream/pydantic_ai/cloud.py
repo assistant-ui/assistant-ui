@@ -54,6 +54,7 @@ DEFAULT_HEARTBEAT_INTERVAL = 20.0
 _OPEN_RETRY_INTERVAL = 0.25
 _OPEN_GRACE_AFTER_END = 2.0
 _MAX_EXTERNAL_ID = 255
+_MAX_SEQUENCE = (1 << 53) - 1
 _REQUEST_TIMEOUT = 10.0
 _USER_AGENT = "assistant-stream-python"
 _SEND_WORKERS = 16
@@ -94,6 +95,18 @@ CloudHeadersResolver = Callable[
 ]
 """Returns the headers that authenticate a request's Cloud calls, or None to
 store nothing."""
+
+
+def _valid_sequence(sequence: int | None) -> int | None:
+    if sequence is None:
+        return None
+    if (
+        isinstance(sequence, bool)
+        or not isinstance(sequence, int)
+        or not (1 <= sequence <= _MAX_SEQUENCE)
+    ):
+        raise ValueError(f"sequence must be an integer between 1 and {_MAX_SEQUENCE}")
+    return sequence
 
 
 class _CloudError(Exception):
@@ -557,6 +570,7 @@ class CloudRun:
         self._user_message_id = user_message_id
         self._run_id = run_id
         self._is_current = is_current
+        self._sequence: int | None = None
         self._reply = AgUiMessageFolder()
         self._reason: RunEndReason | None = None
         self._wake = asyncio.Event()
@@ -578,8 +592,10 @@ class CloudRun:
         self._started_wall = 0.0
         self._first_token_at: float | None = None
 
-    def start(self) -> None:
+    def start(self, *, sequence: int | None = None) -> None:
         """Opens the lease in the background; the run does not wait for it."""
+        if sequence is not None:
+            self._sequence = _valid_sequence(sequence)
         if self._task is None:
             self._started_at = time.monotonic()
             self._started_wall = time.time()
@@ -677,6 +693,7 @@ class CloudRun:
         """
         started = time.monotonic()
         delay = _OPEN_RETRY_INTERVAL
+        send_sequence = self._sequence is not None
         while True:
             # Missing: the browser has not stored the thread or the message yet.
             missing = True
@@ -684,18 +701,40 @@ class CloudRun:
                 if self._thread_id is None:
                     await self._find_thread()
                 if self._thread_id is not None:
-                    # Cloud lets the newest open win, so a late open would end the lease of the run that replaced this one.
+                    # Cloud lets the newest open win when unconditional, so a late open would end the lease of the run that replaced this one.
                     if self._is_current is not None and not await self._is_current():
                         logger.info("run %s is no longer current", self._run_id)
                         return False
+                    body: dict[str, Any] = dict(self._parent)
+                    if send_sequence and self._sequence is not None:
+                        body["sequence"] = self._sequence
                     opened = await self._call(
-                        "POST", f"/threads/{self._thread_id}/runs", body=self._parent
+                        "POST", f"/threads/{self._thread_id}/runs", body=body
                     )
                     self._lease_id = str(opened["lease_id"])
                     self._follow_interval(opened)
                     return True
             except Exception as error:
                 status = error.status if isinstance(error, _CloudError) else None
+                if (
+                    status == 409
+                    and isinstance(error, _CloudError)
+                    and error.error == "run_superseded"
+                ):
+                    logger.info(
+                        "run %s was superseded before opening its Assistant Cloud lease",
+                        self._run_id,
+                    )
+                    return False
+                if (
+                    status == 400
+                    and send_sequence
+                    and isinstance(error, _CloudError)
+                    and error.error == "Schema validation error"
+                ):
+                    # Servers before v0.2.14 reject the unknown `sequence` field with 400.
+                    send_sequence = False
+                    continue
                 if status in (401, 403, 404):
                     raise
                 if status != 400:
