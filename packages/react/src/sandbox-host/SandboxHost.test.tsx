@@ -8,15 +8,22 @@ const { constructorMock, renderHtmlMock } = vi.hoisted(() => ({
   renderHtmlMock: vi.fn(),
 }));
 
-vi.mock("safe-content-frame", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("safe-content-frame")>()),
-  SafeContentFrame: class {
-    constructor(...args: unknown[]) {
-      constructorMock(...args);
-    }
-    renderHtml = renderHtmlMock;
-  },
-}));
+vi.mock("safe-content-frame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("safe-content-frame")>();
+  return {
+    ...original,
+    SafeContentFrame: class extends original.SafeContentFrame {
+      constructor(
+        product: string,
+        options?: ConstructorParameters<typeof original.SafeContentFrame>[1],
+      ) {
+        super(product, options);
+        constructorMock(product, options);
+      }
+      override renderHtml = renderHtmlMock;
+    },
+  };
+});
 
 import {
   SandboxHost,
@@ -122,6 +129,29 @@ describe("SandboxHost", () => {
     expect(constructorMock).toHaveBeenCalledWith("app", {
       unsafeShimDomain: "frames.example.com",
     });
+  });
+
+  it("reports an invalid unsafeShimDomain through onError instead of crashing mount", async () => {
+    const onError = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SandboxHost
+          content={{ html: "" }}
+          contentKey="k"
+          sandbox={{
+            product: "app",
+            unsafeShimDomain: "https://frames.example.com",
+          }}
+          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
+          onError={onError}
+        />,
+      );
+    });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(TypeError);
+    expect(renderHtmlMock).not.toHaveBeenCalled();
   });
 
   it("delivers only frame-validated messages to the bridge", async () => {
