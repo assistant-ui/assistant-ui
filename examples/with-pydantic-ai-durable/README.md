@@ -25,7 +25,7 @@ Open http://localhost:3000, send a message, and reload the page or close the tab
 
 ## How it works
 
-The server is `DurableAGUI` from `assistant_stream.pydantic_ai` (`pip install "assistant-stream[pydantic-ai]>=0.0.37"`; in this repo the server uses the package source); `server/main.py` only picks the agent and the stores. See the [durable threads guide](https://www.assistant-ui.com/docs/runtimes/ag-ui/durable-threads).
+The server is `DurableAGUI` from `assistant_stream.pydantic_ai` (`pip install "assistant-stream[pydantic-ai]>=0.0.39"`; in this repo the server uses the package source); `server/main.py` only picks the agent and the stores. See the [durable threads guide](https://www.assistant-ui.com/docs/runtimes/ag-ui/durable-threads).
 
 | Piece | Keeps | Default here | Production |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ The server holds each run's Cloud lease and stores the reply (`DurableAGUI(cloud
 - A run that continues after a tool result is stored the same way, and a reply Cloud could not take is stored again if Cloud answers within `retry_for` (6 hours by default).
 - The thread list shows a spinner on running threads that are not open.
 
-This needs Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the spinner.
+This needs `assistant-stream` 0.0.39 or newer, Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the spinner.
 
 `lib/cloud-durable.ts` reads the thread from the durable server before each load, so Stop can name the run.
 

@@ -186,7 +186,7 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
     // The list item also reads as running while the backend reports a run this session has not mounted.
     return (
       this.hookManager.__internal_isThreadRunning(item.id) ||
-      (item as { isRunning?: boolean }).isRunning === true
+      ("isRunning" in item && item.isRunning === true)
     );
   }
 

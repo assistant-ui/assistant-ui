@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Pydantic AI agent over AG-UI with threads that survive a closed browser"
 requires-python = ">=3.11"
 dependencies = [
-  "assistant-stream[pydantic-ai,redis]>=0.0.37",
+  "assistant-stream[pydantic-ai,redis]>=0.0.39",
   "pydantic-ai-slim[openai]>=2.61.0",
   "uvicorn>=0.30",
 ]
