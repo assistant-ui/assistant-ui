@@ -305,6 +305,127 @@ describe("AtifTranscript", () => {
     expect(within(dialog).getByText("exit 1")).toBeTruthy();
   });
 
+  it("says where a piped command's output went", async () => {
+    const command = "git log --oneline | head -3";
+    const getClientRects = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function () {
+      const line = Number(
+        (
+          this.startContainer.parentElement?.closest(
+            "[data-command-line]",
+          ) as HTMLElement | null
+        )?.dataset["commandLine"],
+      );
+      return [new DOMRect(0, line * 20, 100, 20)] as unknown as DOMRectList;
+    };
+    try {
+      render(
+        <AtifTranscript
+          document={doc([
+            agent([
+              {
+                action_id: "bash",
+                name: "Bash",
+                arguments: { command },
+                canonical: { shell_command: { command, exit_code: 0 } },
+                output: [{ type: "text", text: "a\nb\nc" }],
+                extensions: {
+                  [BAKEOFF_NAMESPACE]: {
+                    commands: [
+                      { text: "git log --oneline", exit_code: 0 },
+                      { text: "head -3", exit_code: 0, stdout: "a\nb\nc" },
+                    ],
+                  },
+                },
+              },
+            ]),
+          ])}
+        />,
+      );
+      await screen.findAllByText(
+        (_, element) => element?.hasAttribute("data-command-line") ?? false,
+        {},
+        { timeout: 5000 },
+      );
+      const row = document.querySelector(
+        '[data-slot="atif-transcript-command"]',
+      )!;
+      await waitFor(() =>
+        expect(
+          row.querySelectorAll(".pointer-events-none.absolute").length,
+        ).toBeGreaterThan(0),
+      );
+      fireEvent.click(row, { detail: 1, clientX: 10, clientY: 10 });
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog.textContent).toContain("Piped to head -3");
+      expect(dialog.textContent).not.toContain("No output");
+    } finally {
+      Range.prototype.getClientRects = getClientRects;
+    }
+  });
+
+  it("shows a heredoc that overwrote a file as a diff of the file", async () => {
+    const command = "cat > notes.txt <<'EOF'\nalpha\nbeta\nEOF";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "bash",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+              output: [],
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    {
+                      text: command,
+                      exit_code: 0,
+                      redirects: [
+                        {
+                          path: "notes.txt",
+                          mode: "write",
+                          fd: "stdout",
+                          bytes: 11,
+                          before: "alpha\ngamma\n",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const rows = await waitFor(
+      () => {
+        const diff = document.querySelector("[data-diff-from]");
+        const lines = [
+          ...(diff?.querySelectorAll<HTMLElement>("code > span") ?? []),
+        ];
+        expect(lines).toHaveLength(3);
+        return lines.map((line) => [
+          line.textContent?.replace(/[\u200B\u2060\u2063]/g, ""),
+          line.style.background.includes("207 34 46")
+            ? "del"
+            : line.style.background.includes("26 127 55")
+              ? "add"
+              : "context",
+        ]);
+      },
+      { timeout: 5000 },
+    );
+    expect(rows).toEqual([
+      ["alpha", "context"],
+      ["gamma", "del"],
+      ["beta", "add"],
+    ]);
+  });
+
   it("opens a run's links in a new tab, and drops other schemes and raw HTML", () => {
     render(
       <AtifTranscript

@@ -150,6 +150,15 @@ const FIXTURE_JSON = `{
   }
 }`;
 
+const FIXTURE_JSON_CACHE = `{
+  "ok": true,
+  "uptime": 42,
+  "checks": {
+    "database": "ok",
+    "cache": "ok"
+  }
+}`;
+
 const TEST_TS = `import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { health } from "./route";
@@ -294,6 +303,32 @@ const steps: Step[] = [
     bash(
       `mkdir -p src/health && cat > src/health/route.ts <<'EOF'\n${ROUTE_TS}\nEOF\ncat > src/health/fixture.json <<'EOF'\n${FIXTURE_JSON}\nEOF`,
       "",
+    ),
+    bash(
+      `cat > src/health/fixture.json <<'EOF'\n${FIXTURE_JSON_CACHE}\nEOF`,
+      "",
+      0,
+      {
+        extensions: {
+          [BAKEOFF]: {
+            commands: [
+              {
+                text: "cat > src/health/fixture.json <<'EOF'",
+                exit_code: 0,
+                redirects: [
+                  {
+                    path: "src/health/fixture.json",
+                    mode: "write",
+                    fd: "stdout",
+                    bytes: FIXTURE_JSON_CACHE.length + 1,
+                    before: `${FIXTURE_JSON}\n`,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
     ),
     {
       name: "Edit",
