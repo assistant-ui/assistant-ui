@@ -11,6 +11,7 @@ import {
   type NormalizedUINode,
 } from "./ir";
 import { descend } from "./partialPath";
+import { setOwnProperty } from "./setOwnProperty";
 import type { GenerativeUILibrary, GenerativeUIRenderContext } from "./types";
 
 const DEFAULT_CONTEXT: GenerativeUIRenderContext = { status: "done" };
@@ -204,10 +205,8 @@ function renderElement(
   // can never override them. `$action` is likewise reserved and stripped from
   // the prop bag during normalization, so it is re-injected here for components
   // that carry behavior (e.g. `Button`).
-  const props: Record<string, unknown> = {
-    ...withoutForeignValues(element.type, element.props, library),
-    $status: context.status,
-  };
+  const props = withoutForeignValues(element.type, element.props, library);
+  props["$status"] = context.status;
   if (context.dispatch !== undefined) {
     props["$dispatch"] = context.dispatch;
   }
@@ -296,18 +295,28 @@ function withoutForeignValues(
   library: GenerativeUILibrary,
 ): Record<string, unknown> {
   const propOwners = getPropOwners(library);
-  return Object.fromEntries(
-    Object.entries(props).filter(([key, value]) => {
-      const owners = propOwners.get(key);
-      if (owners === undefined || owners.size < 2) return true;
-      const own = owners.get(type);
-      if (own === undefined || own.safeParse(value).success) return true;
-      for (const [owner, schema] of owners) {
-        if (owner !== type && schema.safeParse(value).success) return false;
-      }
-      return true;
-    }),
-  );
+  const kept: Record<string, unknown> = {};
+  for (const key of Object.keys(props)) {
+    const value = props[key];
+    if (!isForeignValue(propOwners.get(key), type, value)) {
+      setOwnProperty(kept, key, value);
+    }
+  }
+  return kept;
+}
+
+function isForeignValue(
+  owners: Map<string, z.ZodType> | undefined,
+  type: string,
+  value: unknown,
+): boolean {
+  if (owners === undefined || owners.size < 2) return false;
+  const own = owners.get(type);
+  if (own === undefined || own.safeParse(value).success) return false;
+  for (const [owner, schema] of owners) {
+    if (owner !== type && schema.safeParse(value).success) return true;
+  }
+  return false;
 }
 
 /**

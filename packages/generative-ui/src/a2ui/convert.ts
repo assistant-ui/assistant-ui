@@ -10,6 +10,7 @@ import {
 import { MAX_AUTO_VIVIFY_ARRAY_INDEX } from "./reducer";
 import { resolvePath, resolvePointer } from "./dataModel";
 import { decodeScopeRelativePointer } from "./pointer";
+import { setOwnProperty } from "../setOwnProperty";
 
 const DEPTH_CAP = 32;
 const TEMPLATE_ITEM_CAP = 100;
@@ -50,23 +51,6 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (!isRecord(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
-};
-
-const setOwnProperty = (
-  target: Record<string, unknown>,
-  key: string,
-  value: unknown,
-) => {
-  if (key === "__proto__") {
-    Object.defineProperty(target, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true,
-    });
-  } else {
-    target[key] = value;
-  }
 };
 
 const FUNCTION_CALL_KEYS: ReadonlySet<string> = new Set([
