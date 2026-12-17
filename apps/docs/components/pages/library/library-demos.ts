@@ -117,11 +117,6 @@ export const LIBRARY_ITEM_DEMOS: Record<string, readonly LibraryItemDemo[]> = {
   "elements-shiki-highlighter": [{ key: "elements-shiki-highlighter" }],
   "elements-model-picker": [{ key: "model-selector/static" }],
   "elements-reasoning-panel": [{ key: "reasoning/static" }],
-  // atif-ui's Waterfall, demoed on its sample traces in `demos/atif-ui.tsx`.
-  "atif-ui-waterfall": [
-    { key: "atif-ui-waterfall", label: "Default" },
-    { key: "atif-ui-waterfall/failed", label: "Failed" },
-  ],
   // A primitive's demo is the Library's own, `demos/primitives/<slug>.tsx`.
   "primitive-action-bar": [{ key: "primitive-action-bar" }],
   "primitive-assistant-modal": [{ key: "primitive-assistant-modal" }],

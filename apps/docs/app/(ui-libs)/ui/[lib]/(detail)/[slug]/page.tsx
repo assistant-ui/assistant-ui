@@ -102,7 +102,12 @@ export default async function UiLibEntryPage({
         </header>
 
         <figure className="mt-10">
-          <div className={cn(demoCanvasClass, "h-[420px]")}>
+          <div
+            className={cn(
+              demoCanvasClass,
+              entry.tall ? "h-[min(85vh,820px)]" : "h-[420px]",
+            )}
+          >
             <UiLibDemo lib={lib.id} slug={entry.slug} />
           </div>
           <figcaption className="text-muted-foreground mt-2.5 text-xs">

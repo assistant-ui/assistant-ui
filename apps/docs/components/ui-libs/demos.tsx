@@ -9,14 +9,8 @@ import type { UiLibId } from "@/lib/ui-libs";
 // gallery bundles only the demos it shows.
 const DEMOS: Record<UiLibId, Record<string, ComponentType>> = {
   "atif-ui": {
-    trace: guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.TraceDemo)),
-    ),
-    "trace-header": guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.TraceHeaderDemo)),
-    ),
-    waterfall: guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.WaterfallDemo)),
+    transcript: guardLazy(
+      dynamic(() => import("./atif-ui/demos").then((m) => m.TranscriptDemo)),
     ),
   },
 };
