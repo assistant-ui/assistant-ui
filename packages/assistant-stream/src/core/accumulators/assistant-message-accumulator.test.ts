@@ -1124,7 +1124,25 @@ describe("AssistantMessageAccumulator content alias", () => {
   });
 
   it("carries extra keys from initialMessage onto every emitted message", async () => {
-    const initialMessage = { ...createInitialMessage(), id: "msg-1" };
+    const tag = Symbol("tag");
+    const hidden = Symbol("hidden");
+    const initialMessage = {
+      ...createInitialMessage(),
+      id: "msg-1",
+      constructor: "custom-ctor",
+      toString: "custom-toString",
+      [tag]: "tagged",
+    } as AssistantMessage & Record<PropertyKey, unknown>;
+    Object.defineProperty(initialMessage, "__proto__", {
+      value: "own-proto",
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(initialMessage, hidden, {
+      value: "secret",
+      enumerable: false,
+    });
     const messages: AssistantMessage[] = [];
     await new ReadableStream<AssistantStreamChunk>({
       start(controller) {
@@ -1143,6 +1161,21 @@ describe("AssistantMessageAccumulator content alias", () => {
     expect(messages.length).toBeGreaterThan(0);
     for (const message of messages) {
       expect(message).toHaveProperty("id", "msg-1");
+      expect(
+        Object.getOwnPropertyDescriptor(message, "constructor")?.value,
+      ).toBe("custom-ctor");
+      expect(Object.getOwnPropertyDescriptor(message, "toString")?.value).toBe(
+        "custom-toString",
+      );
+      expect(Object.getOwnPropertyDescriptor(message, "__proto__")).toEqual({
+        value: "own-proto",
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      expect(Object.getPrototypeOf(message)).toBe(Object.prototype);
+      expect((message as Record<PropertyKey, unknown>)[tag]).toBe("tagged");
+      expect(Object.hasOwn(message, hidden)).toBe(false);
       expect(message.content).toBe(message.parts);
     }
   });

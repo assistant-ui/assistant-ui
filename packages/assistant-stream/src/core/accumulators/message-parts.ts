@@ -40,9 +40,22 @@ export const withParts = (
   Object.defineProperty(next, "content", contentAlias);
   next.metadata = message.metadata;
   for (const key in message) {
-    if (!(key in next) && Object.hasOwn(message, key)) {
-      (next as Record<string, unknown>)[key] =
-        message[key as keyof typeof message];
+    if (!Object.hasOwn(next, key) && Object.hasOwn(message, key)) {
+      Object.defineProperty(next, key, {
+        value: message[key as keyof typeof message],
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+  const symbols = Object.getOwnPropertySymbols(message);
+  for (let i = 0; i < symbols.length; i++) {
+    const symbol = symbols[i]!;
+    if (Object.prototype.propertyIsEnumerable.call(message, symbol)) {
+      (next as Record<PropertyKey, unknown>)[symbol] = (
+        message as Record<PropertyKey, unknown>
+      )[symbol];
     }
   }
   return next;
