@@ -8,23 +8,6 @@
 const DEFAULT_CLOUD_URL = "https://backend.assistant-api.com";
 const TOKEN_TIMEOUT_MS = 10_000;
 
-const upstreamErrorResponse = (
-  timedOut: boolean,
-  aborted: boolean,
-  fallbackError: string,
-) => {
-  if (timedOut) {
-    return Response.json(
-      { error: "Assistant Cloud timed out" },
-      { status: 504 },
-    );
-  }
-  if (aborted) {
-    return Response.json({ error: "Request aborted" }, { status: 499 });
-  }
-  return Response.json({ error: fallbackError }, { status: 502 });
-};
-
 export async function POST(request: Request) {
   const apiKey = process.env["ASSISTANT_API_KEY"];
   if (!apiKey)
@@ -39,31 +22,18 @@ export async function POST(request: Request) {
   const cloudUrl = (
     process.env["ASSISTANT_BASE_URL"] || DEFAULT_CLOUD_URL
   ).replace(/\/+$/, "");
-
-  const timeoutController = new AbortController();
-  const timer = setTimeout(() => timeoutController.abort(), TOKEN_TIMEOUT_MS);
-  const signal = AbortSignal.any([request.signal, timeoutController.signal]);
+  const timeout = AbortSignal.timeout(TOKEN_TIMEOUT_MS);
 
   try {
-    let response: Response;
-    try {
-      response = await fetch(`${cloudUrl}/v1/auth/tokens`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Aui-User-Id": userId,
-          "Aui-Workspace-Id": userId,
-        },
-        signal,
-      });
-    } catch {
-      return upstreamErrorResponse(
-        timeoutController.signal.aborted,
-        request.signal.aborted,
-        "Assistant Cloud request failed",
-      );
-    }
-
+    const response = await fetch(`${cloudUrl}/v1/auth/tokens`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Aui-User-Id": userId,
+        "Aui-Workspace-Id": userId,
+      },
+      signal: AbortSignal.any([request.signal, timeout]),
+    });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       return Response.json(
@@ -71,18 +41,7 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
-
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch {
-      return upstreamErrorResponse(
-        timeoutController.signal.aborted,
-        request.signal.aborted,
-        "Assistant Cloud returned an invalid token response",
-      );
-    }
-
+    const data: unknown = await response.json();
     const token =
       typeof data === "object" && data !== null && "token" in data
         ? (data as { token?: unknown }).token
@@ -92,12 +51,16 @@ export async function POST(request: Request) {
         { error: "Assistant Cloud returned an invalid token response" },
         { status: 502 },
       );
-
     return Response.json(
       { token },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } finally {
-    clearTimeout(timer);
+  } catch {
+    return timeout.aborted
+      ? Response.json({ error: "Assistant Cloud timed out" }, { status: 504 })
+      : Response.json(
+          { error: "Assistant Cloud request failed" },
+          { status: 502 },
+        );
   }
 }
