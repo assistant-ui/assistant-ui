@@ -20,6 +20,7 @@ class FakeRedisClient implements RedisLikeClient {
       fields: Record<string, string | Uint8Array>;
     }>
   >();
+  readonly xRangeCounts: Array<number | undefined> = [];
   onFirstAcquire: (() => Promise<void>) | undefined;
   onNextGet: (() => Promise<void>) | undefined;
   private nextStreamId = 0;
@@ -66,19 +67,24 @@ class FakeRedisClient implements RedisLikeClient {
   async xRange(
     key: string,
     start: string,
+    _end?: string,
+    count?: number,
   ): Promise<
     Array<{
       id: string;
       fields: Record<string, string | Uint8Array>;
     }>
   > {
+    this.xRangeCounts.push(count);
     const entries = this.streams.get(key) ?? [];
-    if (start === "-") return entries;
+    if (start === "-")
+      return count === undefined ? entries : entries.slice(0, count);
     const exclusiveId = start.startsWith("(") ? start.slice(1) : start;
     const sequence = (id: string) => Number(id.split("-")[0]);
-    return entries.filter(
+    const matched = entries.filter(
       (entry) => sequence(entry.id) > sequence(exclusiveId),
     );
+    return count === undefined ? matched : matched.slice(0, count);
   }
 
   async pipeline(commands: readonly PipelineCommand[]): Promise<void> {
@@ -120,7 +126,7 @@ const withoutFencedMutations = (client: FakeRedisClient): RedisLikeClient => ({
   setNX: (key, value) => client.setNX(key, value),
   get: (...args) => client.get(...args),
   del: (...args) => client.del(...args),
-  xRange: (key, start) => client.xRange(key, start),
+  xRange: (key, start, end, count) => client.xRange(key, start, end, count),
   pipeline: (...args) => client.pipeline(...args),
   finalizeIfUnchanged: (...args) => client.finalizeIfUnchanged(...args),
 });
@@ -180,6 +186,65 @@ describe("RedisResumableStreamStore", () => {
     }
 
     expect(chunks).toEqual(["legacy"]);
+  });
+
+  it("pages replay reads by readBatchSize", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, {
+      keyPrefix: "test",
+      readBatchSize: 2,
+    });
+    await store.acquire("paged");
+    for (const chunk of ["a", "b", "c", "d", "e"]) {
+      await store.append("paged", encoder.encode(chunk));
+    }
+    await store.finalize("paged", "done");
+
+    const chunks: string[] = [];
+    for await (const entry of store.read(
+      "paged",
+      "",
+      new AbortController().signal,
+    )) {
+      chunks.push(decoder.decode(entry.chunk));
+    }
+
+    expect(chunks).toEqual(["a", "b", "c", "d", "e"]);
+    expect(client.xRangeCounts).toEqual([2, 2, 2]);
+  });
+
+  it("omits the XRANGE count when readBatchSize is not set", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, { keyPrefix: "test" });
+    await store.acquire("unbounded");
+    await store.append("unbounded", encoder.encode("only"));
+    await store.finalize("unbounded", "done");
+
+    for await (const _entry of store.read(
+      "unbounded",
+      "",
+      new AbortController().signal,
+    )) {
+      // consume
+    }
+
+    expect(client.xRangeCounts).toEqual([undefined]);
+  });
+
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])("rejects invalid readBatchSize %s", (readBatchSize) => {
+    expect(
+      () =>
+        new RedisResumableStreamStore(new FakeRedisClient(), {
+          readBatchSize,
+        }),
+    ).toThrow(RangeError);
   });
 
   it("supports custom clients without fenced mutation capabilities", async () => {

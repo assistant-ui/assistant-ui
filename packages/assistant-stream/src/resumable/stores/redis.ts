@@ -69,11 +69,14 @@ function adapt(client: NodeRedisLike): RedisLikeClient {
       if (keys.length === 0) return;
       await client.del(keys.length === 1 ? keys[0]! : keys);
     },
-    async xRange(key, start, end) {
-      const reply = await client.sendCommand<unknown>(
-        ["XRANGE", key, start, end],
-        { typeMapping: { [RESP_BLOB_STRING]: Buffer } },
-      );
+    async xRange(key, start, end, count) {
+      const command: string[] = ["XRANGE", key, start, end];
+      if (count !== undefined) {
+        command.push("COUNT", String(count));
+      }
+      const reply = await client.sendCommand<unknown>(command, {
+        typeMapping: { [RESP_BLOB_STRING]: Buffer },
+      });
       return parseXRangeReply(reply);
     },
     async pipeline(commands) {
