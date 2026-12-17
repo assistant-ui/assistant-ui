@@ -1802,7 +1802,9 @@ function attachBefore(
       (target
         ? writes.find((r) => r.path === target || r.path.endsWith(`/${target}`))
         : undefined) ?? (writes.length === 1 ? writes[0] : undefined);
-    return match ? { ...piece, before: match.before } : piece;
+    return match?.before !== undefined
+      ? { ...piece, before: match.before }
+      : piece;
   });
 }
 
@@ -2252,7 +2254,7 @@ function CommandPiece({
             }
             node.properties["data-diff-line"] = kind;
             node.properties["style"] =
-              `display:block;position:relative;min-height:1lh;margin-inline-start:${outerCol}ch;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
+              `display:block;position:relative;min-height:1lh;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
             const guideColor =
               kind === "add"
                 ? "bg-emerald-600 dark:bg-emerald-400"
