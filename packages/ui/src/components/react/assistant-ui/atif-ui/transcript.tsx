@@ -1561,8 +1561,7 @@ function ShellCommand({
       onMouseLeave={() => setHover(undefined)}
       className={cn(
         ROW,
-        statements &&
-          "cursor-default hover:bg-transparent dark:hover:bg-transparent",
+        statements && "hover:bg-transparent dark:hover:bg-transparent",
       )}
     >
       <span
@@ -1573,13 +1572,7 @@ function ShellCommand({
       >
         <TerminalIcon className={ICON} strokeWidth={1.5} />
       </span>
-      <span
-        ref={box}
-        className={cn(
-          "relative flex min-w-0 flex-col",
-          hover !== undefined && "cursor-pointer",
-        )}
-      >
+      <span ref={box} className="relative flex min-w-0 flex-col">
         {boxes.map((rects, i) =>
           rects.map((rect, j) => {
             const failed = statementState(statements![i]!) === "failed";
