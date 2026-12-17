@@ -326,4 +326,19 @@ describe("AtifTranscript", () => {
     );
     expect(document.querySelector("b")).toBeNull();
   });
+
+  it("shows a run's images as links, never loading them", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([], "![pixel](https://example.com/p.png) ![local](./a.png)"),
+        ])}
+      />,
+    );
+    expect(document.querySelector("img")).toBeNull();
+    const pixel = screen.getByText("pixel").closest("a")!;
+    expect(pixel.getAttribute("href")).toBe("https://example.com/p.png");
+    expect(pixel.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText("local").closest("a")).toBeNull();
+  });
 });

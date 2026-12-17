@@ -545,6 +545,15 @@ const markdownComponents: Components = {
     ) : (
       <span>{children}</span>
     ),
+  // A remote image would tell the run's author who opened it: a link instead.
+  img: ({ src, alt }) =>
+    typeof src === "string" && src ? (
+      <a href={src} target="_blank" rel="noopener noreferrer">
+        {alt || src}
+      </a>
+    ) : (
+      <span>{alt}</span>
+    ),
   pre: ({ children }) => {
     const code = children as ReactElement<{
       className?: string;
