@@ -307,13 +307,12 @@ export const startFakeCloud = async () => {
           url.searchParams,
           body,
         );
+        const isText = typeof result === "string";
+        const payload = isText ? result : JSON.stringify(result);
         response.writeHead(status, {
-          "content-type":
-            typeof result === "string" ? "text/plain" : "application/json",
+          "content-type": isText ? "text/plain" : "application/json",
         });
-        response.end(
-          typeof result === "string" ? result : JSON.stringify(result),
-        );
+        response.end(payload);
       } catch (error) {
         if (!response.headersSent) {
           response.writeHead(500, { "content-type": "application/json" });
