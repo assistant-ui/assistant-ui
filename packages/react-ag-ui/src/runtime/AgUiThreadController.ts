@@ -356,17 +356,18 @@ export class AgUiThreadController {
   private runtime: AssistantRuntime | undefined;
   private readonly session = createMessageRepositorySession({
     decorateExport: (exported, repository) => {
-      const exportedIds = new Set(
-        exported.messages.map(({ message }) => agUiWireMessageId(message)),
-      );
+      let exportedIds: Set<string> | undefined;
       let parentId: string | null = null;
       for (const message of repository.getMessages()) {
-        if (
-          message.metadata.isOptimistic &&
-          !exportedIds.has(agUiWireMessageId(message))
-        ) {
-          exported.messages.push({ parentId, message });
-          exportedIds.add(agUiWireMessageId(message));
+        if (message.metadata.isOptimistic) {
+          exportedIds ??= new Set(
+            exported.messages.map(({ message }) => agUiWireMessageId(message)),
+          );
+          const wireId = agUiWireMessageId(message);
+          if (!exportedIds.has(wireId)) {
+            exported.messages.push({ parentId, message });
+            exportedIds.add(wireId);
+          }
         }
         parentId = message.id;
       }
