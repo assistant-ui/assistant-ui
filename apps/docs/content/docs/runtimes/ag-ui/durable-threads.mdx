@@ -286,7 +286,7 @@ export function CloudRuntimeProvider({ children }: { children: ReactNode }) {
 }
 ```
 
-`getCloudToken` and `getAuthHeaders` stand for your app's Assistant Cloud sign-in and session credentials, so the durable server's `owner` and `cloud` user read the same user.
+`getCloudToken` and `getAuthHeaders` stand for your app's Assistant Cloud sign-in and session credentials, so the durable server's `owner` and `cloud` user read the same user. If your session token rotates after mount, update `agent.headers` whenever it refreshes (or authenticate with session cookies through a custom `fetch` using `credentials: "include"`).
 
 `create` saves the thread's first id as the cloud thread's `external_id`, so the agent sends the same thread id to the durable server before and after a reload, and the server finds the Cloud thread by it.
 

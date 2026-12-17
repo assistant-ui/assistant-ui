@@ -11,12 +11,26 @@ import {
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { DurableHttpAgent } from "@/lib/durable-agent";
 import { durableServerRuns, withDurableRuns } from "@/lib/cloud-durable";
-import { demoUserHeaders } from "@/lib/demo-user";
+import { createRandomId } from "@/lib/random-id";
 
 const baseUrl =
   process.env["NEXT_PUBLIC_DURABLE_AGENT_URL"] ?? "http://localhost:8000";
 
-const headers = demoUserHeaders();
+// A random id kept in this browser stands in for a signed-in user, which
+// suits a local prototype only. In production, take the user from your own
+// session, here and on the durable server.
+const demoUserId = () => {
+  const key = "durable-demo-user";
+  let id = window.localStorage.getItem(key);
+  if (!id) {
+    id = createRandomId();
+    window.localStorage.setItem(key, id);
+  }
+  return id;
+};
+
+const userId = demoUserId();
+const headers = { "X-User-Id": userId };
 
 const cloud = new AssistantCloud({
   baseUrl: process.env["NEXT_PUBLIC_ASSISTANT_BASE_URL"]!,
