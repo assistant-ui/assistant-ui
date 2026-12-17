@@ -101,10 +101,13 @@ export class DurableHttpAgent extends HttpAgent {
     await detached;
   }
 
-  async getThread(threadId = this.threadId): Promise<DurableThread | null> {
+  async getThread(
+    threadId = this.threadId,
+    signal?: AbortSignal,
+  ): Promise<DurableThread | null> {
     const response = await this.fetch(
       `${this.baseUrl}/threads/${encodeURIComponent(threadId)}`,
-      { headers: this.headers },
+      { headers: this.headers, ...(signal ? { signal } : undefined) },
     );
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`GET thread failed: ${response.status}`);

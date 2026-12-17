@@ -3,8 +3,13 @@ import type {
   ThreadHistoryAdapter,
   ThreadMessage,
 } from "@assistant-ui/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { withDurableRuns } from "./cloud-durable";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const message = (id: string, role: "user" | "assistant") =>
   ({
@@ -35,7 +40,7 @@ const setup = (
   } as unknown as ThreadHistoryAdapter & { marker: string };
   const agent = {
     threadId: "durable-1",
-    getThread: vi.fn(async (threadId: string) => {
+    getThread: vi.fn(async (threadId: string, _signal?: AbortSignal) => {
       order.push(`durable:${threadId}`);
       if (thread instanceof Error) throw thread;
       return thread;
@@ -73,10 +78,82 @@ describe("withDurableRuns", () => {
     expect(await history.load()).toBe(stored);
   });
 
-  it("loads from Cloud when the durable server cannot be read", async () => {
+  it("retries, logs a warning, and loads from Cloud when the durable server cannot be read", async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const stored = { messages: [user] };
-    const { history } = setup(stored, new Error("unavailable"));
-    expect(await history.load()).toBe(stored);
+    const error = new Error("unavailable");
+    const { history, agent } = setup(stored, error);
+    const loadPromise = history.load();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await loadPromise).toBe(stored);
+    expect(agent.getThread).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      "withDurableRuns: failed to read durable thread",
+      { threadId: "durable-1", error },
+    );
+  });
+
+  it("retries a transient getThread failure and resumes when the retry succeeds", async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stored = { messages: [user] };
+    const historyAdapter = {
+      load: vi.fn(async () => stored),
+      append: vi.fn(async () => {}),
+    } as unknown as ThreadHistoryAdapter;
+    const agent = {
+      threadId: "durable-1",
+      getThread: vi
+        .fn<
+          (
+            threadId: string,
+            signal?: AbortSignal,
+          ) => Promise<{ running: boolean } | null>
+        >()
+        .mockRejectedValueOnce(new Error("temporary outage"))
+        .mockResolvedValueOnce({ running: true }),
+    };
+    const history = withDurableRuns(historyAdapter, agent);
+
+    const loadPromise = history.load();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(await loadPromise).toEqual({
+      headId: "u1",
+      messages: [user],
+      unstable_resume: true,
+    });
+    expect(agent.getThread).toHaveBeenCalledTimes(2);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("aborts and times out a stalled getThread, retries, logs, and falls back to Cloud", async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stored = { messages: [user] };
+    const historyAdapter = {
+      load: vi.fn(async () => stored),
+      append: vi.fn(async () => {}),
+    } as unknown as ThreadHistoryAdapter;
+    const signals: (AbortSignal | undefined)[] = [];
+    const agent = {
+      threadId: "durable-1",
+      getThread: vi.fn((_threadId: string, signal?: AbortSignal) => {
+        signals.push(signal);
+        return new Promise<{ running: boolean } | null>(() => {});
+      }),
+    };
+    const history = withDurableRuns(historyAdapter, agent);
+
+    const loadPromise = history.load();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(signals[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_250);
+    expect(signals[1]?.aborted).toBe(true);
+    expect(await loadPromise).toBe(stored);
+    expect(agent.getThread).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 
   it("passes everything else through to the Cloud history", async () => {
