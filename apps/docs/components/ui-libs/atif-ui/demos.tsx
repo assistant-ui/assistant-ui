@@ -3,7 +3,9 @@
 import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
 import { AtifTrace } from "@/components/assistant-ui/atif-ui/trace";
 import { AtifTraceHeader } from "@/components/assistant-ui/atif-ui/trace-header";
+import { AtifTranscript } from "@/components/assistant-ui/atif-ui/transcript";
 import { AtifWaterfall } from "@/components/assistant-ui/atif-ui/waterfall";
+import { KITCHEN_SINK } from "./kitchen-sink";
 import { ATIF_SAMPLE } from "./sample";
 
 const DOCUMENT = parseAtif(ATIF_SAMPLE);
@@ -29,4 +31,8 @@ export function WaterfallDemo() {
       <AtifWaterfall document={DOCUMENT} />
     </div>
   );
+}
+
+export function TranscriptDemo() {
+  return <AtifTranscript document={KITCHEN_SINK} className="h-full w-full" />;
 }

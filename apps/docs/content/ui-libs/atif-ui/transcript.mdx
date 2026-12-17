@@ -1,0 +1,96 @@
+---
+title: "Transcript"
+description: "A recorded run as a chat: the prompt, then every word, thought, and tool call of the agent on one timeline."
+---
+
+AtifTranscript renders a run recorded in ATIF v2.0 as a chat. The person's prompt is a message bubble. The agent's turn follows under its model's name, as a timeline: one icon per row in a narrow gutter, and what the row is in one text column beside it. Its words along the way read muted and its last words plain, its thinking summaries are faint, and each tool call is a compact row with an icon for its tool. A run's totals close it. There are no timings per step: [Waterfall](/ui/atif-ui/waterfall) puts the run on a time axis, and [Trace](/ui/atif-ui/trace) shows every step, branch, and field.
+
+Transcript is the view to start with when people read what an agent did. It installs without the other atif-ui blocks. All of them build on `atif-ui-core`, the reader and types, which comes along as a dependency.
+
+The demo above is a kitchen sink: one run that calls the common coding-agent tools, including a shell command that fails mid-chain, heredocs, a subagent, an MCP tool, and a call that errors. Click a command or a tool row to see its response.
+
+## Getting started
+
+<Steps>
+  <Step>
+
+### Parse the document and render it
+
+```tsx title="app/transcript.tsx"
+"use client";
+
+import { AtifTranscript } from "@/components/assistant-ui/atif-ui/transcript";
+import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
+
+export function Transcript({ jsonl }: { jsonl: string }) {
+  return <AtifTranscript document={parseAtif(jsonl)} className="h-dvh" />;
+}
+```
+
+[Trace](/ui/atif-ui/trace#getting-started) covers what `parseAtif` accepts. The transcript scrolls itself when its height is bounded, and fades its content out at an edge it can scroll past.
+
+  </Step>
+</Steps>
+
+## Anatomy
+
+```tsx
+<div data-slot="atif-transcript">{/* scrolls, fades at its edges */}
+  <ol>{/* a 600px column, centered */}
+    <li aria-label="Prompt">{/* the person's message, Markdown */}</li>
+    <li aria-label="Agent">
+      <p>{/* the avatar, the model ("Opus 5.5"), and its effort ("Medium") */}</p>
+      {/* the timeline, one row per thing the agent did: */}
+      {/* its words (a speech icon), its thinking summaries (a brain icon) */}
+      <button data-slot="atif-transcript-command" data-status="done | failed | unknown">
+        {/* a shell command: the terminal icon, then the command folded and highlighted */}
+      </button>
+      <div data-slot="atif-transcript-call" data-tool="read | write | edit | glob | grep | list | fetch | search | todo | task | mcp | other" data-status="done | failed | unknown">
+        {/* any other call: its icon, verb, subject, and a short fact */}
+      </div>
+    </li>
+    <li aria-label="The run">{/* a check or a cross, then the run's totals */}</li>
+  </ol>
+</div>
+```
+
+The first user step is the prompt, and each later user step with text is a message of its own. The agent's steps up to the next user step are one turn, read in the order the agent produced them: each `content` part in turn, an `action` part showing the matching entry of `actions` in its place, and actions no part points at after the step's content. The first agent turn is headed by the trajectory's model, named as people say it (`claude-opus-5-5` reads `Opus 5.5`), and its `reasoning_effort`. Thinking shows its first two lines and opens whole on a click.
+
+### Shell commands
+
+A call with a `canonical.shell_command`, or a shell tool (`Bash`, `run_shell_command`) with a `command` argument, is a line of its own after a terminal icon: green when it exited 0, red when it failed, grey when the trace has no result. Calls in a row with no words between them sit together. The command is laid out by [cmdfold](https://www.npmjs.com/package/cmdfold), one command per line with what is inside loops and `if`s indented, and highlighted as bash in GitHub's light and dark themes. A heredoc's body is highlighted in the language of the file it writes (`cat > route.ts <<'EOF'` reads as TypeScript), two columns in from the line that opens it, with its `<<'EOF'` and closing `EOF` muted as one pair. Faint indent guides run down each level, as an editor draws them. Long lines wrap; nothing scrolls sideways.
+
+A click on a command opens what it printed and its exit status in a dialog.
+
+When the action carries a per-command record under `extensions["com.assistant-ui.bakeoff"].commands`, each line that ran gets a dot of its own, green or red by its own exit status (a ring when the record cannot tell), a line that never ran is faded, and a click on a line opens that command's own output. Each entry is `{ text, exit_code?, output?, truncated?, start_time?, end_time? }`, one per simple command bash ran, in order; `BAKEOFF_NAMESPACE` and `BakeoffCommand` are exported for producers.
+
+### Other tools
+
+Every other call is a row: an icon for its kind, a verb, its subject, and a short fact. The kind comes from `canonical` first (a `subagent`, an `mcp` call, a `file_read`, `file_write`, `file_search`, `web_fetch`, or `search`), then from the tool's name, so Claude Code's, Gemini CLI's, and Codex's tools are all recognized.
+
+| Kind | Tools | Row |
+|------|-------|-----|
+| read | `Read`, `read_file` | the path, and the lines read |
+| write | `Write`, `write_file` | the path, and its line count |
+| edit | `Edit`, `MultiEdit`, `replace` | the path, the edit count, and lines added and removed |
+| glob, grep, list | `Glob`, `Grep`, `LS` | the pattern or path, and how many results came back |
+| fetch, search | `WebFetch`, `WebSearch` | the URL or the query |
+| todo | `TodoWrite`, `update_plan` | how many are done, and the list as a checklist under it |
+| task | `Task`, or any call with `canonical.subagent` | its description; the subagent's own steps open under it |
+| mcp | `mcp__<server>__<tool>`, or `canonical.mcp` | the server and tool, and a summary of its arguments |
+| other | anything else | the tool's name, and a summary of its arguments |
+
+A failed call (`errored`, `error`, or a non-zero exit code) has a red icon and its error's first line under the row. A click on a row opens its input and output in a dialog: an edit's change as a diff, a written file in its language, and any other call's arguments as JSON. A subagent's row opens its trajectory in place, as a nested timeline, found as [Trace](/ui/atif-ui/trace#anatomy) finds it.
+
+Paths under the trajectory's `environments[].cwd` are written from there. The totals line reads `Worked for 1m 08s · 10 steps · 412.8k in · 6.9k out · $1.37`, from `atifTotals`; its icon is a cross when the run's status is `failed`, `cancelled`, `max_steps`, or `context_limit`. Branches other than subagents (retries, rewinds, forks) are left out; Trace shows them.
+
+## API reference
+
+### AtifTranscript
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `document` | `AtifTrajectoriesDocument` | required | The parsed run. |
+| `className` | `string` | | Merged onto the root, the element that scrolls. |
+
+All other `div` props are forwarded to the root.

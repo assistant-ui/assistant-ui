@@ -1124,6 +1124,21 @@ const atifUiRegistryItems: RegistryItem[] = [
     ],
   },
   {
+    name: "atif-ui-transcript",
+    type: "registry:component",
+    title: "Transcript",
+    description:
+      "An ATIF v2.0 run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a dialog, and the run's totals.",
+    files: [atifUiFile("transcript.tsx")],
+    dependencies: ["cmdfold", "lucide-react", "react-markdown", "remark-gfm"],
+    registryDependencies: [
+      "dialog",
+      "https://r.assistant-ui.com/elements-shiki-highlighter.json",
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/atif-ui-core.json",
+    ],
+  },
+  {
     name: "atif-ui-trace-header",
     type: "registry:component",
     title: "Trace header",

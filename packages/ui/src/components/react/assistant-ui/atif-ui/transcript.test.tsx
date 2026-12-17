@@ -1,0 +1,284 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
+import { AtifTranscript, BAKEOFF_NAMESPACE } from "./transcript";
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+afterEach(cleanup);
+
+const doc = (
+  steps: Step[],
+  more: Partial<AtifTrajectoriesDocument> = {},
+): AtifTrajectoriesDocument => ({
+  meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
+  trajectories: [
+    {
+      type: "trajectory",
+      trajectory_id: "root",
+      trajectory: {
+        status: "completed",
+        agent: {
+          name: "claude-code",
+          model: { name: "claude-opus-5-5", reasoning_effort: "medium" },
+        },
+        environments: [{ cwd: "/repo" }],
+      },
+      steps,
+    },
+  ],
+  ...more,
+});
+
+const agent = (actions: Action[], text?: string): Step => ({
+  source: "agent",
+  content: [
+    ...(text ? [{ type: "text", text }] : []),
+    ...actions.map((a) => ({ type: "action", action_id: a.action_id })),
+  ],
+  actions,
+});
+
+describe("AtifTranscript", () => {
+  it("reads the run as a chat headed by the model, closed by its totals", () => {
+    render(
+      <AtifTranscript
+        document={doc(
+          [
+            {
+              source: "user",
+              content: [{ type: "text", text: "Add a health check" }],
+            },
+            {
+              source: "agent",
+              content: [
+                {
+                  type: "reasoning",
+                  reasoning: { text: "Find the routes first." },
+                },
+                { type: "text", text: "Looking around." },
+              ],
+            },
+            {
+              source: "agent",
+              content: [{ type: "text", text: "Done: **added** it." }],
+            },
+          ],
+          {
+            sessions: [
+              {
+                type: "session",
+                session_id: "s",
+                session: {
+                  final_metrics: {
+                    total_duration_ms: 18_000,
+                    total_steps: 3,
+                    total_input_tokens: 140_500,
+                    total_output_tokens: 1_500,
+                    total_cost_usd: 0.16,
+                  },
+                },
+              },
+            ],
+          },
+        )}
+      />,
+    );
+
+    expect(screen.getByLabelText("Prompt").textContent).toBe(
+      "Add a health check",
+    );
+    const turn = screen.getByLabelText("Agent");
+    expect(within(turn).getByText("Opus 5.5")).toBeTruthy();
+    expect(within(turn).getByText("· Medium")).toBeTruthy();
+    expect(within(turn).getByText("Find the routes first.")).toBeTruthy();
+    expect(within(turn).getByText("added").tagName).toBe("STRONG");
+    expect(screen.getByLabelText("The run").textContent).toBe(
+      "Worked for 18s · 3 steps · 140.5k in · 1.5k out · $0.16",
+    );
+  });
+
+  it("names each tool call by what it did, and marks a failed one", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/server.ts",
+                old_string: "users(app);\nbilling(app);",
+                new_string: "users(app);\nbilling(app);\nhealth(app);",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "read",
+              name: "Read",
+              arguments: { file_path: "/repo/src/health.ts" },
+              errored: true,
+              error: { message: "File does not exist." },
+            },
+            {
+              action_id: "mcp",
+              name: "mcp__linear__create_issue",
+              arguments: { title: "Point the balancer at /health" },
+            },
+            {
+              action_id: "todo",
+              name: "TodoWrite",
+              arguments: {
+                todos: [
+                  { content: "Add the route", status: "completed" },
+                  { content: "Test it", status: "in_progress" },
+                ],
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = document.querySelectorAll(
+      '[data-slot="atif-transcript-call"]',
+    );
+    expect([...calls].map((call) => call.getAttribute("data-tool"))).toEqual([
+      "edit",
+      "read",
+      "mcp",
+      "todo",
+    ]);
+    expect(calls[0]!.textContent).toBe("Edit src/server.ts+1");
+    expect(calls[1]!.getAttribute("data-status")).toBe("failed");
+    expect(calls[1]!.textContent).toContain("File does not exist.");
+    expect(calls[2]!.textContent).toBe(
+      "linear · create_issue Point the balancer at /health",
+    );
+    const todos = within(calls[3] as HTMLElement).getByRole("list", {
+      name: "Todos",
+    });
+    expect(
+      [...todos.querySelectorAll("li")].map((li) =>
+        li.getAttribute("data-status"),
+      ),
+    ).toEqual(["completed", "in_progress"]);
+  });
+
+  it("opens a call's response in a dialog", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "glob",
+              name: "Glob",
+              arguments: { pattern: "src/**/*.ts" },
+              output: [{ type: "text", text: "src/a.ts\nsrc/b.ts" }],
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Glob"));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("src/a.ts src/b.ts", {
+        normalizer: (s) => s.replace(/\s+/g, " "),
+      }),
+    ).toBeTruthy();
+  });
+
+  it("opens a subagent's steps under the call that spawned it", () => {
+    const document = doc([
+      agent([
+        {
+          action_id: "task",
+          name: "Task",
+          arguments: { description: "Review the route", prompt: "Review" },
+          canonical: { subagent: { trajectory_id: "child" } },
+        },
+      ]),
+    ]);
+    document.trajectories.push({
+      type: "trajectory",
+      trajectory_id: "child",
+      trajectory: { parent_trajectory_id: "root" },
+      steps: [
+        { source: "user", content: [{ type: "text", text: "Review" }] },
+        {
+          source: "agent",
+          content: [{ type: "text", text: "Nothing sensitive." }],
+        },
+      ],
+    });
+    render(<AtifTranscript document={document} />);
+
+    expect(screen.queryByText("Nothing sensitive.")).toBeNull();
+    fireEvent.click(screen.getByText("Review the route"));
+    expect(screen.getByText("Nothing sensitive.")).toBeTruthy();
+  });
+
+  it("marks each recorded shell command and opens its own output", async () => {
+    const command = "pnpm build && pnpm test && echo ok";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "bash",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 1 } },
+              output: [{ type: "text", text: "the whole call's output" }],
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    { text: "pnpm build", exit_code: 0, output: "built" },
+                    { text: "pnpm test", exit_code: 1, output: "1 failed" },
+                  ],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const row = document.querySelector(
+      '[data-slot="atif-transcript-command"]',
+    )!;
+    expect(row.getAttribute("data-status")).toBe("failed");
+    const lines = await screen.findAllByText(
+      (_, element) => element?.hasAttribute("data-command-line") ?? false,
+      {},
+      { timeout: 5000 },
+    );
+    expect(lines.map((line) => line.textContent)).toEqual([
+      "pnpm build &&",
+      "  pnpm test &&",
+      "  echo ok",
+    ]);
+    expect(lines[2]!.style.opacity).toBe("0.45");
+    expect(lines[0]!.style.opacity).toBe("");
+
+    fireEvent.click(lines[1]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("1 failed")).toBeTruthy();
+    expect(within(dialog).getByText("Output · exit status 1")).toBeTruthy();
+  });
+});

@@ -5,7 +5,9 @@ description: "Any agent's recorded run, turn by turn, with its tool calls and su
 
 AtifTrace renders a run recorded in ATIF v2.0, the Agent Trajectory Interchange Format: the user's and the system's turns, the agent's text and thinking, every tool call with its arguments and output, and the subagents, retries, and forks that branched off the run. The assistant-ui runtime does not record traces, so this block has only a standalone form: you pass the document in.
 
-It installs without the other atif-ui blocks, [Trace header](/ui/atif-ui/trace-header) and [Waterfall](/ui/atif-ui/waterfall). All three build on `atif-ui-core`, the reader and types, which comes along as a dependency.
+To show people what an agent did, start with [Transcript](/ui/atif-ui/transcript), which reads a run as a chat; Trace shows every step, branch, and field.
+
+It installs without the other atif-ui blocks, [Transcript](/ui/atif-ui/transcript), [Trace header](/ui/atif-ui/trace-header), and [Waterfall](/ui/atif-ui/waterfall). All of them build on `atif-ui-core`, the reader and types, which comes along as a dependency.
 
 ATIF v2.0 is still a draft, [RFC 0004](https://github.com/harbor-framework/harbor/pull/4134) in the Harbor project. The types in `atif-ui/atif.ts` follow its revision of December 5, 2026 (commit `67d6cac`), which the top of the file names.
 

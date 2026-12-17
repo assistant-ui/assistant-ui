@@ -7,6 +7,14 @@ export const registry: UiLibRegistry = {
       description: "Each installs on its own over the shared ATIF reader.",
       elements: [
         {
+          slug: "transcript",
+          title: "Transcript",
+          description:
+            "A recorded run as a chat: the prompt, then every word, thought, and tool call of the agent on one timeline.",
+          wide: true,
+          tall: true,
+        },
+        {
           slug: "trace",
           title: "Trace",
           description:
