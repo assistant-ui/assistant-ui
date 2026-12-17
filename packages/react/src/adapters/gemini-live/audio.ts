@@ -8,7 +8,7 @@ export const encodePcm16 = (samples: Float32Array): string => {
   const view = new DataView(bytes.buffer);
   for (let i = 0; i < samples.length; i++) {
     const s = Math.max(-1, Math.min(1, samples[i]!));
-    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    view.setInt16(i * 2, (s < 0 ? s * 0x8000 : s * 0x7fff) | 0, true);
   }
   return bytesToBase64(bytes);
 };
@@ -49,15 +49,19 @@ const createLowPass = (ratio: number) => {
     const alpha = sine / (2 * q);
     const a0 = 1 + alpha;
     const b = (1 - cosine) / (2 * a0);
-    return { b, a1: (-2 * cosine) / a0, a2: (1 - alpha) / a0, z1: 0, z2: 0 };
+    return { b, a1: (-2 * cosine) / a0, a2: (1 - alpha) / a0 };
   });
+  // Filter memory lives in a typed array, because object fields that start as
+  // integer zeros change representation on the first sample and deoptimize.
+  const z = new Float64Array(sections.length * 2);
   return (samples: Float32Array) => {
     for (let i = 0; i < samples.length; i++) {
       let x = samples[i]!;
-      for (const s of sections) {
-        const y = s.b * x + s.z1;
-        s.z1 = 2 * s.b * x - s.a1 * y + s.z2;
-        s.z2 = s.b * x - s.a2 * y;
+      for (let k = 0; k < sections.length; k++) {
+        const s = sections[k]!;
+        const y = s.b * x + z[2 * k]!;
+        z[2 * k] = 2 * s.b * x - s.a1 * y + z[2 * k + 1]!;
+        z[2 * k + 1] = s.b * x - s.a2 * y;
         x = y;
       }
       samples[i] = x;
@@ -73,7 +77,8 @@ class PcmCapture extends AudioWorkletProcessor {
     this.chunk = Math.round(options.processorOptions.targetRate / 50);
     this.position = 0;
     this.last = 0;
-    this.pending = [];
+    this.pending = new Float32Array(this.chunk * 2);
+    this.count = 0;
     this.sections = [];
     if (this.ratio > 1) {
       const omega = (Math.PI * 0.9) / this.ratio;
@@ -83,9 +88,10 @@ class PcmCapture extends AudioWorkletProcessor {
         const alpha = sine / (2 * q);
         const a0 = 1 + alpha;
         const b = (1 - cosine) / (2 * a0);
-        this.sections.push({ b, a1: (-2 * cosine) / a0, a2: (1 - alpha) / a0, z1: 0, z2: 0 });
+        this.sections.push({ b, a1: (-2 * cosine) / a0, a2: (1 - alpha) / a0 });
       }
     }
+    this.z = new Float64Array(this.sections.length * 2);
   }
   process(inputs) {
     const channels = inputs[0];
@@ -95,12 +101,14 @@ class PcmCapture extends AudioWorkletProcessor {
       for (let i = 0; i < input.length; i++) input[i] += channels[c][i];
     if (channels.length > 1)
       for (let i = 0; i < input.length; i++) input[i] /= channels.length;
+    const z = this.z;
     for (let i = 0; i < input.length; i++) {
       let x = input[i];
-      for (const s of this.sections) {
-        const y = s.b * x + s.z1;
-        s.z1 = 2 * s.b * x - s.a1 * y + s.z2;
-        s.z2 = s.b * x - s.a2 * y;
+      for (let k = 0; k < this.sections.length; k++) {
+        const s = this.sections[k];
+        const y = s.b * x + z[2 * k];
+        z[2 * k] = 2 * s.b * x - s.a1 * y + z[2 * k + 1];
+        z[2 * k + 1] = s.b * x - s.a2 * y;
         x = y;
       }
       input[i] = x;
@@ -109,14 +117,19 @@ class PcmCapture extends AudioWorkletProcessor {
       const index = Math.floor(this.position);
       const prev = index < 0 ? this.last : input[index];
       const next = input[index + 1];
-      this.pending.push(prev + (next - prev) * (this.position - index));
+      if (this.count === this.pending.length) {
+        const grown = new Float32Array(this.count * 2);
+        grown.set(this.pending);
+        this.pending = grown;
+      }
+      this.pending[this.count++] = prev + (next - prev) * (this.position - index);
       this.position += this.ratio;
     }
     this.position -= input.length;
     this.last = input[input.length - 1];
-    if (this.pending.length >= this.chunk) {
-      this.port.postMessage(Float32Array.from(this.pending));
-      this.pending = [];
+    if (this.count >= this.chunk) {
+      this.port.postMessage(this.pending.slice(0, this.count));
+      this.count = 0;
     }
     return true;
   }
@@ -132,17 +145,21 @@ export const createResampler = (ratio: number) => {
     if (input.length === 0) return new Float32Array(0);
     const samples = lowPass ? input.slice() : input;
     lowPass?.(samples);
-    const out: number[] = [];
+    // One slot of headroom covers float rounding in the step count.
+    const out = new Float32Array(
+      Math.max(0, Math.ceil((samples.length - 1 - position) / ratio)) + 1,
+    );
+    let count = 0;
     while (position < samples.length - 1) {
       const index = Math.floor(position);
       const prev = index < 0 ? last : samples[index]!;
       const next = samples[index + 1]!;
-      out.push(prev + (next - prev) * (position - index));
+      out[count++] = prev + (next - prev) * (position - index);
       position += ratio;
     }
     position -= samples.length;
     last = samples[samples.length - 1]!;
-    return Float32Array.from(out);
+    return out.subarray(0, count);
   };
 };
 
