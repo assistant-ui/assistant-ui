@@ -11,15 +11,18 @@ const DIRECTIVE_RE = new RegExp(
  * Default directive formatter using the `:type[label]{name=id}` syntax.
  *
  * When `id` equals `label`, the `{name=…}` attribute is omitted for brevity.
- * Labels containing `]` or distinct IDs containing `}` use
- * `:type{label="..." name="..."}` with JSON-quoted values instead. The `name`
- * field is omitted when it equals the label. Existing bracket syntax stays literal.
+ * Labels containing `]` or line feeds, and distinct IDs containing `}` or
+ * line feeds, use `:type{label="..." name="..."}` with JSON-quoted values.
+ * The `name` field is omitted when it equals the label; other values remain in
+ * bracket syntax.
  */
 export const defaultDirectiveFormatter: DirectiveFormatter = {
   serialize(item: TriggerItem): string {
     if (
       item.label.includes("]") ||
-      (item.id !== item.label && item.id.includes("}"))
+      item.label.includes("\n") ||
+      (item.id !== item.label &&
+        (item.id.includes("}") || item.id.includes("\n")))
     ) {
       const name =
         item.id !== item.label ? ` name=${JSON.stringify(item.id)}` : "";

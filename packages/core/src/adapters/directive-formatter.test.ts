@@ -10,6 +10,8 @@ describe("directive field roundtrips", () => {
     { type: "file", label: 'a]"b\\c', id: 'c}d"e\\f' },
     { type: "file", label: "目录 [首页]", id: "目录/{首页}" },
     { type: "file", label: "]".repeat(1024), id: "}".repeat(1024) },
+    { type: "file", label: "report\nv2.txt", id: "report\nv2.txt" },
+    { type: "file", label: "report.txt", id: "docs/report\nv2.txt" },
   ])("preserves $label and its ID", (item) => {
     const text = defaultDirectiveFormatter.serialize(item);
     expect(defaultDirectiveFormatter.parse(text)).toEqual([
@@ -30,7 +32,7 @@ describe("directive field roundtrips", () => {
     ]);
   });
 
-  it("uses quoted fields only when a delimiter needs encoding", () => {
+  it("uses quoted fields when bracket syntax cannot represent a value", () => {
     expect(
       defaultDirectiveFormatter.serialize({
         type: "file",
@@ -52,6 +54,20 @@ describe("directive field roundtrips", () => {
         id: "{id}.tsx",
       }),
     ).toBe(":file[{id}.tsx]");
+    expect(
+      defaultDirectiveFormatter.serialize({
+        type: "file",
+        label: "report\nv2.txt",
+        id: "report\nv2.txt",
+      }),
+    ).toBe(':file{label="report\\nv2.txt"}');
+    expect(
+      defaultDirectiveFormatter.serialize({
+        type: "file",
+        label: "report.txt",
+        id: "docs/report\nv2.txt",
+      }),
+    ).toBe(':file{label="report.txt" name="docs/report\\nv2.txt"}');
   });
 
   it("parses quoted and ordinary mentions together without changing surrounding text", () => {
