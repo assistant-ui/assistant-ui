@@ -591,12 +591,14 @@ export {
 
 export {
   McpAppRenderer,
+  McpAppView,
   McpAppsRemoteHost,
   getMcpAppFromToolPart,
 } from "./mcp-apps";
 export type {
   McpAppPartOptions,
   McpAppRendererOptions,
+  McpAppViewProps,
   McpAppMetadata,
   McpAppResource,
   McpAppResourceMeta,

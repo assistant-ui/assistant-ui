@@ -38,11 +38,20 @@ vi.mock("@assistant-ui/store", async (importOriginal) => ({
 vi.mock("./app-frame", () => ({
   McpAppFrame: (props: unknown) => {
     framePropsMock(props);
-    return null;
+    return (
+      <div
+        data-testid="mcp-frame"
+        data-html={(props as { resource: { html: string } }).resource.html}
+      />
+    );
   },
 }));
 
-import { McpAppRenderer, type McpAppRendererOptions } from "./McpAppRenderer";
+import {
+  McpAppRenderer,
+  McpAppView,
+  type McpAppRendererOptions,
+} from "./McpAppRenderer";
 import { McpAppsRemoteHost } from "./McpAppsRemoteHost";
 
 const useHost = ({ host }: { host: McpAppsHost }) => host;
@@ -891,5 +900,143 @@ describe("McpAppRenderer", () => {
     expect(host.callTool).toHaveBeenCalledWith({ name: "search" });
     expect(host.readResource).toHaveBeenCalledWith({ uri: "ui://resource" });
     expect(host.listResources).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("McpAppView", () => {
+  beforeEach(() => {
+    framePropsMock.mockReset();
+  });
+
+  it("renders late authorized metadata and updates output without reloading", async () => {
+    const host = loadingHost();
+    const app = { resourceUri: "ui://charts/sales", serverId: "charts" };
+    const view = render(
+      <McpAppView host={host} fallback={<span>Ordinary fallback</span>} />,
+    );
+    expect(view.getByText("Ordinary fallback")).toBeTruthy();
+    expect(host.loadResource).not.toHaveBeenCalled();
+
+    view.rerender(<McpAppView host={host} app={app} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(app));
+    expect(framePropsCalls().at(-1)?.output).toBeUndefined();
+
+    const output = { structuredContent: { count: 3 } };
+    view.rerender(<McpAppView host={host} app={app} output={output} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.output).toBe(output));
+    expect(host.loadResource).toHaveBeenCalledOnce();
+  });
+
+  it("ignores an in-flight load superseded by another app on the same view", async () => {
+    const stale = createDeferred<{
+      uri: string;
+      mimeType: "text/html;profile=mcp-app";
+      html: string;
+    }>();
+    const host = {
+      ...loadingHost(),
+      loadResource: vi.fn(({ uri }: { uri: string }) =>
+        uri === "ui://charts/old"
+          ? stale.promise
+          : Promise.resolve({
+              uri,
+              mimeType: "text/html;profile=mcp-app" as const,
+              html: "fresh",
+            }),
+      ),
+    };
+    const oldApp = { resourceUri: "ui://charts/old", serverId: "charts" };
+    const newApp = { resourceUri: "ui://charts/new", serverId: "charts" };
+    const view = render(<McpAppView host={host} app={oldApp} />);
+    await waitFor(() => expect(host.loadResource).toHaveBeenCalledOnce());
+
+    view.rerender(<McpAppView host={host} app={newApp} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(newApp));
+    await act(async () => {
+      stale.resolve({
+        uri: oldApp.resourceUri,
+        mimeType: "text/html;profile=mcp-app",
+        html: "stale",
+      });
+      await stale.promise;
+    });
+    expect(framePropsCalls().at(-1)?.app).toEqual(newApp);
+    expect(
+      framePropsCalls().some((props) => props.resource.html === "stale"),
+    ).toBe(false);
+    const frames = view.getAllByTestId("mcp-frame");
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.getAttribute("data-html")).toBe("fresh");
+  });
+
+  it("does not render an in-flight load after authorization is withdrawn", async () => {
+    const resource = createDeferred<{
+      uri: string;
+      mimeType: "text/html;profile=mcp-app";
+      html: string;
+    }>();
+    const host = {
+      ...loadingHost(),
+      loadResource: vi.fn(() => resource.promise),
+    };
+    const app = { resourceUri: "ui://charts/sales", serverId: "charts" };
+    const view = render(<McpAppView host={host} app={app} />);
+    await waitFor(() => expect(host.loadResource).toHaveBeenCalledOnce());
+
+    view.rerender(<McpAppView host={host} fallback={<span>Withdrawn</span>} />);
+    expect(view.getByText("Withdrawn")).toBeTruthy();
+    await act(async () => {
+      resource.resolve({
+        uri: app.resourceUri,
+        mimeType: "text/html;profile=mcp-app",
+        html: "stale",
+      });
+      await resource.promise;
+    });
+    expect(framePropsMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects data-plane requests from a superseded app scope", async () => {
+    const hostA = loadingHost();
+    const hostB = loadingHost();
+    const app = { resourceUri: "ui://charts/sales", serverId: "charts" };
+    const view = render(<McpAppView host={hostA} app={app} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(app));
+    const previous = framePropsCalls().at(-1)!.handlers!;
+    const nextApp = { ...app, serverId: "other" };
+    view.rerender(<McpAppView host={hostB} app={nextApp} />);
+    await waitFor(() => expect(framePropsCalls().at(-1)?.app).toEqual(nextApp));
+
+    await expect(previous.callTool!({ name: "search" })).rejects.toThrow(
+      "no longer active",
+    );
+    await expect(
+      previous.readResource!({ uri: "ui://resource" }),
+    ).rejects.toThrow("no longer active");
+    await expect(previous.listResources!()).rejects.toThrow("no longer active");
+    for (const host of [hostA, hostB]) {
+      expect(host.callTool).not.toHaveBeenCalled();
+      expect(host.readResource).not.toHaveBeenCalled();
+      expect(host.listResources).not.toHaveBeenCalled();
+    }
+    const current = framePropsCalls().at(-1)!.handlers!;
+    await current.callTool!({ name: "search" });
+    expect(hostB.callTool).toHaveBeenCalledWith({
+      name: "search",
+      serverId: "other",
+    });
+  });
+
+  it("does not load non-MCP resource URIs", () => {
+    const host = loadingHost();
+    const view = render(
+      <McpAppView
+        host={host}
+        app={{ resourceUri: "https://example.com" }}
+        fallback={<span>Ordinary fallback</span>}
+      />,
+    );
+    expect(view.getByText("Ordinary fallback")).toBeTruthy();
+    expect(host.loadResource).not.toHaveBeenCalled();
   });
 });
