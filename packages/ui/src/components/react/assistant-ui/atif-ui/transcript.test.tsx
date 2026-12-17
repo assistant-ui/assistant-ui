@@ -522,4 +522,125 @@ describe("AtifTranscript", () => {
       document.createRange = origCreateRange;
     }
   });
+
+  it("keeps mutating flags and unspaced redirects at full brightness, and avoids double-fading unrecorded read icons", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "unrecorded-read",
+              name: "Bash",
+              arguments: { command: "ls -la" },
+              canonical: { shell_command: { command: "ls -la", exit_code: 0 } },
+            },
+            {
+              action_id: "nospace-redir",
+              name: "Bash",
+              arguments: { command: "ls>out.txt" },
+              canonical: {
+                shell_command: { command: "ls>out.txt", exit_code: 0 },
+              },
+            },
+            {
+              action_id: "find-delete",
+              name: "Bash",
+              arguments: { command: "find . -name '*.tmp' -delete" },
+              canonical: {
+                shell_command: {
+                  command: "find . -name '*.tmp' -delete",
+                  exit_code: 0,
+                },
+              },
+            },
+            {
+              action_id: "git-branch-delete",
+              name: "Bash",
+              arguments: { command: "git branch -D old" },
+              canonical: {
+                shell_command: { command: "git branch -D old", exit_code: 0 },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const rows = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-command"]',
+    );
+    // Unrecorded read row fades on the button only, not a second time on its icon.
+    expect(rows[0]!.className).toContain("opacity-[0.48]");
+    expect(rows[0]!.querySelector("span")!.className).not.toContain(
+      "opacity-[0.48]",
+    );
+    // Mutating commands stay bright.
+    expect(rows[1]!.className).not.toContain("opacity-[0.48]");
+    expect(rows[2]!.className).not.toContain("opacity-[0.48]");
+    expect(rows[3]!.className).not.toContain("opacity-[0.48]");
+  });
+
+  it("skips inline diff for unquoted heredocs with shell expansion, and illuminates recorded read lines on focus", async () => {
+    const command = "cat > out.txt <<EOF\nhello $USER\nEOF";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "expanding",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    {
+                      text: command,
+                      exit_code: 0,
+                      redirects: [
+                        {
+                          path: "out.txt",
+                          mode: "write",
+                          fd: "stdout",
+                          before: "hello world\n",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              action_id: "read-focus",
+              name: "Bash",
+              arguments: { command: "ls -a" },
+              canonical: { shell_command: { command: "ls -a", exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [{ text: "ls -a", exit_code: 0, stdout: "a\n" }],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    await screen.findAllByText(
+      (_, element) => element?.hasAttribute("data-command-line") ?? false,
+      {},
+      { timeout: 5000 },
+    );
+    expect(document.querySelectorAll("[data-diff-line]").length).toBe(0);
+
+    const rows = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-command"]',
+    );
+    const readRow = rows[1]!;
+    const wrapper = readRow.querySelectorAll("span")[1] as HTMLElement;
+    fireEvent.focus(readRow);
+    expect(wrapper.style.getPropertyValue("--st-all")).toBe("1");
+    fireEvent.blur(readRow);
+    expect(wrapper.style.getPropertyValue("--st-all")).toBe("");
+  });
 });

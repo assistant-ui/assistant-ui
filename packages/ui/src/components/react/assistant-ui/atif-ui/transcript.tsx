@@ -1235,6 +1235,8 @@ interface Piece {
   body?: true;
   target?: string;
   openLine?: number;
+  quoted?: boolean;
+  stripTabs?: boolean;
   before?: string;
   /** Where `<<'EOF'` sits on the piece's last line. */
   opens?: { at: number; length: number };
@@ -1324,6 +1326,8 @@ function piecesOf(command: string): Piece[] {
         body: true,
         ...(target && { target }),
         openLine: i,
+        quoted: Boolean(open[1]),
+        stripTabs: open[0].startsWith("<<-"),
         from: i + 1,
       });
     }
@@ -1568,6 +1572,33 @@ const GIT_READ = new Set([
   "for-each-ref",
 ]);
 
+const FIND_EDIT_FLAGS = new Set([
+  "-delete",
+  "-exec",
+  "-execdir",
+  "-ok",
+  "-okdir",
+  "-fprint",
+  "-fprint0",
+  "-fprintf",
+  "-fls",
+]);
+const GIT_BRANCH_EDIT_FLAGS = new Set([
+  "-d",
+  "-D",
+  "-m",
+  "-M",
+  "-c",
+  "-C",
+  "--delete",
+  "--move",
+  "--copy",
+  "--set-upstream-to",
+  "-u",
+  "--unset-upstream",
+  "--edit-description",
+]);
+
 function statementRole(text: string, ran?: BakeoffCommand | "skipped"): Role {
   if (
     ran &&
@@ -1577,11 +1608,13 @@ function statementRole(text: string, ran?: BakeoffCommand | "skipped"): Role {
     return "edit";
   }
   const first = text.split("\n", 1)[0]!.trim();
-  // Strip quoted strings, /dev/null sinks, and fd duplications (`2>&1`, `>&2`) before checking for file redirects.
+  // Strip quoted strings, heredocs/herestrings (`<<`, `<<<`), /dev/null sinks, and fd duplications (`2>&1`, `>&2`)
+  // before checking for output redirections (`>`, `>>`, `>|`, `&>`, `2>`), with or without a leading space.
   const stripped = first
     .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "")
+    .replace(/<<<?|<<-/g, "")
     .replace(/(?:[0-9]*&?>>?\|?\s*\/dev\/null|[0-9]*>&[0-9-]+)/g, "");
-  if (/(?:^|[\s])(?:1?>>?\|?)(?!&)/.test(stripped)) return "edit";
+  if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
   let rest = first;
   for (let was = ""; was !== rest;) {
     was = rest;
@@ -1595,13 +1628,48 @@ function statementRole(text: string, ran?: BakeoffCommand | "skipped"): Role {
   const cmd = tokens[0]?.split("/").pop();
   if (!cmd) return "neutral";
   if (EDIT_VERBS.has(cmd)) return "edit";
-  if (cmd === "sed" || cmd === "perl") {
-    return tokens.some((t) => /^-[a-zA-Z]*i/.test(t) || t === "--in-place")
+  if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
+    return tokens.some(
+      (t) => /^-[a-zA-Z]*i/.test(t) || t === "--in-place" || t === "--inplace",
+    )
+      ? "edit"
+      : "read";
+  }
+  if (cmd === "find") {
+    return tokens.some((t) => FIND_EDIT_FLAGS.has(t)) ? "edit" : "read";
+  }
+  if (cmd === "sort") {
+    return tokens.some(
+      (t) => t === "-o" || t.startsWith("-o") || t.startsWith("--output"),
+    )
       ? "edit"
       : "read";
   }
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
   if (cmd === "git") {
+    if (sub === "branch") {
+      const restArgs = tokens.slice(tokens.indexOf(sub) + 1);
+      if (
+        restArgs.some(
+          (t) =>
+            GIT_BRANCH_EDIT_FLAGS.has(t) || t.startsWith("--set-upstream-to="),
+        )
+      ) {
+        return "edit";
+      }
+      const listOnly = restArgs.some(
+        (t) =>
+          t === "-l" ||
+          t === "--list" ||
+          t === "-a" ||
+          t === "--all" ||
+          t === "-r" ||
+          t === "--remotes" ||
+          t === "--show-current",
+      );
+      const hasPositional = restArgs.some((t) => !t.startsWith("-"));
+      return !listOnly && hasPositional ? "edit" : "read";
+    }
     return sub && GIT_EDIT.has(sub)
       ? "edit"
       : sub && GIT_READ.has(sub)
@@ -1759,7 +1827,9 @@ function statementsOf(
     const close = closes.get(i);
     const last = close !== undefined && close >= 0 ? close : i;
     const hit = ran.get(i) ?? "skipped";
-    const pipes = /(?:^|[^|])\|&?$/.test(lines[last]!.trimEnd());
+    const pipes =
+      /(?:^|[^|])\|&?$/.test(lines[i]!.trimEnd()) ||
+      (last !== i && /(?:^|[^|])\|&?$/.test(lines[last]!.trimEnd()));
     out.push({
       line: i,
       start,
@@ -1791,6 +1861,9 @@ function attachBefore(
   if (!statements?.length) return pieces;
   return pieces.map((piece) => {
     if (!piece.body || piece.openLine === undefined) return piece;
+    // Unquoted heredocs with shell expansion (`$VAR`, `$(...)`, backticks, escapes) can write different bytes than
+    // the literal source body; skip inline diffing unless the body is literal.
+    if (!piece.quoted && /[$`\\]/.test(piece.text)) return piece;
     const stmt = statements.find((s) => s.line === piece.openLine);
     if (!stmt || stmt.ran === "skipped") return piece;
     const writes = (stmt.ran.redirects ?? []).filter(
@@ -1975,8 +2048,9 @@ function ShellCommand({
           : "neutral";
       const readLines = new Map<number, number>();
       statements?.forEach((s, idx) => {
-        if (s.ran !== "skipped" && s.role === "read")
-          readLines.set(s.line, idx);
+        if (s.ran !== "skipped" && s.role === "read") {
+          for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
+        }
       });
       return {
         lines,
@@ -1998,6 +2072,7 @@ function ShellCommand({
   const boxes = useStatementBoxes(box, statements);
   const [hover, setHover] = useState<number>();
   const [markHover, setMarkHover] = useState(false);
+  const [focused, setFocused] = useState(false);
   const description = str(action.arguments?.["description"]);
 
   const under = (event: MouseEvent) => {
@@ -2070,6 +2145,8 @@ function ShellCommand({
               : undefined
         }
         onClick={onClick}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onMouseMove={(event) => statements && setHover(under(event))}
         onMouseLeave={() => {
           setHover(undefined);
@@ -2098,8 +2175,10 @@ function ShellCommand({
             rowRole === "read" && state === "done"
               ? "text-muted-foreground"
               : STATE_COLOR[state],
-            rowRole === "read" &&
+            statements &&
+              rowRole === "read" &&
               !markHover &&
+              !focused &&
               hover === undefined &&
               "opacity-[0.48]",
           )}
@@ -2110,7 +2189,7 @@ function ShellCommand({
           ref={box}
           className="relative flex min-w-0 flex-col"
           style={
-            (markHover
+            (markHover || focused
               ? { "--st-all": 1 }
               : hover !== undefined
                 ? { [`--st-${hover}`]: 1 }
@@ -2207,13 +2286,16 @@ function CommandPiece({
   skipped: ReadonlySet<number>;
   readLines: ReadonlyMap<number, number>;
 }) {
-  const diff = useMemo(
-    () =>
-      piece.before !== undefined
-        ? diffLinesOf(piece.before, piece.text)
-        : undefined,
-    [piece.before, piece.text],
-  );
+  const diff = useMemo(() => {
+    if (piece.before === undefined) return undefined;
+    const after = piece.stripTabs
+      ? piece.text
+          .split("\n")
+          .map((l) => l.replace(/^\t+/, ""))
+          .join("\n")
+      : piece.text;
+    return diffLinesOf(piece.before, after);
+  }, [piece.before, piece.text, piece.stripTabs]);
   const diffCode = useMemo(
     () => (diff ? diff.map((d) => d.text).join("\n") : piece.text),
     [diff, piece.text],
