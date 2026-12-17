@@ -23,7 +23,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isVersion = (value: unknown): value is A2uiVersion =>
   value === "v0.9" || value === "v0.9.1" || value === "v1.0";
 
-// A2UI 1.0 messages carry the bare "1.0"; drafts before the 1.0 release carried "v1.0".
 const versionOf = (value: unknown): A2uiVersion | undefined =>
   value === "1.0" ? "v1.0" : isVersion(value) ? value : undefined;
 

@@ -105,10 +105,8 @@ describe("applyA2uiOperations", () => {
     ]);
 
     expect(result.warnings).toEqual([]);
-    expect(result.state.get("bare")).toMatchObject({
-      catalogId: "basic",
-      dataModel: { message: "hello" },
-    });
+    expect(result.state.get("bare")?.catalogId).toBe("basic");
+    expect(result.state.get("bare")?.dataModel).toEqual({ message: "hello" });
     expect(result.state.get("bare")?.components.get("root")).toEqual({
       id: "root",
       component: "Text",
