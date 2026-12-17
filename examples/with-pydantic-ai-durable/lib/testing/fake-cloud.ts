@@ -87,42 +87,6 @@ export const startFakeCloud = async () => {
     return null;
   };
 
-  const paginate = <T extends { id: string }>(
-    items: T[],
-    query: URLSearchParams,
-    defaultLimit: number,
-    maxLimit: number,
-  ):
-    | {
-        ok: true;
-        page: T[];
-        has_more: boolean;
-        next_cursor: string | null;
-      }
-    | { ok: false; error: string } => {
-    const rawLimit = query.get("limit");
-    const limit = rawLimit === null ? defaultLimit : Number(rawLimit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
-      return {
-        ok: false,
-        error: `limit must be an integer between 1 and ${maxLimit}`,
-      };
-    }
-    const after = query.get("after");
-    const cursorIndex = after
-      ? items.findIndex((item) => item.id === after)
-      : -1;
-    const start = cursorIndex >= 0 ? cursorIndex + 1 : 0;
-    const page = items.slice(start, start + limit);
-    const hasMore = start + page.length < items.length;
-    return {
-      ok: true,
-      page,
-      has_more: hasMore,
-      next_cursor: hasMore ? (page.at(-1)?.id ?? null) : null,
-    };
-  };
-
   const handle = (
     caller: Caller,
     method: string,
@@ -135,20 +99,19 @@ export const startFakeCloud = async () => {
     if (path === "/threads" && method === "GET") {
       const externalId = query.get("external_id");
       const archived = query.get("is_archived") === "true";
-      const ordered = threads
-        .filter(
-          (thread) =>
-            thread.is_archived === archived &&
-            (!externalId || thread.external_id === externalId),
-        )
-        .toReversed()
-        .toSorted((a, b) => b.last_message_at.localeCompare(a.last_message_at));
-      const paged = paginate(ordered, query, 20, 100);
-      if (!paged.ok) return [400, { error: paged.error }];
       return [
         200,
         {
-          threads: paged.page.map(threadDto),
+          threads: threads
+            .filter(
+              (thread) =>
+                thread.is_archived === archived &&
+                (!externalId || thread.external_id === externalId),
+            )
+            .toSorted((a, b) =>
+              b.last_message_at.localeCompare(a.last_message_at),
+            )
+            .map(threadDto),
         },
       ];
     }
@@ -179,35 +142,34 @@ export const startFakeCloud = async () => {
     if (section === "messages" && !itemId) {
       if (method === "GET") {
         const run = runOf(thread);
-        const ordered = thread.rows
-          .toReversed()
-          .toSorted((a, b) => b.height - a.height);
-        const paged = paginate(ordered, query, 200, 200);
-        if (!paged.ok) return [400, { error: paged.error }];
+        const limit = Number(query.get("limit") ?? 200);
         return [
           200,
           {
-            messages: paged.page.map((row) => ({
-              id: row.id,
-              external_id: row.external_id,
-              parent_id: row.parent_id,
-              created_at: at,
-              updated_at: at,
-              format: row.format,
-              content: row.content,
-              height: row.height,
-              ...(run && run.message_id === row.id
-                ? {
-                    run: {
-                      status: run.status,
-                      last_heartbeat_ms_ago: run.last_heartbeat_ms_ago,
-                    },
-                  }
-                : undefined),
-            })),
+            messages: thread.rows
+              .toReversed()
+              .slice(0, limit)
+              .map((row) => ({
+                id: row.id,
+                external_id: row.external_id,
+                parent_id: row.parent_id,
+                created_at: at,
+                updated_at: at,
+                format: row.format,
+                content: row.content,
+                height: row.height,
+                ...(run && run.message_id === row.id
+                  ? {
+                      run: {
+                        status: run.status,
+                        last_heartbeat_ms_ago: run.last_heartbeat_ms_ago,
+                      },
+                    }
+                  : undefined),
+              })),
             run,
-            has_more: paged.has_more,
-            next_cursor: paged.next_cursor,
+            has_more: false,
+            next_cursor: null,
           },
         ];
       }
