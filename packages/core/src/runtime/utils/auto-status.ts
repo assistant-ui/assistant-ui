@@ -8,14 +8,18 @@ type ThreadMessageLikeContentItem = Exclude<
   string
 >[number];
 
+const hasRunningNestedReply = (
+  part: Extract<ThreadMessageLikeContentItem, { type: "tool-call" }>,
+): boolean => {
+  const last = part.messages?.at(-1);
+  return last?.role === "assistant" && last.status?.type === "running";
+};
+
 /** A pending tool call whose nested conversation is still streaming; the outer message stays running until the nested run settles. */
 export const isBackgroundToolCall = (
   c: ThreadMessageLikeContentItem,
-): boolean => {
-  if (c.type !== "tool-call" || c.result !== undefined) return false;
-  const last = c.messages?.at(-1);
-  return last?.role === "assistant" && last.status.type === "running";
-};
+): boolean =>
+  c.type === "tool-call" && c.result === undefined && hasRunningNestedReply(c);
 
 export type ToolCallState = {
   hasInterruptedToolCalls: boolean;
@@ -27,6 +31,7 @@ export type ToolCallState = {
 // that read is megamorphic and runs for every message on every thread update.
 export const getToolCallState = (
   content: ThreadMessageLike["content"],
+  includeBackground = true,
 ): ToolCallState => {
   let hasInterruptedToolCalls = false;
   let hasPendingToolCalls = false;
@@ -35,8 +40,12 @@ export const getToolCallState = (
     for (const part of content) {
       if (part.type !== "tool-call") continue;
       hasInterruptedToolCalls ||= hasPendingToolAction(part);
-      hasPendingToolCalls ||= part.result === undefined;
-      hasBackgroundToolCalls ||= isBackgroundToolCall(part);
+      if (part.result === undefined) {
+        hasPendingToolCalls = true;
+        if (includeBackground) {
+          hasBackgroundToolCalls ||= hasRunningNestedReply(part);
+        }
+      }
     }
   }
   return {
@@ -130,8 +139,10 @@ export const getAutoStatus = (
 export const getRepositoryContentAutoStatus = (
   content: ThreadMessageLike["content"],
 ): MessageStatus => {
-  const { hasInterruptedToolCalls, hasPendingToolCalls } =
-    getToolCallState(content);
+  const { hasInterruptedToolCalls, hasPendingToolCalls } = getToolCallState(
+    content,
+    false,
+  );
   return getAutoStatus(
     false,
     false,
