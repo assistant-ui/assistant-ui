@@ -267,7 +267,6 @@ const steps: Step[] = [
             {
               text: "pnpm test 2>&1",
               exit_code: 0,
-              stdout: TEST_OUTPUT,
               start_time: at(11),
               end_time: at(18),
             },
@@ -294,6 +293,41 @@ const steps: Step[] = [
     bash(
       `mkdir -p src/health && cat > src/health/route.ts <<'EOF'\n${ROUTE_TS}\nEOF\ncat > src/health/fixture.json <<'EOF'\n${FIXTURE_JSON}\nEOF`,
       "",
+      0,
+      {
+        extensions: {
+          [BAKEOFF]: {
+            commands: [
+              { text: "mkdir -p src/health", exit_code: 0 },
+              {
+                text: `cat > src/health/route.ts <<'EOF'\n${ROUTE_TS}\nEOF`,
+                exit_code: 0,
+                redirects: [
+                  {
+                    path: "src/health/route.ts",
+                    mode: "write",
+                    fd: "stdout",
+                    bytes: ROUTE_TS.length + 1,
+                  },
+                ],
+              },
+              {
+                text: `cat > src/health/fixture.json <<'EOF'\n${FIXTURE_JSON}\nEOF`,
+                exit_code: 0,
+                redirects: [
+                  {
+                    path: "src/health/fixture.json",
+                    mode: "write",
+                    fd: "stdout",
+                    bytes: FIXTURE_JSON.length + 1,
+                    before: `{\n  "ok": true,\n  "uptime": 42\n}\n`,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
     ),
     {
       name: "Edit",

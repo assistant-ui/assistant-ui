@@ -361,4 +361,165 @@ describe("AtifTranscript", () => {
       "https://example.com/c",
     );
   });
+
+  it("renders a heredoc overwriting an existing file as an inline diff when before is recorded", async () => {
+    const command =
+      'cat > vite.config.ts <<\'EOF\'\nimport { appos } from "@assistant-ui/appos/vite";\nimport react from "@vitejs/plugin-react";\nexport default { plugins: [react(), appos()] };\nEOF';
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "heredoc",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    {
+                      text: command,
+                      exit_code: 0,
+                      redirects: [
+                        {
+                          path: "vite.config.ts",
+                          mode: "write",
+                          fd: "stdout",
+                          bytes: 138,
+                          before:
+                            'import react from "@vitejs/plugin-react";\nexport default { plugins: [react()] };\n',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const diffLines = await screen.findAllByText(
+      (_, element) => element?.hasAttribute("data-diff-line") ?? false,
+      {},
+      { timeout: 5000 },
+    );
+    expect(
+      diffLines.map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]),
+    ).toEqual([
+      ["add", 'import { appos } from "@assistant-ui/appos/vite";'],
+      ["context", 'import react from "@vitejs/plugin-react";'],
+      ["del", "export default { plugins: [react()] };"],
+      ["add", "export default { plugins: [react(), appos()] };"],
+    ]);
+  });
+
+  it("fades read-only commands per statement and illuminates all on terminal icon hover", async () => {
+    const command = "ls -a && pnpm add zod 2>&1 | tail -20";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "mixed",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    { text: "ls -a", exit_code: 0, stdout: "package.json\n" },
+                    { text: "pnpm add zod 2>&1", exit_code: 0 },
+                    { text: "tail -20", exit_code: 0, stdout: "Done\n" },
+                  ],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const lines = await screen.findAllByText(
+      (_, element) => element?.hasAttribute("data-command-line") ?? false,
+      {},
+      { timeout: 5000 },
+    );
+    // ls -a (read, idx 0) and tail -20 (read, idx 2) fade; pnpm add zod (edit, idx 1) stays full brightness.
+    expect(lines[0]!.style.opacity).toContain("--st-0");
+    expect(lines[1]!.style.opacity).toBe("");
+    expect(lines[2]!.style.opacity).toContain("--st-2");
+
+    // Hovering the terminal icon illuminates all statements in the call (--st-all: 1).
+    const row = document.querySelector(
+      '[data-slot="atif-transcript-command"]',
+    )!;
+    const icon = row.querySelector("span")!;
+    fireEvent.mouseEnter(icon);
+    const wrapper = row.querySelectorAll("span")[1] as HTMLElement;
+    expect(wrapper.style.getPropertyValue("--st-all")).toBe("1");
+    fireEvent.mouseLeave(icon);
+    expect(wrapper.style.getPropertyValue("--st-all")).toBe("");
+  });
+
+  it("shows Piped to <next> instead of No output when a piped command has no direct output", async () => {
+    const command = "pnpm build 2>&1 | tail -20";
+    const origCreateRange = document.createRange.bind(document);
+    let call = 0;
+    document.createRange = () => {
+      const range = origCreateRange();
+      range.getClientRects = () => {
+        const top = (call++ % 2) * 20;
+        return [new DOMRect(0, top, 120, 20)] as unknown as DOMRectList;
+      };
+      return range;
+    };
+    try {
+      render(
+        <AtifTranscript
+          document={doc([
+            agent([
+              {
+                action_id: "pipe",
+                name: "Bash",
+                arguments: { command },
+                canonical: { shell_command: { command, exit_code: 0 } },
+                extensions: {
+                  [BAKEOFF_NAMESPACE]: {
+                    commands: [
+                      { text: "pnpm build 2>&1", exit_code: 0 },
+                      { text: "tail -20", exit_code: 0, stdout: "built\n" },
+                    ],
+                  },
+                },
+              },
+            ]),
+          ])}
+        />,
+      );
+
+      await screen.findAllByText(
+        (_, element) => element?.hasAttribute("data-command-line") ?? false,
+        {},
+        { timeout: 5000 },
+      );
+      const row = document.querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-command"]',
+      )!;
+      await waitFor(() => {
+        expect(row.querySelectorAll("[data-statement]").length).toBeGreaterThan(
+          0,
+        );
+      });
+      fireEvent.click(row, { detail: 1, clientX: 20, clientY: 10 });
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog.textContent).toContain("Piped to tail -20");
+    } finally {
+      document.createRange = origCreateRange;
+    }
+  });
 });

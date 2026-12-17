@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
@@ -90,6 +91,7 @@ export interface BakeoffCommand {
     mode: "write" | "append";
     fd: "stdout" | "stderr";
     bytes?: number;
+    before?: string;
   }[];
   truncated?: true;
   start_time?: string;
@@ -215,6 +217,7 @@ const STATE_COLOR: Record<CallState, string> = {
 interface Response {
   action: Action;
   command?: BakeoffCommand;
+  pipedTo?: string | undefined;
   cwd?: string | undefined;
 }
 
@@ -357,16 +360,15 @@ function Turns({
           part.kind === "text" ? (
             <Block
               key={j}
+              quiet
               icon={<MessageSquareIcon className={ICON} strokeWidth={1.5} />}
             >
-              <Markdown
-                text={part.text}
-                muted={!(i === turns.length - 1 && j === turn.parts.length - 1)}
-              />
+              <Markdown text={part.text} />
             </Block>
           ) : part.kind === "thought" ? (
             <Block
               key={j}
+              quiet
               icon={<BrainIcon className={ICON} strokeWidth={1.5} />}
             >
               <Thought text={part.text} />
@@ -409,10 +411,29 @@ function ModelHeader({
   );
 }
 
-function Block({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+function Block({
+  icon,
+  quiet = false,
+  children,
+}: {
+  icon: ReactNode;
+  quiet?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid grid-cols-[14px_minmax(0,1fr)] items-start gap-3">
-      <span className="text-muted-foreground flex h-[1lh] items-center">
+    <div
+      className={cn(
+        "grid grid-cols-[14px_minmax(0,1fr)] items-start gap-3",
+        quiet &&
+          "opacity-[0.48] transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100 has-[[data-open]]:opacity-100",
+      )}
+    >
+      <span
+        className={cn(
+          "flex h-[1lh] items-center",
+          quiet ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
         {icon}
       </span>
       <div className="min-w-0">{children}</div>
@@ -450,7 +471,7 @@ function Totals({
     <li
       aria-label="The run"
       data-status={failed ? "failed" : ended ? "done" : status}
-      className="text-muted-foreground text-xs"
+      className="text-foreground text-xs opacity-[0.48] transition-opacity duration-150 hover:opacity-100"
     >
       <Block
         icon={
@@ -505,6 +526,7 @@ function Thought({ text }: { text: string }) {
   return (
     <div
       ref={ref}
+      data-open={open || undefined}
       {...(expandable && {
         role: "button",
         tabIndex: 0,
@@ -518,9 +540,9 @@ function Thought({ text }: { text: string }) {
         },
       })}
       className={cn(
-        "text-muted-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
+        "text-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
         expandable &&
-          "hover:text-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
+          "focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
         !open && "line-clamp-2",
       )}
     >
@@ -598,9 +620,9 @@ const markdownComponents: Components = {
 const BOXED_CODE =
   "[&_pre]:rounded-md! [&_pre]:border-t! [&_pre]:px-3! [&_pre]:py-2.5! [&_pre]:text-[12.5px]!";
 
-function Markdown({ text, muted = false }: { text: string; muted?: boolean }) {
+function Markdown({ text }: { text: string }) {
   return (
-    <div className={cn(MARKDOWN, muted && "text-muted-foreground")}>
+    <div className={MARKDOWN}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={markdownComponents}
@@ -1050,12 +1072,24 @@ function ToolCall({
   const todos = kind === "todo" ? todosOf(action) : [];
   const nests = children.length > 0;
 
+  const isRead =
+    kind === "read" ||
+    kind === "glob" ||
+    kind === "grep" ||
+    kind === "list" ||
+    kind === "fetch" ||
+    kind === "search";
+
   return (
     <div
       data-slot="atif-transcript-call"
       data-tool={kind}
       data-status={stateOf(action)}
-      className="flex min-w-0 flex-col"
+      className={cn(
+        "flex min-w-0 flex-col",
+        isRead &&
+          "opacity-[0.48] transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100",
+      )}
     >
       <button
         ref={row}
@@ -1199,6 +1233,9 @@ interface Piece {
   language: string;
   shift: number;
   body?: true;
+  target?: string;
+  openLine?: number;
+  before?: string;
   /** Where `<<'EOF'` sits on the piece's last line. */
   opens?: { at: number; length: number };
   /** The line that closes a heredoc, the word alone. */
@@ -1285,6 +1322,8 @@ function piecesOf(command: string): Piece[] {
         language: languageOf(target),
         shift: indent + 2,
         body: true,
+        ...(target && { target }),
+        openLine: i,
         from: i + 1,
       });
     }
@@ -1369,12 +1408,285 @@ function bare(text: string): string {
   return t.replace(/(^|\s)1>&/g, "$1>&").replace(/\s+/g, "");
 }
 
-/** A command of the folded command: where its text is, and what the record says of its run. */
+type Role = "edit" | "read" | "neutral";
+
+const EDIT_VERBS = new Set([
+  "tee",
+  "rm",
+  "mv",
+  "cp",
+  "mkdir",
+  "rmdir",
+  "touch",
+  "chmod",
+  "chown",
+  "ln",
+  "install",
+  "patch",
+  "truncate",
+  "dd",
+]);
+const READ_VERBS = new Set([
+  "ls",
+  "ll",
+  "la",
+  "dir",
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "bat",
+  "nl",
+  "od",
+  "xxd",
+  "hexdump",
+  "strings",
+  "wc",
+  "file",
+  "stat",
+  "readlink",
+  "realpath",
+  "dirname",
+  "basename",
+  "pwd",
+  "cd",
+  "pushd",
+  "popd",
+  "echo",
+  "printf",
+  "true",
+  "false",
+  "test",
+  "[",
+  "[[",
+  "which",
+  "whereis",
+  "type",
+  "hash",
+  "env",
+  "printenv",
+  "uname",
+  "whoami",
+  "id",
+  "hostname",
+  "date",
+  "find",
+  "fd",
+  "locate",
+  "rg",
+  "grep",
+  "egrep",
+  "fgrep",
+  "ag",
+  "ack",
+  "tree",
+  "du",
+  "df",
+  "diff",
+  "cmp",
+  "comm",
+  "sort",
+  "uniq",
+  "cut",
+  "tr",
+  "paste",
+  "column",
+  "awk",
+  "jq",
+  "yq",
+]);
+const PKG_EDIT = new Set([
+  "add",
+  "install",
+  "i",
+  "remove",
+  "rm",
+  "uninstall",
+  "up",
+  "update",
+  "upgrade",
+  "init",
+  "create",
+  "link",
+  "unlink",
+  "patch",
+]);
+const PKG_READ = new Set([
+  "view",
+  "info",
+  "show",
+  "list",
+  "ls",
+  "why",
+  "outdated",
+  "search",
+  "whoami",
+  "root",
+  "bin",
+  "prefix",
+]);
+const GIT_EDIT = new Set([
+  "add",
+  "commit",
+  "checkout",
+  "switch",
+  "restore",
+  "reset",
+  "revert",
+  "apply",
+  "rm",
+  "mv",
+  "init",
+  "clone",
+  "merge",
+  "rebase",
+  "cherry-pick",
+  "stash",
+  "tag",
+  "push",
+  "pull",
+  "fetch",
+  "clean",
+]);
+const GIT_READ = new Set([
+  "status",
+  "diff",
+  "log",
+  "show",
+  "branch",
+  "rev-parse",
+  "ls-files",
+  "ls-tree",
+  "describe",
+  "remote",
+  "blame",
+  "shortlog",
+  "reflog",
+  "cat-file",
+  "check-ignore",
+  "for-each-ref",
+]);
+
+function statementRole(text: string, ran?: BakeoffCommand | "skipped"): Role {
+  if (
+    ran &&
+    ran !== "skipped" &&
+    ran.redirects?.some((r) => r.fd === "stdout")
+  ) {
+    return "edit";
+  }
+  const first = text.split("\n", 1)[0]!.trim();
+  // Strip quoted strings, /dev/null sinks, and fd duplications (`2>&1`, `>&2`) before checking for file redirects.
+  const stripped = first
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "")
+    .replace(/(?:[0-9]*&?>>?\|?\s*\/dev\/null|[0-9]*>&[0-9-]+)/g, "");
+  if (/(?:^|[\s])(?:1?>>?\|?)(?!&)/.test(stripped)) return "edit";
+  let rest = first;
+  for (let was = ""; was !== rest;) {
+    was = rest;
+    rest = rest
+      .replace(/^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/, "")
+      .replace(/^(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*)\s+)+/, "")
+      .replace(/^(?:sudo|command|builtin|exec|time|env)\s+(?:-\S+\s+)*/, "")
+      .trim();
+  }
+  const tokens = rest.split(/\s+/).filter(Boolean);
+  const cmd = tokens[0]?.split("/").pop();
+  if (!cmd) return "neutral";
+  if (EDIT_VERBS.has(cmd)) return "edit";
+  if (cmd === "sed" || cmd === "perl") {
+    return tokens.some((t) => /^-[a-zA-Z]*i/.test(t) || t === "--in-place")
+      ? "edit"
+      : "read";
+  }
+  const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
+  if (cmd === "git") {
+    return sub && GIT_EDIT.has(sub)
+      ? "edit"
+      : sub && GIT_READ.has(sub)
+        ? "read"
+        : "neutral";
+  }
+  if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
+    return sub && PKG_EDIT.has(sub)
+      ? "edit"
+      : sub && PKG_READ.has(sub)
+        ? "read"
+        : "neutral";
+  }
+  if (
+    cmd === "pip" ||
+    cmd === "pip3" ||
+    cmd === "uv" ||
+    cmd === "cargo" ||
+    cmd === "brew" ||
+    cmd === "apt" ||
+    cmd === "apt-get"
+  ) {
+    return sub && PKG_EDIT.has(sub) ? "edit" : "neutral";
+  }
+  if (READ_VERBS.has(cmd)) return "read";
+  return "neutral";
+}
+
+interface DiffLine {
+  kind: "context" | "add" | "del";
+  text: string;
+}
+
+/** Line-level LCS diff of two files for inline heredoc overwrites. */
+function diffLinesOf(before: string, after: string): DiffLine[] {
+  const a = before === "" ? [] : before.replace(/\n$/, "").split("\n");
+  const b = after === "" ? [] : after.replace(/\n$/, "").split("\n");
+  const m = a.length;
+  const n = b.length;
+  if (m * n > 250_000) {
+    return [
+      ...a.map((text): DiffLine => ({ kind: "del", text })),
+      ...b.map((text): DiffLine => ({ kind: "add", text })),
+    ];
+  }
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    new Array<number>(n + 1).fill(0),
+  );
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i]![j] =
+        a[i] === b[j]
+          ? dp[i + 1]![j + 1]! + 1
+          : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+    }
+  }
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      out.push({ kind: "context", text: a[i]! });
+      i++;
+      j++;
+    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
+      out.push({ kind: "del", text: a[i]! });
+      i++;
+    } else {
+      out.push({ kind: "add", text: b[j]! });
+      j++;
+    }
+  }
+  while (i < m) out.push({ kind: "del", text: a[i++]! });
+  while (j < n) out.push({ kind: "add", text: b[j++]! });
+  return out;
+}
+
+/** A command of the folded command: where its text is, its role, and what the record says of its run. */
 interface Statement {
   line: number;
   start: number;
   endLine: number;
   end: number;
+  role: Role;
+  pipedTo?: string | undefined;
   /** The last time it ran (a loop's body runs more than once), or "skipped": it never did. */
   ran: BakeoffCommand | "skipped";
 }
@@ -1446,15 +1758,52 @@ function statementsOf(
     }
     const close = closes.get(i);
     const last = close !== undefined && close >= 0 ? close : i;
+    const hit = ran.get(i) ?? "skipped";
+    const pipes = /(?:^|[^|])\|&?$/.test(lines[last]!.trimEnd());
     out.push({
       line: i,
       start,
       endLine: last,
       end: last === i ? end : lines[last]!.length,
-      ran: ran.get(i) ?? "skipped",
+      role: statementRole(line.slice(start, end), hit),
+      ...(pipes && { pipedTo: "" }),
+      ran: hit,
     });
   });
+  for (let i = 0; i < out.length; i++) {
+    if (out[i]!.pipedTo === "") {
+      const next = out[i + 1];
+      out[i]!.pipedTo = next
+        ? lines[next.line]!.slice(
+            next.start,
+            next.endLine === next.line ? next.end : undefined,
+          ).trim()
+        : undefined;
+    }
+  }
   return out;
+}
+
+function attachBefore(
+  pieces: Piece[],
+  statements: Statement[] | undefined,
+): Piece[] {
+  if (!statements?.length) return pieces;
+  return pieces.map((piece) => {
+    if (!piece.body || piece.openLine === undefined) return piece;
+    const stmt = statements.find((s) => s.line === piece.openLine);
+    if (!stmt || stmt.ran === "skipped") return piece;
+    const writes = (stmt.ran.redirects ?? []).filter(
+      (r) => r.mode === "write" && r.fd === "stdout" && r.before !== undefined,
+    );
+    if (!writes.length) return piece;
+    const target = piece.target?.replace(/^\.\//, "");
+    const match =
+      (target
+        ? writes.find((r) => r.path === target || r.path.endsWith(`/${target}`))
+        : undefined) ?? (writes.length === 1 ? writes[0] : undefined);
+    return match ? { ...piece, before: match.before } : piece;
+  });
 }
 
 const statementState = (statement: Statement) =>
@@ -1515,6 +1864,23 @@ function useStatementBoxes(
       for (const statement of statements) {
         const rects: Box[] = [];
         for (let g = statement.line; g <= statement.endLine; g++) {
+          const diffEl = box.querySelector<HTMLElement>(
+            `[data-diff-from="${g}"]`,
+          );
+          if (diffEl) {
+            const r = diffEl.getBoundingClientRect();
+            if (r.width && r.height) {
+              rects.push({
+                left: r.left - origin.left - 2,
+                top: r.top - origin.top,
+                width: r.width + 4,
+                height: r.height,
+              });
+            }
+            const span = Number(diffEl.dataset["diffLines"] ?? 1);
+            g += span - 1;
+            continue;
+          }
           const line = box.querySelector(`[data-command-line="${g}"]`);
           if (!line) return;
           const text = plain(line.textContent ?? "");
@@ -1587,16 +1953,38 @@ function ShellCommand({
   const state = stateOf(action);
   const command = shellCommandOf(action)!;
   const recorded = recordedCommands(action);
-  const { lines, pieces, guides, statements } = useMemo(() => {
-    const lines = fold(command).split("\n");
-    const pieces = piecesOf(lines.join("\n"));
-    return {
-      lines,
-      pieces,
-      guides: guidesOf(pieces, lines.length),
-      statements: recorded ? statementsOf(lines, pieces, recorded) : undefined,
-    };
-  }, [command, recorded]);
+  const { lines, pieces, guides, statements, rowRole, readLines } =
+    useMemo(() => {
+      const lines = fold(command).split("\n");
+      const rawPieces = piecesOf(lines.join("\n"));
+      const statements = recorded
+        ? statementsOf(lines, rawPieces, recorded)
+        : undefined;
+      const pieces = attachBefore(rawPieces, statements);
+      const roles: Role[] = statements?.length
+        ? statements.map((s) => s.role)
+        : lines
+            .filter((l) => l.trim() && !NOT_A_COMMAND.test(l.trim()))
+            .map((l) => statementRole(l));
+      const rowRole: Role = roles.includes("edit")
+        ? "edit"
+        : roles.length > 0 && roles.every((r) => r === "read")
+          ? "read"
+          : "neutral";
+      const readLines = new Map<number, number>();
+      statements?.forEach((s, idx) => {
+        if (s.ran !== "skipped" && s.role === "read")
+          readLines.set(s.line, idx);
+      });
+      return {
+        lines,
+        pieces,
+        guides: guidesOf(pieces, lines.length),
+        statements,
+        rowRole,
+        readLines,
+      };
+    }, [command, recorded]);
   const skipped = useMemo(
     () =>
       new Set(
@@ -1607,6 +1995,7 @@ function ShellCommand({
   const box = useRef<HTMLSpanElement>(null);
   const boxes = useStatementBoxes(box, statements);
   const [hover, setHover] = useState<number>();
+  const [markHover, setMarkHover] = useState(false);
   const description = str(action.arguments?.["description"]);
 
   const under = (event: MouseEvent) => {
@@ -1656,8 +2045,9 @@ function ShellCommand({
       }),
     [opened, boxes],
   );
-  const picked =
-    opened !== undefined && opened >= 0 ? statements?.[opened]?.ran : undefined;
+  const pickedStmt =
+    opened !== undefined && opened >= 0 ? statements?.[opened] : undefined;
+  const picked = pickedStmt?.ran;
   const hovered = hover === undefined ? undefined : statements?.[hover];
 
   return (
@@ -1679,10 +2069,16 @@ function ShellCommand({
         }
         onClick={onClick}
         onMouseMove={(event) => statements && setHover(under(event))}
-        onMouseLeave={() => setHover(undefined)}
+        onMouseLeave={() => {
+          setHover(undefined);
+          setMarkHover(false);
+        }}
         className={cn(
           ROW,
           statements && "hover:bg-transparent dark:hover:bg-transparent",
+          !statements &&
+            rowRole === "read" &&
+            "opacity-[0.48] transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100",
         )}
       >
         <span
@@ -1693,11 +2089,32 @@ function ShellCommand({
                 ? "Done"
                 : undefined
           }
-          className={cn("flex h-5 items-center", STATE_COLOR[state])}
+          onMouseEnter={() => setMarkHover(true)}
+          onMouseLeave={() => setMarkHover(false)}
+          className={cn(
+            "flex h-5 items-center transition-opacity duration-150",
+            rowRole === "read" && state === "done"
+              ? "text-muted-foreground"
+              : STATE_COLOR[state],
+            rowRole === "read" &&
+              !markHover &&
+              hover === undefined &&
+              "opacity-[0.48]",
+          )}
         >
           <TerminalIcon className={ICON} strokeWidth={1.5} />
         </span>
-        <span ref={box} className="relative flex min-w-0 flex-col">
+        <span
+          ref={box}
+          className="relative flex min-w-0 flex-col"
+          style={
+            (markHover
+              ? { "--st-all": 1 }
+              : hover !== undefined
+                ? { [`--st-${hover}`]: 1 }
+                : undefined) as CSSProperties | undefined
+          }
+        >
           {boxes.map((rects, i) =>
             rects.map((rect, j) => {
               const failed = statementState(statements![i]!) === "failed";
@@ -1709,7 +2126,7 @@ function ShellCommand({
                   style={rect}
                   className={cn(
                     "pointer-events-none absolute rounded-[3px]",
-                    hover === i
+                    markHover || hover === i
                       ? failed
                         ? STATEMENT.failedHover
                         : STATEMENT.hover
@@ -1725,6 +2142,7 @@ function ShellCommand({
               piece={piece}
               guides={guides}
               skipped={skipped}
+              readLines={readLines}
             />
           ))}
         </span>
@@ -1733,7 +2151,11 @@ function ShellCommand({
         response={{
           action,
           cwd,
-          ...(picked && picked !== "skipped" && { command: picked }),
+          ...(picked &&
+            picked !== "skipped" && {
+              command: picked,
+              pipedTo: pickedStmt?.pipedTo,
+            }),
         }}
         open={opened !== undefined}
         onClose={() => setOpened(undefined)}
@@ -1776,13 +2198,27 @@ function CommandPiece({
   piece,
   guides,
   skipped,
+  readLines,
 }: {
   piece: Piece;
   guides: Guide[][];
   skipped: ReadonlySet<number>;
+  readLines: ReadonlyMap<number, number>;
 }) {
+  const diff = useMemo(
+    () =>
+      piece.before !== undefined
+        ? diffLinesOf(piece.before, piece.text)
+        : undefined,
+    [piece.before, piece.text],
+  );
+  const diffCode = useMemo(
+    () => (diff ? diff.map((d) => d.text).join("\n") : piece.text),
+    [diff, piece.text],
+  );
   const transformers = useMemo<Transformer[]>(() => {
-    const lines = piece.text.split("\n");
+    const lines = diffCode.split("\n");
+    const outerCol = Math.max(0, piece.shift - 2);
     return [
       {
         name: "atif-transcript:command",
@@ -1796,19 +2232,56 @@ function CommandPiece({
           );
         },
         line(node, number) {
-          const index = piece.from + number - 1;
-          const hang = /^ */.exec(lines[number - 1] ?? "")![0].length + 4;
+          const lineText = lines[number - 1] ?? "";
+          const hang = /^ */.exec(lineText)![0].length + 4;
           // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the columns here.
           delete node.properties["class"];
+          if (diff) {
+            const kind = diff[number - 1]?.kind ?? "context";
+            const indent = piece.shift - outerCol;
+            if (kind === "add") {
+              this.addClassToHast(
+                node,
+                "bg-emerald-600/[0.14] dark:bg-emerald-400/[0.16]",
+              );
+            } else if (kind === "del") {
+              this.addClassToHast(
+                node,
+                "bg-red-600/[0.14] dark:bg-red-400/[0.16]",
+              );
+            }
+            node.properties["data-diff-line"] = kind;
+            node.properties["style"] =
+              `display:block;position:relative;min-height:1lh;margin-inline-start:${outerCol}ch;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
+            const guideColor =
+              kind === "add"
+                ? "bg-emerald-600 dark:bg-emerald-400"
+                : kind === "del"
+                  ? "bg-red-600 dark:bg-red-400"
+                  : "bg-muted-foreground/20";
+            node.children.push(
+              element(
+                `pointer-events-none absolute w-px ${guideColor}`,
+                `left:0;top:0;bottom:0`,
+              ),
+            );
+            return;
+          }
+          const index = piece.from + number - 1;
+          const readIdx = readLines.get(index);
           node.properties["data-command-line"] = String(index);
           node.properties["style"] =
             `display:block;position:relative;min-height:1lh;padding-inline-start:${piece.shift + hang}ch;text-indent:-${hang}ch` +
-            (skipped.has(index) ? ";opacity:0.45" : "");
+            (skipped.has(index)
+              ? ";opacity:0.45"
+              : readIdx !== undefined
+                ? `;opacity:var(--st-all,var(--st-${readIdx},0.48));transition:opacity 120ms ease`
+                : "");
           node.children.push(
             ...(guides[index] ?? []).map((guide) =>
               element(
                 "pointer-events-none absolute w-px bg-muted-foreground/20",
-                `left:${guide.column}ch;top:${guide.first ? 4 : 0}px;bottom:${guide.last ? 4 : 0}px`,
+                `left:${guide.column}ch;top:0;bottom:0`,
               ),
             ),
           );
@@ -1830,6 +2303,7 @@ function CommandPiece({
           }
           const indent = /^ */.exec(lines[line - 1] ?? "")![0].length;
           if (
+            !diff &&
             skipped.has(piece.from + line - 1) &&
             column + text.length > indent
           ) {
@@ -1860,17 +2334,31 @@ function CommandPiece({
         },
       },
     ];
-  }, [piece, guides, skipped]);
+  }, [piece, guides, skipped, readLines, diff, diffCode]);
 
-  return (
+  const highlighted = (
     <SyntaxHighlighter
-      code={`${KEEP}${piece.text}${KEEP}`}
+      code={`${KEEP}${diffCode}${KEEP}`}
       language={piece.language}
       theme={THEME}
       transformers={transformers}
       className={COMMAND_CODE}
     />
   );
+  if (diff) {
+    const outer = Math.max(0, piece.shift - 2);
+    return (
+      <span
+        data-diff-from={piece.from}
+        data-diff-lines={piece.text.split("\n").length}
+        className="block"
+        style={outer ? { marginInlineStart: `${outer}ch` } : undefined}
+      >
+        {highlighted}
+      </span>
+    );
+  }
+  return highlighted;
 }
 
 /** A virtual anchor in `trigger`'s row: `rect` when it gives one, else the row itself. */
@@ -1946,6 +2434,7 @@ function TerminalResponse({
   truncated,
   discarded,
   redirects,
+  pipedTo,
 }: {
   command: string;
   stdout: string | undefined;
@@ -1954,6 +2443,7 @@ function TerminalResponse({
   truncated: boolean;
   discarded?: BakeoffCommand["discarded"] | undefined;
   redirects?: BakeoffCommand["redirects"] | undefined;
+  pipedTo?: string | undefined;
 }) {
   const cut = truncated ? "\n…" : "";
   const shown = (text: string | undefined) =>
@@ -2005,7 +2495,15 @@ function TerminalResponse({
       ))}
       {!out && !err && !gone && !redirects?.length ? (
         <p className="text-muted-foreground text-xs">
-          {truncated ? "Its output wasn't kept." : "No output"}
+          {pipedTo ? (
+            <>
+              Piped to <span className="font-mono">{pipedTo}</span>
+            </>
+          ) : truncated ? (
+            "Its output wasn't kept."
+          ) : (
+            "No output"
+          )}
         </p>
       ) : null}
       {gone ? (
@@ -2053,6 +2551,7 @@ function ResponseBody({ response }: { response: Response }) {
         truncated={command.truncated === true}
         discarded={command.discarded}
         redirects={command.redirects}
+        pipedTo={response.pipedTo}
       />
     ) : (
       <TerminalResponse
