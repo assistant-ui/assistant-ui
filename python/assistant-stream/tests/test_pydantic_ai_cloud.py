@@ -155,8 +155,9 @@ class FakeCloud:
                     ]
                 }
         if method == "POST" and parts[2:] == ["runs"]:
-            sequence = body.get("sequence") if isinstance(body, dict) else None
-            if sequence is not None and (
+            has_sequence = isinstance(body, dict) and "sequence" in body
+            sequence = body["sequence"] if has_sequence else None
+            if has_sequence and (
                 isinstance(sequence, bool)
                 or not isinstance(sequence, int)
                 or not (1 <= sequence < 2**53)

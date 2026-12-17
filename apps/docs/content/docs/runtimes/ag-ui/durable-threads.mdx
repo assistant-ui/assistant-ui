@@ -179,7 +179,7 @@ Keep one agent instance and set its `threadId` when switching threads, because t
 ## With Assistant Cloud
 
 <Callout type="info">
-  The server-held run lease needs `assistant-stream` 0.0.39 or newer and Assistant Cloud v0.2.12 or newer, and the running state in the thread list needs Assistant Cloud v0.2.13 or newer. On v0.2.11 or older, upgrade Assistant Cloud first.
+  The server-held run lease needs `assistant-stream` 0.0.39 or newer and Assistant Cloud v0.2.12 or newer, the running state in the thread list needs Assistant Cloud v0.2.13 or newer, and refusing a late open from a replaced run (`sequence`) needs Assistant Cloud v0.2.14 or newer (older servers fall back to an unconditional open). On v0.2.11 or older, upgrade Assistant Cloud first.
 </Callout>
 
 Assistant Cloud can keep the thread list and the messages while the durable server runs the agent. The run lives on the server, so the server also holds the thread's [run lease](/docs/cloud/messages#interrupted-runs) and stores the reply. No browser tab owns a run. A tab that opens a thread mid-answer follows the run from the server's stream, and the thread list shows which threads are running.

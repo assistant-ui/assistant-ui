@@ -350,14 +350,11 @@ class AssistantCloudRuns:
         run_input: RunAgentInput,
         *,
         is_current: Callable[[], Awaitable[bool]] | None = None,
-        sequence: int | None = None,
     ) -> CloudRun | None:
         """The Cloud side of one run, or None when the run stores nothing:
         the request has no Cloud identity, or its input holds no message
         Cloud can know by id. `is_current` tells whether the run is still
-        its thread's newest; a run that is not opens no lease. `sequence`,
-        when given, opens the lease conditionally so a late open never
-        supersedes a newer run on the thread.
+        its thread's newest; a run that is not opens no lease.
         """
         headers = await self._request_headers(request)
         if headers is None:
@@ -389,7 +386,6 @@ class AssistantCloudRuns:
             user_message_id=user_message_id,
             run_id=run_input.run_id,
             is_current=is_current,
-            sequence=sequence,
         )
 
     def _repair_later(
@@ -566,7 +562,6 @@ class CloudRun:
         run_id: str,
         user_message_id: str | None = None,
         is_current: Callable[[], Awaitable[bool]] | None = None,
-        sequence: int | None = None,
     ) -> None:
         self._cloud = cloud
         self._headers = headers
@@ -575,7 +570,7 @@ class CloudRun:
         self._user_message_id = user_message_id
         self._run_id = run_id
         self._is_current = is_current
-        self._sequence = _valid_sequence(sequence)
+        self._sequence: int | None = None
         self._reply = AgUiMessageFolder()
         self._reason: RunEndReason | None = None
         self._wake = asyncio.Event()
@@ -721,7 +716,11 @@ class CloudRun:
                     return True
             except Exception as error:
                 status = error.status if isinstance(error, _CloudError) else None
-                if status == 409:
+                if (
+                    status == 409
+                    and isinstance(error, _CloudError)
+                    and error.error == "run_superseded"
+                ):
                     logger.info(
                         "run %s was superseded before opening its Assistant Cloud lease",
                         self._run_id,
