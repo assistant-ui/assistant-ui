@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -40,7 +41,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   SyntaxHighlighter,
   type SyntaxHighlighterProps,
@@ -61,6 +61,7 @@ import {
   type TrajectoryWithSteps,
 } from "./atif";
 import { formatDuration } from "../utils/duration";
+import { ResponsePopover, type ResponseAnchor } from "./response-popover";
 
 /**
  * The namespace of the per-command record a Bakeoff run puts on a shell
@@ -79,6 +80,17 @@ export interface BakeoffCommand {
   output?: string;
   /** What it sent to /dev/null (`2>/dev/null`), by the stream it went to. */
   discarded?: { stdout?: string; stderr?: string; truncated?: true };
+  /**
+   * Where else it wrote through a redirection (`> out.txt`, `>> .gitignore`,
+   * `2> errors.txt`): the file, whether it was written over or appended to,
+   * which stream it was, and how many bytes the command added to it.
+   */
+  redirects?: {
+    path: string;
+    mode: "write" | "append";
+    fd: "stdout" | "stderr";
+    bytes?: number;
+  }[];
   truncated?: true;
   start_time?: string;
   end_time?: string;
@@ -208,7 +220,8 @@ interface Response {
 
 interface TranscriptContextValue {
   lineage: AtifLineage;
-  open: (response: Response) => void;
+  /** The element that scrolls: a response stays inside it. */
+  scroller: HTMLDivElement | null;
 }
 
 const TranscriptContext = createContext<TranscriptContextValue | null>(null);
@@ -225,7 +238,7 @@ const useTranscript = () => {
  * A recorded run as a chat: the person's prompt, then the agent's turn as a
  * timeline of icons beside one text column (what it said, what it thought,
  * and each tool call), closed by the run's totals. A click on a call opens
- * what came back.
+ * what came back in a popover under it.
  */
 export function AtifTranscript({
   document,
@@ -235,17 +248,10 @@ export function AtifTranscript({
   document: AtifTrajectoriesDocument;
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);
-  const [response, setResponse] = useState<Response>();
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const context = useMemo<TranscriptContextValue>(
-    () => ({
-      lineage,
-      open: (next) => {
-        setResponse(next);
-        setDialogOpen(true);
-      },
-    }),
-    [lineage],
+    () => ({ lineage, scroller }),
+    [lineage, scroller],
   );
   const root = lineage.roots[0];
   const model =
@@ -253,13 +259,12 @@ export function AtifTranscript({
     root?.steps.find((step) => step.model)?.model;
   const totals = useMemo(() => atifTotals(document), [document]);
   const status = root?.trajectory.status;
-  const scroller = useRef<HTMLDivElement>(null);
   useEdgeFades(scroller);
 
   return (
     <TranscriptContext.Provider value={context}>
       <div
-        ref={scroller}
+        ref={setScroller}
         data-slot="atif-transcript"
         className={cn(
           "@container min-h-0 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-above),black_calc(100%-var(--fade-below)),transparent)] [--fade-above:0px] [--fade-below:0px] data-[above]:[--fade-above:40px] data-[below]:[--fade-below:40px]",
@@ -274,6 +279,7 @@ export function AtifTranscript({
               header={
                 model?.name ? (
                   <ModelHeader
+                    claude={model.name.startsWith("claude-")}
                     name={modelName(model.name)}
                     effort={
                       model.reasoning_effort === undefined
@@ -291,18 +297,12 @@ export function AtifTranscript({
           {root ? <Totals totals={totals} status={status} /> : null}
         </ol>
       </div>
-      <ResponseDialog
-        response={response}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-      />
     </TranscriptContext.Provider>
   );
 }
 
-function useEdgeFades(ref: RefObject<HTMLDivElement | null>) {
+function useEdgeFades(node: HTMLDivElement | null) {
   useEffect(() => {
-    const node = ref.current;
     if (!node) return;
     const update = () => {
       const above = node.scrollTop > 0;
@@ -321,7 +321,7 @@ function useEdgeFades(ref: RefObject<HTMLDivElement | null>) {
       node.removeEventListener("scroll", update);
       observer.disconnect();
     };
-  }, [ref]);
+  }, [node]);
 }
 
 function Turns({
@@ -383,19 +383,21 @@ function Turns({
 const ICON = "size-3.5 shrink-0";
 
 function ModelHeader({
+  claude,
   name,
   effort,
 }: {
+  claude: boolean;
   name: string;
   effort: string | undefined;
 }) {
   return (
-    <p className="flex items-center gap-2 @min-[40rem]:-ms-8">
+    <p className="flex items-center gap-2 @min-[40rem]:-ms-9">
       <span
         aria-hidden
-        className="bg-muted grid size-6 shrink-0 place-items-center rounded-full text-sm text-orange-700 dark:text-orange-300"
+        className="bg-muted grid size-7 shrink-0 place-items-center rounded-full text-sm text-orange-700 dark:text-orange-300"
       >
-        ✳
+        {claude ? <ClaudeMark /> : "✳"}
       </span>
       <span className="font-medium">{name}</span>
       {effort ? (
@@ -473,27 +475,100 @@ function Totals({
   );
 }
 
+/** Claude's mark, in its own color. */
+const ClaudeMark = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="#D97757">
+    <path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z" />
+  </svg>
+);
+
+/**
+ * A summary of the agent's thinking: its first two lines, the rest on a
+ * click. Only a summary the two lines cut short is a button (measured again
+ * when the column's width changes); one that fits is text.
+ */
 function Thought({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || open) return;
+    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, text]);
+  const expandable = cut || open;
+  const toggle = () => setOpen((value) => !value);
   return (
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={() => setOpen((value) => !value)}
+    <div
+      ref={ref}
+      {...(expandable && {
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": open,
+        onClick: toggle,
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggle();
+          }
+        },
+      })}
       className={cn(
-        "text-muted-foreground focus-visible:ring-ring/50 w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic outline-none focus-visible:ring-2",
+        "text-muted-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
+        expandable &&
+          "hover:text-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
         !open && "line-clamp-2",
       )}
     >
       {text}
-    </button>
+    </div>
   );
 }
 
 const MARKDOWN =
   "min-w-0 break-words [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s-2 [&_blockquote]:ps-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:border-border [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2.5 [&_:not(pre)>code]:bg-foreground/[0.06] [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em]";
 
+/** Only absolute http(s) and mailto links: a run's text is someone else's words. */
+const safeUrl = (url: string) =>
+  /^(?:https?:|mailto:)/i.test(url.trim()) ? url : "";
+
+/** Whether a Markdown element sits inside a link, where an image can't be another one. */
+const InLink = createContext(false);
+
+/** A remote image would tell the run's author who opened it: a link instead, or text inside a link. */
+function MarkdownImage({
+  src,
+  alt,
+}: {
+  src?: string | undefined;
+  alt?: string | undefined;
+}) {
+  const inLink = useContext(InLink);
+  return typeof src === "string" && src && !inLink ? (
+    <a href={src} target="_blank" rel="noopener noreferrer">
+      {alt || src}
+    </a>
+  ) : (
+    <span>{alt || (inLink ? "image" : "")}</span>
+  );
+}
+
 const markdownComponents: Components = {
+  a: ({ node: _node, href, children, ...props }) =>
+    href ? (
+      <a {...props} href={href} target="_blank" rel="noopener noreferrer">
+        <InLink.Provider value>{children}</InLink.Provider>
+      </a>
+    ) : (
+      <span>{children}</span>
+    ),
+  img: ({ src, alt }) => (
+    <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
+  ),
   pre: ({ children }) => {
     const code = children as ReactElement<{
       className?: string;
@@ -529,6 +604,8 @@ function Markdown({ text, muted = false }: { text: string; muted?: boolean }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={markdownComponents}
+        urlTransform={safeUrl}
+        skipHtml
       >
         {text}
       </ReactMarkdown>
@@ -949,8 +1026,13 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, open } = useTranscript();
+  const { lineage } = useTranscript();
   const [expanded, setExpanded] = useState(false);
+  const [opened, setOpened] = useState<"row" | "returned">();
+  const row = useRef<HTMLButtonElement>(null);
+  const returned = useRef<HTMLButtonElement>(null);
+  const trigger = opened === "returned" ? returned : row;
+  const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   const kind = kindOf(action);
   const Icon = KIND_ICON[kind];
   const label = labelOf(action, cwd);
@@ -976,11 +1058,14 @@ function ToolCall({
       className="flex min-w-0 flex-col"
     >
       <button
+        ref={row}
         type="button"
         aria-haspopup={nests ? undefined : "dialog"}
-        aria-expanded={nests ? expanded : undefined}
+        aria-expanded={nests ? expanded : opened === "row"}
         onClick={() =>
-          nests ? setExpanded((value) => !value) : open({ action, cwd })
+          nests
+            ? setExpanded((value) => !value)
+            : setOpened(opened === "row" ? undefined : "row")
         }
         className={ROW}
       >
@@ -1037,9 +1122,13 @@ function ToolCall({
           ))}
           <li>
             <button
+              ref={returned}
               type="button"
               aria-haspopup="dialog"
-              onClick={() => open({ action, cwd })}
+              aria-expanded={opened === "returned"}
+              onClick={() =>
+                setOpened(opened === "returned" ? undefined : "returned")
+              }
               className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
             >
               What the task returned
@@ -1047,6 +1136,13 @@ function ToolCall({
           </li>
         </ol>
       ) : null}
+      <CallResponse
+        response={{ action, cwd }}
+        open={opened !== undefined}
+        onClose={() => setOpened(undefined)}
+        anchor={anchor}
+        trigger={trigger}
+      />
     </div>
   );
 }
@@ -1488,7 +1584,6 @@ function ShellCommand({
   action: Action;
   cwd: string | undefined;
 }) {
-  const { open } = useTranscript();
   const state = stateOf(action);
   const command = shellCommandOf(action)!;
   const recorded = recordedCommands(action);
@@ -1531,79 +1626,121 @@ function ShellCommand({
     return i < 0 ? undefined : i;
   };
 
-  // With a per-command record, a click opens the command under it (one that
-  // ran); from the keyboard, or without a record, the whole call.
+  // What's open: the command a click picked (one that ran), or the whole call
+  // (-1: from the keyboard, or without a per-command record). A click on
+  // what's open closes it.
+  const [opened, setOpened] = useState<number>();
+  const row = useRef<HTMLButtonElement>(null);
   const onClick = (event: MouseEvent) => {
-    if (!statements || event.detail === 0) return open({ action, cwd });
-    const statement = statements[under(event) ?? -1];
-    if (statement && statement.ran !== "skipped") {
-      open({ action, cwd, command: statement.ran });
+    const i = !statements || event.detail === 0 ? -1 : (under(event) ?? -2);
+    if (i === -2 || (i >= 0 && statements![i]!.ran === "skipped")) {
+      return setOpened(undefined);
     }
+    setOpened(opened === i ? undefined : i);
   };
+  // It points at the open command's first box, else the row.
+  const anchor = useMemo(
+    () =>
+      anchorAt(row, () => {
+        const origin = box.current?.getBoundingClientRect();
+        const first =
+          opened !== undefined && opened >= 0 ? boxes[opened]?.[0] : undefined;
+        return origin && first
+          ? new DOMRect(
+              origin.left + first.left,
+              origin.top + first.top,
+              first.width,
+              first.height,
+            )
+          : undefined;
+      }),
+    [opened, boxes],
+  );
+  const picked =
+    opened !== undefined && opened >= 0 ? statements?.[opened]?.ran : undefined;
   const hovered = hover === undefined ? undefined : statements?.[hover];
 
   return (
-    <button
-      type="button"
-      data-slot="atif-transcript-command"
-      data-status={state}
-      aria-haspopup="dialog"
-      aria-label={`${description ?? lines[0]}: show the response`}
-      title={
-        hovered?.ran === "skipped"
-          ? SKIPPED
-          : hovered && hovered.ran.exit_code === undefined
-            ? "Exit status not recorded"
-            : undefined
-      }
-      onClick={onClick}
-      onMouseMove={(event) => statements && setHover(under(event))}
-      onMouseLeave={() => setHover(undefined)}
-      className={cn(
-        ROW,
-        statements && "hover:bg-transparent dark:hover:bg-transparent",
-      )}
-    >
-      <span
+    <>
+      <button
+        ref={row}
+        type="button"
+        data-slot="atif-transcript-command"
+        data-status={state}
+        aria-haspopup="dialog"
+        aria-expanded={opened !== undefined}
+        aria-label={`${description ?? lines[0]}: show the response`}
         title={
-          state === "failed" ? "Failed" : state === "done" ? "Done" : undefined
+          hovered?.ran === "skipped"
+            ? SKIPPED
+            : hovered && hovered.ran.exit_code === undefined
+              ? "Exit status not recorded"
+              : undefined
         }
-        className={cn("flex h-5 items-center", STATE_COLOR[state])}
-      >
-        <TerminalIcon className={ICON} strokeWidth={1.5} />
-      </span>
-      <span ref={box} className="relative flex min-w-0 flex-col">
-        {boxes.map((rects, i) =>
-          rects.map((rect, j) => {
-            const failed = statementState(statements![i]!) === "failed";
-            return (
-              <span
-                key={`${i}-${j}`}
-                aria-hidden
-                data-statement={statementState(statements![i]!)}
-                style={rect}
-                className={cn(
-                  "pointer-events-none absolute rounded-[3px]",
-                  hover === i
-                    ? failed
-                      ? STATEMENT.failedHover
-                      : STATEMENT.hover
-                    : failed && STATEMENT.failed,
-                )}
-              />
-            );
-          }),
+        onClick={onClick}
+        onMouseMove={(event) => statements && setHover(under(event))}
+        onMouseLeave={() => setHover(undefined)}
+        className={cn(
+          ROW,
+          statements && "hover:bg-transparent dark:hover:bg-transparent",
         )}
-        {pieces.map((piece, i) => (
-          <CommandPiece
-            key={i}
-            piece={piece}
-            guides={guides}
-            skipped={skipped}
-          />
-        ))}
-      </span>
-    </button>
+      >
+        <span
+          title={
+            state === "failed"
+              ? "Failed"
+              : state === "done"
+                ? "Done"
+                : undefined
+          }
+          className={cn("flex h-5 items-center", STATE_COLOR[state])}
+        >
+          <TerminalIcon className={ICON} strokeWidth={1.5} />
+        </span>
+        <span ref={box} className="relative flex min-w-0 flex-col">
+          {boxes.map((rects, i) =>
+            rects.map((rect, j) => {
+              const failed = statementState(statements![i]!) === "failed";
+              return (
+                <span
+                  key={`${i}-${j}`}
+                  aria-hidden
+                  data-statement={statementState(statements![i]!)}
+                  style={rect}
+                  className={cn(
+                    "pointer-events-none absolute rounded-[3px]",
+                    hover === i
+                      ? failed
+                        ? STATEMENT.failedHover
+                        : STATEMENT.hover
+                      : failed && STATEMENT.failed,
+                  )}
+                />
+              );
+            }),
+          )}
+          {pieces.map((piece, i) => (
+            <CommandPiece
+              key={i}
+              piece={piece}
+              guides={guides}
+              skipped={skipped}
+            />
+          ))}
+        </span>
+      </button>
+      <CallResponse
+        response={{
+          action,
+          cwd,
+          ...(picked && picked !== "skipped" && { command: picked }),
+        }}
+        open={opened !== undefined}
+        onClose={() => setOpened(undefined)}
+        anchor={anchor}
+        trigger={row}
+      />
+    </>
   );
 }
 
@@ -1736,28 +1873,70 @@ function CommandPiece({
   );
 }
 
-function ResponseDialog({
+/** A virtual anchor in `trigger`'s row: `rect` when it gives one, else the row itself. */
+const anchorAt = (
+  trigger: RefObject<HTMLElement | null>,
+  rect?: () => DOMRect | undefined,
+): ResponseAnchor => ({
+  get contextElement() {
+    return trigger.current ?? undefined;
+  },
+  getBoundingClientRect: () =>
+    rect?.() ?? trigger.current?.getBoundingClientRect() ?? new DOMRect(),
+});
+
+function CallResponse({
   response,
   open,
-  onOpenChange,
+  onClose,
+  anchor,
+  trigger,
 }: {
-  response: Response | undefined;
+  response: Response;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
+  anchor: ResponseAnchor;
+  trigger: RefObject<HTMLElement | null>;
 }) {
+  const { scroller } = useTranscript();
+  const { action, command, cwd } = response;
+  const label = labelOf(action, cwd);
+  const title = (
+    command?.text ??
+    shellCommandOf(action) ??
+    [label.verb, label.subject].filter(Boolean).join(" ")
+  ).split("\n", 1)[0];
   return (
-    <Dialog open={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        {response ? <ResponseBody response={response} /> : null}
-      </DialogContent>
-    </Dialog>
+    <ResponsePopover
+      open={open}
+      onClose={onClose}
+      anchor={anchor}
+      trigger={trigger}
+      boundary={scroller}
+      label={`Response: ${title}`}
+    >
+      {open ? <ResponseBody response={response} /> : null}
+    </ResponsePopover>
   );
 }
 
+/** Bytes as people read them: "5 bytes", "1.2 KB", "3.4 MB". */
+const sizeOf = (n: number) =>
+  n === 1
+    ? "1 byte"
+    : n < 1024
+      ? `${n} bytes`
+      : n < 1024 * 1024
+        ? `${Math.round(n / 102.4) / 10} KB`
+        : `${Math.round(n / (1024 * 102.4)) / 10} MB`;
+
+const STDERR = "text-red-700/90 dark:text-red-400/90";
+
 /**
  * A shell command's response as a terminal shows it: a prompt and the
- * command, what it printed (stderr in a muted red), and a red exit pill when
- * it exited non-zero.
+ * command, what it printed (stderr in a muted red), the files it redirected
+ * to, what it sent to /dev/null under a "discarded" divider, and a red exit
+ * pill when it exited non-zero.
  */
 function TerminalResponse({
   command,
@@ -1766,6 +1945,7 @@ function TerminalResponse({
   exit,
   truncated,
   discarded,
+  redirects,
 }: {
   command: string;
   stdout: string | undefined;
@@ -1773,6 +1953,7 @@ function TerminalResponse({
   exit: number | undefined;
   truncated: boolean;
   discarded?: BakeoffCommand["discarded"] | undefined;
+  redirects?: BakeoffCommand["redirects"] | undefined;
 }) {
   const cut = truncated ? "\n…" : "";
   const shown = (text: string | undefined) =>
@@ -1785,13 +1966,13 @@ function TerminalResponse({
       : undefined;
   const goneOut = kept(discarded?.stdout);
   const goneErr = kept(discarded?.stderr);
-  const gone = Boolean(goneOut || goneErr);
+  const gone = Boolean(goneOut || goneErr || discarded?.truncated);
   const pre =
     "w-full font-mono text-xs leading-relaxed break-words whitespace-pre-wrap";
   return (
     <div
       data-slot="atif-transcript-terminal"
-      className="flex min-h-0 flex-col items-start gap-1.5 overflow-y-auto p-4"
+      className="flex flex-col items-start gap-1.5 p-4"
     >
       <div className="grid w-full grid-cols-[2ch_minmax(0,1fr)] font-mono">
         <span aria-hidden className="text-muted-foreground text-xs leading-5">
@@ -1805,12 +1986,24 @@ function TerminalResponse({
         />
       </div>
       {out ? <pre className={cn(pre, "text-foreground/90")}>{out}</pre> : null}
-      {err ? (
-        <pre className={cn(pre, "text-red-600/80 dark:text-red-400/80")}>
-          {err}
-        </pre>
-      ) : null}
-      {!out && !err && !gone ? (
+      {err ? <pre className={cn(pre, STDERR)}>{err}</pre> : null}
+      {redirects?.map((redirect, i) => (
+        <p key={i} className="text-muted-foreground text-xs">
+          {redirect.fd === "stderr"
+            ? "Sent stderr"
+            : redirect.mode === "append"
+              ? "Appended"
+              : "Wrote"}
+          {redirect.fd === "stdout" && redirect.bytes !== undefined
+            ? ` ${sizeOf(redirect.bytes)}`
+            : ""}{" "}
+          to <span className="font-mono">{redirect.path}</span>
+          {redirect.fd === "stderr" && redirect.bytes
+            ? ` (${sizeOf(redirect.bytes)})`
+            : ""}
+        </p>
+      ))}
+      {!out && !err && !gone && !redirects?.length ? (
         <p className="text-muted-foreground text-xs">
           {truncated ? "Its output wasn't kept." : "No output"}
         </p>
@@ -1818,18 +2011,19 @@ function TerminalResponse({
       {gone ? (
         <div
           data-slot="atif-transcript-discarded"
-          className="flex w-full flex-col gap-1.5 opacity-50"
+          className="flex w-full flex-col gap-1.5"
         >
           <p className="text-muted-foreground flex items-center gap-2 text-[11px] after:flex-1 after:border-t after:border-dashed after:border-current after:opacity-40">
             discarded
           </p>
           {goneOut ? (
-            <pre className={cn(pre, "text-foreground/90")}>{goneOut}</pre>
+            <pre className={cn(pre, "text-muted-foreground")}>{goneOut}</pre>
           ) : null}
-          {goneErr ? (
-            <pre className={cn(pre, "text-red-600/80 dark:text-red-400/80")}>
-              {goneErr}
-            </pre>
+          {goneErr ? <pre className={cn(pre, STDERR)}>{goneErr}</pre> : null}
+          {!goneOut && !goneErr ? (
+            <p className="text-muted-foreground text-xs">
+              discarded output wasn't text
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -1843,77 +2037,60 @@ function TerminalResponse({
 }
 
 function ResponseBody({ response }: { response: Response }) {
-  const { action, command, cwd } = response;
+  const { action, command } = response;
   const kind = kindOf(action);
-  const label = labelOf(action, cwd);
   const shell = shellCommandOf(action);
 
   if (shell !== undefined) {
     const split =
       command?.stdout !== undefined || command?.stderr !== undefined;
-    return (
-      <>
-        <DialogTitle className="border-border text-muted-foreground border-b py-3 ps-4 pe-12 text-[13px] font-normal">
-          {action.name ?? "Shell"}
-        </DialogTitle>
-        {command ? (
-          <TerminalResponse
-            command={command.text}
-            stdout={split ? command.stdout : command.output}
-            stderr={split ? command.stderr : undefined}
-            exit={command.exit_code}
-            truncated={command.truncated === true}
-            discarded={command.discarded}
-          />
-        ) : (
-          <TerminalResponse
-            command={shell}
-            stdout={outputOf(action)}
-            stderr={action.error?.message}
-            exit={action.canonical?.shell_command?.exit_code}
-            truncated={false}
-          />
-        )}
-      </>
+    return command ? (
+      <TerminalResponse
+        command={command.text}
+        stdout={split ? command.stdout : command.output}
+        stderr={split ? command.stderr : undefined}
+        exit={command.exit_code}
+        truncated={command.truncated === true}
+        discarded={command.discarded}
+        redirects={command.redirects}
+      />
+    ) : (
+      <TerminalResponse
+        command={shell}
+        stdout={outputOf(action)}
+        stderr={action.error?.message}
+        exit={action.canonical?.shell_command?.exit_code}
+        truncated={false}
+      />
     );
   }
 
   const output = outputOf(action);
   return (
-    <>
-      <DialogTitle className="border-border flex min-w-0 items-baseline gap-2 border-b py-3 ps-4 pe-12 text-[13px] font-normal">
-        <span className="shrink-0 font-medium">{label.verb}</span>
-        {label.subject ? (
-          <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-            {label.subject}
-          </span>
+    <div className="flex flex-col gap-4 p-4">
+      <Input action={action} kind={kind} />
+      <Section label="Output">
+        {output ? (
+          <pre
+            className={cn(
+              "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
+              atifActionFailed(action)
+                ? STATE_COLOR.failed
+                : "text-foreground/90",
+            )}
+          >
+            {output}
+          </pre>
+        ) : (
+          <p className="text-muted-foreground text-xs">No output.</p>
+        )}
+        {action.error?.message ? (
+          <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>
+            {action.error.message}
+          </p>
         ) : null}
-      </DialogTitle>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
-        <Input action={action} kind={kind} />
-        <Section label="Output">
-          {output ? (
-            <pre
-              className={cn(
-                "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
-                atifActionFailed(action)
-                  ? STATE_COLOR.failed
-                  : "text-foreground/90",
-              )}
-            >
-              {output}
-            </pre>
-          ) : (
-            <p className="text-muted-foreground text-xs">No output.</p>
-          )}
-          {action.error?.message ? (
-            <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>
-              {action.error.message}
-            </p>
-          ) : null}
-        </Section>
-      </div>
-    </>
+      </Section>
+    </div>
   );
 }
 

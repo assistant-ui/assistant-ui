@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -178,7 +179,7 @@ describe("AtifTranscript", () => {
     ).toEqual(["completed", "in_progress"]);
   });
 
-  it("opens a call's response in a dialog", async () => {
+  it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
       <AtifTranscript
         document={doc([
@@ -196,11 +197,17 @@ describe("AtifTranscript", () => {
 
     fireEvent.click(screen.getByText("Glob"));
     const dialog = await screen.findByRole("dialog");
+    expect(dialog.getAttribute("aria-label")).toBe(
+      "Response: Glob src/**/*.ts",
+    );
     expect(
       within(dialog).getByText("src/a.ts src/b.ts", {
         normalizer: (s) => s.replace(/\s+/g, " "),
       }),
     ).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Glob"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("opens a subagent's steps under the call that spawned it", () => {
@@ -292,9 +299,66 @@ describe("AtifTranscript", () => {
     const terminal = dialog.querySelector(
       '[data-slot="atif-transcript-terminal"]',
     )!;
-    expect(within(dialog).getByText("Bash")).toBeTruthy();
+    expect(dialog.getAttribute("aria-label")).toBe(`Response: ${command}`);
     expect(terminal.textContent).toContain("$");
     expect(within(dialog).getByText("1 failed")).toBeTruthy();
     expect(within(dialog).getByText("exit 1")).toBeTruthy();
+  });
+
+  it("opens a run's links in a new tab, and drops other schemes and raw HTML", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "See [docs](https://example.com/a), [bad](javascript:alert(1)), [mail](mailto:a@b.c) <b>raw</b>",
+          ),
+        ])}
+      />,
+    );
+    const docs = screen.getByText("docs").closest("a")!;
+    expect(docs.getAttribute("href")).toBe("https://example.com/a");
+    expect(docs.getAttribute("target")).toBe("_blank");
+    expect(docs.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByText("bad").closest("a")).toBeNull();
+    expect(screen.getByText("mail").closest("a")!.getAttribute("href")).toBe(
+      "mailto:a@b.c",
+    );
+    expect(document.querySelector("b")).toBeNull();
+  });
+
+  it("shows a run's images as links, never loading them", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([], "![pixel](https://example.com/p.png) ![local](./a.png)"),
+        ])}
+      />,
+    );
+    expect(document.querySelector("img")).toBeNull();
+    const pixel = screen.getByText("pixel").closest("a")!;
+    expect(pixel.getAttribute("href")).toBe("https://example.com/p.png");
+    expect(pixel.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText("local").closest("a")).toBeNull();
+  });
+
+  it("shows an image inside a link as text, not a second link", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "[![badge](https://example.com/b.svg)](https://example.com) [![](https://example.com/c.svg)](https://example.com/c)",
+          ),
+        ])}
+      />,
+    );
+    expect(document.querySelector("a a")).toBeNull();
+    expect(screen.getByText("badge").closest("a")!.getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(screen.getByText("image").closest("a")!.getAttribute("href")).toBe(
+      "https://example.com/c",
+    );
   });
 });
