@@ -12,7 +12,7 @@ const findAssistant = (
   messages: readonly UIMessage[],
   messageId: string,
 ): UIMessage | undefined =>
-  messages.find((m) => m.role === "assistant" && m.id === messageId);
+  messages.findLast((m) => m.role === "assistant" && m.id === messageId);
 
 const getTextLength = (
   messages: readonly UIMessage[],

@@ -393,6 +393,25 @@ describe("Assistant Cloud with a durable server that holds the run lease", () =>
       createdBy: "browser",
     });
     await settled(first);
+    await waitFor(() =>
+      expect(thread.leases[1]).toMatchObject({ status: "ended" }),
+    );
+    expect(thread.leases).toHaveLength(2);
+    expect(thread.leases[0]!.sequence).toEqual(expect.any(Number));
+    expect(thread.leases[1]!.sequence).toBeGreaterThan(
+      thread.leases[0]!.sequence!,
+    );
+    expect(thread.rows.map((row) => row.content.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+      "assistant",
+    ]);
+    expect(thread.rows[3]).toMatchObject({
+      parent_id: thread.rows[2]!.id,
+      createdBy: "server",
+    });
+    expectServerOwnedRuns();
     first.close();
     second.close();
   }, 120_000);

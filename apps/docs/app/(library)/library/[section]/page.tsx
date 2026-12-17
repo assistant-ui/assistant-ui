@@ -4,6 +4,8 @@ import { notFound } from "@farm.js/core/navigation";
 import { createOgMetadata } from "@/lib/og";
 import { getLibraryCategories, getLibrarySection } from "@/lib/registry";
 
+export const ppr = true;
+
 export async function generateMetadata(props: {
   params: Promise<{ section: string }>;
 }): Promise<Metadata> {

@@ -17,16 +17,18 @@ const isString = (value: unknown): value is string => typeof value === "string";
 const isNonEmptyString = (value: unknown): value is string =>
   isString(value) && value.length > 0;
 
+// Every caller passes a fresh `base` literal, so the defined optionals are
+// written onto it rather than spread into a copy.
 const withOptional = <T extends object>(
   base: T,
   optionals: Record<string, unknown>,
 ) => {
-  const definedEntries = Object.entries(optionals).filter(
-    ([, value]) => value !== undefined,
-  );
-  return definedEntries.length === 0
-    ? base
-    : ({ ...base, ...Object.fromEntries(definedEntries) } as T);
+  for (const key in optionals) {
+    if (!Object.hasOwn(optionals, key)) continue;
+    const value = optionals[key];
+    if (value !== undefined) (base as Record<string, unknown>)[key] = value;
+  }
+  return base;
 };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

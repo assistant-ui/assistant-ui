@@ -40,6 +40,7 @@ export function MoreDropdown({ items }: { items: MoreDropdownItem[] }) {
               </a>
             ) : (
               <Link
+                prefetch="intent"
                 key={item.href}
                 href={item.href}
                 className="hover:bg-muted rounded-md px-2.5 py-1.5 text-[13px] tracking-tight transition-colors"

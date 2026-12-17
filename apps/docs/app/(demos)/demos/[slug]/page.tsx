@@ -6,6 +6,8 @@ import { DEMOS, getDemo } from "@/lib/demos";
 import { createOgMetadata } from "@/lib/og";
 import { DemoHeader } from "./demo-header";
 
+export const ppr = true;
+
 export function generateStaticParams() {
   return DEMOS.map((demo) => ({ slug: demo.slug }));
 }

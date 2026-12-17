@@ -332,6 +332,46 @@ describe("normalizeUINode", () => {
       expect(normalizeUINode(42 as unknown as never)).toBe(42);
     });
   });
+
+  it("copies own enumerable props, symbols and __proto__ included, and nothing else", () => {
+    const shown = Symbol("shown");
+    const hidden = Symbol("hidden");
+    const node = JSON.parse('{"_type":"Text","__proto__":1,"value":"a"}');
+    node[shown] = "s";
+    Object.defineProperty(node, hidden, { value: "h", enumerable: false });
+    const { props } = asElement(normalizeUINode(node));
+    expect(Reflect.ownKeys(props)).toEqual(["__proto__", "value", shown]);
+    expect(Object.getOwnPropertyDescriptor(props, "__proto__")).toEqual({
+      value: 1,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    expect(props["value"]).toBe("a");
+    expect((props as Record<PropertyKey, unknown>)[shown]).toBe("s");
+    expect(Object.getPrototypeOf(props)).toBe(Object.prototype);
+  });
+
+  it("reads children before evaluating other prop getters", () => {
+    let childrenValue: unknown = ["before"];
+    const node: Record<string, unknown> = { _type: "Stack" };
+    Object.defineProperty(node, "label", {
+      enumerable: true,
+      get() {
+        childrenValue = ["after"];
+        return "hi";
+      },
+    });
+    Object.defineProperty(node, "children", {
+      enumerable: true,
+      get() {
+        return childrenValue;
+      },
+    });
+    const el = asElement(normalizeUINode(node));
+    expect(el.props["label"]).toBe("hi");
+    expect(el.children).toEqual(["before"]);
+  });
 });
 
 describe("normalizeSpec", () => {

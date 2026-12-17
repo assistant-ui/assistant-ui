@@ -13,6 +13,9 @@ import { UiLibDemo } from "@/components/ui-libs/demos";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { getUiLib, uiLibRegistryName } from "@/lib/ui-libs";
 import { cn } from "@/lib/utils";
+import UiLibEntryPage from "./(detail)/[slug]/page";
+
+export const ppr = true;
 
 const sectionId = (label: string) => label.toLowerCase().replace(/\s+/g, "-");
 
@@ -28,11 +31,22 @@ export async function generateMetadata({
   };
 }
 
-export default async function UiLibPage({ params }: PageProps<"/ui/[lib]">) {
+export default async function UiLibPage(props: PageProps<"/ui/[lib]">) {
+  const { params } = props;
   const lib = getUiLib(params.lib);
   if (!lib) notFound();
   const { sections } = lib.registry;
   const entries = sections.flatMap((section) => section.elements);
+  if (entries.length === 1) {
+    return (
+      <PageFrame pad="sub">
+        <UiLibEntryPage
+          {...props}
+          params={{ ...params, slug: entries[0]!.slug }}
+        />
+      </PageFrame>
+    );
+  }
   // The cart is shared with /elements, so a library's entries are keyed by
   // their path to keep them apart.
   const cartKey = (slug: string) => `${lib.id}/${slug}`;

@@ -19,6 +19,12 @@ export type SandboxHostConfig = {
   useShadowDom?: boolean;
   enableBrowserCaching?: boolean;
   salt?: string;
+  /**
+   * Loads the Safe Content Frame shim from a domain you host instead of
+   * `scf.auiusercontent.com`. Isolation holds only when the domain is a public
+   * suffix on the Public Suffix List.
+   */
+  unsafeShimDomain?: string;
   product?: string;
   className?: string;
   style?: CSSProperties;
@@ -116,14 +122,25 @@ export function SandboxHost({
       );
     };
 
-    const scf = new SafeContentFrame(sb?.product ?? DEFAULT_PRODUCT, {
-      ...(sb?.sandbox !== undefined && { sandbox: sb.sandbox }),
-      ...(sb?.useShadowDom !== undefined && { useShadowDom: sb.useShadowDom }),
-      ...(sb?.enableBrowserCaching !== undefined && {
-        enableBrowserCaching: sb.enableBrowserCaching,
-      }),
-      ...(sb?.salt !== undefined && { salt: sb.salt }),
-    });
+    let scf: SafeContentFrame;
+    try {
+      scf = new SafeContentFrame(sb?.product ?? DEFAULT_PRODUCT, {
+        ...(sb?.sandbox !== undefined && { sandbox: sb.sandbox }),
+        ...(sb?.useShadowDom !== undefined && {
+          useShadowDom: sb.useShadowDom,
+        }),
+        ...(sb?.enableBrowserCaching !== undefined && {
+          enableBrowserCaching: sb.enableBrowserCaching,
+        }),
+        ...(sb?.salt !== undefined && { salt: sb.salt }),
+        ...(sb?.unsafeShimDomain !== undefined && {
+          unsafeShimDomain: sb.unsafeShimDomain,
+        }),
+      });
+    } catch (err) {
+      reportError(err);
+      return;
+    }
 
     const renderOpts = {
       signal: renderController.signal,

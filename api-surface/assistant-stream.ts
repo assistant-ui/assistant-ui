@@ -720,7 +720,7 @@ interface RedisLikeClient {
   setNX(key: string, value: string, ttlSec: number): Promise<boolean>;
   get(key: string): Promise<string | null>;
   del(keys: string[]): Promise<void>;
-  xRange(key: string, start: string, end: string): Promise<Array<{
+  xRange(key: string, start: string, end: string, count?: number): Promise<Array<{
     id: string;
     fields: Record<string, string | Uint8Array>;
   }>>;
@@ -735,6 +735,7 @@ type RedisResumableStreamStoreOptions = {
   readonly defaultTtlMs?: number;
   readonly pollIntervalMs?: number;
   readonly maxChunkBytes?: number;
+  readonly readBatchSize?: number;
 };
 
 type ResumableStreamAcquireOptions = {

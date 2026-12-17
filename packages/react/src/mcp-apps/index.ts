@@ -1,5 +1,7 @@
 export {
   McpAppRenderer,
+  McpAppView,
+  type McpAppViewProps,
   type McpAppPartOptions,
   type McpAppRendererOptions,
 } from "./McpAppRenderer";

@@ -50,8 +50,11 @@ function adapt(client: IoRedisLike): RedisLikeClient {
       if (keys.length === 0) return;
       await client.del(...keys);
     },
-    async xRange(key, start, end) {
-      const entries = await client.xrangeBuffer(key, start, end);
+    async xRange(key, start, end, count) {
+      const entries =
+        count === undefined
+          ? await client.xrangeBuffer(key, start, end)
+          : await client.xrangeBuffer(key, start, end, "COUNT", String(count));
       return entries.map(([idBuf, fieldArray]) => ({
         id: idBuf.toString("utf8"),
         fields: bufferFieldsToRecord(fieldArray),

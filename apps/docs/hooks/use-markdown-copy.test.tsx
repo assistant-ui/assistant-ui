@@ -17,6 +17,24 @@ vi.mock("sonner", async (importOriginal) => ({
   toast: toastMock,
 }));
 
+function stubItemClipboard() {
+  let text: Promise<Blob> | undefined;
+  vi.stubGlobal(
+    "ClipboardItem",
+    class {
+      constructor(data: Record<string, Promise<Blob>>) {
+        text = data["text/plain"];
+      }
+    },
+  );
+  const write = vi.fn(async () => {
+    await text;
+  });
+  const writeText = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { write, writeText } });
+  return { write, writeText, readText: () => text };
+}
+
 describe("useMarkdownCopy", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -57,5 +75,38 @@ describe("useMarkdownCopy", () => {
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(toast.error).not.toHaveBeenCalled();
     expect(document.querySelector("textarea")).toBeNull();
+  });
+
+  it("starts the clipboard write during the click even when Markdown is pending", async () => {
+    vi.stubGlobal("fetch", async () => new Response("# Overview"));
+    const { write, readText } = stubItemClipboard();
+    const { result } = renderHook(() => useMarkdownCopy("/docs.md"));
+    await act(async () => {
+      result.current.copy();
+      expect(write).toHaveBeenCalledOnce();
+      expect(await readText()).toEqual(
+        expect.objectContaining({ type: "text/plain", size: 10 }),
+      );
+    });
+  });
+
+  it("reports a failed Markdown request and retries the copy on the next click", async () => {
+    const fetchMarkdown = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response("# Retry"));
+    vi.stubGlobal("fetch", fetchMarkdown);
+    const { writeText } = stubItemClipboard();
+    const { result } = renderHook(() => useMarkdownCopy("/docs.md"));
+    await act(async () => result.current.copy());
+    expect(toast.error).toHaveBeenCalledWith(
+      "Failed to load Markdown. Please try again.",
+    );
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+    await act(async () => result.current.copy());
+    expect(fetchMarkdown).toHaveBeenCalledTimes(2);
+    expect(toast.success).toHaveBeenCalledWith("Copied to clipboard");
   });
 });

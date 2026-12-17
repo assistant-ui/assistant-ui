@@ -6,6 +6,8 @@ import { BLOCKS } from "@/lib/blocks";
 import { createOgMetadata } from "@/lib/og";
 import { cn } from "@/lib/utils";
 
+export const ppr = true;
+
 const title = "Blocks";
 const description =
   "Working agent apps built with assistant-ui. Try each one, read its files, and see what it needs to run.";

@@ -4,6 +4,32 @@ import { useRef, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
 
+export function supportsPendingClipboardWrite() {
+  return (
+    typeof ClipboardItem !== "undefined" &&
+    typeof navigator.clipboard?.write === "function"
+  );
+}
+
+async function copyPendingMarkdown(content: Promise<string>) {
+  if (supportsPendingClipboardWrite()) {
+    // Safari needs the write to start during the click, before the fetch resolves.
+    const text = content.then(
+      (value) => new Blob([value], { type: "text/plain" }),
+    );
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ "text/plain": text }),
+      ]);
+      return true;
+    } catch {
+      // A failed fetch propagates to the load error below. A denied write can still use the fallback.
+      await text;
+    }
+  }
+  return copyTextToClipboard(await content);
+}
+
 export function useMarkdownCopy(markdownUrl: string | undefined) {
   const [loaded, setLoaded] = useState<{
     url: string;
@@ -50,23 +76,19 @@ export function useMarkdownCopy(markdownUrl: string | undefined) {
   }, [loadMarkdown]);
 
   const copy = useCallback(() => {
-    const copyContent = (content: string) => {
-      void copyTextToClipboard(content).then((copied) => {
-        if (copied) {
-          toast.success("Copied to clipboard");
-        } else {
-          toast.error("Failed to copy");
-        }
-      });
-    };
-
-    if (loaded && loaded.url === markdownUrl) {
-      copyContent(loaded.content);
-    } else {
-      void loadMarkdown()?.then(copyContent, () => {
-        toast.error("Failed to load Markdown. Please try again.");
-      });
-    }
+    const content = loadMarkdown();
+    if (!content) return;
+    const writing =
+      loaded && loaded.url === markdownUrl
+        ? copyTextToClipboard(loaded.content)
+        : copyPendingMarkdown(content);
+    void writing.then(
+      (copied) => {
+        if (copied) toast.success("Copied to clipboard");
+        else toast.error("Failed to copy");
+      },
+      () => toast.error("Failed to load Markdown. Please try again."),
+    );
   }, [loaded, loadMarkdown, markdownUrl]);
 
   return { copy, prefetch, isLoading: loadingUrl === markdownUrl };

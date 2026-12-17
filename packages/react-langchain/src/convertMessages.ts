@@ -72,7 +72,8 @@ export const createLangChainMetadataKey =
       {
         select: (message, metadata) =>
           message ===
-          (metadata as LangChainMessageConverterMetadata).streamingMessage,
+            (metadata as LangChainMessageConverterMetadata).streamingMessage ||
+          undefined,
       },
       {
         select: (message, metadata) =>

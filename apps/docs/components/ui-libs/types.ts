@@ -6,6 +6,8 @@ export interface UiLibEntry {
   title: string;
   description: string;
   wide?: boolean;
+  /** Gives the demo on its page a taller canvas. */
+  tall?: boolean;
 }
 
 export interface UiLibSection {

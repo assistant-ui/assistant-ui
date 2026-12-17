@@ -174,7 +174,7 @@ describe("against the real workspace", () => {
         "bench/data-stream.bench.ts",
         "bench/sse-fragmentation.bench.ts",
       ],
-      unchanged: 6,
+      unchanged: 7,
     });
   });
 

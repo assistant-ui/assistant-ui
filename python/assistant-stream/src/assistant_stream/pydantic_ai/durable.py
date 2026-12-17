@@ -18,6 +18,7 @@ import hashlib
 import inspect
 import logging
 import math
+import time
 from collections.abc import (
     AsyncGenerator,
     AsyncIterator,
@@ -141,6 +142,26 @@ def _with_interrupts(
             message["metadata"] = {**metadata, "custom": custom}
             break
     return messages
+
+
+def _with_reply_id(
+    messages: list[dict[str, Any]], reply_id: str | None
+) -> list[dict[str, Any]]:
+    """Gives a run's first assistant message the id its streamed reply had,
+    the id Cloud stores the reply under.
+    """
+    for message in messages if reply_id else []:
+        if message.get("role") == "assistant":
+            message["id"] = reply_id
+            break
+    return messages
+
+
+def _starts_with(
+    messages: Sequence[dict[str, Any]], prefix: Sequence[dict[str, Any]]
+) -> bool:
+    """Whether `messages` begins with the messages of `prefix`, unedited."""
+    return list(messages[: len(prefix)]) == list(prefix)
 
 
 def _title(messages: Sequence[dict[str, Any]]) -> str:
@@ -302,6 +323,20 @@ class DurableAGUI(Generic[AgentDepsT]):
 
         cloud_run: CloudRun | None = None
         if self._cloud is not None:
+            # Only a run that continues the stored transcript: a reply stored now must not read as newer than the run's own.
+            if (
+                previous is not None
+                and not previous.running
+                and len(input_messages) > len(previous.messages)
+                and _starts_with(input_messages, previous.messages)
+            ):
+                self._cloud._repair_later(
+                    request,
+                    thread_id,
+                    previous.messages,
+                    previous.run_id,
+                    self._holds(thread_id, previous.messages),
+                )
             try:
                 cloud_run = await self._cloud.begin(
                     request, run_input, is_current=is_current
@@ -319,6 +354,7 @@ class DurableAGUI(Generic[AgentDepsT]):
         producer = False
         claimed = False
         settled = False
+        run_sequence = 0
 
         on_acquire = self.streams._on_acquire
         wait_until = self.streams._wait_until
@@ -365,13 +401,17 @@ class DurableAGUI(Generic[AgentDepsT]):
                     ThreadRecord(
                         messages=input_messages
                         + _with_interrupts(
-                            _dump(AGUIAdapter.dump_messages(new_messages)),
+                            _with_reply_id(
+                                _dump(AGUIAdapter.dump_messages(new_messages)),
+                                None if cloud_run is None else cloud_run._reply_id,
+                            ),
                             interrupts,
                         ),
                         stream_id=stream_id,
                         run_id=run_id,
                         running=False,
                         owner=owner,
+                        run_sequence=run_sequence,
                     ),
                 )
 
@@ -461,7 +501,7 @@ class DurableAGUI(Generic[AgentDepsT]):
                         **run_kwargs,
                     )
                     if cloud_run is not None:
-                        cloud_run.start()
+                        cloud_run.start(sequence=run_sequence)
                         events = cloud_run.follow(events)
                     events = settle_at_finish(events)
                     async for frame in adapter.encode_stream(events):
@@ -508,9 +548,13 @@ class DurableAGUI(Generic[AgentDepsT]):
                     )
 
                 async def install() -> bool:
-                    nonlocal claimed
+                    nonlocal claimed, run_sequence
                     previous = await self.threads.get(thread_id)
                     while not ready.done():
+                        prev_sequence = (
+                            previous.run_sequence if previous is not None else 0
+                        )
+                        next_sequence = max(int(time.time() * 1000), prev_sequence + 1)
                         if producer_stopped():
                             if previous is None or (
                                 previous.owner == owner
@@ -518,13 +562,21 @@ class DurableAGUI(Generic[AgentDepsT]):
                                 and await self.threads.get(thread_id) == previous
                             ):
                                 await write_if_stream(
-                                    replace(record, running=False), previous
+                                    replace(
+                                        record,
+                                        running=False,
+                                        run_sequence=next_sequence,
+                                    ),
+                                    previous,
                                 )
                             return True
                         if previous is not None and previous.owner != owner:
                             return False
-                        claimed, previous = await write_if_stream(record, previous)
+                        claimed, previous = await write_if_stream(
+                            replace(record, run_sequence=next_sequence), previous
+                        )
                         if claimed:
+                            run_sequence = next_sequence
                             if previous is not None and previous.stream_id:
                                 self._cancel_local(previous.stream_id)
                             if producer_stopped():
@@ -551,6 +603,17 @@ class DurableAGUI(Generic[AgentDepsT]):
                 ready.exception()
             raise
         return SSEResponse(self._keepalive(body))
+
+    def _holds(
+        self, thread_id: str, messages: Sequence[dict[str, Any]]
+    ) -> Callable[[], Awaitable[bool]]:
+        """Whether the thread's stored transcript still starts with `messages`."""
+
+        async def holds() -> bool:
+            record = await self.threads.get(thread_id)
+            return record is not None and _starts_with(record.messages, messages)
+
+        return holds
 
     async def get_thread(
         self, thread_id: str, *, owner: str | None = None
@@ -671,7 +734,17 @@ class DurableAGUI(Generic[AgentDepsT]):
             thread = await self.get_thread(
                 request.path_params["thread_id"], owner=owner
             )
-            return _not_found() if thread is None else JSONResponse(thread)
+            if thread is None:
+                return _not_found()
+            if self._cloud is not None and not thread["running"]:
+                self._cloud._repair_later(
+                    request,
+                    thread["id"],
+                    thread["messages"],
+                    thread["runId"],
+                    self._holds(thread["id"], thread["messages"]),
+                )
+            return JSONResponse(thread)
 
         async def stream(request: Request, owner: str | None) -> Response:
             thread_id = request.path_params["thread_id"]

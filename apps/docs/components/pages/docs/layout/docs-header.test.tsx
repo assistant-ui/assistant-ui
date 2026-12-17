@@ -34,6 +34,11 @@ describe("docs header", () => {
     );
   });
 
+  it("does not prefetch destinations in the closed mobile menu on load", () => {
+    const link = screen.getByRole("link", { name: "Elements" });
+    expect(link.getAttribute("data-farm-prefetch")).toBe("intent");
+  });
+
   it("reaches the featured links from the small screen menu", () => {
     expect(menuPanel()?.classList.contains("opacity-100")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /site navigation/i }));

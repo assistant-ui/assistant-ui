@@ -12,10 +12,9 @@ import { generateErrorMessageId } from "../../utils/id";
 import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 import {
   getAutoStatus,
+  getToolCallState,
   isAutoStatus,
-  isBackgroundToolCall,
-  isInterruptedToolCall,
-  isPendingToolCall,
+  type ToolCallState,
 } from "./auto-status";
 import {
   bindExternalStoreMessage,
@@ -495,21 +494,6 @@ export const createExternalMessageMetadataKey = <TMessage extends WeakKey>(
   };
 };
 
-type ToolCallState = {
-  hasInterruptedToolCalls: boolean;
-  hasPendingToolCalls: boolean;
-  hasBackgroundToolCalls: boolean;
-};
-
-const getToolCallState = (joined: ThreadMessageLike): ToolCallState => {
-  const content = typeof joined.content === "object" ? joined.content : [];
-  return {
-    hasInterruptedToolCalls: content.some(isInterruptedToolCall),
-    hasPendingToolCalls: content.some(isPendingToolCall),
-    hasBackgroundToolCalls: content.some(isBackgroundToolCall),
-  };
-};
-
 type ExternalMessageChunkConversionCache = {
   message: ThreadMessage | undefined;
   generatedFallbackMessages: WeakSet<object>;
@@ -567,7 +551,7 @@ export const convertExternalMessageChunk = <T>(
   let toolCallState = cache?.toolCallStates?.get(message.outputs);
   if (!toolCallState) {
     joined = joinExternalMessages(message.outputs, message.outputSources);
-    toolCallState = getToolCallState(joined);
+    toolCallState = getToolCallState(joined.content);
     cache?.toolCallStates?.set(message.outputs, toolCallState);
   }
   const isCancelled =

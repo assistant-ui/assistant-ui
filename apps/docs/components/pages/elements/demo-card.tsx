@@ -69,6 +69,7 @@ export function DemoCard({
       </div>
       <div className="mt-3.5 flex items-baseline gap-1.5">
         <Link
+          prefetch="intent"
           href={href}
           aria-label={title}
           className="group/caption flex min-w-0 flex-1 items-baseline gap-2.5"

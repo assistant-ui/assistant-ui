@@ -1,3 +1,5 @@
+from types import coroutine
+
 import httpx
 import pytest
 
@@ -32,6 +34,53 @@ def test_sync_chat_preserves_case_insensitive_content_type(source):
     assert response.json() == {"ok": True}
     assert received == [[CONTENT_TYPE]]
     assert headers == {"content-type": CONTENT_TYPE}
+
+
+@pytest.mark.asyncio
+async def test_async_chat_resolves_generator_based_header_coroutine():
+    received = []
+
+    @coroutine
+    def get_headers():
+        yield from ()
+        return {"X-Source": "generator-callback"}
+
+    def handle(request):
+        received.append(request.headers.get("x-source"))
+        return httpx.Response(200, json={"ok": True})
+
+    async with AssistantClient(
+        base_url="https://example.test",
+        headers=get_headers,
+        transport=httpx.MockTransport(handle),
+    ) as client:
+        response = await client.threads("thread-123").chat(commands=COMMANDS)
+
+    assert response.json() == {"ok": True}
+    assert received == ["generator-callback"]
+
+
+def test_sync_chat_rejects_generator_based_header_coroutine_before_request():
+    received = []
+
+    @coroutine
+    def get_headers():
+        yield from ()
+        return {"X-Source": "generator-callback"}
+
+    def handle(request):
+        received.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    with AssistantClient(
+        base_url="https://example.test",
+        headers=get_headers,
+        transport=httpx.MockTransport(handle),
+    ) as client:
+        with pytest.raises(ValueError, match="do not support async header functions"):
+            client.threads("thread-123").chat_sync(commands=COMMANDS)
+
+    assert received == []
 
 
 @pytest.mark.asyncio

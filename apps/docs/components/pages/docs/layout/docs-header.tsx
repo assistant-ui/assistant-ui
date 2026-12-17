@@ -144,6 +144,7 @@ function MobileSectionBreadcrumb({
       <span className="text-muted-foreground/40 mx-3 shrink-0">/</span>
       {activeSection.href ? (
         <Link
+          prefetch="intent"
           href={activeSection.href}
           className="text-foreground hover:text-foreground/80 min-w-0 truncate text-sm font-medium transition-colors"
         >
@@ -186,6 +187,7 @@ export function DocsHeader({ section, sectionHref, tree }: DocsHeaderProps) {
           <HeaderBrandLink showLabel={false} />
           <span className={cn(headerSlashClassName, "max-md:hidden")}>/</span>
           <Link
+            prefetch="intent"
             href={homeHref}
             className="text-foreground hover:text-foreground/80 text-sm font-medium transition-colors max-md:hidden"
           >
@@ -262,6 +264,7 @@ export function DocsHeader({ section, sectionHref, tree }: DocsHeaderProps) {
                 </a>
               ) : (
                 <Link
+                  prefetch="intent"
                   key={item.href}
                   href={item.href}
                   onClick={() => close()}
@@ -297,6 +300,7 @@ export function DocsHeader({ section, sectionHref, tree }: DocsHeaderProps) {
                         </a>
                       ) : (
                         <Link
+                          prefetch="intent"
                           key={link.href}
                           href={link.href}
                           onClick={() => close()}

@@ -133,6 +133,7 @@ export function HeroCta({
         className="group/expert hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
         render={
           <Link
+            prefetch="intent"
             href={CONTACT_SALES_PATH}
             onClick={() => analytics.cta.clicked("contact_sales", section)}
           />

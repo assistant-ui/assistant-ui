@@ -179,7 +179,7 @@ Keep one agent instance and set its `threadId` when switching threads, because t
 ## With Assistant Cloud
 
 <Callout type="info">
-  The server-held run lease needs Assistant Cloud v0.2.12 or newer, and the running state in the thread list needs v0.2.13 or newer. On v0.2.11 or older, upgrade Assistant Cloud first.
+  The server-held run lease needs `assistant-stream` 0.0.39 or newer and Assistant Cloud v0.2.12 or newer, the running state in the thread list needs Assistant Cloud v0.2.13 or newer, and refusing a late open from a replaced run (`sequence`) needs Assistant Cloud v0.2.14 or newer (older servers fall back to an unconditional open). On v0.2.11 or older, upgrade Assistant Cloud first.
 </Callout>
 
 Assistant Cloud can keep the thread list and the messages while the durable server runs the agent. The run lives on the server, so the server also holds the thread's [run lease](/docs/cloud/messages#interrupted-runs) and stores the reply. No browser tab owns a run. A tab that opens a thread mid-answer follows the run from the server's stream, and the thread list shows which threads are running.
@@ -210,11 +210,13 @@ For each run, the server:
 1. Finds the Cloud thread whose `external_id` is the AG-UI thread id.
 2. Opens the thread's run lease for the message the run answers: the last user or assistant message of the run's input, which is stored under its id. It waits up to `open_timeout` (10 seconds) for the browser to store that message.
 3. Heartbeats the lease on the interval Cloud sets.
-4. Stores the reply under the lease as one `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles. Its `external_id` is the id the run gave its first message, which the tabs that follow the run also know.
+4. Stores the reply under the lease as one `aui/v0` message: when its first content arrives, then every `checkpoint_interval` (5 seconds) while it changes, and once more when the run settles. Its `external_id` is the id the run gave its first message, which the tabs that follow the run also know. A run that fails before its first message streams an empty one under the run's id, so its error is stored too.
 5. Ends the lease as `done`, `cancelled` or `error`, before the thread reads as not running. The end of the run waits up to `settle_timeout` (5 seconds) for that. Past it, the run finishes for its clients and Cloud is written in the background.
 6. Reports the run to Assistant Cloud when it found the run's thread, also after the run ended: its outcome (`aborted` when cancelled), the reply and the user message it answers when Cloud has them, the token usage of each model response, the model of the last one, the time to the first token, and the trace id when the run ran inside an OpenTelemetry trace. A run that raised reports its error without token usage. The report is sent once. The dashboard then shows the run's cost, tokens and latency. `telemetry=False` turns the report off.
 
 A Cloud failure is logged and never fails the run. While Cloud fails, the server keeps trying: to open the lease while the run goes on, and to store the settled reply and end the lease for `retry_for` after the run ends (6 hours by default, as long as Cloud keeps a silent lease). So a reply reaches Cloud whole also when no tab is open. Cloud requests run on a thread pool of their own, so a slow Cloud does not slow the thread store.
+
+When Cloud still lacks a reply after that, or holds only a checkpoint of it, the server stores the reply from the thread store's transcript. This covers a run whose `retry_for` passed, whose server stopped, or that a newer run followed. The repair runs in the background when `GET /threads/{id}` loads the thread, and when a run starts whose input continues the stored transcript; a regenerated or edited run does not start it. The transcript names the reply by the id the run streamed it with, the id Cloud stores it under, so a repeat stores nothing new. The repair covers the reply after the thread's last user message. It waits while this server still stores that reply, and while the reply's run holds a lease the client would show as running. The repaired reply reads as finished, also when its run was cancelled or failed. It leaves out subagent messages, the encrypted values of tool calls, and activity and custom data parts. The run's lease stays open until Cloud ends it.
 
 `assistant_stream.ag_ui_messages.AgUiMessageFolder` does the conversion: it folds AG-UI events into one `aui/v0` assistant message, the message a tab with `joinStrategy: "concat-content"` stores for the same events: text, reasoning with its signatures, tool calls with their results and approvals, custom and activity events as data parts, and each subagent's messages under the tool call that started it. A reloaded thread sends the reasoning signatures back to the model. A2UI surfaces are not stored. It reads `ag_ui.core` events or their wire JSON and needs no AG-UI package, so other backends can use it.
 
@@ -225,7 +227,14 @@ Set `unstable_serverRuns` on the Cloud thread list and make the AG-UI runtime it
 ```tsx title="app/CloudRuntimeProvider.tsx"
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AssistantCloud,
   AssistantRuntimeProvider,
@@ -242,16 +251,21 @@ const cloud = new AssistantCloud({
   baseUrl: process.env["NEXT_PUBLIC_ASSISTANT_BASE_URL"]!,
   authToken: () => getCloudToken(),
 });
+const AuthHeadersContext = createContext<Record<string, string>>({});
 
 function useDurableThreadRuntime() {
   // The durable server keys threads by the cloud thread's external id.
   const threadId = useAuiState(
     (s) => s.threadListItem.externalId ?? s.threadListItem.id,
   );
-  const [agent] = useState(() => new DurableHttpAgent({ baseUrl, threadId }));
+  const headers = useContext(AuthHeadersContext);
+  const [agent] = useState(
+    () => new DurableHttpAgent({ baseUrl, threadId, headers }),
+  );
   useEffect(() => {
     agent.threadId = threadId;
-  }, [agent, threadId]);
+    agent.headers = headers;
+  }, [agent, threadId, headers]);
   const cloudHistory = useRuntimeAdapters()?.history;
   const history = useMemo(
     () => cloudHistory && withDurableRuns(cloudHistory, agent),
@@ -264,7 +278,13 @@ function useDurableThreadRuntime() {
   });
 }
 
-export function CloudRuntimeProvider({ children }: { children: ReactNode }) {
+export function CloudRuntimeProvider({
+  headers,
+  children,
+}: {
+  headers: Record<string, string>;
+  children: ReactNode;
+}) {
   const runtime = useCloudThreadListRuntime({
     cloud,
     runtimeHook: useDurableThreadRuntime,
@@ -272,12 +292,16 @@ export function CloudRuntimeProvider({ children }: { children: ReactNode }) {
     create: async (threadId) => ({ externalId: threadId }),
   });
   return (
-    <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+    <AuthHeadersContext.Provider value={headers}>
+      <AssistantRuntimeProvider runtime={runtime}>
+        {children}
+      </AssistantRuntimeProvider>
+    </AuthHeadersContext.Provider>
   );
 }
 ```
 
-`getCloudToken` stands for your app's Assistant Cloud sign-in. Put the same user's credentials in the agent's `headers` so the durable server's `owner` and `cloud` user can read them.
+`getCloudToken` stands for your app's Assistant Cloud sign-in, and `headers` carries the same user's session credentials (for example `Authorization: Bearer ...`) so the durable server's `owner` and `cloud` user read the same user and pick up rotated tokens when `headers` updates.
 
 `create` saves the thread's first id as the cloud thread's `external_id`, so the agent sends the same thread id to the durable server before and after a reload, and the server finds the Cloud thread by it.
 

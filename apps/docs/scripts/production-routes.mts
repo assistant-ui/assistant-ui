@@ -24,7 +24,7 @@ export const UNLISTED_PAGES = [
   "/view/thread",
   "/view/full/thread",
   "/ui/atif-ui",
-  "/ui/atif-ui/trace",
+  "/ui/atif-ui/transcript",
   "/blocks/chat-basic",
   "/demos/base/embed",
   "/learn/preview/S0",
@@ -73,4 +73,20 @@ export function missingSourceFallbacks(html: string): string[] {
     Array.from(html.matchAll(pattern), (match) => match[0]),
   );
   return [...new Set(found)];
+}
+
+// Farm.js buffers suspended PPR renders before bypassing the cache. Let live
+// stats stream, and keep the heat graph's date window out of shared HTML.
+const PER_REQUEST_PAGES = new Set(["/packages", "/traction", "/heat-graph"]);
+
+export function missingPprHeader(
+  route: string,
+  sitemap: ReadonlySet<string>,
+  headers: Headers,
+): boolean {
+  return (
+    sitemap.has(route) &&
+    !PER_REQUEST_PAGES.has(route) &&
+    !headers.has("x-farm-ppr")
+  );
 }

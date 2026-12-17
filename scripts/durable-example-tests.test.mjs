@@ -118,7 +118,7 @@ test("normal and server-backed commands discover every durable suite once", () =
   };
   const normal = filesFor(pkg.scripts.test);
   const server = filesFor(pkg.scripts["test:e2e"]);
-  const files = globSync("lib/**/*.test.{ts,tsx}", { cwd: example })
+  const files = globSync("{app,lib}/**/*.test.{ts,tsx}", { cwd: example })
     .map((file) => file.split(path.sep).join("/"))
     .toSorted();
   assert.ok(normal.length > 0 && server.length > 0);

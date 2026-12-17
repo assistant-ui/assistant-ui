@@ -17,6 +17,8 @@ import {
 import { cn } from "@/lib/utils";
 import { getMDXComponents } from "@/mdx-components";
 
+export const ppr = true;
+
 function tocTitle(node: unknown): string {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -100,7 +102,12 @@ export default async function UiLibEntryPage({
         </header>
 
         <figure className="mt-10">
-          <div className={cn(demoCanvasClass, "h-[420px]")}>
+          <div
+            className={cn(
+              demoCanvasClass,
+              entry.tall ? "h-[min(85vh,820px)]" : "h-[420px]",
+            )}
+          >
             <UiLibDemo lib={lib.id} slug={entry.slug} />
           </div>
           <figcaption className="text-muted-foreground mt-2.5 text-xs">

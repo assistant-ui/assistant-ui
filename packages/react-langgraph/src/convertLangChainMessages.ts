@@ -73,7 +73,8 @@ export const createLangGraphMetadataKey =
       {
         select: (message, metadata) =>
           message ===
-          (metadata as LangGraphMessageConverterMetadata).streamingMessage,
+            (metadata as LangGraphMessageConverterMetadata).streamingMessage ||
+          undefined,
       },
       {
         select: (message, metadata) =>
@@ -92,34 +93,32 @@ export const createLangGraphMetadataKey =
             : undefined,
       },
       {
-        select: (message, metadata) =>
-          message.type === "ai"
-            ? [
-                ...(message.tool_calls?.map((call) =>
-                  Boolean(
-                    call?.id &&
-                    (
-                      metadata as LangGraphMessageConverterMetadata
-                    ).bufferedReplyIds?.has(call.id),
-                  ),
-                ) ?? []),
-                ...getAiContent(message).flatMap((part, index) =>
-                  part !== null &&
-                  typeof part === "object" &&
-                  part.type === "computer_call"
-                    ? [
-                        Boolean(
-                          (
-                            metadata as LangGraphMessageConverterMetadata
-                          ).bufferedReplyIds?.has(
-                            getComputerCallId(part, message.id, index),
-                          ),
-                        ),
-                      ]
-                    : [],
-                ),
-              ]
-            : undefined,
+        select: (message, metadata) => {
+          const bufferedReplyIds = (
+            metadata as LangGraphMessageConverterMetadata
+          ).bufferedReplyIds;
+          if (!bufferedReplyIds?.size || message.type !== "ai")
+            return undefined;
+          const buffered = [
+            ...(message.tool_calls?.map((call) =>
+              Boolean(call?.id && bufferedReplyIds.has(call.id)),
+            ) ?? []),
+            ...getAiContent(message).flatMap((part, index) =>
+              part !== null &&
+              typeof part === "object" &&
+              part.type === "computer_call"
+                ? [
+                    bufferedReplyIds.has(
+                      getComputerCallId(part, message.id, index),
+                    ),
+                  ]
+                : [],
+            ),
+          ];
+          // No buffered reply converts the same as no entry, so the message
+          // keeps the shared empty key.
+          return buffered.includes(true) ? buffered : undefined;
+        },
         isEqual: (previous, current) =>
           previous === current ||
           (previous !== undefined &&

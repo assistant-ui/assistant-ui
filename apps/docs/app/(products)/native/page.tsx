@@ -69,6 +69,8 @@ export default function App() {
   );
 }`;
 
+export const ppr = true;
+
 export default function NativePage() {
   return (
     <PageFrame pad="sub">

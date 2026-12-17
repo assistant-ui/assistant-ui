@@ -31,6 +31,7 @@ class ThreadRecord:
     owner: str | None = None
     updated_at: float = field(default_factory=time.time)
     cancel_requested: bool = False
+    run_sequence: int = 0
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))

@@ -1021,6 +1021,44 @@
       }
     },
     {
+      "name": "run error before any content",
+      "events": [
+        {
+          "type": "RUN_STARTED",
+          "threadId": "t1",
+          "runId": "r1"
+        },
+        {
+          "type": "TEXT_MESSAGE_START",
+          "messageId": "r1",
+          "role": "assistant"
+        },
+        {
+          "type": "TEXT_MESSAGE_END",
+          "messageId": "r1"
+        },
+        {
+          "type": "RUN_ERROR",
+          "message": "model unavailable"
+        }
+      ],
+      "stored": {
+        "status": {
+          "type": "incomplete",
+          "reason": "error",
+          "error": "model unavailable"
+        },
+        "content": [],
+        "metadata": {
+          "custom": {
+            "agui": {
+              "messageId": "r1"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "messages snapshot, ignored activity patches and a cancelled run",
       "events": [
         {

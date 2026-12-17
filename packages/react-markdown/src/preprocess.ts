@@ -472,7 +472,7 @@ function htmlBlockRanges(text: string): {
         listItems.pop();
       }
     }
-    const listItem = listItems[listItems.length - 1];
+    const listItem = listItems.at(-1);
     const codeColumn = listItem?.footnote
       ? Number.POSITIVE_INFINITY
       : (listItem?.content ?? 0) + 4;
@@ -1566,7 +1566,7 @@ function verbatimRangeAt(
     if (ranges[middle]!.start <= index) low = middle + 1;
     else high = middle;
   }
-  const range = ranges[low - 1];
+  const range = low > 0 ? ranges[low - 1] : undefined;
   return range && index < range.end ? range : undefined;
 }
 
@@ -2068,6 +2068,7 @@ function endOfVerbatimRun(
 export function escapeCurrencyDollars(text: string): string {
   return rewriteOutsideBlocks(text, (slice, blockStarts) => {
     let out = "";
+    let copied = 0;
     let index = 0;
     const paragraphBreaks = slice.includes("`")
       ? findParagraphBreaks(slice)
@@ -2081,14 +2082,16 @@ export function escapeCurrencyDollars(text: string): string {
         paragraphBreaks,
       );
       if (verbatimEnd > index) {
-        out += slice.slice(index, verbatimEnd);
         index = verbatimEnd;
         continue;
       }
-      out += opensCurrencyAmount(slice, index) ? "\\$" : "$";
+      if (opensCurrencyAmount(slice, index)) {
+        out += `${slice.slice(copied, index)}\\`;
+        copied = index;
+      }
       index += 1;
     }
 
-    return out;
+    return out + slice.slice(copied);
   });
 }

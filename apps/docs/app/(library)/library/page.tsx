@@ -8,6 +8,8 @@ import {
   type LibrarySectionSlug,
 } from "@/lib/registry";
 
+export const ppr = true;
+
 const title = "Library";
 const description =
   "Everything you can add to an assistant-ui app: components, themes, examples, packages, utilities and skills.";

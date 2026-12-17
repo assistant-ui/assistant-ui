@@ -56,6 +56,7 @@ export function CatalogSidebar({
     <aside className="hidden lg:block">
       <div className="bg-background sticky top-12 -mt-20 max-h-[calc(100dvh-3rem)] w-52 [scrollbar-width:none] overflow-y-auto overscroll-contain pt-20 pb-8 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <Link
+          prefetch="intent"
           href={href}
           className="text-muted-foreground hover:text-foreground flex items-baseline justify-between px-2 text-[13px] transition-colors"
         >
@@ -91,6 +92,7 @@ export function CatalogSidebar({
                   const active = element.slug === current;
                   return (
                     <Link
+                      prefetch="intent"
                       key={element.slug}
                       href={`${href}/${element.slug}`}
                       scroll={false}

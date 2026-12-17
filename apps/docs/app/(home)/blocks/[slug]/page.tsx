@@ -13,6 +13,8 @@ import { PageFrame } from "@/components/shared/page-frame";
 import { BLOCKS, getBlock } from "@/lib/blocks";
 import { createOgMetadata } from "@/lib/og";
 
+export const ppr = true;
+
 export function generateStaticParams() {
   return BLOCKS.map((block) => ({ slug: block.slug }));
 }

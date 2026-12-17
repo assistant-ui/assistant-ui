@@ -323,6 +323,35 @@ McpAppRenderer({
 
 When a part carries `mcp.app.serverId`, the renderer forwards it to the host operations as `params.serverId`, so your route can pick the client that owns the resource or tool. With `@ag-ui/mcp-apps-middleware`, assistant-ui uses the configured `serverId` and falls back to `serverHash` when `serverId` is absent or empty. Match the route's map keys to whichever identity your setup emits: configure an explicit `serverId` per middleware server, or key the map by the emitted hashes. A part with no `serverId` uses the fallback client, as in the route example.
 
+### Render host-owned metadata explicitly
+
+If a closed runtime does not expose `part.mcp.app`, render `McpAppView` from your own tool fallback inside an assistant-ui provider. The view shares the existing renderer's resource loader, sandbox and bridge. Its `host` is a resolved `McpAppsHost` (not a resource element); `app`, `input` and `output` come from the host and current tool call.
+
+```tsx
+import { McpAppView, type ToolCallMessagePartProps } from "@assistant-ui/react";
+
+const isPlaceholderInput = (part: ToolCallMessagePartProps) =>
+  part.status.type === "running" &&
+  (part.argsText === "" || part.argsText === "{}");
+
+function ToolFallback(part: ToolCallMessagePartProps) {
+  // Host-provided hook; subscribes to authorized, thread-scoped app state.
+  const { host, app, output, scopeKey } = useAuthorizedWidget(part.toolCallId);
+  return (
+    <McpAppView
+      key={scopeKey}
+      host={host}
+      app={app}
+      input={isPlaceholderInput(part) ? undefined : part.args}
+      output={output}
+      fallback={<span>{part.toolName}</span>}
+    />
+  );
+}
+```
+
+Register the component as `MessagePrimitive.Parts`'s `components.tools.Fallback`. Existing native metadata and named tool UIs retain their automatic selection; the explicit view does not change standalone grouping. The host owns the lookup, reactivity and authorization, including resource and tool-call access. Key the view by account/workspace/thread/tool-call scope so reused IDs cannot retain an earlier widget. Withdrawing `app` unmounts the frame, cancels adoption of an in-flight load and disables stale data-plane handlers; it cannot retract output already sent or cancel a host operation already started.
+
 ## OpenAI Apps SDK servers
 
 [OpenAI Apps SDK](https://developers.openai.com/apps-sdk) servers use a different convention for the same `ui://` template. The pointer is `_meta["openai/outputTemplate"]` on the tool definition, not `_meta.ui.resourceUri`, and the resource is served as `text/html+skybridge`. `@ai-sdk/mcp` does not read `openai/outputTemplate`, so it never fills `toolMetadata.app` and the renderer stays idle.
