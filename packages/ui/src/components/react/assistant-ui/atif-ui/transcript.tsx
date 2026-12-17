@@ -536,24 +536,39 @@ const MARKDOWN =
 const safeUrl = (url: string) =>
   /^(?:https?:|mailto:)/i.test(url.trim()) ? url : "";
 
+/** Whether a Markdown element sits inside a link, where an image can't be another one. */
+const InLink = createContext(false);
+
+/** A remote image would tell the run's author who opened it: a link instead, or text inside a link. */
+function MarkdownImage({
+  src,
+  alt,
+}: {
+  src?: string | undefined;
+  alt?: string | undefined;
+}) {
+  const inLink = useContext(InLink);
+  return typeof src === "string" && src && !inLink ? (
+    <a href={src} target="_blank" rel="noopener noreferrer">
+      {alt || src}
+    </a>
+  ) : (
+    <span>{alt || (inLink ? "image" : "")}</span>
+  );
+}
+
 const markdownComponents: Components = {
   a: ({ node: _node, href, children, ...props }) =>
     href ? (
       <a {...props} href={href} target="_blank" rel="noopener noreferrer">
-        {children}
+        <InLink.Provider value>{children}</InLink.Provider>
       </a>
     ) : (
       <span>{children}</span>
     ),
-  // A remote image would tell the run's author who opened it: a link instead.
-  img: ({ src, alt }) =>
-    typeof src === "string" && src ? (
-      <a href={src} target="_blank" rel="noopener noreferrer">
-        {alt || src}
-      </a>
-    ) : (
-      <span>{alt}</span>
-    ),
+  img: ({ src, alt }) => (
+    <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
+  ),
   pre: ({ children }) => {
     const code = children as ReactElement<{
       className?: string;

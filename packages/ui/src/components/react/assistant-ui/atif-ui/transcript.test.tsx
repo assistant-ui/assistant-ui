@@ -341,4 +341,24 @@ describe("AtifTranscript", () => {
     expect(pixel.getAttribute("target")).toBe("_blank");
     expect(screen.getByText("local").closest("a")).toBeNull();
   });
+
+  it("shows an image inside a link as text, not a second link", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "[![badge](https://example.com/b.svg)](https://example.com) [![](https://example.com/c.svg)](https://example.com/c)",
+          ),
+        ])}
+      />,
+    );
+    expect(document.querySelector("a a")).toBeNull();
+    expect(screen.getByText("badge").closest("a")!.getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(screen.getByText("image").closest("a")!.getAttribute("href")).toBe(
+      "https://example.com/c",
+    );
+  });
 });
