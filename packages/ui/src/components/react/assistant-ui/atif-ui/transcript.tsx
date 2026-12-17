@@ -532,7 +532,19 @@ function Thought({ text }: { text: string }) {
 const MARKDOWN =
   "min-w-0 break-words [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s-2 [&_blockquote]:ps-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:border-border [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2.5 [&_:not(pre)>code]:bg-foreground/[0.06] [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em]";
 
+/** Only absolute http(s) and mailto links: a run's text is someone else's words. */
+const safeUrl = (url: string) =>
+  /^(?:https?:|mailto:)/i.test(url.trim()) ? url : "";
+
 const markdownComponents: Components = {
+  a: ({ node: _node, href, children, ...props }) =>
+    href ? (
+      <a {...props} href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
+    ),
   pre: ({ children }) => {
     const code = children as ReactElement<{
       className?: string;
@@ -568,6 +580,8 @@ function Markdown({ text, muted = false }: { text: string; muted?: boolean }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={markdownComponents}
+        urlTransform={safeUrl}
+        skipHtml
       >
         {text}
       </ReactMarkdown>

@@ -304,4 +304,26 @@ describe("AtifTranscript", () => {
     expect(within(dialog).getByText("1 failed")).toBeTruthy();
     expect(within(dialog).getByText("exit 1")).toBeTruthy();
   });
+
+  it("opens a run's links in a new tab, and drops other schemes and raw HTML", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "See [docs](https://example.com/a), [bad](javascript:alert(1)), [mail](mailto:a@b.c) <b>raw</b>",
+          ),
+        ])}
+      />,
+    );
+    const docs = screen.getByText("docs").closest("a")!;
+    expect(docs.getAttribute("href")).toBe("https://example.com/a");
+    expect(docs.getAttribute("target")).toBe("_blank");
+    expect(docs.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByText("bad").closest("a")).toBeNull();
+    expect(screen.getByText("mail").closest("a")!.getAttribute("href")).toBe(
+      "mailto:a@b.c",
+    );
+    expect(document.querySelector("b")).toBeNull();
+  });
 });
