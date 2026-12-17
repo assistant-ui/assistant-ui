@@ -332,6 +332,17 @@ describe("normalizeUINode", () => {
       expect(normalizeUINode(42 as unknown as never)).toBe(42);
     });
   });
+
+  it("copies own enumerable props, symbols and __proto__ included, and nothing else", () => {
+    const shown = Symbol("shown");
+    const hidden = Symbol("hidden");
+    const node = JSON.parse('{"_type":"Text","__proto__":1,"value":"a"}');
+    node[shown] = "s";
+    Object.defineProperty(node, hidden, { value: "h", enumerable: false });
+    const { props } = asElement(normalizeUINode(node));
+    expect(Reflect.ownKeys(props)).toEqual(["__proto__", "value", shown]);
+    expect(Object.getPrototypeOf(props)).toBe(Object.prototype);
+  });
 });
 
 describe("normalizeSpec", () => {
