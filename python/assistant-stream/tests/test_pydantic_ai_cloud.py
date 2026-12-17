@@ -85,6 +85,7 @@ class FakeCloud:
         self.on_end: Any = None
         # When each lease last heard from its holder.
         self.heard: dict[str, float] = {}
+        self.lease_sequences: dict[str, int | None] = {}
 
     def quiet(self, seconds: float) -> None:
         """Lets the leases go `seconds` without a heartbeat or a write."""
@@ -154,16 +155,29 @@ class FakeCloud:
                     ]
                 }
         if method == "POST" and parts[2:] == ["runs"]:
+            sequence = body.get("sequence") if isinstance(body, dict) else None
+            if sequence is not None and (
+                isinstance(sequence, bool)
+                or not isinstance(sequence, int)
+                or not (1 <= sequence < 2**53)
+            ):
+                return 400, {"error": "Schema validation error"}
             parent = self._parent(body)
             if parent is None:
                 return 400, {
                         "error": "Parent message with external_id not found in thread"
                     }
+            if sequence is not None and any(
+                seq is not None and seq > sequence
+                for seq in self.lease_sequences.values()
+            ):
+                return 409, {"error": "run_superseded"}
             for lease in self.leases.values():
                 if lease["status"] == "running":
                     lease["status"] = "ended"
                     lease["reason"] = "superseded"
             lease_id = f"lease_{len(self.leases) + 1}"
+            self.lease_sequences[lease_id] = sequence
             self.leases[lease_id] = {
                 "status": "running",
                 "parent_id": parent["id"],
@@ -1612,3 +1626,117 @@ def test_a_run_report_maps_how_the_run_ended() -> None:
     assert "trace_id" not in run_report(thread_id="t", reason="done", trace_id="ABC")
     traced = run_report(thread_id="t", reason="done", trace_id=TRACE_ID.upper())
     assert traced["trace_id"] == TRACE_ID
+
+
+def test_a_delayed_open_from_a_replaced_run_cannot_supersede_the_newer_run() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        first_open_in_flight = asyncio.Event()
+        release_first_open = asyncio.Event()
+        first_sequence: int | None = None
+        real_send = cloud.send
+
+        async def racing_send(
+            method: str, url: str, headers: dict[str, str], body: Any
+        ) -> tuple[int, Any]:
+            nonlocal first_sequence
+            path = urllib.parse.urlsplit(url).path.removeprefix("/v1")
+            if method == "POST" and path == "/threads/thread_1/runs" and first_sequence is None:
+                # Hold Run 1's POST after it already passed local `is_current()`.
+                first_sequence = body["sequence"]
+                first_open_in_flight.set()
+                await release_first_open.wait()
+            return await real_send(method, url, headers, body)
+
+        model = Model()
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=model.stream)),
+            cloud=AssistantCloudRuns(
+                api_key="key",
+                user=_user,
+                base_url="http://cloud.test",
+                send=racing_send,
+                checkpoint_interval=0.02,
+            ),
+        )
+        first_response = await _start(durable, run_id="run-1")
+        first_drain = asyncio.create_task(_drain(first_response))
+        await first_open_in_flight.wait()
+
+        # Run 2 replaces Run 1 and opens its lease on Cloud first with a higher sequence.
+        second_response = await _start(durable, run_id="run-2")
+        second_drain = asyncio.create_task(_drain(second_response))
+        await _until(lambda: len(cloud.leases) == 1)
+        (second_lease_id,) = cloud.leases.keys()
+        assert cloud.lease_sequences[second_lease_id] > first_sequence
+
+        # Release delayed Run 1's POST: Cloud refuses it with 409 run_superseded and leaves Run 2 intact.
+        release_first_open.set()
+        model.gate.set()
+        await asyncio.gather(first_drain, second_drain)
+        await asyncio.gather(*_settling)
+
+        assert list(cloud.leases.keys()) == [second_lease_id]
+        assert cloud.leases[second_lease_id]["status"] == "ended"
+        assert cloud.leases[second_lease_id]["reason"] == "done"
+        open_calls = [
+            call for call in cloud.calls if call[0] == "POST" and call[1] == "/threads/thread_1/runs"
+        ]
+        assert len(open_calls) == 2
+        # Run 2 arrived first with the higher sequence; delayed Run 1 arrived second and was refused.
+        assert open_calls[0][2]["sequence"] > open_calls[1][2]["sequence"]
+        assert open_calls[1][2]["sequence"] == first_sequence
+
+    _run(scenario)
+
+
+def test_sequence_falls_back_when_cloud_predates_v0_2_14() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+        real_send = cloud.send
+
+        async def pre_v0_2_14_send(
+            method: str, url: str, headers: dict[str, str], body: Any
+        ) -> tuple[int, Any]:
+            path = urllib.parse.urlsplit(url).path.removeprefix("/v1")
+            if method == "POST" and path == "/threads/thread_1/runs" and isinstance(body, dict) and "sequence" in body:
+                cloud.calls.append((method, path, body, dict(headers)))
+                return 400, {"error": "Schema validation error"}
+            return await real_send(method, url, headers, body)
+
+        model = Model()
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=model.stream)),
+            cloud=AssistantCloudRuns(
+                api_key="key",
+                user=_user,
+                base_url="http://cloud.test",
+                send=pre_v0_2_14_send,
+                checkpoint_interval=0.02,
+            ),
+        )
+        model.gate.set()
+        response = await _start(durable, run_id="run-1")
+        await _drain(response)
+        await asyncio.gather(*_settling)
+
+        assert cloud.lease["status"] == "ended"
+        assert cloud.lease["reason"] == "done"
+        assert list(cloud.lease_sequences.values()) == [None]
+        assert _text(cloud.reply) == "".join(WORDS)
+        open_calls = [
+            call for call in cloud.calls if call[0] == "POST" and call[1] == "/threads/thread_1/runs"
+        ]
+        assert len(open_calls) == 2
+        assert "sequence" in open_calls[0][2]
+        assert "sequence" not in open_calls[1][2]
+
+    _run(scenario)
+
+
+def test_invalid_sequence_is_rejected() -> None:
+    for bad in (0, -1, True, 2**53):
+        with pytest.raises(ValueError, match="sequence"):
+            cloud_module._valid_sequence(bad)
