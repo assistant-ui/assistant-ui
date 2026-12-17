@@ -231,17 +231,21 @@ describe("RedisResumableStreamStore", () => {
     expect(client.xRangeCounts).toEqual([undefined]);
   });
 
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-    "rejects invalid readBatchSize %s",
-    (readBatchSize) => {
-      expect(
-        () =>
-          new RedisResumableStreamStore(new FakeRedisClient(), {
-            readBatchSize,
-          }),
-      ).toThrow(RangeError);
-    },
-  );
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])("rejects invalid readBatchSize %s", (readBatchSize) => {
+    expect(
+      () =>
+        new RedisResumableStreamStore(new FakeRedisClient(), {
+          readBatchSize,
+        }),
+    ).toThrow(RangeError);
+  });
 
   it("supports custom clients without fenced mutation capabilities", async () => {
     const client = new FakeRedisClient();

@@ -176,7 +176,7 @@ A producer fenced out of its stream, because the stream expired and a later `run
 
 ## Resource limits
 
-The in-memory store enforces three caps. The Redis adapters accept `maxChunkBytes` and leave the other two to the underlying database. Set them whenever your process can be reached by untrusted callers.
+The in-memory store enforces three caps. The Redis adapters accept `maxChunkBytes` (to cap individual chunks) and `readBatchSize` (to bound each `XRANGE` replay page), leaving total stream and memory caps to Redis. Set them whenever your process can be reached by untrusted callers.
 
 ```ts
 import { createInMemoryResumableStreamStore } from "assistant-stream/resumable";

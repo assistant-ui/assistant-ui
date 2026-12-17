@@ -135,6 +135,10 @@ export interface RedisLikeClient {
   setNX(key: string, value: string, ttlSec: number): Promise<boolean>;
   get(key: string): Promise<string | null>;
   del(keys: string[]): Promise<void>;
+  /**
+   * Reads stream entries in `[start, end]`, capped at `count` entries when
+   * provided (unbounded when omitted).
+   */
   xRange(
     key: string,
     start: string,
@@ -162,7 +166,7 @@ export type RedisResumableStreamStoreOptions = {
   /** Defaults to 100ms. Lower values reduce read latency, raise traffic. */
   readonly pollIntervalMs?: number;
   readonly maxChunkBytes?: number;
-  /** Maximum entries returned by one XRANGE read during replay. */
+  /** Maximum entries returned by one XRANGE read during replay; omit for unbounded reads. */
   readonly readBatchSize?: number;
 };
 
@@ -184,7 +188,7 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
         options.readBatchSize <= 0)
     ) {
       throw new RangeError(
-        `readBatchSize must be a positive integer (got ${options.readBatchSize})`,
+        `readBatchSize must be a positive safe integer (got ${options.readBatchSize})`,
       );
     }
     this.client = client;
