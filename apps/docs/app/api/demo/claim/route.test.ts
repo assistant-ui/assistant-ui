@@ -27,6 +27,7 @@ vi.mock("@/lib/demo-usage", () => ({
   mergeConversations: mocks.mergeConversations,
 }));
 
+import { CloudAPIError } from "assistant-cloud";
 import { POST } from "./route";
 
 const request = (
@@ -113,6 +114,19 @@ describe("POST /api/demo/claim", () => {
     const response = await POST(request());
 
     expect(response.status).toBe(502);
+    expect(mocks.getAnonymousSession).not.toHaveBeenCalled();
+  });
+
+  it("reports nothing moved when Assistant Cloud refuses the token", async () => {
+    configureAccountCloud();
+    mocks.claim.mockRejectedValue(
+      new CloudAPIError("Invalid refresh token", 403),
+    );
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ moved: 0 });
     expect(mocks.getAnonymousSession).not.toHaveBeenCalled();
   });
 

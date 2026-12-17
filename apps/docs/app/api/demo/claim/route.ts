@@ -1,3 +1,4 @@
+import { CloudAPIError } from "assistant-cloud";
 import { accountCloud } from "@/lib/account-cloud";
 import { getSession, withDocsSession } from "@/lib/accounts-auth";
 import { getAnonymousSession } from "@/lib/anonymous-session";
@@ -52,7 +53,13 @@ async function claimDemoThreads(request: Request) {
     ({ moved } = await cloud.threads.claim({
       refresh_token: (body as { refresh_token: string }).refresh_token,
     }));
-  } catch {
+  } catch (error) {
+    // Cloud refuses a refresh token it no longer holds (expired, revoked or
+    // rotated away); that identity has nothing left to move. Answering 502
+    // made the page retry the same token on every surface it mounted.
+    if (error instanceof CloudAPIError && error.status === 403) {
+      return Response.json({ moved: 0 }, { headers });
+    }
     return Response.json(
       { error: "Assistant Cloud could not claim the anonymous threads." },
       { status: 502, headers },
