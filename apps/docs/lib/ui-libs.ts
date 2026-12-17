@@ -23,7 +23,7 @@ export const UI_LIBS = [
     id: "atif-ui",
     title: "atif-ui",
     description:
-      "Blocks that render any agent run recorded in ATIF v2.0: the transcript, a summary, and a timeline.",
+      "Render any agent run recorded in ATIF v2.0 as a chat: the prompt, then every word, thought, and tool call of the agent.",
     registryPrefix: "atif-ui-",
     path: "packages/ui/src/components/react/assistant-ui/atif-ui",
     registry: atifUiRegistry,

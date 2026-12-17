@@ -356,12 +356,6 @@ export const LIBRARY_DEMOS: Record<string, ComponentType> = {
       ),
     ),
   ),
-  "atif-ui-waterfall": guardLazy(
-    dynamic(() => import("./demos/atif-ui").then((m) => m.WaterfallDemo)),
-  ),
-  "atif-ui-waterfall/failed": guardLazy(
-    dynamic(() => import("./demos/atif-ui").then((m) => m.WaterfallFailedDemo)),
-  ),
   "primitive-action-bar": guardLazy(
     dynamic(() =>
       import("./demos/primitives/action-bar").then(

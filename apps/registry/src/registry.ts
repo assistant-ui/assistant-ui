@@ -1104,24 +1104,9 @@ const atifUiRegistryItems: RegistryItem[] = [
     type: "registry:component",
     title: "atif-ui core",
     description:
-      "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the atif-ui blocks share.",
+      "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries Transcript reads.",
     files: [atifUiFile("atif.ts")],
     registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
-  },
-  {
-    name: "atif-ui-trace",
-    type: "registry:component",
-    title: "Trace",
-    description:
-      "Any ATIF v2.0 agent trace, turn by turn: the agent's text, its thinking, and each tool call named by what it did with its command and output, in order, with subagents and retries nested by lineage.",
-    files: [atifUiFile("trace.tsx")],
-    dependencies: ["lucide-react"],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
   },
   {
     name: "atif-ui-transcript",
@@ -1134,35 +1119,6 @@ const atifUiRegistryItems: RegistryItem[] = [
     registryDependencies: [
       "dialog",
       "https://r.assistant-ui.com/elements-shiki-highlighter.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
-  },
-  {
-    name: "atif-ui-trace-header",
-    type: "registry:component",
-    title: "Trace header",
-    description:
-      "An ATIF v2.0 trace at a glance: agent, status, models, tokens, cost, duration, and steps.",
-    files: [atifUiFile("trace-header.tsx")],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
-  },
-  {
-    name: "atif-ui-waterfall",
-    type: "registry:component",
-    title: "Waterfall",
-    description:
-      "An ATIF v2.0 trace on one time axis: turns, the model and tool calls inside them, and subagents under the call that spawned them, with details on hover.",
-    files: [atifUiFile("waterfall.tsx")],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-trace-waterfall.json",
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
       "https://r.assistant-ui.com/elements-duration.json",
       "https://r.assistant-ui.com/atif-ui-core.json",
     ],

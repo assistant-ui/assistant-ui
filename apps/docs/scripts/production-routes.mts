@@ -24,7 +24,7 @@ export const UNLISTED_PAGES = [
   "/view/thread",
   "/view/full/thread",
   "/ui/atif-ui",
-  "/ui/atif-ui/trace",
+  "/ui/atif-ui/transcript",
   "/blocks/chat-basic",
   "/demos/base/embed",
   "/learn/preview/S0",

@@ -196,6 +196,22 @@ export default withDocs(
         destination: "/components",
         permanent: true,
       },
+      // atif-ui's removed blocks; Transcript took their place.
+      {
+        source: "/ui/atif-ui/trace",
+        destination: "/ui/atif-ui/transcript",
+        permanent: true,
+      },
+      {
+        source: "/ui/atif-ui/trace-header",
+        destination: "/ui/atif-ui/transcript",
+        permanent: true,
+      },
+      {
+        source: "/ui/atif-ui/waterfall",
+        destination: "/ui/atif-ui/transcript",
+        permanent: true,
+      },
       {
         source: "/getting-started",
         destination: "/docs/installation",

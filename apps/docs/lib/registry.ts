@@ -118,10 +118,7 @@ const REGISTRY_CATEGORIES = [
   { name: "Helpers", slug: "helpers" },
 ] as const;
 
-/** Published items the Library leaves out: atif-ui's Trace and Trace header, whose place the elements' Trace takes. */
-const LEFT_OUT = new Set(["atif-ui-trace", "atif-ui-trace-header"]);
-
-const publishedItems = registry.filter((item) => !LEFT_OUT.has(item.name));
+const publishedItems = registry;
 
 const UTILITY_CATEGORIES: readonly string[] = ["hooks", "helpers"];
 

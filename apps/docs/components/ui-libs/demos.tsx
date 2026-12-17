@@ -12,15 +12,6 @@ const DEMOS: Record<UiLibId, Record<string, ComponentType>> = {
     transcript: guardLazy(
       dynamic(() => import("./atif-ui/demos").then((m) => m.TranscriptDemo)),
     ),
-    trace: guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.TraceDemo)),
-    ),
-    "trace-header": guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.TraceHeaderDemo)),
-    ),
-    waterfall: guardLazy(
-      dynamic(() => import("./atif-ui/demos").then((m) => m.WaterfallDemo)),
-    ),
   },
 };
 
