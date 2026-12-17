@@ -17,6 +17,8 @@ import {
 import { cn } from "@/lib/utils";
 import { getMDXComponents } from "@/mdx-components";
 
+export const ppr = true;
+
 function tocTitle(node: unknown): string {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);

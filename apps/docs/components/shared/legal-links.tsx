@@ -15,11 +15,19 @@ export function LegalLinks() {
         &copy; {process.env.COPYRIGHT_YEAR} AgentbaseAI Inc.
       </a>
       <div className="flex items-center gap-2">
-        <Link href="/privacy-policy" className={linkClassName}>
+        <Link
+          prefetch="intent"
+          href="/privacy-policy"
+          className={linkClassName}
+        >
           Privacy
         </Link>
         <span aria-hidden>·</span>
-        <Link href="/terms-of-service" className={linkClassName}>
+        <Link
+          prefetch="intent"
+          href="/terms-of-service"
+          className={linkClassName}
+        >
           Terms
         </Link>
         <CookieSettingsLink separator className={linkClassName} />

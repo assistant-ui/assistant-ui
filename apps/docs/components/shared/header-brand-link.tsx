@@ -36,6 +36,7 @@ export function HeaderBrandLink({
   return (
     <BrandAssetsMenu>
       <Link
+        prefetch="intent"
         href={href}
         aria-label={showLabel ? undefined : homeLabel}
         className={cn("flex shrink-0 items-center gap-2", className)}
@@ -88,7 +89,7 @@ function BrandAssetsMenu({ children }: BrandAssetsMenuProps) {
         <ContextMenuSeparator />
 
         <ContextMenuItem asChild>
-          <Link href="/brand">
+          <Link prefetch="intent" href="/brand">
             <SquareDashedIcon className="size-4" />
             Brand Guidelines
           </Link>

@@ -99,6 +99,8 @@ const field =
   "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
 const mono = "font-mono [font-variant-ligatures:none]";
 
+export const ppr = true;
+
 export default function GenerativeFramePage() {
   return (
     <PageFrame pad="sub" className="pt-24 md:pt-36">

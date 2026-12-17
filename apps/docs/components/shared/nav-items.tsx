@@ -56,7 +56,12 @@ function DropdownLink({ link }: { link: DropdownItem }) {
             {body}
           </a>
         ) : (
-          <Link href={link.href} data-nav-glyph-motion className={className}>
+          <Link
+            prefetch="intent"
+            href={link.href}
+            data-nav-glyph-motion
+            className={className}
+          >
             {body}
           </Link>
         )
@@ -81,6 +86,7 @@ function FeaturedCard({
         closeOnClick
         render={
           <Link
+            prefetch="intent"
             href={link.href}
             data-nav-glyph-motion
             className="group/navlink flex flex-1 flex-col gap-2"
@@ -171,7 +177,11 @@ export function NavItems({
               <NavigationMenuLink
                 closeOnClick
                 render={
-                  <Link href={item.href} className={navItemClassName}>
+                  <Link
+                    prefetch="intent"
+                    href={item.href}
+                    className={navItemClassName}
+                  >
                     {item.label}
                   </Link>
                 }

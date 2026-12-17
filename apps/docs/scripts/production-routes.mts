@@ -74,3 +74,19 @@ export function missingSourceFallbacks(html: string): string[] {
   );
   return [...new Set(found)];
 }
+
+// Farm.js buffers suspended PPR renders before bypassing the cache. Let live
+// stats stream, and keep the heat graph's date window out of shared HTML.
+const PER_REQUEST_PAGES = new Set(["/packages", "/traction", "/heat-graph"]);
+
+export function missingPprHeader(
+  route: string,
+  sitemap: ReadonlySet<string>,
+  headers: Headers,
+): boolean {
+  return (
+    sitemap.has(route) &&
+    !PER_REQUEST_PAGES.has(route) &&
+    !headers.has("x-farm-ppr")
+  );
+}

@@ -10,6 +10,9 @@ import { getRepo } from "@/lib/github";
 import { highlightElementSource } from "@/lib/element-source";
 import { getWeeklyDownloads } from "@/lib/npm";
 
+export const ppr = true;
+export const revalidate = 3600;
+
 export const metadata = {
   alternates: { canonical: "/", types: { "text/markdown": "/index.md" } },
 };

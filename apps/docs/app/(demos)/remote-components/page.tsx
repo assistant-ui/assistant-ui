@@ -125,6 +125,8 @@ const PATHS = [
 const field =
   "bg-foreground/[0.025] dark:bg-foreground/[0.04] rounded-document";
 
+export const ppr = true;
+
 export default function RemoteComponentsPage() {
   return (
     <PageFrame pad="sub" className="pt-24 md:pt-36">

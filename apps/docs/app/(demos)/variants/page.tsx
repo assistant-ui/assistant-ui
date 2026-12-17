@@ -57,6 +57,8 @@ const FACTS: { title: string; description: ReactNode }[] = [
   },
 ];
 
+export const ppr = true;
+
 export default async function VariantsPage() {
   const usage = await highlightElementSource(USAGE);
   return (

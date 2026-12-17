@@ -73,6 +73,7 @@ export function RuntimeGrid() {
     <div className="not-prose grid grid-cols-3 gap-2 sm:grid-cols-5">
       {RUNTIMES.map((runtime) => (
         <Link
+          prefetch="intent"
           key={runtime.href}
           href={runtime.href}
           className="group border-border/60 hover:border-foreground/15 hover:bg-muted/50 flex flex-col items-center justify-center gap-2.5 rounded-xl border px-2 py-5 transition-colors"

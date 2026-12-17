@@ -14,6 +14,8 @@ import {
   LIBRARY_SECTIONS,
 } from "@/lib/registry";
 
+export const ppr = true;
+
 export async function generateStaticParams() {
   const items = await Promise.all(
     LIBRARY_SECTIONS.map((section) => getLibraryItems(section.slug)),

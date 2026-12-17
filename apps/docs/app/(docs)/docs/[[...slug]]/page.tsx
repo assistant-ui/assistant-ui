@@ -8,6 +8,7 @@ import {
 } from "@/components/pages/docs/layout/docs-route";
 
 export const ppr = true;
+export const revalidate = 3600;
 
 type Props = { params: Promise<{ slug?: string | string[] }> };
 

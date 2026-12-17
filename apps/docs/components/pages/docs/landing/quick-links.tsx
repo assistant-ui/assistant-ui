@@ -45,6 +45,7 @@ export function QuickLinks() {
           </span>
           {group.links.map((link) => (
             <Link
+              prefetch="intent"
               key={link.href}
               href={link.href}
               className="text-foreground/80 hover:text-foreground w-fit text-sm transition-colors"
