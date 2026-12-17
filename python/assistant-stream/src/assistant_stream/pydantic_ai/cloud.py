@@ -29,7 +29,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from dataclasses import dataclass
 from typing import Any
 
-from ag_ui.core import RunAgentInput
+from ag_ui.core import (
+    EventType,
+    RunAgentInput,
+    TextMessageEndEvent,
+    TextMessageStartEvent,
+)
 from pydantic_ai.messages import ModelMessage, ModelResponse
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder, RunEndReason
@@ -356,13 +361,31 @@ class CloudRun:
             self._task = asyncio.create_task(self._work())
 
     async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
-        """Passes the run's events through, folding each into the reply."""
+        """Passes the run's events through, folding each into the reply. A run
+        that fails before it named a message gets an empty one, named by the
+        run's id, ahead of its error.
+        """
         async for event in events:
+            if (
+                getattr(event, "type", None) == EventType.RUN_ERROR
+                and self._reply.message_id is None
+            ):
+                # A tab that follows the run stores its failure too: without an id both know, Cloud would keep two replies.
+                for named in (
+                    TextMessageStartEvent(message_id=self._run_id),
+                    TextMessageEndEvent(message_id=self._run_id),
+                ):
+                    self._reply.add(named)
+                    yield named
             try:
                 self._reply.add(event)
             except Exception:
                 logger.warning("could not fold an event into the reply", exc_info=True)
-            if self._first_token_at is None and not self._reply.empty:
+            if (
+                self._first_token_at is None
+                and not self._reply.empty
+                and not self._reply.error
+            ):
                 # A part starts with the first content the model streams for it.
                 self._first_token_at = time.monotonic()
             if not self._signalled and self._reply.message_id is not None:

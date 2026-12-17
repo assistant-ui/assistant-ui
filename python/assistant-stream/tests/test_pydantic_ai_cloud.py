@@ -449,6 +449,62 @@ def test_a_cancelled_run_stores_its_partial_reply_and_ends_the_lease() -> None:
     _run(scenario)
 
 
+def test_a_run_that_fails_before_any_content_stores_its_error() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        cloud.add_user_message()
+
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            raise RuntimeError("model unavailable")
+            yield ""
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)),
+            cloud=AssistantCloudRuns(
+                api_key="key", user=_user, base_url="http://cloud.test", send=cloud.send
+            ),
+        )
+        response = await _start(durable)
+        events: list[dict[str, Any]] = []
+        async for chunk in response.body_iterator:
+            text = chunk.decode() if isinstance(chunk, bytes) else chunk
+            for line in text.splitlines():
+                if line.startswith("data: "):
+                    events.append(json.loads(line.removeprefix("data: ")))
+        await _until(lambda: cloud.reports)
+
+        # The tab needs the id before the run ends.
+        assert [event["type"] for event in events][-3:] == [
+            "TEXT_MESSAGE_START",
+            "TEXT_MESSAGE_END",
+            "RUN_ERROR",
+        ]
+        folder = AgUiMessageFolder()
+        for event in events:
+            folder.add(event)
+
+        reply = cloud.reply
+        assert reply is not None
+        assert reply["parent_id"] == "msg_1"
+        # A tab that saw the run fail stores the reply under the same id.
+        assert reply["external_id"] == folder.message_id
+        assert reply["content"] == folder.message("error")
+        assert reply["content"]["content"] == []
+        assert reply["content"]["status"] == {
+            "type": "incomplete",
+            "reason": "error",
+            "error": "model unavailable",
+        }
+        assert cloud.lease["reason"] == "error"
+        (report,) = cloud.reports
+        assert report["message_id"] == reply["id"]
+        assert "first_token_ms" not in report
+
+    _run(scenario)
+
+
 def test_the_lease_waits_for_the_browser_to_store_the_message() -> None:
     async def scenario() -> None:
         cloud = FakeCloud()
