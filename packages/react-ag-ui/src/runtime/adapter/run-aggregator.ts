@@ -578,13 +578,16 @@ export class RunAggregator {
     // produced, root or nested: the approval seams walk
     // ToolCallMessagePart.messages, so a gate naming a subagent-scoped call is
     // answerable and projects onto the nested part.
+    const interrupts =
+      this.status?.type === "requires-action" ? this.interrupts : undefined;
     const approvals = projectAgUiToolApprovals(
-      this.status?.type === "requires-action" ? this.interrupts : undefined,
-      new Set(
-        buffers(this.message).flatMap((buffer) =>
-          Array.from(buffer.toolCalls.keys()),
+      interrupts,
+      interrupts &&
+        new Set(
+          buffers(this.message).flatMap((buffer) =>
+            Array.from(buffer.toolCalls.keys()),
+          ),
         ),
-      ),
     );
     const { snapshot, includeOpaque, publishableOpaqueReasoning } =
       buildMessageSnapshot(this.message, approvals);

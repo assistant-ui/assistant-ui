@@ -238,6 +238,30 @@ describe("AgUiThreadController optimistic assistant identity", () => {
     },
   );
 
+  it("exports an optimistic message once per wire id", () => {
+    const { core } = createCore();
+    const optimistic = (id: string, wireId: string): ThreadMessage => ({
+      ...storedToolCall,
+      id,
+      metadata: {
+        ...storedToolCall.metadata,
+        isOptimistic: true,
+        custom: { agui: { messageId: wireId } },
+      },
+    });
+    core.applyExternalMessages([
+      storedUser,
+      storedToolCall,
+      optimistic("shadow", "assistant"),
+      optimistic("pending", "pending-wire"),
+      optimistic("pending-copy", "pending-wire"),
+    ]);
+
+    expect(
+      core.getMessageRepository().messages.map(({ message }) => message.id),
+    ).toEqual(["restored", "assistant", "pending"]);
+  });
+
   it("recreates an adopted local id without marking it optimistic", async () => {
     let recreated!: ThreadAssistantMessage;
     let optimisticId!: string;
