@@ -6,6 +6,7 @@ import { TimingTracker } from "./TimingTracker";
 import {
   handlePartStart,
   createPartUpdater,
+  withParts,
   type WarnOnce,
 } from "./message-parts";
 import { handleStepFinish, createStepTracker } from "./message-steps";
@@ -23,21 +24,21 @@ export const createInitialMessage = ({
 }: {
   /** @deprecated Experimental since 2025-05-20. Not scheduled for removal; the API may change in any release. */
   unstable_state?: ReadonlyJSONValue;
-} = {}): AssistantMessage => ({
-  role: "assistant",
-  status: { type: "running" },
-  parts: [],
-  get content() {
-    return this.parts;
-  },
-  metadata: {
-    unstable_state,
-    unstable_data: [],
-    unstable_annotations: [],
-    steps: [],
-    custom: {},
-  },
-});
+} = {}): AssistantMessage =>
+  withParts(
+    {
+      role: "assistant",
+      status: { type: "running" },
+      metadata: {
+        unstable_state,
+        unstable_data: [],
+        unstable_annotations: [],
+        steps: [],
+        custom: {},
+      },
+    },
+    [],
+  );
 
 const MAX_WARNED_KEYS = 16;
 

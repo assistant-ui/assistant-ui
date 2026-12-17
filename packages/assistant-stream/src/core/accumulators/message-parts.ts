@@ -14,20 +14,52 @@ import {
   type ToolCallChunk,
 } from "./tool-call-part";
 
-/**
- * Object spread materializes the deprecated `content` alias into a data
- * property, so it is redefined after `parts` to keep tracking the replacement.
- */
-export const withParts = (
-  message: AssistantMessage,
-  parts: AssistantMessage["parts"],
-): AssistantMessage => ({
-  ...message,
-  parts,
-  get content() {
+const contentAlias: PropertyDescriptor = {
+  get(this: AssistantMessage) {
     return this.parts;
   },
-});
+  enumerable: true,
+  configurable: true,
+};
+
+/**
+ * Defines the deprecated `content` alias with one shared getter, because a
+ * getter written in an object literal puts every message in V8's dictionary
+ * mode. Own keys beyond the type, which a caller's `initialMessage` may carry,
+ * are copied after the known ones.
+ */
+export const withParts = (
+  message: Omit<AssistantMessage, "parts" | "content">,
+  parts: AssistantMessage["parts"],
+): AssistantMessage => {
+  const next = {
+    role: message.role,
+    status: message.status,
+    parts,
+  } as AssistantMessage;
+  Object.defineProperty(next, "content", contentAlias);
+  next.metadata = message.metadata;
+  for (const key in message) {
+    if (!Object.hasOwn(next, key) && Object.hasOwn(message, key)) {
+      Object.defineProperty(next, key, {
+        value: message[key as keyof typeof message],
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+  const symbols = Object.getOwnPropertySymbols(message);
+  for (let i = 0; i < symbols.length; i++) {
+    const symbol = symbols[i]!;
+    if (Object.prototype.propertyIsEnumerable.call(message, symbol)) {
+      (next as Record<PropertyKey, unknown>)[symbol] = (
+        message as Record<PropertyKey, unknown>
+      )[symbol];
+    }
+  }
+  return next;
+};
 
 const appendPart = (
   message: AssistantMessage,
