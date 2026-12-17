@@ -1123,6 +1123,30 @@ describe("AssistantMessageAccumulator content alias", () => {
     ]);
   });
 
+  it("carries extra keys from initialMessage onto every emitted message", async () => {
+    const initialMessage = { ...createInitialMessage(), id: "msg-1" };
+    const messages: AssistantMessage[] = [];
+    await new ReadableStream<AssistantStreamChunk>({
+      start(controller) {
+        controller.enqueue({
+          type: "part-start",
+          path: [0],
+          part: { type: "text" },
+        });
+        controller.enqueue({ type: "text-delta", path: [0], textDelta: "hi" });
+        controller.close();
+      },
+    })
+      .pipeThrough(new AssistantMessageAccumulator({ initialMessage }))
+      .pipeTo(new WritableStream({ write: (m) => void messages.push(m) }));
+
+    expect(messages.length).toBeGreaterThan(0);
+    for (const message of messages) {
+      expect(message).toHaveProperty("id", "msg-1");
+      expect(message.content).toBe(message.parts);
+    }
+  });
+
   it("keeps content pointing at parts across status and metadata updates", async () => {
     const messages = await collectStream([
       { type: "part-start", path: [0], part: { type: "text" } },
