@@ -426,7 +426,7 @@ export const createLangChainStreamingTimingAccessors = <
     messages: readonly TMessage[],
     messageId: string,
   ): TMessage | undefined =>
-    messages.find(
+    messages.findLast(
       (message) => getType(message) === "ai" && message.id === messageId,
     );
 
