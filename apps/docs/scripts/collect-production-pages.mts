@@ -24,6 +24,7 @@ import {
   expectedPageStatus,
   MISSING_PAGE,
   missingSourceFallbacks,
+  rendersPerRequest,
   UNLISTED_PAGES,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
@@ -136,6 +137,7 @@ try {
   );
   if (urls.length === 0)
     throw new Error("The built sitemap contains no pages.");
+  const sitemapPages = new Set(urls);
   const runtime = JSON.parse(
     await readFile(path.join(FARM_ROOT, "route-runtime-manifest.json"), "utf8"),
   ) as { routes: { kind: string; pattern: string }[] };
@@ -209,6 +211,13 @@ try {
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
         if (!response.headers.get("content-type")?.includes("text/html"))
           throw new Error(`${route} did not return HTML.`);
+        if (
+          !missing &&
+          rendersPerRequest(route, sitemapPages, response.headers)
+        )
+          throw new Error(
+            "The sitemap lists this page, but the server renders it for every request. Export `ppr = true` from its page so the CDN serves its HTML.",
+          );
         const html = await response.text();
         if (
           html.includes("data-farm-default-error") ||

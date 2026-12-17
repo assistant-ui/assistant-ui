@@ -20,6 +20,9 @@ import { PageFrame } from "@/components/shared/page-frame";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { cn } from "@/lib/utils";
 
+export const ppr = true;
+export const revalidate = 3600;
+
 const title = "Packages";
 const description =
   "Every assistant-ui package on npm, grouped by surface area and ranked by weekly downloads.";

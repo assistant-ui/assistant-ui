@@ -28,6 +28,9 @@ import { DownloadsChart } from "@/components/pages/traction/downloads-chart";
 import { StarHistoryChart } from "@/components/pages/traction/star-history-chart";
 import { WeeklyDownloadsStat } from "@/components/pages/traction/weekly-downloads-stat";
 
+export const ppr = true;
+export const revalidate = 3600;
+
 const title = "Traction";
 const description =
   "Stars, downloads, and shipping cadence behind assistant-ui. Live from GitHub and npm.";

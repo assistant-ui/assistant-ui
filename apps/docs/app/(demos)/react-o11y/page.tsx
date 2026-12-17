@@ -84,6 +84,8 @@ const FEATURES = [
   },
 ] as const;
 
+export const ppr = true;
+
 export default function ReactO11yPage() {
   return (
     <PageFrame pad="sub">

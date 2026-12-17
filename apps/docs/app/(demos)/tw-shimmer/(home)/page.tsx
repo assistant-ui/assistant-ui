@@ -30,6 +30,8 @@ const HIGHLIGHTS = [
   },
 ] as const;
 
+export const ppr = true;
+
 export default function TwShimmerPage() {
   return (
     <PageFrame pad="sub">

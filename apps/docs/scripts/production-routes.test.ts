@@ -3,6 +3,7 @@ import {
   expectedPageStatus,
   MISSING_PAGE,
   missingSourceFallbacks,
+  rendersPerRequest,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
 
@@ -91,5 +92,28 @@ describe("missingSourceFallbacks", () => {
         "<pre><code>export function Button() {}</code></pre><p>Page not found</p>",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("rendersPerRequest", () => {
+  const sitemap = new Set(["/", "/docs"]);
+
+  it("reports a sitemap page that answered without PPR", () => {
+    expect(rendersPerRequest("/", sitemap, new Headers())).toBe(true);
+  });
+
+  it("accepts a sitemap page whose render PPR handled, cached or not", () => {
+    for (const state of ["hit", "miss", "bypass"])
+      expect(
+        rendersPerRequest(
+          "/docs",
+          sitemap,
+          new Headers({ "x-farm-ppr": state }),
+        ),
+      ).toBe(false);
+  });
+
+  it("leaves a page the sitemap does not list to render per request", () => {
+    expect(rendersPerRequest("/learn", sitemap, new Headers())).toBe(false);
   });
 });

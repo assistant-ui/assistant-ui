@@ -74,3 +74,12 @@ export function missingSourceFallbacks(html: string): string[] {
   );
   return [...new Set(found)];
 }
+
+/** Whether a page the sitemap lists answered without Farm's `X-Farm-PPR` header, so the server renders it for every request and no CDN keeps its HTML. */
+export function rendersPerRequest(
+  route: string,
+  sitemap: ReadonlySet<string>,
+  headers: Headers,
+): boolean {
+  return sitemap.has(route) && !headers.has("x-farm-ppr");
+}

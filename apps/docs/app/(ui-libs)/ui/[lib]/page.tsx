@@ -14,6 +14,8 @@ import { typeDeck, typePage } from "@/components/shared/type";
 import { getUiLib, uiLibRegistryName } from "@/lib/ui-libs";
 import { cn } from "@/lib/utils";
 
+export const ppr = true;
+
 const sectionId = (label: string) => label.toLowerCase().replace(/\s+/g, "-");
 
 export async function generateMetadata({
