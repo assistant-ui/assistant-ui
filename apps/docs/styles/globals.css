@@ -264,13 +264,19 @@
   --sidebar-ring: oklch(0.556 0.004 var(--tint));
 }
 
+/* Unlayered, with the docs-layout selector, so it replaces the larger reserve
+   that site.css sets below 1280px. Targets add no scroll margin of their own. */
+html,
+html:has(.docs-layout) {
+  scroll-padding-top: calc(var(--docs-header-height, 48px) + 2rem);
+}
+
 @layer base {
   * {
     @apply border-border;
   }
   html {
-    @apply overscroll-none scroll-smooth;
-    scroll-padding-top: calc(var(--docs-header-height, 48px) + 2rem);
+    @apply overscroll-none;
     overflow-y: scroll;
   }
   #main-content:focus-visible {

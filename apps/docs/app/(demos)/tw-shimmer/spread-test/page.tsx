@@ -104,7 +104,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-8 space-y-6">
+    <section id={id} className="space-y-6">
       <div className="space-y-2">
         <h2 className="text-2xl font-bold">{title}</h2>
         {description && <p className="text-muted-foreground">{description}</p>}

@@ -55,7 +55,7 @@ export function FormWall({ stacked = false }: { stacked?: boolean }) {
           key={section.label}
           id={sectionId(section.label)}
           className={cn(
-            "not-prose grid scroll-mt-24 gap-6",
+            "not-prose grid gap-6",
             !stacked && "lg:grid-cols-[15rem_1fr] lg:gap-10",
           )}
         >

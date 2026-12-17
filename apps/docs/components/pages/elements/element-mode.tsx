@@ -38,27 +38,19 @@ const ElementModeContext = createContext<{
 
 export function ElementModeProvider({
   native = false,
-  className,
   children,
 }: {
   native?: boolean;
-  className?: string;
   children: ReactNode;
 }) {
   return (
     <ElementPlatformProvider native={native}>
-      <ElementModeScope className={className}>{children}</ElementModeScope>
+      <ElementModeScope>{children}</ElementModeScope>
     </ElementPlatformProvider>
   );
 }
 
-function ElementModeScope({
-  className,
-  children,
-}: {
-  className: string | undefined;
-  children: ReactNode;
-}) {
+function ElementModeScope({ children }: { children: ReactNode }) {
   const storedMode = useSyncExternalStore(
     subscribeToNothing,
     readStoredMode,
@@ -80,10 +72,7 @@ function ElementModeScope({
 
   return (
     <ElementModeContext.Provider value={{ mode, setMode }}>
-      <div
-        data-element-mode={mode}
-        className={cn("group/element-mode", className)}
-      >
+      <div data-element-mode={mode} className="group/element-mode">
         {children}
       </div>
     </ElementModeContext.Provider>

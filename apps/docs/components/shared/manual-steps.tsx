@@ -107,7 +107,6 @@ export function ManualSteps({ children }: { children: ReactNode }) {
       data-manual-steps=""
       data-state={open ? "open" : "closed"}
       hidden={!open}
-      className="scroll-mt-[calc(var(--docs-header-height,4rem)+1rem)]"
     >
       {children}
     </div>

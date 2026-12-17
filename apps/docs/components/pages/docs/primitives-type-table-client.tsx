@@ -99,7 +99,7 @@ function Item({
         if (v && id) window.history.replaceState(null, "", `#${id}`);
       }}
       className={cn(
-        "group scroll-m-20 overflow-hidden rounded-xl border transition-all",
+        "group overflow-hidden rounded-xl border transition-all",
         open ? "bg-background not-last:mb-2" : "border-transparent",
       )}
     >

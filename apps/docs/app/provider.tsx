@@ -44,6 +44,29 @@ function ThemeHotkey() {
   return null;
 }
 
+/**
+ * A smooth scroll keeps the destination it started with, so a link opened in a
+ * new page misses its section when content above it settles on the way. The
+ * first jump is instant; interaction turns smooth scrolling on.
+ */
+function SmoothScroll() {
+  useEffect(() => {
+    const enable = () => {
+      document.documentElement.classList.add("scroll-smooth");
+      window.removeEventListener("click", enable, true);
+      window.removeEventListener("keydown", enable, true);
+    };
+    window.addEventListener("click", enable, true);
+    window.addEventListener("keydown", enable, true);
+    return () => {
+      window.removeEventListener("click", enable, true);
+      window.removeEventListener("keydown", enable, true);
+    };
+  }, []);
+
+  return null;
+}
+
 export function Provider({ children }: { children: ReactNode }) {
   return (
     <NuqsAdapter>
@@ -54,6 +77,7 @@ export function Provider({ children }: { children: ReactNode }) {
         disableTransitionOnChange
       >
         <ThemeHotkey />
+        <SmoothScroll />
         <SearchProvider>{children}</SearchProvider>
       </ThemeProvider>
 

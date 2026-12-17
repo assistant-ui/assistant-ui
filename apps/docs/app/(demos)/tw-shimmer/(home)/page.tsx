@@ -347,7 +347,7 @@ function DemoSection({
   return (
     <section
       id={id}
-      className="border-foreground/10 scroll-mt-24 border-b py-10 md:grid md:grid-cols-[180px_minmax(0,1fr)] md:gap-12 md:py-12"
+      className="border-foreground/10 border-b py-10 md:grid md:grid-cols-[180px_minmax(0,1fr)] md:gap-12 md:py-12"
     >
       <div className="mb-6 md:sticky md:top-24 md:mb-0 md:self-start">
         <h2 className="text-sm font-medium">{title}</h2>

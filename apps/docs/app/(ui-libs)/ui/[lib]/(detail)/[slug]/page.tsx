@@ -90,7 +90,6 @@ export default async function UiLibEntryPage({
   return (
     <div
       className={cn(
-        "[&_article_h2]:scroll-mt-24 [&_article_h3]:scroll-mt-24 [&_section]:scroll-mt-24",
         toc.length >= 3 &&
           "xl:grid xl:grid-cols-[minmax(0,1fr)_10rem] xl:gap-12",
       )}

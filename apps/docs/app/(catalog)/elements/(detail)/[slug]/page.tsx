@@ -221,10 +221,7 @@ export default async function ElementPage({
   );
 
   return (
-    <ElementModeProvider
-      native={Boolean(nativeRegistryName)}
-      className="[&_article_h2]:scroll-mt-24 [&_article_h3]:scroll-mt-24 [&_section]:scroll-mt-24"
-    >
+    <ElementModeProvider native={Boolean(nativeRegistryName)}>
       <div
         className={cn(
           showToc && "xl:grid xl:grid-cols-[minmax(0,1fr)_10rem] xl:gap-12",

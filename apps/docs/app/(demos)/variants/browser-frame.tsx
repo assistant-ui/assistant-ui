@@ -244,7 +244,7 @@ export function VariantsBrowserFrame() {
     <figure className="m-0">
       <AgentPrompt onSend={showResult} />
       <Handoff device={device} onDeviceChange={showDevice} />
-      <div ref={stage} className="scroll-mt-20">
+      <div ref={stage}>
         <div
           className={cn(
             "relative mx-auto",

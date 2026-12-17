@@ -192,7 +192,7 @@ function BlockViewerProvider({
       <div
         id={current.item.name}
         data-view={view}
-        className="group/block-view-wrapper flex min-w-0 scroll-mt-24 flex-col items-stretch gap-4"
+        className="group/block-view-wrapper flex min-w-0 flex-col items-stretch gap-4"
         style={
           {
             "--height":

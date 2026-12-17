@@ -139,7 +139,7 @@ export default function ShopPage() {
           key={section.id}
           id={section.id}
           aria-labelledby={`${section.id}-heading`}
-          className="border-foreground/10 mb-16 scroll-mt-24 border-t pt-10"
+          className="border-foreground/10 mb-16 border-t pt-10"
         >
           <h2 id={`${section.id}-heading`} className={typeSection}>
             {section.title}
@@ -209,7 +209,7 @@ export default function ShopPage() {
           ) : null}
           <ul
             role="list"
-            className="mt-10 grid gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3"
+            className="mt-10 grid grid-cols-1 gap-x-6 gap-y-12 md:grid-cols-2 xl:grid-cols-3"
           >
             {section.items.flatMap((item) => {
               const element = item.preview

@@ -96,7 +96,7 @@ export default async function CareerRolePage({
           </article>
           <section
             id="apply"
-            className="border-foreground/10 mt-16 max-w-[42rem] scroll-mt-24 border-t pt-10"
+            className="border-foreground/10 mt-16 max-w-[42rem] border-t pt-10"
           >
             <h2 className={typeSection}>Apply</h2>
             <p className="text-muted-foreground mt-2 text-sm">

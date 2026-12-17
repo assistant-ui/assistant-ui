@@ -35,7 +35,7 @@ export default function ShowcasePage() {
         {SHOWCASE_SECTIONS.map((section) => (
           <section
             key={section.label}
-            className="border-foreground/10 scroll-mt-24 border-t py-10 md:py-12"
+            className="border-foreground/10 border-t py-10 md:py-12"
           >
             <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-medium">{section.label}</h2>

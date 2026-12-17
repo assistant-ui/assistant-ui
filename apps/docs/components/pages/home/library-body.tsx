@@ -28,7 +28,7 @@ export function LibraryBody({ setupTabs }: { setupTabs: SetupTab[] }) {
       <section
         id="what-you-install"
         aria-labelledby="what-you-install-heading"
-        className="flex scroll-mt-20 flex-col gap-8"
+        className="flex flex-col gap-8"
       >
         <div className="flex max-w-[40rem] flex-col gap-3">
           <h2 id="what-you-install-heading" className={typePackage}>

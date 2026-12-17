@@ -30,10 +30,7 @@ function ExampleSection({
   items: typeof INTERNAL_EXAMPLES;
 }) {
   return (
-    <section
-      id={id}
-      className="border-foreground/10 scroll-mt-24 border-t py-10 md:py-12"
-    >
+    <section id={id} className="border-foreground/10 border-t py-10 md:py-12">
       <div className="flex items-baseline justify-between">
         <h2 className="text-sm font-medium">{label}</h2>
         <span className="text-muted-foreground text-sm tabular-nums">

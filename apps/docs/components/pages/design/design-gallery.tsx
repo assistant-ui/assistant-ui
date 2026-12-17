@@ -16,7 +16,7 @@ export function DesignGallery(): ReactNode {
       {DESIGN_SECTIONS.map((section, sectionIndex) => (
         <section
           key={section.label}
-          className="border-foreground/10 scroll-mt-24 border-t pt-6"
+          className="border-foreground/10 border-t pt-6"
         >
           <div className="flex items-baseline gap-3">
             <span className="text-muted-foreground text-xs tabular-nums">

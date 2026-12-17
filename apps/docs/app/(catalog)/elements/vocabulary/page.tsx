@@ -152,7 +152,7 @@ export default async function VocabularyPage() {
                     const code = highlighted.get(name)!;
 
                     return (
-                      <section key={name} id={name} className="scroll-mt-24">
+                      <section key={name} id={name}>
                         <div className="flex items-baseline gap-2.5">
                           <span className="text-muted-foreground text-xs tabular-nums">
                             {String(runningIndex).padStart(2, "0")}

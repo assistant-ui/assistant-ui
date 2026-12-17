@@ -74,7 +74,7 @@ export default async function UiLibPage(props: PageProps<"/ui/[lib]">) {
           <section
             key={section.label}
             id={sectionId(section.label)}
-            className="border-foreground/10 scroll-mt-24 border-t pt-6"
+            className="border-foreground/10 border-t pt-6"
           >
             <SectionHeader
               index={sectionIndex + 1}

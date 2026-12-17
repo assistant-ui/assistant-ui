@@ -13,7 +13,7 @@ export function Register({
   children: ReactNode;
 }) {
   return (
-    <section className="border-foreground/10 scroll-mt-24 border-t pt-6">
+    <section className="border-foreground/10 border-t pt-6">
       <div className="flex items-baseline gap-3">
         <span className="text-muted-foreground text-xs tabular-nums">
           {String(index).padStart(2, "0")}

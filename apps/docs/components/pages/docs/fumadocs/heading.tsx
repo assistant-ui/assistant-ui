@@ -35,7 +35,7 @@ export function Heading({
     <As
       {...props}
       className={cn(
-        "group/heading flex scroll-m-28 flex-row items-center gap-1",
+        "group/heading flex flex-row items-center gap-1",
         className,
       )}
     >
