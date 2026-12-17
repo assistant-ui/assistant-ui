@@ -3,14 +3,27 @@ import { act, startTransition, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { renderHtmlMock } = vi.hoisted(() => ({ renderHtmlMock: vi.fn() }));
-
-vi.mock("safe-content-frame", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("safe-content-frame")>()),
-  SafeContentFrame: class {
-    renderHtml = renderHtmlMock;
-  },
+const { constructorMock, renderHtmlMock } = vi.hoisted(() => ({
+  constructorMock: vi.fn(),
+  renderHtmlMock: vi.fn(),
 }));
+
+vi.mock("safe-content-frame", async (importOriginal) => {
+  const original = await importOriginal<typeof import("safe-content-frame")>();
+  return {
+    ...original,
+    SafeContentFrame: class extends original.SafeContentFrame {
+      constructor(
+        product: string,
+        options?: ConstructorParameters<typeof original.SafeContentFrame>[1],
+      ) {
+        super(product, options);
+        constructorMock(product, options);
+      }
+      override renderHtml = renderHtmlMock;
+    },
+  };
+});
 
 import {
   SandboxHost,
@@ -84,6 +97,7 @@ describe("SandboxHost", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    constructorMock.mockReset();
     renderHtmlMock.mockReset();
   });
 
@@ -96,6 +110,48 @@ describe("SandboxHost", () => {
       }
     });
     container.remove();
+  });
+
+  it("loads the shim from the configured unsafeShimDomain", async () => {
+    renderHtmlMock.mockImplementation(() => new Promise(() => {}));
+
+    await act(async () => {
+      root.render(
+        <SandboxHost
+          content={{ html: "" }}
+          contentKey="k"
+          sandbox={{ product: "app", unsafeShimDomain: "frames.example.com" }}
+          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
+        />,
+      );
+    });
+
+    expect(constructorMock).toHaveBeenCalledWith("app", {
+      unsafeShimDomain: "frames.example.com",
+    });
+  });
+
+  it("reports an invalid unsafeShimDomain through onError instead of crashing mount", async () => {
+    const onError = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <SandboxHost
+          content={{ html: "" }}
+          contentKey="k"
+          sandbox={{
+            product: "app",
+            unsafeShimDomain: "https://frames.example.com",
+          }}
+          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
+          onError={onError}
+        />,
+      );
+    });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(TypeError);
+    expect(renderHtmlMock).not.toHaveBeenCalled();
   });
 
   it("delivers only frame-validated messages to the bridge", async () => {
