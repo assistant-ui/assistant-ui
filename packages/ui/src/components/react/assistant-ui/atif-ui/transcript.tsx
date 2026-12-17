@@ -520,7 +520,7 @@ function Thought({ text }: { text: string }) {
       className={cn(
         "text-muted-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
         expandable &&
-          "hover:text-foreground focus-visible:ring-ring/50 cursor-pointer outline-none focus-visible:ring-2",
+          "hover:text-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
         !open && "line-clamp-2",
       )}
     >
