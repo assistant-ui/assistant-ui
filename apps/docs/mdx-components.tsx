@@ -72,7 +72,7 @@ function MdxLink({ href = "#", ...props }: ComponentProps<typeof Link>) {
       <a href={url} rel="noreferrer noopener" target="_blank" {...props} />
     );
   }
-  return <Link href={href} {...props} />;
+  return <Link prefetch="intent" href={href} {...props} />;
 }
 
 function MdxImage({

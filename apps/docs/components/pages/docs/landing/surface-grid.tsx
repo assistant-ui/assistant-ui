@@ -53,6 +53,7 @@ export function SurfaceGrid() {
         const Icon = surface.icon;
         return (
           <Link
+            prefetch="intent"
             key={surface.platform}
             href={surface.href}
             className="group border-border/60 hover:border-foreground/15 hover:bg-muted/50 focus-visible:ring-foreground/20 flex flex-col gap-1.5 rounded-xl border px-4 py-4 transition-colors outline-none focus-visible:ring-1"

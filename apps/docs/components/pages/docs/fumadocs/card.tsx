@@ -57,7 +57,7 @@ export function Card({
       );
     }
     return (
-      <Link href={href} className={className}>
+      <Link prefetch="intent" href={href} className={className}>
         {content}
       </Link>
     );

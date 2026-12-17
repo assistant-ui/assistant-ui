@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { DocsTableOfContents } from "@assistant-ui/docs-theme/ui";
 import { Copy, EditIcon, FileText, SparklesIcon } from "lucide-react";
 import { BASE_URL } from "@/lib/constants";
@@ -36,14 +36,9 @@ function TOCActions({
     markdownUrl,
     platformAwareMarkdown,
   );
-  const { copy, prefetch, isLoading } = useMarkdownCopy(resolvedMarkdownUrl);
+  const { copy, isLoading } = useMarkdownCopy(resolvedMarkdownUrl);
   const { askAI } = useAssistantPanel();
   const currentPage = useCurrentPage();
-
-  // Prefetch on mount since TOC is always visible on desktop
-  useEffect(() => {
-    prefetch();
-  }, [prefetch]);
 
   const linkClass =
     "inline-flex items-center gap-1.5 text-muted-foreground text-xs transition-colors hover:text-foreground disabled:opacity-50";

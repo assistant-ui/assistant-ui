@@ -58,4 +58,29 @@ describe("useMarkdownCopy", () => {
     expect(toast.error).not.toHaveBeenCalled();
     expect(document.querySelector("textarea")).toBeNull();
   });
+
+  it("starts the clipboard write during the click even when Markdown is pending", async () => {
+    vi.stubGlobal("fetch", async () => new Response("# Overview"));
+    let text: Promise<Blob> | undefined;
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(data: Record<string, Promise<Blob>>) {
+          text = data["text/plain"];
+        }
+      },
+    );
+    const write = vi.fn(async () => {
+      await text;
+    });
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    const { result } = renderHook(() => useMarkdownCopy("/docs.md"));
+    await act(async () => {
+      result.current.copy();
+      expect(write).toHaveBeenCalledOnce();
+      expect(await text).toEqual(
+        expect.objectContaining({ type: "text/plain", size: 10 }),
+      );
+    });
+  });
 });

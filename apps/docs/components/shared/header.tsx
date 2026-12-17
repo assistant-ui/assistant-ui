@@ -172,6 +172,7 @@ export function Header() {
                   </a>
                 ) : (
                   <Link
+                    prefetch="intent"
                     key={item.href}
                     href={item.href}
                     onClick={closeMenuToToggle}
@@ -207,6 +208,7 @@ export function Header() {
                           </a>
                         ) : (
                           <Link
+                            prefetch="intent"
                             key={link.href}
                             href={link.href}
                             onClick={closeMenuToToggle}

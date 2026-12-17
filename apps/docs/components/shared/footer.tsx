@@ -150,6 +150,7 @@ const FooterLink: FC<{
 
   return (
     <Link
+      prefetch="intent"
       className="text-muted-foreground hover:text-foreground text-sm transition-colors"
       href={href}
     >

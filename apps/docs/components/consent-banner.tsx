@@ -53,6 +53,7 @@ export function ConsentBanner() {
       <p className="text-muted-foreground text-sm">
         We use analytics cookies to understand how our docs are used. See our{" "}
         <Link
+          prefetch="intent"
           href="/privacy-policy"
           className="text-foreground underline underline-offset-4"
         >
