@@ -15,14 +15,18 @@ import pytest
 
 pytest.importorskip("pydantic_ai.ui.ag_ui", reason="needs the pydantic-ai extra")
 
+import httpx
 from pydantic_ai import Agent, DeferredToolRequests
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import (
     AgentInfo,
+    DeltaThinkingCalls,
+    DeltaThinkingPart,
     DeltaToolCall,
     DeltaToolCalls,
     FunctionModel,
 )
+from starlette.applications import Starlette
 from starlette.requests import Request
 
 from assistant_stream.ag_ui_messages import AgUiMessageFolder
@@ -30,8 +34,16 @@ from assistant_stream.pydantic_ai import (
     AssistantCloudRuns,
     CloudUser,
     DurableAGUI,
+    SqliteThreadStore,
+    ThreadStore,
 )
-from assistant_stream.pydantic_ai.cloud import _USAGE_KEYS, run_report
+from assistant_stream.pydantic_ai import cloud as cloud_module
+from assistant_stream.pydantic_ai.cloud import (
+    _USAGE_KEYS,
+    _reply_events,
+    _settling,
+    run_report,
+)
 from assistant_stream.resumable import (
     create_in_memory_resumable_stream_store,
     create_resumable_stream_context,
@@ -71,6 +83,13 @@ class FakeCloud:
         self.fail: int | None = None
         self.stall: asyncio.Event | None = None
         self.on_end: Any = None
+        # When each lease last heard from its holder.
+        self.heard: dict[str, float] = {}
+
+    def quiet(self, seconds: float) -> None:
+        """Lets the leases go `seconds` without a heartbeat or a write."""
+        for lease_id in self.heard:
+            self.heard[lease_id] -= seconds
 
     def add_user_message(self, external_id: str = "u1") -> None:
         self.rows.append(
@@ -151,6 +170,7 @@ class FakeCloud:
                 "message_id": None,
                 "beats": 0,
             }
+            self.heard[lease_id] = time.monotonic()
             return 201, {
                     "lease_id": lease_id,
                     "heartbeat_interval_ms": self.heartbeat_interval_ms,
@@ -163,6 +183,7 @@ class FakeCloud:
                 if lease["status"] != "running":
                     return 409, {"error": "run_ended"}
                 lease["beats"] += 1
+                self.heard[parts[3]] = time.monotonic()
                 return 200, {"heartbeat_interval_ms": self.heartbeat_interval_ms}
             if lease["status"] == "running":
                 if self.on_end is not None:
@@ -170,6 +191,28 @@ class FakeCloud:
                 lease["status"] = "ended"
                 lease["reason"] = body.get("reason", "done")
             return 200, {}
+        if parts[2:] == ["messages"] and method == "POST" and "lease_id" not in body:
+            # Without a lease, a repeated external_id writes the stored message.
+            row = self._row(body["external_id"])
+            if row is not None:
+                if row["content"] != body["content"]:
+                    row["content"] = body["content"]
+                    row["writes"] += 1
+                return 200, {"message_id": row["id"]}
+            parent = self._parent(body)
+            if parent is None:
+                return 400, {"error": "Parent message with external_id not found in thread"}
+            self.rows.append(
+                {
+                    "id": f"msg_{len(self.rows) + 1}",
+                    "external_id": body["external_id"],
+                    "parent_id": parent["id"],
+                    "content": body["content"],
+                    "format": body["format"],
+                    "writes": 1,
+                }
+            )
+            return 201, {"message_id": self.rows[-1]["id"]}
         if parts[2:] == ["messages"] and method == "POST":
             lease = self.leases[body["lease_id"]]
             if lease["status"] != "running":
@@ -185,6 +228,7 @@ class FakeCloud:
             }
             self.rows.append(row)
             lease["message_id"] = row["id"]
+            self.heard[body["lease_id"]] = time.monotonic()
             return 201, {"message_id": row["id"]}
         if parts[2:3] == ["messages"] and method == "PUT":
             lease = self.leases[body["lease_id"]]
@@ -194,9 +238,23 @@ class FakeCloud:
             assert lease["message_id"] == row["id"]
             row["content"] = body["content"]
             row["writes"] += 1
+            self.heard[body["lease_id"]] = time.monotonic()
             return 200, {}
         if parts[2:] == ["messages"] and method == "GET":
             limit = int(urllib.parse.parse_qs(parsed.query)["limit"][0])
+            running = [
+                {
+                    "status": "running",
+                    "message_id": lease["message_id"],
+                    "parent_id": lease["parent_id"],
+                    "heartbeat_interval_ms": self.heartbeat_interval_ms,
+                    "last_heartbeat_ms_ago": int(
+                        (time.monotonic() - self.heard[lease_id]) * 1000
+                    ),
+                }
+                for lease_id, lease in self.leases.items()
+                if lease["status"] == "running"
+            ]
             return 200, {
                 "messages": [
                     {
@@ -204,7 +262,8 @@ class FakeCloud:
                         for key in ("id", "external_id", "parent_id", "content")
                     }
                     for row in reversed(self.rows)
-                ][:limit]
+                ][:limit],
+                "run": running[0] if running else None,
             }
         if method == "POST" and path == "/runs":
             # What Cloud's runs endpoint checks before it stores a report.
@@ -236,7 +295,13 @@ def _user(request: Request) -> CloudUser | None:
     return CloudUser(user_id=user, workspace_id="workspace") if user else None
 
 
-def _durable(cloud: FakeCloud, *, run_context: Any = None, **options: Any):
+def _durable(
+    cloud: FakeCloud,
+    *,
+    threads: ThreadStore | None = None,
+    run_context: Any = None,
+    **options: Any,
+):
     model = Model()
     finished = asyncio.Event()
     streams = create_resumable_stream_context(
@@ -246,6 +311,7 @@ def _durable(cloud: FakeCloud, *, run_context: Any = None, **options: Any):
     durable = DurableAGUI(
         Agent(FunctionModel(stream_function=model.stream)),
         streams=streams,
+        threads=threads,
         run_context=run_context,
         cloud=AssistantCloudRuns(
             api_key="key",
@@ -425,6 +491,18 @@ def test_a_run_that_stops_for_approval_stores_its_interrupt() -> None:
             folder.add(event)
         assert stored == folder.message("done")
 
+        # The transcript names the reply as Cloud does, and folds back to it.
+        record = await durable.threads.get("durable-1")
+        assert record.messages[1]["id"] == cloud.reply["external_id"]
+        repaired = AgUiMessageFolder()
+        for event in _reply_events(record.messages[1:]):
+            repaired.add(event)
+        # History keeps tool arguments as compact JSON, so they come back parsed.
+        repaired_reply = repaired.message("done")
+        repaired_call = repaired_reply["content"][1]
+        assert repaired_call.pop("args") == json.loads(tool_call.pop("argsText"))
+        assert repaired_reply == stored
+
     _run(scenario)
 
 
@@ -520,6 +598,322 @@ def test_the_lease_waits_for_the_browser_to_store_the_message() -> None:
 
         assert _text(cloud.reply) == "".join(WORDS)
         assert cloud.lease["reason"] == "done"
+
+    _run(scenario)
+
+
+class OfflineWrites(FakeCloud):
+    """Refuses the run's writes under its lease while `offline` is set."""
+
+    offline = False
+
+    async def send(self, method, url, headers, body):
+        if self.offline and "/messages" in url and "lease_id" in (body or {}):
+            self.calls.append((method, url, body, dict(headers)))
+            return 503, {"error": "unavailable"}
+        return await super().send(method, url, headers, body)
+
+
+def _client(durable: DurableAGUI) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=Starlette(routes=durable.routes())),
+        base_url="http://test",
+    )
+
+
+async def _drain(response: Any) -> None:
+    async for _ in response.body_iterator:
+        pass
+
+
+def _writes(cloud: FakeCloud) -> int:
+    return sum(call[0] in ("POST", "PUT") and "/messages" in call[1] for call in cloud.calls)
+
+
+@pytest.mark.parametrize("lost", ["restart", "retry_for"])
+def test_a_reply_cloud_lost_is_repaired_when_the_thread_loads(
+    tmp_path, monkeypatch, lost
+) -> None:
+    monkeypatch.setattr(cloud_module, "_STALE_AFTER_MS", 300)
+
+    async def scenario() -> None:
+        cloud = OfflineWrites(heartbeat_interval_ms=40)
+        cloud.add_user_message()
+        path = tmp_path / "threads.db"
+        model, durable, finished = _durable(
+            cloud, threads=SqliteThreadStore(path), retry_for=0, checkpoint_interval=0.02
+        )
+        await _start(durable)
+        if lost == "restart":
+            # A checkpoint reached Cloud, then the server stopped before the rest did.
+            await _until(lambda: _text(cloud.reply) == "".join(WORDS[:GATE_AFTER]))
+        cloud.offline = True
+        model.gate.set()
+        await finished.wait()
+        assert _text(cloud.reply) != "".join(WORDS)
+        cloud.offline = False
+        if lost == "restart":
+            _, durable, _ = _durable(cloud, threads=SqliteThreadStore(path))
+
+        async with _client(durable) as client:
+            async def load() -> None:
+                response = await client.get(
+                    "/threads/durable-1", headers={"x-user": "user-1"}
+                )
+                assert response.status_code == 200
+                await asyncio.gather(*_settling)
+
+            # A lease heard from just now may still be writing the reply: the repair waits until it reads as interrupted.
+            writes = _writes(cloud)
+            lists = cloud.paths().count("GET /threads/thread_1/messages")
+            response = await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert response.status_code == 200
+            await _until(
+                lambda: cloud.paths().count("GET /threads/thread_1/messages") > lists
+            )
+            assert _writes(cloud) == writes
+            await _until(lambda: _text(cloud.reply) == "".join(WORDS))
+            assert cloud.reply["content"]["status"]["type"] == "complete"
+            assert cloud.reply["parent_id"] == "msg_1"
+            record = await durable.threads.get("durable-1")
+            assert record.messages[1]["id"] == cloud.reply["external_id"]
+
+            calls = len(cloud.calls)
+            await load()
+            assert len(cloud.calls) == calls
+
+    _run(scenario)
+
+
+def test_a_reply_lost_before_a_newer_run_is_repaired_when_it_starts() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        assert cloud.reply is None
+        cloud.offline = False
+        cloud.quiet(60)
+        lost = (await durable.threads.get("durable-1")).messages[1]
+
+        cloud.add_user_message("u2")
+        finished.clear()
+        await _start(
+            durable,
+            run_id="run-2",
+            messages=[
+                {"id": "u1", "role": "user", "content": "Hi"},
+                lost,
+                {"id": "u2", "role": "user", "content": "Again"},
+            ],
+        )
+        await finished.wait()
+        await _until(lambda: len(cloud.rows) == 4)
+        replies = {row["external_id"]: row for row in cloud.rows[2:]}
+        assert _text(replies[lost["id"]]) == "".join(WORDS)
+        assert replies[lost["id"]]["parent_id"] == "msg_1"
+        assert replies[lost["id"]]["content"]["status"]["type"] == "complete"
+        newer = next(row for key, row in replies.items() if key != lost["id"])
+        assert newer["parent_id"] == "msg_2"
+
+    _run(scenario)
+
+
+def test_a_reply_still_retrying_when_a_newer_run_starts_is_repaired_once_it_gives_up() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=1.5, settle_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        lost = (await durable.threads.get("durable-1")).messages[1]
+
+        cloud.add_user_message("u2")
+        finished.clear()
+        await _start(
+            durable,
+            run_id="run-2",
+            messages=[
+                {"id": "u1", "role": "user", "content": "Hi"},
+                lost,
+                {"id": "u2", "role": "user", "content": "Again"},
+            ],
+        )
+        await finished.wait()
+        await _until(
+            lambda: any(row["external_id"] == lost["id"] for row in cloud.rows),
+            timeout=10,
+        )
+        repaired = next(row for row in cloud.rows if row["external_id"] == lost["id"])
+        assert _text(repaired) == "".join(WORDS)
+        assert repaired["parent_id"] == "msg_1"
+
+    _run(scenario)
+
+
+def test_a_reasoning_only_reply_is_repaired_under_its_run_id() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        thought = asyncio.Event()
+
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[DeltaThinkingCalls]:
+            yield {0: DeltaThinkingPart(content="thinking", signature="sig")}
+            thought.set()
+            await asyncio.Event().wait()
+
+        durable = DurableAGUI(
+            Agent(FunctionModel(stream_function=stream)),
+            cloud=AssistantCloudRuns(
+                api_key="key",
+                user=_user,
+                base_url="http://cloud.test",
+                send=cloud.send,
+                retry_for=0,
+            ),
+        )
+        response = await _start(durable)
+        drained = asyncio.create_task(_drain(response))
+        await thought.wait()
+        # Stopped while thinking: the reply has no message id, so Cloud knows it by the run id.
+        assert await durable.cancel("durable-1", owner=None)
+        await drained
+        await asyncio.gather(*_settling)
+        assert len(cloud.rows) == 1
+        cloud.offline = False
+        cloud.quiet(60)
+
+        async with _client(durable) as client:
+            await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            await asyncio.gather(*_settling)
+        (row,) = cloud.rows[1:]
+        assert row["external_id"] == "run-1"
+        assert row["content"]["content"][0]["type"] == "reasoning"
+        assert row["content"]["content"][0]["text"] == "thinking"
+
+    _run(scenario)
+
+
+def test_a_repair_refused_for_a_missing_parent_is_tried_again() -> None:
+    async def scenario() -> None:
+        cloud = FakeCloud()
+        model, durable, finished = _durable(cloud, retry_for=0, open_timeout=0.05)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        await asyncio.gather(*_settling)
+
+        async with _client(durable) as client:
+            async def load() -> None:
+                await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+                await asyncio.gather(*_settling)
+
+            await load()
+            assert cloud.reply is None
+            # The browser stores the user message late.
+            cloud.add_user_message()
+            await load()
+        assert _text(cloud.reply) == "".join(WORDS)
+
+    _run(scenario)
+
+
+def test_a_repair_waiting_on_a_regenerated_run_drops_the_replaced_reply(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(cloud_module, "_STALE_AFTER_MS", 300)
+
+    async def scenario() -> None:
+        cloud = OfflineWrites(heartbeat_interval_ms=40)
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        cloud.offline = False
+
+        lists = cloud.paths().count("GET /threads/thread_1/messages")
+        async with _client(durable) as client:
+            response = await client.get("/threads/durable-1", headers={"x-user": "user-1"})
+            assert response.status_code == 200
+        # The lost reply's lease is still live, so the repair waits.
+        await _until(lambda: cloud.paths().count("GET /threads/thread_1/messages") > lists)
+        assert cloud.reply is None
+        finished.clear()
+        await _start(durable, run_id="run-2")
+        await finished.wait()
+        await asyncio.gather(*_settling)
+        assert len(cloud.rows) == 2
+        assert cloud.reply["external_id"] == (
+            await durable.threads.get("durable-1")
+        ).messages[1]["id"]
+
+    _run(scenario)
+
+
+@pytest.mark.parametrize("edit", ["content", "metadata"])
+def test_a_run_that_edits_an_earlier_message_does_not_repair_its_reply(edit) -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        cloud.offline = False
+        cloud.quiet(60)
+        lost = (await durable.threads.get("durable-1")).messages[1]
+
+        # The same message id, edited: the lost reply answered the old message.
+        user = {"id": "u1", "role": "user", "content": "Hi"}
+        if edit == "content":
+            user["content"] = "Hi, edited"
+        else:
+            lost = {**lost, "metadata": {"custom": {"agui": {"interrupts": []}}}}
+        cloud.add_user_message("u2")
+        finished.clear()
+        await _start(
+            durable,
+            run_id="run-2",
+            messages=[user, lost, {"id": "u2", "role": "user", "content": "Again"}],
+        )
+        await finished.wait()
+        await asyncio.gather(*_settling)
+        assert all(row["external_id"] != lost["id"] for row in cloud.rows)
+
+    _run(scenario)
+
+
+def test_a_regenerated_reply_does_not_repair_the_one_it_replaces() -> None:
+    async def scenario() -> None:
+        cloud = OfflineWrites()
+        cloud.add_user_message()
+        cloud.offline = True
+        model, durable, finished = _durable(cloud, retry_for=0)
+        model.gate.set()
+        await _start(durable)
+        await finished.wait()
+        cloud.offline = False
+        cloud.quiet(60)
+
+        finished.clear()
+        await _start(durable, run_id="run-2")
+        await finished.wait()
+        await asyncio.gather(*_settling)
+        assert len(cloud.rows) == 2
+        assert cloud.reply["external_id"] == (
+            await durable.threads.get("durable-1")
+        ).messages[1]["id"]
 
     _run(scenario)
 

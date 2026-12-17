@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -58,6 +59,10 @@ _USER_AGENT = "assistant-stream-python"
 _SEND_WORKERS = 16
 # How many of a thread's newest messages are looked through for the run's user message.
 _USER_MESSAGE_LOOKUP = 50
+# As the assistant-ui client judges a quiet run interrupted: until then it may still write its reply.
+_STALE_AFTER_MS = 30_000
+# How many repaired replies are remembered, so loading their threads again asks Cloud nothing.
+_REPAIRED_KEPT = 1024
 # The longest error text and the longest time Cloud takes in a run report.
 _MAX_RUN_ERROR = 2048
 _MAX_RUN_MS = 7 * 24 * 60 * 60 * 1000
@@ -151,6 +156,90 @@ def _external_id(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def _last_reply(
+    messages: Sequence[Mapping[str, Any]], run_id: str | None
+) -> tuple[str, str, AgUiMessageFolder, list[str]] | None:
+    """The transcript's last user message id, the `external_id` of the reply
+    that follows it, as `CloudRun` names it, the reply folded, and the ids of
+    the assistant messages after the reply's first. `run_id` is the run that
+    wrote the transcript.
+    """
+    start = next(
+        (i for i in reversed(range(len(messages))) if messages[i].get("role") == "user"),
+        -1,
+    )
+    parent = messages[start].get("id") if start >= 0 else None
+    if not isinstance(parent, str) or len(parent) > _MAX_EXTERNAL_ID:
+        return None
+    output = messages[start + 1 :]
+    reply = AgUiMessageFolder()
+    for event in _reply_events(output):
+        reply.add(event)
+    reply_id = reply.message_id or run_id
+    if reply.empty or not reply_id:
+        return None
+    assistants = [m.get("id") for m in output if m.get("role") == "assistant"]
+    later = [id_ for id_ in assistants[1:] if isinstance(id_, str)]
+    return parent, _external_id(reply_id), reply, later
+
+
+def _reply_events(messages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A run's stored output, AG-UI messages, as the events that streamed
+    it, for `AgUiMessageFolder`. Subagent messages are left out.
+    """
+    events: list[dict[str, Any]] = []
+    interrupts = None
+    for message in messages:
+        id_, role = message.get("id"), message.get("role")
+        if message.get("subagentRunId") or not isinstance(id_, str):
+            continue
+        content = message.get("content")
+        if role in ("assistant", "reasoning") and isinstance(content, str) and content:
+            kind = "TEXT_MESSAGE" if role == "assistant" else "REASONING_MESSAGE"
+            events += [
+                {"type": f"{kind}_START", "messageId": id_, "role": role},
+                {"type": f"{kind}_CONTENT", "messageId": id_, "delta": content},
+                {"type": f"{kind}_END", "messageId": id_},
+            ]
+        if role == "reasoning" and message.get("encryptedValue"):
+            events.append({
+                "type": "REASONING_ENCRYPTED_VALUE",
+                "subtype": "message",
+                "entityId": id_,
+                "encryptedValue": message["encryptedValue"],
+            })
+        elif role == "assistant":
+            for call in message.get("toolCalls") or []:
+                function = call.get("function") or {}
+                events += [
+                    {
+                        "type": "TOOL_CALL_START",
+                        "toolCallId": call.get("id"),
+                        "toolCallName": function.get("name"),
+                        "parentMessageId": id_,
+                    },
+                    {
+                        "type": "TOOL_CALL_ARGS",
+                        "toolCallId": call.get("id"),
+                        "delta": function.get("arguments") or "",
+                    },
+                    {"type": "TOOL_CALL_END", "toolCallId": call.get("id")},
+                ]
+            agui = ((message.get("metadata") or {}).get("custom") or {}).get("agui")
+            interrupts = (agui or {}).get("interrupts") or interrupts
+        elif role == "tool":
+            events.append({
+                "type": "TOOL_CALL_RESULT",
+                "messageId": id_,
+                "toolCallId": message.get("toolCallId"),
+                "content": content,
+                "role": "tool",
+            })
+    outcome = {"type": "interrupt", "interrupts": interrupts} if interrupts else {}
+    events.append({"type": "RUN_FINISHED", "outcome": outcome})
+    return events
+
+
 class AssistantCloudRuns:
     """Holds Assistant Cloud run leases for a `DurableAGUI` server's runs.
 
@@ -219,6 +308,10 @@ class AssistantCloudRuns:
         self._settle_timeout = settle_timeout
         self._retry_for = retry_for
         self._telemetry = telemetry
+        # The runs of this process still storing a reply, by thread.
+        self._busy: dict[str, set[asyncio.Future[None]]] = {}
+        self._repairing: set[tuple[str, str]] = set()
+        self._repaired: OrderedDict[tuple[str, str], None] = OrderedDict()
 
     async def _request_headers(self, request: Request) -> dict[str, str] | None:
         if self._headers is not None:
@@ -281,6 +374,139 @@ class AssistantCloudRuns:
             run_id=run_input.run_id,
             is_current=is_current,
         )
+
+    def _repair_later(
+        self,
+        request: Request,
+        thread_external_id: str,
+        messages: Sequence[Mapping[str, Any]],
+        run_id: str | None,
+        current: Callable[[], Awaitable[bool]],
+    ) -> None:
+        """Repairs the thread's last reply in the background, once this
+        process's runs on the thread stored theirs; see `_repair`. `current`
+        tells whether the thread's transcript still holds `messages`.
+        """
+        found = _last_reply(messages, run_id)
+        if found is None:
+            return
+        parent, external_id, reply, later = found
+        key = (thread_external_id, external_id)
+        if key in self._repaired or key in self._repairing:
+            return
+        self._repairing.add(key)
+        writers = set(self._busy.get(thread_external_id, ()))
+
+        async def repair() -> None:
+            done = False
+            try:
+                if writers:
+                    await asyncio.wait(writers)
+                done = await self._repair(
+                    request, thread_external_id, parent, external_id, reply, later, current
+                )
+            except Exception as error:
+                # A refusal does not change on the next load, unless the parent is not stored yet.
+                done = (
+                    isinstance(error, _CloudError)
+                    and 400 <= error.status < 500
+                    and "Parent message" not in error.error
+                )
+                logger.warning("could not repair the reply in Assistant Cloud: %s", error)
+            finally:
+                self._repairing.discard(key)
+            if done:
+                self._repaired[key] = None
+                if len(self._repaired) > _REPAIRED_KEPT:
+                    self._repaired.popitem(last=False)
+
+        task = asyncio.create_task(repair())
+        _settling.add(task)
+        task.add_done_callback(_settling.discard)
+
+    async def _repair(
+        self,
+        request: Request,
+        thread_external_id: str,
+        parent: str,
+        external_id: str,
+        reply: AgUiMessageFolder,
+        later: Sequence[str],
+        current: Callable[[], Awaitable[bool]],
+    ) -> bool:
+        """Stores the reply that follows the transcript's last user message
+        when Cloud has none of it or only a checkpoint: its run gave up after
+        `retry_for`, its server stopped, or a newer run started after it. The
+        write names the reply by `external_id`, so a repeat stores nothing
+        new. Returns whether the reply needs no further look.
+        """
+        headers = await self._request_headers(request)
+        if headers is None:
+            return False
+        listed = await self._call(
+            headers,
+            "GET",
+            "/threads",
+            params={"external_id": thread_external_id, "limit": "1"},
+        )
+        threads = listed.get("threads") or []
+        if not threads:
+            return False
+        thread_id = str(threads[0]["id"])
+        while True:
+            listed = await self._call(
+                headers,
+                "GET",
+                f"/threads/{thread_id}/messages",
+                params={"limit": str(_USER_MESSAGE_LOOKUP)},
+            )
+            rows = {
+                row.get("external_id"): row
+                for row in listed.get("messages") or []
+                if isinstance(row, dict)
+            }
+            stored = rows.get(external_id)
+            content = stored.get("content") if stored is not None else None
+            if stored is not None and (
+                not isinstance(content, dict)
+                or content.get("status") != {"type": "running"}
+            ):
+                return True
+            if any(_external_id(id_) in rows for id_ in later):
+                # Later replies stored on their own: the transcript holds more than one run here.
+                return True
+            run = listed.get("run")
+            answers = (rows.get(parent) or {}).get("id", parent)
+            if not (
+                isinstance(run, dict)
+                and run.get("status") == "running"
+                and run.get("parent_id") == answers
+            ):
+                break
+            interval = run.get("heartbeat_interval_ms") or DEFAULT_HEARTBEAT_INTERVAL * 1000
+            quiet_for = max(_STALE_AFTER_MS, 2.5 * interval) - run.get(
+                "last_heartbeat_ms_ago", 0
+            )
+            if quiet_for <= 0:
+                break
+            # The reply's run may still be writing it: look again once it would read as interrupted.
+            await asyncio.sleep(quiet_for / 1000)
+        if not await current():
+            # A regenerated or edited run replaced the reply meanwhile.
+            return True
+        await self._call(
+            headers,
+            "POST",
+            f"/threads/{thread_id}/messages",
+            body={
+                "parent_id": None,
+                **_parent_reference(parent),
+                "external_id": external_id,
+                "format": "aui/v0",
+                "content": reply.message("done"),
+            },
+        )
+        return True
 
     async def _call(
         self,
@@ -358,6 +584,9 @@ class CloudRun:
             self._started_at = time.monotonic()
             self._started_wall = time.time()
             self._stored = asyncio.get_running_loop().create_future()
+            self._cloud._busy.setdefault(self._thread_external_id, set()).add(
+                self._stored
+            )
             self._task = asyncio.create_task(self._work())
 
     async def follow(self, events: AsyncIterator[Any]) -> AsyncIterator[Any]:
@@ -426,6 +655,10 @@ class CloudRun:
             logger.warning(
                 "Assistant Cloud is slow; the run's reply is stored in the background"
             )
+
+    @property
+    def _reply_id(self) -> str | None:
+        return self._reply.message_id
 
     async def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         data = await self._cloud._call(self._headers, method, path, **kwargs)
@@ -555,6 +788,10 @@ class CloudRun:
         finally:
             if self._stored is not None and not self._stored.done():
                 self._stored.set_result(None)
+            writers = self._cloud._busy.get(self._thread_external_id, set())
+            writers.difference_update({self._stored})
+            if not writers:
+                self._cloud._busy.pop(self._thread_external_id, None)
         # A run whose lease is gone or never opened still ran: it is reported once it ends.
         await self._finished.wait()
         if not self._cloud._telemetry:
