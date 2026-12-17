@@ -75,11 +75,18 @@ export function missingSourceFallbacks(html: string): string[] {
   return [...new Set(found)];
 }
 
-/** Whether a page the sitemap lists answered without Farm's `X-Farm-PPR` header, so the server renders it for every request and no CDN keeps its HTML. */
-export function rendersPerRequest(
+// Farm.js buffers suspended PPR renders before bypassing the cache. Let live
+// stats stream, and keep the heat graph's date window out of shared HTML.
+const PER_REQUEST_PAGES = new Set(["/packages", "/traction", "/heat-graph"]);
+
+export function missingPprHeader(
   route: string,
   sitemap: ReadonlySet<string>,
   headers: Headers,
 ): boolean {
-  return sitemap.has(route) && !headers.has("x-farm-ppr");
+  return (
+    sitemap.has(route) &&
+    !PER_REQUEST_PAGES.has(route) &&
+    !headers.has("x-farm-ppr")
+  );
 }

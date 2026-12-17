@@ -24,7 +24,7 @@ import {
   expectedPageStatus,
   MISSING_PAGE,
   missingSourceFallbacks,
-  rendersPerRequest,
+  missingPprHeader,
   UNLISTED_PAGES,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
@@ -209,16 +209,13 @@ try {
       try {
         const missing = expectedPageStatus(route) === 404;
         const response = await get(origins[lane]!, route, missing ? 404 : 200);
+        const html = await response.text();
         if (!response.headers.get("content-type")?.includes("text/html"))
           throw new Error(`${route} did not return HTML.`);
-        if (
-          !missing &&
-          rendersPerRequest(route, sitemapPages, response.headers)
-        )
+        if (!missing && missingPprHeader(route, sitemapPages, response.headers))
           throw new Error(
-            "The sitemap lists this page, but the server renders it for every request. Export `ppr = true` from its page so the CDN serves its HTML.",
+            "The sitemap lists this page, but the response has no `X-Farm-PPR` header. Export `ppr = true` for a shared shell or add the route to `PER_REQUEST_PAGES` if it must render per request.",
           );
-        const html = await response.text();
         if (
           html.includes("data-farm-default-error") ||
           /<template\b[^>]*\bdata-msg=/.test(html)

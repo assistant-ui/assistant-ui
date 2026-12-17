@@ -3,7 +3,7 @@ import {
   expectedPageStatus,
   MISSING_PAGE,
   missingSourceFallbacks,
-  rendersPerRequest,
+  missingPprHeader,
   uncheckedPageRoutes,
 } from "./production-routes.mts";
 
@@ -95,17 +95,17 @@ describe("missingSourceFallbacks", () => {
   });
 });
 
-describe("rendersPerRequest", () => {
+describe("missingPprHeader", () => {
   const sitemap = new Set(["/", "/docs"]);
 
   it("reports a sitemap page that answered without PPR", () => {
-    expect(rendersPerRequest("/", sitemap, new Headers())).toBe(true);
+    expect(missingPprHeader("/", sitemap, new Headers())).toBe(true);
   });
 
   it("accepts a sitemap page whose render PPR handled, cached or not", () => {
     for (const state of ["hit", "miss", "bypass"])
       expect(
-        rendersPerRequest(
+        missingPprHeader(
           "/docs",
           sitemap,
           new Headers({ "x-farm-ppr": state }),
@@ -113,7 +113,14 @@ describe("rendersPerRequest", () => {
       ).toBe(false);
   });
 
+  it("allows live stats and date-dependent demos to render per request", () => {
+    for (const route of ["/packages", "/traction", "/heat-graph"]) {
+      const listed = new Set([route]);
+      expect(missingPprHeader(route, listed, new Headers())).toBe(false);
+    }
+  });
+
   it("leaves a page the sitemap does not list to render per request", () => {
-    expect(rendersPerRequest("/learn", sitemap, new Headers())).toBe(false);
+    expect(missingPprHeader("/learn", sitemap, new Headers())).toBe(false);
   });
 });

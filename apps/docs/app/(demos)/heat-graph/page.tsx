@@ -55,8 +55,6 @@ const FEATURES = [
   },
 ] as const;
 
-export const ppr = true;
-
 export default function HeatGraphPage() {
   return (
     <PageFrame pad="sub">
