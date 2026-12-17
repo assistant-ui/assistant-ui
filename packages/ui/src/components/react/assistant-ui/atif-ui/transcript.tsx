@@ -72,7 +72,13 @@ export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 export interface BakeoffCommand {
   text: string;
   exit_code?: number;
+  /** What it wrote to stdout and to stderr, where the record tells them apart. */
+  stdout?: string;
+  stderr?: string;
+  /** Both together, in the order written: all an older record has. */
   output?: string;
+  /** What it sent to /dev/null (`2>/dev/null`), by the stream it went to. */
+  discarded?: { stdout?: string; stderr?: string; truncated?: true };
   truncated?: true;
   start_time?: string;
   end_time?: string;
@@ -1267,60 +1273,212 @@ function bare(text: string): string {
   return t.replace(/(^|\s)1>&/g, "$1>&").replace(/\s+/g, "");
 }
 
-type LineCommand = BakeoffCommand | "skipped" | undefined;
+/** A command of the folded command: where its text is, and what the record says of its run. */
+interface Statement {
+  line: number;
+  start: number;
+  endLine: number;
+  end: number;
+  /** The last time it ran (a loop's body runs more than once), or "skipped": it never did. */
+  ran: BakeoffCommand | "skipped";
+}
+
+const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
 
 /**
- * Each line of the folded command with the command it ran (the last time,
- * for a loop's body), "skipped" for a command line that never ran, and
- * undefined for a line that is no command (a heredoc's body, `done`).
- * Commands match lines in order, from the top again when a loop goes round.
+ * The commands of the folded command, one a line as cmdfold lays them out:
+ * its text without its indentation, an `if`/`do` around it, or the `&&` or
+ * `;` after it; a heredoc's command reaches to its closing word. Recorded
+ * commands match lines in order, from the top again when a loop goes round;
+ * a command line no record matches never ran.
  */
-function lineCommands(
+function statementsOf(
   lines: string[],
   pieces: Piece[],
   recorded: BakeoffCommand[],
-): LineCommand[] {
+): Statement[] {
   const keys = lines.map(bare);
-  const commandLine = lines.map(() => true);
-  for (const piece of pieces) {
-    if (!piece.body && !piece.closes) continue;
+  const commandLine = lines.map((line) => !NOT_A_COMMAND.test(line.trim()));
+  const closes = new Map<number, number>();
+  for (const [i, piece] of pieces.entries()) {
     const count = piece.text.split("\n").length;
-    for (let i = piece.from; i < piece.from + count; i++)
-      commandLine[i] = false;
+    if (piece.body || piece.closes) {
+      for (let j = piece.from; j < piece.from + count; j++)
+        commandLine[j] = false;
+    }
+    if (piece.opens) {
+      closes.set(
+        piece.from + count - 1,
+        pieces.slice(i + 1).find((next) => next.closes)?.from ?? -1,
+      );
+    }
   }
-  const out: LineCommand[] = lines.map((line, i) =>
-    commandLine[i] &&
-    /^(?!(?:done|fi|esac|\}|\)|else|then|do)\W*$)/.test(line.trim())
-      ? "skipped"
-      : undefined,
-  );
+  const ran = new Map<number, BakeoffCommand>();
+  const paren = new Set<number>();
   let at = 0;
   for (const command of recorded) {
     const key = bare(command.text);
-    const match = (i: number) =>
-      commandLine[i] &&
-      (keys[i] === key || keys[i]!.replace(/\)+$/, "") === key);
+    const match = (i: number) => {
+      if (!commandLine[i]) return false;
+      if (keys[i] === key) return true;
+      if (keys[i]!.replace(/\)+$/, "") !== key) return false;
+      paren.add(i);
+      return true;
+    };
     let i = keys.findIndex((_, j) => j >= at && match(j));
     if (i < 0) i = keys.findIndex((_, j) => match(j));
     if (i < 0) continue;
-    out[i] = command;
+    ran.set(i, command);
     at = i + 1;
   }
+  const out: Statement[] = [];
+  lines.forEach((line, i) => {
+    if (!commandLine[i] || !line.trim()) return;
+    let start = line.length - line.trimStart().length;
+    let end = line.trimEnd().length;
+    for (let was = -1; was !== start + end * 1e4;) {
+      was = start + end * 1e4;
+      const head = /^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/.exec(
+        line.slice(start, end),
+      );
+      if (head) start += head[0].length;
+      const tail = /\s*(?:(?:&&|\|\||\|&|\||;|&)|;\s*(?:then|do))$/.exec(
+        line.slice(start, end),
+      );
+      if (tail) end -= tail[0].length;
+      if (paren.has(i) && line[end - 1] === ")" && ran.has(i)) end--;
+    }
+    const close = closes.get(i);
+    const last = close !== undefined && close >= 0 ? close : i;
+    out.push({
+      line: i,
+      start,
+      endLine: last,
+      end: last === i ? end : lines[last]!.length,
+      ran: ran.get(i) ?? "skipped",
+    });
+  });
   return out;
 }
 
-const commandState = (command: LineCommand) =>
-  command === "skipped"
+const statementState = (statement: Statement) =>
+  statement.ran === "skipped"
     ? "skipped"
-    : command?.exit_code === undefined
+    : statement.ran.exit_code === undefined
       ? "unknown"
-      : command.exit_code === 0
+      : statement.ran.exit_code === 0
         ? "done"
         : "failed";
 
 const recordedCommands = (action: Action) => {
   const commands = action.extensions?.[BAKEOFF_NAMESPACE]?.["commands"];
   return Array.isArray(commands) ? (commands as BakeoffCommand[]) : undefined;
+};
+
+/** Invisible wrap hints in a command's text: a word joiner after a hyphen, a zero-width space after a `/`. */
+const HINTS = /[\u200B\u2060]/g;
+const plain = (text: string) => text.replace(HINTS, "");
+const hinted = (text: string) =>
+  text
+    .replace(/([\w@.])-(?=[\w@])/g, "$1-\u2060")
+    .replace(/\/(?=[^\s\u200B/])/g, "/\u200B");
+
+type Box = { left: number; top: number; width: number; height: number };
+
+/**
+ * Each statement's boxes in the command's box, one per row its text takes,
+ * measured from the drawn lines: again when the highlighter redraws them or
+ * the command's width changes.
+ */
+function useStatementBoxes(
+  ref: RefObject<HTMLSpanElement | null>,
+  statements: Statement[] | undefined,
+): Box[][] {
+  const [boxes, setBoxes] = useState<Box[][]>([]);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || !statements?.length) return;
+    const at = (line: Element, column: number): [Node, number] => {
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      let last: Node = line;
+      let left = column;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        for (let i = 0; i < text.length; i++) {
+          if (text[i] === "\u200B" || text[i] === "\u2060") continue;
+          if (left === 0) return [node, i];
+          left--;
+        }
+        last = node;
+      }
+      return [last, last.textContent?.length ?? 0];
+    };
+    const measure = () => {
+      const origin = box.getBoundingClientRect();
+      const out: Box[][] = [];
+      for (const statement of statements) {
+        const rects: Box[] = [];
+        for (let g = statement.line; g <= statement.endLine; g++) {
+          const line = box.querySelector(`[data-command-line="${g}"]`);
+          if (!line) return;
+          const text = plain(line.textContent ?? "");
+          const from =
+            g === statement.line
+              ? statement.start
+              : text.length - text.trimStart().length;
+          const to =
+            g === statement.endLine
+              ? Math.min(statement.end, text.length)
+              : text.length;
+          if (to <= from) continue;
+          const range = document.createRange();
+          range.setStart(...at(line, from));
+          range.setEnd(...at(line, to));
+          if (typeof range.getClientRects !== "function") return;
+          const rows = new Map<number, DOMRect[]>();
+          for (const rect of range.getClientRects()) {
+            if (!rect.width) continue;
+            const row = Math.round(rect.top);
+            rows.set(row, [...(rows.get(row) ?? []), rect]);
+          }
+          for (const row of rows.values()) {
+            const left = Math.min(...row.map((r) => r.left));
+            const right = Math.max(...row.map((r) => r.right));
+            const top = Math.min(...row.map((r) => r.top));
+            const bottom = Math.max(...row.map((r) => r.bottom));
+            rects.push({
+              left: left - origin.left - 2,
+              top: top - origin.top,
+              width: right - left + 4,
+              height: bottom - top,
+            });
+          }
+        }
+        out.push(rects);
+      }
+      setBoxes((before) =>
+        JSON.stringify(before) === JSON.stringify(out) ? before : out,
+      );
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(box);
+    const mutations = new MutationObserver(measure);
+    mutations.observe(box, { childList: true, subtree: true });
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+    };
+  }, [ref, statements]);
+  return boxes;
+}
+
+const SKIPPED = "Didn't run: an earlier command failed";
+
+const STATEMENT = {
+  failed: "bg-red-600/[0.07] dark:bg-red-400/10",
+  hover: "bg-foreground/[0.06] dark:bg-foreground/[0.09]",
+  failedHover: "bg-red-600/[0.14] dark:bg-red-400/20",
 };
 
 function ShellCommand({
@@ -1333,30 +1491,56 @@ function ShellCommand({
   const { open } = useTranscript();
   const state = stateOf(action);
   const command = shellCommandOf(action)!;
-  const folded = useMemo(() => fold(command), [command]);
-  const lines = useMemo(() => folded.split("\n"), [folded]);
-  const pieces = useMemo(() => piecesOf(folded), [folded]);
-  const guides = useMemo(
-    () => guidesOf(pieces, lines.length),
-    [pieces, lines.length],
-  );
   const recorded = recordedCommands(action);
-  const commands = useMemo(
-    () => (recorded ? lineCommands(lines, pieces, recorded) : undefined),
-    [lines, pieces, recorded],
+  const { lines, pieces, guides, statements } = useMemo(() => {
+    const lines = fold(command).split("\n");
+    const pieces = piecesOf(lines.join("\n"));
+    return {
+      lines,
+      pieces,
+      guides: guidesOf(pieces, lines.length),
+      statements: recorded ? statementsOf(lines, pieces, recorded) : undefined,
+    };
+  }, [command, recorded]);
+  const skipped = useMemo(
+    () =>
+      new Set(
+        statements?.filter((s) => s.ran === "skipped").map((s) => s.line) ?? [],
+      ),
+    [statements],
   );
+  const box = useRef<HTMLSpanElement>(null);
+  const boxes = useStatementBoxes(box, statements);
+  const [hover, setHover] = useState<number>();
   const description = str(action.arguments?.["description"]);
 
-  const onClick = (event: MouseEvent) => {
-    const line = (event.target as Element).closest?.("[data-command-line]");
-    const index = Number(line?.getAttribute("data-command-line"));
-    const picked = line ? commands?.[index] : undefined;
-    open({
-      action,
-      cwd,
-      ...(typeof picked === "object" ? { command: picked } : {}),
-    });
+  const under = (event: MouseEvent) => {
+    const origin = box.current?.getBoundingClientRect();
+    if (!origin) return undefined;
+    const x = event.clientX - origin.left;
+    const y = event.clientY - origin.top;
+    const i = boxes.findIndex((rects) =>
+      rects.some(
+        (r) =>
+          x >= r.left &&
+          x <= r.left + r.width &&
+          y >= r.top &&
+          y <= r.top + r.height,
+      ),
+    );
+    return i < 0 ? undefined : i;
   };
+
+  // With a per-command record, a click opens the command under it (one that
+  // ran); from the keyboard, or without a record, the whole call.
+  const onClick = (event: MouseEvent) => {
+    if (!statements || event.detail === 0) return open({ action, cwd });
+    const statement = statements[under(event) ?? -1];
+    if (statement && statement.ran !== "skipped") {
+      open({ action, cwd, command: statement.ran });
+    }
+  };
+  const hovered = hover === undefined ? undefined : statements?.[hover];
 
   return (
     <button
@@ -1365,8 +1549,21 @@ function ShellCommand({
       data-status={state}
       aria-haspopup="dialog"
       aria-label={`${description ?? lines[0]}: show the response`}
+      title={
+        hovered?.ran === "skipped"
+          ? SKIPPED
+          : hovered && hovered.ran.exit_code === undefined
+            ? "Exit status not recorded"
+            : undefined
+      }
       onClick={onClick}
-      className={ROW}
+      onMouseMove={(event) => statements && setHover(under(event))}
+      onMouseLeave={() => setHover(undefined)}
+      className={cn(
+        ROW,
+        statements &&
+          "cursor-default hover:bg-transparent dark:hover:bg-transparent",
+      )}
     >
       <span
         title={
@@ -1376,13 +1573,40 @@ function ShellCommand({
       >
         <TerminalIcon className={ICON} strokeWidth={1.5} />
       </span>
-      <span className="flex min-w-0 flex-col">
+      <span
+        ref={box}
+        className={cn(
+          "relative flex min-w-0 flex-col",
+          hover !== undefined && "cursor-pointer",
+        )}
+      >
+        {boxes.map((rects, i) =>
+          rects.map((rect, j) => {
+            const failed = statementState(statements![i]!) === "failed";
+            return (
+              <span
+                key={`${i}-${j}`}
+                aria-hidden
+                data-statement={statementState(statements![i]!)}
+                style={rect}
+                className={cn(
+                  "pointer-events-none absolute rounded-[3px]",
+                  hover === i
+                    ? failed
+                      ? STATEMENT.failedHover
+                      : STATEMENT.hover
+                    : failed && STATEMENT.failed,
+                )}
+              />
+            );
+          }),
+        )}
         {pieces.map((piece, i) => (
           <CommandPiece
             key={i}
             piece={piece}
             guides={guides}
-            commands={commands}
+            skipped={skipped}
           />
         ))}
       </span>
@@ -1400,38 +1624,35 @@ type HastElement = Parameters<NonNullable<Transformer["line"]>>[0];
 const KEEP = "\u2063";
 
 const COMMAND_CODE =
-  "[&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere]";
+  "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
-const DOT_COLOR: Record<string, string> = {
-  done: "bg-emerald-600 dark:bg-emerald-400",
-  failed: "bg-red-600 dark:bg-red-400",
-  unknown: "ring-1 ring-inset ring-muted-foreground/70",
-};
+const STRUCK =
+  "text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 60%,transparent)";
 
-const element = (
-  className: string,
-  style: string,
-  children: HastElement["children"] = [],
-): HastElement => ({
+const element = (className: string, style: string): HastElement => ({
   type: "element",
   tagName: "span",
   properties: { class: className, style, "aria-hidden": "true" },
-  children,
+  children: [],
 });
 
+/**
+ * One piece of a command, highlighted: each line on the command's grid of
+ * columns, its rows after the first hanging 4 columns in from its text, its
+ * indent guides, a heredoc's delimiters muted, and a line that never ran
+ * faded and struck through.
+ */
 function CommandPiece({
   piece,
   guides,
-  commands,
+  skipped,
 }: {
   piece: Piece;
   guides: Guide[][];
-  commands: LineCommand[] | undefined;
+  skipped: ReadonlySet<number>;
 }) {
-  const marked = commands !== undefined;
   const transformers = useMemo<Transformer[]>(() => {
-    const lastLine = piece.text.split("\n").length;
-    const gutter = marked ? "1.5ch" : "0ch";
+    const lines = piece.text.split("\n");
     return [
       {
         name: "atif-transcript:command",
@@ -1446,51 +1667,70 @@ function CommandPiece({
         },
         line(node, number) {
           const index = piece.from + number - 1;
-          const command = commands?.[index];
-          const state = commands ? commandState(command) : undefined;
+          const hang = /^ */.exec(lines[number - 1] ?? "")![0].length + 4;
           // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the columns here.
           delete node.properties["class"];
           node.properties["data-command-line"] = String(index);
           node.properties["style"] =
-            `display:block;position:relative;min-height:1lh;padding-inline-start:calc(${gutter} + ${piece.shift}ch)` +
-            (state === "skipped" ? ";opacity:0.45" : "");
-          const extra: HastElement[] = (guides[index] ?? []).map((guide) =>
-            element(
-              "pointer-events-none absolute w-px bg-muted-foreground/20",
-              `left:calc(${gutter} + ${guide.column}ch);top:${guide.first ? 4 : 0}px;bottom:${guide.last ? 4 : 0}px`,
+            `display:block;position:relative;min-height:1lh;padding-inline-start:${piece.shift + hang}ch;text-indent:-${hang}ch` +
+            (skipped.has(index) ? ";opacity:0.45" : "");
+          node.children.push(
+            ...(guides[index] ?? []).map((guide) =>
+              element(
+                "pointer-events-none absolute w-px bg-muted-foreground/20",
+                `left:${guide.column}ch;top:${guide.first ? 4 : 0}px;bottom:${guide.last ? 4 : 0}px`,
+              ),
             ),
           );
-          if (command !== undefined && state !== "skipped") {
-            extra.push(
-              element(
-                cn("absolute size-1.5 rounded-full", DOT_COLOR[state!]),
-                "left:0.2ch;top:7px",
-              ),
-            );
-          }
-          node.children.push(...extra);
         },
         span(node, line, column) {
-          if (piece.closes) {
-            this.addClassToHast(node, "text-muted-foreground!");
-            return;
-          }
-          const opens = piece.opens;
-          if (!opens || line !== lastLine) return;
           const text = node.children
             .map((child) => (child.type === "text" ? child.value : ""))
             .join("");
+          const opens = piece.opens;
           if (
-            text.trim() &&
-            column < opens.at + opens.length &&
-            column + text.length > opens.at
+            piece.closes ||
+            (opens &&
+              line === lines.length &&
+              text.trim() &&
+              column < opens.at + opens.length &&
+              column + text.length > opens.at)
           ) {
             this.addClassToHast(node, "text-muted-foreground!");
+          }
+          const indent = /^ */.exec(lines[line - 1] ?? "")![0].length;
+          if (
+            skipped.has(piece.from + line - 1) &&
+            column + text.length > indent
+          ) {
+            const lead = Math.max(0, indent - column);
+            if (lead > 0) {
+              node.children = [
+                { type: "text", value: text.slice(0, lead) },
+                {
+                  type: "element",
+                  tagName: "span",
+                  properties: { style: STRUCK },
+                  children: [{ type: "text", value: text.slice(lead) }],
+                },
+              ];
+            } else {
+              node.properties["style"] =
+                `${String(node.properties["style"] ?? "")};${STRUCK}`;
+            }
+          }
+          for (const child of node.children) {
+            if (child.type === "text") child.value = hinted(child.value);
+            else if (child.type === "element") {
+              for (const inner of child.children) {
+                if (inner.type === "text") inner.value = hinted(inner.value);
+              }
+            }
           }
         },
       },
     ];
-  }, [piece, guides, commands, marked]);
+  }, [piece, guides, skipped]);
 
   return (
     <SyntaxHighlighter
@@ -1521,54 +1761,149 @@ function ResponseDialog({
   );
 }
 
+/**
+ * A shell command's response as a terminal shows it: a prompt and the
+ * command, what it printed (stderr in a muted red), and a red exit pill when
+ * it exited non-zero.
+ */
+function TerminalResponse({
+  command,
+  stdout,
+  stderr,
+  exit,
+  truncated,
+  discarded,
+}: {
+  command: string;
+  stdout: string | undefined;
+  stderr: string | undefined;
+  exit: number | undefined;
+  truncated: boolean;
+  discarded?: BakeoffCommand["discarded"] | undefined;
+}) {
+  const cut = truncated ? "\n…" : "";
+  const shown = (text: string | undefined) =>
+    text?.replace(/\n$/, "") ? `${text.replace(/\n$/, "")}${cut}` : undefined;
+  const out = shown(stdout);
+  const err = shown(stderr);
+  const kept = (text: string | undefined) =>
+    text?.replace(/\n$/, "")
+      ? `${text.replace(/\n$/, "")}${discarded?.truncated ? "\n…" : ""}`
+      : undefined;
+  const goneOut = kept(discarded?.stdout);
+  const goneErr = kept(discarded?.stderr);
+  const gone = Boolean(goneOut || goneErr);
+  const pre =
+    "w-full font-mono text-xs leading-relaxed break-words whitespace-pre-wrap";
+  return (
+    <div
+      data-slot="atif-transcript-terminal"
+      className="flex min-h-0 flex-col items-start gap-1.5 overflow-y-auto p-4"
+    >
+      <div className="grid w-full grid-cols-[2ch_minmax(0,1fr)] font-mono">
+        <span aria-hidden className="text-muted-foreground text-xs leading-5">
+          $
+        </span>
+        <SyntaxHighlighter
+          code={fold(command.replace(/\n$/, ""))}
+          language="bash"
+          theme={THEME}
+          className={COMMAND_CODE}
+        />
+      </div>
+      {out ? <pre className={cn(pre, "text-foreground/90")}>{out}</pre> : null}
+      {err ? (
+        <pre className={cn(pre, "text-red-600/80 dark:text-red-400/80")}>
+          {err}
+        </pre>
+      ) : null}
+      {!out && !err && !gone ? (
+        <p className="text-muted-foreground text-xs">
+          {truncated ? "Its output wasn't kept." : "No output"}
+        </p>
+      ) : null}
+      {gone ? (
+        <div
+          data-slot="atif-transcript-discarded"
+          className="flex w-full flex-col gap-1.5 opacity-50"
+        >
+          <p className="text-muted-foreground flex items-center gap-2 text-[11px] after:flex-1 after:border-t after:border-dashed after:border-current after:opacity-40">
+            discarded
+          </p>
+          {goneOut ? (
+            <pre className={cn(pre, "text-foreground/90")}>{goneOut}</pre>
+          ) : null}
+          {goneErr ? (
+            <pre className={cn(pre, "text-red-600/80 dark:text-red-400/80")}>
+              {goneErr}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+      {exit ? (
+        <span className="rounded-full bg-red-600/10 px-[7px] py-px text-[11px] leading-4 text-red-600 dark:bg-red-400/15 dark:text-red-400">
+          exit {exit}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ResponseBody({ response }: { response: Response }) {
   const { action, command, cwd } = response;
   const kind = kindOf(action);
   const label = labelOf(action, cwd);
   const shell = shellCommandOf(action);
-  const title = command
-    ? command.text.split("\n", 1)[0]!
-    : shell !== undefined
-      ? (str(action.arguments?.["description"]) ?? shell.split("\n", 1)[0]!)
-      : label.subject;
-  const exit = command
-    ? command.exit_code
-    : action.canonical?.shell_command?.exit_code;
-  const output = command
-    ? [
-        command.output?.trimEnd(),
-        command.truncated
-          ? command.output
-            ? "…"
-            : "Its output wasn't kept."
-          : undefined,
-      ]
-        .filter(Boolean)
-        .join("\n")
-    : outputOf(action);
 
+  if (shell !== undefined) {
+    const split =
+      command?.stdout !== undefined || command?.stderr !== undefined;
+    return (
+      <>
+        <DialogTitle className="border-border text-muted-foreground border-b py-3 ps-4 pe-12 text-[13px] font-normal">
+          {action.name ?? "Shell"}
+        </DialogTitle>
+        {command ? (
+          <TerminalResponse
+            command={command.text}
+            stdout={split ? command.stdout : command.output}
+            stderr={split ? command.stderr : undefined}
+            exit={command.exit_code}
+            truncated={command.truncated === true}
+            discarded={command.discarded}
+          />
+        ) : (
+          <TerminalResponse
+            command={shell}
+            stdout={outputOf(action)}
+            stderr={action.error?.message}
+            exit={action.canonical?.shell_command?.exit_code}
+            truncated={false}
+          />
+        )}
+      </>
+    );
+  }
+
+  const output = outputOf(action);
   return (
     <>
       <DialogTitle className="border-border flex min-w-0 items-baseline gap-2 border-b py-3 ps-4 pe-12 text-[13px] font-normal">
-        <span className="shrink-0 font-medium">
-          {shell !== undefined ? (action.name ?? "Shell") : label.verb}
-        </span>
-        {title ? (
+        <span className="shrink-0 font-medium">{label.verb}</span>
+        {label.subject ? (
           <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-            {title}
+            {label.subject}
           </span>
         ) : null}
       </DialogTitle>
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
-        {shell === undefined ? <Input action={action} kind={kind} /> : null}
-        <Section
-          label={exit === undefined ? "Output" : `Output · exit status ${exit}`}
-        >
+        <Input action={action} kind={kind} />
+        <Section label="Output">
           {output ? (
             <pre
               className={cn(
                 "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
-                atifActionFailed(action) && !command && kind !== "shell"
+                atifActionFailed(action)
                   ? STATE_COLOR.failed
                   : "text-foreground/90",
               )}
@@ -1578,7 +1913,7 @@ function ResponseBody({ response }: { response: Response }) {
           ) : (
             <p className="text-muted-foreground text-xs">No output.</p>
           )}
-          {action.error?.message && !command ? (
+          {action.error?.message ? (
             <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>
               {action.error.message}
             </p>

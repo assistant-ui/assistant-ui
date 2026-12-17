@@ -256,21 +256,24 @@ const steps: Step[] = [
             {
               text: "pnpm install",
               exit_code: 0,
-              output:
+              stdout:
                 "Lockfile is up to date, resolution step is skipped\nAlready up to date\n\nDone in 412ms",
+              stderr:
+                " WARN  deprecated @types/hono@0.0.1: hono ships its own types",
               start_time: at(10),
               end_time: at(11),
             },
             {
               text: "pnpm test 2>&1",
-              output: TEST_OUTPUT,
+              exit_code: 0,
+              stdout: TEST_OUTPUT,
               start_time: at(11),
               end_time: at(18),
             },
             {
               text: "tail -20",
               exit_code: 0,
-              output: TEST_OUTPUT,
+              stdout: TEST_OUTPUT,
               start_time: at(11),
               end_time: at(18),
             },
@@ -363,20 +366,24 @@ const steps: Step[] = [
               {
                 text: "pnpm build",
                 exit_code: 0,
-                output: "> acme-api@1.4.0 build\n> tsc -p .\n",
+                stdout: "> acme-api@1.4.0 build\n> tsc -p .\n",
                 start_time: at(40),
                 end_time: at(43),
               },
               {
                 text: "pnpm vitest run src/health",
                 exit_code: 1,
-                output: [
-                  " FAIL  src/health/route.test.ts > GET /health > answers ok with the uptime",
-                  "TypeError: app.request is not a function",
-                  " ❯ src/health/route.test.ts:9:27",
+                stdout: [
+                  "",
+                  " RUN  v3.2.4 /workspace/acme-api",
                   "",
                   " Test Files  1 failed (1)",
                   "      Tests  1 failed (1)",
+                ].join("\n"),
+                stderr: [
+                  " FAIL  src/health/route.test.ts > GET /health > answers ok with the uptime",
+                  "TypeError: app.request is not a function",
+                  " ❯ src/health/route.test.ts:9:27",
                 ].join("\n"),
                 start_time: at(43),
                 end_time: at(46),
@@ -408,8 +415,62 @@ const steps: Step[] = [
         "Use `app.request(path)` (Hono v3.2+) to send a request to the app and get a `Response` back.",
     },
     bash(
-      "pnpm why hono | head -3",
-      "acme-api@1.4.0 /workspace/acme-api\n\ndependencies:\nhono 3.1.8",
+      "ls -la node_modules/.pnpm/hono@3.1.8/node_modules/hono/dist/cjs/helper/testing/index.js node_modules/.pnpm/@hono+node-server@1.4.1_hono@3.1.8/node_modules/@hono/node-server/dist/index.js",
+      [
+        "-rw-r--r--  1 dev  staff  1162 Nov  2 10:14 node_modules/.pnpm/@hono+node-server@1.4.1_hono@3.1.8/node_modules/@hono/node-server/dist/index.js",
+        "ls: node_modules/.pnpm/hono@3.1.8/node_modules/hono/dist/cjs/helper/testing/index.js: No such file or directory",
+      ].join("\n"),
+      1,
+      {
+        extensions: {
+          [BAKEOFF]: {
+            commands: [
+              {
+                text: "ls -la node_modules/.pnpm/hono@3.1.8/node_modules/hono/dist/cjs/helper/testing/index.js node_modules/.pnpm/@hono+node-server@1.4.1_hono@3.1.8/node_modules/@hono/node-server/dist/index.js",
+                exit_code: 1,
+                stdout:
+                  "-rw-r--r--  1 dev  staff  1162 Nov  2 10:14 node_modules/.pnpm/@hono+node-server@1.4.1_hono@3.1.8/node_modules/@hono/node-server/dist/index.js",
+                stderr:
+                  "ls: node_modules/.pnpm/hono@3.1.8/node_modules/hono/dist/cjs/helper/testing/index.js: No such file or directory",
+                start_time: at(52),
+                end_time: at(52),
+              },
+            ],
+          },
+        },
+      },
+    ),
+    bash(
+      "pnpm why hono 2>/dev/null | head -3",
+      "acme-api@1.4.0 /workspace/acme-api\n\ndependencies:",
+      0,
+      {
+        extensions: {
+          [BAKEOFF]: {
+            commands: [
+              {
+                text: "pnpm why hono 2>/dev/null",
+                exit_code: 0,
+                stdout:
+                  "acme-api@1.4.0 /workspace/acme-api\n\ndependencies:\nhono 3.1.8",
+                discarded: {
+                  stderr:
+                    " WARN  Issues with peer dependencies found\n└─┬ @hono/node-server 1.4.1\n  └── ✕ unmet peer hono@^4.0.0: found 3.1.8",
+                },
+                start_time: at(53),
+                end_time: at(54),
+              },
+              {
+                text: "head -3",
+                exit_code: 0,
+                stdout: "acme-api@1.4.0 /workspace/acme-api\n\ndependencies:",
+                start_time: at(53),
+                end_time: at(54),
+              },
+            ],
+          },
+        },
+      },
     ),
     bash(
       "pnpm add hono@^4 && pnpm vitest run --reporter verbose",

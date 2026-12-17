@@ -233,7 +233,7 @@ describe("AtifTranscript", () => {
     expect(screen.getByText("Nothing sensitive.")).toBeTruthy();
   });
 
-  it("marks each recorded shell command and opens its own output", async () => {
+  it("strikes through a recorded command that never ran, and opens the call as a terminal", async () => {
     const command = "pnpm build && pnpm test && echo ok";
     render(
       <AtifTranscript
@@ -244,12 +244,17 @@ describe("AtifTranscript", () => {
               name: "Bash",
               arguments: { command },
               canonical: { shell_command: { command, exit_code: 1 } },
-              output: [{ type: "text", text: "the whole call's output" }],
+              output: [{ type: "text", text: "1 failed" }],
               extensions: {
                 [BAKEOFF_NAMESPACE]: {
                   commands: [
-                    { text: "pnpm build", exit_code: 0, output: "built" },
-                    { text: "pnpm test", exit_code: 1, output: "1 failed" },
+                    { text: "pnpm build", exit_code: 0, stdout: "built" },
+                    {
+                      text: "pnpm test",
+                      exit_code: 1,
+                      stdout: "",
+                      stderr: "1 failed",
+                    },
                   ],
                 },
               },
@@ -273,12 +278,23 @@ describe("AtifTranscript", () => {
       "  pnpm test &&",
       "  echo ok",
     ]);
+    const struck = (line: HTMLElement) =>
+      [...line.querySelectorAll<HTMLElement>("span")]
+        .filter((span) => span.style.textDecoration.includes("line-through"))
+        .map((span) => span.textContent)
+        .join("");
+    expect(struck(lines[2]!)).toBe("echo ok");
     expect(lines[2]!.style.opacity).toBe("0.45");
-    expect(lines[0]!.style.opacity).toBe("");
+    expect(struck(lines[1]!)).toBe("");
 
-    fireEvent.click(lines[1]!);
+    fireEvent.click(row);
     const dialog = await screen.findByRole("dialog");
+    const terminal = dialog.querySelector(
+      '[data-slot="atif-transcript-terminal"]',
+    )!;
+    expect(within(dialog).getByText("Bash")).toBeTruthy();
+    expect(terminal.textContent).toContain("$");
     expect(within(dialog).getByText("1 failed")).toBeTruthy();
-    expect(within(dialog).getByText("Output · exit status 1")).toBeTruthy();
+    expect(within(dialog).getByText("exit 1")).toBeTruthy();
   });
 });
