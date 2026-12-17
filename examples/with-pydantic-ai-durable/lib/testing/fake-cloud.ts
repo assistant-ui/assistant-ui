@@ -194,7 +194,10 @@ export const startFakeCloud = async () => {
         if (existing) {
           existing.content = body.content;
           existing.writtenBy.push(caller);
-          if (lease) lease.beatAt = Date.now();
+          if (lease) {
+            lease.messageId = existing.id;
+            lease.beatAt = Date.now();
+          }
           return [200, { message_id: existing.id }];
         }
         const parent = parentOf(thread, body);
@@ -277,29 +280,55 @@ export const startFakeCloud = async () => {
 
   const server = createServer(
     async (request: IncomingMessage, response: ServerResponse) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(chunk as Buffer);
-      const text = Buffer.concat(chunks).toString();
-      const url = new URL(request.url ?? "/", "http://cloud.test");
-      const caller: Caller = String(
-        request.headers["user-agent"] ?? "",
-      ).startsWith("assistant-stream")
-        ? "server"
-        : "browser";
-      const [status, result] = handle(
-        caller,
-        request.method ?? "GET",
-        url.pathname.replace(/^\/v1/, ""),
-        url.searchParams,
-        text ? JSON.parse(text) : undefined,
-      );
-      response.writeHead(status, {
-        "content-type":
-          typeof result === "string" ? "text/plain" : "application/json",
-      });
-      response.end(
-        typeof result === "string" ? result : JSON.stringify(result),
-      );
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const text = Buffer.concat(chunks).toString();
+        let body: unknown;
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch {
+            response.writeHead(400, { "content-type": "application/json" });
+            response.end(JSON.stringify({ error: "Invalid JSON" }));
+            return;
+          }
+        }
+        const url = new URL(request.url ?? "/", "http://cloud.test");
+        const caller: Caller = String(
+          request.headers["user-agent"] ?? "",
+        ).startsWith("assistant-stream")
+          ? "server"
+          : "browser";
+        const [status, result] = handle(
+          caller,
+          request.method ?? "GET",
+          url.pathname.replace(/^\/v1/, ""),
+          url.searchParams,
+          body,
+        );
+        response.writeHead(status, {
+          "content-type":
+            typeof result === "string" ? "text/plain" : "application/json",
+        });
+        response.end(
+          typeof result === "string" ? result : JSON.stringify(result),
+        );
+      } catch (error) {
+        if (!response.headersSent) {
+          response.writeHead(500, { "content-type": "application/json" });
+          response.end(
+            JSON.stringify({
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Internal server error",
+            }),
+          );
+        } else {
+          response.end();
+        }
+      }
     },
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
