@@ -239,13 +239,14 @@ function normalizeNode(
     const keyName = node["$key"] != null ? "$key" : MODEL_KEYS.key;
     const keyStreaming =
       partialPath?.length === 1 && partialPath[0] === keyName;
+    const children = node["children"];
     // Reserved keys never reach the prop bag the component sees (see the
     // module header), including strays such as `$status`, so they cannot leak
     // to converters or components.
     return {
       type,
       props: copyProps(node, Object.keys(node), "children"),
-      children: normalizeChildren(node["children"], partialPath, depth, budget),
+      children: normalizeChildren(children, partialPath, depth, budget),
       key: keyStreaming
         ? undefined
         : (readReserved(node, "key") as string | number | undefined),
