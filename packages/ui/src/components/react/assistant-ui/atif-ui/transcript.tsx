@@ -1803,7 +1803,9 @@ function attachBefore(
       (target
         ? writes.find((r) => r.path === target || r.path.endsWith(`/${target}`))
         : undefined) ?? (writes.length === 1 ? writes[0] : undefined);
-    return match ? { ...piece, before: match.before } : piece;
+    return match?.before !== undefined
+      ? { ...piece, before: match.before }
+      : piece;
   });
 }
 
