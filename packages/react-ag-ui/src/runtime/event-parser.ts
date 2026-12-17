@@ -24,6 +24,7 @@ const withOptional = <T extends object>(
   optionals: Record<string, unknown>,
 ) => {
   for (const key in optionals) {
+    if (!Object.hasOwn(optionals, key)) continue;
     const value = optionals[key];
     if (value !== undefined) (base as Record<string, unknown>)[key] = value;
   }
