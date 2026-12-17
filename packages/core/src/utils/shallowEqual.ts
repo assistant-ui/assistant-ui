@@ -1,4 +1,5 @@
 export const shallowEqual = (a: object, b: object): boolean => {
+  if (a === b) return true;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
