@@ -470,23 +470,25 @@ export const createExternalMessageMetadataKey = <TMessage extends WeakKey>(
     message: TMessage,
     metadata: ExternalMessageConverterMetadata,
   ): object => {
-    const values = selectors.map((selector) =>
-      selector.select(message, metadata),
-    );
-    if (values.every((value) => value === undefined)) {
-      return EMPTY_METADATA_KEY;
+    const values: unknown[] = [];
+    let isEmpty = true;
+    for (const selector of selectors) {
+      const value = selector.select(message, metadata);
+      if (value !== undefined) isEmpty = false;
+      values.push(value);
     }
+    if (isEmpty) return EMPTY_METADATA_KEY;
 
     const cached = cache.get(message);
-    if (
-      cached &&
-      selectors.every((selector, index) =>
-        selector.isEqual
-          ? selector.isEqual(cached.values[index], values[index])
-          : Object.is(cached.values[index], values[index]),
-      )
-    ) {
-      return cached.key;
+    if (cached) {
+      let isSame = true;
+      for (let i = 0; isSame && i < selectors.length; i++) {
+        const selector = selectors[i]!;
+        isSame = selector.isEqual
+          ? selector.isEqual(cached.values[i], values[i])
+          : Object.is(cached.values[i], values[i]);
+      }
+      if (isSame) return cached.key;
     }
 
     const entry = { values, key: {} };

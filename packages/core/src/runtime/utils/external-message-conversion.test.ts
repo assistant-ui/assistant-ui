@@ -10,10 +10,12 @@ import {
   convertExternalMessageChunk,
   convertExternalMessages,
   createExternalMessageConversionCache,
+  createExternalMessageMetadataKey,
   joinExternalMessages,
   type ExternalMessageConverterCallback,
   type ExternalMessageConverterCallbackResult,
   type ExternalMessageConverterMessage,
+  type ExternalMessageConverterMetadata,
 } from "./external-message-conversion";
 
 describe("converted original-message provenance", () => {
@@ -981,4 +983,70 @@ describe("external message source identity", () => {
       expect(callback).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+describe("createExternalMessageMetadataKey", () => {
+  type Message = { id: string };
+  type Metadata = { streaming?: Message; tags?: Record<string, string[]> };
+  const getKey = () => {
+    const key = createExternalMessageMetadataKey<Message>([
+      {
+        select: (message, metadata) =>
+          (metadata as Metadata).streaming === message || undefined,
+      },
+      {
+        select: (message, metadata) =>
+          (metadata as Metadata).tags?.[message.id],
+        isEqual: (previous, current) =>
+          JSON.stringify(previous) === JSON.stringify(current),
+      },
+    ]);
+    return (message: Message, metadata: Metadata) =>
+      key(message, metadata as ExternalMessageConverterMetadata);
+  };
+
+  it("shares one key across messages whose selectors all return undefined", () => {
+    const key = getKey();
+    const a = { id: "a" };
+    const b = { id: "b" };
+    expect(key(a, {})).toBe(key(b, { tags: {} }));
+  });
+
+  it("keeps a message's key while every selected value is equal", () => {
+    const key = getKey();
+    const a = { id: "a" };
+    const first = key(a, { streaming: a, tags: { a: ["x"] } });
+
+    expect(key(a, { streaming: a, tags: { a: ["x"] } })).toBe(first);
+    expect(key(a, { streaming: a })).not.toBe(first);
+    expect(key(a, { tags: { a: ["x"] } })).not.toBe(key(a, {}));
+  });
+
+  it("issues a new key when a selected value changes", () => {
+    const key = getKey();
+    const a = { id: "a" };
+    const first = key(a, { tags: { a: ["x"] } });
+    const second = key(a, { tags: { a: ["y"] } });
+
+    expect(second).not.toBe(first);
+    expect(key(a, { tags: { a: ["y"] } })).toBe(second);
+  });
+
+  it("calls isEqual as a method of its selector", () => {
+    const selector = {
+      precision: 1,
+      select: (_message: Message, metadata: ExternalMessageConverterMetadata) =>
+        (metadata as { value?: number }).value,
+      isEqual(previous: unknown, current: unknown) {
+        return Math.abs(Number(previous) - Number(current)) < this.precision;
+      },
+    };
+    const key = createExternalMessageMetadataKey<Message>([selector]);
+    const a = { id: "a" };
+    const first = key(a, { value: 1 } as ExternalMessageConverterMetadata);
+
+    expect(key(a, { value: 1.5 } as ExternalMessageConverterMetadata)).toBe(
+      first,
+    );
+  });
 });
