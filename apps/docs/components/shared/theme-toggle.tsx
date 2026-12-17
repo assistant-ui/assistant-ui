@@ -3,6 +3,7 @@
 import { useTheme } from "next-themes";
 import { type ReactNode } from "react";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useToggleTheme } from "@/hooks/use-toggle-theme";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,12 +14,9 @@ export function ThemeToggle({
   className?: string;
   children?: ReactNode;
 }) {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme } = useTheme();
+  const toggleTheme = useToggleTheme();
   const mounted = useHydrated();
-
-  const toggleTheme = () => {
-    setTheme(resolvedTheme === "dark" ? "light" : "dark");
-  };
 
   return (
     <button

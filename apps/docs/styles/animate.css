@@ -1,3 +1,23 @@
+::view-transition-group(root) {
+  animation-duration: 150ms;
+}
+
+/* next-themes turns transitions off for a theme change, but can turn them back on
+   before a view transition paints the new colors, so each element would fade on its own. */
+:root:active-view-transition *,
+:root:active-view-transition *::before,
+:root:active-view-transition *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
 @keyframes stage-progress {
   from {
     transform: scaleX(0);
