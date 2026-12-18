@@ -318,6 +318,23 @@ function commandsOf(line: string): string[][] {
 }
 
 const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
+const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
+
+function isHelpInvocation(cmd: string, args: string[]): boolean {
+  const dd = args.indexOf("--");
+  const flags = dd < 0 ? args : args.slice(0, dd);
+  if (flags.includes("--help") || flags.includes("-help")) return true;
+  if (EDIT_VERBS.has(cmd)) return false;
+  if (flags[0] === "help") return true;
+  const sole = RUNNER_VERBS.has(cmd)
+    ? flags.length === 2
+      ? flags[1]
+      : undefined
+    : flags.length === 1
+      ? flags[0]
+      : undefined;
+  return sole === "-h" || sole === "--version" || sole === "-V";
+}
 const KEYWORDS = new Set([
   "if",
   "elif",
@@ -349,6 +366,7 @@ function commandRole(words: string[]): Role | undefined {
   }
   const cmd = tokens[0]?.split("/").pop();
   if (!cmd) return undefined;
+  if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
   if (EDIT_VERBS.has(cmd)) return "edit";
   if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
     return tokens.some(
