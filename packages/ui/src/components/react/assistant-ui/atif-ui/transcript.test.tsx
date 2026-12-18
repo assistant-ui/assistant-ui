@@ -80,6 +80,29 @@ describe("AtifTranscript", () => {
     const message = screen.getByLabelText("Message");
     expect(within(message).getByText("Simon · LIFE-12")).toBeTruthy();
     expect(within(message).getByText("What is left of it?")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeTruthy();
+  });
+
+  it("draws a tray for a message from any other channel", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          {
+            source: "user",
+            content: [{ type: "text", text: "Ping" }],
+            extensions: {
+              [MESSAGE_NAMESPACE]: {
+                via: { label: "Ada · chat", channel: "slack" },
+              },
+            },
+          },
+        ])}
+      />,
+    );
+
+    const message = screen.getByLabelText("Message");
+    expect(message.querySelector(".lucide-inbox")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeNull();
   });
 
   it("shows a system step as a quiet row, its later lines on demand", () => {
