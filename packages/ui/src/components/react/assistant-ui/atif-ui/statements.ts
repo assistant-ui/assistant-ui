@@ -235,18 +235,120 @@ export function statementRole(
     .replace(/<<<?|<<-/g, "")
     .replace(/(?:[0-9]*&?>>?\|?\s*\/dev\/null|[0-9]*>&[0-9-]+)/g, "");
   if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
-  let rest = first;
-  for (let was = ""; was !== rest;) {
-    was = rest;
-    rest = rest
-      .replace(/^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/, "")
-      .replace(/^(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*)\s+)+/, "")
-      .replace(/^(?:sudo|command|builtin|exec|time|env)\s+(?:-\S+\s+)*/, "")
-      .trim();
+  const roles = commandsOf(first)
+    .map(commandRole)
+    .filter((role) => role !== undefined);
+  return roles.includes("edit")
+    ? "edit"
+    : roles.length > 0 && roles.every((role) => role === "read")
+      ? "read"
+      : "neutral";
+}
+
+const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
+const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
+
+/**
+ * A line's commands, each as its words: split at control operators (`&&`,
+ * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
+ * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
+ */
+function commandsOf(line: string): string[][] {
+  const commands: string[][] = [[]];
+  let word = "";
+  let quote = "";
+  let target = false;
+  const push = () => {
+    if (word && !target) commands[commands.length - 1]!.push(word);
+    if (word) target = false;
+    word = "";
+  };
+  for (let i = 0; i < line.length;) {
+    const c = line[i]!;
+    if (quote) {
+      word += c;
+      if (c === "\\" && quote === '"') word += line[++i] ?? "";
+      else if (c === quote) quote = "";
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      word += c;
+      i++;
+      continue;
+    }
+    if (c === "\\") {
+      word += c + (line[i + 1] ?? "");
+      i += 2;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      push();
+      i++;
+      continue;
+    }
+    // A comment runs to the end of the line.
+    if (c === "#" && word === "") break;
+    const rest = line.slice(i);
+    const redirect = REDIRECT.exec(rest);
+    if (redirect) {
+      if (/^[0-9]+$/.test(word)) word = "";
+      push();
+      i += redirect[0].length;
+      // `>&2`, `<&0`: the target is a descriptor, read with it.
+      const fd = /^[0-9-]+/.exec(line.slice(i));
+      if (redirect[0].endsWith("&") && fd) i += fd[0].length;
+      else target = true;
+      continue;
+    }
+    const control = CONTROL.exec(rest);
+    if (control) {
+      push();
+      target = false;
+      commands.push([]);
+      i += control[0].length;
+      continue;
+    }
+    word += c;
+    i++;
   }
-  const tokens = rest.split(/\s+/).filter(Boolean);
+  push();
+  return commands.filter((words) => words.length > 0);
+}
+
+const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
+const KEYWORDS = new Set([
+  "if",
+  "elif",
+  "while",
+  "until",
+  "then",
+  "do",
+  "else",
+  "fi",
+  "done",
+  "esac",
+  "}",
+  ")",
+]);
+
+/** One command's role, from its words; none for a bare keyword (`then`, `done`). */
+function commandRole(words: string[]): Role | undefined {
+  const tokens = [...words];
+  for (let was = -1; was !== tokens.length;) {
+    was = tokens.length;
+    if (tokens[0]) tokens[0] = tokens[0].replace(/^[({!]+/, "");
+    if (tokens[0] === "") tokens.shift();
+    if (KEYWORDS.has(tokens[0] ?? "")) tokens.shift();
+    while (/^[A-Za-z_]\w*=/.test(tokens[0] ?? "")) tokens.shift();
+    if (WRAPPERS.has(tokens[0] ?? "") && tokens.length > 1) {
+      tokens.shift();
+      while (tokens[0]?.startsWith("-")) tokens.shift();
+    }
+  }
   const cmd = tokens[0]?.split("/").pop();
-  if (!cmd) return "neutral";
+  if (!cmd) return undefined;
   if (EDIT_VERBS.has(cmd)) return "edit";
   if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
     return tokens.some(
