@@ -38,6 +38,16 @@ export function applyWidgetEdits(
   }
   let next = code;
   for (const [index, edit] of edits.entries()) {
+    if (
+      typeof edit?.old_string !== "string" ||
+      typeof edit.new_string !== "string"
+    ) {
+      return {
+        ok: false,
+        error: `edits[${index}] must be an object with string old_string and new_string`,
+        index,
+      };
+    }
     if (!edit.old_string) {
       return { ok: false, error: `edits[${index}].old_string is empty`, index };
     }
