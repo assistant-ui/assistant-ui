@@ -920,9 +920,6 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
       current = [];
     }
   };
-  // A unified diff's hunk ends after the lines its `@@ -a,b +c,d @@` counts, so a later file's `---`/`+++`
-  // header reads as a header; an `apply_patch` `@@` has no counts and its hunk runs to the next marker.
-  let left: { old: number; new: number } | undefined;
   for (const line of diff.replace(/\n$/, "").split("\n")) {
     if (line.startsWith("\\ No newline")) continue;
     if (PATCH_MARKER.test(line)) {
@@ -930,7 +927,7 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
       inHunk = false;
       continue;
     }
-    if (line.startsWith("diff ")) {
+    if (line.startsWith("diff --git ")) {
       flush();
       inHunk = false;
       continue;
@@ -938,10 +935,6 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
     if (line.startsWith("@@")) {
       flush();
       inHunk = true;
-      const counts = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
-      left = counts
-        ? { old: Number(counts[1] ?? 1), new: Number(counts[2] ?? 1) }
-        : undefined;
       continue;
     }
     if (!inHunk && FILE_DIFF_HEADER.test(line)) continue;
@@ -956,17 +949,6 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
       current.push({ kind: "context", text: line.slice(1) });
     } else if (line === "" && current.length > 0) {
       current.push({ kind: "context", text: "" });
-    } else {
-      continue;
-    }
-    if (left) {
-      const kind = current[current.length - 1]!.kind;
-      if (kind !== "add") left.old--;
-      if (kind !== "del") left.new--;
-      if (left.old <= 0 && left.new <= 0) {
-        inHunk = false;
-        left = undefined;
-      }
     }
   }
   flush();
