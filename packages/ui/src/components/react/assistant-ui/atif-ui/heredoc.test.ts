@@ -1,0 +1,133 @@
+import { fold } from "cmdfold";
+import { describe, expect, it } from "vitest";
+import { piecesOf } from "./heredoc";
+import { statementsOf } from "./statements";
+
+const shape = (command: string) =>
+  piecesOf(command).map(
+    ({ text, language, shift, body, closes, quoted, stripTabs, target }) => ({
+      text,
+      language,
+      shift,
+      ...(body && { body, quoted, stripTabs }),
+      ...(closes && { closes }),
+      ...(target && { target }),
+    }),
+  );
+
+describe("piecesOf", () => {
+  it("keeps a folded heredoc's body and closing word where bash reads them", () => {
+    const script = [
+      "p='letter.html'; s=open(p).read()",
+      "for a,b in [('x','y')]:",
+      "  assert s.count(a)==1; s=s.replace(a,b)",
+      "open(p,'w').write(s)",
+    ].join("\n");
+    const command = `cd $D && python3 - <<'EOF'\n${script}\nEOF\nopen letter.html`;
+    const folded = fold(command);
+    expect(folded).toBe(
+      `cd $D &&\n  python3 - <<'EOF'\n${script}\nEOF\nopen letter.html`,
+    );
+    expect(shape(folded)).toEqual([
+      { text: "cd $D &&\n  python3 - <<'EOF'", language: "bash", shift: 0 },
+      {
+        text: script,
+        language: "text",
+        shift: 0,
+        body: true,
+        quoted: true,
+        stripTabs: false,
+      },
+      { text: "EOF", language: "bash", shift: 0, closes: true },
+      { text: "open letter.html", language: "bash", shift: 0 },
+    ]);
+  });
+
+  it("reads quoted, unquoted and escaped delimiters", () => {
+    for (const [open, quoted] of [
+      ["<<'EOF'", true],
+      ['<<"EOF"', true],
+      ["<<\\EOF", true],
+      ["<< EOF", false],
+      ["<<EOF", false],
+    ] as const) {
+      const [, body] = piecesOf(`cat ${open} > a.ts\n  x = $y\nEOF`);
+      expect([open, body]).toMatchObject([
+        open,
+        { text: "  x = $y", body: true, quoted, target: "a.ts" },
+      ]);
+    }
+  });
+
+  it("closes <<- at a tab-indented word, and keeps the tabs", () => {
+    const command = "if true; then\n  cat <<-EOF\n\tone\n\t\ttwo\n\tEOF\nfi";
+    expect(shape(command)).toEqual([
+      { text: "if true; then\n  cat <<-EOF", language: "bash", shift: 0 },
+      {
+        text: "\tone\n\t\ttwo",
+        language: "text",
+        shift: 0,
+        body: true,
+        quoted: false,
+        stripTabs: true,
+      },
+      { text: "\tEOF", language: "bash", shift: 0, closes: true },
+      { text: "fi", language: "bash", shift: 0 },
+    ]);
+    // Without `-`, a tab-indented word isn't the end.
+    expect(piecesOf("cat <<EOF\n\tEOF\nEOF")[1]!.text).toBe("\tEOF");
+  });
+
+  it("splits a line's heredocs into their bodies, in order", () => {
+    const command =
+      "cat <<'A' > a.py; cat <<B >> b.md\nprint(1)\nA\n# $x\nB\nls";
+    expect(shape(fold(command))).toEqual([
+      {
+        text: "cat <<'A' > a.py; cat <<B >> b.md",
+        language: "bash",
+        shift: 0,
+      },
+      {
+        text: "print(1)",
+        language: "python",
+        shift: 0,
+        body: true,
+        quoted: true,
+        stripTabs: false,
+        target: "a.py",
+      },
+      { text: "A", language: "bash", shift: 0, closes: true },
+      {
+        text: "# $x",
+        language: "markdown",
+        shift: 0,
+        body: true,
+        quoted: false,
+        stripTabs: false,
+        target: "b.md",
+      },
+      { text: "B", language: "bash", shift: 0, closes: true },
+      { text: "ls", language: "bash", shift: 0 },
+    ]);
+    const opens = piecesOf(command)[0]!.opens!;
+    expect(
+      opens.map(({ at, length }) => command.slice(at, at + length)),
+    ).toEqual(["<<'A'", "<<B"]);
+  });
+
+  it("reaches a command with several heredocs to its last closing word", () => {
+    const command = "cat <<A <<B\none\nA\ntwo\nB\nls";
+    const lines = command.split("\n");
+    const statements = statementsOf(lines, piecesOf(command), []);
+    expect(statements.map((s) => [s.line, s.endLine])).toEqual([
+      [0, 4],
+      [5, 5],
+    ]);
+  });
+
+  it("takes a here-string for no heredoc", () => {
+    expect(shape("grep x <<< EOF\nEOF")).toEqual([
+      { text: "grep x <<< EOF\nEOF", language: "bash", shift: 0 },
+    ]);
+  });
+});

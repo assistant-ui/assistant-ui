@@ -1,4 +1,8 @@
-const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/;
+/** `<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"` or `<<\EOF`, not a `<<<` here-string. */
+const HEREDOC =
+  /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
+/** What ends a command on a line: `;`, `&&`, `||`, `|`, `|&` or `&`, not `>&` or `&>`. */
+const SEPARATOR = /;|&&|\|\||\|&?|(?<![<>])&(?!>)/g;
 const TARGET = /(?:>>?|\btee\s+(?:-a\s+)?)\s*(['"]?)([^\s'";&|<>]+)\1/;
 
 /**
@@ -16,8 +20,8 @@ export interface Piece {
   quoted?: boolean;
   stripTabs?: boolean;
   before?: string;
-  /** Where `<<'EOF'` sits on the piece's last line. */
-  opens?: { at: number; length: number };
+  /** Where each `<<'EOF'` sits on the piece's last line. */
+  opens?: { at: number; length: number }[];
   /** The line that closes a heredoc, the word alone. */
   closes?: true;
   /** Its first line's index in the folded command. */
@@ -70,6 +74,18 @@ export const languageOf = (path: string | undefined) => {
   return LANGUAGES[name.split(".").pop() ?? ""] ?? "text";
 };
 
+interface Opened {
+  open: RegExpExecArray;
+  stripTabs: boolean;
+  /** Its body's first line, and the line of its closing word. */
+  body: number;
+  end: number;
+}
+
+/**
+ * A folded command in pieces: bash, and each heredoc's body and closing word
+ * as written, since cmdfold leaves them verbatim (`shift` 0).
+ */
 export function piecesOf(command: string): Piece[] {
   const out: Piece[] = [];
   const lines = command.split("\n");
@@ -79,44 +95,76 @@ export function piecesOf(command: string): Piece[] {
     if (!bash.length) from = i;
     const line = lines[i]!;
     bash.push(line);
-    const open = HEREDOC.exec(line);
-    if (!open) continue;
-    const end = lines.findIndex(
-      (l, j) => j > i && l.replace(/^\t+/, "") === open[2],
-    );
-    if (end < 0) continue;
+    // Each heredoc the line opens, its body after the last one's, in order (`cat <<A >a; cat <<B >b`).
+    const opens: Opened[] = [];
+    let next = i + 1;
+    for (const open of line.matchAll(HEREDOC)) {
+      const stripTabs = open[1] === "-";
+      const word = open[2] ?? open[3] ?? open[5]!;
+      const end = lines.findIndex(
+        (l, j) => j >= next && (stripTabs ? l.replace(/^\t+/, "") : l) === word,
+      );
+      if (end < 0) break;
+      opens.push({ open, stripTabs, body: next, end });
+      next = end + 1;
+    }
+    if (!opens.length) continue;
     out.push({
       text: bash.join("\n"),
       language: "bash",
       shift: 0,
-      opens: { at: open.index, length: open[0].length },
+      opens: opens.map(({ open }) => ({
+        at: open.index,
+        length: open[0].length,
+      })),
       from,
     });
     bash = [];
-    const indent = /^ */.exec(line)![0].length;
-    const target =
-      TARGET.exec(line.slice(0, open.index))?.[2] ?? TARGET.exec(line)?.[2];
-    if (end > i + 1) {
+    opens.forEach(({ open, stripTabs, body, end }, k) => {
+      // The file it writes: a redirection of its own command, before its `<<` or after it.
+      const after = open.index + open[0].length;
+      const previous = opens[k - 1]?.open;
+      const start = Math.max(
+        previous ? previous.index + previous[0].length : 0,
+        ...[...line.slice(0, open.index).matchAll(SEPARATOR)].map(
+          (m) => m.index + m[0].length,
+        ),
+      );
+      const stop = line.slice(after).search(SEPARATOR);
+      const target =
+        TARGET.exec(line.slice(start, open.index))?.[2] ??
+        TARGET.exec(
+          line.slice(
+            after,
+            Math.min(
+              stop < 0 ? line.length : after + stop,
+              opens[k + 1]?.open.index ?? line.length,
+            ),
+          ),
+        )?.[2];
+      // A body and its closing word are what bash reads verbatim: they keep their own columns.
+      if (end > body) {
+        out.push({
+          text: lines.slice(body, end).join("\n"),
+          language: languageOf(target),
+          shift: 0,
+          body: true,
+          ...(target && { target }),
+          openLine: i,
+          quoted: open[5] === undefined || open[4] === "\\",
+          stripTabs,
+          from: body,
+        });
+      }
       out.push({
-        text: lines.slice(i + 1, end).join("\n"),
-        language: languageOf(target),
-        shift: indent + 2,
-        body: true,
-        ...(target && { target }),
-        openLine: i,
-        quoted: Boolean(open[1]),
-        stripTabs: open[0].startsWith("<<-"),
-        from: i + 1,
+        text: lines[end]!,
+        language: "bash",
+        shift: 0,
+        closes: true,
+        from: end,
       });
-    }
-    out.push({
-      text: lines[end]!,
-      language: "bash",
-      shift: indent,
-      closes: true,
-      from: end,
     });
-    i = end;
+    i = next - 1;
   }
   if (bash.length) {
     out.push({ text: bash.join("\n"), language: "bash", shift: 0, from });
