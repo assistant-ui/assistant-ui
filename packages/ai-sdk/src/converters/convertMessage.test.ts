@@ -92,6 +92,67 @@ describe("AISDKMessageConverter", () => {
     expect(converted[0]?.metadata.custom).not.toHaveProperty("modality");
   });
 
+  it("drops list metadata that is not a list", () => {
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [{ type: "text", text: "yo" }],
+        metadata: {
+          unstable_annotations: 1,
+          unstable_data: { length: 1 },
+          steps: "two",
+        },
+      },
+      { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+      {
+        id: "a2",
+        role: "assistant",
+        parts: [{ type: "text", text: "yo" }],
+        metadata: {
+          unstable_annotations: ["note"],
+          unstable_data: [{ id: 1 }],
+          steps: [{ messageId: "a2" }],
+        },
+      },
+    ] as any);
+
+    expect(converted[0]?.metadata).toMatchObject({
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+      custom: {},
+    });
+    expect(converted[2]?.metadata).toMatchObject({
+      unstable_annotations: ["note"],
+      unstable_data: [{ id: 1 }],
+      steps: [{ messageId: "a2" }],
+    });
+  });
+
+  it("drops steps metadata from user and system messages", () => {
+    const metadata = { steps: [{ messageId: "a1" }], source: "route" };
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "s1",
+        role: "system",
+        parts: [{ type: "text", text: "be brief" }],
+        metadata,
+      },
+      {
+        id: "u1",
+        role: "user",
+        parts: [{ type: "text", text: "hi" }],
+        metadata,
+      },
+    ] as any);
+
+    expect(converted.map((message) => message.metadata)).toEqual([
+      { custom: { source: "route" } },
+      { custom: { source: "route" } },
+    ]);
+  });
+
   it("does not flag messages when no optimistic id is provided", () => {
     const converted = AISDKMessageConverter.toThreadMessages([
       { id: "a1", role: "assistant", parts: [{ type: "text", text: "yo" }] },
@@ -1552,6 +1613,31 @@ describe("AISDKMessageConverter", () => {
     expect(call?.modelContent).toBeUndefined();
   });
 
+  it("leaves an output with malformed model content untouched", () => {
+    const output = { __aui_modelContent: [null], value: { temp: 72 } };
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-weather",
+            toolCallId: "tc-1",
+            state: "output-available",
+            input: { city: "NYC" },
+            output,
+          },
+        ],
+      } as any,
+    ]);
+
+    const call = converted[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.result).toEqual(output);
+    expect(call?.modelContent).toBeUndefined();
+  });
+
   it.each([
     ["preliminary", true, true],
     ["final", undefined, undefined],
@@ -2189,6 +2275,47 @@ describe("AISDKMessageConverter", () => {
       units: "F",
     });
     expect(toolCall?.argsText).toBe('{"city":"NYC","units":"F"}');
+  });
+
+  it("keeps a tool input that is not an object visible", () => {
+    // Raw text is the input of a custom tool, and a schema can ask for an
+    // array. Showing `{}` for either has the user approve an unseen input.
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map(),
+      toolArgsTextCache: new WeakMap(),
+      toolLastInputCache: new Map(),
+    };
+    const convert = (part: Record<string, unknown>) =>
+      AISDKMessageConverter.toThreadMessages(
+        [
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [{ type: "tool-query", toolCallId: "tc-1", ...part }],
+          },
+        ] as any,
+        part.state === "input-streaming",
+        metadata,
+      )[0]?.content.find((p): p is any => p.type === "tool-call");
+
+    // Each streamed text is a prefix of the snapshots that follow it.
+    expect(convert({ state: "input-streaming" }).argsText).toBe("");
+    expect(
+      convert({ state: "input-streaming", input: 'DROP "a' }).argsText,
+    ).toBe('"DROP \\"a');
+
+    const pending = convert({
+      state: "approval-requested",
+      input: 'DROP "a"',
+      approval: { id: "approval-1" },
+    });
+    expect(pending.argsText).toBe('"DROP \\"a\\""');
+    expect(Object.entries(pending.args)).toEqual([["value", 'DROP "a"']]);
+
+    const list = convert({ state: "input-available", input: ["a", 1] });
+    expect(list.argsText).toBe('["a",1]');
+    expect(Object.entries(list.args)).toEqual([["value", ["a", 1]]]);
+    expect(metadata.toolArgsKeyOrderCache?.size).toBe(0);
   });
 
   it("releases the key-order entry once the tool call settles", () => {

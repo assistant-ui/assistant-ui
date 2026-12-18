@@ -1,4 +1,4 @@
-import { jsonSchema, type ToolSet } from "ai";
+import { jsonSchema, TypeValidationError, type ToolSet } from "ai";
 import type { MCPClient, MCPClientConfig } from "@ai-sdk/mcp";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { Experimental_StdioMCPTransport } from "#mcp-stdio";
@@ -68,6 +68,39 @@ const parametersToInputSchema = (
 ) => {
   if (!parameters) return jsonSchema(EMPTY_SCHEMA);
   return jsonSchema(getOrConvertParameterSchema(parameters));
+};
+
+type StandardSchemaParameters = Extract<
+  NonNullable<Tool["parameters"]>,
+  { readonly "~standard": unknown }
+>;
+
+const isStandardSchemaV1 = (
+  schema: Tool["parameters"],
+): schema is StandardSchemaParameters =>
+  typeof schema === "object" &&
+  schema !== null &&
+  "~standard" in schema &&
+  (schema as StandardSchemaParameters)["~standard"].version === 1;
+
+// A schema without `validate` makes the AI SDK accept any input, and converting
+// a Standard Schema to JSON Schema leaves its validator behind.
+const parametersToValidatedInputSchema = (
+  parameters: Tool["parameters"] | undefined,
+) => {
+  if (!isStandardSchemaV1(parameters))
+    return parametersToInputSchema(parameters);
+  return jsonSchema(getOrConvertParameterSchema(parameters), {
+    validate: async (value) => {
+      const result = await parameters["~standard"].validate(value);
+      return result.issues
+        ? {
+            success: false,
+            error: new TypeValidationError({ value, cause: result.issues }),
+          }
+        : { success: true, value: result.value };
+    },
+  });
 };
 
 /**
@@ -389,9 +422,16 @@ type AISDKToModelOutputOptions<TArgs, TResult> = Omit<
 };
 
 const toAISDKToModelOutput =
-  <TArgs, TResult>(toModelOutput?: ToolModelOutputFunction<TArgs, TResult>) =>
+  <TArgs, TResult>(
+    toModelOutput: ToolModelOutputFunction<TArgs, TResult> | undefined,
+    executesOnServer: boolean,
+  ) =>
   async (options: AISDKToModelOutputOptions<TArgs, TResult>) => {
-    const { result, modelContent } = unwrapModelContentEnvelope(options.output);
+    // Envelopes come from the browser runtime alone, for tools it runs itself.
+    // The output of a server `execute` is never wrapped, so its key is data.
+    const { result, modelContent } = executesOnServer
+      ? { result: options.output as TResult, modelContent: undefined }
+      : unwrapModelContentEnvelope(options.output);
 
     if (modelContent !== undefined) {
       return toAISDKContent(modelContent, { taggedFileData: true });
@@ -420,8 +460,11 @@ const toServerToolSet = (toolkit: ToolkitDefinition): ToolSet =>
           name,
           {
             ...(t.description !== undefined && { description: t.description }),
-            inputSchema: parametersToInputSchema(t.parameters),
-            toModelOutput: toAISDKToModelOutput(t.toModelOutput),
+            // Validating a client-run tool here would apply its schema twice.
+            inputSchema: execute
+              ? parametersToValidatedInputSchema(t.parameters)
+              : parametersToInputSchema(t.parameters),
+            toModelOutput: toAISDKToModelOutput(t.toModelOutput, !!execute),
             ...(t.providerOptions && { providerOptions: t.providerOptions }),
             ...(execute && {
               execute: (

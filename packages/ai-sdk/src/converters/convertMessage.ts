@@ -35,7 +35,9 @@ import {
   createExternalMessageMetadataKey,
   shallowArrayEqual,
   stableStringifyToolArgs,
+  stringifyToolCallInput,
   toReceivedFileAttachment,
+  toToolCallArgs,
 } from "@assistant-ui/core/internal";
 import { markPartialJsonObjectComplete } from "assistant-stream/internal";
 import {
@@ -58,11 +60,25 @@ const THREAD_METADATA_KEYS = new Set([
   "custom",
 ]);
 
-const toThreadMetadata = (metadata: unknown): MessageMetadata => {
+const THREAD_METADATA_LIST_KEYS = new Set([
+  "unstable_annotations",
+  "unstable_data",
+  "steps",
+]);
+
+const toThreadMetadata = (
+  metadata: unknown,
+  role: UIMessage["role"],
+): MessageMetadata => {
   if (!metadata || typeof metadata !== "object") return undefined;
   const result: Record<string, unknown> = {};
   const extra = Object.create(null) as Record<string, unknown>;
   for (const [key, value] of Object.entries(metadata)) {
+    // The AI SDK leaves message metadata untyped, so a stream or a stored row
+    // can put anything here. Core spreads these three fields as lists and
+    // rejects `steps` outside assistant messages; skip what would throw there.
+    if (THREAD_METADATA_LIST_KEYS.has(key) && !Array.isArray(value)) continue;
+    if (key === "steps" && role !== "assistant") continue;
     (THREAD_METADATA_KEYS.has(key) ? result : extra)[key] = value;
   }
   if (Object.keys(extra).length > 0) {
@@ -569,6 +585,10 @@ function convertParts(
           | null
           | undefined;
         let args: ReadonlyJSONObject;
+        // Holds `argsText` whenever it is not the serialization of `args`. Raw
+        // text for a custom tool, or an array a schema asks for, is shown as
+        // its own JSON, so an approval displays the input the call runs with.
+        let inputText: string | undefined;
         if (
           rawInput != null &&
           typeof rawInput === "object" &&
@@ -576,8 +596,17 @@ function convertParts(
         ) {
           args = rawInput;
           metadata.toolLastInputCache?.set(argsKeyOrderCacheKey, args);
+        } else if (part.input != null) {
+          args = toToolCallArgs(part.input);
+          inputText = stringifyToolCallInput(part.input);
         } else {
-          args = metadata.toolLastInputCache?.get(argsKeyOrderCacheKey) ?? {};
+          const lastArgs =
+            metadata.toolLastInputCache?.get(argsKeyOrderCacheKey);
+          args = lastArgs ?? {};
+          // With no input yet the text starts empty, since streamed text only
+          // grows by appending and `{` opens nothing but an object.
+          if (lastArgs === undefined && part.state === "input-streaming")
+            inputText = "";
         }
 
         let result: unknown;
@@ -602,18 +631,22 @@ function convertParts(
 
         let argsText: string;
         if (part.state === "input-streaming") {
-          argsText = stableStringifyToolArgs(
-            metadata.toolArgsKeyOrderCache,
-            argsKeyOrderCacheKey,
-            args,
-          );
+          argsText =
+            inputText ??
+            stableStringifyToolArgs(
+              metadata.toolArgsKeyOrderCache,
+              argsKeyOrderCacheKey,
+              args,
+            );
           // strip closing delimiters added by the AI SDK's fix-json
           argsText = stripClosingDelimiters(argsText);
           // Re-parse so args carries the partial-JSON meta that marks which
           // field is still mid-arrival, like every argsText-based runtime.
           // The key-order cache appends new keys last, so the trailing field
           // of the stripped text is the streaming frontier.
-          args = parsePartialJsonObject(argsText) ?? args;
+          // The text of a wrapped input does not parse back to its wrapper.
+          if (inputText === undefined || part.input == null)
+            args = parsePartialJsonObject(argsText) ?? args;
         } else {
           // A settled part is re-converted whenever its message or the converter
           // metadata changes; the text frozen on its input object skips
@@ -629,11 +662,13 @@ function convertParts(
             argsText = frozenEntry.argsText;
             args = frozenEntry.args;
           } else {
-            argsText = stableStringifyToolArgs(
-              metadata.toolArgsKeyOrderCache,
-              argsKeyOrderCacheKey,
-              args,
-            );
+            argsText =
+              inputText ??
+              stableStringifyToolArgs(
+                metadata.toolArgsKeyOrderCache,
+                argsKeyOrderCacheKey,
+                args,
+              );
             // The input is final even while execution keeps the part running.
             // Other runtimes can synthesize complete JSON text from an
             // accumulating snapshot, so only this converter supplies the
@@ -822,7 +857,7 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
               { type: "image", image: part.url, ...common },
             );
           }),
-        metadata: toThreadMetadata(message.metadata),
+        metadata: toThreadMetadata(message.metadata, message.role),
       };
 
     case "system":
@@ -850,7 +885,7 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
           ? { status: metadata.runStatuses.get(message.id)! }
           : undefined),
         metadata: {
-          ...toThreadMetadata(message.metadata),
+          ...toThreadMetadata(message.metadata, message.role),
           ...(timing && { timing }),
           ...(isOptimistic && { isOptimistic: true }),
         },

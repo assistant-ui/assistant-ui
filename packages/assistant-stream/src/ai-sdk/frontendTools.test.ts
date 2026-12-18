@@ -133,6 +133,31 @@ describe("frontendTools", () => {
     expect(output).toEqual({ type: "json", value: { temp: 72 } });
   });
 
+  it.each([
+    ["a null part", [null]],
+    ["a text part without text", [{ type: "text" }]],
+    ["a file part without data", [{ type: "file", mediaType: "image/png" }]],
+    ["an unknown part type", [{ type: "image", data: "iVBORw0KGgo=" }]],
+  ])(
+    "keeps a result whose model content has %s as a plain result",
+    async (_name, modelContent) => {
+      const tools = frontendTools({
+        fetchJson: {
+          parameters: { type: "object" },
+        },
+      });
+      const result = { __aui_modelContent: modelContent, value: { temp: 72 } };
+
+      const output = await tools.fetchJson!.toModelOutput!({
+        toolCallId: "tc-1",
+        input: {},
+        output: result,
+      });
+
+      expect(output).toEqual({ type: "json", value: result });
+    },
+  );
+
   it("falls back to a text output for plain string results", async () => {
     const tools = frontendTools({
       echo: {

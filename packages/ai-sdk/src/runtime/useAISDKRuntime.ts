@@ -61,7 +61,10 @@ import {
   createAISDKMetadataKey,
   type AISDKMessageConverterMetadata,
 } from "../converters/convertMessage";
-import { wrapModelContentEnvelope } from "assistant-stream/internal";
+import {
+  unwrapModelContentEnvelope,
+  wrapModelContentEnvelope,
+} from "assistant-stream/internal";
 import {
   type AISDKStorageFormat,
   aiSDKV6FormatAdapter,
@@ -1076,9 +1079,16 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
       const errorText =
         typeof result === "string" ? result : JSON.stringify(result);
+      // A result that readers would take for an envelope gets a real one around
+      // it, holding its default projection, so that its own key remains data.
+      const envelopeContent =
+        modelContent ??
+        (unwrapModelContentEnvelope(result).modelContent && [
+          { type: "text" as const, text: JSON.stringify(result) },
+        ]);
       const output =
-        !isError && modelContent !== undefined
-          ? wrapModelContentEnvelope(result, modelContent)
+        !isError && envelopeContent !== undefined
+          ? wrapModelContentEnvelope(result, envelopeContent)
           : result;
 
       if (
