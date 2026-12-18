@@ -19,7 +19,7 @@ import {
 } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import ShikiHighlighter from "react-shiki";
+import { DeferredHighlight } from "@/components/shared/deferred-highlight";
 import { Link } from "@farm.js/core/client";
 import { useCopyToClipboard } from "@assistant-ui/ui/hooks/use-copy-to-clipboard";
 import { parseXuluxFileReference } from "@/lib/xulux/learn/file-reference";
@@ -104,9 +104,8 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
 
 const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({ code, language }) => {
   return (
-    <ShikiHighlighter
+    <DeferredHighlight
       language={language}
-      engine="javascript"
       theme={{ dark: "github-dark-default", light: "github-light-default" }}
       addDefaultStyles={false}
       showLanguage={false}
@@ -123,7 +122,7 @@ const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({ code, language }) => {
       }
     >
       {code.trim()}
-    </ShikiHighlighter>
+    </DeferredHighlight>
   );
 };
 

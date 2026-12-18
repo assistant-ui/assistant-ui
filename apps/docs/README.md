@@ -31,6 +31,12 @@ The landing grid and both template pickers share one `/api/xulux/templates` requ
 
 Only the selected template loads a live preview. Cards use a lazy image or their labeled background if the image is missing or fails. When a local demo changes, refresh `public/screenshot/playground/<slug>.webp` from the production build's `/demos/<slug>` in Chrome. Use a light 896 × 504 viewport, device scale factor 0.75, reduced motion and denied `aui-consent`. Wait for the composer and fonts, blur the composer, then use `Page.captureScreenshot` with WebP quality 84.
 
+## Playground rendering
+
+Chat loads Markdown when the first assistant text arrives. Chat code blocks, the builder and the file browser load Shiki only when they need syntax highlighting.
+
+The UI shows streaming plain text while Markdown loads and unhighlighted code while Shiki loads. It uses the same fallbacks if an import fails. In production, Farm.js 0.2.12 can reload the page when a `modulepreload` request fails, so the fallback may not stay visible.
+
 ## Production verification
 
 The site builds with Farm.js. Run the complete build from the repository root:
