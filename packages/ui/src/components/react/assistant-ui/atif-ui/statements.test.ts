@@ -248,5 +248,7 @@ describe("statementRole", () => {
   it("ends a [[ ]] test at its own ]], not one inside quotes", () => {
     expect(statementRole('[[ "a]]b" == x ]] && rm -rf y')).toBe("edit");
     expect(statementRole("[[ 'a]]' == x ]] && ls")).toBe("read");
+    expect(statementRole("[[ $'a\\']]' == x ]] && rm -rf y")).toBe("edit");
+    expect(statementRole("[[ 'a\\' == x ]] && ls")).toBe("read");
   });
 });

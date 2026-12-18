@@ -485,16 +485,19 @@ export function statementRole(
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
 
-/** Past the `]]` that ends a test starting at `i`, quotes passed over; -1 when it isn't on the line. */
+/** Past the `]]` that ends a test starting at `i`, quotes passed over (`$'…'` with its escapes); -1 when it isn't on the line. */
 function testEnd(line: string, i: number): number {
   let quote = "";
   for (; i < line.length; i++) {
     const c = line[i]!;
     if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = "";
+      if (c === "\\" && quote !== "'") i++;
+      else if (c === quote[quote.length - 1]) quote = "";
     } else if (c === "\\") i++;
-    else if (c === "'" || c === '"') quote = c;
+    else if (c === "$" && line[i + 1] === "'") {
+      quote = "$'";
+      i++;
+    } else if (c === "'" || c === '"') quote = c;
     else if (line.startsWith("]]", i)) return i + 2;
   }
   return -1;
