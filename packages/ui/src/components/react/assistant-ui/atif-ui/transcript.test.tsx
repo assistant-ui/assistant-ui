@@ -270,7 +270,7 @@ describe("AtifTranscript", () => {
               name: "apply_patch",
               arguments: {
                 input:
-                  "*** Begin Patch\n*** Add File: /repo/b.txt\n+hi\n*** End Patch",
+                  "*** Begin Patch\n*** Update File: /repo/b.txt\n@@\n-a\n+hi\n*** Add File: /repo/c.txt\n+new\n*** End Patch",
               },
             },
             {
@@ -306,9 +306,43 @@ describe("AtifTranscript", () => {
       "Background tasksNo background tasks are running.",
       "Stop task task-464",
       'Type "y\\n"session 7',
-      "Edit b.txt+1",
+      "Edit b.txt+2 −1",
       "Ask Ship it?",
     ]);
+  });
+
+  it("runs Antigravity's run_command through the shell view and reads write_file's Content", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "run",
+              name: "run_command",
+              arguments: {
+                CommandLine: "git status",
+                toolSummary: "Check the tree",
+              },
+            },
+            {
+              action_id: "write",
+              name: "write_file",
+              arguments: { Path: "/repo/notes.md", Content: "one\ntwo\n" },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const command = document.querySelector(
+      '[data-slot="atif-transcript-command"]',
+    )!;
+    expect(command.textContent).toContain("git status");
+    expect(
+      screen.getByRole("button", { name: "Check the tree: show the response" }),
+    ).toBeTruthy();
+    const write = document.querySelector('[data-tool="write"] button')!;
+    expect(write.textContent).toBe("Write notes.md2 lines");
   });
 
   it("opens a call's response in a popover, and closes it on a second click", async () => {

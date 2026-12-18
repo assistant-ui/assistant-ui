@@ -234,7 +234,10 @@ const isSendMessage = (action: Action) =>
 /** The id a subagent call gave the agent it started: recorded, or in what the call returned (`agentId: …`). */
 const agentIdOf = (action: Action) =>
   action.canonical?.subagent?.agent_identifier ??
-  /\bagentId:\s*([\w-]+)/.exec(outputOf(action))?.[1];
+  /\bagentId:\s*([\w-]+)|"agent_id"\s*:\s*"([\w-]+)"/
+    .exec(outputOf(action))
+    ?.slice(1)
+    .find(Boolean);
 
 function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
   const agents = new Map<string, string>();
@@ -245,7 +248,8 @@ function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
         const id = agentIdOf(action);
         const name =
           str(action.arguments?.["description"]) ??
-          action.canonical?.subagent?.agent_name;
+          action.canonical?.subagent?.agent_name ??
+          argOf(action, "message")?.split("\n", 1)[0]?.slice(0, 60);
         if (id && name) agents.set(id, name);
       }
     }
@@ -893,6 +897,8 @@ function kindOf(action: Action): ToolKind {
   return "other";
 }
 
+const toolName = (action: Action) => action.name?.toLowerCase();
+
 /** The first of `keys` that is a string among an action's arguments: harnesses spell the same argument differently. */
 const argOf = (action: Action, ...keys: string[]) => {
   const args = action.arguments ?? {};
@@ -1066,7 +1072,14 @@ function todosOf(action: Action): Todo[] {
     const status = str(record["status"]) ?? "pending";
     return content === undefined
       ? []
-      : [{ content, status: TODO_STATUS[status] ?? status }];
+      : [
+          {
+            content,
+            status: Object.hasOwn(TODO_STATUS, status)
+              ? TODO_STATUS[status]!
+              : status,
+          },
+        ];
   });
 }
 
@@ -1253,7 +1266,7 @@ function labelOf(
           ? start + num(args["limit"])! - 1
           : undefined);
       return {
-        verb: action.name === "view_image" ? "View" : "Read",
+        verb: toolName(action) === "view_image" ? "View" : "Read",
         subject: path,
         mono: true,
         meta:
@@ -1347,7 +1360,7 @@ function labelOf(
     case "search": {
       const query = canonical?.search?.query ?? str(args["query"]);
       return {
-        verb: action.name === "tool_search" ? "Find tools" : "Search",
+        verb: toolName(action) === "tool_search" ? "Find tools" : "Search",
         subject: query === undefined ? undefined : `“${query}”`,
       };
     }
@@ -1355,7 +1368,7 @@ function labelOf(
       const todos = todosOf(action);
       const done = todos.filter((todo) => todo.status === "completed").length;
       return {
-        verb: action.name === "update_steps" ? "Steps" : "Todos",
+        verb: toolName(action) === "update_steps" ? "Steps" : "Todos",
         meta: todos.length ? `${done} of ${todos.length} done` : undefined,
       };
     }
@@ -1378,9 +1391,9 @@ function labelOf(
       const who = named.map((id) => agentName(id, agents));
       return {
         verb:
-          action.name === "wait_agent"
+          toolName(action) === "wait_agent"
             ? "Wait for"
-            : action.name === "close_agent"
+            : toolName(action) === "close_agent"
               ? "Close"
               : "Resume",
         subject: who.length ? who.join(", ") : "agents",
@@ -1431,7 +1444,8 @@ function labelOf(
         ? (questions[0] as Record<string, unknown> | undefined)
         : undefined;
       return {
-        verb: action.name === "request_permissions" ? "Ask permission" : "Ask",
+        verb:
+          toolName(action) === "request_permissions" ? "Ask permission" : "Ask",
         subject: (
           str(first?.["question"]) ??
           argOf(action, "question", "reason", "justification")

@@ -114,18 +114,19 @@ Tool kinds are detected from `action.canonical` first, then by tool name (coveri
 | **Shell** | `Bash`, `shell`, `shell_command`, `local_shell`, `run_shell_command`, `exec_command`, `run_command` | Folded bash command + heredoc highlighting / diffs | Terminal view (stdout, stderr, redirects, exit code) |
 | **Edit** | `Edit`, `MultiEdit`, `replace`, `edit_file`, `apply_patch`, `NotebookEdit` | Path, edit count, `+N −M` badge, and inline diff | Unified diff + tool output |
 | **Write** | `Write`, `write_file` | Path, line count, and inline file (all-added when confirmed new, plain code otherwise) | Syntax-highlighted file + tool output |
-| **Read** | `Read`, `read_file`, `read_many_files`, `view_image` | Path and line range (dimmed until hovered) | Arguments + file contents |
+| **Read** | `Read`, `read_file`, `read_many_files`, `view_image` | Path and line range (dimmed until hovered) | Arguments + textual output (image data is not previewed) |
 | **Search / List** | `Glob`, `Grep`, `LS`, `list_directory`, `search_file_content` | Pattern or directory and match count (dimmed) | Arguments + matches |
-| **Web** | `WebFetch`, `WebSearch`, `google_web_search`, `web_search`, `tool_search` | URL or query (dimmed) | Arguments + response |
+| **Web** | `WebFetch`, `WebSearch`, `google_web_search`, `web_search` | URL or query (dimmed) | Arguments + response |
+| **Tool search** | `tool_search` | "Find tools" and the query | Arguments + output |
 | **Todos** | `TodoWrite`, `write_todos`, `update_plan`, `update_steps` | Completion tally + inline checklist | Arguments + output |
 | **Subagent** | `Task`, `Agent`, `spawn_agent`, or `canonical.subagent` | Description; expands child trajectory inline | Description, the prompt (folded when long), and the call's output |
-| **Message** | `SendMessage`, `send_input` | "Message to" the agent, named by the description it was started with (else its id); "Broadcast" for a broadcast | Summary, the message, one status line (delivered, queued for its next step, resumed it, or the error), and the raw call folded away |
+| **Message** | `SendMessage`, `send_message`, `send_input` | "Message to" the agent, named by the description it was started with (else its id); "Broadcast" for a broadcast | Summary, the message, one status line (delivered, queued for its next step, resumed it, or the error), and the raw call folded away |
 | **Agents** | `wait_agent`, `close_agent`, `resume_agent` | "Wait for", "Close" or "Resume" and the agents, named as for messages | Arguments + output |
 | **Terminal input** | `write_stdin` | The characters typed (or "Read terminal" when none) and the session | Arguments + output |
 | **Timer** | `schedule` | Its prompt's first line and duration | The prompt (folded when long) + output |
 | **Background tasks** | `manage_task` | "Background tasks" with the result's last line, or the action and task id | Arguments + output |
 | **Question** | `request_user_input`, `request_permissions` | The first question, and how many | Arguments + output |
-| **MCP** | `mcp__<server>__<tool>`, `canonical.mcp`, `list_mcp_resources`, `read_mcp_resource` | `server · tool` and argument summary | JSON arguments + output |
+| **MCP** | `mcp__<server>__<tool>`, `canonical.mcp`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` | `server · tool` and argument summary | JSON arguments + output |
 | **Fallback** | Any other tool | Tool name and argument summary | JSON arguments + output |
 
 ## Per-command shell records (optional)
