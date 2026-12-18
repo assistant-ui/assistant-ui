@@ -849,7 +849,9 @@ describe("toSlackBlocks", () => {
         label: `${prefix}😀tail`,
         $action: { type: "go" },
       });
-      const text = ((blocks[0] as SlackActionsBlock).elements[0] as SlackButtonElement).text.text;
+      const text = (
+        (blocks[0] as SlackActionsBlock).elements[0] as SlackButtonElement
+      ).text.text;
 
       expect(text).toBe(prefix);
       expect(warnings).toContainEqual({
