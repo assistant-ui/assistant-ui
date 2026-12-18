@@ -244,13 +244,14 @@ export function piecesOf(
     starts.push(at);
     return at + line.length + 1;
   }, 0);
-  const codeAt = (line: number) =>
-    parts.find(
-      (part) =>
-        part.kind === "code" &&
-        part.start <= starts[line]! &&
-        starts[line]! < part.end,
-    );
+  /** The language of the code a line starts in, if it is in code. */
+  const languageAt = (line: number) => {
+    const at = starts[line]!;
+    for (const part of parts)
+      if (part.kind === "code" && part.start <= at && at < part.end)
+        return part.language;
+    return undefined;
+  };
   let bash: string[] = [];
   let from = 0;
   const scan = heredocScanner();
@@ -313,9 +314,7 @@ export function piecesOf(
         out.push({
           text: lines.slice(body, end).join("\n"),
           // A file's language by its name; else what the command reads its stdin as (`python3 - <<'EOF'`).
-          language: target
-            ? languageOf(target)
-            : (codeAt(body)?.language ?? "text"),
+          language: target ? languageOf(target) : (languageAt(body) ?? "text"),
           shift: 0,
           body: true,
           ...(target && { target }),
