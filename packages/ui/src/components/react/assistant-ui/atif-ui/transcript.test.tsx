@@ -984,4 +984,55 @@ describe("AtifTranscript", () => {
       calls[3]!.querySelector('[data-slot="atif-transcript-diff"]'),
     ).toBeNull();
   });
+
+  it("reads a plain multi-file diff's later headers as headers, not changes", async () => {
+    const diff = [
+      "diff -ru a/x.ts b/x.ts",
+      "--- a/x.ts",
+      "+++ b/x.ts",
+      "@@ -1 +1 @@",
+      "-a();",
+      "+b();",
+      "--- a/y.ts",
+      "+++ b/y.ts",
+      "@@ -1 +1,2 @@",
+      " c();",
+      "+d();",
+    ].join("\n");
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "two-files",
+              name: "apply_patch",
+              arguments: { input: diff },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const call = document.querySelector<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    )!;
+    expect(call.querySelector("button")!.textContent).toContain("+2");
+    expect(call.querySelector("button")!.textContent).toContain("−1");
+    await waitFor(
+      () => {
+        expect(call.querySelectorAll("[data-diff-line]").length).toBe(4);
+      },
+      { timeout: 5000 },
+    );
+    expect(
+      [...call.querySelectorAll("[data-diff-line]")].map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]),
+    ).toEqual([
+      ["del", "a();"],
+      ["add", "b();"],
+      ["context", "c();"],
+      ["add", "d();"],
+    ]);
+  });
 });
