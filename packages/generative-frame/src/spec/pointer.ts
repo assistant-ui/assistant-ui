@@ -226,7 +226,8 @@ function writeAtPointerAt(
   const previous = doc[token];
   const restore = (copy: Record<string, unknown>) => {
     if (had) setOwn(copy, token, previous);
-    else if (Object.hasOwn(copy, token)) delete copy[token];
+    // Removes only an own property, so even a "__proto__" token leaves the prototype alone.
+    else Reflect.deleteProperty(copy, token);
   };
   if (last) {
     if (mode === "remove" || (mode === "replace" && !options.createMissing)) {
