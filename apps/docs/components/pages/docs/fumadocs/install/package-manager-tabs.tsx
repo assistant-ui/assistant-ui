@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { CommandTabs as KitCommandTabs } from "@/components/ui/command-tabs";
 import { analytics } from "@/lib/analytics";
 
-const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm"] as const;
+const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm", "vlt"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
 function getInstallCommand(pm: PackageManager, packages: string[]): string {
@@ -20,6 +20,8 @@ function getInstallCommand(pm: PackageManager, packages: string[]): string {
       return `bun add ${pkgList}`;
     case "xpm":
       return `xpm add ${pkgList}`;
+    case "vlt":
+      return `vlt install ${pkgList}`;
   }
 }
 
@@ -35,6 +37,8 @@ function getShadcnCommand(pm: PackageManager, urls: string[]): string {
       return `bunx --bun shadcn@latest add ${urlList}`;
     case "xpm":
       return `xpx shadcn@latest add ${urlList}`;
+    case "vlt":
+      return `vlx shadcn@latest add ${urlList}`;
   }
 }
 
@@ -51,6 +55,8 @@ function getExpoInstallCommand(pm: PackageManager, packages: string[]): string {
       return `npx expo install --bun ${pkgList}`;
     case "xpm":
       return `xpx expo install ${pkgList}`;
+    case "vlt":
+      return `vlx expo install ${pkgList}`;
   }
 }
 
@@ -66,6 +72,8 @@ function getAssistantUiAddCommand(pm: PackageManager, items: string[]): string {
       return `bunx --bun assistant-ui@latest add ${itemList}`;
     case "xpm":
       return `xpx assistant-ui@latest add ${itemList}`;
+    case "vlt":
+      return `vlx assistant-ui@latest add ${itemList}`;
   }
 }
 
