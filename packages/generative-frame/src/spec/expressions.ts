@@ -12,7 +12,7 @@ import type { Condition } from "./types";
 export type ExpressionContext = {
   state: unknown;
   locale?: string | undefined;
-  /** The steps and formula results one render shares, valid for this state and locale only. Action params are resolved without one. */
+  /** The steps and formula results one render shares, valid for this state and locale only. Actions dispatched at runtime resolve their params without one. */
   budget?: FormulaBudget | undefined;
   /** The current item and index inside a `repeat`. */
   item?: unknown;

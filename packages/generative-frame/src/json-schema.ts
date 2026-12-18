@@ -312,13 +312,13 @@ export function validateSchema(
   try {
     result = schema["~standard"].validate(value);
   } catch {
-    return notValidated();
+    return notValidated().filter((issue) => options.keep?.(issue) ?? true);
   }
   if (isThenable(result)) {
     // Zod falls back to a promise that rejects when its synchronous run
     // throws; the handler keeps the rejection from ending a Node process.
     result.then(undefined, () => {});
-    return notValidated();
+    return notValidated().filter((issue) => options.keep?.(issue) ?? true);
   }
   for (const issue of result.issues ?? []) {
     // Joining a path copies it in full, so none is built once the list is full.
