@@ -76,6 +76,45 @@ for b in d['boards']: print(b)" | tail -8`;
   it("finds code in a command substitution", () => {
     expect(shown(`x=$(node -p '1+1')`)).toEqual([["javascript", "1+1"]]);
   });
+
+  it("passes over quotes, escapes, comments and groups to find the plumbing", () => {
+    expect(shown(`echo "$(printf '%s' "a)b" \\) (x))" | wc -l`)).toEqual([
+      ["plumbing", "|"],
+    ]);
+    expect(shown("echo a\\|b | wc")).toEqual([["plumbing", "|"]]);
+    expect(shown("ls \\\n  -la | head\ncat x")).toEqual([["plumbing", "|"]]);
+    expect(shown("ls # a | b\nwc -l")).toEqual([]);
+    expect(shown("{ ls; pwd; } | sort")).toEqual([
+      ["plumbing", ";"],
+      ["plumbing", ";"],
+      ["plumbing", "|"],
+    ]);
+    expect(shown("a 2>&1 >out.log")).toEqual([["plumbing", "2>&1"]]);
+  });
+
+  it("finds code after a wrapper, in a subshell, or unquoted", () => {
+    expect(shown(`echo "x\\"$(node -e '1')" | cat`)).toEqual([
+      ["javascript", "1"],
+      ["plumbing", "|"],
+    ]);
+    expect(shown("(cd a && node -e 1) | cat")).toEqual([
+      ["plumbing", "&&"],
+      ["javascript", "1"],
+      ["plumbing", "|"],
+    ]);
+    expect(shown("timeout 5 node -e 'console.log(1)'")).toEqual([
+      ["javascript", "console.log(1)"],
+    ]);
+    expect(shown("awk NR==1 f")).toEqual([["awk", "NR==1"]]);
+    expect(shown("node -e $'console.log(1)'")).toEqual([]);
+  });
+
+  it("stops reading substitutions nested past what's worth reading", () => {
+    const deep = (n: number) =>
+      "echo " + "$(".repeat(n) + "ls | wc" + ")".repeat(n);
+    expect(shown(deep(3))).toEqual([["plumbing", "|"]]);
+    expect(shown(deep(20))).toEqual([]);
+  });
 });
 
 describe("stdinLanguageOf", () => {
