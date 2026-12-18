@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  Fragment,
   memo,
   useCallback,
   useContext,
@@ -25,6 +26,7 @@ import { fold, type Part as CommandPart } from "cmdfold";
 import type { ThemedToken } from "shiki/core";
 import {
   BellIcon,
+  BookOpenTextIcon,
   BotIcon,
   BrainIcon,
   CheckIcon,
@@ -214,9 +216,14 @@ function addCall(turn: { parts: Part[] }, action: Action) {
   }
 }
 
-function turnsOf(steps: Step[], nested: boolean): Turn[] {
+function turnsOf(
+  steps: Step[],
+  nested: boolean,
+  skip: ReadonlySet<Step>,
+): Turn[] {
   const turns: Turn[] = [];
   for (const [i, step] of steps.entries()) {
+    if (skip.has(step)) continue;
     const id = step.step_id === undefined ? `#${i}` : `${step.step_id}`;
     if (step.source === "user") {
       const text = said(step);
@@ -394,6 +401,51 @@ function noticesOf(
   return notices;
 }
 
+const skillNameOf = (action: Action) =>
+  action.canonical?.skill_activate?.skill_name ??
+  argOf(action, "skill", "name");
+
+/** What a skill call loaded: the skill's description from the agent's metadata, and its instructions. */
+interface SkillLoad {
+  description?: string | undefined;
+  instructions?: string | undefined;
+}
+
+/** Claude Code loads a skill's instructions as the next message after its call, headed by this line. */
+const SKILL_BASE = /^Base directory for this skill: [^\n]*\n*/;
+
+/** What each skill call loaded, by the call's id, and the steps that carried the instructions, drawn with their call instead. */
+function skillsOf(document: AtifTrajectoriesDocument) {
+  const loads = new Map<string, SkillLoad>();
+  const steps = new Set<Step>();
+  for (const entry of document.trajectories) {
+    const known = entry.trajectory.agent?.skills ?? [];
+    let waiting: Action[] = [];
+    for (const step of entry.steps) {
+      if (step.source === "agent") {
+        waiting = (step.actions ?? []).filter(
+          (action) => kindOf(action) === "skill",
+        );
+        for (const action of waiting) {
+          const name = skillNameOf(action);
+          loads.set(action.action_id, {
+            description: known.find((skill) => skill.name === name)
+              ?.description,
+          });
+        }
+        continue;
+      }
+      const text = said(step);
+      const action = waiting[0];
+      if (!action || !SKILL_BASE.test(text)) continue;
+      waiting = waiting.slice(1);
+      loads.get(action.action_id)!.instructions = text.replace(SKILL_BASE, "");
+      steps.add(step);
+    }
+  }
+  return { loads, steps };
+}
+
 /** A Claude Code background launch's receipt: harness text no one should read. */
 const isLaunchReceipt = (output: string) =>
   /^Async agent launched\b/.test(output.trimStart());
@@ -520,6 +572,8 @@ interface TranscriptContextValue {
   calls: ReadonlyMap<string, readonly string[]>;
   /** The last task notification for each call that started a task, by the call's id. */
   notices: ReadonlyMap<string, TaskNotice>;
+  /** What each skill call loaded, by the call's id, and the steps that carried it. */
+  skills: { loads: ReadonlyMap<string, SkillLoad>; steps: ReadonlySet<Step> };
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -554,6 +608,7 @@ export function AtifTranscript({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
   const notices = useMemo(() => noticesOf(document), [document]);
+  const skills = useMemo(() => skillsOf(document), [document]);
   // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
   // (outermost first) that hold it, to open before it can be shown.
   const calls = useMemo(() => {
@@ -588,8 +643,8 @@ export function AtifTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, calls, notices, scroller, fallback }),
-    [lineage, agents, calls, notices, scroller, fallback],
+    () => ({ lineage, agents, calls, notices, skills, scroller, fallback }),
+    [lineage, agents, calls, notices, skills, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -671,9 +726,12 @@ function Turns({
   header?: ReactNode;
   nested?: boolean;
 }) {
-  const { lineage } = useTranscript();
+  const { lineage, skills } = useTranscript();
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
-  const turns = useMemo(() => turnsOf(steps, nested), [steps, nested]);
+  const turns = useMemo(
+    () => turnsOf(steps, nested, skills.steps),
+    [steps, nested, skills],
+  );
   // A turn keeps the key its steps had: earlier agent steps that load above join the first turn without remounting it.
   const keyOf = useRef(new Map<string, string>());
   const keys = turns.map((turn) => {
@@ -893,7 +951,7 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
             <button
               type="button"
               onClick={showCall}
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 ms-1.5 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring ms-1.5 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-1"
             >
               Show call
             </button>
@@ -940,7 +998,7 @@ function ReminderRow({ text }: { text: string }) {
               aria-expanded={open}
               {...(open && { "data-open": "" })}
               onClick={() => setOpen((was) => !was)}
-              className="block w-full min-w-0 text-start text-[12.5px]"
+              className="focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] outline-none focus-visible:ring-1"
             >
               System reminder
             </button>
@@ -990,7 +1048,7 @@ function SystemText({
               {...(open && { "data-open": "" })}
               onClick={() => setOpen((was) => !was)}
               className={cn(
-                "block w-full min-w-0 text-start text-[12.5px]",
+                "focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] outline-none focus-visible:ring-1",
                 open ? "break-words" : "truncate",
               )}
             >
@@ -1166,7 +1224,7 @@ function Thought({ text }: { text: string }) {
       className={cn(
         "text-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
         expandable &&
-          "focus-visible:ring-ring/50 outline-none focus-visible:ring-2",
+          "focus-visible:ring-ring outline-none focus-visible:ring-1",
         !open && "line-clamp-2",
       )}
     >
@@ -1309,6 +1367,7 @@ type ToolKind =
   | "timer"
   | "background"
   | "ask"
+  | "skill"
   | "other";
 
 const TOOL_NAMES: Record<string, ToolKind> = {
@@ -1365,6 +1424,8 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   manage_task: "background",
   request_user_input: "ask",
   request_permissions: "ask",
+  skill: "skill",
+  activate_skill: "skill",
 };
 
 function kindOf(action: Action): ToolKind {
@@ -1373,6 +1434,7 @@ function kindOf(action: Action): ToolKind {
   if (canonical?.shell_command) return "shell";
   if (canonical?.subagent) return "task";
   if (canonical?.mcp || name.startsWith("mcp__")) return "mcp";
+  if (canonical?.skill_activate) return "skill";
   const named = TOOL_NAMES[name.toLowerCase()];
   if (named) return named;
   if (canonical?.file_write) {
@@ -1424,6 +1486,7 @@ const KIND_ICON: Record<ToolKind, LucideIcon> = {
   timer: TimerIcon,
   background: LayersIcon,
   ask: MessageCircleQuestionIcon,
+  skill: BookOpenTextIcon,
   other: WrenchIcon,
 };
 
@@ -1981,6 +2044,13 @@ function labelOf(
             : undefined,
       };
     }
+    case "skill":
+      return {
+        verb: "Skill",
+        subject: skillNameOf(action),
+        mono: true,
+        meta: argOf(action, "args"),
+      };
     case "mcp": {
       const [, server = str(args["server"]), tool = action.name] =
         /^mcp__(.+?)__(.+)$/.exec(action.name ?? "") ?? [];
@@ -2009,7 +2079,7 @@ function labelOf(
 }
 
 const ROW =
-  "hover:bg-foreground/[0.04] focus-visible:ring-ring/50 -mx-1.5 grid w-[calc(100%+12px)] grid-cols-[14px_minmax(0,1fr)] items-start gap-3 rounded-md px-1.5 py-[3px] text-start outline-none focus-visible:ring-2 dark:hover:bg-foreground/[0.06]";
+  "hover:bg-foreground/[0.04] -mx-1.5 grid w-[calc(100%+12px)] grid-cols-[14px_minmax(0,1fr)] items-start gap-3 rounded-md px-1.5 py-[3px] text-start outline-none focus-visible:ring-1 focus-visible:ring-ring dark:hover:bg-foreground/[0.06]";
 
 function ToolCall({
   action,
@@ -2170,7 +2240,7 @@ function ToolCall({
               onClick={() =>
                 setOpened(opened === "returned" ? undefined : "returned")
               }
-              className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm text-xs underline-offset-2 outline-none hover:underline focus-visible:ring-1"
             >
               What the task returned
             </button>
@@ -2203,7 +2273,7 @@ function InlineDiffHunk({
     [lines],
   );
   const transformers = useMemo<Transformer[]>(
-    () => [createDiffTransformer(lines, 2)],
+    () => [createDiffTransformer(lines, 2), NO_TAB_STOP],
     [lines],
   );
   return (
@@ -2277,7 +2347,7 @@ function InlineDiff({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 relative block w-full ps-[2ch] text-start font-mono text-xs leading-5 transition-colors outline-none focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative block w-full ps-[2ch] text-start font-mono text-xs leading-5 transition-colors outline-none focus-visible:ring-1"
         >
           <span
             aria-hidden
@@ -2973,6 +3043,14 @@ type HastContent = HastElement["children"][number];
  * indentation and blank lines; the transformer takes the brackets off again.
  */
 const KEEP = "\u2063";
+
+/** Wrapped code never scrolls, so its `<pre>` needs no tab stop of its own (inside a row it would take the row's click focus). */
+const NO_TAB_STOP: Transformer = {
+  name: "atif-transcript:no-tab-stop",
+  pre(node) {
+    delete node.properties["tabindex"];
+  },
+};
 const NO_PARTS: readonly CommandPart[] = [];
 
 const COMMAND_CODE =
@@ -3092,6 +3170,7 @@ function CommandPiece({
       // Two columns for the diff's green and red guide, left of the body's own.
       return [
         createDiffTransformer(diff, piece.shift - outerCol + 2, outerGuides),
+        NO_TAB_STOP,
       ];
     }
     const lines = piece.text.split("\n");
@@ -3233,6 +3312,7 @@ function CommandPiece({
           tidy(node, lines[line - 1] ?? "", column, !piece.body);
         },
       },
+      NO_TAB_STOP,
     ];
   }, [piece, guides, skipped, readLines, diff, outerCol, parts]);
 
@@ -3359,6 +3439,7 @@ function TerminalResponse({
           glueSpan(node, lines[line - 1] ?? "", column);
         },
       },
+      NO_TAB_STOP,
     ];
   }, [folded]);
   const cut = truncated ? "\n…" : "";
@@ -3485,6 +3566,7 @@ function ResponseBody({ response }: { response: Response }) {
 
   if (isSendMessage(action)) return <MessageResponse action={action} />;
   if (isToolSearch(action)) return <ToolSearchResponse action={action} />;
+  if (kind === "skill") return <SkillResponse action={action} />;
 
   const output = outputOf(action);
   if (kind === "task") return <TaskResponse action={action} />;
@@ -3521,6 +3603,45 @@ function ResponseBody({ response }: { response: Response }) {
 }
 
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
+
+/** A skill call: the skill, what it is for, its arguments, and the instructions it loaded (else what the call said). */
+function SkillResponse({ action }: { action: Action }) {
+  const { skills } = useTranscript();
+  const load = skills.loads.get(action.action_id);
+  const args = argOf(action, "args");
+  const output = outputOf(action);
+  const failed = atifActionFailed(action);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-0.5">
+        <p className="font-mono text-sm font-medium">
+          {skillNameOf(action) ?? "Skill"}
+        </p>
+        {load?.description ? (
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            {load.description}
+          </p>
+        ) : null}
+      </div>
+      {args ? (
+        <Section label="Arguments">
+          <p className={cn(SMALL_TEXT, "font-mono break-words")}>{args}</p>
+        </Section>
+      ) : null}
+      {failed ? (
+        <p className={cn("font-mono text-xs", STATE_COLOR.failed)}>
+          {action.error?.message ?? output}
+        </p>
+      ) : load?.instructions ? (
+        <Section label="Instructions">
+          <Folded text={load.instructions} lines={10} />
+        </Section>
+      ) : output ? (
+        <p className="text-muted-foreground text-xs">{output}</p>
+      ) : null}
+    </div>
+  );
+}
 
 /** What TaskStop or ListAgents said: its JSON's message, else its text. */
 function agentsOutputOf(output: string): string {
@@ -3599,7 +3720,7 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
           aria-expanded={open}
           aria-label={open ? "Fold the output" : "Show the rest of the output"}
           onClick={() => setOpen((value) => !value)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-1"
         >
           {open ? "less" : "…"}
         </button>
@@ -3643,7 +3764,7 @@ function Folded({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm text-xs outline-none focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm text-xs outline-none focus-visible:ring-1"
         >
           {open ? "Show less" : "Show all"}
         </button>
@@ -3767,6 +3888,9 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Argument types shown as label: value rows; any other (an object, a list) keeps the input as JSON. */
+const FLAT = new Set(["string", "number", "boolean"]);
+
 function Input({ action, kind }: { action: Action; kind: ToolKind }) {
   const args = action.arguments ?? {};
   if (kind === "edit") {
@@ -3814,7 +3938,24 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
       </>
     );
   }
-  if (Object.keys(args).length === 0) return null;
+  const entries = Object.entries(args);
+  if (entries.length === 0) return null;
+  if (entries.every(([, value]) => FLAT.has(typeof value))) {
+    return (
+      <Section label="Input">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs leading-relaxed">
+          {entries.map(([key, value]) => (
+            <Fragment key={key}>
+              <dt className="text-muted-foreground">{key}</dt>
+              <dd className="text-foreground/90 min-w-0 break-words whitespace-pre-wrap">
+                {String(value)}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </Section>
+    );
+  }
   return (
     <Section label="Input">
       <SyntaxHighlighter

@@ -3,7 +3,7 @@
  * once or more: shell commands (some with Bakeoff's per-command record: each
  * command's streams, what it discarded, and the files it redirected to), file
  * reads, writes and edits, searches, the web, a todo list, a subagent, an MCP
- * tool, and a call that fails.
+ * tool, a skill, and a call that fails.
  */
 
 import type {
@@ -111,6 +111,35 @@ function user(value: string): Step {
   };
 }
 
+/** Claude Code loads a skill's instructions as a message right after its call. */
+function system(value: string): Step {
+  return {
+    step_id: ++stepId,
+    source: "system",
+    start_time: at(clock),
+    content: [text(value)],
+  };
+}
+
+const SKILL = "api-conventions";
+
+const SKILL_BODY = `Base directory for this skill: ${CWD}/.claude/skills/${SKILL}
+
+# acme-api conventions
+
+Each feature lives in \`src/<feature>/\` and registers its routes from \`routes.ts\`, called once from \`src/server.ts\`.
+
+## Adding an endpoint
+
+1. Add the handler to the feature's \`routes.ts\`, or a new \`src/<feature>/route.ts\` for a feature of its own.
+2. Test it with vitest beside the handler, calling \`app.request\` (no server).
+3. Add the endpoint to the README's endpoint table.
+
+## Responses
+
+- Answer JSON with \`c.json\`; never leak versions, hostnames or the environment.
+- A health or status endpoint answers fast and touches no database.`;
+
 const TEST_OUTPUT = [
   "",
   " RUN  v3.2.4 /workspace/acme-api",
@@ -181,6 +210,16 @@ const steps: Step[] = [
   user(
     "Add a `/health` endpoint to the API that reports uptime, with a test, and document it in the README.",
   ),
+  agent({
+    name: "Skill",
+    arguments: { skill: SKILL },
+    output: `Launching skill: ${SKILL}`,
+    canonical: {
+      type: "skill_activate",
+      skill_activate: { skill_name: SKILL },
+    },
+  }),
+  system(SKILL_BODY),
   agent(
     thought(
       "The user wants a health endpoint. I should find how routes are registered, follow the same pattern, add a vitest test next to it, and update the README's endpoint table.",
@@ -750,6 +789,13 @@ export const KITCHEN_SINK: AtifTrajectoriesDocument = {
             provider: "anthropic",
             reasoning_effort: "medium",
           },
+          skills: [
+            {
+              name: SKILL,
+              description:
+                "How acme-api lays out routes, tests and docs. Use when adding or changing an endpoint.",
+            },
+          ],
         },
         environments: [{ cwd: CWD }],
       },

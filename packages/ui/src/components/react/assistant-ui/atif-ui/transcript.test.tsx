@@ -975,6 +975,100 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
   });
 
+  it("leaves no tab stop inside a command row: its highlighted code takes no focus of its own", async () => {
+    const command = "ls -la";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "ls",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /show the response/ });
+    await waitFor(() => expect(row.querySelector("pre.shiki")).not.toBeNull(), {
+      timeout: 4000,
+    });
+    expect(row.querySelector("[tabindex]")).toBeNull();
+  });
+
+  it("names a skill call by its skill, and shows what it loaded in place of the message that carried it", async () => {
+    const body =
+      "Base directory for this skill: /repo/.claude/skills/api\n\n# API conventions\n\nRoutes live in `src/routes`.";
+    const run = doc([
+      agent([
+        {
+          action_id: "skill",
+          name: "Skill",
+          arguments: { skill: "api", args: "health" },
+          canonical: {
+            type: "skill_activate",
+            skill_activate: { skill_name: "api" },
+          },
+          output: [{ type: "text", text: "Launching skill: api" }],
+        },
+      ]),
+      { source: "system", content: [{ type: "text", text: body }] },
+    ]);
+    run.trajectories[0]!.trajectory.agent!.skills = [
+      { name: "api", description: "How the API is laid out." },
+    ];
+    render(<AtifTranscript document={run} />);
+
+    expect(screen.queryByText(/Base directory for this skill/)).toBeNull();
+    fireEvent.click(screen.getByText("Skill"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("How the API is laid out.")).toBeTruthy();
+    expect(within(dialog).getByText("health")).toBeTruthy();
+    expect(within(dialog).getByText("API conventions")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("Base directory");
+    expect(dialog.textContent).not.toContain("Launching skill");
+    expect(dialog.textContent).not.toContain('"skill"');
+  });
+
+  it("shows flat arguments as name: value rows, and nested ones as JSON", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "flat",
+              name: "Frobnicate",
+              arguments: { title: "Fix it", count: 2 },
+            },
+            {
+              action_id: "nested",
+              name: "Twiddle",
+              arguments: { where: { path: "src" } },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Frobnicate"));
+    const flat = await screen.findByRole("dialog");
+    expect(
+      [...flat.querySelectorAll("dt, dd")].map((cell) => cell.textContent),
+    ).toEqual(["title", "Fix it", "count", "2"]);
+    expect(flat.textContent).not.toContain("{");
+
+    fireEvent.click(screen.getByText("Frobnicate"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByText("Twiddle"));
+    const nested = await screen.findByRole("dialog");
+    expect(nested.querySelector("dl")).toBeNull();
+    await waitFor(() => expect(nested.textContent).toContain('"path": "src"'), {
+      timeout: 4000,
+    });
+  });
+
   it("strikes through a recorded command that never ran, and opens the call as a terminal", async () => {
     const command = "pnpm build && pnpm test && echo ok";
     render(
