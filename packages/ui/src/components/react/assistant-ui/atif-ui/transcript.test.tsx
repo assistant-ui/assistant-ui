@@ -1052,4 +1052,57 @@ describe("AtifTranscript", () => {
     );
     expect(struck).toEqual(["dropped"]);
   });
+
+  it("shows a SendMessage call as a message to the agent it started", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "start",
+              name: "Agent",
+              arguments: {
+                description: "Fix the parser",
+                prompt: "Fix it.",
+              },
+              output: [
+                {
+                  type: "text",
+                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d (internal ID)",
+                },
+              ],
+            },
+            {
+              action_id: "send",
+              name: "SendMessage",
+              arguments: {
+                to: "a8eb09a5f12a0a93d",
+                summary: "Add a test",
+                message: "Please add a **test** for it.",
+                type: "message",
+              },
+              output: [
+                {
+                  type: "text",
+                  text: '{"success":true,"message":"Message queued for delivery to a8eb09a5f12a0a93d at its next tool round."}',
+                },
+              ],
+            },
+          ]),
+        ])}
+      />,
+    );
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    const row = calls[1]!.querySelector("button")!;
+    expect(row.textContent).toBe("Message to Fix the parser");
+    fireEvent.click(row);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Message to Fix the parser");
+    expect(dialog.textContent).toContain("Add a test");
+    expect(dialog.querySelector("strong")?.textContent).toBe("test");
+    expect(dialog.textContent).toContain("Queued for its next step");
+    expect(dialog.querySelector("details")?.open).toBe(false);
+  });
 });
