@@ -28,11 +28,44 @@ Lines break after `&&`, `||`, `|`, `;` and `&`. A `$( )` that runs a chain (`k=$
 ```ts
 import { fold } from "cmdfold";
 
-fold("make && make test | tail");
-// "make &&\n  make test |\n  tail"
+const folded = fold("cd app && rm -f out; for f in *.md; do wc -l $f; done");
+folded.text;
+// "cd app &&\n  rm -f out;\nfor f in *.md; do\n  wc -l $f;\ndone"
 ```
 
-`fold(command: string): string` takes a command and returns it laid out. It has no options and no dependencies.
+`fold(command: string): Folded` takes a command and returns it laid out, with what each part of it does. It has no options and no dependencies.
+
+```ts
+interface Folded {
+  text: string; // the command laid out; lines and offsets below point into it
+  role: Role; // the whole command's: "edit" when any command edits, "read" when every one reads
+  commands: Command[];
+  parts: Part[];
+}
+
+interface Command {
+  line: number; // its first line in text
+  endLine: number; // its last, past heredoc bodies and multi-line quotes
+  role: Role;
+  quiet: number[];
+}
+
+type Role = "read" | "edit" | "neutral";
+
+type Part =
+  | { kind: "plumbing"; start: number; end: number }
+  | { kind: "code"; start: number; end: number; language: string };
+```
+
+It serves one rule for showing a command to a person: full colour goes only to the parts that act. Everything else can be dimmed.
+
+- **Roles.** A command reads (`"read"`: `ls`, `grep`, `git status`, a stream filter like `jq`, inline code that only computes and prints), writes files (`"edit"`: an output redirection, `rm`, `sed -i`, `git commit`), or does something else (`"neutral"`: a build, a script). Roles are read in context: a `cd` that a write or a build after it depends on is `"neutral"`, not a read.
+- **Quiet structure.** A command that opens a loop, `if` or group whose commands all read lists that compound's lines with no command of their own (`do`, `else`, `done`, `fi`, a group's `)`) in `quiet`, so they can be dimmed with it.
+- **Parts.** `parts` are offsets into `text`: the plumbing that only connects the commands that act (`|`, `;`, `&&`, `||`, `2>&1`, `>&2`, `2>/dev/null`), and code in another language with its Shiki language id: inline code inside its quotes (`python3 -c`, `node -e`, `sh -c`, `psql -c`, `awk '…'`), and a heredoc body a program reads as code (`python3 - <<'EOF'`, `node <<EOF`).
+
+### From 0.1
+
+`fold` returned the folded text before 0.2. It now returns a `Folded`, whose `text` is that same string: replace `fold(command)` with `fold(command).text`.
 
 ## CLI
 

@@ -658,6 +658,33 @@ const steps: Step[] = [
       ].join("\n"),
     ),
   ),
+  agent(
+    text(
+      "Starting the login in the background, then waiting for it to finish.",
+    ),
+    bash(
+      "( cd /Users/simon/code/nomos && pnpm ship --app > /private/tmp/claude-501/-Users-simon-code-acme-api/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log 2>&1 & ) ;",
+      "",
+    ),
+    bash(
+      'f=/private/tmp/claude-501/-Users-simon-code-acme-api/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log; for i in $(seq 1 360); do grep -qiE "logged in|error" $f && break; sleep 5; done; tail -3 $f;',
+      "Logged in as simon\nSession saved\nDone",
+    ),
+    bash("cd /Users/simon/.nomos/coordinator; rm -f RELAUNCH-NEXT.md;", ""),
+    bash(
+      'gh api repos/acme/acme-api/contents/.github/workflows/npm-publish.yml --jq .content | base64 -d | grep -nE "environment|id-token" | head',
+      "12:    environment: npm\n15:      id-token: write",
+    ),
+    bash(
+      `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
+for b in d['boards']: print(b['key'], len(b['tasks']))" | tail -8`,
+      "AUI 42\nLIFE 17",
+    ),
+    bash(
+      "cat > /Users/simon/.nomos/coordinator/RELAUNCH-NEXT.md <<'EOF'\n# Relaunch next\n\nAfter the restart, pick up the login check where it stopped: the session file is in the scratchpad, and the board card has the steps that are left.\nEOF\ncd /Users/simon/code/nomos && git status --short | head -5",
+      " M apps/web/src/login.ts",
+    ),
+  ),
 ];
 
 const rootEnd = clock;

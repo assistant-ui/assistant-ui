@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ClipboardEvent,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
@@ -20,7 +21,8 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { fold } from "cmdfold";
+import { fold, type Part as CommandPart } from "cmdfold";
+import type { ThemedToken } from "shiki/core";
 import {
   BellIcon,
   BotIcon,
@@ -81,6 +83,7 @@ import {
   writtenText,
   type Piece,
 } from "./heredoc";
+import { glued, HINTS, plain, shortPathsIn } from "./command-text";
 import {
   statementsOf,
   statementState,
@@ -372,6 +375,58 @@ const agentName = (id: string, agents: ReadonlyMap<string, string>) =>
   // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
   agents.get(id) ?? (/^a[0-9a-f]{16}$/.test(id) ? id.slice(0, 7) : id);
 
+/** The last task notification for each call that started a task, from every step that says one. */
+function noticesOf(
+  document: AtifTrajectoriesDocument,
+): Map<string, TaskNotice> {
+  const notices = new Map<string, TaskNotice>();
+  for (const entry of document.trajectories) {
+    for (const step of entry.steps) {
+      const text = said(step);
+      if (!text.includes("<task-notification>")) continue;
+      for (const segment of segmentsOf(text)) {
+        if (typeof segment === "object" && "toolUseId" in segment) {
+          if (segment.toolUseId) notices.set(segment.toolUseId, segment);
+        }
+      }
+    }
+  }
+  return notices;
+}
+
+/** A Claude Code background launch's receipt: harness text no one should read. */
+const isLaunchReceipt = (output: string) =>
+  /^Async agent launched\b/.test(output.trimStart());
+
+const isBackground = (action: Action) => {
+  const background = action.arguments?.["run_in_background"];
+  return (
+    background === true ||
+    background === "true" ||
+    isLaunchReceipt(outputOf(action))
+  );
+};
+
+/** Where a subagent stands: running in the background until a notification says it finished. */
+function taskStatus(
+  action: Action,
+  notice: TaskNotice | undefined,
+): string | undefined {
+  if (atifActionFailed(action)) return undefined;
+  if (!isBackground(action)) return outputOf(action) ? "done" : undefined;
+  if (!notice) return "running in background";
+  return notice.status === "completed" || !notice.status
+    ? "done"
+    : notice.status;
+}
+
+/** A finished subagent's own words, without the ids and usage its harness adds after them. */
+const resultOf = (output: string) =>
+  output
+    .replace(/<usage>[\s\S]*?<\/usage>/g, "")
+    .replace(/^agentId:.*$/gm, "")
+    .trim();
+
 /** Who a SendMessage call wrote to: the description its agent was started with, else its short id. */
 const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const to = argOf(action, "to", "recipient", "id", "target");
@@ -463,6 +518,8 @@ interface TranscriptContextValue {
   agents: ReadonlyMap<string, string>;
   /** The ids of the run's calls, for a notification to point back at its call. */
   calls: ReadonlyMap<string, readonly string[]>;
+  /** The last task notification for each call that started a task, by the call's id. */
+  notices: ReadonlyMap<string, TaskNotice>;
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -496,6 +553,7 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
+  const notices = useMemo(() => noticesOf(document), [document]);
   // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
   // (outermost first) that hold it, to open before it can be shown.
   const calls = useMemo(() => {
@@ -530,8 +588,8 @@ export function AtifTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, calls, scroller, fallback }),
-    [lineage, agents, calls, scroller, fallback],
+    () => ({ lineage, agents, calls, notices, scroller, fallback }),
+    [lineage, agents, calls, notices, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -709,8 +767,7 @@ interface Reminder {
   reminder: string;
 }
 
-const NOTICE =
-  /<(task-notification|system-reminder)>([\s\S]*?)<\/(?:task-notification|system-reminder)>/g;
+const NOTICE = /<(task-notification|system-reminder)>([\s\S]*?)<\/\1>/g;
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -739,7 +796,7 @@ const tagOf = (xml: string, tag: string) =>
     ) || undefined;
 
 /** A system message as its text, task notifications and reminders, in the order they came. */
-function segmentsOf(text: string): (TaskNotice | Reminder | string)[] {
+export function segmentsOf(text: string): (TaskNotice | Reminder | string)[] {
   const segments: (TaskNotice | Reminder | string)[] = [];
   let from = 0;
   for (const match of text.matchAll(NOTICE)) {
@@ -1294,6 +1351,9 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   agent: "task",
   spawn_agent: "task",
   wait_agent: "agents",
+  taskstop: "agents",
+  killshell: "agents",
+  listagents: "agents",
   close_agent: "agents",
   resume_agent: "agents",
   tool_search: "search",
@@ -1844,6 +1904,11 @@ function labelOf(
         meta: argOf(action, "subagent_type", "agent_type"),
       };
     case "agents": {
+      if (toolName(action) === "listagents") return { verb: "List agents" };
+      if (toolName(action) === "taskstop" || toolName(action) === "killshell") {
+        const id = argOf(action, "task_id", "shell_id", "id");
+        return { verb: "Stop", subject: id ? agentName(id, agents) : "task" };
+      }
       const ids = args["ids"] ?? args["targets"];
       const named = Array.isArray(ids)
         ? ids.filter((id): id is string => typeof id === "string")
@@ -1929,7 +1994,7 @@ function labelOf(
       if (isSendMessage(action)) {
         const to = recipientOf(action, agents);
         return to
-          ? { verb: "Message to", subject: to }
+          ? { verb: "Message to", subject: to, meta: str(args["summary"]) }
           : {
               verb: str(args["type"]) === "broadcast" ? "Broadcast" : "Message",
             };
@@ -1955,7 +2020,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, agents, fallback } = useTranscript();
+  const { lineage, agents, fallback, notices } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -1968,7 +2033,9 @@ function ToolCall({
     if (
       shellCommandOf(action) !== undefined ||
       isSendMessage(action) ||
-      isToolSearch(action)
+      isToolSearch(action) ||
+      kind === "task" ||
+      kind === "agents"
     )
       return;
     const name = action.name ?? "tool";
@@ -1977,6 +2044,10 @@ function ToolCall({
     fallback({ kind: "output", name, ...at }, () => isJson(outputOf(action)));
   }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
+  if (kind === "task") {
+    const status = taskStatus(action, notices.get(action.action_id));
+    label.meta = [label.meta, status].filter(Boolean).join(" · ") || undefined;
+  }
   const failed = atifActionFailed(action);
   const error = failed
     ? (
@@ -2370,13 +2441,162 @@ const recordedCommands = (action: Action) => {
   return Array.isArray(commands) ? (commands as BakeoffCommand[]) : undefined;
 };
 
-/** Invisible wrap hints in a command's text: a word joiner after a hyphen, a zero-width space after a `/`. */
-const HINTS = /[\u200B\u2060]/g;
-const plain = (text: string) => text.replace(HINTS, "");
-const hinted = (text: string) =>
-  text
-    .replace(/([\w@.])-(?=[\w@])/g, "$1-\u2060")
-    .replace(/\/(?=[^\s\u200B/])/g, "/\u200B");
+/**
+ * A highlighted span's text made to wrap at spaces only, a long scratchpad or
+ * home prefix drawn short (`…`, `~`) with the whole path on hover; the
+ * prefix stays in the text, hidden, so columns and copies keep it.
+ * `column` is where the span sits in `line`.
+ */
+function tidy(node: HastElement, line: string, column: number, short: boolean) {
+  let at = column;
+  const visit = (parent: HastElement) => {
+    parent.children = parent.children.flatMap((child): HastContent[] => {
+      if (child.type === "element") {
+        visit(child);
+        return [child];
+      }
+      if (child.type !== "text") return [child];
+      const text = child.value;
+      const from = at;
+      at += text.length;
+      const before = (i: number) => line[from + i - 1] ?? " ";
+      const out: HastContent[] = [];
+      let i = 0;
+      for (const path of short ? shortPathsIn(text, line, from) : []) {
+        if (path.at < i) continue;
+        if (path.at > i) {
+          out.push({
+            type: "text",
+            value: glued(text.slice(i, path.at), before(i)),
+          });
+        }
+        const rest = path.at + path.hidden.length;
+        out.push({
+          type: "element",
+          tagName: "span",
+          properties: {
+            title: path.title,
+            "data-short": path.shown,
+            class: "before:content-[attr(data-short)]",
+          },
+          children: [
+            {
+              type: "element",
+              tagName: "span",
+              properties: { style: "display:none" },
+              children: [{ type: "text", value: path.hidden }],
+            },
+            {
+              type: "text",
+              value: glued(text.slice(rest, path.end), before(rest)),
+            },
+          ],
+        });
+        i = path.end;
+      }
+      if (i < text.length) {
+        out.push({ type: "text", value: glued(text.slice(i), before(i)) });
+      }
+      return out;
+    });
+  };
+  visit(node);
+}
+
+/** Glues each text in a span so it wraps at spaces only. */
+function glueSpan(node: HastElement, line: string, column: number) {
+  let at = column;
+  const visit = (parent: HastElement) => {
+    for (const child of parent.children) {
+      if (child.type === "element") visit(child);
+      else if (child.type === "text") {
+        child.value = glued(child.value, line[at - 1] ?? " ");
+        at += child.value.replace(HINTS, "").length;
+      }
+    }
+  };
+  visit(node);
+}
+
+/** A line's tokens with the columns `from` to `to` replaced by `insert`. */
+function spliceTokens(
+  row: ThemedToken[],
+  from: number,
+  to: number,
+  insert: ThemedToken[],
+): ThemedToken[] {
+  const out: ThemedToken[] = [];
+  let column = 0;
+  let placed = false;
+  const place = () => {
+    if (placed) return;
+    placed = true;
+    let at = (row[0]?.offset ?? 0) + from;
+    for (const token of insert) {
+      out.push({ ...token, offset: at });
+      at += token.content.length;
+    }
+  };
+  for (const token of row) {
+    const start = column;
+    const end = column + token.content.length;
+    column = end;
+    if (end <= from) {
+      out.push(token);
+      continue;
+    }
+    if (start < from)
+      out.push({ ...token, content: token.content.slice(0, from - start) });
+    place();
+    if (end > to) {
+      const cut = Math.max(0, to - start);
+      out.push({
+        ...token,
+        content: token.content.slice(cut),
+        offset: token.offset + cut,
+      });
+    }
+  }
+  place();
+  return out;
+}
+
+/** Copies a command exactly: the original whole when all of it is selected, else the selected text with its hidden prefixes and no wrap hints. */
+function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  const whole = document.createRange();
+  whole.selectNodeContents(event.currentTarget);
+  const all =
+    range.compareBoundaryPoints(Range.START_TO_START, whole) <= 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
+  event.clipboardData.setData(
+    "text/plain",
+    all ? original : selectedText(range),
+  );
+  event.preventDefault();
+}
+
+/** A selection's text, a line apiece, hidden text in and deleted diff lines out. */
+function selectedText(range: Range): string {
+  const fragment = range.cloneContents();
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  let out = "";
+  let current: Element | null | undefined;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const line =
+      node.parentElement?.closest(
+        "[data-command-line],[data-diff-line],.line",
+      ) ?? null;
+    if (line?.getAttribute("data-diff-line") === "del") continue;
+    if (!line && node.textContent === "\n") continue;
+    if (current !== undefined && line !== current) out += "\n";
+    current = line;
+    out += node.textContent ?? "";
+  }
+  return plain(out);
+}
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -2505,18 +2725,19 @@ function ShellCommand({
   const recorded = recordedCommands(action);
   const { lines, pieces, guides, statements, rowRole, readLines } =
     useMemo(() => {
-      const lines = fold(command).split("\n");
-      const rawPieces = piecesOf(lines.join("\n"));
+      const folded = fold(command);
+      const lines = folded.text.split("\n");
+      const rawPieces = piecesOf(folded.text, folded.parts);
       // An empty record (`commands: []`) says nothing of what ran: read it as no record.
       const statements = recorded?.length
-        ? statementsOf(lines, rawPieces, recorded)
+        ? statementsOf(lines, rawPieces, recorded, folded.commands)
         : undefined;
       const pieces = attachBefore(rawPieces, statements);
       // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
       // argument or heredoc kept in its command.
       const shapes = statements?.length
         ? statements
-        : statementsOf(lines, rawPieces, []);
+        : statementsOf(lines, rawPieces, [], folded.commands);
       const roles: Role[] = shapes.map((s) => s.role);
       const rowRole: Role = roles.includes("edit")
         ? "edit"
@@ -2536,6 +2757,12 @@ function ShellCommand({
             for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
           }
         });
+      }
+      // A loop, if or group whose dimmed commands are all it runs dims its `done`, `fi` and `)` with them.
+      for (const opener of folded.commands) {
+        const idx = shapes.findIndex((s) => s.line === opener.line);
+        if (idx < 0 || readLines.get(opener.line) !== idx) continue;
+        for (const line of opener.quiet) readLines.set(line, idx);
       }
       return {
         lines,
@@ -2676,6 +2903,7 @@ function ShellCommand({
         </span>
         <span
           ref={box}
+          onCopy={(event) => copyExact(event, command)}
           className="relative flex min-w-0 flex-col"
           style={
             (markHover || focused || (!statements && rowHover)
@@ -2745,13 +2973,13 @@ type HastContent = HastElement["children"][number];
  * indentation and blank lines; the transformer takes the brackets off again.
  */
 const KEEP = "\u2063";
+const NO_PARTS: readonly CommandPart[] = [];
 
 const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
-/** A heredoc's body: its lines as written, scrolled sideways rather than wrapped. */
-const BODY_CODE =
-  "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre! [&_pre]:overflow-visible! [&_pre]:w-max [&_pre]:min-w-full";
+/** A heredoc's body: its lines as written, each wrapping at its spaces. */
+const BODY_CODE = COMMAND_CODE;
 
 const STRUCK =
   "text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 60%,transparent)";
@@ -2815,15 +3043,8 @@ function createDiffTransformer(
         ),
       );
     },
-    span(node) {
-      for (const child of node.children) {
-        if (child.type === "text") child.value = hinted(child.value);
-        else if (child.type === "element") {
-          for (const inner of child.children) {
-            if (inner.type === "text") inner.value = hinted(inner.value);
-          }
-        }
-      }
+    span(node, line, column) {
+      glueSpan(node, diff[line - 1]?.text ?? "", column);
     },
   };
 }
@@ -2854,6 +3075,15 @@ function CommandPiece({
     [diff, piece.text],
   );
   const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
+  const parts = piece.parts ?? NO_PARTS;
+  const languages = useMemo(
+    () => [
+      ...new Set(
+        parts.flatMap((part) => (part.kind === "code" ? [part.language] : [])),
+      ),
+    ],
+    [parts],
+  );
   const transformers = useMemo<Transformer[]>(() => {
     if (diff) {
       const outerGuides = (guides[piece.from] ?? [])
@@ -2865,7 +3095,15 @@ function CommandPiece({
       ];
     }
     const lines = piece.text.split("\n");
-    const baseIndent = piece.body ? piece.shift - outerCol : piece.shift;
+    const baseIndent = piece.body
+      ? piece.shift - outerCol
+      : piece.shift + (piece.closes ? (piece.under ?? 0) : 0);
+    const starts = lines.map((_, i) =>
+      lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0),
+    );
+    const plumbing = parts.filter((part) => part.kind === "plumbing");
+    const isPlumbing = (at: number) =>
+      plumbing.some((part) => at >= part.start && at < part.end);
     return [
       {
         name: "atif-transcript:command",
@@ -2873,6 +3111,29 @@ function CommandPiece({
           code.startsWith(KEEP) && code.endsWith(KEEP)
             ? code.slice(1, -1)
             : code,
+        // Inline code (`python3 -c "…"`) in its own language, its quotes still the shell's.
+        tokens(rows) {
+          for (const part of parts) {
+            if (part.kind !== "code") continue;
+            let embedded: ThemedToken[][];
+            try {
+              embedded = this.codeToTokens(
+                piece.text.slice(part.start, part.end),
+                { ...this.options, lang: part.language },
+              ).tokens;
+            } catch {
+              continue;
+            }
+            const line = starts.findLastIndex((start) => start <= part.start);
+            embedded.forEach((row, k) => {
+              const from = k === 0 ? part.start - starts[line]! : 0;
+              const to = from + row.reduce((n, t) => n + t.content.length, 0);
+              const at = line + k;
+              if (rows[at]) rows[at] = spliceTokens(rows[at], from, to, row);
+            });
+          }
+          return rows;
+        },
         code(node) {
           node.children = node.children.filter(
             (child) => !(child.type === "text" && child.value === "\n"),
@@ -2906,6 +3167,14 @@ function CommandPiece({
           const text = node.children
             .map((child) => (child.type === "text" ? child.value : ""))
             .join("");
+          // Plumbing (`|`, `;`, `2>&1`, `>/dev/null`) only connects what acts: drawn muted.
+          const offset = (starts[line - 1] ?? 0) + column;
+          if (
+            text.trim() &&
+            [...text].every((c, i) => !c.trim() || isPlumbing(offset + i))
+          ) {
+            this.addClassToHast(node, "text-muted-foreground!");
+          }
           const opens = piece.opens;
           if (
             piece.closes ||
@@ -2941,14 +3210,6 @@ function CommandPiece({
                 `${String(node.properties["style"] ?? "")};${STRUCK}`;
             }
           }
-          for (const child of node.children) {
-            if (child.type === "text") child.value = hinted(child.value);
-            else if (child.type === "element") {
-              for (const inner of child.children) {
-                if (inner.type === "text") inner.value = hinted(inner.value);
-              }
-            }
-          }
           // github-light leaves `$k` in the text color: give a shell variable outside a string the theme's
           // variable orange.
           const muted = String(node.properties["class"] ?? "").includes(
@@ -2969,10 +3230,11 @@ function CommandPiece({
               }
             }
           }
+          tidy(node, lines[line - 1] ?? "", column, !piece.body);
         },
       },
     ];
-  }, [piece, guides, skipped, readLines, diff, outerCol]);
+  }, [piece, guides, skipped, readLines, diff, outerCol, parts]);
 
   const highlighted = (
     <SyntaxHighlighter
@@ -2980,6 +3242,7 @@ function CommandPiece({
       language={piece.language}
       theme={THEME}
       transformers={transformers}
+      {...(languages.length && { preloadLanguages: languages })}
       className={piece.body ? BODY_CODE : COMMAND_CODE}
     />
   );
@@ -2988,8 +3251,12 @@ function CommandPiece({
       <span
         data-body-from={piece.from}
         data-body-lines={piece.text.split("\n").length}
-        className="block overflow-x-auto"
-        style={outerCol ? { marginInlineStart: `${outerCol}ch` } : undefined}
+        className="border-muted-foreground/20 block border-s"
+        // Under its command, as far in as the command's own wrapped rows, a rule on its left.
+        style={{
+          marginInlineStart: `${outerCol + (piece.under ?? 0)}ch`,
+          paddingInlineStart: "calc(4ch - 1px)",
+        }}
       >
         {highlighted}
       </span>
@@ -3082,6 +3349,18 @@ function TerminalResponse({
   redirects?: BakeoffCommand["redirects"] | undefined;
   pipedTo?: string | undefined;
 }) {
+  const folded = fold(command.replace(/\n$/, "")).text;
+  const glue = useMemo<Transformer[]>(() => {
+    const lines = folded.split("\n");
+    return [
+      {
+        name: "atif-transcript:glue",
+        span(node, line, column) {
+          glueSpan(node, lines[line - 1] ?? "", column);
+        },
+      },
+    ];
+  }, [folded]);
   const cut = truncated ? "\n…" : "";
   const shown = (text: string | undefined) =>
     text?.replace(/\n$/, "") ? `${text.replace(/\n$/, "")}${cut}` : undefined;
@@ -3105,12 +3384,15 @@ function TerminalResponse({
         <span aria-hidden className="text-muted-foreground text-xs leading-5">
           $
         </span>
-        <SyntaxHighlighter
-          code={fold(command.replace(/\n$/, ""))}
-          language="bash"
-          theme={THEME}
-          className={COMMAND_CODE}
-        />
+        <div onCopy={(event) => copyExact(event, command)}>
+          <SyntaxHighlighter
+            code={folded}
+            language="bash"
+            theme={THEME}
+            transformers={glue}
+            className={COMMAND_CODE}
+          />
+        </div>
       </div>
       {out ? <pre className={cn(pre, "text-foreground/90")}>{out}</pre> : null}
       {err ? <pre className={cn(pre, STDERR)}>{err}</pre> : null}
@@ -3205,12 +3487,15 @@ function ResponseBody({ response }: { response: Response }) {
   if (isToolSearch(action)) return <ToolSearchResponse action={action} />;
 
   const output = outputOf(action);
+  if (kind === "task") return <TaskResponse action={action} />;
   return (
     <div className="flex flex-col gap-4 p-4">
       <Input action={action} kind={kind} />
       <Section label="Output">
-        {output && kind === "task" ? (
-          <TaskOutput text={output} failed={atifActionFailed(action)} />
+        {output && kind === "agents" ? (
+          <p className="text-foreground/90 text-xs leading-relaxed break-words">
+            {agentsOutputOf(output)}
+          </p>
         ) : output ? (
           <pre
             className={cn(
@@ -3236,6 +3521,58 @@ function ResponseBody({ response }: { response: Response }) {
 }
 
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
+
+/** What TaskStop or ListAgents said: its JSON's message, else its text. */
+function agentsOutputOf(output: string): string {
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (typeof parsed === "object" && parsed !== null) {
+      const message = str((parsed as Record<string, unknown>)["message"]);
+      if (message) return message;
+    }
+  } catch {
+    // Text already.
+  }
+  return output;
+}
+
+/**
+ * A subagent call: its prompt as markdown, folded, and what it came back
+ * with: a background launch's result from the notification that it
+ * finished (never the launch receipt), else its own words.
+ */
+function TaskResponse({ action }: { action: Action }) {
+  const { notices } = useTranscript();
+  const notice = notices.get(action.action_id);
+  const output = outputOf(action);
+  const failed = atifActionFailed(action);
+  const result = isBackground(action)
+    ? notice?.result
+    : output
+      ? resultOf(output)
+      : undefined;
+  const status = taskStatus(action, notice);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <Input action={action} kind="task" />
+      <Section label="Result">
+        {failed ? (
+          <TaskOutput text={action.error?.message ?? output} failed />
+        ) : result ? (
+          <Folded text={result} lines={6} />
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {status === "running in background"
+              ? "Running in the background."
+              : status && status !== "done"
+                ? `It ${status}.`
+                : "No result recorded."}
+          </p>
+        )}
+      </Section>
+    </div>
+  );
+}
 
 /**
  * A subagent call's output, mostly its harness's boilerplate ("Async agent
@@ -3472,7 +3809,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={prompt} toggle={false} />
+          <Folded text={prompt} lines={4} />
         </Section>
       </>
     );

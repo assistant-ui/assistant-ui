@@ -24,7 +24,7 @@ describe("piecesOf", () => {
       "open(p,'w').write(s)",
     ].join("\n");
     const command = `cd $D && python3 - <<'EOF'\n${script}\nEOF\nopen letter.html`;
-    const folded = fold(command);
+    const folded = fold(command).text;
     expect(folded).toBe(
       `cd $D &&\n  python3 - <<'EOF'\n${script}\nEOF\nopen letter.html`,
     );
@@ -32,7 +32,7 @@ describe("piecesOf", () => {
       { text: "cd $D &&\n  python3 - <<'EOF'", language: "bash", shift: 0 },
       {
         text: script,
-        language: "text",
+        language: "python",
         shift: 0,
         body: true,
         quoted: true,
@@ -81,7 +81,7 @@ describe("piecesOf", () => {
   it("splits a line's heredocs into their bodies, in order", () => {
     const command =
       "cat <<'A' > a.py; cat <<B >> b.md\nprint(1)\nA\n# $x\nB\nls";
-    expect(shape(fold(command))).toEqual([
+    expect(shape(fold(command).text)).toEqual([
       {
         text: "cat <<'A' > a.py; cat <<B >> b.md",
         language: "bash",

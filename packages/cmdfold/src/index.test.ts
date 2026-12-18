@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { fold } from "./index.ts";
+import { fold as foldCommand } from "./index.ts";
+
+const fold = (command: string) => foldCommand(command).text;
 
 const lines = (...l: string[]) => l.join("\n");
 
@@ -342,6 +344,79 @@ describe("fold", () => {
     const start = performance.now();
     fold(command);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("tells each command's lines and role, in context", () => {
+    const folded = foldCommand(
+      "cd app && rm -f out; for f in *.md; do wc -l $f; done",
+    );
+    expect(folded.text).toBe(
+      lines(
+        "cd app &&",
+        "  rm -f out;",
+        "for f in *.md; do",
+        "  wc -l $f;",
+        "done",
+      ),
+    );
+    expect(folded.role).toBe("edit");
+    expect(folded.commands).toEqual([
+      // The rm depends on the cd: not a read.
+      { line: 0, endLine: 0, role: "neutral", quiet: [] },
+      { line: 1, endLine: 1, role: "edit", quiet: [] },
+      // A loop that only reads: its `done` reads with it.
+      { line: 2, endLine: 2, role: "read", quiet: [4] },
+      { line: 3, endLine: 3, role: "read", quiet: [] },
+    ]);
+    expect(foldCommand("ls | wc -l").role).toBe("read");
+    expect(foldCommand("pnpm build").role).toBe("neutral");
+    expect(foldCommand("").role).toBe("neutral");
+  });
+
+  it("reads a command over its continuations, quoted lines and heredoc bodies", () => {
+    const folded = foldCommand(
+      "node -e '\nconsole.log(1)' > out.txt && cat <<'EOF' | tee a.md\n# hi\nEOF\nls",
+    );
+    expect(folded.commands.map((c) => [c.line, c.endLine, c.role])).toEqual([
+      [0, 1, "edit"],
+      [2, 4, "edit"],
+      [5, 5, "read"],
+    ]);
+  });
+
+  it("reads each row of a substitution laid over several rows as a command", () => {
+    const folded = foldCommand(
+      lines(
+        "k=$(",
+        "  ls 2>&1 | # it's a comment",
+        "    rm -f x",
+        ");",
+        "echo $k",
+      ),
+    );
+    expect(folded.commands.map((c) => [c.line, c.role])).toEqual([
+      [1, "read"],
+      [2, "edit"],
+      [4, "read"],
+    ]);
+  });
+
+  it("finds the plumbing and the code in other languages, heredoc bodies too", () => {
+    const folded = foldCommand(
+      `gh api x 2>/dev/null | python3 -c "print(1)" && python3 - <<'EOF'\nimport os\nEOF`,
+    );
+    expect(
+      folded.parts.map((part) => [
+        part.kind === "code" ? part.language : part.kind,
+        folded.text.slice(part.start, part.end),
+      ]),
+    ).toEqual([
+      ["plumbing", "2>/dev/null"],
+      ["plumbing", "|"],
+      ["python", "print(1)"],
+      ["plumbing", "&&"],
+      ["python", "import os"],
+    ]);
   });
 
   it.each(commands)("folds its own output to itself: %j", (command) => {

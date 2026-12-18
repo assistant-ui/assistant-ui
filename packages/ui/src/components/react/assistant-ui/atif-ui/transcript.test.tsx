@@ -13,6 +13,7 @@ import {
   AtifTranscript,
   BAKEOFF_NAMESPACE,
   MESSAGE_NAMESPACE,
+  segmentsOf,
 } from "./transcript";
 import type { AtifFallback } from "./transcript";
 
@@ -560,6 +561,159 @@ describe("AtifTranscript", () => {
     );
   });
 
+  it("dims a loop that only reads, its done included, and a cd only reads follow", () => {
+    const command =
+      'for i in $(seq 1 360); do grep -qiE "logged in|error" $f && break; sleep 5; done; tail -3 $f; cd ~/.nomos/coordinator; rm -f RELAUNCH-NEXT.md;';
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "loop",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: number) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    // for, grep, break, sleep, done, tail: read; the cd an rm depends on, and the rm: not.
+    return waitFor(
+      () => {
+        expect([0, 1, 2, 3, 4, 5, 6, 7].map(dimmed)).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("draws a long scratchpad path and the home short, and copies the command exactly", async () => {
+    const command =
+      "( cd /Users/yonom/code/nomos && pnpm ship --app > /private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log 2>&1 & ) ;";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "ship",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-short]")).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    const shorts = [...document.querySelectorAll<HTMLElement>("[data-short]")];
+    expect(shorts.map((s) => [s.dataset["short"], s.title])).toEqual([
+      ["~", "/Users/yonom/code/nomos"],
+      [
+        "…",
+        "/private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log",
+      ],
+    ]);
+    // What shows: the prefix hidden, the rest of the path after it.
+    const shown = (s: HTMLElement) =>
+      [...s.childNodes]
+        .filter(
+          (n) => !(n instanceof HTMLElement && n.style.display === "none"),
+        )
+        .map((n) => n.textContent)
+        .join("")
+        .replace(/\u2060/g, "");
+    expect(shorts.map(shown)).toEqual([
+      "/code/nomos",
+      "/scratchpad/aui-login.log",
+    ]);
+
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="atif-transcript-command"] > span:nth-child(2)',
+    )!;
+    const copy = () => {
+      let copied = "";
+      fireEvent.copy(box, {
+        clipboardData: {
+          setData: (_: string, text: string) => (copied = text),
+        },
+      });
+      return copied;
+    };
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(box);
+    expect(copy()).toBe(command);
+    // Part of it: the text as drawn, its paths whole, no wrap hints.
+    const range = document.createRange();
+    range.selectNodeContents(shorts[1]!);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(copy()).toBe(
+      "/private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log",
+    );
+  });
+
+  it("highlights inline Python in its language and mutes the plumbing", async () => {
+    const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
+for b in d['boards']: print(b['key'])" | tail -8`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "py",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const spans = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>("[data-command-line] span"),
+      ].filter(
+        (s) => s.children.length === 0 || s.dataset["var"] === undefined,
+      );
+    const text = (s: HTMLElement) => s.textContent!.replace(/\u2060/g, "");
+    await waitFor(
+      () => {
+        expect(spans().some((s) => text(s) === "import")).toBe(true);
+      },
+      { timeout: 4000 },
+    );
+    const color = (word: string) =>
+      spans()
+        .find((s) => text(s) === word)
+        ?.getAttribute("style");
+    // A Python keyword and name, not one string color.
+    expect(color("import")).not.toBe(color("json"));
+    const muted = spans()
+      .filter((s) => s.className.includes("text-muted-foreground"))
+      .map(text)
+      .join("")
+      .replace(/\s+/g, "");
+    expect(muted).toBe("2>/dev/null||");
+  });
+
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
@@ -594,7 +748,7 @@ describe("AtifTranscript", () => {
   });
 
   it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
-    const command = "python -c 'print(1)\nls\n' && rm -rf build";
+    const command = 'python -c \'f = open("out", "w")\nls\n\' && rm -rf build';
     render(
       <AtifTranscript
         document={doc([
@@ -813,7 +967,9 @@ describe("AtifTranscript", () => {
       { timeout: 4000 },
     );
     expect(
-      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
+      [...document.querySelectorAll("[data-var]")].map((v) =>
+        v.textContent?.replace(/\u2060/g, ""),
+      ),
     ).toEqual(["$k", "$k"]);
     for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
       expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
@@ -859,16 +1015,15 @@ describe("AtifTranscript", () => {
       {},
       { timeout: 5000 },
     );
-    expect(lines.map((line) => line.textContent)).toEqual([
-      "pnpm build &&",
-      "  pnpm test &&",
-      "  echo ok",
-    ]);
+    expect(
+      lines.map((line) => line.textContent?.replace(/\u2060/g, "")),
+    ).toEqual(["pnpm build &&", "  pnpm test &&", "  echo ok"]);
     const struck = (line: HTMLElement) =>
       [...line.querySelectorAll<HTMLElement>("span")]
         .filter((span) => span.style.textDecoration.includes("line-through"))
         .map((span) => span.textContent)
-        .join("");
+        .join("")
+        .replace(/\u2060/g, "");
     expect(struck(lines[2]!)).toBe("echo ok");
     expect(lines[2]!.style.opacity).toBe("0.45");
     expect(struck(lines[1]!)).toBe("");
@@ -941,56 +1096,106 @@ describe("AtifTranscript", () => {
     );
   });
 
-  it("keeps a subagent's card quiet: the prompt fades, the output shows its first line", async () => {
+  it("shows a background subagent by its description, type and status, never its launch receipt", async () => {
+    // As Claude Code records an Agent call with run_in_background, and the notification that it finished.
+    const launch: Action = {
+      action_id: "toolu_01MZMY3s1BsELbBLoZ92cY8j",
+      name: "Agent",
+      arguments: {
+        description: "Fix the parser",
+        subagent_type: "general-purpose",
+        prompt: Array.from({ length: 20 }, (_, i) => `Step ${i + 1}.`).join(
+          "\n\n",
+        ),
+        run_in_background: "true",
+      },
+      output: [
+        {
+          type: "text",
+          text: "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a096a2e26d02dc57a (internal ID - do not mention to user.)\nThe agent is working in the background.\noutput_file: /private/tmp/claude-501/x/tasks/a096a2e26d02dc57a.output",
+        },
+      ],
+    };
+    const finished: Step = {
+      source: "system",
+      content: [
+        {
+          type: "text",
+          text: '<task-notification>\n<task-id>a096a2e26d02dc57a</task-id>\n<tool-use-id>toolu_01MZMY3s1BsELbBLoZ92cY8j</tool-use-id>\n<status>completed</status>\n<summary>Agent "Fix the parser" finished</summary>\n<result>The parser **handles** empty input now.</result>\n</task-notification>',
+        },
+      ],
+    };
+    const { rerender } = render(
+      <AtifTranscript document={doc([agent([launch])])} />,
+    );
+    const row = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-call"] button',
+      )!;
+    expect(row().textContent).toBe(
+      "Task Fix the parsergeneral-purpose · running in background",
+    );
+    fireEvent.click(row());
+    let dialog = await screen.findByRole("dialog");
+    // The prompt folds, with more on a click.
+    expect(
+      within(dialog).getByRole("button", { name: "Show all" }),
+    ).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
+    expect(dialog.textContent).toContain("Running in the background.");
+    fireEvent.click(row());
+
+    rerender(<AtifTranscript document={doc([agent([launch]), finished])} />);
+    expect(row().textContent).toBe("Task Fix the parsergeneral-purpose · done");
+    fireEvent.click(row());
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("handles").tagName).toBe("STRONG");
+    expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
+  });
+
+  it("names TaskStop and ListAgents calls by what they did", () => {
     render(
       <AtifTranscript
         document={doc([
           agent([
             {
-              action_id: "task",
+              action_id: "start",
               name: "Agent",
-              arguments: {
-                description: "Fix the parser",
-                prompt: Array.from(
-                  { length: 20 },
-                  (_, i) => `Step ${i + 1}.`,
-                ).join("\n\n"),
-              },
+              arguments: { description: "Fix the parser", prompt: "Go." },
               output: [
                 {
                   type: "text",
-                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d\noutput_file: /tmp/x.output",
+                  text: "Async agent launched successfully.\nagentId: a096a2e26d02dc57a",
                 },
               ],
             },
+            {
+              action_id: "stop",
+              name: "TaskStop",
+              arguments: { task_id: "a096a2e26d02dc57a" },
+              output: [
+                {
+                  type: "text",
+                  text: '{"message":"Successfully stopped task"}',
+                },
+              ],
+            },
+            { action_id: "list", name: "ListAgents", arguments: {} },
           ]),
         ])}
       />,
     );
-    fireEvent.click(
-      document.querySelector('[data-slot="atif-transcript-call"] button')!,
-    );
-    const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).queryByRole("button", { name: "Show all" }),
-    ).toBeNull();
-    const output = within(dialog).getByText(
-      /^Async agent launched successfully\.$/,
-    );
-    expect(dialog.textContent).not.toContain("agentId");
-    const more = within(dialog).getByRole("button", {
-      name: "Show the rest of the output",
-    });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    // The revealed text is passive: a click on it (the first of a double-click) leaves it open.
-    fireEvent.click(output);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Fold the output" }),
-    );
-    expect(output.textContent).not.toContain("agentId");
+      [
+        ...document.querySelectorAll(
+          '[data-slot="atif-transcript-call"] > button',
+        ),
+      ].map((b) => b.textContent),
+    ).toEqual([
+      "Task Fix the parserrunning in background",
+      "Stop Fix the parser",
+      "List agents",
+    ]);
   });
 
   it("renders a heredoc overwriting an existing file as an inline diff when before is recorded", async () => {
@@ -1725,7 +1930,7 @@ describe("AtifTranscript", () => {
       '[data-slot="atif-transcript-call"]',
     );
     const row = calls[1]!.querySelector("button")!;
-    expect(row.textContent).toBe("Message to Fix the parser");
+    expect(row.textContent).toBe("Message to Fix the parserAdd a test");
     fireEvent.click(row);
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Message to Fix the parser");
@@ -1769,7 +1974,7 @@ describe("AtifTranscript", () => {
     expect(guidesOn("1")).toEqual(["0px"]);
   });
 
-  it("draws a heredoc's body as written: its own columns, no guides, no wrapping", async () => {
+  it("draws a heredoc's body under its command, its own columns kept, wrapping, its closing word at the command's level", async () => {
     const command =
       "cd /w && python3 - <<'EOF'\nfor a in b:\n  print(a); print(b)\nEOF\nls";
     render(
@@ -1799,12 +2004,17 @@ describe("AtifTranscript", () => {
       "  print(a); print(b)",
     );
     expect(line(3)!.style.paddingInlineStart).toBe("6ch");
-    expect(line(4)!.style.paddingInlineStart).toBe("4ch");
+    // EOF hangs from the python3 line's column, 2.
+    expect(line(4)!.style.paddingInlineStart).toBe("6ch");
     const body = document.querySelector<HTMLElement>('[data-body-from="2"]')!;
-    expect(body.className).toContain("overflow-x-auto");
+    expect(body.style.marginInlineStart).toBe("2ch");
+    expect(body.className).toContain("border-s");
+    expect(body.className).not.toContain("overflow-x-auto");
     expect(body.firstElementChild!.className).toContain(
-      "[&_pre]:whitespace-pre!",
+      "[&_pre]:whitespace-pre-wrap!",
     );
+    // The next command starts back at its own column.
+    expect(line(5)!.style.paddingInlineStart).toBe("4ch");
   });
 
   it("says what became of each message, and reads a canonical-only prompt", async () => {
@@ -2148,5 +2358,21 @@ describe("AtifTranscript", () => {
     const row = screen.getByRole("listitem", { name: "Task notification" });
     expect(row.textContent).toContain("3m 25s · 424.5k tokens · 6 tool uses");
     expect(row.textContent).not.toContain("<tool_uses>");
+  });
+});
+
+describe("segmentsOf", () => {
+  it("closes each tag on its own closing tag, a notification inside a reminder kept whole", () => {
+    const notification =
+      "<task-notification><tool-use-id>toolu_1</tool-use-id><status>completed</status><summary>done</summary></task-notification>";
+    expect(
+      segmentsOf(
+        `<system-reminder>A task ended. ${notification}</system-reminder>`,
+      ),
+    ).toEqual([{ reminder: `A task ended. ${notification}` }]);
+    expect(segmentsOf(`${notification} after`)).toMatchObject([
+      { toolUseId: "toolu_1", status: "completed", summary: "done" },
+      "after",
+    ]);
   });
 });

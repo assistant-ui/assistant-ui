@@ -5,6 +5,6 @@ import { output } from "./printable.ts";
 
 const args = process.argv.slice(2);
 const command = args.length ? args.join(" ") : readFileSync(0, "utf8");
-const { stdout, stderr } = output(fold(command), process.stdout.isTTY);
+const { stdout, stderr } = output(fold(command).text, process.stdout.isTTY);
 process.stdout.write(stdout);
 process.stderr.write(stderr);
