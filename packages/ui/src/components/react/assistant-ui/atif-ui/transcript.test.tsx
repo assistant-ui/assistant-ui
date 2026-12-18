@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
+import type { AtifFallback } from "./transcript";
 import { AtifTranscript, BAKEOFF_NAMESPACE } from "./transcript";
 
 beforeAll(() => {
@@ -54,6 +55,40 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("reports each generic view once: an unknown tool, raw JSON output, raw markup", () => {
+    const heard: AtifFallback[] = [];
+    const call = (action_id: string, name: string, output: string): Action => ({
+      action_id,
+      name,
+      arguments: {},
+      output: [{ type: "text", text: output }],
+    });
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          {
+            step_id: 1,
+            source: "system",
+            content: [{ type: "text", text: "<task-notification>done" }],
+          },
+          agent([
+            call("a", "Frobnicate", "ok"),
+            call("b", "Frobnicate", "ok again"),
+            call("c", "Read", '{"lines": 3}'),
+            call("d", "Grep", "src/a.ts:1"),
+          ]),
+        ])}
+      />,
+    );
+
+    expect(heard).toEqual([
+      { kind: "system", name: "task-notification", step_id: 1 },
+      { kind: "tool", name: "Frobnicate", action_id: "a" },
+      { kind: "output", name: "Read", action_id: "c" },
+    ]);
+  });
+
   it("shows a system step as a quiet row, its later lines on demand", () => {
     render(
       <AtifTranscript

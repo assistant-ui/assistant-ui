@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -224,6 +225,18 @@ const outputOf = (action: Action) =>
     .trim();
 
 const SEND_MESSAGE = new Set(["sendmessage", "send_message"]);
+/** Whether a tool's output is a JSON object or array, which the generic view shows raw. */
+function isJson(output: string): boolean {
+  const text = output.trim();
+  if (!/^[[{]/.test(text)) return false;
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null;
+  } catch {
+    return false;
+  }
+}
+
 const isSendMessage = (action: Action) =>
   SEND_MESSAGE.has((action.name ?? "").toLowerCase());
 
@@ -315,8 +328,23 @@ interface Response {
   cwd?: string | undefined;
 }
 
+/**
+ * A step the transcript draws with its generic view, for its host to notice
+ * what it has no view for: a tool it doesn't know (`tool`), a tool output it
+ * shows as raw JSON (`output`), or a system row that is raw markup (`system`,
+ * named by its tag). Each kind and name is reported once per transcript.
+ */
+export interface AtifFallback {
+  kind: "tool" | "output" | "system";
+  name: string;
+  action_id?: string;
+  step_id?: number;
+}
+
 interface TranscriptContextValue {
   lineage: AtifLineage;
+  /** Says a generic view drew something (AtifFallback), once per kind and name. */
+  fallback: (fallback: AtifFallback) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
   /** The element that scrolls: a response stays inside it. */
@@ -342,16 +370,30 @@ const useTranscript = () => {
 export function AtifTranscript({
   document,
   className,
+  onFallback,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   document: AtifTrajectoriesDocument;
+  /** Hears each step drawn with a generic view (AtifFallback), once per kind and name. */
+  onFallback?: (fallback: AtifFallback) => void;
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
+  const heard = useRef(onFallback);
+  useEffect(() => {
+    heard.current = onFallback;
+  }, [onFallback]);
+  const reported = useRef(new Set<string>());
+  const fallback = useCallback((f: AtifFallback) => {
+    const key = `${f.kind}\0${f.name}`;
+    if (!heard.current || reported.current.has(key)) return;
+    reported.current.add(key);
+    heard.current(f);
+  }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, scroller }),
-    [lineage, agents, scroller],
+    () => ({ lineage, agents, scroller, fallback }),
+    [lineage, agents, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -441,7 +483,7 @@ function Turns({
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      <SystemRow key={`system-${turn.id}`} text={turn.text} />
+      <SystemRow key={`system-${turn.id}`} text={turn.text} id={turn.id} />
     ) : turn.who === "user" ? (
       nested ? null : (
         <li
@@ -483,8 +525,19 @@ function Turns({
 
 const ICON = "size-3.5 shrink-0";
 
-function SystemRow({ text }: { text: string }) {
+function SystemRow({ text, id }: { text: string; id: string }) {
   const [open, setOpen] = useState(false);
+  const { fallback } = useTranscript();
+  const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(text)?.[1];
+  useEffect(() => {
+    if (!tag) return;
+    const step = Number(id);
+    fallback({
+      kind: "system",
+      name: tag,
+      ...(Number.isInteger(step) && { step_id: step }),
+    });
+  }, [tag, id, fallback]);
   const [first = "", ...more] = text.split("\n");
   return (
     <li aria-label="System" className="min-w-0">
@@ -1335,7 +1388,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, agents } = useTranscript();
+  const { lineage, agents, fallback } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -1344,6 +1397,13 @@ function ToolCall({
   const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   const kind = kindOf(action);
   const Icon = KIND_ICON[kind];
+  useEffect(() => {
+    if (shellCommandOf(action) !== undefined || isSendMessage(action)) return;
+    const name = action.name ?? "tool";
+    const at = { action_id: action.action_id };
+    if (kind === "other") fallback({ kind: "tool", name, ...at });
+    if (isJson(outputOf(action))) fallback({ kind: "output", name, ...at });
+  }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
   const failed = atifActionFailed(action);
   const error = failed
