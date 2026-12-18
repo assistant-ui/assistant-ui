@@ -1119,6 +1119,7 @@ const atifUiRegistryItems: RegistryItem[] = [
       atifUiFile("response-popover.tsx"),
       atifUiFile("heredoc.ts"),
       atifUiFile("statements.ts"),
+      atifUiFile("command-text.ts"),
     ],
     dependencies: ["cmdfold", "lucide-react", "react-markdown", "remark-gfm"],
     radixDependencies: ["radix-ui"],
