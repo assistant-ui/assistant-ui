@@ -244,7 +244,17 @@ export function statementRole(
       .replace(/^(?:sudo|command|builtin|exec|time|env)\s+(?:-\S+\s+)*/, "")
       .trim();
   }
-  const tokens = rest.split(/\s+/).filter(Boolean);
+  // This command's own words: up to its first control operator, without redirections (`2>/dev/null`, `> out`).
+  const words = rest.split(/\s+/).filter(Boolean);
+  const end = words.findIndex((t) => /^(?:&&|\|\||\|&?|;|&)$/.test(t));
+  const tokens = (end < 0 ? words : words.slice(0, end))
+    .map((t) => t.replace(/(?:&&|\|\||\|&?|;)$/, ""))
+    .filter((t, i, all) => {
+      if (/^[0-9&]*[<>]/.test(t)) return false;
+      const before = all[i - 1];
+      return !(before && /^[0-9&]*[<>]{1,2}&?$/.test(before));
+    })
+    .filter(Boolean);
   const cmd = tokens[0]?.split("/").pop();
   if (!cmd) return "neutral";
   if (EDIT_VERBS.has(cmd)) return "edit";
