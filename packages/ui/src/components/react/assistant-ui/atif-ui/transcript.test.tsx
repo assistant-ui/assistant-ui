@@ -1780,4 +1780,19 @@ describe("AtifTranscript", () => {
       ).toBe("toolu_inner");
     });
   });
+
+  it("reads a notification's usage written as tags", () => {
+    const xml =
+      '<task-notification><tool-use-id>t</tool-use-id><status>completed</status><summary>Agent "x" finished</summary><usage><subagent_tokens>424480</subagent_tokens>\n<tool_uses>6</tool_uses>\n<duration_ms>205680</duration_ms></usage></task-notification>';
+    render(
+      <AtifTranscript
+        document={doc([
+          { source: "system", content: [{ type: "text", text: xml }] },
+        ])}
+      />,
+    );
+    const row = screen.getByRole("listitem", { name: "Task notification" });
+    expect(row.textContent).toContain("3m 25s · 424.5k tokens · 6 tool uses");
+    expect(row.textContent).not.toContain("<tool_uses>");
+  });
 });
