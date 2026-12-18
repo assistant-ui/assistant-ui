@@ -133,6 +133,118 @@ describe("roleOf", () => {
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
 
+  it("reads a program given only a version or help flag", () => {
+    for (const read of [
+      "node -v;",
+      "npm -v;",
+      "pnpm -v",
+      "python -V",
+      "python3 --version",
+      "git --version",
+      "bun -v",
+      "deno --version",
+      "cargo -V",
+      "npx -v",
+      "ant -h",
+      "wrangler --help",
+      "rm -v",
+      "npm version",
+      "kubectl version",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    for (const [command, role] of [
+      ["changeset version", "neutral"],
+      ["npm version patch", "neutral"],
+      ["pytest -v", "read"],
+      ["pytest -v tests/", "neutral"],
+      ["npx version", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads subcommands that by convention only look, in any CLI", () => {
+    for (const read of [
+      "ant auth status 2>&1 | head",
+      "ant models list",
+      "ant beta:agents retrieve --agent-id agent_1",
+      "ant auth print-credentials --access-token",
+      "ant --profile work auth status",
+      "gh auth status",
+      "gh version",
+      "vercel ls",
+      "vercel whoami",
+      "vercel env ls production",
+      "vercel inspect my-app.vercel.app",
+      "vercel logs my-app.vercel.app",
+      "vercel --scope team project ls",
+      "wrangler whoami",
+      "wrangler deployments list",
+      "wrangler tail",
+      "wrangler kv key get k --binding KV",
+      "wrangler r2 bucket list",
+      "kubectl get pods -n web",
+      "kubectl -n web get deploy",
+      "kubectl describe pod x",
+      "kubectl logs deploy/web",
+      "kubectl config view",
+      "kubectl config get-contexts",
+      "kubectl auth can-i list pods",
+      "gcloud config list",
+      "gcloud compute instances list",
+      "gcloud projects describe p",
+      "gcloud config get-value project",
+      "gcloud --project p logging read q",
+      "gcloud info",
+      "aws sts get-caller-identity",
+      "aws s3 ls s3://bucket",
+      "aws --profile prod --region us-east-1 ec2 describe-instances",
+      "aws configure list",
+      "aws lambda list-functions",
+      "brew info jq",
+      "brew services list",
+      "pip show requests",
+      "uv pip list",
+      "docker ps --help",
+      "docker image ls",
+      "systemctl status nginx",
+      "launchctl list",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    for (const command of [
+      "ant messages create --model m",
+      "ant apply agents",
+      "ant beta:sessions delete s",
+      "vercel",
+      "vercel deploy --prod",
+      "vercel env pull",
+      "wrangler deploy",
+      "wrangler r2 object get b/k",
+      "kubectl apply -f x.yaml",
+      "kubectl delete pod list",
+      "kubectl exec -it web -- ls",
+      "kubectl config set-context dev",
+      "gcloud run deploy web",
+      "gcloud compute ssh vm",
+      "aws s3 rm s3://bucket/key",
+      "aws s3api get-object --bucket b --key k out.txt",
+      "aws ec2 terminate-instances --instance-ids i-1",
+      "aws s3 cp a s3://b/a",
+      "docker run ubuntu ls",
+      "cargo run -- list",
+      "uv run app list",
+      "make status",
+      "bash deploy.sh status",
+      "./deploy.sh status",
+      "deploy.sh status",
+      "ssh host ls",
+      "xargs ls",
+      "gh workflow run ci list",
+      "mytool sync now list",
+      "mytool",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "neutral"]);
+  });
+
   it("reads the commands inside $( ) and ( ) groups", () => {
     expect(roleOf('k=$(board add "Fix it" --board AUI 2>&1 |')).toBe("neutral");
     expect(roleOf('k=$(grep -oE "AUI-[0-9]+" f | head -1)')).toBe("read");
@@ -192,7 +304,7 @@ describe("roleOf", () => {
       ["pnpm view react", "read"],
       ["pnpm exec tsc", "neutral"],
       ["pip install x", "edit"],
-      ["pip list", "neutral"],
+      ["pip list", "read"],
       ["git frobnicate", "neutral"],
       ["gh --repo=o/r pr view 1 -- x", "read"],
       ["gh pr", "neutral"],

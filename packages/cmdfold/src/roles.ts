@@ -303,7 +303,7 @@ function cliRole(cmd: string, tokens: string[]): Role | undefined {
     const action = words[1];
     if (action && GH_READ.has(action)) return "read";
     if (action && GH_EDIT.has(action)) return "edit";
-    return "neutral";
+    return conventionalRole(tokens) ?? "neutral";
   }
   if (cmd === "board") {
     const words = args.filter((t) => !t.startsWith("-"));
@@ -752,7 +752,8 @@ function isHelpInvocation(cmd: string, args: string[]): boolean {
         flags[0] === "--help" ||
         flags[0] === "-help" ||
         flags[0] === "--version" ||
-        flags[0] === "-V"
+        flags[0] === "-V" ||
+        flags[0] === "-v"
       );
     }
     let i = 0;
@@ -775,10 +776,311 @@ function isHelpInvocation(cmd: string, args: string[]): boolean {
   ) {
     return true;
   }
-  if (flags.length === 1 && flags[0] === "--version") return true;
+  // A program given only a version or help flag prints and exits (`node -v`, `rm --version`).
+  if (flags.length === 1 && SOLE_READ_FLAGS.has(flags[0]!)) return true;
+  // `kubectl version`, `npm version`; `changeset version` bumps versions instead.
+  if (flags.length === 1 && flags[0] === "version" && !VERSION_BUMPERS.has(cmd))
+    return true;
   if (EDIT_VERBS.has(cmd)) return false;
-  if (flags.find((t) => !t.startsWith("-")) === "help") return true;
-  return flags.length === 1 && (flags[0] === "-h" || flags[0] === "-V");
+  return flags.find((t) => !t.startsWith("-")) === "help";
+}
+
+const SOLE_READ_FLAGS = new Set([
+  "-v",
+  "-V",
+  "--version",
+  "-h",
+  "--help",
+  "-help",
+]);
+/** Tools whose `version` subcommand writes new versions rather than printing their own. */
+const VERSION_BUMPERS = new Set([
+  "changeset",
+  "changesets",
+  "lerna",
+  "standard-version",
+  "release-it",
+  "poetry",
+  "nx",
+  "rush",
+]);
+
+/** Subcommands that by convention only look, in any CLI: `ant auth status`, `vercel ls`, `kubectl describe`. */
+const CONVENTIONAL_READS = new Set([
+  "status",
+  "whoami",
+  "help",
+  "list",
+  "ls",
+  "show",
+  "view",
+  "info",
+  "describe",
+]);
+/** Subcommands that act: one before a read word makes what follows its arguments (`docker run img ls`). */
+const ACTS = new Set([
+  "run",
+  "exec",
+  "start",
+  "stop",
+  "restart",
+  "kill",
+  "apply",
+  "deploy",
+  "delete",
+  "del",
+  "rm",
+  "remove",
+  "destroy",
+  "create",
+  "add",
+  "set",
+  "update",
+  "upgrade",
+  "install",
+  "uninstall",
+  "push",
+  "pull",
+  "publish",
+  "release",
+  "rollback",
+  "promote",
+  "login",
+  "logout",
+  "put",
+  "patch",
+  "edit",
+  "scale",
+  "cp",
+  "mv",
+  "sync",
+  "build",
+  "up",
+  "down",
+  "reset",
+  "revoke",
+  "rotate",
+  "import",
+  "export",
+  "upload",
+  "download",
+  "init",
+  "enable",
+  "disable",
+  "link",
+  "unlink",
+  "merge",
+  "cancel",
+  "purge",
+  "prune",
+  "clean",
+  "tag",
+  "write",
+  "send",
+  "invoke",
+  "call",
+  "trigger",
+  "execute",
+  "eval",
+  "attach",
+  "ssh",
+  "serve",
+  "dev",
+  "rename",
+  "archive",
+  "drain",
+  "cordon",
+  "label",
+  "annotate",
+  "expose",
+  "rollout",
+  "replace",
+  "port-forward",
+  "proxy",
+  "commit",
+]);
+/** An action named with its object (`delete-bucket`, `set-context`). */
+const ACTS_ON =
+  /^(?:delete|create|put|update|set|start|stop|run|terminate|invoke|send|deploy|attach|detach|modify|reset|restore|remove|add|enable|disable|tag|untag|upload|import|export|register|deregister|rotate|revoke|cancel|copy|restart|reboot|execute)-/;
+/** Programs whose words are a script, another command or a task, not a CLI's subcommands. */
+const RUNS_OTHERS = new Set([
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "dash",
+  "ksh",
+  "node",
+  "python",
+  "python2",
+  "python3",
+  "ruby",
+  "php",
+  "lua",
+  "deno",
+  "tsx",
+  "ts-node",
+  "osascript",
+  "eval",
+  "source",
+  ".",
+  "ssh",
+  "xargs",
+  "parallel",
+  "nohup",
+  "nice",
+  "watch",
+  "make",
+  "just",
+  "rake",
+  "task",
+  "gradle",
+  "gradlew",
+  "mvn",
+  "npx",
+  "pnpx",
+  "bunx",
+  "uvx",
+]);
+
+interface KnownCli {
+  /** Words that read in this CLI besides the conventional ones (a RegExp tests a word; a string with spaces is a path the words start with). */
+  reads?: (string | RegExp)[];
+  takes?: { short: string; long: ReadonlySet<string> };
+}
+const KNOWN_CLIS: Record<string, KnownCli> = {
+  ant: {
+    reads: ["retrieve", "auth print-credentials"],
+    takes: { short: "", long: new Set(["profile", "format"]) },
+  },
+  kubectl: {
+    reads: [
+      "get",
+      "logs",
+      "top",
+      "explain",
+      "api-resources",
+      "api-versions",
+      "cluster-info",
+      "current-context",
+      "get-contexts",
+      "get-clusters",
+      "can-i",
+    ],
+    takes: {
+      short: "nlocLs",
+      long: new Set([
+        "namespace",
+        "context",
+        "cluster",
+        "user",
+        "kubeconfig",
+        "selector",
+        "output",
+        "container",
+        "server",
+        "token",
+      ]),
+    },
+  },
+  vercel: {
+    reads: ["inspect", "logs"],
+    takes: {
+      short: "tSA",
+      long: new Set([
+        "scope",
+        "token",
+        "cwd",
+        "team",
+        "local-config",
+        "global-config",
+      ]),
+    },
+  },
+  wrangler: {
+    reads: ["tail", "kv key get", "kv:key get"],
+    takes: { short: "ce", long: new Set(["config", "env", "cwd"]) },
+  },
+  gcloud: {
+    reads: [
+      "config get-value",
+      "config get",
+      "logging read",
+      "auth print-access-token",
+      "auth print-identity-token",
+    ],
+    takes: {
+      short: "",
+      long: new Set([
+        "project",
+        "account",
+        "configuration",
+        "format",
+        "filter",
+        "region",
+        "zone",
+        "limit",
+        "impersonate-service-account",
+        "verbosity",
+      ]),
+    },
+  },
+  aws: {
+    // `get-object` and the like write the outfile they name.
+    reads: [
+      /^(?:list|describe)-[a-z0-9-]+$/,
+      /^get-(?!(?:object|object-torrent|export|sdk|job-output|media)$)[a-z0-9-]+$/,
+      "configure list",
+      "configure get",
+    ],
+    takes: {
+      short: "",
+      long: new Set([
+        "profile",
+        "region",
+        "output",
+        "query",
+        "endpoint-url",
+        "color",
+        "ca-bundle",
+        "cli-read-timeout",
+        "cli-connect-timeout",
+        "cli-binary-format",
+      ]),
+    },
+  },
+};
+const NO_VALUES = { short: "", long: new Set<string>() };
+
+/**
+ * A CLI command read by convention: a read when one of its first subcommand
+ * words only looks (`ant auth status`, `vercel env ls`, `kubectl get pods`)
+ * and no word before it acts. Undefined when unsure.
+ */
+function conventionalRole(tokens: string[]): Role | undefined {
+  const program = tokens[0]!;
+  const cmd = program.split("/").pop()!;
+  // A script (`./deploy.sh status`) or a program that runs others: its words aren't subcommands.
+  if (program.includes("/") || cmd.includes(".") || RUNS_OTHERS.has(cmd))
+    return undefined;
+  const known = KNOWN_CLIS[cmd];
+  const { words } = optionsOf(tokens.slice(1), known?.takes ?? NO_VALUES);
+  const paths = (known?.reads ?? []).filter(
+    (read): read is string => typeof read === "string" && read.includes(" "),
+  );
+  const said = `${words.join(" ")} `;
+  if (paths.some((path) => said.startsWith(`${path} `))) return "read";
+  for (const word of words.slice(0, 3)) {
+    if (ACTS.has(word) || ACTS_ON.test(word)) return undefined;
+    if (
+      CONVENTIONAL_READS.has(word) ||
+      known?.reads?.some((read) =>
+        typeof read === "string" ? read === word : read.test(word),
+      )
+    )
+      return "read";
+  }
+  return undefined;
 }
 const KEYWORDS = new Set([
   "if",
@@ -904,10 +1206,12 @@ function commandRole(words: string[]): Role | undefined {
     cmd === "apt" ||
     cmd === "apt-get"
   ) {
-    return sub && PKG_EDIT.has(sub) ? "edit" : "neutral";
+    return sub && PKG_EDIT.has(sub)
+      ? "edit"
+      : (conventionalRole(tokens) ?? "neutral");
   }
   if (READ_VERBS.has(cmd)) return "read";
-  return "neutral";
+  return conventionalRole(tokens) ?? "neutral";
 }
 
 /** A command of a folded command: the lines it spans, its text, and its role when the caller knows better than its text. */
