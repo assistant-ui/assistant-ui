@@ -495,10 +495,46 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
 
 export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
 
+/** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
+const endOf = (line: string) =>
+  line.trimEnd().replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "").length;
+
+/**
+ * Which lines start inside a quote a line before them opened (`node -e '` and
+ * its script). Heredoc lines (`commandLine` false) are read past.
+ */
+function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
+  let quote = "";
+  return lines.map((line, i) => {
+    const inside = quote !== "";
+    if (!inside && !commandLine[i]) return false;
+    for (let j = 0; j < line.length; j++) {
+      const c = line[j]!;
+      if (quote === "'") {
+        if (c === "'") quote = "";
+      } else if (quote === "$'") {
+        // ANSI-C quoting: a backslash escapes the next character, `\'` included.
+        if (c === "\\") j++;
+        else if (c === "'") quote = "";
+      } else if (quote === '"') {
+        if (c === "\\") j++;
+        else if (c === '"') quote = "";
+      } else if (c === "\\") j++;
+      else if (c === "$" && line[j + 1] === "'") {
+        quote = "$'";
+        j++;
+      } else if (c === "'" || c === '"') quote = c;
+      else if (c === "#" && (j === 0 || /[\s;&|()]/.test(line[j - 1]!))) break;
+    }
+    return inside;
+  });
+}
+
 /**
  * The commands of the folded command, one a line as cmdfold lays them out:
  * its text without its indentation, an `if`/`do` around it, or the `&&` or
- * `;` after it; a heredoc's command reaches to its closing word. Recorded
+ * `;` after it; a heredoc's command reaches to its closing word, and one
+ * with a quoted multi-line argument to the line that closes it. Recorded
  * commands match lines in order, from the top again when a loop goes round;
  * a command line no record matches never ran.
  */
@@ -523,6 +559,11 @@ export function statementsOf<C extends RecordedCommand>(
       );
     }
   }
+  // A line that starts inside a quote an earlier line opened (`node -e '` and its script) continues that command.
+  const quoted = quotedLines(lines, commandLine);
+  quoted.forEach((inside, i) => {
+    if (inside) commandLine[i] = false;
+  });
   const ran = new Map<number, C>();
   const paren = new Set<number>();
   let at = 0;
@@ -559,7 +600,8 @@ export function statementsOf<C extends RecordedCommand>(
       if (paren.has(i) && line[end - 1] === ")" && ran.has(i)) end--;
     }
     const close = closes.get(i);
-    const last = close !== undefined && close >= 0 ? close : i;
+    let last = close !== undefined && close >= 0 ? close : i;
+    while (quoted[last + 1]) last++;
     const hit = ran.get(i) ?? "skipped";
     const pipes =
       /(?:^|[^|])\|&?$/.test(lines[i]!.trimEnd()) ||
@@ -568,8 +610,18 @@ export function statementsOf<C extends RecordedCommand>(
       line: i,
       start,
       endLine: last,
-      end: last === i ? end : lines[last]!.length,
-      role: statementRole(line.slice(start, end), hit),
+      end: last === i ? end : endOf(lines[last]!),
+      role: statementRole(
+        // A quoted multi-line argument: the whole command, so what follows its closing quote counts too.
+        quoted[last] && last !== i
+          ? [
+              line.slice(start),
+              ...lines.slice(i + 1, last),
+              lines[last]!.slice(0, endOf(lines[last]!)),
+            ].join(" ")
+          : line.slice(start, end),
+        hit,
+      ),
       ...(pipes && { pipedTo: "" }),
       ran: hit,
     });

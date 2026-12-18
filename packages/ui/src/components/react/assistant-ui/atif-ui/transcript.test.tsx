@@ -9,7 +9,11 @@ import {
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
-import { AtifTranscript, BAKEOFF_NAMESPACE } from "./transcript";
+import {
+  AtifTranscript,
+  BAKEOFF_NAMESPACE,
+  MESSAGE_NAMESPACE,
+} from "./transcript";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -54,6 +58,53 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("shows a message that came through a channel apart from a prompt, with where it came from", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          { source: "user", content: [{ type: "text", text: "Typed here" }] },
+          {
+            source: "user",
+            content: [{ type: "text", text: "What is left of it?" }],
+            extensions: {
+              [MESSAGE_NAMESPACE]: {
+                via: { label: "Simon · LIFE-12", channel: "board" },
+              },
+            },
+          },
+        ])}
+      />,
+    );
+
+    expect(screen.getByLabelText("Prompt").textContent).toBe("Typed here");
+    const message = screen.getByLabelText("Message");
+    expect(within(message).getByText("Simon · LIFE-12")).toBeTruthy();
+    expect(within(message).getByText("What is left of it?")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeTruthy();
+  });
+
+  it("draws a tray for a message from any other channel", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          {
+            source: "user",
+            content: [{ type: "text", text: "Ping" }],
+            extensions: {
+              [MESSAGE_NAMESPACE]: {
+                via: { label: "Ada · chat", channel: "slack" },
+              },
+            },
+          },
+        ])}
+      />,
+    );
+
+    const message = screen.getByLabelText("Message");
+    expect(message.querySelector(".lucide-inbox")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeNull();
+  });
+
   it("shows a system step as a quiet row, its later lines on demand", () => {
     render(
       <AtifTranscript
@@ -1326,6 +1377,15 @@ describe("AtifTranscript", () => {
             ),
             send("failed", '{"success":false,"message":"No such agent a1"}'),
             {
+              action_id: "split",
+              name: "SendMessage",
+              arguments: { to: "a1", message: "Hi." },
+              output: [
+                { type: "text", text: '{"success":fa' },
+                { type: "text", text: 'lse,"message":"Agent a1 is gone"}' },
+              ],
+            },
+            {
               action_id: "pending",
               name: "SendMessage",
               arguments: { to: "a0681fdfebbf4f8f4", message: "Still going?" },
@@ -1360,14 +1420,15 @@ describe("AtifTranscript", () => {
     expect(await open(0)).toContain("Delivered");
     expect(await open(1)).toContain("Resumed it with the message");
     expect(await open(2)).toContain("No such agent a1");
-    const pending = await open(3);
+    expect(await open(3)).toContain("Agent a1 is gone");
+    const pending = await open(4);
     expect(pending).toContain("No result recorded");
     expect(pending).not.toContain("Sent");
-    expect(calls[3]!.querySelector("button")!.textContent).toBe(
+    expect(calls[4]!.querySelector("button")!.textContent).toBe(
       "Message to a0681fd",
     );
-    expect(calls[4]!.querySelector("button")!.textContent).toBe("Broadcast");
-    const task = await open(5);
+    expect(calls[5]!.querySelector("button")!.textContent).toBe("Broadcast");
+    const task = await open(6);
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
