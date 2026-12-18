@@ -25,4 +25,6 @@ launch({
 });
 ```
 
+The message is the last argument, after `--`, so `claude` never reads a prompt as one of its options or subcommands.
+
 The child process inherits `stdio`, so output streams directly to the parent terminal. `launch` exits the parent with the child's status code on non-zero exit and re-raises the child's termination signal on the parent when the child is killed by a signal. Re-raising removes the parent's listeners for that signal so the default disposition applies; `launch` assumes it owns the process lifetime. If the signal does not terminate the parent, `launch` exits with the conventional `128 + signal number` status.

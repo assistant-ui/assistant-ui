@@ -572,7 +572,7 @@ declare namespace entry_root_exports {
 declare const initialCheckoutState: () => Checkout.State;
 
 declare namespace entry_internal_exports {
-  export { AGENT_SETUP_PROMPT, DEFAULT_DOCS_URL, DEFAULT_SETUP_APP_URL, DEFAULT_SETUP_SERVER, agentKindName, createCheckoutClient, defaultBrowserCommand, isPathWithin, parseCatalog };
+  export { AGENT_SETUP_PROMPT, DEFAULT_DOCS_URL, DEFAULT_SETUP_APP_URL, DEFAULT_SETUP_SERVER, agentKindName, createCheckoutClient, defaultBrowserCommand, isPathWithin, parseCatalog, sanitizeTerminalText };
 }
 
 declare const isAgentPresent: (state: Checkout.State, now?: number) => boolean;
@@ -641,6 +641,8 @@ declare const runAgentSetup: (options: RunAgentSetupOptions) => Promise<{
 declare const runCodingAgent: (agent: CodingAgent, prompt: string) => Promise<number | undefined>;
 
 declare const runSetupCommand: (argv: readonly string[], options?: RunSetupCommandOptions) => Promise<void>;
+
+declare const sanitizeTerminalText: (text: string) => string;
 
 declare namespace entry_sdk_exports {
   export { RunAgentSetupOptions, SetupSession, runAgentSetup };
