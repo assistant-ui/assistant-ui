@@ -711,8 +711,7 @@ interface Reminder {
   reminder: string;
 }
 
-const NOTICE =
-  /<(task-notification|system-reminder)>([\s\S]*?)<\/(?:task-notification|system-reminder)>/g;
+const NOTICE = /<(task-notification|system-reminder)>([\s\S]*?)<\/\1>/g;
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -741,7 +740,7 @@ const tagOf = (xml: string, tag: string) =>
     ) || undefined;
 
 /** A system message as its text, task notifications and reminders, in the order they came. */
-function segmentsOf(text: string): (TaskNotice | Reminder | string)[] {
+export function segmentsOf(text: string): (TaskNotice | Reminder | string)[] {
   const segments: (TaskNotice | Reminder | string)[] = [];
   let from = 0;
   for (const match of text.matchAll(NOTICE)) {

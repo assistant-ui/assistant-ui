@@ -13,6 +13,7 @@ import {
   AtifTranscript,
   BAKEOFF_NAMESPACE,
   MESSAGE_NAMESPACE,
+  segmentsOf,
 } from "./transcript";
 import type { AtifFallback } from "./transcript";
 
@@ -2258,5 +2259,21 @@ describe("AtifTranscript", () => {
     const row = screen.getByRole("listitem", { name: "Task notification" });
     expect(row.textContent).toContain("3m 25s · 424.5k tokens · 6 tool uses");
     expect(row.textContent).not.toContain("<tool_uses>");
+  });
+});
+
+describe("segmentsOf", () => {
+  it("closes each tag on its own closing tag, a notification inside a reminder kept whole", () => {
+    const notification =
+      "<task-notification><tool-use-id>toolu_1</tool-use-id><status>completed</status><summary>done</summary></task-notification>";
+    expect(
+      segmentsOf(
+        `<system-reminder>A task ended. ${notification}</system-reminder>`,
+      ),
+    ).toEqual([{ reminder: `A task ended. ${notification}` }]);
+    expect(segmentsOf(`${notification} after`)).toMatchObject([
+      { toolUseId: "toolu_1", status: "completed", summary: "done" },
+      "after",
+    ]);
   });
 });
