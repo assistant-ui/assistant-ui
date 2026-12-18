@@ -2374,7 +2374,8 @@ function ShellCommand({
     useMemo(() => {
       const lines = fold(command).split("\n");
       const rawPieces = piecesOf(lines.join("\n"));
-      const statements = recorded
+      // An empty record (`commands: []`) says nothing of what ran: read it as no record.
+      const statements = recorded?.length
         ? statementsOf(lines, rawPieces, recorded)
         : undefined;
       const pieces = attachBefore(rawPieces, statements);
