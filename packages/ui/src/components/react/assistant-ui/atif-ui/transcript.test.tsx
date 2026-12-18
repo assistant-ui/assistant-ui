@@ -1191,6 +1191,11 @@ describe("AtifTranscript", () => {
               '{"success":true,"message":"Resuming agent a1","resumedAgentId":"a1"}',
             ),
             send("failed", '{"success":false,"message":"No such agent a1"}'),
+            {
+              action_id: "pending",
+              name: "SendMessage",
+              arguments: { to: "a1", message: "Still going?" },
+            },
             send("broadcast", '{"success":true}', {
               type: "broadcast",
               message: "All stop.",
@@ -1221,8 +1226,11 @@ describe("AtifTranscript", () => {
     expect(await open(0)).toContain("Delivered");
     expect(await open(1)).toContain("Resumed it with the message");
     expect(await open(2)).toContain("No such agent a1");
-    expect(calls[3]!.querySelector("button")!.textContent).toBe("Broadcast");
-    const task = await open(4);
+    const pending = await open(3);
+    expect(pending).toContain("No result recorded");
+    expect(pending).not.toContain("Sent");
+    expect(calls[4]!.querySelector("button")!.textContent).toBe("Broadcast");
+    const task = await open(5);
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });

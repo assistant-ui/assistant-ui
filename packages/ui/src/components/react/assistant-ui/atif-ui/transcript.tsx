@@ -276,13 +276,15 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
       (output.split("\n", 1)[0] || "Not delivered");
     return { text, failed: true };
   }
-  const text = !result
-    ? output.split("\n", 1)[0] || "Sent"
-    : str(result["resumedAgentId"])
-      ? "Resumed it with the message"
-      : message?.startsWith("Message queued")
-        ? "Queued for its next step"
-        : "Delivered";
+  const text = !output
+    ? "No result recorded"
+    : !result
+      ? output.split("\n", 1)[0]!
+      : str(result["resumedAgentId"])
+        ? "Resumed it with the message"
+        : message?.startsWith("Message queued")
+          ? "Queued for its next step"
+          : "Delivered";
   return { text, failed: false };
 }
 
