@@ -133,6 +133,33 @@ describe("roleOf", () => {
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
 
+  it("reads commands that change nothing", () => {
+    for (const read of [
+      "sleep 5",
+      "true",
+      "false",
+      ":",
+      "wait",
+      "sleep 2 && wait",
+      "date +%s",
+      "pwd",
+      "env",
+      "printenv HOME",
+      "whoami",
+      "id -u",
+      "uname -a",
+      "hostname",
+      "which node",
+      "type rm",
+      "command -v rm",
+      "command -V node",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    expect(roleOf(": > f")).toBe("edit");
+    expect(roleOf("env FOO=1 rm x")).toBe("edit");
+    expect(roleOf("command rm x")).toBe("edit");
+  });
+
   it("reads a program given only a version or help flag", () => {
     for (const read of [
       "node -v;",

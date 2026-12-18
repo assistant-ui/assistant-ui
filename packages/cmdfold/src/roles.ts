@@ -97,6 +97,8 @@ const READ_VERBS = new Set([
   "pgrep",
   "lsof",
   "sleep",
+  "wait",
+  ":",
   "md5",
   "zcat",
   "gzcat",
@@ -1122,6 +1124,8 @@ const KEYWORDS = new Set([
 /** One command's role, from its words; none for a bare keyword (`then`, `done`). */
 function commandRole(words: string[]): Role | undefined {
   const tokens = [...words];
+  // `command -v rm` only says where `rm` is.
+  if (tokens[0] === "command" && /^-[vV]$/.test(tokens[1] ?? "")) return "read";
   for (let was = -1; was !== tokens.length;) {
     was = tokens.length;
     if (tokens[0]) tokens[0] = tokens[0].replace(/^[({!]+/, "");
