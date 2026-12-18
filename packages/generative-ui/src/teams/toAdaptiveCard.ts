@@ -71,6 +71,18 @@ export interface ConversionContext {
 const DIAGRAM_SOURCE_CAP = 3000;
 const DIAGRAM_LINE_CAP = 200;
 
+// A cap counts UTF-16 code units, so it can land between the two halves of a surrogate pair; cutting there leaves a lone surrogate that renders as U+FFFD.
+const sliceAtCodePoint = (value: string, cap: number): string => {
+  const last = value.charCodeAt(cap - 1);
+  const next = value.charCodeAt(cap);
+  return value.slice(
+    0,
+    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+      ? cap - 1
+      : cap,
+  );
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -1085,7 +1097,7 @@ export function convertElement(
           "Diagram",
           `code was clamped to ${DIAGRAM_SOURCE_CAP} characters.`,
         );
-      const lines = code.slice(0, DIAGRAM_SOURCE_CAP).split("\n");
+      const lines = sliceAtCodePoint(code, DIAGRAM_SOURCE_CAP).split("\n");
       if (lines.length > DIAGRAM_LINE_CAP)
         warn(
           context,
