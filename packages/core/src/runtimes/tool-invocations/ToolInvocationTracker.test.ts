@@ -2400,6 +2400,64 @@ describe("ToolInvocationTracker", () => {
     expect(equivalentStreamCall).not.toHaveBeenCalled();
   });
 
+  it("keeps every part under an id named by restore() historical", async () => {
+    const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      { onResult: vi.fn(), onStatusesChange: () => {} },
+    );
+    tracker.setState(createState([], false));
+    const london = createAssistantMessage('{"query":"London"}', {
+      query: "London",
+    });
+    const paris = {
+      ...createAssistantMessage('{"query":"Paris"}', { query: "Paris" }),
+      id: "m-2",
+    };
+    const live = createAssistantMessage(
+      '{"query":"Rome"}',
+      { query: "Rome" },
+      { toolCallId: "tool-live" },
+    );
+
+    tracker.restore([london, paris]);
+    tracker.setState(createState([london, paris], false));
+    tracker.setState(createState([london, paris, live], false));
+
+    await waitFor(() => expect(execute).toHaveBeenCalled());
+    expect(execute.mock.calls.map(([args]) => args)).toEqual([
+      { query: "Rome" },
+    ]);
+  });
+
+  it("forgets names of an earlier restore() once another hand-over replaces it", async () => {
+    const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      { onResult: vi.fn(), onStatusesChange: () => {} },
+    );
+    tracker.setState(createState([], false));
+    const call = createAssistantMessage('{"query":"London"}', {
+      query: "London",
+    });
+
+    tracker.restore([call]);
+    tracker.restore([]);
+    tracker.setState(createState([call], false));
+
+    await waitFor(() => expect(execute).toHaveBeenCalled());
+  });
+
   it("runs a tool call named by restore() only once its args change after the snapshot that first shows it", async () => {
     const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
     const tracker = new ToolInvocationTracker(

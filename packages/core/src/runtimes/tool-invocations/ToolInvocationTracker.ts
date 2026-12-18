@@ -408,6 +408,9 @@ export class ToolInvocationTracker {
    */
   public restore(messages: readonly ThreadMessage[]): void {
     try {
+      // The host now shows these messages instead of the ones handed over
+      // before, so names no snapshot has shown yet no longer apply.
+      this._pendingRestoreToolCallIds.clear();
       for (const { part } of walkToolCallTree(messages)) {
         if (this._entries.get(part.toolCallId)?.controller) continue;
         this._pendingRestoreToolCallIds.add(part.toolCallId);
@@ -1099,9 +1102,10 @@ export class ToolInvocationTracker {
     for (const toolCall of walkToolCallTree(messages)) {
       const content = toolCall.part;
       const existing = this._entries.get(content.toolCallId);
-      const isRestoredCall = this._pendingRestoreToolCallIds.delete(
-        content.toolCallId,
-      );
+      // Every part of this snapshot under a restored id is history (C.7).
+      const isRestoredCall =
+        this._pendingRestoreToolCallIds.delete(content.toolCallId) ||
+        restoredToolCallIds.has(content.toolCallId);
 
       if (isRestore || isRestoredCall) {
         // Don't overwrite an already-active entry (e.g. live tool-call

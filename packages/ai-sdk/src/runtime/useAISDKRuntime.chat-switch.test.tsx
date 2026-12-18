@@ -40,7 +40,7 @@ const storedCall = (id: string, name: string): UIMessage[] => [
 ];
 
 it("does not run a stored tool call of a chat switched to while mounted", async () => {
-  const execute = vi.fn(async () => "deleted");
+  const execute = vi.fn(async (_args: unknown) => "deleted");
   let chat = createChat("chat-1", [
     { id: "u1", role: "user", parts: [{ type: "text", text: "hello" }] },
   ]);
@@ -71,9 +71,17 @@ it("does not run a stored tool call of a chat switched to while mounted", async 
       "c2-a",
     ]),
   );
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
-  });
 
-  expect(execute).not.toHaveBeenCalled();
+  // Calls start in snapshot order, so once a call made after the switch has
+  // run, a stored call that was going to run has as well.
+  chat = createChat("chat-2", [
+    ...storedCall("c2", "payroll"),
+    ...storedCall("c3", "scratch"),
+  ]);
+  view.rerender(<Host />);
+  await waitFor(() => expect(execute).toHaveBeenCalled());
+
+  expect(execute.mock.calls.map(([args]) => args)).toEqual([
+    { name: "scratch" },
+  ]);
 });
