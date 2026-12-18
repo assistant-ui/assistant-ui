@@ -2378,7 +2378,7 @@ const recordedCommands = (action: Action) => {
  * prefix stays in the text, hidden, so columns and copies keep it.
  * `column` is where the span sits in `line`.
  */
-function tidy(node: HastElement, line: string, column: number) {
+function tidy(node: HastElement, line: string, column: number, short: boolean) {
   let at = column;
   const visit = (parent: HastElement) => {
     parent.children = parent.children.flatMap((child): HastContent[] => {
@@ -2393,7 +2393,7 @@ function tidy(node: HastElement, line: string, column: number) {
       const before = (i: number) => line[from + i - 1] ?? " ";
       const out: HastContent[] = [];
       let i = 0;
-      for (const path of shortPathsIn(text, line, from)) {
+      for (const path of short ? shortPathsIn(text, line, from) : []) {
         if (path.at < i) continue;
         if (path.at > i) {
           out.push({
@@ -2909,9 +2909,8 @@ const KEEP = "\u2063";
 const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
-/** A heredoc's body: its lines as written, scrolled sideways rather than wrapped. */
-const BODY_CODE =
-  "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre! [&_pre]:overflow-visible! [&_pre]:w-max [&_pre]:min-w-full";
+/** A heredoc's body: its lines as written, each wrapping at its spaces. */
+const BODY_CODE = COMMAND_CODE;
 
 const STRUCK =
   "text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 60%,transparent)";
@@ -3033,7 +3032,9 @@ function CommandPiece({
       ];
     }
     const lines = piece.text.split("\n");
-    const baseIndent = piece.body ? piece.shift - outerCol : piece.shift;
+    const baseIndent = piece.body
+      ? piece.shift - outerCol
+      : piece.shift + (piece.closes ? (piece.under ?? 0) : 0);
     const starts = lines.map((_, i) =>
       lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0),
     );
@@ -3166,7 +3167,7 @@ function CommandPiece({
               }
             }
           }
-          tidy(node, lines[line - 1] ?? "", column);
+          tidy(node, lines[line - 1] ?? "", column, !piece.body);
         },
       },
     ];
@@ -3187,8 +3188,12 @@ function CommandPiece({
       <span
         data-body-from={piece.from}
         data-body-lines={piece.text.split("\n").length}
-        className="block overflow-x-auto"
-        style={outerCol ? { marginInlineStart: `${outerCol}ch` } : undefined}
+        className="border-muted-foreground/20 block border-s"
+        // Under its command, as far in as the command's own wrapped rows, a rule on its left.
+        style={{
+          marginInlineStart: `${outerCol + (piece.under ?? 0)}ch`,
+          paddingInlineStart: "calc(4ch - 1px)",
+        }}
       >
         {highlighted}
       </span>

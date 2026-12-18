@@ -1924,7 +1924,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(guidesOn("1")).toEqual(["0px"]);
   });
 
-  it("draws a heredoc's body as written: its own columns, no guides, no wrapping", async () => {
+  it("draws a heredoc's body under its command, its own columns kept, wrapping, its closing word at the command's level", async () => {
     const command =
       "cd /w && python3 - <<'EOF'\nfor a in b:\n  print(a); print(b)\nEOF\nls";
     render(
@@ -1954,12 +1954,17 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "  print(a); print(b)",
     );
     expect(line(3)!.style.paddingInlineStart).toBe("6ch");
-    expect(line(4)!.style.paddingInlineStart).toBe("4ch");
+    // EOF hangs from the python3 line's column, 2.
+    expect(line(4)!.style.paddingInlineStart).toBe("6ch");
     const body = document.querySelector<HTMLElement>('[data-body-from="2"]')!;
-    expect(body.className).toContain("overflow-x-auto");
+    expect(body.style.marginInlineStart).toBe("2ch");
+    expect(body.className).toContain("border-s");
+    expect(body.className).not.toContain("overflow-x-auto");
     expect(body.firstElementChild!.className).toContain(
-      "[&_pre]:whitespace-pre!",
+      "[&_pre]:whitespace-pre-wrap!",
     );
+    // The next command starts back at its own column.
+    expect(line(5)!.style.paddingInlineStart).toBe("4ch");
   });
 
   it("says what became of each message, and reads a canonical-only prompt", async () => {

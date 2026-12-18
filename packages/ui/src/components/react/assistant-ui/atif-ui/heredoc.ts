@@ -167,6 +167,8 @@ export interface Piece {
   closes?: true;
   /** Its first line's index in the folded command. */
   from: number;
+  /** A heredoc's body or closing word: the indentation of the command that opens it. */
+  under?: number;
 }
 
 const LANGUAGES: Record<string, string> = {
@@ -299,6 +301,7 @@ export function piecesOf(command: string): Piece[] {
           body: true,
           ...(target && { target }),
           openLine: i,
+          under: /^ */.exec(line)![0].length,
           quoted: open[5] === undefined || open[4] === "\\",
           stripTabs,
           from: body,
@@ -310,6 +313,7 @@ export function piecesOf(command: string): Piece[] {
         shift: 0,
         closes: true,
         from: end,
+        under: /^ */.exec(line)![0].length,
       });
     });
     i = next - 1;
