@@ -504,6 +504,14 @@ export class AgUiThreadController {
     this.runtime = runtime;
   }
 
+  /**
+   * The messages applied next come from storage, so a tool call in them
+   * without a result is history and never runs its frontend `execute`.
+   */
+  markNextMessagesAsHistory(): void {
+    this.runtime?.thread.unstable_notifySessionReset();
+  }
+
   detachRuntime() {
     this.runtime = undefined;
     try {

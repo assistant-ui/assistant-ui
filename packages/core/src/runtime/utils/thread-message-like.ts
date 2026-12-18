@@ -191,7 +191,7 @@ export const fromThreadMessageLike = (
         ...common,
         role,
         content: content
-          .map((part): ThreadAssistantMessagePart | null => {
+          .map((part, index): ThreadAssistantMessagePart | null => {
             const type = part.type;
             switch (type) {
               case "text":
@@ -255,7 +255,10 @@ export const fromThreadMessageLike = (
                 );
                 const commonProps = {
                   ...basePart,
-                  toolCallId: part.toolCallId || `tool-${generateId()}`,
+                  // Tool execution is deduplicated by toolCallId, so the
+                  // fallback has to come out identical on every conversion of
+                  // the same message or a stored call is taken for a new one.
+                  toolCallId: part.toolCallId || `tool-${common.id}-${index}`,
                   ...(parentId !== undefined && { parentId }),
                   ...(messages !== undefined && { messages }),
                   ...(interactions !== undefined && {

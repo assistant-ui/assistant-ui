@@ -278,6 +278,7 @@ export function useAgUiRuntime(
               if (!lease.isCurrent()) return;
               core.applyExternalMessages([]);
               core.resetThreadState();
+              core.markNextMessagesAsHistory();
               core.applyExternalMessages(result.messages);
               if (result.state !== undefined) {
                 core.loadExternalState(result.state);

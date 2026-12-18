@@ -527,13 +527,23 @@ function convertParts(
     return [];
   }
 
-  const converted = message.parts
+  // Only the first part carrying a given tool call id is converted. Converting
+  // a part writes the per-call caches below, and the part that stays reads
+  // them the next time it is converted, so a repeat has to be gone by then.
+  const seenToolCallIds = new Set<string>();
+  return message.parts
     .filter(
       (p) =>
         typeof p?.type === "string" &&
         p.type !== "step-start" &&
         (message.role !== "user" || p.type !== "file"),
     )
+    .filter((p) => {
+      if (!isToolUIPart(p) || p.toolCallId == null) return true;
+      if (seenToolCallIds.has(p.toolCallId)) return false;
+      seenToolCallIds.add(p.toolCallId);
+      return true;
+    })
     .map((part) => {
       if (part.type === "text") {
         const status = uiPartStateToStatus(part.state);
@@ -566,7 +576,9 @@ function convertParts(
       if (isToolUIPart(part)) {
         const toolName = getToolName(part) ?? "";
         const toolCallId = part.toolCallId;
-        const argsKeyOrderCacheKey = `${message.id}:${toolCallId}`;
+        // A JSON-encoded pair: whatever characters the two ids contain, a
+        // different message id or call id always gives a different key.
+        const argsKeyOrderCacheKey = JSON.stringify([message.id, toolCallId]);
 
         // A tool call that streamed complete arguments then failed schema
         // validation keeps them in `rawInput`, not `input`; reading `input`
@@ -786,15 +798,6 @@ function convertParts(
       return null;
     })
     .filter(Boolean) as MessageContent[number][];
-
-  const seenToolCallIds = new Set<string>();
-  return converted.filter((part) => {
-    if (part.type === "tool-call" && part.toolCallId != null) {
-      if (seenToolCallIds.has(part.toolCallId)) return false;
-      seenToolCallIds.add(part.toolCallId);
-    }
-    return true;
-  });
 }
 
 export const convertAISDKMessage: useExternalMessageConverter.Callback<
