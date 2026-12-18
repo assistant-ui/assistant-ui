@@ -3,7 +3,7 @@ title: "Transcript"
 description: "Render an ATIF v2.0 coding-agent run as an interactive transcript with inline diffs, shell popovers, and nested subagents."
 ---
 
-`AtifTranscript` renders any recorded coding-agent run in [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134) format (the Agent Trajectory Interchange Format from Harbor). It is completely standalone—no assistant-ui runtime is required—and ships with `atif-ui-core`, a typed `.atif.jsonl` parser and query helpers.
+`AtifTranscript` renders a coding-agent run recorded in [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134) (the Agent Trajectory Interchange Format draft from Harbor; the types in `atif.ts` follow the December 5, 2026 revision, commit `67d6cac`). It needs no assistant-ui runtime and installs `atif-ui-core`, a typed `.atif.jsonl` parser with query helpers, as a dependency.
 
 ## Quick start
 
@@ -25,11 +25,11 @@ export function TraceViewer({ jsonl }: { jsonl: string }) {
 }
 ```
 
-Give `AtifTranscript` a bounded height (such as `h-dvh` or `h-[640px]`) so it scrolls internally with subtle top and bottom edge fades.
-
 - **Compressed files:** decompress `.gz` or `.zst` traces before passing the UTF-8 text to `parseAtif`.
 - **Pre-parsed JSON:** if your server already holds an `AtifTrajectoriesDocument`, pass it straight to `document` without calling `parseAtif`.
 - **Event streams:** `parseAtif` expects a consolidated `"trajectories"` document (`.atif.jsonl`) and throws on raw `"events"` streams (`.atif-e.jsonl`).
+
+Give `AtifTranscript` a bounded height (such as `h-dvh` or `h-[640px]`) so it scrolls internally with top and bottom edge fades.
 
   </Step>
   <Step>
@@ -157,7 +157,7 @@ const commands: BakeoffCommand[] = [
 When present, `AtifTranscript` enables:
 
 - **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command.
-- **Inline heredoc diffs:** Redirects with `before` render the heredoc body as a diff—`before: ""` marks every line added for confirmed new files, `before: "<old>"` diffs against the previous contents, and omitting `before` renders plain syntax-highlighted code.
+- **Inline heredoc diffs:** Redirects with `before` render the heredoc body as a diff: `before: ""` marks every line added for confirmed new files, `before: "<old>"` diffs against the previous contents, and omitting `before` renders plain syntax-highlighted code.
 - **Failure & pipeline clarity:** Commands that never ran after a failed `&&` are struck through, `/dev/null` captures appear under a `discarded` divider, and commands whose stdout went into a pipe show `Piped to <next>` instead of `No output`.
 
 ## API reference
@@ -167,7 +167,7 @@ When present, `AtifTranscript` enables:
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `document` | `AtifTrajectoriesDocument` | required | Parsed ATIF v2.0 trajectories document. |
-| `className` | `string` | — | Merged onto the scrolling root `<div>`. |
+| `className` | `string` | | Merged onto the scrolling root `<div>`. |
 
 All other `<div>` attributes are forwarded to the root element.
 
@@ -179,7 +179,7 @@ All other `<div>` attributes are forwarded to the root element.
 | `atifLineage(doc)` | Groups root trajectories, subagent children by parent action, and non-subagent branches. |
 | `atifTotals(doc)` | Computes aggregate duration, steps, tokens, and cost from session metrics or steps. |
 | `atifModels(doc)` | Returns the deduplicated list of model IDs used across the document. |
-| `atifActionLabel(action, cwd?)` | Formats a structured label (`verb`, `subject`, `description`) for any action. |
+| `atifActionLabel(action, cwd?)` | Returns a structured label (`name`, `description`, `subject` relative to `cwd`, and `change`) for any action. |
 | `atifActionSummary(action)` | Returns a one-line argument summary for an action. |
 | `atifActionFailed(action)` / `atifStepFailed(step)` | Checks error flags, error objects, and non-zero exit codes. |
 | `atifCwd(entry)` / `atifTrajectoryName(entry)` | Reads the working directory and display name of a trajectory. |
