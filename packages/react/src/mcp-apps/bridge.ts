@@ -340,9 +340,9 @@ export function createMcpAppBridge(
             );
             return;
           }
-          let linkProtocol: string;
+          let link: URL;
           try {
-            linkProtocol = new URL(linkParams.url).protocol;
+            link = new URL(linkParams.url);
           } catch {
             errorResponse(
               req.id,
@@ -351,7 +351,7 @@ export function createMcpAppBridge(
             );
             return;
           }
-          if (linkProtocol !== "https:" && linkProtocol !== "http:") {
+          if (link.protocol !== "https:" && link.protocol !== "http:") {
             errorResponse(
               req.id,
               JSONRPC_ERROR.invalidParams,
@@ -360,7 +360,7 @@ export function createMcpAppBridge(
             return;
           }
           respond(req.id, {
-            result: await handlers.openLink({ url: linkParams.url }),
+            result: await handlers.openLink({ url: link.href }),
           });
           return;
         }

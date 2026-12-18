@@ -251,6 +251,22 @@ describe("history", () => {
     expect(resolveWidgetCode(messages, "zzz")).toBeUndefined();
   });
 
+  it("answers about a thread's calls in any order", () => {
+    const thread = [
+      ...messages,
+      {
+        content: [
+          call("a", "show_widget", { title: "w", widget_code: "<p>late</p>" }),
+        ],
+      },
+    ];
+    expect(resolveWidgetCode(thread, "zzz")).toBeUndefined();
+    expect(resolveWidgetCode(thread, "d")).toBe("<p>three</p>");
+    expect(resolveWidgetCode(thread, "c")).toBeUndefined();
+    expect(resolveWidgetCode(thread, "b")).toBe("<p>two</p>");
+    expect(resolveWidgetCode(thread, "a")).toBe("<p>one</p>");
+  });
+
   it("finds the spec earlier render_spec calls built", () => {
     expect(resolveSpecBase(messages, "e", "s")).toBeUndefined();
     expect(resolveSpecBase(messages, "f", "s")?.elements["t"]?.props).toEqual({
@@ -498,6 +514,66 @@ describe("createWidgetToolkit", () => {
       render(<EditWidget {...partProps("b", { title: "w" })} />).container
         .textContent,
     ).toBe("w could not be updated.");
+
+    mocks.messages = [
+      {
+        status: { type: "complete" },
+        content: [
+          first,
+          call("b", "edit_widget", { title: "w", edits: [null] }),
+        ],
+      },
+    ];
+    expect(shown()).toBe(1);
+    expect(
+      render(<EditWidget {...partProps("b", { title: "w" })} />).container
+        .textContent,
+    ).toBe("w could not be updated.");
+  });
+
+  it("replays a thread once for all the calls of a message", () => {
+    let reads = 0;
+    const ids = Array.from({ length: 10 }, (_, index) => `e${index}`);
+    const thread = () => [
+      {
+        content: [
+          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
+          ...ids.map((id) => ({
+            ...call(id, "edit_widget", { title: "w" }),
+            args: {
+              title: "w",
+              get edits() {
+                reads++;
+                return [{ old_string: "missing", new_string: "x" }];
+              },
+            },
+          })),
+        ],
+      },
+    ];
+    resolveWidgetCode(thread(), ids.at(-1)!);
+    const oneReplay = reads;
+    expect(oneReplay).toBeGreaterThan(0);
+
+    reads = 0;
+    mocks.messages = thread();
+    mocks.propStatus = { widget_code: "complete" };
+    const tools = entries(createWidgetToolkit({ renderReport: false }).toolkit);
+    const ShowWidget = tools["show_widget"]!.render;
+    const EditWidget = tools["edit_widget"]!.render;
+    const { container } = render(
+      <>
+        <ShowWidget
+          {...partProps("a", { title: "w", widget_code: "<p>one</p>" })}
+        />
+        {ids.map((id) => (
+          <EditWidget key={id} {...partProps(id, { title: "w" })} />
+        ))}
+      </>,
+    );
+    expect(container.querySelectorAll("[data-gf-widget]")).toHaveLength(1);
+    expect(container.querySelectorAll('[role="note"]')).toHaveLength(10);
+    expect(reads).toBe(oneReplay);
   });
 
   it("returns immediately for a superseded widget's render report", async () => {
@@ -656,6 +732,18 @@ describe("createWidgetToolkit", () => {
     });
   });
 
+  it("shows no status for a loading message that is not a string", () => {
+    const ShowWidget = entries(createWidgetToolkit().toolkit)["show_widget"]!
+      .render;
+    mocks.propStatus = {};
+    const view = render(
+      <ShowWidget
+        {...partProps("a", { title: "w", loading_messages: [{ a: 1 }] })}
+      />,
+    );
+    expect(view.queryByRole("status")).toBeNull();
+  });
+
   it("calls a custom widget onPrompt instead of filling the composer", () => {
     const onPrompt = vi.fn();
     const ShowWidget = entries(
@@ -715,6 +803,83 @@ describe("createWidgetToolkit", () => {
       );
       await vi.advanceTimersByTimeAsync(10_000);
       expect(await late).toMatchObject({ render: { status: "timeout" } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a widget's render report from another thread's call with the same id", async () => {
+    vi.useFakeTimers();
+    try {
+      const tools = entries(createWidgetToolkit().toolkit);
+      const ShowWidget = tools["show_widget"]!.render;
+      const shown = partProps("a", { title: "w", widget_code: "<p>a</p>" });
+      mocks.propStatus = { widget_code: "complete" };
+      mocks.inspection.errors = [{ kind: "error", message: "other thread" }];
+      const sameIdElsewhere = async () => {
+        const pending = tools["show_widget"]!.execute!(
+          { title: "x", widget_code: "<p>x</p>" },
+          { toolCallId: "a" },
+        );
+        await vi.advanceTimersByTimeAsync(10_000);
+        return pending;
+      };
+
+      const fromHistory = render(
+        <ShowWidget {...shown} result={{ ok: true }} />,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { status: "timeout" },
+      });
+      fromHistory.unmount();
+
+      const interrupted = render(<ShowWidget {...shown} />);
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      interrupted.unmount();
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { status: "timeout" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a superseded widget's render report from another thread's call with the same id", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { title: "w", widget_code: "<p>one</p>" };
+      mocks.messages = [
+        {
+          content: [
+            call("a", "show_widget", first),
+            call("b", "show_widget", { title: "w", widget_code: "<p>two</p>" }),
+          ],
+        },
+      ];
+      const tools = entries(createWidgetToolkit().toolkit);
+      const ShowWidget = tools["show_widget"]!.render;
+      const sameIdElsewhere = async () => {
+        const pending = tools["show_widget"]!.execute!(
+          { title: "x", widget_code: "<p>x</p>" },
+          { toolCallId: "a" },
+        );
+        await vi.advanceTimersByTimeAsync(10_000);
+        return pending;
+      };
+
+      const fromHistory = render(
+        <ShowWidget {...partProps("a", first)} result={{ ok: true }} />,
+      );
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { feedback: expect.stringContaining("had not finished") },
+      });
+      fromHistory.unmount();
+
+      render(<ShowWidget {...partProps("a", first)} />).unmount();
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { feedback: expect.stringContaining("had not finished") },
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -783,6 +948,38 @@ describe("createWidgetToolkit", () => {
     expect(mocks.preview).toHaveBeenLastCalledWith("<p>b</p>", {
       product: "app",
       unsafeShimDomain: "usercontent.example",
+    });
+  });
+
+  it("previews under the policy and styles of the displayed widgets", async () => {
+    mocks.preview.mockResolvedValue({
+      ok: true,
+      kind: "html",
+      width: 680,
+      height: 90,
+      blank: false,
+      errors: [],
+      console: [],
+    });
+    const csp = { cdnOrigins: [], imageOrigins: ["https://images.example"] };
+    const tools = entries(
+      createWidgetToolkit({ widget: { csp, css: "p{margin:0}" } }).toolkit,
+    );
+    await tools["preview_widget"]!.execute!({
+      widget_code: "<p>a</p>",
+      width: 400,
+    });
+    expect(mocks.preview).toHaveBeenCalledWith("<p>a</p>", {
+      csp,
+      css: "p{margin:0}",
+      width: 400,
+    });
+    const strict = entries(
+      createWidgetToolkit({ widget: { csp: "default-src 'none'" } }).toolkit,
+    );
+    await strict["preview_widget"]!.execute!({ widget_code: "<p>b</p>" });
+    expect(mocks.preview).toHaveBeenLastCalledWith("<p>b</p>", {
+      csp: "default-src 'none'",
     });
   });
 

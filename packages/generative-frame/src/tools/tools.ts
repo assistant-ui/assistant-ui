@@ -274,10 +274,13 @@ export function createWidgetTools<
             console: [],
           };
         }
+        const { width, appearance } = input;
         return options.preview(input.widget_code, {
-          ...(input.width !== undefined ? { width: input.width } : {}),
-          ...(input.appearance !== undefined
-            ? { appearance: input.appearance }
+          ...(typeof width === "number" && Number.isFinite(width)
+            ? { width: Math.min(1600, Math.max(240, width)) }
+            : {}),
+          ...(appearance === "light" || appearance === "dark"
+            ? { appearance }
             : {}),
         });
       },

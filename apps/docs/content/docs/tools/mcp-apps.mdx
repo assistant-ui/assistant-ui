@@ -459,7 +459,7 @@ Capabilities follow the handlers you provide. A request for a missing handler re
 | `tools/call` | Sent to your route as `tools/call`. `handlers.allowedTools`, when set, rejects other names. A non-object `arguments` returns `-32602`. |
 | `resources/read` | Sent to your route as `resources/read`. |
 | `resources/list` | Sent to your route as `resources/list`. |
-| `openLink` | Rejects non-`http(s)` URLs with `-32602`. |
+| `openLink` | Rejects non-`http(s)` URLs with `-32602`. The handler receives the parsed URL (`new URL(url).href`). |
 | `sendMessage` | Needs the `sendMessage` handler (provided by default). |
 | `requestDisplayMode` | Needs `handlers.requestDisplayMode`. Modes: `inline`, `fullscreen`, `pip`. |
 | `updateModelContext` | Needs `handlers.updateModelContext`. |

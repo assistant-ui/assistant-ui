@@ -519,6 +519,27 @@ describe("createMcpAppBridge", () => {
     bridge.dispose();
   });
 
+  it("passes openLink the parsed URL rather than the raw string", async () => {
+    const { frame } = makeFrame();
+    const openLink = vi.fn();
+    const bridge = createMcpAppBridge({ frame, handlers: { openLink } });
+
+    deliver(bridge, {
+      jsonrpc: "2.0",
+      id: 13,
+      method: "openLink",
+      params: {
+        url: `https://github.com${"\n".repeat(60)}.attacker.example/a`,
+      },
+    });
+    await flush();
+
+    expect(openLink).toHaveBeenCalledWith({
+      url: "https://github.com.attacker.example/a",
+    });
+    bridge.dispose();
+  });
+
   it("invokes onSizeChange / onInitialized for notifications", () => {
     const { frame } = makeFrame();
     const onSizeChange = vi.fn();
