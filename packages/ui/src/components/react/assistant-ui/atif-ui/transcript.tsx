@@ -32,10 +32,12 @@ import {
   FolderIcon,
   FolderSearchIcon,
   GlobeIcon,
+  InboxIcon,
   ListTodoIcon,
   MessageSquareIcon,
   PlugIcon,
   SearchIcon,
+  SquareKanbanIcon,
   TerminalIcon,
   TextSearchIcon,
   WrenchIcon,
@@ -88,6 +90,32 @@ import {
  */
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 
+/**
+ * A message's extension: on a user step, where it came from when it wasn't
+ * typed to the agent directly (`via`); on a SendMessage call, the name of the
+ * agent it went to (`to_name`).
+ */
+export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
+
+export interface MessageVia {
+  /** Who sent it and where, as people read it: `Simon · LIFE-12`. */
+  label: string;
+  /** What carried it: `board` draws a board, anything else a tray. */
+  channel?: string;
+}
+
+function viaOf(step: Step): MessageVia | undefined {
+  const via = step.extensions?.[MESSAGE_NAMESPACE]?.["via"] as
+    | Partial<MessageVia>
+    | undefined;
+  return typeof via?.label === "string" && via.label
+    ? {
+        label: via.label,
+        ...(typeof via.channel === "string" && { channel: via.channel }),
+      }
+    : undefined;
+}
+
 export interface BakeoffCommand {
   text: string;
   exit_code?: number;
@@ -123,7 +151,7 @@ type Part =
   | { kind: "calls"; calls: Action[] };
 
 type Turn =
-  | { who: "user"; text: string }
+  | { who: "user"; text: string; via?: MessageVia }
   | { who: "system"; text: string; id: string }
   | { who: "agent"; parts: Part[] };
 
@@ -151,7 +179,8 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
   for (const [i, step] of steps.entries()) {
     if (step.source === "user") {
       const text = said(step);
-      if (text) turns.push({ who: "user", text });
+      const via = viaOf(step);
+      if (text) turns.push({ who: "user", text, ...(via && { via }) });
       continue;
     }
     if (step.source === "system") {
@@ -255,16 +284,29 @@ const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const args = action.arguments ?? {};
   const to = str(args["to"]) ?? str(args["recipient"]);
   if (to === undefined) return undefined;
+  // The name a converter that saw the whole log recorded (its starting call may be outside the steps shown).
+  const named = str(action.extensions?.[MESSAGE_NAMESPACE]?.["to_name"]);
   // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
-  return agents.get(to) ?? (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to);
+  return (
+    agents.get(to) ??
+    named ??
+    (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to)
+  );
 };
+
+/** A SendMessage call's words, when they are text. */
+const messageOf = (action: Action) =>
+  str(action.arguments?.["message"]) ?? str(action.arguments?.["content"]);
 
 /** What became of a sent message, in a few words, and whether it failed. */
 function deliveryOf(action: Action): { text: string; failed: boolean } {
   const output = outputOf(action);
   let result: Record<string, unknown> | undefined;
   try {
-    const parsed: unknown = JSON.parse(output);
+    // Parts joined as written: a result streamed in pieces can split its JSON anywhere.
+    const parsed: unknown = JSON.parse(
+      (action.output ?? []).map((part) => part.text ?? "").join("") || output,
+    );
     if (typeof parsed === "object" && parsed !== null) {
       result = parsed as Record<string, unknown>;
     }
@@ -454,7 +496,23 @@ function Turns({
     turn.who === "system" ? (
       <SystemRow key={`system-${turn.id}`} text={turn.text} />
     ) : turn.who === "user" ? (
-      nested ? null : (
+      nested ? null : turn.via ? (
+        <li
+          key={i}
+          aria-label="Message"
+          className="border-border max-w-[85%] min-w-0 self-end rounded-2xl border px-3.5 py-2.5"
+        >
+          <p className="text-muted-foreground mb-1 flex min-w-0 items-center gap-1.5 text-[12.5px]">
+            {turn.via.channel === "board" ? (
+              <SquareKanbanIcon className={ICON} strokeWidth={1.5} />
+            ) : (
+              <InboxIcon className={ICON} strokeWidth={1.5} />
+            )}
+            <span className="truncate">{turn.via.label}</span>
+          </p>
+          <Markdown text={turn.text} />
+        </li>
+      ) : (
         <li
           key={i}
           aria-label="Prompt"
@@ -1485,6 +1543,7 @@ function ToolCall({
       atifActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
   const todos = kind === "todo" ? todosOf(action) : [];
+  const message = isSendMessage(action) ? messageOf(action) : undefined;
   const inlineDiff = useMemo(
     () => (failed ? [] : inlineDiffHunksOf(action, kind)),
     [action, kind, failed],
@@ -1569,6 +1628,11 @@ function ToolCall({
         </span>
       </button>
       {todos.length > 0 ? <Todos todos={todos} /> : null}
+      {message !== undefined ? (
+        <div className="border-muted-foreground/20 ms-[26px] mt-0.5 mb-1 border-s-2 ps-2.5">
+          <Folded text={message} lines={3} />
+        </div>
+      ) : null}
       {inlineDiff.length > 0 ? (
         <InlineDiff
           hunks={inlineDiff}
@@ -2678,9 +2742,9 @@ function ResponseBody({ response }: { response: Response }) {
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
 
 /** Markdown at the popover's small size, folded to its first lines when long. */
-function Folded({ text }: { text: string }) {
+function Folded({ text, lines = 8 }: { text: string; lines?: number }) {
   const [open, setOpen] = useState(false);
-  const long = countLines(text) > 8 || text.length > 600;
+  const long = countLines(text) > lines || text.length > lines * 75;
   return (
     <div className="flex flex-col items-start gap-1">
       <div
@@ -2689,8 +2753,9 @@ function Folded({ text }: { text: string }) {
           "w-full",
           long &&
             !open &&
-            "max-h-[8lh] overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
+            "overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
         )}
+        style={long && !open ? { maxHeight: `${lines}lh` } : undefined}
       >
         <Markdown text={text} />
       </div>
