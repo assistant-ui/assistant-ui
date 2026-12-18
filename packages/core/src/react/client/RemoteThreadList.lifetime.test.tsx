@@ -503,6 +503,43 @@ describe("RemoteThreadList body lifetimes", () => {
     },
   );
 
+  it.each([
+    ["scope", { __internal_scopeId: "alice" }, { __internal_scopeId: "bob" }],
+    ["store key", { storeKey: "alice" }, { storeKey: "bob" }],
+  ] as const)(
+    "rejects a carried draft's initialization on a replacement adapter with another %s",
+    async (_name, replacedIdentity, replacementIdentity) => {
+      const replaced = deferred<{ remoteId: string }>();
+      const setup = mount(
+        makeAdapter({
+          ...replacedIdentity,
+          initialize: vi.fn(() => replaced.promise),
+        }),
+        { preserveDraftOnAdapterChange: true },
+      );
+      const threads = setup.handle.getClient().threads;
+      await threads.getLoadThreadsPromise();
+      const draftId = threads.getState().mainThreadId;
+      const initialization = threads.item({ id: draftId }).initialize();
+
+      const replacement = makeAdapter(replacementIdentity);
+      setup.replaceAdapter(replacement);
+      await vi.waitFor(async () => {
+        await setup.handle.getClient().threads.reload();
+        expect(replacement.list).toHaveBeenCalled();
+      });
+      replaced.resolve({ remoteId: "replaced-remote" });
+
+      const error = await initialization.catch((reason: unknown) => reason);
+      expect(isSilentRuntimeAction(error)).toBe(true);
+      expect(replacement.initialize).not.toHaveBeenCalled();
+      expect(setup.handle.getClient().threads.getState().mainThreadId).not.toBe(
+        draftId,
+      );
+      setup.handle.destroy();
+    },
+  );
+
   it("rejects an initialization whose draft the replacement adapter drops", async () => {
     const replaced = deferred<{ remoteId: string }>();
     const setup = mount(

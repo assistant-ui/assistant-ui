@@ -88,6 +88,15 @@ const adapterStoreIdentity = (
   adapter: RemoteThreadListAdapter,
 ): string | RemoteThreadListAdapter => adapter.storeKey ?? adapter;
 
+const hasSameScope = (
+  previous: RemoteThreadListAdapter,
+  next: RemoteThreadListAdapter,
+) =>
+  previous.__internal_scopeId === next.__internal_scopeId &&
+  (previous.storeKey === undefined ||
+    next.storeKey === undefined ||
+    previous.storeKey === next.storeKey);
+
 export type RemoteThreadListProps = {
   /**
    * Swapping this to a different backing store does not reload the list. Call `reload()` after a genuine swap. Adapters with the same `storeKey` share optimistic state and in-flight mutations; without `storeKey`, a new object is a different store. `reload()` after a different store identity resets selection and cached records before loading.
@@ -905,7 +914,15 @@ const useRemoteThreadList = (
         draftId === undefined
           ? undefined
           : getThreadData(store.baseValue, draftId);
-      const preservedDraft = draft?.status === "new" ? draft : undefined;
+      // A draft, typed or with its first message waiting for its thread to
+      // be created, belongs to one account or workspace and is not handed to
+      // another.
+      const abandonedDraft =
+        draft?.status === "new" && !hasSameScope(session.adapterAtLoad, adapter)
+          ? draft
+          : undefined;
+      const preservedDraft =
+        draft?.status === "new" && !abandonedDraft ? draft : undefined;
       session.adapterGeneration++;
       session.mutations = new ThreadMutationQueue();
       session.titleStates.clear();
@@ -927,7 +944,7 @@ const useRemoteThreadList = (
       session.pendingEnsures.clear();
       session.adapterAtLoad = adapter;
       session.storeIdentityAtLoad = storeIdentity;
-      return { preserveControlled, preservedDraft };
+      return { preserveControlled, preservedDraft, abandonedDraft };
     }
     store.update({
       ...store.baseValue,
@@ -943,9 +960,23 @@ const useRemoteThreadList = (
   ]);
 
   const reloadHostedList = useCallback(() => {
-    if (prepareReload()) {
+    const change = prepareReload();
+    if (change) {
+      const { abandonedDraft } = change;
+      let state = store.baseValue;
+      if (abandonedDraft) {
+        const seeded = seedNewThread(
+          deleteThreadReducer(state, abandonedDraft.id, undefined),
+        );
+        state = seeded.state;
+        lifetimes.release(abandonedDraft.id);
+        session.startedIds.delete(abandonedDraft.id);
+        setStartedIds([...session.startedIds]);
+        if (session.mainThreadId === abandonedDraft.id)
+          assignMainThreadId(seeded.id);
+      }
       store.reset({
-        ...store.baseValue,
+        ...state,
         cursor: undefined,
         isLoading: true,
         loadError: undefined,
@@ -953,7 +984,14 @@ const useRemoteThreadList = (
       session.replaceListPending = true;
     }
     return getLoadThreadsPromise();
-  }, [getLoadThreadsPromise, prepareReload, session, store]);
+  }, [
+    assignMainThreadId,
+    getLoadThreadsPromise,
+    lifetimes,
+    prepareReload,
+    session,
+    store,
+  ]);
 
   const reload = useCallback(() => {
     if (ensureThread) return reloadHostedList();
@@ -998,6 +1036,7 @@ const useRemoteThreadList = (
 
   useEffect(() => {
     if (ensureThread && adapter !== session.adapterAtLoad)
+      // oxlint-disable-next-line react/set-state-in-effect -- a draft sent under the replaced adapter's scope has to leave the page in the same pass that resets the list for the replacement
       void reloadHostedList();
   }, [adapter, ensureThread, reloadHostedList, session]);
 
