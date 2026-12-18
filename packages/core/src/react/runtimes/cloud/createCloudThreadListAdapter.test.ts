@@ -55,6 +55,18 @@ describe("createCloudThreadListAdapter", () => {
     });
   });
 
+  it("reports its scope on the cloud adapter and the in-memory fallback", () => {
+    const cloud = makeCloud() as unknown as AssistantCloud;
+    expect(
+      createCloudThreadListAdapter({ cloud, scopeId: "workspace-a" })
+        .__internal_scopeId,
+    ).toBe("workspace-a");
+    expect(
+      createCloudThreadListAdapter({ scopeId: "workspace-b" })
+        .__internal_scopeId,
+    ).toBe("workspace-b");
+  });
+
   it("keeps custom metadata in the in-memory cloud fallback", async () => {
     const adapter = createCloudThreadListAdapter({});
 

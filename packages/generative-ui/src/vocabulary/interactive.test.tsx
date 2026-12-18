@@ -174,6 +174,15 @@ describe("interactiveVocabulary", () => {
     );
   });
 
+  it("Slider shows a label only when it is text", () => {
+    const slider = (label: unknown) =>
+      render({ $type: "Slider", label, min: 0, max: 10 });
+    expect(slider("Volume")).toContain(
+      '<span data-aui="slider-label">Volume</span>',
+    );
+    expect(slider([[["Volume"]]])).not.toContain("Volume");
+  });
+
   it("Checkbox renders a label wrapping the input and a checkbox-label span", () => {
     const html = render({ $type: "Checkbox", label: "Accept terms" });
     expect(html).toContain('data-aui="checkbox"');

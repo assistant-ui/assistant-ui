@@ -488,6 +488,14 @@ describe("DiffView", () => {
     expect(frame).toContain("-");
   });
 
+  it("renders the empty state when a no-newline marker directly follows a hunk header", async () => {
+    const frame = await renderFrame(
+      <DiffView patch={"@@ -1 +1 @@\n\\ No newline at end of file\n"} />,
+    );
+
+    expect(frame).toBe("No diff content");
+  });
+
   it("renders from oldFile/newFile", async () => {
     const frame = await renderFrame(
       <DiffView

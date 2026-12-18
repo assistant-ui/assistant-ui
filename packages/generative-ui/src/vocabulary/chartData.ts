@@ -1,3 +1,5 @@
+import { repeatedLabel } from "./repeatedLabel";
+
 export const CHART_HEIGHT = 40;
 export const CHART_WIDTH = 100;
 
@@ -149,7 +151,7 @@ export const tooltipText = (
   index: number,
   value: number,
 ) =>
-  `${seriesLabel ? `${seriesLabel}, ` : ""}${pointLabel || index + 1}: ${formatTick(value)}`;
+  `${seriesLabel ? `${repeatedLabel(seriesLabel)}, ` : ""}${pointLabel || index + 1}: ${formatTick(value)}`;
 
 export const seriesColor = (
   series: NormalizedChartSeries,

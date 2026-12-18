@@ -63,6 +63,53 @@ describe("createAgUiSubscriber", () => {
     });
   });
 
+  it("keeps a delta that copies past the limit from the client's own state", () => {
+    const { subscriber, dispatch } = createSubscriber();
+    const selfCopies = (count: number) => [
+      { op: "add", path: "/a", value: [] },
+      ...Array.from({ length: count }, () => ({
+        op: "copy",
+        from: "/a",
+        path: "/a/-",
+      })),
+    ];
+    const stateDelta = (count: number) => ({
+      type: "STATE_DELTA",
+      delta: selfCopies(count),
+    });
+    const activityDelta = (count: number) => ({
+      type: "ACTIVITY_DELTA",
+      messageId: "act-1",
+      activityType: "progress",
+      patch: selfCopies(count),
+    });
+
+    expect(
+      subscriber.onStateDeltaEvent?.({ event: stateDelta(3), state: {} }),
+    ).toBeUndefined();
+    expect(
+      subscriber.onStateDeltaEvent?.({ event: stateDelta(30), state: {} }),
+    ).toEqual({ stopPropagation: true });
+    expect(
+      subscriber.onActivityDeltaEvent?.({
+        event: activityDelta(3),
+        activityMessage: { content: { step: 1 } },
+      }),
+    ).toBeUndefined();
+    expect(
+      subscriber.onActivityDeltaEvent?.({
+        event: activityDelta(30),
+        activityMessage: { content: { step: 1 } },
+      }),
+    ).toEqual({ stopPropagation: true });
+    expect(dispatch.mock.calls).toEqual([
+      [stateDelta(3)],
+      [stateDelta(30)],
+      [activityDelta(3)],
+      [activityDelta(30)],
+    ]);
+  });
+
   it("logs step boundaries and dispatches nothing", () => {
     const { subscriber, dispatch, logger } = createSubscriber();
     const started = { type: "STEP_STARTED", stepName: "plan" };

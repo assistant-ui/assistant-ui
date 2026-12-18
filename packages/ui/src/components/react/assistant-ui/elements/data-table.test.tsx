@@ -406,6 +406,28 @@ describe("DataTable", () => {
     expect(screen.getAllByText("Feb 29, 2024")).toHaveLength(2);
   });
 
+  it("keeps epoch milliseconds outside the Date range as raw text", () => {
+    const { container } = render(
+      <DataTable
+        columns={[
+          { key: "name", label: "Name", priority: "primary" },
+          { key: "released", label: "Released", format: { kind: "date" } },
+        ]}
+        rows={[
+          { name: "Beyond", released: 8640000000000001 },
+          { name: "Real", released: Date.UTC(2026, 8, 26, 12) },
+        ]}
+        defaultSort={{ key: "released", direction: "asc" }}
+        locale="en-US"
+      />,
+    );
+
+    expect(tableRows(container)).toEqual([
+      "RealSep 26, 2026",
+      "Beyond8640000000000001",
+    ]);
+  });
+
   it("suppresses relative-date hydration warnings without a reference time", async () => {
     const container = document.createElement("div");
     let root: Root | undefined;

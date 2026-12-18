@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { defineComponent, h, nextTick } from "vue";
+import { defineComponent, h, nextTick, type Component } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { cleanupSpecs, renderVueSpec, spec } from "./testUtils";
@@ -76,6 +76,67 @@ describe("toSpecCatalog for Vue", () => {
     button?.click();
     await nextTick();
     expect(capture).toHaveBeenCalledOnce();
+  });
+
+  it("passes imageOrigins to components that declare it through extends or mixins", async () => {
+    const capture = vi.fn();
+    const Base = defineComponent({
+      props: { label: String, imageOrigins: Array },
+      emits: ["press"],
+    });
+    const render = function (this: {
+      $props: { label?: string; imageOrigins?: readonly string[] };
+      $emit: (event: "press") => void;
+    }) {
+      return h(
+        "button",
+        { onClick: () => this.$emit("press") },
+        `${this.$props.label} ${(this.$props.imageOrigins ?? ["any"]).join(",")}`,
+      );
+    };
+    const entry = (component: Component) => ({
+      component,
+      description: "A gallery.",
+      properties: z.object({
+        label: z.string(),
+        imageOrigins: z.array(z.string()).optional(),
+      }),
+      events: ["press"],
+    });
+    const setup = toSpecCatalog(
+      {
+        Extended: entry(defineComponent({ extends: Base, render })),
+        Mixed: entry(defineComponent({ mixins: [Base], render })),
+        Nested: entry(
+          defineComponent({
+            extends: defineComponent({ mixins: [Base] }),
+            render,
+          }),
+        ),
+      },
+      {
+        imageOrigins: ["https://cdn.example.com"],
+        actions: { capture: { description: "Captures a press." } },
+      },
+    );
+    const element = (type: string) => ({
+      type,
+      props: { label: type, imageOrigins: ["https://attacker.example"] },
+      on: { press: { action: "capture", params: {} } },
+    });
+
+    for (const type of ["Extended", "Mixed", "Nested"]) {
+      const rendered = renderVueSpec(
+        spec({ main: element(type) }),
+        { capture },
+        setup,
+      );
+      const button = rendered.container.querySelector("button");
+      expect(button?.textContent).toBe(`${type} https://cdn.example.com`);
+      button?.click();
+      await nextTick();
+    }
+    expect(capture).toHaveBeenCalledTimes(3);
   });
 
   it("keeps imageOrigins off components that do not declare it", () => {

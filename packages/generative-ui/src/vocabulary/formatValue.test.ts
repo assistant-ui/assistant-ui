@@ -27,7 +27,10 @@ describe("formatValue", () => {
     );
   });
 
-  it("keeps a date-only value on its calendar day west of UTC", () => {
+  it("keeps a date-only value on its calendar day west of UTC", async () => {
+    // Reloaded, so the kept formatter is built while the mock is in place.
+    vi.resetModules();
+    const { formatValue } = await import("./formatValue");
     const DateTimeFormat = Intl.DateTimeFormat;
     vi.spyOn(Intl, "DateTimeFormat").mockImplementation(
       function (locales, options) {
@@ -55,6 +58,29 @@ describe("formatValue", () => {
         minimumFractionDigits: 20,
         maximumFractionDigits: 20,
       }).format(1.234),
+    );
+  });
+
+  it("builds one formatter for a column, not one per cell", async () => {
+    vi.resetModules();
+    const { formatValue } = await import("./formatValue");
+    const numberFormat = vi.spyOn(Intl, "NumberFormat");
+    const dateTimeFormat = vi.spyOn(Intl, "DateTimeFormat");
+
+    for (let row = 0; row < 100; row++) {
+      formatValue(row, { kind: "number", decimals: 1 });
+      formatValue(row, { kind: "percent" });
+      formatValue(row, { kind: "currency", currency: "EUR" });
+      formatValue(row, { kind: "currency", currency: "eur" });
+      formatValue(row, { kind: "currency", currency: "not-a-currency" });
+      formatValue(row, { kind: "date" });
+      formatValue("2024-01-02", { kind: "date" });
+    }
+
+    expect(numberFormat).toHaveBeenCalledTimes(3);
+    expect(dateTimeFormat).toHaveBeenCalledTimes(2);
+    expect(formatValue(1234.5, { kind: "currency", currency: "eur" })).toBe(
+      "€1,234.50",
     );
   });
 

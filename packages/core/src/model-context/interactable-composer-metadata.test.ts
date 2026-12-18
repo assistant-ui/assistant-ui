@@ -78,6 +78,28 @@ describe("unstable_getInteractableSnapshots", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("drops malformed entries", () => {
+    const interactables = [
+      null,
+      "x",
+      [],
+      { id: 1, name: "note", state: {} },
+      { id: "b", state: {} },
+      { id: "c", name: "note", state: {}, partial: "false" },
+      entry("a", { v: 1 }),
+    ] as Unstable_InteractableSnapshotEntry[];
+    expect(unstable_getInteractableSnapshots(userMsg(interactables))).toEqual([
+      entry("a", { v: 1 }),
+    ]);
+  });
+
+  it("returns the stored array itself when every entry is well-formed", () => {
+    const interactables = [entry("a", { v: 1 })];
+    expect(unstable_getInteractableSnapshots(userMsg(interactables))).toBe(
+      interactables,
+    );
+  });
 });
 
 describe("unstable_formatInteractableSnapshot", () => {
@@ -446,6 +468,17 @@ describe("unstable_getInteractableVersions", () => {
         "note",
       ),
     ).toEqual([]);
+  });
+
+  it("skips malformed snapshot entries in stored history", () => {
+    const stored = [null, entry("a", { v: 1 }, "note")];
+    expect(
+      unstable_getInteractableVersions(
+        [userMsg(stored as Unstable_InteractableSnapshotEntry[])],
+        "a",
+        "note",
+      ),
+    ).toEqual([{ state: { v: 1 }, origin: "user-edit" }]);
   });
 
   it("records create, user-edit, and update versions in order", () => {

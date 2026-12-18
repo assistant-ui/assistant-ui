@@ -86,6 +86,8 @@ type ConversionContext = {
   readonly surface: "message" | "modal";
   readonly warnings: SlackConversionWarning[];
   readonly omittedPasswordNames: Set<string>;
+  /** Key lists of the objects {@link exceedsButtonValueCap} met that are too wide to fit a button value, kept for the whole conversion because many buttons of a tree can hold the same object. */
+  readonly widePayloadKeys: WeakMap<object, readonly string[]>;
   fieldBlockIdSequence: number;
   dateTimePairSequence: number;
   markdownCharacters: number;
@@ -163,6 +165,9 @@ const clampText = (
 // Slack resolves these in raw text, even inside code spans and after punctuation, so every occurrence is joined except after a letter or digit, where an email address would break.
 const BROADCAST_MENTION =
   /(^|[^A-Za-z0-9])@(here|channel|everyone)(?![A-Za-z0-9])/gi;
+
+// Escaping leaves a longer word such as `@channels` unjoined, so a clamp that ends the text right after the name turns it into a mention.
+const CUT_BROADCAST_MENTION = /(^|[^A-Za-z0-9])@(?:here|channel|everyone)$/i;
 
 const escapeMrkdwnEntities = (value: string): string =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -271,9 +276,11 @@ const clampEscapedMrkdwn = (
   const clamped = clampText(value, cap, component, field, context);
   if (clamped.length === value.length) return clamped;
   const entityStart = clamped.lastIndexOf("&");
-  return entityStart > clamped.lastIndexOf(";")
-    ? clamped.slice(0, entityStart)
-    : clamped;
+  const whole =
+    entityStart > clamped.lastIndexOf(";")
+      ? clamped.slice(0, entityStart)
+      : clamped;
+  return whole.replace(CUT_BROADCAST_MENTION, "$1");
 };
 
 const clampMrkdwn = (
@@ -393,6 +400,14 @@ const collectOmittedPasswordNames = (
   }
 };
 
+const isOmittedPasswordReference = (
+  value: Record<string, unknown>,
+  names: ReadonlySet<string>,
+): boolean =>
+  typeof value["$field"] === "string" &&
+  names.has(value["$field"]) &&
+  Object.keys(value).every((key) => key === "$field" || key === "fallback");
+
 const withoutOmittedPasswordFallbacks = (
   value: unknown,
   names: ReadonlySet<string>,
@@ -407,11 +422,7 @@ const withoutOmittedPasswordFallbacks = (
     );
   }
   if (!isRecord(value)) return value;
-  if (
-    typeof value["$field"] === "string" &&
-    names.has(value["$field"]) &&
-    Object.keys(value).every((key) => key === "$field" || key === "fallback")
-  ) {
+  if (isOmittedPasswordReference(value, names)) {
     return { $field: value["$field"] };
   }
   return Object.fromEntries(
@@ -422,6 +433,87 @@ const withoutOmittedPasswordFallbacks = (
   );
 };
 
+/** Signals an action payload whose JSON is certain to be longer than {@link BUTTON_VALUE_CAP}. */
+class ActionPayloadTooLargeError extends Error {}
+
+/** Whether JSON serializes `value` from its own shape: not a member an object omits, not a boxed primitive written as what it wraps, and not something whose `toJSON` decides the output. */
+const isWrittenAsIs = (value: unknown): boolean =>
+  typeof value === "object"
+    ? value === null ||
+      !(
+        value instanceof String ||
+        value instanceof Number ||
+        value instanceof Boolean ||
+        typeof (value as { toJSON?: unknown }).toJSON === "function"
+      )
+    : typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean";
+
+/**
+ * Whether an action payload serializes to more than {@link BUTTON_VALUE_CAP}
+ * characters. Each value is counted at the shortest JSON it could produce, and
+ * the count ends as soon as it is over the cap. An omitted password's fallback
+ * adds nothing, since it never reaches the output.
+ *
+ * The buttons of one tree can all hold the same large value, so without this
+ * every one of them would copy and serialize that value in full only for the
+ * result to be dropped.
+ */
+const exceedsButtonValueCap = (
+  payload: Record<string, unknown>,
+  context: ConversionContext,
+): boolean => {
+  let length = 0;
+  // The containers the count is currently inside, from the root inward. Once the count is over the cap they are left in place.
+  const open: object[] = [];
+  const passesCap = (value: unknown): boolean => {
+    if (typeof value === "string") length += value.length + 2;
+    else if (typeof value !== "object") length += 1;
+    else if (value === null) length += 4;
+    else {
+      open.push(value);
+      length += 2;
+      if (length > BUTTON_VALUE_CAP) return true;
+      if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index += 1) {
+          const item: unknown = value[index];
+          // An array writes something for every slot, `null` at the least, so a slot is worth one character whatever it holds.
+          if (passesCap(isWrittenAsIs(item) ? item : 0)) return true;
+        }
+      } else {
+        const record = value as Record<string, unknown>;
+        let keys = context.widePayloadKeys.get(record);
+        if (keys === undefined) {
+          keys = Object.keys(record);
+          // A shared object is visited once per button that reads it, so any but a small one keeps its key list.
+          if (keys.length > 16) {
+            context.widePayloadKeys.set(record, keys);
+          }
+        }
+        const reference =
+          keys.length <= 2 &&
+          isOmittedPasswordReference(record, context.omittedPasswordNames);
+        for (const key of keys) {
+          if (reference && key === "fallback") continue;
+          const item = record[key];
+          if (!isWrittenAsIs(item)) continue;
+          length += key.length + 3;
+          if (passesCap(item)) return true;
+        }
+      }
+      open.pop();
+    }
+    return length > BUTTON_VALUE_CAP;
+  };
+  if (!isWrittenAsIs(payload) || !passesCap(payload)) return false;
+  // A payload that contains itself keeps adding to the count until it is over the cap, yet `JSON.stringify` refuses it rather than finding it too long.
+  if (new Set(open).size < open.length) {
+    throw new TypeError("Action payload is circular.");
+  }
+  return true;
+};
+
 const actionValue = (
   action: unknown,
   context: ConversionContext,
@@ -429,6 +521,9 @@ const actionValue = (
   if (!isRecord(action)) return undefined;
   const { type: _type, ...payload } = action;
   if (Object.keys(payload).length === 0) return undefined;
+  if (exceedsButtonValueCap(payload, context)) {
+    throw new ActionPayloadTooLargeError();
+  }
   const serialized = JSON.stringify(
     context.omittedPasswordNames.size === 0
       ? payload
@@ -445,17 +540,21 @@ const buttonElement = (
   context: ConversionContext,
 ): SlackButtonElement => {
   let value: string | undefined;
+  let tooLarge = false;
   try {
     value = actionValue(action, context);
-  } catch {
-    warn(
-      context,
-      "dropped",
-      component,
-      "value was dropped because the action payload could not be serialized.",
-    );
+  } catch (error) {
+    tooLarge = error instanceof ActionPayloadTooLargeError;
+    if (!tooLarge) {
+      warn(
+        context,
+        "dropped",
+        component,
+        "value was dropped because the action payload could not be serialized.",
+      );
+    }
   }
-  if (value !== undefined && value.length > BUTTON_VALUE_CAP) {
+  if (tooLarge || (value !== undefined && value.length > BUTTON_VALUE_CAP)) {
     warn(
       context,
       "dropped",
@@ -1426,13 +1525,20 @@ const convertListItem = (
  * markdown and data-table budgets that surviving blocks still need; only its
  * `dropped` warnings are forwarded, because those describe the tree the caller
  * wrote, while a clamp or a fallback would describe content never delivered.
+ * The scratch markdown budget starts out spent: a `Markdown` yields one block
+ * with or without it, so the answer is the same, while an open budget would
+ * pay for a full native escape on every discarded child.
  */
 const discardedChild = (
   child: NormalizedUINode,
   context: ConversionContext,
   depth: number,
 ): boolean => {
-  const scratch: ConversionContext = { ...context, warnings: [] };
+  const scratch: ConversionContext = {
+    ...context,
+    warnings: [],
+    markdownExhausted: true,
+  };
   const produced = convertSequence(child, scratch, depth).length > 0;
   const lost = scratch.warnings.filter((warning) => warning.code === "dropped");
   context.warnings.push(...lost);
@@ -2308,6 +2414,7 @@ export function toSlackBlocks(
     surface,
     warnings: [],
     omittedPasswordNames: new Set(),
+    widePayloadKeys: new WeakMap(),
     fieldBlockIdSequence: 0,
     dateTimePairSequence: 0,
     markdownCharacters: 0,

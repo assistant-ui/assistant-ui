@@ -39,7 +39,14 @@ interface SplitLinePair {
 }
 
 function parsePatch(patch: string): ParsedFile[] {
-  const files = parseDiff(patch);
+  let files: ReturnType<typeof parseDiff>;
+  try {
+    files = parseDiff(patch);
+  } catch {
+    // parse-diff throws when a no-newline marker comes straight after a hunk
+    // header.
+    return [];
+  }
   return files.map((file) => {
     const hunks = file.chunks.map((chunk) => {
       const lines: ParsedLine[] = [];
