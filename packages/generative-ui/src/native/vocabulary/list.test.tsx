@@ -232,7 +232,8 @@ describe("list vocabulary on React Native", () => {
     expect(unbound.name).toBeUndefined();
     expect(bound.name).toBe(titles.join(", "));
     expect(bound.ms).toBeLessThan(unbound.ms * 4);
-  });
+    // The check is the ratio above; two mounts of 2000 texts can pass 5s under coverage.
+  }, 30_000);
 
   it("uses Timeline time, title, and detail to name a bound row", () => {
     const { container } = renderNativeSpec(

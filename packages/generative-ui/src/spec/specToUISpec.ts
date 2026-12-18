@@ -4,6 +4,7 @@ import {
   type ResolvedElement,
   type Spec,
 } from "generative-frame/spec";
+import { withoutFieldReferences } from "../fieldReferences";
 import type { Action, UIElement, UISpec } from "../ir";
 import { BOUND_VALUE_PROPS, vocabularyEvents } from "./wiring";
 
@@ -276,9 +277,10 @@ function toNode(element: ResolvedElement, conversion: Conversion): UIElement {
     const index = resolved.findIndex((entry) => entry.action !== "setState");
     if (index === -1 || conversion.budget < 0) return undefined;
     const raw = rawBindings(spec, element.id, event)[index]?.params ?? {};
+    // A control may be read only through the `$field` references `live` adds, so any that the state or literal params bring into the resolved params are stripped first.
     const params = live(
       raw,
-      resolved[index]!.params,
+      withoutFieldReferences(resolved[index]!.params),
       element.itemPath,
       conversion,
     );
@@ -335,13 +337,15 @@ function toNode(element: ResolvedElement, conversion: Conversion): UIElement {
  * `{ $field }` reference to that control with its value now as the
  * `fallback`, so the action reads what the user entered, and a param that
  * reads a path above bound controls, such as a whole form object or a list
- * item, carries such a reference in each control's place. A param that reads
- * `$event` is left out, since the platform passes what the event carries as
- * `$input`. `watch` and named slots have no equivalent and are left out,
- * as are params that do not resolve to an object. A node copies the entries
- * of a state value that it reads as its params, as a Card footer, or above a
- * bound control; when the nodes of a spec copy more than 500,000 entries
- * between them, the spec converts to an empty tree.
+ * item, carries such a reference in each control's place. No other object
+ * reads a control: one in the state or written in the params that is shaped
+ * like a `$field` reference is passed on without its `$field` key. A param
+ * that reads `$event` is left out, since the platform passes what the event
+ * carries as `$input`. `watch` and named slots have no equivalent and are
+ * left out, as are params that do not resolve to an object. A node copies the
+ * entries of a state value that it reads as its params, as a Card footer, or
+ * above a bound control; when the nodes of a spec copy more than 500,000
+ * entries between them, the spec converts to an empty tree.
  */
 export function specToUISpec(
   spec: Spec,

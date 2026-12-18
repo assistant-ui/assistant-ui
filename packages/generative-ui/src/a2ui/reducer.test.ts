@@ -208,6 +208,51 @@ describe("applyA2uiOperations", () => {
     expect(resultModel.items[10_002]).toBe("appended");
   });
 
+  it("bounds the empty slots one surface accumulates across arrays and operations", () => {
+    const write = (path: string, value: unknown = "set") => ({
+      version: "v0.9",
+      updateDataModel: { surfaceId: "main", path, value },
+    });
+    const rejected = (index: number) =>
+      `Operation at index ${index} has an invalid JSON Pointer path.`;
+
+    const filled = applyA2uiOperations(new Map(), [
+      { version: "v0.9", createSurface: { surfaceId: "main" } },
+      write("/a/10000/a/10000"),
+      write("/a/6000/a/4000"),
+      write("/b/1"),
+      write("/b/0"),
+      write("/b/-"),
+    ]);
+
+    expect(filled.warnings).toEqual([rejected(1), rejected(3)]);
+    const filledModel = filled.state.get("main")!.dataModel as {
+      a: { a: string[] }[];
+      b: string[];
+    };
+    expect(filledModel.a).toHaveLength(6001);
+    expect(filledModel.a[6000]!.a).toHaveLength(4001);
+    expect(filledModel.b).toEqual(["set", "set"]);
+
+    const replaced = applyA2uiOperations(filled.state, [
+      {
+        version: "v0.9",
+        updateComponents: {
+          surfaceId: "main",
+          components: [{ id: "root", component: "Text", text: "hello" }],
+        },
+      },
+      write("/c/1"),
+      write("/", {}),
+      write("/c/1"),
+    ]);
+
+    expect(replaced.warnings).toEqual([rejected(1)]);
+    expect(replaced.state.get("main")!.dataModel).toEqual({
+      c: [undefined, "set"],
+    });
+  });
+
   it("stores prototype-named JSON Pointer segments as own properties", () => {
     const state: A2uiState = new Map([
       ["main", { components: new Map(), dataModel: {} }],
@@ -233,6 +278,34 @@ describe("applyA2uiOperations", () => {
     expect(Object.hasOwn(resultModel, "__proto__")).toBe(true);
     expect(resultModel["__proto__"]).toEqual({ admin: true });
     expect(JSON.stringify(resultModel)).toBe('{"__proto__":{"admin":true}}');
+  });
+
+  it("stores a prototype-named segment written after an earlier write in the batch as an own property", () => {
+    const result = applyA2uiOperations(new Map(), [
+      { version: "v1.0", createSurface: { surfaceId: "main" } },
+      {
+        version: "v1.0",
+        updateDataModel: { surfaceId: "main", path: "/name", value: "Ada" },
+      },
+      {
+        version: "v1.0",
+        updateDataModel: {
+          surfaceId: "main",
+          path: "/__proto__",
+          value: { admin: true },
+        },
+      },
+    ]);
+
+    const resultModel = result.state.get("main")?.dataModel as Record<
+      string,
+      unknown
+    >;
+    expect(result.warnings).toEqual([]);
+    expect(Object.getPrototypeOf(resultModel)).toBe(Object.prototype);
+    expect(JSON.stringify(resultModel)).toBe(
+      '{"name":"Ada","__proto__":{"admin":true}}',
+    );
   });
 
   it("deletes object properties updated to null", () => {
@@ -382,6 +455,91 @@ describe("applyA2uiOperations", () => {
     expect(result.state.get("main")?.components).not.toBe(components);
     expect(components.has("next")).toBe(false);
     expect(result.state.get("main")?.components.has("next")).toBe(true);
+  });
+
+  it("applies repeated writes to one surface without mutating prior state or the operations", () => {
+    const dataModel = { profile: { name: "Ada" }, tags: ["first"] };
+    const components = new Map<string, Record<string, unknown>>();
+    const state: A2uiState = new Map([["main", { components, dataModel }]]);
+    const address = { city: "London", lines: ["a"] };
+    const write = (path: string, value: unknown) => ({
+      version: "v1.0",
+      updateDataModel: { surfaceId: "main", path, value },
+    });
+    const upsert = (id: string) => ({
+      version: "v1.0",
+      updateComponents: {
+        surfaceId: "main",
+        components: [{ id, component: "Divider" }],
+      },
+    });
+    const operations = [
+      write("/profile/name", 1),
+      write("/profile/name", 2),
+      write("/tags/-", "next"),
+      write("/tags/0", null),
+      write("/address", address),
+      write("/address/city", "Paris"),
+      write("/address/lines/-", "b"),
+      write("/address/city", null),
+      upsert("root"),
+      upsert("next"),
+    ];
+
+    const result = applyA2uiOperations(state, operations);
+
+    expect(result.warnings).toEqual([]);
+    const resultModel = result.state.get("main")?.dataModel as {
+      tags: string[];
+    };
+    expect(resultModel).toEqual({
+      profile: { name: 2 },
+      tags: [undefined, "next"],
+      address: { lines: ["a", "b"] },
+    });
+    expect(Object.hasOwn(resultModel.tags, 0)).toBe(false);
+    expect([...result.state.get("main")!.components.keys()]).toEqual([
+      "root",
+      "next",
+    ]);
+    expect(dataModel).toEqual({ profile: { name: "Ada" }, tags: ["first"] });
+    expect(components.size).toBe(0);
+    expect(address).toEqual({ city: "London", lines: ["a"] });
+  });
+
+  it("stays linear when one batch keeps writing to a large surface", () => {
+    const surfaceId = "main";
+    const operations = [
+      { version: "v0.9", createSurface: { surfaceId } },
+      {
+        version: "v0.9",
+        updateComponents: {
+          surfaceId,
+          components: Array.from({ length: 10_000 }, (_, index) => ({
+            id: `c${index}`,
+            component: "Divider",
+          })),
+        },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: {
+          surfaceId,
+          value: Object.fromEntries(
+            Array.from({ length: 10_000 }, (_, index) => [`k${index}`, 0]),
+          ),
+        },
+      },
+      ...Array.from({ length: 4_000 }, (_, index) => ({
+        version: "v0.9",
+        updateDataModel: { surfaceId, path: "/k0", value: index },
+      })),
+    ];
+
+    const started = performance.now();
+    const result = applyA2uiOperations(new Map(), operations);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(result.state.get(surfaceId)?.dataModel).toMatchObject({ k0: 3_999 });
   });
 
   it("skips unknown operations with a warning naming the key", () => {
