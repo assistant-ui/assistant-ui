@@ -2563,7 +2563,9 @@ function ResponseBody({ response }: { response: Response }) {
     <div className="flex flex-col gap-4 p-4">
       <Input action={action} kind={kind} />
       <Section label="Output">
-        {output ? (
+        {output && kind === "task" ? (
+          <TaskOutput text={output} failed={atifActionFailed(action)} />
+        ) : output ? (
           <pre
             className={cn(
               "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
@@ -2590,7 +2592,33 @@ function ResponseBody({ response }: { response: Response }) {
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
 
 /** Markdown at the popover's small size, folded to its first lines when long. */
-function Folded({ text }: { text: string }) {
+/**
+ * A subagent call's output, mostly its harness's boilerplate ("Async agent
+ * launched…", its id, its output file): the first line, the rest on a click.
+ */
+function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [first = "", ...rest] = text.split("\n");
+  const more = rest.join("\n").trim();
+  return (
+    <button
+      type="button"
+      aria-expanded={more ? open : undefined}
+      disabled={!more}
+      onClick={() => setOpen((value) => !value)}
+      className={cn(
+        "focus-visible:ring-ring/50 rounded-sm text-start font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2",
+        failed ? STATE_COLOR.failed : "text-foreground/90",
+      )}
+    >
+      {open ? text : first}
+      {more && !open ? <span className="text-muted-foreground"> …</span> : null}
+    </button>
+  );
+}
+
+/** `toggle` false: a long text only fades out at its clamp, with no "Show all" (a subagent's prompt). */
+function Folded({ text, toggle = true }: { text: string; toggle?: boolean }) {
   const [open, setOpen] = useState(false);
   const long = countLines(text) > 8 || text.length > 600;
   return (
@@ -2606,7 +2634,7 @@ function Folded({ text }: { text: string }) {
       >
         <Markdown text={text} />
       </div>
-      {long ? (
+      {long && toggle ? (
         <button
           type="button"
           aria-expanded={open}
@@ -2732,7 +2760,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={prompt} />
+          <Folded text={prompt} toggle={false} />
         </Section>
       </>
     );

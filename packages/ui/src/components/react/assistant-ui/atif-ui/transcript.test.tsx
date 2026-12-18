@@ -1298,4 +1298,45 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("keeps a subagent's card quiet: the prompt fades, the output shows its first line", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "task",
+              name: "Agent",
+              arguments: {
+                description: "Fix the parser",
+                prompt: Array.from(
+                  { length: 20 },
+                  (_, i) => `Step ${i + 1}.`,
+                ).join("\n\n"),
+              },
+              output: [
+                {
+                  type: "text",
+                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d\noutput_file: /tmp/x.output",
+                },
+              ],
+            },
+          ]),
+        ])}
+      />,
+    );
+    fireEvent.click(
+      document.querySelector('[data-slot="atif-transcript-call"] button')!,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).queryByRole("button", { name: "Show all" }),
+    ).toBeNull();
+    const output = within(dialog).getByRole("button", {
+      name: /Async agent launched successfully/,
+    });
+    expect(output.textContent).not.toContain("agentId");
+    fireEvent.click(output);
+    expect(output.textContent).toContain("output_file: /tmp/x.output");
+  });
 });
