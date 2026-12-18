@@ -84,7 +84,7 @@ function heredocScanner() {
 }
 
 /** A line with what its quotes hold replaced by spaces, columns kept. */
-function blankQuotes(line: string): string {
+export function blankQuotes(line: string): string {
   let out = "";
   let quote = "";
   for (let i = 0; i < line.length; i++) {

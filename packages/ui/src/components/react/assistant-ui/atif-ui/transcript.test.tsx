@@ -599,6 +599,76 @@ describe("AtifTranscript", () => {
     );
   });
 
+  it("draws a long scratchpad path and the home short, and copies the command exactly", async () => {
+    const command =
+      "( cd /Users/yonom/code/nomos && pnpm ship --app > /private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log 2>&1 & ) ;";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "ship",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-short]")).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    const shorts = [...document.querySelectorAll<HTMLElement>("[data-short]")];
+    expect(shorts.map((s) => [s.dataset["short"], s.title])).toEqual([
+      ["~", "/Users/yonom/code/nomos"],
+      [
+        "…",
+        "/private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log",
+      ],
+    ]);
+    // What shows: the prefix hidden, the rest of the path after it.
+    const shown = (s: HTMLElement) =>
+      [...s.childNodes]
+        .filter(
+          (n) => !(n instanceof HTMLElement && n.style.display === "none"),
+        )
+        .map((n) => n.textContent)
+        .join("")
+        .replace(/\u2060/g, "");
+    expect(shorts.map(shown)).toEqual([
+      "/code/nomos",
+      "/scratchpad/aui-login.log",
+    ]);
+
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="atif-transcript-command"] > span:nth-child(2)',
+    )!;
+    const copy = () => {
+      let copied = "";
+      fireEvent.copy(box, {
+        clipboardData: {
+          setData: (_: string, text: string) => (copied = text),
+        },
+      });
+      return copied;
+    };
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(box);
+    expect(copy()).toBe(command);
+    // Part of it: the text as drawn, its paths whole, no wrap hints.
+    const range = document.createRange();
+    range.selectNodeContents(shorts[1]!);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(copy()).toBe(
+      "/private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log",
+    );
+  });
+
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
@@ -852,7 +922,9 @@ describe("AtifTranscript", () => {
       { timeout: 4000 },
     );
     expect(
-      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
+      [...document.querySelectorAll("[data-var]")].map((v) =>
+        v.textContent?.replace(/\u2060/g, ""),
+      ),
     ).toEqual(["$k", "$k"]);
     for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
       expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
@@ -898,16 +970,15 @@ describe("AtifTranscript", () => {
       {},
       { timeout: 5000 },
     );
-    expect(lines.map((line) => line.textContent)).toEqual([
-      "pnpm build &&",
-      "  pnpm test &&",
-      "  echo ok",
-    ]);
+    expect(
+      lines.map((line) => line.textContent?.replace(/\u2060/g, "")),
+    ).toEqual(["pnpm build &&", "  pnpm test &&", "  echo ok"]);
     const struck = (line: HTMLElement) =>
       [...line.querySelectorAll<HTMLElement>("span")]
         .filter((span) => span.style.textDecoration.includes("line-through"))
         .map((span) => span.textContent)
-        .join("");
+        .join("")
+        .replace(/\u2060/g, "");
     expect(struck(lines[2]!)).toBe("echo ok");
     expect(lines[2]!.style.opacity).toBe("0.45");
     expect(struck(lines[1]!)).toBe("");

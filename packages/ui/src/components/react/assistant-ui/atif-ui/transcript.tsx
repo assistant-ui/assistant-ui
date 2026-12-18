@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ClipboardEvent,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
@@ -80,6 +81,7 @@ import {
   writtenText,
   type Piece,
 } from "./heredoc";
+import { glued, HINTS, plain, shortPathsIn } from "./command-text";
 import {
   placedOf,
   statementsOf,
@@ -2370,13 +2372,119 @@ const recordedCommands = (action: Action) => {
   return Array.isArray(commands) ? (commands as BakeoffCommand[]) : undefined;
 };
 
-/** Invisible wrap hints in a command's text: a word joiner after a hyphen, a zero-width space after a `/`. */
-const HINTS = /[\u200B\u2060]/g;
-const plain = (text: string) => text.replace(HINTS, "");
-const hinted = (text: string) =>
-  text
-    .replace(/([\w@.])-(?=[\w@])/g, "$1-\u2060")
-    .replace(/\/(?=[^\s\u200B/])/g, "/\u200B");
+/**
+ * A highlighted span's text made to wrap at spaces only, a long scratchpad or
+ * home prefix drawn short (`…`, `~`) with the whole path on hover; the
+ * prefix stays in the text, hidden, so columns and copies keep it.
+ * `column` is where the span sits in `line`.
+ */
+function tidy(node: HastElement, line: string, column: number) {
+  let at = column;
+  const visit = (parent: HastElement) => {
+    parent.children = parent.children.flatMap((child): HastContent[] => {
+      if (child.type === "element") {
+        visit(child);
+        return [child];
+      }
+      if (child.type !== "text") return [child];
+      const text = child.value;
+      const from = at;
+      at += text.length;
+      const before = (i: number) => line[from + i - 1] ?? " ";
+      const out: HastContent[] = [];
+      let i = 0;
+      for (const path of shortPathsIn(text, line, from)) {
+        if (path.at < i) continue;
+        if (path.at > i) {
+          out.push({
+            type: "text",
+            value: glued(text.slice(i, path.at), before(i)),
+          });
+        }
+        const rest = path.at + path.hidden.length;
+        out.push({
+          type: "element",
+          tagName: "span",
+          properties: {
+            title: path.title,
+            "data-short": path.shown,
+            class: "before:content-[attr(data-short)]",
+          },
+          children: [
+            {
+              type: "element",
+              tagName: "span",
+              properties: { style: "display:none" },
+              children: [{ type: "text", value: path.hidden }],
+            },
+            {
+              type: "text",
+              value: glued(text.slice(rest, path.end), before(rest)),
+            },
+          ],
+        });
+        i = path.end;
+      }
+      if (i < text.length) {
+        out.push({ type: "text", value: glued(text.slice(i), before(i)) });
+      }
+      return out;
+    });
+  };
+  visit(node);
+}
+
+/** Glues each text in a span so it wraps at spaces only. */
+function glueSpan(node: HastElement, line: string, column: number) {
+  let at = column;
+  const visit = (parent: HastElement) => {
+    for (const child of parent.children) {
+      if (child.type === "element") visit(child);
+      else if (child.type === "text") {
+        child.value = glued(child.value, line[at - 1] ?? " ");
+        at += child.value.replace(HINTS, "").length;
+      }
+    }
+  };
+  visit(node);
+}
+
+/** Copies a command exactly: the original whole when all of it is selected, else the selected text with its hidden prefixes and no wrap hints. */
+function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  const whole = document.createRange();
+  whole.selectNodeContents(event.currentTarget);
+  const all =
+    range.compareBoundaryPoints(Range.START_TO_START, whole) <= 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
+  event.clipboardData.setData(
+    "text/plain",
+    all ? original : selectedText(range),
+  );
+  event.preventDefault();
+}
+
+/** A selection's text, a line apiece, hidden text in and deleted diff lines out. */
+function selectedText(range: Range): string {
+  const fragment = range.cloneContents();
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  let out = "";
+  let current: Element | null | undefined;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const line =
+      node.parentElement?.closest(
+        "[data-command-line],[data-diff-line],.line",
+      ) ?? null;
+    if (line?.getAttribute("data-diff-line") === "del") continue;
+    if (!line && node.textContent === "\n") continue;
+    if (current !== undefined && line !== current) out += "\n";
+    current = line;
+    out += node.textContent ?? "";
+  }
+  return plain(out);
+}
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -2684,6 +2792,7 @@ function ShellCommand({
         </span>
         <span
           ref={box}
+          onCopy={(event) => copyExact(event, command)}
           className="relative flex min-w-0 flex-col"
           style={
             (markHover || focused || (!statements && rowHover)
@@ -2823,15 +2932,8 @@ function createDiffTransformer(
         ),
       );
     },
-    span(node) {
-      for (const child of node.children) {
-        if (child.type === "text") child.value = hinted(child.value);
-        else if (child.type === "element") {
-          for (const inner of child.children) {
-            if (inner.type === "text") inner.value = hinted(inner.value);
-          }
-        }
-      }
+    span(node, line, column) {
+      glueSpan(node, diff[line - 1]?.text ?? "", column);
     },
   };
 }
@@ -2949,14 +3051,6 @@ function CommandPiece({
                 `${String(node.properties["style"] ?? "")};${STRUCK}`;
             }
           }
-          for (const child of node.children) {
-            if (child.type === "text") child.value = hinted(child.value);
-            else if (child.type === "element") {
-              for (const inner of child.children) {
-                if (inner.type === "text") inner.value = hinted(inner.value);
-              }
-            }
-          }
           // github-light leaves `$k` in the text color: give a shell variable outside a string the theme's
           // variable orange.
           const muted = String(node.properties["class"] ?? "").includes(
@@ -2977,6 +3071,7 @@ function CommandPiece({
               }
             }
           }
+          tidy(node, lines[line - 1] ?? "", column);
         },
       },
     ];
@@ -3090,6 +3185,18 @@ function TerminalResponse({
   redirects?: BakeoffCommand["redirects"] | undefined;
   pipedTo?: string | undefined;
 }) {
+  const folded = fold(command.replace(/\n$/, ""));
+  const glue = useMemo<Transformer[]>(() => {
+    const lines = folded.split("\n");
+    return [
+      {
+        name: "atif-transcript:glue",
+        span(node, line, column) {
+          glueSpan(node, lines[line - 1] ?? "", column);
+        },
+      },
+    ];
+  }, [folded]);
   const cut = truncated ? "\n…" : "";
   const shown = (text: string | undefined) =>
     text?.replace(/\n$/, "") ? `${text.replace(/\n$/, "")}${cut}` : undefined;
@@ -3113,12 +3220,15 @@ function TerminalResponse({
         <span aria-hidden className="text-muted-foreground text-xs leading-5">
           $
         </span>
-        <SyntaxHighlighter
-          code={fold(command.replace(/\n$/, ""))}
-          language="bash"
-          theme={THEME}
-          className={COMMAND_CODE}
-        />
+        <div onCopy={(event) => copyExact(event, command)}>
+          <SyntaxHighlighter
+            code={folded}
+            language="bash"
+            theme={THEME}
+            transformers={glue}
+            className={COMMAND_CODE}
+          />
+        </div>
       </div>
       {out ? <pre className={cn(pre, "text-foreground/90")}>{out}</pre> : null}
       {err ? <pre className={cn(pre, STDERR)}>{err}</pre> : null}
