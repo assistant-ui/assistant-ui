@@ -123,4 +123,16 @@ describe("useEveAgentRuntime with an interrupted turn", () => {
       }),
     );
   });
+
+  it("keeps the conversation when the turn.settled fact carries no data", async () => {
+    const { result } = renderInterruptedTurn(undefined as never);
+
+    await waitFor(() =>
+      expect(
+        result.current.thread
+          .getState()
+          .messages.map((message) => message.role),
+      ).toEqual(["user", "assistant"]),
+    );
+  });
 });
