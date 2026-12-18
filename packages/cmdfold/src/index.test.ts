@@ -117,6 +117,11 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     lines("A=1 k=$(", "  a |", "    b", ")"),
   ],
   [
+    "an assignment's substitution before a command stays whole",
+    "SHA=$(a | b) make",
+    lines("SHA=$(a | b) make"),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),

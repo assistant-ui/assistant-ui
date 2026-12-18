@@ -187,7 +187,7 @@ export function fold(command: string): string {
       !inTest &&
       !pattern &&
       holdsChain(s, i + 2) &&
-      endsWord(s, skipGroup(s, i + 2, ")"))
+      endsCommand(s, skipGroup(s, i + 2, ")"))
     ) {
       // An assignment whose whole value is a command substitution running a chain (`k=$(a | b)`) lays the chain out as
       // a command of its own: a break after `$(`, and its `)` on a line of its own. A substitution inside another
@@ -415,6 +415,12 @@ function holdsChain(s: string, i: number): boolean {
 }
 
 /** Whether `i` ends a word: the end, or a blank or operator next. */
+/** Whether a command ends at `i`, past blanks: the end, a newline, an operator or a comment (not `k=$(…) make`). */
+function endsCommand(s: string, i: number): boolean {
+  const j = skipBlanks(s, i);
+  return j >= s.length || /[\n;&|)#]/.test(s[j]!);
+}
+
 const endsWord = (s: string, i: number) =>
   i >= s.length || DELIMITER.test(s[i]!);
 

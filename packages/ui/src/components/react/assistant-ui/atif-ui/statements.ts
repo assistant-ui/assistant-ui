@@ -269,10 +269,12 @@ function closeOf(line: string, i: number): number {
 function substitutionsIn(text: string): string[][] {
   const out: string[][] = [];
   let single = false;
+  let double = false;
   for (let j = 0; j < text.length; j++) {
     const c = text[j]!;
-    if (c === "'") single = !single;
+    if (c === "'" && !double) single = !single;
     else if (single) continue;
+    else if (c === '"') double = !double;
     else if (c === "\\") j++;
     else if (text.startsWith("$((", j)) j += 2;
     else if (text.startsWith("$(", j)) {
@@ -400,8 +402,9 @@ function commandsOf(line: string): string[][] {
         i = end < 0 ? line.length : end;
         continue;
       }
-      // Part of a word: an array (`files=(a b)`), a pattern.
+      // Part of a word: an array (`files=(a b)`), a pattern. A substitution in it still runs its commands.
       const group = end < 0 ? line.slice(i) : line.slice(i, end);
+      inner.push(...substitutionsIn(group));
       word += group;
       i += group.length;
       continue;
@@ -618,7 +621,7 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
 
 /** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
 export const NOT_A_COMMAND =
-  /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=)?\$\()$/;
+  /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
 
 /** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
 const endOf = (line: string) =>
