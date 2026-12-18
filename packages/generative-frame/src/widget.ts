@@ -253,7 +253,7 @@ const prefersReducedMotion = () =>
 
 const promptText = (params: UiMessageParams) => {
   const content = params.content ?? [];
-  return Object.keys(content)
+  const texts = Object.keys(content)
     .filter((key) => {
       const index = Number(key);
       return (
@@ -271,8 +271,13 @@ const promptText = (params: UiMessageParams) => {
         part.type === "text" &&
         typeof part.text === "string",
     )
-    .map((part) => part.text)
-    .join("\n");
+    .map((part) => part.text);
+  let length = texts.length - 1;
+  for (const text of texts) length += text.length;
+  if (length > MAX_STATE_LENGTH) {
+    throw new RpcError(RPC_ERROR.invalidParams, "ui/message text is too long");
+  }
+  return texts.join("\n");
 };
 
 const VALID_DISPLAY_MODES = [

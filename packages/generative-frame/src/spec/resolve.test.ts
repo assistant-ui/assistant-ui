@@ -88,6 +88,38 @@ describe("resolveSpec", () => {
     },
   );
 
+  it("counts the formulas of every element against one budget", () => {
+    const cells = (count: number) =>
+      Array.from({ length: count }, (_, n) => ({
+        $calc: `sum(\${/list}) + \${$index} + ${n}`,
+      }));
+    const table = (rows: number, columns: number): Spec => ({
+      root: "table",
+      state: {
+        rows: Array(rows).fill(null),
+        list: Array.from({ length: 9000 }, () => 1),
+      },
+      elements: {
+        table: { type: "Table", repeat: { path: "/rows" }, children: ["row"] },
+        row: { type: "Row", props: { cells: cells(columns) } },
+      },
+    });
+    const values = (spec: Spec) =>
+      resolveSpec(spec)!.children.flatMap(
+        (row) => row.props["cells"] as unknown[],
+      );
+    expect(values(table(10, 10))).toEqual(
+      Array.from(
+        { length: 100 },
+        (_, n) => 9000 + Math.floor(n / 10) + (n % 10),
+      ),
+    );
+    const large = values(table(500, 10));
+    expect(large).toHaveLength(5000);
+    expect(large.slice(0, 100).every((value) => value !== null)).toBe(true);
+    expect(large.slice(112).every((value) => value === null)).toBe(true);
+  });
+
   it("ignores default entries in named slots when applying the budget", () => {
     const resolved = resolveSpec({
       root: "root",
@@ -303,5 +335,22 @@ describe("resolveSpec", () => {
       slots: {},
     });
     expect(resolveSpec({ root: "x", elements: {} })).toBeNull();
+  });
+
+  it("reads children that are not a list as no children", () => {
+    for (const children of [{}, "ab", 1, null]) {
+      const spec = {
+        root: "a",
+        state: { items: [1, 2] },
+        elements: {
+          a: { type: "Box", children: ["b", "c"] },
+          b: { type: "Box", children },
+          c: { type: "Box", repeat: { path: "/items" }, children },
+        },
+      } as unknown as Spec;
+      expect(
+        resolveSpec(spec)?.children.map((child) => child.children),
+      ).toEqual([[], []]);
+    }
   });
 });

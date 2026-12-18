@@ -1,3 +1,4 @@
+import type { SchemaIssue } from "../json-schema";
 import { formulaIssue } from "./calc";
 import type { Catalog } from "./catalog";
 import { isExpressionKey } from "./expressions";
@@ -46,6 +47,13 @@ export type ValidateSpecOptions = {
   partial?: boolean;
 };
 
+/**
+ * The most props and params issues one spec reports. Every issue carries the
+ * full path of its value, so a long key shared by many elements would be
+ * written out again for each of them.
+ */
+const MAX_SCHEMA_ISSUES = 100;
+
 const elementPath = (id: string) => `/elements/${escapePointerToken(id)}`;
 
 const PLACEHOLDER = /\$\{\s*(?:\/|\$item\b|\$index\b)[^}]*\}/;
@@ -69,6 +77,15 @@ export function validateSpec(
   const issues: SpecIssue[] = [];
   const error = (issue: Omit<SpecIssue, "severity">) =>
     issues.push({ severity: "error", ...issue });
+  let schemaIssuesLeft = MAX_SCHEMA_ISSUES;
+  // Returns as many issues as the spec has room for. Once it has room for
+  // none, the validator is not run.
+  const withinLimit = (validate: () => SchemaIssue[]) => {
+    if (schemaIssuesLeft === 0) return [];
+    const found = validate().slice(0, schemaIssuesLeft);
+    schemaIssuesLeft -= found.length;
+    return found;
+  };
   const elements: Record<string, SpecElement> =
     spec && typeof spec.elements === "object" && spec.elements
       ? spec.elements
@@ -109,19 +126,20 @@ export function validateSpec(
     });
   }
 
-  const childLists = (id: string, element: SpecElement) => {
+  // Expects the element's already-escaped path: escaping the id here would hold one full copy of a long id for every slot.
+  const childLists = (path: string, element: SpecElement) => {
     const lists: { slot: string; path: string; ids: unknown }[] = [];
     if (element.children !== undefined) {
       lists.push({
         slot: "default",
-        path: `${elementPath(id)}/children`,
+        path: `${path}/children`,
         ids: element.children,
       });
     }
     for (const [slot, ids] of Object.entries(element.slots ?? {})) {
       lists.push({
         slot,
-        path: `${elementPath(id)}/slots/${escapePointerToken(slot)}`,
+        path: `${path}/slots/${escapePointerToken(slot)}`,
         ids,
       });
     }
@@ -159,9 +177,8 @@ export function validateSpec(
         });
         return;
       }
-      for (const issue of catalog.validateParams(
-        binding.action,
-        binding.params,
+      for (const issue of withinLimit(() =>
+        catalog.validateParams(binding.action, binding.params),
       )) {
         error({
           code: "invalid-params",
@@ -272,7 +289,9 @@ export function validateSpec(
         message: `Element "${id}" has unknown type "${element.type}". Known: ${Object.keys(catalog.components).join(", ")}.`,
       });
     } else {
-      for (const issue of catalog.validateProps(element.type, element.props)) {
+      for (const issue of withinLimit(() =>
+        catalog.validateProps(element.type, element.props),
+      )) {
         error({
           code: "invalid-props",
           elementId: id,
@@ -281,7 +300,7 @@ export function validateSpec(
         });
       }
       const slots = definition.slots ?? [];
-      for (const list of childLists(id, element)) {
+      for (const list of childLists(path, element)) {
         if (Array.isArray(list.ids) && list.ids.length === 0) continue;
         if (!slots.includes(list.slot)) {
           error({
@@ -308,7 +327,7 @@ export function validateSpec(
       }
     }
 
-    for (const list of childLists(id, element)) {
+    for (const list of childLists(path, element)) {
       if (!Array.isArray(list.ids)) {
         error({
           code: "invalid-element",

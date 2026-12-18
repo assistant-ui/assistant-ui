@@ -729,6 +729,20 @@ describe("createWidget", () => {
     expect(onPrompt).toHaveBeenNthCalledWith(2, "message text");
   });
 
+  it("rejects a message whose text blocks add up past the limit", async () => {
+    const onPrompt = vi.fn();
+    const { fake } = setup({ onPrompt });
+    const frame = await fake.connect(0);
+    const block = { type: "text", text: "x".repeat(10_000) };
+    await expect(
+      frame.request(METHODS.message, {
+        role: "user",
+        content: Array.from({ length: 200 }, () => block),
+      }),
+    ).rejects.toThrow("ui/message text is too long");
+    expect(onPrompt).not.toHaveBeenCalled();
+  });
+
   it("sizes the iframe from size-changed, clamped to maxHeight", async () => {
     const onResize = vi.fn();
     const { fake } = setup({ maxHeight: 300, minHeight: 20, onResize });
