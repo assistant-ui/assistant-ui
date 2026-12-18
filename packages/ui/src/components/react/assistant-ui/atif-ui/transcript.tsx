@@ -3203,7 +3203,7 @@ function Folded({
         <button
           type="button"
           aria-expanded={open}
-          aria-label={open ? "Fold it" : "Show the rest"}
+          aria-label={open ? "Show less" : "Show the rest"}
           onClick={() => setOpen((value) => !value)}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-2"
         >

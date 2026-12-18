@@ -869,6 +869,19 @@ describe("AtifTranscript", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Show all" }),
     ).toBeNull();
+    const prompt = within(dialog)
+      .getByText("Step 1.")
+      .closest<HTMLElement>("[style]")!;
+    expect(prompt.style.maxHeight).toBe("8lh");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Show the rest" }),
+    );
+    expect(prompt.style.maxHeight).toBe("");
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Show less" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
     const output = within(dialog).getByText(
       /^Async agent launched successfully\.$/,
     );
