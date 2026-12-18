@@ -19,6 +19,7 @@ import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fold } from "cmdfold";
 import {
+  BellIcon,
   BotIcon,
   BrainIcon,
   CheckIcon,
@@ -120,7 +121,10 @@ type Part =
   | { kind: "thought"; text: string }
   | { kind: "calls"; calls: Action[] };
 
-type Turn = { who: "user"; text: string } | { who: "agent"; parts: Part[] };
+type Turn =
+  | { who: "user"; text: string }
+  | { who: "system"; text: string; id: string }
+  | { who: "agent"; parts: Part[] };
 
 const said = (step: Step) =>
   (step.content ?? [])
@@ -141,12 +145,17 @@ function addCall(turn: { parts: Part[] }, action: Action) {
   }
 }
 
-function turnsOf(steps: Step[]): Turn[] {
+function turnsOf(steps: Step[], nested: boolean): Turn[] {
   const turns: Turn[] = [];
-  for (const step of steps) {
+  for (const [i, step] of steps.entries()) {
     if (step.source === "user") {
       const text = said(step);
       if (text) turns.push({ who: "user", text });
+      continue;
+    }
+    if (step.source === "system") {
+      const text = nested ? "" : said(step);
+      if (text) turns.push({ who: "system", text, id: `${step.step_id ?? i}` });
       continue;
     }
     if (step.source !== "agent") continue;
@@ -353,12 +362,14 @@ function Turns({
 }) {
   const { lineage } = useTranscript();
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
-  const turns = useMemo(() => turnsOf(steps), [steps]);
+  const turns = useMemo(() => turnsOf(steps, nested), [steps, nested]);
   const cwd = atifCwd(entry);
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) =>
-    turn.who === "user" ? (
+    turn.who === "system" ? (
+      <SystemRow key={`system-${turn.id}`} text={turn.text} />
+    ) : turn.who === "user" ? (
       nested ? null : (
         <li
           key={i}
@@ -398,6 +409,40 @@ function Turns({
 }
 
 const ICON = "size-3.5 shrink-0";
+
+function SystemRow({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [first = "", ...more] = text.split("\n");
+  return (
+    <li aria-label="System" className="min-w-0">
+      <Block quiet icon={<BellIcon className={ICON} strokeWidth={1.5} />}>
+        {more.length === 0 ? (
+          <p className="text-[12.5px] break-words">{first}</p>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-expanded={open}
+              {...(open && { "data-open": "" })}
+              onClick={() => setOpen((was) => !was)}
+              className={cn(
+                "block w-full min-w-0 text-start text-[12.5px]",
+                open ? "break-words" : "truncate",
+              )}
+            >
+              {first}
+            </button>
+            {open ? (
+              <p className="text-muted-foreground mt-1 text-[12.5px] break-words whitespace-pre-wrap">
+                {more.join("\n")}
+              </p>
+            ) : null}
+          </>
+        )}
+      </Block>
+    </li>
+  );
+}
 
 function ModelHeader({
   claude,
