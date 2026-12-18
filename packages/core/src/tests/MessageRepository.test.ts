@@ -665,6 +665,16 @@ describe("MessageRepository", () => {
       expect(result.messages[1]!.parentId).toBe("generated-id");
     });
 
+    it("should generate an id for a message whose id is not a string", () => {
+      const result = ExportedMessageRepository.fromArray([
+        { id: 5 as unknown as string, role: "user", content: "Hello" },
+        { id: "a1", role: "assistant", content: "Hi" },
+      ]);
+
+      expect(typeof result.messages[0]!.message.id).toBe("string");
+      expect(result.messages[1]!.parentId).toBe(result.messages[0]!.message.id);
+    });
+
     it("should handle empty message arrays", () => {
       const result = ExportedMessageRepository.fromArray([]);
       expect(result.messages).toHaveLength(0);

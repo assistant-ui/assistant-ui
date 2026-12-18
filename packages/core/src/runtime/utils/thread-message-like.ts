@@ -16,6 +16,7 @@ import type {
 } from "../../types/message";
 import type { CompleteAttachment } from "../../types/attachment";
 import {
+  hasMessageStatusType,
   isStoredMessagePart,
   withoutInvalidOptionals,
 } from "./stored-message-parts";
@@ -141,7 +142,8 @@ export const fromThreadMessageLike = (
 ): ThreadMessage => {
   const { role, id, createdAt, attachments, status, metadata } = like;
   const common = {
-    id: id ?? fallbackId,
+    // Arrives from a backend at run time; consumers call string methods on it.
+    id: isString(id) ? id : fallbackId,
     createdAt: createdAt ?? new Date(),
   };
 
@@ -291,7 +293,7 @@ export const fromThreadMessageLike = (
             }
           })
           .filter((c) => !!c),
-        status: status ?? fallbackStatus,
+        status: hasMessageStatusType(status) ? status : fallbackStatus,
         metadata: {
           ...(metadata?.runId !== undefined && { runId: metadata.runId }),
           unstable_state: metadata?.unstable_state ?? null,

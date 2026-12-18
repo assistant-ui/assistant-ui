@@ -27,7 +27,7 @@ export const ExportedMessageRepository = {
     const conv = messages.map((m) =>
       fromThreadMessageLike(
         m,
-        m.id ?? generateId(),
+        typeof m.id === "string" ? m.id : generateId(),
         getRepositoryContentAutoStatus(m.content),
       ),
     );

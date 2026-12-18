@@ -2,6 +2,7 @@
 
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { createExternalMessageMetadataKey } from "../../runtime/utils/external-message-conversion";
 import { useExternalMessageConverter } from "./external-message-converter";
 
 type TestMessage = {
@@ -265,6 +266,39 @@ describe("useExternalMessageConverter", () => {
     expect(() => renderConverter({ callback: bad })).toThrowError(
       /External message converter: the converter callback returned an invalid message \(undefined\) for input \{"id":"u1"/,
     );
+  });
+
+  it("renders the rest of the list when an entry is not an object", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // like the adapters' selectors, this one yields a value for every entry
+      const getMetadataKey = createExternalMessageMetadataKey<TestMessage>([
+        { select: (message) => message.role === "assistant" },
+      ]);
+      const messages = [
+        MESSAGES[0],
+        "See you there",
+        MESSAGES[1],
+      ] as TestMessage[];
+
+      const { result, rerender } = renderHook(() =>
+        useExternalMessageConverter<TestMessage>({
+          callback: convert,
+          messages,
+          isRunning: false,
+          metadata: EMPTY,
+          getMetadataKey,
+        }),
+      );
+      const first = result.current;
+      rerender();
+
+      expect(result.current).toBe(first);
+      expect(result.current.map((message) => message.id)).toEqual(["u1", "a1"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it.each([

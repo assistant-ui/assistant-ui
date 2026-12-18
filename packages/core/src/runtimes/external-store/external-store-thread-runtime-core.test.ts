@@ -58,6 +58,23 @@ it("keeps redacted reasoning from an external store", () => {
   ]);
 });
 
+it("gives a message whose id is not a string a fallback id", () => {
+  const runtime = new ExternalStoreThreadRuntimeCore(modelContextProvider, {
+    messages: [{ id: "u1" }, { id: 5 }],
+    convertMessage: (raw: { id: string | number }): ThreadMessageLike => ({
+      id: raw.id as string,
+      role: "user",
+      content: "Hello",
+    }),
+    onNew: async () => {},
+  } satisfies ExternalStoreAdapter<{ id: string | number }>);
+
+  expect(runtime.messages.map((message) => message.id)).toEqual([
+    "u1",
+    "__external_store_fallback_1",
+  ]);
+});
+
 describe("ExternalStoreThreadRuntimeCore message repository", () => {
   const repositoryWithHead = (headId: string) =>
     ExportedMessageRepository.fromBranchableArray(

@@ -96,6 +96,17 @@ describe("shouldContinue", () => {
     expect(shouldContinue(msg, ["human-approval"])).toBe(false);
   });
 
+  it("does not read a null approval as a pending one", () => {
+    const msg = makeMessage({
+      status: { type: "requires-action", reason: "tool-calls" },
+      content: [
+        { ...toolCall("deploy"), approval: null } as never,
+        toolCall("search", "ok"),
+      ],
+    });
+    expect(shouldContinue(msg, [])).toBe(true);
+  });
+
   it("returns true when a decided approval has no result", () => {
     const msg = makeMessage({
       status: { type: "requires-action", reason: "tool-calls" },

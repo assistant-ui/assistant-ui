@@ -826,6 +826,27 @@ describe("convertExternalMessageChunk", () => {
     expect(calls.map((call) => call.toolCallId)).not.toContain("");
   });
 
+  it("gives a message with a non-string id a positional fallback id", () => {
+    const chunk = {
+      inputs: [{}],
+      outputs: [
+        { id: 5 as unknown as string, role: "user" as const, content: "hi" },
+      ],
+    };
+    const generatedFallbackMessages = new WeakSet<object>();
+    const first = convertExternalMessageChunk(chunk, 0, 1, false, undefined, {
+      message: undefined,
+      generatedFallbackMessages,
+    });
+    const moved = convertExternalMessageChunk(chunk, 1, 2, false, undefined, {
+      message: first,
+      generatedFallbackMessages,
+    });
+
+    expect(first.id).toBe("__external_store_fallback_0");
+    expect(moved.id).toBe("__external_store_fallback_1");
+  });
+
   it("reuses a cached message when the error status is unchanged", () => {
     const input = {};
     const chunk = {

@@ -14,7 +14,7 @@ export const shouldContinue = (
     (c) =>
       c.type === "tool-call" &&
       c.result === undefined &&
-      c.approval !== undefined &&
+      c.approval != null &&
       c.approval.approved === undefined &&
       c.approval.resolution === undefined,
   );

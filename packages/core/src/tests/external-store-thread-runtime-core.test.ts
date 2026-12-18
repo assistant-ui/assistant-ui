@@ -2008,6 +2008,27 @@ describe("ExternalStoreThreadRuntimeCore - id-less converted messages", () => {
       : undefined;
   };
 
+  it("converts messages that are not objects", () => {
+    const messages = ["Good morning", "Hello!"];
+    const store = () =>
+      makeStore({
+        messages: [...messages],
+        convertMessage: (text: string): ThreadMessageLike => ({
+          role: "user",
+          content: [{ type: "text", text }],
+        }),
+      });
+
+    const runtime = new ExternalStoreThreadRuntimeCore(
+      mockContextProvider,
+      store(),
+    );
+    expect(runtime.messages.map(textOf)).toEqual(messages);
+
+    runtime.__internal_setAdapter(store());
+    expect(runtime.messages.map(textOf)).toEqual(messages);
+  });
+
   it("keeps a prepended history message", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
