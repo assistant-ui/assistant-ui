@@ -777,7 +777,12 @@ function isHelpInvocation(cmd: string, args: string[]): boolean {
     return true;
   }
   // A program given only a version or help flag prints and exits (`node -v`, `rm --version`).
-  if (flags.length === 1 && SOLE_READ_FLAGS.has(flags[0]!)) return true;
+  if (
+    flags.length === 1 &&
+    SOLE_READ_FLAGS.has(flags[0]!) &&
+    !(flags[0] === "-v" && V_IS_VERBOSE.has(cmd))
+  )
+    return true;
   // `kubectl version`, `npm version`; `changeset version` bumps versions instead.
   if (flags.length === 1 && flags[0] === "version" && !VERSION_BUMPERS.has(cmd))
     return true;
@@ -785,6 +790,23 @@ function isHelpInvocation(cmd: string, args: string[]): boolean {
   return flags.find((t) => !t.startsWith("-")) === "help";
 }
 
+/** Programs whose `-v` means verbose, so `pytest -v` runs the suite; their `--version` still reads. */
+const V_IS_VERBOSE = new Set([
+  "pytest",
+  "py.test",
+  "python",
+  "python2",
+  "python3",
+  "vitest",
+  "jest",
+  "mocha",
+  "go",
+  "make",
+  "rsync",
+  "tar",
+  "ssh",
+  "curl",
+]);
 const SOLE_READ_FLAGS = new Set([
   "-v",
   "-V",
