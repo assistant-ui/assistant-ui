@@ -3,6 +3,46 @@ const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
 /** What ends a command on a line: `;`, `&&`, `||`, `|`, `|&` or `&`, not `>&` or `&>`. */
 const SEPARATOR = /;|&&|\|\||\|&?|(?<![<>])&(?!>)/g;
+/** A line with what its `(( ))` arithmetic holds (`$((…))` too) replaced by spaces, columns kept; quotes are passed over. */
+function blankArithmetic(line: string): string {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') {
+        out += c + (line[i + 1] ?? "");
+        i++;
+        continue;
+      }
+      if (c === quote) quote = "";
+      out += c;
+      continue;
+    }
+    if (c === "\\") {
+      out += c + (line[i + 1] ?? "");
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    if (line.startsWith("((", i)) {
+      // To the `))` that closes it, nested parentheses counted.
+      let depth = 0;
+      let j = i;
+      for (; j < line.length; j++) {
+        if (line[j] === "(") depth++;
+        else if (line[j] === ")" && --depth === 0) break;
+      }
+      out += "((" + " ".repeat(Math.max(0, Math.min(j, line.length) - i - 2));
+      i = j;
+      if (j < line.length) out += ")";
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
 /** A line with what its quotes hold replaced by spaces, columns kept. */
 function blankQuotes(line: string): string {
   let out = "";
@@ -158,7 +198,8 @@ export function piecesOf(command: string): Piece[] {
     // Each heredoc the line opens, its body after the last one's, in order (`cat <<A >a; cat <<B >b`).
     const opens: Opened[] = [];
     let next = i + 1;
-    for (const open of line.matchAll(HEREDOC)) {
+    // An arithmetic shift (`$((1<<2))`, `(( x << 1 ))`) is no heredoc.
+    for (const open of blankArithmetic(line).matchAll(HEREDOC)) {
       const stripTabs = open[1] === "-";
       const word = open[2] ?? open[3] ?? open[5]!;
       const end = lines.findIndex(

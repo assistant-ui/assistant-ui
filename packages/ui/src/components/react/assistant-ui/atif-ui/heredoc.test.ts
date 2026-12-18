@@ -149,4 +149,17 @@ describe("piecesOf", () => {
     expect(quoted).not.toHaveProperty("target");
     expect(quoted).toMatchObject({ language: "text" });
   });
+
+  it("never opens a heredoc at an arithmetic shift", () => {
+    for (const command of [
+      "echo $((1<<2))\n2",
+      "(( x << 1 )) && echo a\n1",
+      "echo $(( (1 + 2) <<EOF ))\nEOF",
+    ]) {
+      expect(piecesOf(command).some((piece) => piece.body)).toBe(false);
+    }
+    const [opener, body] = piecesOf("echo $((1<<2)) && cat <<EOF\nhi\nEOF");
+    expect(opener!.opens).toEqual([{ at: 22, length: 5 }]);
+    expect(body).toMatchObject({ body: true, text: "hi" });
+  });
 });
