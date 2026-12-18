@@ -1598,11 +1598,17 @@ function piecesOf(command: string): Piece[] {
   );
 }
 
-/** One line's indent guide at `column`, and whether a run starts or ends there. */
+/**
+ * One line's indent guide at `column`, and whether a run starts or ends
+ * there. `wraps`: the guide of the run nested under this line, drawn beside
+ * its soft-wrapped rows only, so a pipeline's line runs unbroken from its
+ * first command's wrapped rows through its last command.
+ */
 interface Guide {
   column: number;
   first: boolean;
   last: boolean;
+  wraps?: true;
 }
 
 /**
@@ -1626,6 +1632,11 @@ function guidesOf(pieces: Piece[], total: number): Guide[][] {
     const flush = () => {
       for (let i = start; start >= 0 && i <= end; i++) {
         guides[i]!.push({ column, first: i === start, last: i === end });
+      }
+      let head = start - 1;
+      while (head >= 0 && indents[head] === undefined) head--;
+      if (start >= 0 && head >= 0 && indents[head] === column) {
+        guides[head]!.push({ column, first: false, last: false, wraps: true });
       }
       start = end = -1;
     };
@@ -2618,7 +2629,7 @@ function CommandPiece({
   const transformers = useMemo<Transformer[]>(() => {
     if (diff) {
       const outerGuides = (guides[piece.from] ?? [])
-        .filter((guide) => guide.column < outerCol)
+        .filter((guide) => guide.column < outerCol && !guide.wraps)
         .map((guide) => guide.column - outerCol);
       return [createDiffTransformer(diff, piece.shift - outerCol, outerGuides)];
     }
@@ -2655,7 +2666,7 @@ function CommandPiece({
             ...(guides[index] ?? []).map((guide) =>
               element(
                 "pointer-events-none absolute w-px bg-muted-foreground/20",
-                `left:${guide.column - outerCol}ch;top:0;bottom:0`,
+                `left:${guide.column - outerCol}ch;top:${guide.wraps ? "1lh" : "0"};bottom:0`,
               ),
             ),
           );
