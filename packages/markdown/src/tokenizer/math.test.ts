@@ -11,6 +11,8 @@ const inline = (source: string): InlineNode[] => {
 
 test.each([
   ["$e^{i\\pi}$", "e^{i\\pi}", false],
+  ["$a\\\\$", "a\\\\", false],
+  ["$a\\$b$", "a\\$b", false],
   ["\\(a+b\\)", "a+b", false],
   ["\\[c\\]", "c", true],
   ["$$d$$", "d", true],
