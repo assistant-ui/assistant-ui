@@ -30,7 +30,40 @@ function blankQuotes(line: string): string {
   return out;
 }
 
-const TARGET = /(?:>>?|\btee\s+(?:-a\s+)?)\s*(['"]?)([^\s'";&|<>]+)\1/;
+const TARGET = /(?:>>?|\btee\s+(?:-a\s+)?)\s*(['"]?)([^\s'";&|<>]+)\1/y;
+/** Where a redirection to a file starts: `>`, `>>` or `tee`, found in the quote-blanked text. */
+const WRITE = />>?|\btee\s+(?:-a\s+)?/g;
+
+/** The file a redirection between `from` and `to` writes, read from the line where the blanked text finds the operator. */
+function targetIn(
+  line: string,
+  unquoted: string,
+  from: number,
+  to: number,
+): string | undefined {
+  for (const m of unquoted.slice(from, to).matchAll(WRITE)) {
+    TARGET.lastIndex = from + m.index;
+    const target = TARGET.exec(line)?.[2];
+    if (target) return target;
+  }
+  return undefined;
+}
+
+/** Where the command from `i` ends: its next separator, a pipe into `tee` passed over. */
+function commandEnd(unquoted: string, i: number): number {
+  // Its own regex: SEPARATOR's lastIndex is shared with every other scan.
+  const separator = new RegExp(SEPARATOR.source, "g");
+  separator.lastIndex = i;
+  for (let m = separator.exec(unquoted); m; m = separator.exec(unquoted)) {
+    if (
+      m[0].startsWith("|") &&
+      /^\s*tee\b/.test(unquoted.slice(m.index + m[0].length))
+    )
+      continue;
+    return m.index;
+  }
+  return unquoted.length;
+}
 
 /**
  * A piece of a folded command, highlighted on its own: bash, or a heredoc's
@@ -159,18 +192,16 @@ export function piecesOf(command: string): Piece[] {
           (m) => m.index + m[0].length,
         ),
       );
-      const stop = unquoted.slice(after).search(SEPARATOR);
+      // Forward, to the next separator, past a pipe into `tee` (`cat <<EOF | tee out.md`).
+      const stop = commandEnd(unquoted, after);
       const target =
-        TARGET.exec(line.slice(start, open.index))?.[2] ??
-        TARGET.exec(
-          line.slice(
-            after,
-            Math.min(
-              stop < 0 ? line.length : after + stop,
-              opens[k + 1]?.open.index ?? line.length,
-            ),
-          ),
-        )?.[2];
+        targetIn(line, unquoted, start, open.index) ??
+        targetIn(
+          line,
+          unquoted,
+          after,
+          Math.min(stop, opens[k + 1]?.open.index ?? line.length),
+        );
       // A body and its closing word are what bash reads verbatim: they keep their own columns.
       if (end > body) {
         out.push({

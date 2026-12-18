@@ -141,4 +141,12 @@ describe("piecesOf", () => {
     const [, after] = piecesOf("cat <<'EOF' 'a|b' > notes.md\n# hi\nEOF");
     expect(after).toMatchObject({ target: "notes.md", language: "markdown" });
   });
+
+  it("finds a tee target past a pipe, and no target in quoted text", () => {
+    const [, teed] = piecesOf("cat <<'EOF' | tee out.md\n# hi\nEOF");
+    expect(teed).toMatchObject({ target: "out.md", language: "markdown" });
+    const [, quoted] = piecesOf("cat <<'EOF' 'a > fake.py'\nx\nEOF");
+    expect(quoted).not.toHaveProperty("target");
+    expect(quoted).toMatchObject({ language: "text" });
+  });
 });
