@@ -63,6 +63,25 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     lines("test -d node_modules ||", "  (cd .. &&", "    pnpm install)"),
   ],
   [
+    "a command substitution that runs a pipeline",
+    'k=$(board add "Fix it" 2>&1 | grep -oE "AUI-[0-9]+"|head -1); echo $k',
+    lines(
+      'k=$(board add "Fix it" 2>&1 |',
+      '  grep -oE "AUI-[0-9]+"|',
+      "  head -1);",
+      "echo $k",
+    ),
+  ],
+  [
+    "a command substitution with one command, or quoted",
+    'x=$(date) && cd "$(git rev-parse --show-toplevel | head -1)" && n=$(ls &>/dev/null)',
+    lines(
+      "x=$(date) &&",
+      '  cd "$(git rev-parse --show-toplevel | head -1)" &&',
+      "  n=$(ls &>/dev/null)",
+    ),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),
@@ -76,7 +95,9 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     "command substitution and backticks",
     "x=$(git rev-parse HEAD && echo; true) && echo `date && whoami` ${y:-a;b}",
     lines(
-      "x=$(git rev-parse HEAD && echo; true) &&",
+      "x=$(git rev-parse HEAD &&",
+      "  echo;",
+      "  true) &&",
       "  echo `date && whoami` ${y:-a;b}",
     ),
   ],
@@ -240,8 +261,12 @@ describe("fold", () => {
   ];
 
   // Bash prints a function's body in one canonical form, so the same print means the same command.
+  // Bash 3.2 prints a `$( )`'s text as written, so there a fold inside one shows only as the blanks it adds.
+  const flat = (printed: string | null) => printed?.replace(/\s+/g, "") ?? null;
   it.each(commands)("parses to the same command: %j", (command) => {
-    expect(parse(fold(command))).toBe(parse(command));
+    const folded = parse(fold(command));
+    if (command.includes("$(")) expect(flat(folded)).toBe(flat(parse(command)));
+    else expect(folded).toBe(parse(command));
   });
 
   it("takes linear time over long runs of blanks", () => {

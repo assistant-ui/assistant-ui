@@ -21,7 +21,7 @@ done;
 git status --short
 ```
 
-Lines break after `&&`, `||`, `|`, `;` and `&`. Nothing inside quotes, `$( )`, backticks, `[[ ]]` or heredoc bodies is split. Comments stay where they are. Backslash line breaks that are already there are kept, so a long flag list written one flag per line stays that way.
+Lines break after `&&`, `||`, `|`, `;` and `&`. A `$( )` that runs a chain (`k=$(a | b)`) breaks inside like a `( )` group; nothing inside quotes, a `$( )` with one command, backticks, `[[ ]]` or heredoc bodies is split. Comments stay where they are. Backslash line breaks that are already there are kept, so a long flag list written one flag per line stays that way.
 
 ## API
 

@@ -175,7 +175,20 @@ export function fold(command: string): string {
     else if (c === '"') i = skipDouble(s, i + 1);
     else if (c === "`") i = skipEscaped(s, i + 1, "`");
     else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
-    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+    else if (
+      c === "$" &&
+      s[i + 1] === "(" &&
+      s[i + 2] !== "(" &&
+      !inTest &&
+      holdsChain(s, i + 2)
+    ) {
+      // A command substitution that runs a chain (`k=$(a | b)`) folds as a `( )` group does.
+      i += 2;
+      opened = open();
+      commandPlace = true;
+      token(start, i);
+      continue;
+    } else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
       i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
     else if ((c === "<" || c === ">") && s[i + 1] === "(")
       i = skipGroup(s, i + 2, ")");
@@ -336,6 +349,28 @@ function skipEscaped(s: string, i: number, quote: string): number {
     else i++;
   }
   return s.length;
+}
+
+/** Whether the `$( )` whose inside starts at `i` holds `&&`, `||`, `|`, `;` or `&` of its own, outside quotes and nested groups. */
+function holdsChain(s: string, i: number): boolean {
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === "\\") i += 2;
+    else if (c === "'") i = closing(s, i + 1, "'");
+    else if (c === '"') i = skipDouble(s, i + 1);
+    else if (c === "`") i = skipEscaped(s, i + 1, "`");
+    else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
+    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+    else if (c === "(" || c === "<" || c === "\n" || c === "#") return false;
+    else if (c === ")") return false;
+    else if (c === "|" || c === ";" || c === "&") {
+      // Not a redirection's `>|`, `>&` or `&>`.
+      if (s[i - 1] === ">" || (c === "&" && s[i + 1] === ">")) i++;
+      else return true;
+    } else i++;
+  }
+  return false;
 }
 
 /** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */

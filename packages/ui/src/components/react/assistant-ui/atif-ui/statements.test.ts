@@ -59,4 +59,19 @@ describe("statementRole", () => {
     expect(statementRole("npx help")).toBe("neutral");
     expect(statementRole("psql -h prod -c 'DROP TABLE t'")).toBe("neutral");
   });
+
+  it("reads the commands inside $( ) and ( ) groups", () => {
+    expect(statementRole('k=$(board add "Fix it" --board AUI 2>&1 |')).toBe(
+      "neutral",
+    );
+    expect(statementRole('k=$(grep -oE "AUI-[0-9]+" f | head -1)')).toBe(
+      "read",
+    );
+    expect(statementRole("(cd x && ls)")).toBe("read");
+    expect(statementRole("head -1);")).toBe("read");
+    expect(statementRole("x=$(rm -rf build)")).toBe("edit");
+    expect(statementRole("echo $((1 + 2))")).toBe("read");
+    expect(statementRole('echo "$(ls)"')).toBe("read");
+    expect(statementRole("git commit -m --help")).toBe("edit");
+  });
 });

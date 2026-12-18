@@ -302,6 +302,22 @@ function commandsOf(line: string): string[][] {
       else target = true;
       continue;
     }
+    if (rest.startsWith("$((")) {
+      // Arithmetic, a word of its own.
+      const end = rest.indexOf("))");
+      word += end < 0 ? rest : rest.slice(0, end + 2);
+      i += end < 0 ? rest.length : end + 2;
+      continue;
+    }
+    // A command substitution's commands and a `( )` group's are commands of their own.
+    const group = /^(?:\$\(|[()])/.exec(rest);
+    if (group) {
+      push();
+      target = false;
+      commands.push([]);
+      i += group[0].length;
+      continue;
+    }
     const control = CONTROL.exec(rest);
     if (control) {
       push();
