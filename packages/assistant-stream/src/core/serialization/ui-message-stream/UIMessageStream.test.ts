@@ -231,6 +231,40 @@ describe("UIMessageStreamDecoder", () => {
     },
   );
 
+  it("settles an unfinished tool input that only has a preliminary output", async () => {
+    const messages = await collectChunks(
+      createUIMessageStream([
+        ...[
+          { type: "start", messageId: "msg_1" },
+          {
+            type: "tool-input-start",
+            toolCallId: "call_1",
+            toolName: "search",
+          },
+          {
+            type: "tool-output-available",
+            toolCallId: "call_1",
+            output: "draft",
+            preliminary: true,
+          },
+        ].map((frame) => JSON.stringify(frame)),
+        "[DONE]",
+      ])
+        .pipeThrough(new UIMessageStreamDecoder())
+        .pipeThrough(new AssistantMessageAccumulator()),
+    );
+
+    expect(messages.at(-1)?.content).toEqual([
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "call_1",
+        state: "result",
+        result: "Tool input was not completed.",
+        isError: true,
+      }),
+    ]);
+  });
+
   it("enforces the configured SSE line limit", async () => {
     await expect(
       collectChunks(

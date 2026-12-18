@@ -342,7 +342,7 @@ export const createChunkNormalizer = (): {
         // The server issues, validates and gates a call only once its input is
         // complete, and this input never was. The part is kept, closed with an
         // error result, so no frontend tool executes it.
-        if (!tool.emitted && tool.pendingResults.length === 0) {
+        if (!tool.emitted && !tool.hasFinalResult) {
           tool.pendingResults.push({
             result: "Tool input was not completed.",
             isError: true,

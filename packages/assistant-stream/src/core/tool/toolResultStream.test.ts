@@ -2149,30 +2149,48 @@ describe("toolResultStream inside a provider step", () => {
     },
   );
 
-  it("runs the calls of a step that starts after the response failed", async () => {
-    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
-    const { write, close } = startStream(execute);
-    const [start, delta, argsFinish] = toolCallChunks("call_2");
+  it.each<{ name: string; failure: AssistantStreamChunk }>([
+    {
+      name: "an error",
+      failure: { type: "error", path: [], error: "An error occurred." },
+    },
+    {
+      name: "an aborted message",
+      failure: {
+        type: "message-finish",
+        path: [],
+        finishReason: "other",
+        usage: { inputTokens: 0, outputTokens: 0 },
+      },
+    },
+  ])(
+    "runs the calls of a step that starts after $name once that step finishes",
+    async ({ failure }) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+      const [start, delta, argsFinish] = toolCallChunks("call_2");
 
-    await write(
-      { type: "step-start", path: [], messageId: "m1" },
-      ...toolCallChunks("call_1"),
-      { type: "part-finish", path: [0] },
-      { type: "error", path: [], error: "An error occurred." },
-      { type: "step-start", path: [], messageId: "m2" },
-      start!,
-      { ...delta!, path: [1] },
-      { ...argsFinish!, path: [1] },
-      { type: "part-finish", path: [1] },
-      stepFinish,
-    );
-    await close();
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        ...toolCallChunks("call_1"),
+        { type: "part-finish", path: [0] },
+        failure,
+        { type: "step-start", path: [], messageId: "m2" },
+        start!,
+        { ...delta!, path: [1] },
+        { ...argsFinish!, path: [1] },
+        { type: "part-finish", path: [1] },
+      );
+      expect(execute).not.toHaveBeenCalled();
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(
-      { path: "/tmp/a.txt" },
-      expect.objectContaining({ toolCallId: "call_2" }),
-    );
-  });
+      await write(stepFinish);
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        { path: "/tmp/a.txt" },
+        expect.objectContaining({ toolCallId: "call_2" }),
+      );
+      await close();
+    },
+  );
 });
 
 describe("disabled tools", () => {

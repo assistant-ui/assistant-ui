@@ -117,8 +117,9 @@ export class ToolExecutionStream extends PipeableTransformStream<
     // Steps of merged streams overlap, and a step boundary carries nothing
     // that names its step, so calls stay held for as long as any step is open.
     let openStepCount = 0;
-    // True from an error that ends the message until the next step starts.
-    let hasFailed = false;
+    // Calls that were open when the response failed or was aborted. A call the
+    // provider starts afterwards is a retry and runs as usual.
+    const failedExecutionIds = new Set<symbol>();
     let nextPartIndex = 0;
     const currentStepExecutions = new Map<symbol, string>();
 
@@ -128,6 +129,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
       toolCallIdsWithBackendResult.delete(executionId);
       toolCallIdsWithApproval.delete(executionId);
       providerExecutedIds.delete(executionId);
+      failedExecutionIds.delete(executionId);
       executionIdsByPath.delete(path);
       currentStepExecutions.delete(executionId);
     };
@@ -177,12 +179,16 @@ export class ToolExecutionStream extends PipeableTransformStream<
       }
     };
 
-    // A failed or aborted response ends before its step does, so the provider
-    // had no chance to gate or answer the calls still held. They are dropped
-    // rather than run.
-    const dropPendingExecutions = (
+    // A failed or aborted response closes every open step before the provider
+    // could gate or answer its calls. Held calls are dropped rather than run,
+    // and so is an open call whose args end later.
+    const failOpenSteps = (
       controller: TransformStreamDefaultController<AssistantStreamChunk>,
     ) => {
+      openStepCount = 0;
+      for (const executionId of toolCallControllers.keys()) {
+        failedExecutionIds.add(executionId);
+      }
       pendingExecutions.clear();
       for (const [executionId, partFinish] of heldPartFinishes) {
         finishPart(partFinish, executionId, controller);
@@ -200,36 +206,28 @@ export class ToolExecutionStream extends PipeableTransformStream<
 
           if (chunk.type === "step-start") {
             openStepCount += 1;
-            hasFailed = false;
             currentStepExecutions.clear();
           }
-          // An error of severity warning or info leaves the message running.
-          if (
-            chunk.type === "error" &&
-            chunk.severity !== "warning" &&
-            chunk.severity !== "info"
-          ) {
-            hasFailed = true;
-            dropPendingExecutions(controller);
-          }
+          // An error of severity warning or info leaves the message running. A
+          // step or message finishing as `error` or `other` (a server abort)
+          // failed.
+          const isFailure =
+            (chunk.type === "error" &&
+              chunk.severity !== "warning" &&
+              chunk.severity !== "info") ||
+            ((chunk.type === "step-finish" ||
+              chunk.type === "message-finish") &&
+              (chunk.finishReason === "error" ||
+                chunk.finishReason === "other"));
           // Held calls are released only when the last open step finishes: a
           // merged stream's `message-finish` can arrive while a step of another
           // stream is still open. Calls of a step that never finishes are
           // released by `flush`.
-          // A step or message finishing as `error` or `other` (a server abort)
-          // failed: its held calls are dropped, and a call whose args end later
-          // is not run either, until a new step starts.
-          const failedFinish =
-            (chunk.type === "step-finish" || chunk.type === "message-finish") &&
-            (chunk.finishReason === "error" || chunk.finishReason === "other");
-          if (chunk.type === "step-finish" && openStepCount > 0) {
+          if (isFailure) {
+            failOpenSteps(controller);
+          } else if (chunk.type === "step-finish" && openStepCount > 0) {
             openStepCount -= 1;
-            if (openStepCount === 0 && !failedFinish)
-              runPendingExecutions(controller);
-          }
-          if (failedFinish) {
-            hasFailed = true;
-            dropPendingExecutions(controller);
+            if (openStepCount === 0) runPendingExecutions(controller);
           }
 
           // forward everything
@@ -332,8 +330,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
               if (toolCallIdsWithBackendResult.has(executionId!)) break;
               if (toolCallIdsWithApproval.has(executionId!)) break;
               if (providerExecutedIds.has(executionId!)) break;
-              // A call whose args end after the response failed is not run.
-              if (hasFailed) break;
+              if (failedExecutionIds.has(executionId!)) break;
 
               const execute = () => {
                 let isExecuting = false;
