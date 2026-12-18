@@ -249,11 +249,13 @@ function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
   return agents;
 }
 
-/** Who a SendMessage call wrote to: the description its agent was started with, else its id. */
+/** Who a SendMessage call wrote to: the description its agent was started with, else its short id. */
 const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const args = action.arguments ?? {};
   const to = str(args["to"]) ?? str(args["recipient"]);
-  return to === undefined ? undefined : (agents.get(to) ?? to);
+  if (to === undefined) return undefined;
+  // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
+  return agents.get(to) ?? (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to);
 };
 
 /** What became of a sent message, in a few words, and whether it failed. */
@@ -276,13 +278,15 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
       (output.split("\n", 1)[0] || "Not delivered");
     return { text, failed: true };
   }
-  const text = !result
-    ? output.split("\n", 1)[0] || "Sent"
-    : str(result["resumedAgentId"])
-      ? "Resumed it with the message"
-      : message?.startsWith("Message queued")
-        ? "Queued for its next step"
-        : "Delivered";
+  const text = !output
+    ? "No result recorded"
+    : !result
+      ? output.split("\n", 1)[0]!
+      : str(result["resumedAgentId"])
+        ? "Resumed it with the message"
+        : message?.startsWith("Message queued")
+          ? "Queued for its next step"
+          : "Delivered";
   return { text, failed: false };
 }
 
