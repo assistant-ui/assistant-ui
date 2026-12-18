@@ -250,5 +250,9 @@ describe("statementRole", () => {
     expect(statementRole("[[ 'a]]' == x ]] && ls")).toBe("read");
     expect(statementRole("[[ $'a\\']]' == x ]] && rm -rf y")).toBe("edit");
     expect(statementRole("[[ 'a\\' == x ]] && ls")).toBe("read");
+    expect(statementRole(`[[ "$(printf '%s' "it's")" == x ]] && rm x`)).toBe(
+      "edit",
+    );
+    expect(statementRole("[[ $(echo ']]') == x ]] && rm x")).toBe("edit");
   });
 });
