@@ -49,7 +49,15 @@ export type LangGraphMessageConverterMetadata =
       string,
       NonNullable<ToolCallMessagePart["approval"]>
     >;
+    /** The message `toolApprovals` applies to; tool call ids may repeat in other messages. */
+    toolApprovalMessage?: LangChainMessage | undefined;
   };
+
+const getToolApprovals = (
+  message: LangChainMessage,
+  metadata: LangGraphMessageConverterMetadata,
+) =>
+  message === metadata.toolApprovalMessage ? metadata.toolApprovals : undefined;
 
 export const createLangGraphMetadataKey =
   (): useExternalMessageConverter.GetMetadataKey<LangChainMessage> =>
@@ -130,8 +138,10 @@ export const createLangGraphMetadataKey =
       },
       {
         select: (message, metadata) => {
-          const approvals = (metadata as LangGraphMessageConverterMetadata)
-            .toolApprovals;
+          const approvals = getToolApprovals(
+            message,
+            metadata as LangGraphMessageConverterMetadata,
+          );
           if (!approvals?.size || message.type !== "ai") return undefined;
           return message.tool_calls?.flatMap((call) => {
             const approval = call?.id ? approvals.get(call.id) : undefined;
@@ -486,7 +496,7 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
               toolCallId,
             });
             const approval = chunk.id
-              ? metadata.toolApprovals?.get(chunk.id)
+              ? getToolApprovals(message, metadata)?.get(chunk.id)
               : undefined;
 
             return {

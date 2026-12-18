@@ -166,6 +166,70 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     });
   });
 
+  it("resumes only the reviewed interrupt when another is raised before the decision is sent", async () => {
+    const [deleteRequest, emailRequest] = reviewRequest.actionRequests;
+    const deleteReview = {
+      id: "4b11d2603da969b6bacc1e5849605597",
+      value: { ...reviewRequest, actionRequests: [deleteRequest] },
+    };
+    const emailReview = {
+      id: "9c2f7d1e0a8b4c6d9e3f5a7b1c2d4e6f",
+      value: { ...reviewRequest, actionRequests: [emailRequest] },
+    };
+    let raiseEmailReview!: () => void;
+    const emailReviewRaised = new Promise<void>((resolve) => {
+      raiseEmailReview = resolve;
+    });
+    const stream = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      config: { command?: LangGraphCommand },
+    ) {
+      if (config.command) {
+        yield { event: "updates", data: { __interrupt__: [emailReview] } };
+        return;
+      }
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield { event: "updates", data: { __interrupt__: [deleteReview] } };
+      await emailReviewRaised;
+      yield { event: "updates", data: { __interrupt__: [emailReview] } };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    act(() => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+        id: "call-delete",
+        prompt: "Delete /tmp/a?",
+      }),
+    );
+    expect(runtime.current.thread.getState().isRunning).toBe(true);
+
+    // The first run has not ended, so the answer is queued behind it.
+    let resumed!: Promise<void>;
+    act(() => {
+      resumed = answer(runtime.current, "call-delete", { approved: true });
+    });
+    expect(stream).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      raiseEmailReview();
+      await resumed;
+    });
+
+    expect(stream).toHaveBeenCalledTimes(2);
+    // An unkeyed `{ decisions }` would approve the email review as well.
+    expect(stream.mock.calls[1]?.[1].command).toEqual({
+      resume: { [deleteReview.id]: { decisions: [{ type: "approve" }] } },
+    });
+    await waitFor(() =>
+      expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
+        id: "call-email",
+        prompt: "Send the email?",
+      }),
+    );
+  });
+
   it("offers no approvals when a stream update includes multiple interrupts", async () => {
     const { runtime, interrupt } = renderInterruptedRun(async function* () {
       yield { event: "updates", data: {} };
@@ -186,6 +250,58 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     expect(
       toolCallPart(runtime.current, "call-email")?.approval,
     ).toBeUndefined();
+  });
+
+  it("offers no approvals when parallel tasks each raise an interrupt", async () => {
+    const first = { id: "int-1", ...reviewInterrupt };
+    const stream = vi.fn(async function* () {
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield { event: "updates", data: { __interrupt__: [first] } };
+      yield {
+        event: "updates",
+        data: { __interrupt__: [{ id: "int-2", value: "Confirm the run" }] },
+      };
+    });
+    const { runtime, interrupt } = renderRuntime({ stream });
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() => {
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
+      expect(interrupt.current).toBe(first);
+      expect(toolCallPart(runtime.current, "call-delete")).toBeDefined();
+    });
+    expect(
+      toolCallPart(runtime.current, "call-delete")?.approval,
+    ).toBeUndefined();
+    expect(
+      toolCallPart(runtime.current, "call-email")?.approval,
+    ).toBeUndefined();
+  });
+
+  it("keeps the approvals when the parent graph reports a subgraph's interrupt again", async () => {
+    const review = { id: "int-1", ...reviewInterrupt };
+    const stream = vi.fn(async function* () {
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield {
+        event: "updates|agent:tools:1",
+        data: { __interrupt__: [review] },
+      };
+      yield { event: "updates", data: { __interrupt__: [{ ...review }] } };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() => {
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
+      expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+        id: "call-delete",
+        prompt: "Delete /tmp/a?",
+      });
+    });
   });
 
   it("offers no approvals when thread history includes multiple interrupts", async () => {
@@ -261,5 +377,67 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
       id: "call-email",
       prompt: "Send the email?",
     });
+  });
+
+  it("asks only on the gated call when an earlier turn used the same tool call id", async () => {
+    const stream = vi.fn(async function* () {
+      yield {
+        event: "messages/complete",
+        data: [
+          {
+            id: "ai-0",
+            type: "ai",
+            content: "",
+            tool_calls: [
+              {
+                id: "call-delete",
+                name: "delete_file",
+                args: { path: "/tmp/old" },
+              },
+            ],
+          },
+          {
+            id: "tool-0",
+            type: "tool",
+            name: "delete_file",
+            tool_call_id: "call-delete",
+            content: "deleted",
+            status: "success",
+          },
+          { id: "human-1", type: "human", content: "and the other one" },
+          gatedTurn,
+        ] satisfies LangChainMessage[],
+      };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    act(() => {
+      runtime.current.thread.append("clean up");
+    });
+    const approvals = () =>
+      runtime.current.thread
+        .getState()
+        .messages.flatMap((message) =>
+          message.content.flatMap((part) =>
+            part.type === "tool-call" && part.toolCallId === "call-delete"
+              ? [[message.id, part.approval]]
+              : [],
+          ),
+        );
+    await waitFor(() =>
+      expect(approvals()).toEqual([
+        ["ai-0", undefined],
+        ["ai-1", { id: "call-delete", prompt: "Delete /tmp/a?" }],
+      ]),
+    );
+
+    expect(() =>
+      runtime.current.thread
+        .getMessageById("ai-0")
+        .getMessagePartByToolCallId("call-delete")
+        .respondToToolApproval({ approved: true }),
+    ).toThrow("Tool call has no pending approval");
+    expect(stream).toHaveBeenCalledTimes(1);
   });
 });

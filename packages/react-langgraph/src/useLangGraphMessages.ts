@@ -117,10 +117,26 @@ export type LangGraphStreamCallback<TMessage> = (
   | AsyncGenerator<LangGraphMessagesEvent<TMessage>>;
 
 export type LangGraphInterruptState = {
+  /** The id the server assigns to the interrupt; a resume of the form `{ [id]: value }` is addressed to this interrupt alone. */
+  id?: string;
   value?: any;
   resumable?: boolean;
   when?: string;
   ns?: string[];
+};
+
+// Interrupts are matched by id. When any of them carries none there is nothing
+// to match on, and the incoming list stands in for everything collected so far.
+const mergeInterrupts = (
+  current: readonly LangGraphInterruptState[],
+  incoming: readonly LangGraphInterruptState[],
+): readonly LangGraphInterruptState[] => {
+  const merged = new Map<string, LangGraphInterruptState>();
+  for (const interrupt of [...current, ...incoming]) {
+    if (interrupt?.id == null) return incoming;
+    merged.set(interrupt.id, interrupt);
+  }
+  return [...merged.values()];
 };
 
 const ROLE_TO_TYPE: Record<string, string> = {
@@ -429,6 +445,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         if (!response) return;
 
         let hasTupleMessageEvents = false;
+        let runInterrupts: readonly LangGraphInterruptState[] = [];
         let lastValuesMessages: TMessage[] | null = null;
         let lastValuesUIMessages: UIMessage[] | null = null;
         for await (const chunk of abortableIterable(
@@ -473,14 +490,24 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 onMessages?.(extracted, config.runConfig);
                 setMessagesImmediate(accumulator.addMessages(extracted));
               }
-              // A subgraph update may set an interrupt but never clear one; the parent's top-level update clears it when the subgraph ends.
+              // Each parallel task sends its own update, and an interrupt is
+              // answered only by a later run. A top-level update that carries
+              // none therefore clears what an earlier run left pending, not
+              // what this run has raised; a subgraph update clears nothing.
               const updateInterrupts = chunk.data.__interrupt__;
-              const updateInterrupt = updateInterrupts?.[0];
-              if (!eventNamespace || updateInterrupt !== undefined) {
-                onInterrupt?.(updateInterrupt, config.runConfig);
-                setInterrupts(
-                  updateInterrupt === undefined ? undefined : updateInterrupts,
+              if (
+                Array.isArray(updateInterrupts) &&
+                updateInterrupts[0] !== undefined
+              ) {
+                runInterrupts = mergeInterrupts(
+                  runInterrupts,
+                  updateInterrupts,
                 );
+                onInterrupt?.(runInterrupts[0], config.runConfig);
+                setInterrupts(runInterrupts);
+              } else if (!eventNamespace && runInterrupts.length === 0) {
+                onInterrupt?.(undefined, config.runConfig);
+                setInterrupts(undefined);
               }
               break;
             }
