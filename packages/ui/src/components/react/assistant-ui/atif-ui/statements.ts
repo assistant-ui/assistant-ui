@@ -116,7 +116,237 @@ const READ_VERBS = new Set([
   "awk",
   "jq",
   "yq",
+  "tac",
+  "rev",
+  "seq",
+  "ps",
+  "pgrep",
+  "lsof",
+  "sleep",
+  "md5",
+  "md5sum",
+  "shasum",
+  "sha256sum",
+  "man",
 ]);
+
+const GH_READ = new Set([
+  "view",
+  "list",
+  "status",
+  "diff",
+  "checks",
+  "search",
+  "listen",
+  "watch",
+  "browse",
+]);
+const GH_EDIT = new Set([
+  "create",
+  "merge",
+  "edit",
+  "close",
+  "reopen",
+  "comment",
+  "review",
+  "delete",
+  "rerun",
+  "cancel",
+  "ready",
+  "lock",
+  "unlock",
+  "transfer",
+  "archive",
+  "fork",
+  "clone",
+  "checkout",
+  "sync",
+  "upload",
+]);
+const BOARD_READ = new Set([
+  "show",
+  "tasks",
+  "log",
+  "thread",
+  "boards",
+  "members",
+  "help",
+]);
+const NOMOS_READ = new Set(["list", "show", "search", "get", "status", "help"]);
+
+/** A CLI's arguments as options (name and value, in order) and plain words, given which options take a value. */
+function optionsOf(
+  args: string[],
+  takes: { short: string; long: ReadonlySet<string> },
+): { options: [string, string | undefined][]; words: string[] } {
+  const options: [string, string | undefined][] = [];
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    if (t === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const name = eq < 0 ? t.slice(2) : t.slice(2, eq);
+      const value =
+        eq >= 0
+          ? t.slice(eq + 1)
+          : takes.long.has(name)
+            ? args[++i]
+            : undefined;
+      options.push([name, value]);
+    } else if (t.length > 1 && t.startsWith("-")) {
+      // A cluster (`-fsSL`); a short option that takes a value takes the rest of it (`-XPOST`, `-X=PATCH`) or the next word.
+      for (let j = 1; j < t.length; j++) {
+        const c = t[j]!;
+        if (!takes.short.includes(c)) {
+          options.push([c, undefined]);
+          continue;
+        }
+        const rest = t.slice(j + 1).replace(/^=/, "");
+        options.push([c, rest || args[++i]]);
+        break;
+      }
+    } else words.push(t);
+  }
+  return { options, words };
+}
+
+const lastOf = (options: [string, string | undefined][], names: string[]) =>
+  options
+    .filter(([name]) => names.includes(name))
+    .at(-1)?.[1]
+    ?.toUpperCase();
+
+const CURL_TAKES = {
+  short: "XdFToDcHAuebrmxwEKyYzCPQUt",
+  long: new Set([
+    "request",
+    "data",
+    "data-raw",
+    "data-binary",
+    "data-ascii",
+    "data-urlencode",
+    "form",
+    "form-string",
+    "upload-file",
+    "output",
+    "dump-header",
+    "cookie-jar",
+    "header",
+    "user-agent",
+    "user",
+    "referer",
+    "cookie",
+    "range",
+    "max-time",
+    "proxy",
+    "write-out",
+    "cert",
+    "config",
+    "json",
+    "url",
+    "connect-timeout",
+    "retry",
+    "output-dir",
+  ]),
+};
+const CURL_SENDS = new Set([
+  "d",
+  "F",
+  "T",
+  "data",
+  "data-raw",
+  "data-binary",
+  "data-ascii",
+  "data-urlencode",
+  "form",
+  "form-string",
+  "upload-file",
+  "json",
+]);
+const CURL_WRITES = new Set([
+  "o",
+  "O",
+  "D",
+  "c",
+  "output",
+  "remote-name",
+  "remote-name-all",
+  "dump-header",
+  "cookie-jar",
+  "output-dir",
+]);
+
+const GH_TAKES = {
+  short: "RXfFHqtLbBTJ",
+  long: new Set([
+    "repo",
+    "method",
+    "field",
+    "raw-field",
+    "input",
+    "header",
+    "jq",
+    "template",
+    "limit",
+    "body",
+    "base",
+    "title",
+    "json",
+    "hostname",
+    "cache",
+  ]),
+};
+const GH_SENDS = new Set(["f", "F", "field", "raw-field", "input"]);
+
+/** gh, board, nomos and curl: a read when it only looks. */
+function cliRole(cmd: string, tokens: string[]): Role | undefined {
+  const args = tokens.slice(1);
+  if (cmd === "gh") {
+    const { options, words } = optionsOf(args, GH_TAKES);
+    if (words[0] === "api") {
+      const sends = options.some(([name]) => GH_SENDS.has(name));
+      const method = lastOf(options, ["X", "method"]);
+      return sends || (method && method !== "GET") ? "neutral" : "read";
+    }
+    if (words[0] === "status" || words[0] === "search" || words[0] === "browse")
+      return "read";
+    const action = words[1];
+    if (action && GH_READ.has(action)) return "read";
+    if (action && GH_EDIT.has(action)) return "edit";
+    return "neutral";
+  }
+  if (cmd === "board") {
+    const words = args.filter((t) => !t.startsWith("-"));
+    return words[0] && BOARD_READ.has(words[0]) ? "read" : "neutral";
+  }
+  if (cmd === "nomos") {
+    const words = args.filter((t) => !t.startsWith("-"));
+    return words.slice(0, 2).some((w) => NOMOS_READ.has(w))
+      ? "read"
+      : "neutral";
+  }
+  if (cmd === "curl") {
+    const { options } = optionsOf(args, CURL_TAKES);
+    // Output to stdout (`-o -`, `-D -`) or nowhere writes no file.
+    if (
+      options.some(
+        ([name, value]) =>
+          CURL_WRITES.has(name) && value !== "-" && value !== "/dev/null",
+      )
+    )
+      return "edit";
+    const sends = options.some(([name]) => CURL_SENDS.has(name));
+    const method = lastOf(options, ["X", "request"]);
+    return sends || (method && method !== "GET" && method !== "HEAD")
+      ? "neutral"
+      : "read";
+  }
+  return undefined;
+}
 const PKG_EDIT = new Set([
   "add",
   "install",
@@ -429,6 +659,8 @@ function commandRole(words: string[]): Role | undefined {
       : "read";
   }
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
+  const cli = cliRole(cmd, tokens);
+  if (cli) return cli;
   if (cmd === "git") {
     if (sub === "branch") {
       const restArgs = tokens.slice(tokens.indexOf(sub) + 1);
@@ -500,13 +732,17 @@ const endOf = (line: string) =>
   line.trimEnd().replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "").length;
 
 /**
- * Which lines start inside a quote a line before them opened (`node -e '` and
- * its script). Heredoc lines (`commandLine` false) are read past.
+ * Which lines go on with a command an earlier line started: inside a quote it
+ * opened (`node -e '` and its script), or after its trailing backslash.
+ * Heredoc lines (`commandLine` false) are read past.
  */
 function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
   let quote = "";
+  /** The line before ended in a backslash outside quotes: this one goes on with its command. */
+  let continued = false;
   return lines.map((line, i) => {
-    const inside = quote !== "";
+    const inside = quote !== "" || continued;
+    continued = false;
     if (!inside && !commandLine[i]) return false;
     for (let j = 0; j < line.length; j++) {
       const c = line[j]!;
@@ -519,8 +755,11 @@ function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
       } else if (quote === '"') {
         if (c === "\\") j++;
         else if (c === '"') quote = "";
-      } else if (c === "\\") j++;
-      else if (c === "$" && line[j + 1] === "'") {
+      } else if (c === "\\") {
+        // Only a backslash that ends the line continues it (`my\\ ` escapes a space).
+        if (j === line.length - 1) continued = true;
+        j++;
+      } else if (c === "$" && line[j + 1] === "'") {
         quote = "$'";
         j++;
       } else if (c === "'" || c === '"') quote = c;
@@ -618,7 +857,10 @@ export function statementsOf<C extends RecordedCommand>(
               line.slice(start),
               ...lines.slice(i + 1, last),
               lines[last]!.slice(0, endOf(lines[last]!)),
-            ].join(" ")
+            ]
+              // A continuation's backslash goes with its newline.
+              .map((piece) => piece.replace(/(?<!\\)\\$/, ""))
+              .join(" ")
           : line.slice(start, end),
         hit,
       ),

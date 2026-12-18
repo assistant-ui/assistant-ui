@@ -61,6 +61,73 @@ describe("statementRole", () => {
     expect(statementRole("psql -h prod -c 'DROP TABLE t'")).toBe("neutral");
   });
 
+  it("reads gh, board, nomos and curl commands that only look", () => {
+    for (const read of [
+      "gh pr view 11385 -R assistant-ui/assistant-ui",
+      "gh pr checks 11385",
+      "gh run list -L 2",
+      "gh api repos/o/r/pulls/1/comments --jq .",
+      "gh status",
+      "board show AUI-1072 --board AUI",
+      "board tasks --board AUI",
+      "nomos harvest list --since 1d",
+      "nomos blueprints show principles",
+      "nomos wiki search atif",
+      "curl -s https://example.com",
+      "curl -sI https://example.com",
+    ])
+      expect([read, statementRole(read)]).toEqual([read, "read"]);
+    for (const [command, role] of [
+      ["gh pr merge 1 --admin --squash", "edit"],
+      ["gh pr create --title x", "edit"],
+      ["gh api repos/o/r/issues -f title=x", "neutral"],
+      ["gh api -X DELETE repos/o/r", "neutral"],
+      ["board step add AUI-1 x", "neutral"],
+      ["nomos harvest mark --id h_1 --status fixed", "neutral"],
+      ["curl -X POST https://example.com", "neutral"],
+      ["curl -d a=1 https://example.com", "neutral"],
+      ["curl -o out.html https://example.com", "edit"],
+      ["curl -XPOST https://example.com", "neutral"],
+      ["curl --request=POST https://example.com", "neutral"],
+      ["curl -X GET -X DELETE https://example.com", "neutral"],
+      ["curl -d@body.json https://example.com", "neutral"],
+      ["curl -sd '{}' https://example.com", "neutral"],
+      ["curl -fsSLo out.tgz https://example.com", "edit"],
+      ["curl -sO https://example.com/x.tgz", "edit"],
+      ["curl -D headers.txt https://example.com", "edit"],
+      ["curl -c cookies.txt https://example.com", "edit"],
+      ["curl -sD - -o /dev/null https://example.com", "read"],
+      ["gh api -XDELETE repos/o/r", "neutral"],
+      ["gh api -X=PATCH repos/o/r", "neutral"],
+      ["gh api -ftitle=x repos/o/r/issues", "neutral"],
+      ["gh api -X GET repos/o/r", "read"],
+      ["gh -R owner/repo pr view 1", "read"],
+      ["gh -R owner/repo pr merge 1", "edit"],
+      ["gh search prs foo", "read"],
+      ["gh browse 123", "read"],
+    ] as const)
+      expect([command, statementRole(command)]).toEqual([command, role]);
+  });
+
+  it("joins a line to the next only at a backslash that ends it", () => {
+    const roles = (command: string) => {
+      const lines = command.split("\n");
+      return statementsOf(lines, piecesOf(command), []).map((s) => [
+        s.line,
+        s.role,
+      ]);
+    };
+    // `my\ ` escapes a space: the next line is a command of its own.
+    expect(roles("cat my\\ \nrm -rf build")).toEqual([
+      [0, "read"],
+      [1, "edit"],
+    ]);
+    // An unindented continuation keeps -d an option.
+    expect(roles("curl -s https://x.test \\\n-d '{}'")).toEqual([
+      [0, "neutral"],
+    ]);
+  });
+
   it("keeps a quoted multi-line argument in its command", () => {
     const command =
       "cd /work &&\n  node -e '\nconst a = 1;\nconsole.log(a)' &&\n  ls";

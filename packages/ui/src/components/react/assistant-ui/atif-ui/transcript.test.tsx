@@ -423,6 +423,136 @@ describe("AtifTranscript", () => {
     ]);
   });
 
+  it("dims each read statement of a command with no record", () => {
+    const command = "ls src && rm -rf build && git status";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "mixed",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          true,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("dims each read statement of a command with an empty record", () => {
+    const command = "ls src && rm -rf build && git status";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "mixed-empty",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+              extensions: { [BAKEOFF_NAMESPACE]: { commands: [] } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          true,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
+    const command = "python -c 'print(1)\nls\n' && rm -rf build";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "quoted",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          false,
+          false,
+          false,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("keeps a backslash-continued command in one statement when it dims reads", () => {
+    const command =
+      "curl -s https://example.com/api \\\n  -d '{\"a\":1}' && ls";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "post",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          false,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
   it("names a Codex agent by what it was asked when a message goes to it", () => {
     render(
       <AtifTranscript

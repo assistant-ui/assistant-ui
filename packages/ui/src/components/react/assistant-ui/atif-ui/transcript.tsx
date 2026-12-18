@@ -81,8 +81,6 @@ import {
   type Piece,
 } from "./heredoc";
 import {
-  NOT_A_COMMAND,
-  statementRole,
   statementsOf,
   statementState,
   type Role,
@@ -2376,15 +2374,17 @@ function ShellCommand({
     useMemo(() => {
       const lines = fold(command).split("\n");
       const rawPieces = piecesOf(lines.join("\n"));
-      const statements = recorded
+      // An empty record (`commands: []`) says nothing of what ran: read it as no record.
+      const statements = recorded?.length
         ? statementsOf(lines, rawPieces, recorded)
         : undefined;
       const pieces = attachBefore(rawPieces, statements);
-      const roles: Role[] = statements?.length
-        ? statements.map((s) => s.role)
-        : lines
-            .filter((l) => l.trim() && !NOT_A_COMMAND.test(l.trim()))
-            .map((l) => statementRole(l));
+      // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
+      // argument or heredoc kept in its command.
+      const shapes = statements?.length
+        ? statements
+        : statementsOf(lines, rawPieces, []);
+      const roles: Role[] = shapes.map((s) => s.role);
       const rowRole: Role = roles.includes("edit")
         ? "edit"
         : roles.length > 0 && roles.every((r) => r === "read")
@@ -2396,6 +2396,14 @@ function ShellCommand({
           for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
         }
       });
+      // Without a record, each read statement dims, unless every one is a read and the whole row dims.
+      if (!statements && rowRole !== "read") {
+        shapes.forEach((s, idx) => {
+          if (s.role === "read") {
+            for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
+          }
+        });
+      }
       return {
         lines,
         pieces,
@@ -2417,6 +2425,7 @@ function ShellCommand({
   const [hover, setHover] = useState<number>();
   const [markHover, setMarkHover] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [rowHover, setRowHover] = useState(false);
   const description = argOf(action, "description", "toolSummary");
 
   const under = (event: MouseEvent) => {
@@ -2493,9 +2502,11 @@ function ShellCommand({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onMouseMove={(event) => statements && setHover(under(event))}
+        onMouseEnter={() => setRowHover(true)}
         onMouseLeave={() => {
           setHover(undefined);
           setMarkHover(false);
+          setRowHover(false);
         }}
         className={cn(
           ROW,
@@ -2534,7 +2545,7 @@ function ShellCommand({
           ref={box}
           className="relative flex min-w-0 flex-col"
           style={
-            (markHover || focused
+            (markHover || focused || (!statements && rowHover)
               ? { "--st-all": 1 }
               : hover !== undefined
                 ? { [`--st-${hover}`]: 1 }
