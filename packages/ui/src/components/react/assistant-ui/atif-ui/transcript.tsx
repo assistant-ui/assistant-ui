@@ -116,6 +116,35 @@ export interface BakeoffCommand {
 
 const THEME = { light: "github-light", dark: "github-dark-dimmed" } as const;
 
+/** A shell variable's expansion: `$k`, `${k}`, `${k:-x}`, `$1`, `$@`. */
+const SHELL_VARIABLE = /\$(?:[A-Za-z_]\w*|\{[^}]+\}|[0-9@#?*!$-])/g;
+
+/** A text node with each shell variable in it wrapped in the theme's variable color. */
+function withVariables(node: HastContent): HastContent[] {
+  if (node.type !== "text" || !node.value.includes("$")) return [node];
+  const out: HastContent[] = [];
+  let from = 0;
+  for (const match of node.value.matchAll(SHELL_VARIABLE)) {
+    if (match.index > from) {
+      out.push({ type: "text", value: node.value.slice(from, match.index) });
+    }
+    out.push({
+      type: "element",
+      tagName: "span",
+      properties: {
+        "data-var": "",
+        className: ["text-[#e36209]", "dark:text-[#f69d50]"],
+      },
+      children: [{ type: "text", value: match[0] }],
+    });
+    from = match.index + match[0].length;
+  }
+  if (from < node.value.length) {
+    out.push({ type: "text", value: node.value.slice(from) });
+  }
+  return out;
+}
+
 type Part =
   | { kind: "text"; text: string }
   | { kind: "thought"; text: string }
@@ -2080,6 +2109,7 @@ function ShellCommand({
 
 type Transformer = NonNullable<SyntaxHighlighterProps["transformers"]>[number];
 type HastElement = Parameters<NonNullable<Transformer["line"]>>[0];
+type HastContent = HastElement["children"][number];
 
 /**
  * Brackets the code so SyntaxHighlighter's trim keeps a piece's own leading
@@ -2277,6 +2307,22 @@ function CommandPiece({
             else if (child.type === "element") {
               for (const inner of child.children) {
                 if (inner.type === "text") inner.value = hinted(inner.value);
+              }
+            }
+          }
+          // github-light leaves `$k` in the text color: give a shell variable outside a string the theme's
+          // variable orange.
+          if (
+            piece.language === "bash" &&
+            /#24292e/i.test(String(node.properties["style"] ?? ""))
+          ) {
+            node.children = node.children.flatMap(withVariables);
+            for (const child of node.children) {
+              if (
+                child.type === "element" &&
+                !("data-var" in child.properties)
+              ) {
+                child.children = child.children.flatMap(withVariables);
               }
             }
           }

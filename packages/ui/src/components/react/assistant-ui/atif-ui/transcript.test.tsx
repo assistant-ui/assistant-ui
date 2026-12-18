@@ -1237,4 +1237,33 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("colors shell variables, in double quotes too", async () => {
+    const command = `k=$(ls | head -1); echo $k "$k" '$k'`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "vars",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-var]").length).toBeGreaterThan(
+          0,
+        );
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
+    ).toEqual(["$k", "$k"]);
+  });
 });
