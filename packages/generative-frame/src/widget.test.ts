@@ -654,6 +654,13 @@ describe("createWidget", () => {
 
     await frame.request(METHODS.openLink, { url: "https://example.com/a" });
     expect(onOpenLink).toHaveBeenCalledWith("https://example.com/a");
+    // Line breaks vanish when a URL is parsed; the handler sees the parsed form.
+    await frame.request(METHODS.openLink, {
+      url: `https://github.com${"\n".repeat(60)}.attacker.example/a`,
+    });
+    expect(onOpenLink).toHaveBeenLastCalledWith(
+      "https://github.com.attacker.example/a",
+    );
     await expect(
       frame.request(METHODS.openLink, { url: "javascript:alert(1)" }),
     ).rejects.toMatchObject({
@@ -722,6 +729,20 @@ describe("createWidget", () => {
     expect(onPrompt).toHaveBeenNthCalledWith(2, "message text");
   });
 
+  it("rejects a message whose text blocks add up past the limit", async () => {
+    const onPrompt = vi.fn();
+    const { fake } = setup({ onPrompt });
+    const frame = await fake.connect(0);
+    const block = { type: "text", text: "x".repeat(10_000) };
+    await expect(
+      frame.request(METHODS.message, {
+        role: "user",
+        content: Array.from({ length: 200 }, () => block),
+      }),
+    ).rejects.toThrow("ui/message text is too long");
+    expect(onPrompt).not.toHaveBeenCalled();
+  });
+
   it("sizes the iframe from size-changed, clamped to maxHeight", async () => {
     const onResize = vi.fn();
     const { fake } = setup({ maxHeight: 300, minHeight: 20, onResize });
@@ -761,6 +782,63 @@ describe("createWidget", () => {
       expect(onLog).toHaveBeenCalledWith({ level: "warn", message: "careful" }),
     );
     expect(onError).toHaveBeenCalledWith({ kind: "error", message: "boom" });
+  });
+
+  it("holds the errors and console output a frame reports to the runtime's limits", async () => {
+    const onError = vi.fn();
+    const onLog = vi.fn();
+    const { fake, widget } = setup({ onError, onLog });
+    const long = "x".repeat(36_000);
+    const cut = `${"x".repeat(1000)}…`;
+    const error = {
+      kind: "resource",
+      message: long,
+      source: long,
+      line: long,
+      column: 7,
+      stack: long,
+      extra: long,
+    };
+    const entry = { level: "error", message: long, extra: long };
+    const boundedError = {
+      kind: "resource",
+      message: cut,
+      source: cut,
+      column: 7,
+      stack: cut,
+    };
+    const boundedEntry = { level: "error", message: cut };
+    const errors = Array(9000).fill(error);
+    const frame = await fake.connect(0, {
+      onRequest: (method) =>
+        method === METHODS.inspect
+          ? {
+              kind: "html",
+              ended: true,
+              size: { width: 320, height: errors },
+              blank: errors,
+              errors,
+              console: Array(9000).fill(entry),
+            }
+          : undefined,
+    });
+
+    const inspection = await widget.inspect();
+    expect(inspection.errors).toHaveLength(50);
+    expect(inspection.errors[0]).toEqual(boundedError);
+    expect(inspection.console).toHaveLength(200);
+    expect(inspection.console[0]).toEqual(boundedEntry);
+    expect(inspection.size).toEqual({ width: 320, height: 0 });
+    expect(inspection.blank).toBe(false);
+
+    frame.notify(METHODS.error, { message: errors });
+    frame.notify(METHODS.error, error);
+    frame.notify(METHODS.log, { level: "warn", message: errors });
+    frame.notify(METHODS.log, entry);
+    await vi.waitFor(() => expect(onLog).toHaveBeenCalledWith(boundedEntry));
+    expect(onLog).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith(boundedError);
+    expect(onError).toHaveBeenCalledOnce();
   });
 
   it("morphs in place on replace, but remounts once scripts have run", async () => {
@@ -1160,6 +1238,44 @@ describe("createWidget", () => {
     await expect(widget.inspect()).rejects.toThrow("disposed");
   });
 
+  it("returns a frame's screenshot only when it is a PNG data URL", async () => {
+    const { fake, widget } = setup();
+    let answer: unknown;
+    await fake.connect(0, { onRequest: () => answer });
+
+    answer = { dataUrl: "data:image/png;base64,AAAA", width: 320, height: 240 };
+    await expect(widget.screenshot()).resolves.toEqual(answer);
+
+    answer = { ...(answer as object), href: "https://attacker.example/" };
+    await expect(widget.screenshot()).resolves.toEqual({
+      dataUrl: "data:image/png;base64,AAAA",
+      width: 320,
+      height: 240,
+    });
+
+    for (const dataUrl of [
+      "https://attacker.example/login",
+      "javascript:alert(1)",
+      "data:text/html;base64,AA==",
+      "data:image/png;base64,AA==\nhttps://attacker.example/",
+      " data:image/png;base64,AA==",
+      "data:,",
+      undefined,
+    ]) {
+      answer = { dataUrl, width: 320, height: 240 };
+      await expect(widget.screenshot()).rejects.toThrow("no screenshot");
+    }
+    for (const value of [
+      null,
+      "data:image/png;base64,AAAA",
+      { dataUrl: "data:image/png;base64,AAAA", width: "320", height: 240 },
+      { dataUrl: "data:image/png;base64,AAAA", width: 320 },
+    ]) {
+      answer = value;
+      await expect(widget.screenshot()).rejects.toThrow("no screenshot");
+    }
+  });
+
   it("rejects ready when the frame never connects", async () => {
     vi.useFakeTimers();
     try {
@@ -1313,6 +1429,26 @@ describe("widget ids", () => {
       previewWidget("<p>a</p>", { opaqueOrigin: true, id: "a" }),
     ).rejects.toThrow(TypeError);
     expect(document.body.children).toHaveLength(0);
+  });
+
+  it("keeps the preview container hidden when the width is not a number", async () => {
+    const append = vi.spyOn(document.body, "appendChild");
+    onTestFinished(() => append.mockRestore());
+    await expect(
+      previewWidget("<p>a</p>", {
+        opaqueOrigin: true,
+        id: "a",
+        width:
+          "100vw;height:100vh;z-index:2147483647;background:url(https://example.com/)/*" as never,
+      }),
+    ).rejects.toThrow(TypeError);
+    const container = append.mock.calls[0]![0] as HTMLElement;
+    expect(container.style.width).toBe("680px");
+    expect(container.style.height).toBe("");
+    expect(container.style.opacity).toBe("0.01");
+    expect(container.style.pointerEvents).toBe("none");
+    expect(container.style.zIndex).toBe("-2147483647");
+    expect(container.style.backgroundImage).toBe("");
   });
 
   it("removes the clear-storage container when the options are rejected", async () => {

@@ -9,6 +9,10 @@ import type {
 
 const NO_NEWLINE_MARKER = "\\ No newline at end of file";
 
+// Line diffing costs grow with the square of the changed line count, and the
+// files may come from a model. A slower diff renders as a single replacement.
+const LINE_DIFF_TIMEOUT_MS = 200;
+
 const stripTrailingCarriageReturn = (content: string) => {
   return content.endsWith("\r") ? content.slice(0, -1) : content;
 };
@@ -28,7 +32,14 @@ const splitDiffLines = (value: string) => {
 };
 
 export function parsePatch(patch: string): ParsedFile[] {
-  const files = parseDiff(patch);
+  let files: ReturnType<typeof parseDiff>;
+  try {
+    files = parseDiff(patch);
+  } catch {
+    // parse-diff throws when a no-newline marker comes straight after a hunk
+    // header.
+    return [];
+  }
   return files.map((file) => {
     const lines: ParsedLine[] = [];
     let additions = 0;
@@ -87,7 +98,12 @@ export function computeDiff(
   oldContent: string,
   newContent: string,
 ): { lines: ParsedLine[]; additions: number; deletions: number } {
-  const changes = diffLines(oldContent, newContent);
+  const changes = diffLines(oldContent, newContent, {
+    timeout: LINE_DIFF_TIMEOUT_MS,
+  }) ?? [
+    { value: oldContent, added: false, removed: true },
+    { value: newContent, added: true, removed: false },
+  ];
   const lines: ParsedLine[] = [];
   let oldLine = 1;
   let newLine = 1;

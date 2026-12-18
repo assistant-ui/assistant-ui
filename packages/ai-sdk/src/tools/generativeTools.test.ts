@@ -584,6 +584,41 @@ describe("AISDKToolkit", () => {
     }
   });
 
+  it("aborts an MCP client that is still connecting when its connection times out", async () => {
+    vi.useFakeTimers();
+    mocks.createMCPClient.mockReturnValue(never());
+
+    const toolkit = new AISDKToolkit({
+      toolkit: {
+        docs: {
+          type: "mcp",
+          server: {
+            type: "http",
+            url: "http://localhost:3001/mcp",
+            connectionTimeout: 10_000,
+          },
+        },
+      },
+    });
+
+    try {
+      const toolsPromise = toolkit.tools();
+      const expectedRejection = expect(toolsPromise).rejects.toThrow(
+        'MCP toolkit entry "docs" timed out while connecting after 10000ms.',
+      );
+      const signal: AbortSignal =
+        mocks.createMCPClient.mock.calls[0]![0].initializationOptions.signal;
+      expect(signal.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expectedRejection;
+
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closes an MCP client that resolves after its connection times out", async () => {
     vi.useFakeTimers();
     const close = vi.fn().mockResolvedValue(undefined);

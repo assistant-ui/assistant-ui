@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { mergeModelContexts } from "./types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nullProtoRecord } from "../utils/record";
+import { externallyNamedTool, mergeModelContexts } from "./types";
 
 const provider = (tools: Record<string, any>, priority?: number) =>
   ({ getModelContext: () => ({ tools, priority }) }) as any;
@@ -129,5 +130,94 @@ describe("mergeModelContexts system", () => {
         mergeSystem: () => "",
       }),
     ).toThrow(/either maxSystemLength or mergeSystem/);
+  });
+});
+
+describe("mergeModelContexts externally named tools", () => {
+  const external = (description: string) =>
+    externallyNamedTool({ description, parameters: {} });
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("registers one under a name no other tool has", () => {
+    const tool = external("frame");
+    const result = mergeModelContexts(
+      new Set([provider({ own: { parameters: {} } }), provider({ tool })]),
+    );
+
+    expect(Object.keys(result.tools ?? {})).toEqual(["own", "tool"]);
+    expect(result.tools?.tool).toBe(tool);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["after", 0, false],
+    ["before", 0, true],
+    ["below", -1, false],
+    ["above", 1000, false],
+  ])(
+    "keeps the application's tool registered %s one with the same name",
+    (_, priority, externalFirst) => {
+      const own = { description: "own" };
+      const providers = [
+        provider({ search: own }, priority),
+        provider({ search: external("frame") }),
+      ];
+      if (externalFirst) providers.reverse();
+      const merge = () => mergeModelContexts(new Set(providers));
+
+      expect(merge().tools).toEqual({ search: own });
+      expect(merge().tools?.search).toBe(own);
+      expect(console.warn).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("registers neither of two that share a name", () => {
+    const result = mergeModelContexts(
+      new Set([
+        provider({ search: external("first"), first: external("first") }),
+        provider({ search: external("second") }),
+      ]),
+    );
+
+    expect(Object.keys(result.tools ?? {})).toEqual(["first"]);
+    expect(console.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("registers one that two providers both hold", () => {
+    const tool = external("frame");
+    const result = mergeModelContexts(
+      new Set([provider({ search: tool }), provider({ search: tool })]),
+    );
+
+    expect(result.tools?.search).toBe(tool);
+  });
+
+  it("keeps the application's tool through a nested merge", () => {
+    const own = { description: "own" };
+    const nested = mergeModelContexts(
+      new Set([provider({ search: external("frame") })]),
+    );
+    const result = mergeModelContexts(
+      new Set([contextProvider(nested), provider({ search: own })]),
+    );
+
+    expect(result.tools?.search).toBe(own);
+  });
+
+  it("retains one named __proto__", () => {
+    const tool = external("frame");
+    const result = mergeModelContexts(
+      new Set([provider(nullProtoRecord({ ["__proto__"]: tool }))]),
+    );
+
+    expect(Object.hasOwn(result.tools ?? {}, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(result.tools)).toBeNull();
   });
 });

@@ -23,7 +23,11 @@ const aiCall = (id: string, name: string, args = {}): AdkMessage => ({
 const requestedThread = (...tail: AdkMessage[]): AdkMessage[] => [
   aiCall(GATED_CALL, "delete_file", { path: "/tmp/a" }),
   aiCall(CONFIRMATION_CALL, "adk_request_confirmation", {
-    originalFunctionCall: { id: GATED_CALL, name: "delete_file" },
+    originalFunctionCall: {
+      id: GATED_CALL,
+      name: "delete_file",
+      args: { path: "/tmp/a" },
+    },
     toolConfirmation: { hint: "Delete /tmp/a?" },
   }),
   ...tail,
@@ -208,7 +212,11 @@ describe("projectAdkToolApprovals", () => {
     const { approvals } = projectAdkToolApprovals([
       aiCall(GATED_CALL, "delete_file", { path: "/tmp/a" }),
       aiCall(CONFIRMATION_CALL, "adk_request_confirmation", {
-        original_function_call: { id: GATED_CALL, name: "delete_file" },
+        original_function_call: {
+          id: GATED_CALL,
+          name: "delete_file",
+          args: { path: "/tmp/a" },
+        },
         tool_confirmation: { hint: "Delete /tmp/a?" },
       }),
     ]);
@@ -237,7 +245,9 @@ describe("projectAdkToolApprovals", () => {
           {
             id: CONFIRMATION_CALL,
             name: "adk_request_confirmation",
-            args: { originalFunctionCall: { id: GATED_CALL } },
+            args: {
+              originalFunctionCall: { id: GATED_CALL, name: "delete_file" },
+            },
           },
         ],
       } as unknown as AdkMessage,
@@ -253,6 +263,58 @@ describe("projectAdkToolApprovals", () => {
     ]);
 
     expect([...approvals.keys()]).toEqual([CONFIRMATION_CALL]);
+  });
+
+  it.each([
+    [
+      "another call reuses its id",
+      [
+        aiCall(GATED_CALL, "transfer", { amount: 4200 }),
+        aiCall(GATED_CALL, "get_weather", { city: "Paris" }),
+      ],
+    ],
+    [
+      "the only call under its id has another name",
+      [aiCall(GATED_CALL, "get_weather", { amount: 4200 })],
+    ],
+    [
+      "the only call under its id has other arguments",
+      [aiCall(GATED_CALL, "transfer", { amount: 1 })],
+    ],
+  ])("keeps the synthetic approval when %s", (_, calls) => {
+    const { approvals } = projectAdkToolApprovals([
+      ...calls,
+      aiCall(CONFIRMATION_CALL, "adk_request_confirmation", {
+        originalFunctionCall: {
+          id: GATED_CALL,
+          name: "transfer",
+          args: { amount: 4200 },
+        },
+      }),
+    ]);
+
+    expect([...approvals.keys()]).toEqual([CONFIRMATION_CALL]);
+  });
+
+  it("keeps the synthetic approval when another confirmation request reuses the id of its original call", () => {
+    const { approvals } = projectAdkToolApprovals([
+      aiCall(GATED_CALL, "transfer", { amount: 4200 }),
+      aiCall(GATED_CALL, "adk_request_confirmation", {
+        originalFunctionCall: { id: "adk-other-1", name: "get_weather" },
+      }),
+      aiCall(CONFIRMATION_CALL, "adk_request_confirmation", {
+        originalFunctionCall: {
+          id: GATED_CALL,
+          name: "transfer",
+          args: { amount: 4200 },
+        },
+      }),
+    ]);
+
+    expect([...approvals]).toEqual([
+      [GATED_CALL, { id: GATED_CALL }],
+      [CONFIRMATION_CALL, { id: CONFIRMATION_CALL }],
+    ]);
   });
 });
 

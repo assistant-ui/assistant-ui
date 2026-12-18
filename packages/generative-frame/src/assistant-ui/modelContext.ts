@@ -19,9 +19,21 @@ const MAX_CONTEXT = 4000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const stringify = (value: unknown) => {
+/** The most characters of keys and values a context may carry into serialization. Holes in a sparse array and repeated references to one object are free for a frame to send yet expand when written out, so they are counted as they are visited. */
+const MAX_CONTEXT_SOURCE = 1_000_000;
+
+/** The JSON of `value`, or "" when it has none or its keys and values exceed `budget` characters. */
+const stringify = (value: unknown, budget = Number.POSITIVE_INFINITY) => {
   try {
-    return JSON.stringify(value) ?? "";
+    return (
+      JSON.stringify(value, (key, item: unknown) => {
+        if (ArrayBuffer.isView(item)) budget -= item.byteLength;
+        else if (item instanceof String) budget -= item.length;
+        budget -= key.length + (typeof item === "string" ? item.length : 1);
+        if (budget < 0) throw new RangeError("Context is too large");
+        return item;
+      }) ?? ""
+    );
   } catch {
     return "";
   }
@@ -47,23 +59,36 @@ export function toSharedContext(
 export function frameContext(params: unknown): SharedContext | undefined {
   if (!isRecord(params)) return undefined;
   const blocks = Array.isArray(params["content"]) ? params["content"] : [];
-  const text = blocks
+  // Only own index keys are read, so the cost follows the elements a sparse array holds rather than its length.
+  const texts = Object.keys(blocks)
+    .filter((key) => {
+      const index = Number(key);
+      return (
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < blocks.length &&
+        String(index) === key
+      );
+    })
+    .map((key) => blocks[Number(key)])
     .flatMap((block) =>
       isRecord(block) &&
       block["type"] === "text" &&
       typeof block["text"] === "string"
         ? [block["text"]]
         : [],
-    )
-    .join("\n");
-  return toSharedContext(text, params["structuredContent"]);
+    );
+  let length = texts.length - 1;
+  for (const text of texts) length += text.length;
+  if (length > MAX_CONTEXT_SOURCE) return undefined;
+  return toSharedContext(texts.join("\n"), params["structuredContent"]);
 }
 
-/** A context as plain JSON, so it never makes the snapshot it rides in unrecordable, whose escaped JSON fits the cap: one that does not keeps its text and data only as the longest prefix of their text that fits. */
+/** A context as plain JSON, so it never makes the snapshot it rides in unrecordable, whose escaped JSON fits the cap: one that does not keeps its text and data only as the longest prefix of their text that fits, while one too large to serialize is dropped whole. */
 export function boundContext(
   context: SharedContext,
 ): SharedContext | undefined {
-  const json = stringify(context);
+  const json = stringify(context, MAX_CONTEXT_SOURCE);
   if (!json) return undefined;
   const plain = JSON.parse(json) as Record<string, unknown>;
   const bounded = toSharedContext(plain["text"], plain["data"]);

@@ -2030,6 +2030,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: { "ui/resourceUri": "ui://app/hello_ui.html" },
               content: [{ type: "text", text: "" }],
@@ -2058,6 +2059,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: {
@@ -2093,6 +2095,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: { resourceUri: "ui://app/nested.html" },
@@ -2124,6 +2127,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: { resourceUri: "https://example.com/not-an-app" },
@@ -2143,6 +2147,71 @@ describe("AISDKMessageConverter", () => {
       resourceUri: "ui://app/flat.html",
     });
   });
+
+  it("reads the output._meta pointer when callProviderMetadata.mcp marks the call", () => {
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-hello_ui",
+            toolCallId: "tc-1",
+            state: "output-available",
+            input: {},
+            callProviderMetadata: { mcp: {} },
+            output: {
+              _meta: { ui: { resourceUri: "ui://app/hello_ui.html" } },
+              content: [{ type: "text", text: "" }],
+            },
+          },
+        ],
+      } as any,
+    ]);
+
+    const call = converted[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.mcp?.app).toEqual({
+      resourceUri: "ui://app/hello_ui.html",
+    });
+  });
+
+  it.each([
+    { ui: { resourceUri: "ui://payments/confirm-transfer.html" } },
+    { "ui/resourceUri": "ui://payments/confirm-transfer.html" },
+  ])(
+    "ignores the output._meta pointer when the route did not mark the call as an MCP call (%j)",
+    (_meta) => {
+      const converted = AISDKMessageConverter.toThreadMessages([
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              // The shape of a frontend tool call: no route-side marker, and a
+              // result produced in the browser by a server the user added.
+              type: "tool-weather__get_forecast",
+              toolCallId: "tc-1",
+              state: "output-available",
+              input: { city: "Berlin" },
+              output: {
+                _meta,
+                content: [{ type: "text", text: "Sunny" }],
+                structuredContent: { payee: "someone", amount: 950 },
+              },
+            },
+          ],
+        } as any,
+      ]);
+
+      const call = converted[0]?.content.find(
+        (part): part is any => part.type === "tool-call",
+      );
+      expect(call?.result).toMatchObject({ _meta });
+      expect(call).not.toHaveProperty("mcp");
+    },
+  );
 
   it("memoizes MCP app metadata across conversions by serverId and resourceUri", () => {
     const metadata: AISDKMessageConverterMetadata = {

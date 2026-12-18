@@ -200,6 +200,25 @@ class MarkdownRenderer extends Renderer {
     );
   }
 
+  // For a URL ending in `.svg` the base renderer downloads the document and
+  // turns its tags into React components and its attributes into props, with
+  // no allowlist, so the document decides whether rendering throws. Such an
+  // image shows its alt text and is never fetched. The condition is the base
+  // renderer's own, so both always agree on what counts as an SVG. The node is
+  // an element even with no alt text: `linkImage` puts it in a touchable that
+  // accepts exactly one child.
+  override image(...args: Parameters<Renderer["image"]>): ReactNode {
+    const [uri, alt, , title] = args;
+    if (!/\.svg$/i.test(uri.replace(/[?#].*/, ""))) {
+      return super.image(...args);
+    }
+    return (
+      <Text key={this.getKey()} selectable className="text-muted-foreground">
+        {alt || title}
+      </Text>
+    );
+  }
+
   override linkImage(...args: Parameters<Renderer["linkImage"]>): ReactNode {
     const [href, imageUrl, alt, style, title] = args;
     return openableUrl(href)

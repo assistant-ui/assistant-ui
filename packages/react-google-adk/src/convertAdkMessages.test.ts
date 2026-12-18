@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { convertExternalMessages } from "@assistant-ui/core/react";
 import { getMessagePartKeys } from "@assistant-ui/core/internal";
 import { AdkEventAccumulator } from "./AdkEventAccumulator";
+import { projectAdkToolApprovals } from "./adkToolApproval";
 import { parseAdkEventValue } from "./parseAdkEvent";
 import toolMedia from "./__fixtures__/tool-media.json";
 import {
@@ -324,6 +325,60 @@ describe("createAdkMessageConverter - ADK confirmations", () => {
       ],
     });
     expect(convert(confirmationCall, {})).toEqual([]);
+  });
+
+  it("asks about the quoted call when another agent reuses the gated id", () => {
+    const quoted = { id: "gated", name: "transfer", args: { amount: 4200 } };
+    const messages: AdkMessage[] = [
+      {
+        id: "ai-gated",
+        type: "ai",
+        content: [],
+        author: "payments",
+        tool_calls: [quoted],
+      },
+      {
+        id: "ai-confirmation",
+        type: "ai",
+        content: [],
+        author: "payments",
+        tool_calls: [
+          {
+            id: "confirmation",
+            name: "adk_request_confirmation",
+            args: { originalFunctionCall: quoted },
+          },
+        ],
+      },
+      {
+        id: "ai-reused",
+        type: "ai",
+        content: [],
+        author: "travel",
+        tool_calls: [
+          { id: "gated", name: "get_weather", args: { city: "Paris" } },
+        ],
+      },
+    ];
+
+    const converted = convertExternalMessages(
+      messages,
+      createAdkMessageConverter(projectAdkToolApprovals(messages).approvals),
+      false,
+      {},
+    );
+
+    const asked = converted
+      .flatMap((message) => [...message.content])
+      .filter((part) => part.type === "tool-call" && part.approval);
+    expect(asked).toMatchObject([
+      {
+        toolCallId: "confirmation",
+        toolName: "adk_request_confirmation",
+        args: { originalFunctionCall: quoted },
+        approval: { id: "confirmation" },
+      },
+    ]);
   });
 });
 

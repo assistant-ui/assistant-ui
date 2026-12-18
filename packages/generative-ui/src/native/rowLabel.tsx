@@ -45,7 +45,20 @@ export function createRowLabelStore() {
   ];
   const listeners = new Set<() => void>();
   let slots = 0;
-  let name: string | undefined;
+  // Every text that reports makes React read the snapshot again, so the snapshot is a reader that joins the name only when first called.
+  const nameReader = () => {
+    let joined: string | undefined;
+    return () =>
+      (joined ??= [...labels]
+        .map(([at, label]) => ({
+          order: orderOf(at, label.position),
+          text: label.text,
+        }))
+        .sort((a, b) => inTreeOrder(a.order, b.order))
+        .map((label) => label.text)
+        .join(", ")) || undefined;
+  };
+  let readName = nameReader();
   return {
     reserve: () => slots++,
     set(slot: number, text: string | undefined, position?: string) {
@@ -58,24 +71,14 @@ export function createRowLabelStore() {
       }
       if (text?.trim()) labels.set(slot, { position: position ?? "", text });
       else labels.delete(slot);
-      const next =
-        [...labels]
-          .map(([at, label]) => ({
-            order: orderOf(at, label.position),
-            text: label.text,
-          }))
-          .sort((a, b) => inTreeOrder(a.order, b.order))
-          .map((label) => label.text)
-          .join(", ") || undefined;
-      if (next === name) return;
-      name = next;
+      readName = nameReader();
       listeners.forEach((listener) => listener());
     },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getSnapshot: () => name,
+    getSnapshot: () => readName,
   };
 }
 

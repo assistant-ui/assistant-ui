@@ -124,4 +124,17 @@ describe("withAui", () => {
     for (const ext of ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"])
       expect(test.test(`/app/tool.${ext}`)).toBe(true);
   });
+
+  it("runs the webpack loader on installed packages", () => {
+    // A `"use generative"` module that misses the loader stays uncompiled, so
+    // a toolkit published as a package would hand its `execute` to the client.
+    const config = {
+      module: { rules: [] as { test: RegExp; exclude?: RegExp }[] },
+    };
+    withAui<AuiNextConfig>({}).webpack!(config, {});
+    const { test, exclude } = config.module.rules[0]!;
+    const installed = "/app/node_modules/@acme/agent-tools/toolkit.js";
+    expect(test.test(installed)).toBe(true);
+    expect(exclude?.test(installed) ?? false).toBe(false);
+  });
 });

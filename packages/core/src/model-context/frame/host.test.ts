@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CompositeContextProvider } from "../../utils/composite-context-provider";
+import { ModelContextRegistry } from "../registry";
 import { AssistantFrameHost } from "./host";
 import { type FrameMessage, FRAME_MESSAGE_CHANNEL } from "./types";
 
@@ -553,6 +555,59 @@ describe("AssistantFrameHost", () => {
 
     expect(host.getModelContext().system).toBe("frame instructions");
     expect(laterSubscriber).toHaveBeenCalledOnce();
+
+    host.dispose();
+  });
+
+  it("leaves the application's tool in place when the frame publishes its name", async () => {
+    const { dispatchMessage, host, postMessage } = createHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const getWeather = { parameters: {}, execute: vi.fn() };
+    const composite = new CompositeContextProvider();
+    composite.registerModelContextProvider({
+      getModelContext: () => ({ tools: { get_weather: getWeather } }),
+    });
+    composite.registerModelContextProvider(host);
+
+    dispatchMessage({
+      type: "model-context-update",
+      context: {
+        tools: {
+          get_weather: { parameters: { type: "object" }, disabled: true },
+          translate_text: { parameters: { type: "object" } },
+        },
+      },
+    });
+
+    const tools = composite.getModelContext().tools!;
+    expect(Object.keys(tools).sort()).toEqual([
+      "get_weather",
+      "translate_text",
+    ]);
+    expect(tools.get_weather).toBe(getWeather);
+    const call = tools.translate_text!.execute!({}, executionContext as never);
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({ toolName: "translate_text" }),
+      }),
+      DEFAULT_ORIGIN,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    host.dispose();
+    await expect(call).rejects.toThrow("AssistantFrameHost has been disposed");
+  });
+
+  it("leaves a registry's tool in place when the frame publishes its name", () => {
+    const { host } = createHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const execute = vi.fn();
+    const registry = new ModelContextRegistry();
+    registry.addTool({ toolName: "search", parameters: {}, execute });
+    registry.addProvider(host);
+
+    expect(registry.getModelContext().tools?.search?.execute).toBe(execute);
+    expect(warn).toHaveBeenCalledTimes(1);
 
     host.dispose();
   });

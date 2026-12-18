@@ -2532,6 +2532,37 @@ describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
     expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
   });
 
+  it("pauses on requires-action while a listed tool call only has a preliminary result", async () => {
+    const { thread, runs } = createApprovalThread({
+      content: [
+        {
+          ...toolCallPart("send_email"),
+          result: { preview: true },
+          isPreliminary: true,
+        },
+      ],
+      status: { type: "requires-action", reason: "tool-calls" },
+    });
+
+    await thread.append(userMessage("send an email"));
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+
+    thread.addToolResult({
+      messageId: thread.messages.at(-1)!.id,
+      toolCallId: "call-send_email",
+      toolName: "send_email",
+      result: { sent: true },
+      isError: false,
+    });
+    await flush();
+
+    expect(runs).toHaveLength(2);
+    expect(thread.messages.at(-1)?.status?.type).toBe("complete");
+  });
+
   it("stores a result on a message later turns follow without resuming it", async () => {
     const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
     const runs: ChatModelRunOptions[] = [];
@@ -5367,6 +5398,53 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
       ...cancelled,
       metadata: { submittedFeedback: { type: "positive" } },
     });
+  });
+
+  it("reads a null approval as no approval when a turn follows its message", async () => {
+    const runs: ChatModelRunOptions[] = [];
+    const thread = createThread({
+      async run(options) {
+        runs.push(options);
+        return { content: [{ type: "text", text: "done" }] };
+      },
+    });
+    const stored = (
+      id: string,
+      parentId: string | null,
+    ): ExportedMessageRepositoryItem => ({
+      parentId,
+      message: {
+        id,
+        role: "assistant",
+        content: [
+          {
+            ...toolCallPart("search"),
+            result: "ok",
+            approval: null,
+          } as unknown as ToolCallMessagePart,
+        ],
+        status: { type: "complete", reason: "stop" },
+        createdAt: new Date(),
+        metadata: {
+          unstable_state: null,
+          unstable_annotations: [],
+          unstable_data: [],
+          steps: [],
+          custom: {},
+        },
+      },
+    });
+
+    thread.import({ messages: [stored("a1", null), stored("a2", "a1")] });
+    expect(thread.messages.map((m) => m.id)).toEqual(["a1", "a2"]);
+
+    await thread.append({ ...userMessage("and then"), parentId: "a2" });
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.content).toEqual([
+      { type: "text", text: "done" },
+    ]);
   });
 
   it("keeps a pause answerable when the turn after it is not sent", async () => {

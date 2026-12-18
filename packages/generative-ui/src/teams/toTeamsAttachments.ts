@@ -80,6 +80,7 @@ export function toTeamsAttachments(
   const context: ConversionContext = {
     warnings,
     usedInputIds: new Set(),
+    nextInputIdSuffix: new Map(),
   };
   try {
     const bounded = boundSpec(node, (reason) =>

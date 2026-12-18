@@ -1033,6 +1033,33 @@ describe("messageProjection", () => {
     assertEquivalent(input([user]));
   });
 
+  it("re-projects tool details nested deeper than the call stack", () => {
+    const reloadedTranscript = (): PiAgentMessage[] => {
+      let nested: unknown = "leaf";
+      for (let depth = 0; depth < 50_000; depth++) nested = [nested];
+      return [
+        { role: "user", content: "run it", timestamp: 1 },
+        assistant([toolCall("tc1", "bash", { command: "ls" })]),
+        {
+          role: "toolResult",
+          toolCallId: "tc1",
+          toolName: "bash",
+          content: [{ type: "text", text: "done" }],
+          details: { nested },
+          isError: false,
+          timestamp: 2,
+        },
+      ];
+    };
+    const projector = new PiThreadMessageProjector();
+    const first = projector.project(input(reloadedTranscript()));
+    const second = projector.project(input(reloadedTranscript()));
+
+    expect(second).toHaveLength(2);
+    expect(second[0]).toBe(first[0]);
+    expect(contentParts(second[1]!)[0]).toHaveProperty("result", "done");
+  });
+
   it("restores an earlier tool result when a later duplicate is removed", () => {
     const projector = new PiThreadMessageProjector();
     const call = assistant([toolCall("tc1", "bash", {})]);

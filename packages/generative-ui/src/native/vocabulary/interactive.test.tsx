@@ -7,11 +7,14 @@ import {
   cleanupSpecs,
   press,
   pressEnter,
+  renderElement,
   renderNativeSpec,
   renderWebSpec,
   spec,
   typeText,
 } from "../testUtils";
+import { interactiveVocabulary } from "./interactive";
+import { renderGenerativeUI } from "../../renderGenerativeUI";
 
 const { pressables } = vi.hoisted(() => ({
   pressables: [] as Record<string, unknown>[],
@@ -327,6 +330,26 @@ describe("native choice controls", () => {
     expect(
       byRole(container, "radio", "Alpha").getAttribute("aria-checked"),
     ).toBe("false");
+  });
+
+  it.each([
+    ["DatePicker", {}],
+    ["Select", { options }],
+    ["RadioGroup", { options }],
+    ["CheckboxGroup", { options }],
+    ["Slider", { min: 0, max: 10 }],
+  ])("shows a %s label only when it is text", (type, props) => {
+    const shown = (label: unknown) =>
+      renderElement(
+        <>
+          {renderGenerativeUI(
+            { $type: type, ...props, label },
+            interactiveVocabulary,
+          )}
+        </>,
+      ).textContent;
+    expect(shown("Quantity")).toContain("Quantity");
+    expect(shown([[["Quantity"]]])).not.toContain("Quantity");
   });
 
   it.each([["checkbox"], ["switch"]])(
@@ -728,6 +751,8 @@ describe("native Slider", () => {
   it.each([
     [0.15, 0.2, 0.35],
     [0, 1e-7, 1e-7],
+    [0, 1e-101, 1e-101],
+    [1e-101, 0.5, 0.5],
   ])(
     "retains min and step precision from %s by %s",
     async (min, step, expected) => {

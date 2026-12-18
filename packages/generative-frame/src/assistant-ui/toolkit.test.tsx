@@ -175,6 +175,7 @@ const catalog = defineCatalog({
         properties: { text: { type: "string" } },
         required: ["text"],
       },
+      slots: ["default"],
     },
   },
 });
@@ -251,6 +252,22 @@ describe("history", () => {
     expect(resolveWidgetCode(messages, "zzz")).toBeUndefined();
   });
 
+  it("answers about a thread's calls in any order", () => {
+    const thread = [
+      ...messages,
+      {
+        content: [
+          call("a", "show_widget", { title: "w", widget_code: "<p>late</p>" }),
+        ],
+      },
+    ];
+    expect(resolveWidgetCode(thread, "zzz")).toBeUndefined();
+    expect(resolveWidgetCode(thread, "d")).toBe("<p>three</p>");
+    expect(resolveWidgetCode(thread, "c")).toBeUndefined();
+    expect(resolveWidgetCode(thread, "b")).toBe("<p>two</p>");
+    expect(resolveWidgetCode(thread, "a")).toBe("<p>one</p>");
+  });
+
   it("finds the spec earlier render_spec calls built", () => {
     expect(resolveSpecBase(messages, "e", "s")).toBeUndefined();
     expect(resolveSpecBase(messages, "f", "s")?.elements["t"]?.props).toEqual({
@@ -258,6 +275,45 @@ describe("history", () => {
     });
     expect(resolveSpecBase(messages, "g", "s")?.elements["t"]?.props).toEqual({
       text: "b",
+    });
+  });
+
+  it("returns the spec an earlier call built as the same object to every later lookup", () => {
+    const base = resolveSpecBase(messages, "g", "s");
+    expect(base?.elements["t"]?.props).toEqual({ text: "b" });
+    expect(resolveSpecBase(messages, "g", "s")).toBe(base);
+    const later = [
+      ...messages,
+      { content: [call("h", "render_spec", { title: "s", patches: "" })] },
+    ];
+    expect(resolveSpecBase(later, "h", "s")).toBe(base);
+  });
+
+  it("applies a call's patches afresh when the calls before it built another spec", () => {
+    const text = (value: string) => ({ type: "Text", props: { text: value } });
+    const patch = call("q", "render_spec", {
+      title: "s",
+      patches: '{"op":"add","path":"/elements/u","value":{"type":"Text"}}',
+    });
+    const history = (value: string) => [
+      {
+        content: [
+          call("p", "render_spec", {
+            title: "s",
+            spec: { root: "t", elements: { t: text(value) } },
+          }),
+          patch,
+          call("r", "render_spec", { title: "s", patches: "" }),
+        ],
+      },
+    ];
+    expect(resolveSpecBase(history("a"), "r", "s")?.elements).toEqual({
+      t: text("a"),
+      u: { type: "Text" },
+    });
+    expect(resolveSpecBase(history("b"), "r", "s")?.elements).toEqual({
+      t: text("b"),
+      u: { type: "Text" },
     });
   });
 
@@ -498,6 +554,66 @@ describe("createWidgetToolkit", () => {
       render(<EditWidget {...partProps("b", { title: "w" })} />).container
         .textContent,
     ).toBe("w could not be updated.");
+
+    mocks.messages = [
+      {
+        status: { type: "complete" },
+        content: [
+          first,
+          call("b", "edit_widget", { title: "w", edits: [null] }),
+        ],
+      },
+    ];
+    expect(shown()).toBe(1);
+    expect(
+      render(<EditWidget {...partProps("b", { title: "w" })} />).container
+        .textContent,
+    ).toBe("w could not be updated.");
+  });
+
+  it("replays a thread once for all the calls of a message", () => {
+    let reads = 0;
+    const ids = Array.from({ length: 10 }, (_, index) => `e${index}`);
+    const thread = () => [
+      {
+        content: [
+          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
+          ...ids.map((id) => ({
+            ...call(id, "edit_widget", { title: "w" }),
+            args: {
+              title: "w",
+              get edits() {
+                reads++;
+                return [{ old_string: "missing", new_string: "x" }];
+              },
+            },
+          })),
+        ],
+      },
+    ];
+    resolveWidgetCode(thread(), ids.at(-1)!);
+    const oneReplay = reads;
+    expect(oneReplay).toBeGreaterThan(0);
+
+    reads = 0;
+    mocks.messages = thread();
+    mocks.propStatus = { widget_code: "complete" };
+    const tools = entries(createWidgetToolkit({ renderReport: false }).toolkit);
+    const ShowWidget = tools["show_widget"]!.render;
+    const EditWidget = tools["edit_widget"]!.render;
+    const { container } = render(
+      <>
+        <ShowWidget
+          {...partProps("a", { title: "w", widget_code: "<p>one</p>" })}
+        />
+        {ids.map((id) => (
+          <EditWidget key={id} {...partProps(id, { title: "w" })} />
+        ))}
+      </>,
+    );
+    expect(container.querySelectorAll("[data-gf-widget]")).toHaveLength(1);
+    expect(container.querySelectorAll('[role="note"]')).toHaveLength(10);
+    expect(reads).toBe(oneReplay);
   });
 
   it("returns immediately for a superseded widget's render report", async () => {
@@ -656,6 +772,18 @@ describe("createWidgetToolkit", () => {
     });
   });
 
+  it("shows no status for a loading message that is not a string", () => {
+    const ShowWidget = entries(createWidgetToolkit().toolkit)["show_widget"]!
+      .render;
+    mocks.propStatus = {};
+    const view = render(
+      <ShowWidget
+        {...partProps("a", { title: "w", loading_messages: [{ a: 1 }] })}
+      />,
+    );
+    expect(view.queryByRole("status")).toBeNull();
+  });
+
   it("calls a custom widget onPrompt instead of filling the composer", () => {
     const onPrompt = vi.fn();
     const ShowWidget = entries(
@@ -715,6 +843,83 @@ describe("createWidgetToolkit", () => {
       );
       await vi.advanceTimersByTimeAsync(10_000);
       expect(await late).toMatchObject({ render: { status: "timeout" } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a widget's render report from another thread's call with the same id", async () => {
+    vi.useFakeTimers();
+    try {
+      const tools = entries(createWidgetToolkit().toolkit);
+      const ShowWidget = tools["show_widget"]!.render;
+      const shown = partProps("a", { title: "w", widget_code: "<p>a</p>" });
+      mocks.propStatus = { widget_code: "complete" };
+      mocks.inspection.errors = [{ kind: "error", message: "other thread" }];
+      const sameIdElsewhere = async () => {
+        const pending = tools["show_widget"]!.execute!(
+          { title: "x", widget_code: "<p>x</p>" },
+          { toolCallId: "a" },
+        );
+        await vi.advanceTimersByTimeAsync(10_000);
+        return pending;
+      };
+
+      const fromHistory = render(
+        <ShowWidget {...shown} result={{ ok: true }} />,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { status: "timeout" },
+      });
+      fromHistory.unmount();
+
+      const interrupted = render(<ShowWidget {...shown} />);
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      interrupted.unmount();
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { status: "timeout" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a superseded widget's render report from another thread's call with the same id", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { title: "w", widget_code: "<p>one</p>" };
+      mocks.messages = [
+        {
+          content: [
+            call("a", "show_widget", first),
+            call("b", "show_widget", { title: "w", widget_code: "<p>two</p>" }),
+          ],
+        },
+      ];
+      const tools = entries(createWidgetToolkit().toolkit);
+      const ShowWidget = tools["show_widget"]!.render;
+      const sameIdElsewhere = async () => {
+        const pending = tools["show_widget"]!.execute!(
+          { title: "x", widget_code: "<p>x</p>" },
+          { toolCallId: "a" },
+        );
+        await vi.advanceTimersByTimeAsync(10_000);
+        return pending;
+      };
+
+      const fromHistory = render(
+        <ShowWidget {...partProps("a", first)} result={{ ok: true }} />,
+      );
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { feedback: expect.stringContaining("had not finished") },
+      });
+      fromHistory.unmount();
+
+      render(<ShowWidget {...partProps("a", first)} />).unmount();
+      expect(await sameIdElsewhere()).toMatchObject({
+        render: { feedback: expect.stringContaining("had not finished") },
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -783,6 +988,38 @@ describe("createWidgetToolkit", () => {
     expect(mocks.preview).toHaveBeenLastCalledWith("<p>b</p>", {
       product: "app",
       unsafeShimDomain: "usercontent.example",
+    });
+  });
+
+  it("previews under the policy and styles of the displayed widgets", async () => {
+    mocks.preview.mockResolvedValue({
+      ok: true,
+      kind: "html",
+      width: 680,
+      height: 90,
+      blank: false,
+      errors: [],
+      console: [],
+    });
+    const csp = { cdnOrigins: [], imageOrigins: ["https://images.example"] };
+    const tools = entries(
+      createWidgetToolkit({ widget: { csp, css: "p{margin:0}" } }).toolkit,
+    );
+    await tools["preview_widget"]!.execute!({
+      widget_code: "<p>a</p>",
+      width: 400,
+    });
+    expect(mocks.preview).toHaveBeenCalledWith("<p>a</p>", {
+      csp,
+      css: "p{margin:0}",
+      width: 400,
+    });
+    const strict = entries(
+      createWidgetToolkit({ widget: { csp: "default-src 'none'" } }).toolkit,
+    );
+    await strict["preview_widget"]!.execute!({ widget_code: "<p>b</p>" });
+    expect(mocks.preview).toHaveBeenLastCalledWith("<p>b</p>", {
+      csp: "default-src 'none'",
     });
   });
 
@@ -1153,6 +1390,44 @@ describe("createWidgetToolkit", () => {
     },
   );
 
+  it("limits the warnings for missing tool results like the other issues of a result", async () => {
+    const paths = Array.from(
+      { length: 30 },
+      (_, index) => `/tools/get_price/0/field${index}`,
+    );
+    const spec = {
+      root: "t",
+      elements: {
+        t: {
+          type: "Text",
+          props: {
+            text: { $template: paths.map((path) => `\${${path}}`).join(" ") },
+          },
+        },
+      },
+      state: {},
+    };
+    mocks.messages = [
+      { content: [call("price", "get_price", {}, { price: "$42" })] },
+      { content: [call("s", "render_spec", { title: "s", spec })] },
+    ];
+    const { toolkit } = createWidgetToolkit({
+      spec: createSpecToolkit(catalog, { components }),
+    });
+    const entry = entries(toolkit)["render_spec"]!;
+    const RenderSpec = entry.render;
+    render(<RenderSpec {...partProps("s", { title: "s", spec })} />);
+    const result = (await entry.execute!(
+      { title: "s", spec },
+      { toolCallId: "s" },
+    )) as { ok: boolean; issues: { code: string }[]; feedback: string };
+    expect(result.ok).toBe(true);
+    expect(result.issues.map((issue) => issue.code)).toEqual(
+      Array(20).fill("missing-tool-result"),
+    );
+    expect(result.feedback).toContain("more issues than the 20 shown");
+  });
+
   it("leaves out elements that never render: hidden with visible false or unreachable from the root", async () => {
     const spec = {
       root: "hidden",
@@ -1285,6 +1560,140 @@ describe("createWidgetToolkit", () => {
     ).toEqual(["saving"]);
   });
 
+  it("checks a spec whose layers share their children under a guard of their own once per element", async () => {
+    const layers = 40;
+    const guard = (layer: number) => `/tools/get_price/0/p${layer}`;
+    const elements: Record<string, object> = {
+      page: { type: "Text", props: { text: "Page" }, children: ["a0", "b0"] },
+      // Reached through `a39` or `b39`, and of the two only `a39` guards it.
+      open: { type: "Text", props: { text: { $state: guard(layers - 1) } } },
+      // Only `a39` holds it, and `a39` guards the first of its two paths.
+      gated: {
+        type: "Text",
+        props: {
+          text: { $state: guard(layers - 1) },
+          more: { $state: guard(0) },
+        },
+      },
+    };
+    for (let layer = 0; layer < layers; layer++) {
+      const last = layer + 1 === layers;
+      const below = last ? ["open"] : [`a${layer + 1}`, `b${layer + 1}`];
+      elements[`a${layer}`] = {
+        type: "Text",
+        props: { text: "A" },
+        visible: { $state: guard(layer) },
+        children: last ? [...below, "gated"] : below,
+      };
+      elements[`b${layer}`] = {
+        type: "Text",
+        props: { text: "B" },
+        children: below,
+      };
+    }
+    const spec = { root: "page", elements, state: {} };
+    mocks.messages = [
+      { content: [call("price", "get_price", {}, { price: "$42" })] },
+      { content: [call("s", "render_spec", { title: "s", spec })] },
+    ];
+    const { toolkit } = createWidgetToolkit({
+      spec: createSpecToolkit(catalog, { components }),
+    });
+    const entry = entries(toolkit)["render_spec"]!;
+    const RenderSpec = entry.render;
+    render(<RenderSpec {...partProps("s", { title: "s", spec })} />);
+    const result = (await entry.execute!(
+      { title: "s", spec },
+      { toolCallId: "s" },
+    )) as { issues: { code: string; elementId?: string; message: string }[] };
+    expect(
+      result.issues
+        .filter((issue) => issue.code === "missing-tool-result")
+        .map((issue) => [
+          issue.elementId,
+          /shows `([^`]*)`/.exec(issue.message)?.[1],
+        ])
+        .sort(),
+    ).toEqual([
+      ["gated", guard(0)],
+      ["open", guard(layers - 1)],
+    ]);
+  });
+
+  it("leaves out the guarded paths past the links its walks may follow", async () => {
+    const guard = (n: number) => `/tools/get_price/0/p${n}`;
+    const paths = Array.from({ length: 300 }, (_, n) => guard(n));
+    // Enough links that the walks stop before the 20 issues a result reports.
+    const leaves = Array.from({ length: 200 }, (_, n) => `leaf${n}`);
+    const groups = Array.from({ length: 300 }, (_, n) => `group${n}`);
+    const elements: Record<string, object> = {
+      page: {
+        type: "Text",
+        props: { text: "Page" },
+        children: ["gate", "reads", ...groups],
+      },
+      gate: {
+        type: "Text",
+        props: { text: "Gate" },
+        visible: paths.map((path) => ({ $state: path })),
+      },
+      // A sibling of `gate`, so nothing on the way to it guards a path.
+      reads: {
+        type: "Text",
+        props: Object.fromEntries(
+          paths.map((path) => [path, { $state: path }]),
+        ),
+      },
+      // No element guards its path, so reporting it costs no walk.
+      free: {
+        type: "Text",
+        props: { text: { $state: "/tools/get_price/0/q" } },
+      },
+    };
+    for (const id of leaves)
+      elements[id] = { type: "Text", props: { text: "Leaf" } };
+    for (const id of groups)
+      elements[id] = {
+        type: "Text",
+        props: { text: "Group" },
+        children: leaves,
+      };
+    elements["group0"] = {
+      type: "Text",
+      props: { text: "Group" },
+      children: [...leaves, "free"],
+    };
+    const links = 1 + 2 + groups.length + groups.length * leaves.length + 1;
+    const spec = { root: "page", elements, state: {} };
+    mocks.messages = [
+      { content: [call("price", "get_price", {}, { price: "$42" })] },
+      { content: [call("s", "render_spec", { title: "s", spec })] },
+    ];
+    const { toolkit } = createWidgetToolkit({
+      spec: createSpecToolkit(catalog, { components }),
+    });
+    const entry = entries(toolkit)["render_spec"]!;
+    const RenderSpec = entry.render;
+    render(<RenderSpec {...partProps("s", { title: "s", spec })} />);
+    const result = (await entry.execute!(
+      { title: "s", spec },
+      { toolCallId: "s" },
+    )) as { issues: { code: string; elementId?: string; message: string }[] };
+    const walks = Math.floor(1_000_000 / links);
+    expect(walks).toBeLessThan(18);
+    expect(
+      result.issues
+        .filter((issue) => issue.code === "missing-tool-result")
+        .map((issue) => [
+          issue.elementId,
+          /shows `([^`]*)`/.exec(issue.message)?.[1],
+        ]),
+    ).toEqual([
+      ["free", "/tools/get_price/0/q"],
+      ...paths.slice(0, walks).map((path) => ["reads", path]),
+    ]);
+  });
+
   it("checks each of two overlapping calls with one title against its own spec", async () => {
     const reading = (path: string) => ({
       root: "t",
@@ -1384,6 +1793,54 @@ describe("createWidgetToolkit", () => {
       note: ["plain text"],
       count: ["42"],
     });
+  });
+
+  it("shares one decoded JSON string result between the calls that mount it", () => {
+    const spec = {
+      root: "t",
+      elements: {
+        t: {
+          type: "Text",
+          props: { text: { $state: "/tools/search/0/price" } },
+        },
+      },
+      state: {},
+    };
+    const mounted: unknown[] = [];
+    const { toolkit } = createWidgetToolkit({
+      spec: createSpecToolkit(catalog, {
+        components: {
+          Text: ({ props, state }: SpecComponentProps<{ text: string }>) => {
+            mounted.push(state.get("/tools/search/0"));
+            return <p>{props.text}</p>;
+          },
+        },
+      }),
+    });
+    const RenderSpec = entries(toolkit)["render_spec"]!.render;
+    // Each update of a running thread brings new message objects, so the two calls read separate copies that hold the same result text.
+    const thread = () => [
+      {
+        content: [
+          call("search", "search", {}, '{"price":"$42"}'),
+          call("a", "render_spec", { title: "a", spec }),
+          call("b", "render_spec", { title: "b", spec }),
+        ],
+      },
+    ];
+    mocks.messages = thread();
+    const first = render(
+      <RenderSpec {...partProps("a", { title: "a", spec })} />,
+    );
+    mocks.messages = thread();
+    const second = render(
+      <RenderSpec {...partProps("b", { title: "b", spec })} />,
+    );
+    expect(first.container.textContent).toBe("$42");
+    expect(second.container.textContent).toBe("$42");
+    expect(mounted).toHaveLength(2);
+    expect(mounted[0]).toEqual({ price: "$42" });
+    expect(mounted[1]).toBe(mounted[0]);
   });
 
   it("keeps a spec's own state.tools instead of mounting results", () => {

@@ -67,3 +67,62 @@ it("returns repair feedback for a complete spec whose state is not an object", a
   });
   expect(result.feedback).toContain("/state");
 });
+
+it("returns at most 20 issues and 300 characters of each text, however long the id and however many the issues", async () => {
+  const { render_spec } = createSpecTools(
+    defineCatalog({ components: { Text: { description: "Text" } } }),
+  );
+  const result = await render_spec.execute({
+    title: "panel",
+    patches: JSON.stringify({
+      op: "add",
+      path: `/elements/${"x".repeat(5_000)}`,
+      value: { type: "Text", props: { text: Array(600).fill("$item") } },
+    }),
+  });
+  expect(result.ok).toBe(false);
+  expect(result.issues).toHaveLength(20);
+  for (const issue of result.issues) {
+    expect(issue.path.length).toBeLessThanOrEqual(301);
+    expect(issue.message.length).toBeLessThanOrEqual(301);
+    expect(issue.elementId?.length ?? 0).toBeLessThanOrEqual(301);
+  }
+  expect(result.issues.at(-1)).toMatchObject({
+    code: "unfilled-placeholder",
+    elementId: `${"x".repeat(300)}…`,
+  });
+  expect(result.feedback).toContain("more issues than the 20 shown");
+  expect(result.feedback.length).toBeLessThan(20 * 700);
+  const again = await render_spec.execute({ title: "panel" });
+  expect(again.issues).toHaveLength(20);
+  expect(again.feedback.length).toBeLessThan(20 * 700);
+});
+
+it("keeps the errors when it leaves issues out", async () => {
+  const { render_spec } = createSpecTools(
+    defineCatalog({
+      components: { Box: { description: "Box", slots: ["default"] } },
+    }),
+  );
+  const unreachable = Object.fromEntries(
+    Array.from({ length: 30 }, (_, index) => [`box${index}`, { type: "Box" }]),
+  );
+  const result = await render_spec.execute({
+    title: "panel",
+    spec: {
+      root: "root",
+      elements: {
+        root: { type: "Box" },
+        ...unreachable,
+        loop: { type: "Box", children: ["loop"] },
+      },
+    },
+  });
+  expect(result.ok).toBe(false);
+  expect(result.issues).toHaveLength(20);
+  expect(result.issues[0]).toMatchObject({ code: "cycle", severity: "error" });
+  expect(result.issues.slice(1).map((issue) => issue.severity)).toEqual(
+    Array(19).fill("warning"),
+  );
+  expect(result.feedback).toContain("Children form a cycle: loop → loop.");
+});

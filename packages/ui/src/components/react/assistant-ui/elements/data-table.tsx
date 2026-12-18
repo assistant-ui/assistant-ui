@@ -123,7 +123,8 @@ const asDate = (value: DataTableValue) => {
           isCalendarDate(value)
         ? Date.parse(value)
         : Number.NaN;
-  return Number.isNaN(timestamp) ? undefined : new Date(timestamp);
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
 const fractionDigits = (decimals: number | undefined) =>

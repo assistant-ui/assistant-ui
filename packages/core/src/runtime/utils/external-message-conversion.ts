@@ -1,6 +1,9 @@
 import type { ReadonlyJSONValue } from "assistant-stream/utils";
 import type { ToolExecutionStatus } from "../../runtimes/tool-invocations/ToolInvocationTracker";
-import { ThreadMessageConverter } from "../../runtimes/external-store/thread-message-converter";
+import {
+  isWeakKey,
+  ThreadMessageConverter,
+} from "../../runtimes/external-store/thread-message-converter";
 import type {
   MessagePartTiming,
   ThreadAssistantMessage,
@@ -120,6 +123,9 @@ const toCallbackOutputs = (
 
 const warnedDroppedToolResults = new WeakSet<object>();
 
+// Members are conversion caches, or message lists converted without one.
+const warnedDroppedMessages = new WeakSet<object>();
+
 export const convertExternalMessageCallback = <T>(
   input: T,
   callback: ExternalMessageConverterCallback<T>,
@@ -184,16 +190,13 @@ export const joinExternalMessages = (
         ? (toolCallIndices.get(output.toolCallId) ?? -1)
         : -1;
       // Ignore orphaned tool results so one bad tool message does not
-      // prevent rendering the rest of the conversation.
+      // prevent rendering the rest of the conversation. The toolCallId alone
+      // decides which call a result belongs to: the toolName on a result comes
+      // from the backend and need not agree with the call (a LangChain
+      // ToolMessage can carry a name of its own), so the call keeps its name.
       if (toolCallIdx !== -1) {
         const { isPreliminary: _isPreliminary, ...toolCall } = assistantMessage
           .content[toolCallIdx]! as ToolCallMessagePart;
-        if (output.toolName != null) {
-          if (toolCall.toolName !== output.toolName)
-            throw new Error(
-              `Tool call name ${output.toolCallId} ${output.toolName} does not match existing tool call ${toolCall.toolName}`,
-            );
-        }
         assistantMessage.content[toolCallIdx] = {
           ...toolCall,
           ...mergeInnerMessages(
@@ -625,11 +628,11 @@ export const convertExternalMessageChunk = <T>(
   if (
     createdAtByMessageId &&
     joined.createdAt == null &&
-    joined.id !== undefined
+    typeof joined.id === "string"
   ) {
     createdAtByMessageId.set(joined.id, newMessage.createdAt);
   }
-  if (cache && joined.id == null) {
+  if (cache && typeof joined.id !== "string") {
     cache.generatedFallbackMessages.add(newMessage);
   }
   bindExternalStoreMessage(newMessage, message.inputs);
@@ -682,7 +685,22 @@ export const convertExternalMessages = <T extends WeakKey>(
     metadata: ExternalMessageConverterMetadata,
   ) => unknown,
 ) => {
-  const callbackResults = messages.map((message) => {
+  // `T extends WeakKey` is a compile-time promise only: the list comes from the
+  // host, usually from a backend, and can hold anything. The caches are WeakMaps
+  // keyed by the message itself, which throw on a primitive, so an entry that
+  // is not an object is left out rather than failing the whole list.
+  const convertibleMessages = messages.filter((message) => {
+    if (isWeakKey(message)) return true;
+    const warnedFor = cache ?? messages;
+    if (!warnedDroppedMessages.has(warnedFor)) {
+      warnedDroppedMessages.add(warnedFor);
+      console.warn(
+        `External message converter: dropping a message that is not an object (${stringifyForError(message)}).`,
+      );
+    }
+    return false;
+  });
+  const callbackResults = convertibleMessages.map((message) => {
     const metadataKey = getMetadataKey
       ? getMetadataKey(message, metadata)
       : metadata;

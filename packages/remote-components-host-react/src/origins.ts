@@ -64,3 +64,23 @@ export function checkOverlaySrc(
         reason: `Overlay content from ${url.origin} is not allowed by this host`,
       };
 }
+
+/**
+ * Decides whether the host's `overlayOrigins` lets this content be shown as
+ * an overlay. An empty list switches overlays off for every kind of content.
+ * With any other policy, `src` content goes through `checkOverlaySrc`, and
+ * `html` content is accepted without an origin check: it is shown like the
+ * `html` prop (opaque, the owner's network policy).
+ * Returns the reason when refused.
+ */
+export function checkOverlayContent(
+  content: { src: string } | { html: string },
+  remoteSrc: string,
+  allowed: OverlayOrigins,
+): { ok: true } | { ok: false; reason: string } {
+  if (allowed.length === 0)
+    return { ok: false, reason: "Overlays are turned off by this host" };
+  return "src" in content
+    ? checkOverlaySrc(content.src, remoteSrc, allowed)
+    : { ok: true };
+}

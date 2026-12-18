@@ -8,7 +8,7 @@ export const mediaVocabulary = {
   Image: {
     ...mediaDefinitions.Image,
     render: ({ src, alt, size, round, $imageOrigins }) => {
-      if (!allowedImageSrc(src, $imageOrigins)) return alt ?? null;
+      if (!allowedImageSrc(src, $imageOrigins)) return toTextContent(alt);
       const { numericSize, style } = imageStyle(size, round);
 
       return (

@@ -73,3 +73,63 @@ it("keeps nested children as a missing streamed value becomes Markdown", () => {
   expect(screen.getByRole("button", { name: "Details" })).toBe(details);
   expect(details.closest('[data-aui="markdown"]')).not.toBeNull();
 });
+
+it("loads an image from any origin without $imageOrigins", () => {
+  const { container } = render(
+    <GenerativeMarkdown value="![Chart](https://charts.example/q3.png)" />,
+  );
+
+  const image = container.querySelector("img");
+  expect(image?.getAttribute("src")).toBe("https://charts.example/q3.png");
+  expect(image?.getAttribute("alt")).toBe("Chart");
+  expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
+});
+
+it("loads images only from the origins in $imageOrigins", () => {
+  const { container } = render(
+    <GenerativeMarkdown
+      $imageOrigins={["https://cdn.example.com"]}
+      value={[
+        "![Listed](https://cdn.example.com/a.png)",
+        "![Unlisted](https://attacker.example/b.png?d=secret)",
+        "![Lookalike](https://cdn.example.com.attacker.example/c.png)",
+        "![Userinfo](https://cdn.example.com@attacker.example/d.png)",
+        "![Scheme](http://cdn.example.com/e.png)",
+        "![Protocol relative](//attacker.example/f.png)",
+        "![Relative](/g.png)",
+        "![Reference][late]",
+        "",
+        "[late]: https://attacker.example/h.png",
+      ].join("\n")}
+    />,
+  );
+
+  const images = Array.from(container.querySelectorAll("img"));
+  expect(images.map((image) => image.getAttribute("src"))).toEqual([
+    "https://cdn.example.com/a.png",
+  ]);
+  expect(images[0]?.getAttribute("referrerpolicy")).toBe("no-referrer");
+  for (const alt of [
+    "Unlisted",
+    "Lookalike",
+    "Userinfo",
+    "Scheme",
+    "Protocol relative",
+    "Relative",
+    "Reference",
+  ]) {
+    expect(container.textContent).toContain(alt);
+  }
+});
+
+it("loads no image when $imageOrigins is empty", () => {
+  const { container } = render(
+    <GenerativeMarkdown
+      $imageOrigins={[]}
+      value="![Chart](https://charts.example/q3.png)"
+    />,
+  );
+
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.textContent).toBe("Chart");
+});

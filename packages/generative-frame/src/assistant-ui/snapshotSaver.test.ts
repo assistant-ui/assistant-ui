@@ -248,6 +248,36 @@ describe("createSnapshotSaver", () => {
     expect(key.snapshots()).toEqual([{ toJSON: "kept" }]);
   });
 
+  it("marks a snapshot whose shared objects take it over the length limit, and stops serializing there", () => {
+    vi.useFakeTimers();
+    const { record, snapshots } = recorder();
+    const saver = createSnapshotSaver<unknown>([], record);
+    let shared: unknown = 0;
+    for (let level = 0; level < 10; level++) shared = [shared, shared];
+    const fits = [["/a", shared]];
+    saver.schedule(() => fits);
+    vi.advanceTimersByTime(500);
+    expect(snapshots()).toEqual([fits]);
+
+    for (let level = 10; level < 60; level++) shared = [shared, shared];
+    const large = recorder();
+    createSnapshotSaver<unknown>([], large.record).schedule(() => [
+      ["/a", shared],
+    ]);
+    const text = recorder();
+    createSnapshotSaver<unknown>([], text.record).schedule(() => [
+      ["/a", "x".repeat(1_000_001)],
+    ]);
+    const name = recorder();
+    createSnapshotSaver<unknown>([], name.record).schedule(() => [
+      ["/a", { ["k".repeat(1_000_001)]: 0 }],
+    ]);
+    vi.advanceTimersByTime(500);
+    expect(large.snapshots()).toEqual([null]);
+    expect(text.snapshots()).toEqual([null]);
+    expect(name.snapshots()).toEqual([null]);
+  });
+
   it("marks a snapshot that cannot be serialized and a recorder that throws", async () => {
     vi.useFakeTimers();
     const { snapshots, record } = recorder();

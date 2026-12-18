@@ -33,6 +33,7 @@ import {
 } from "../vocabulary/structureValues";
 import {
   CHOICE_OPTION_CAP,
+  INPUT_ID_CAP,
   PAYLOAD_SOFT_CAP,
   PRIMARY_ACTION_CAP,
   TABLE_COLUMN_CAP,
@@ -66,6 +67,8 @@ import type {
 export interface ConversionContext {
   readonly warnings: TeamsConversionWarning[];
   usedInputIds: Set<string>;
+  /** The suffix the next rename of an id that is already on the card starts from. */
+  nextInputIdSuffix: Map<string, number>;
 }
 
 const DIAGRAM_SOURCE_CAP = 3000;
@@ -128,10 +131,19 @@ const warn = (
 const RESERVED_INPUT_ID = "aui";
 
 function reservedSafeId(
-  id: string,
+  name: string,
   component: string,
   context: ConversionContext,
 ): string {
+  if (name.length > INPUT_ID_CAP) {
+    warn(
+      context,
+      "clamped",
+      component,
+      `the input id was clamped to ${INPUT_ID_CAP} characters.`,
+    );
+  }
+  const id = name.slice(0, INPUT_ID_CAP);
   const reserved = id === RESERVED_INPUT_ID;
   const temporalReserved = /^_*aui:datetime:/.test(id);
   const base = reserved
@@ -140,10 +152,14 @@ function reservedSafeId(
       ? `_${id}`
       : id;
   let candidate = base;
-  let n = 2;
-  while (context.usedInputIds.has(candidate)) {
-    candidate = `${base}_${n}`;
-    n += 1;
+  if (context.usedInputIds.has(candidate)) {
+    // Every suffix below the stored one is already on the card, so the search continues from it.
+    let n = context.nextInputIdSuffix.get(base) ?? 2;
+    do {
+      candidate = `${base}_${n}`;
+      n += 1;
+    } while (context.usedInputIds.has(candidate));
+    context.nextInputIdSuffix.set(base, n);
   }
   if (reserved) {
     warn(
@@ -476,7 +492,8 @@ function convertListViewItem(
  * was lost with it. A scratch context keeps the ids it claims out of the card,
  * where they would rename a control that survives; only its `dropped` warnings
  * are forwarded, because those describe the tree the caller wrote, while a
- * clamp or a rename would describe content never delivered.
+ * clamp or a rename would describe content never delivered. Nothing reads the
+ * ids it hands out, so it begins empty rather than with a copy of the card's.
  */
 export const discardedChild = (
   child: NormalizedUINode,
@@ -486,7 +503,8 @@ export const discardedChild = (
   const scratch: ConversionContext = {
     ...context,
     warnings: [],
-    usedInputIds: new Set(context.usedInputIds),
+    usedInputIds: new Set(),
+    nextInputIdSuffix: new Map(),
   };
   const produced = convertSequence(child, scratch, depth).length > 0;
   const lost = scratch.warnings.filter((warning) => warning.code === "dropped");
@@ -1296,6 +1314,7 @@ export function convertRootToCard(
   context: ConversionContext,
 ): TeamsAdaptiveCard {
   context.usedInputIds = new Set();
+  context.nextInputIdSuffix = new Map();
   const body = convertSequence(root, context, 0);
   const card = buildCard(body);
   const size = utf8ByteLength(JSON.stringify(card));
@@ -1327,6 +1346,7 @@ export function toAdaptiveCard(
   const context: ConversionContext = {
     warnings: [],
     usedInputIds: new Set(),
+    nextInputIdSuffix: new Map(),
   };
   try {
     const bounded = boundSpec(node, (reason) =>

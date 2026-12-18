@@ -1925,16 +1925,14 @@ describe("AtifTranscript", () => {
       "Read the output file",
     ])
       expect(agentRow!.textContent).not.toContain(hidden);
-    const more = within(agentRow!).getByRole("button", { name: "Show all" });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    const clamp = () =>
+    expect(
+      within(agentRow!).queryByRole("button", { name: "Show all" }),
+    ).toBeNull();
+    expect(
       agentRow!
         .querySelector<HTMLElement>("strong")!
-        .closest<HTMLElement>("[style]")?.style.maxHeight;
-    expect(clamp()).toBe("8lh");
-    fireEvent.click(more);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    expect(clamp() ?? "").toBe("");
+        .closest<HTMLElement>("[style]")?.style.maxHeight,
+    ).toBe("8lh");
     fireEvent.click(
       within(agentRow!).getByRole("button", { name: "Show call" }),
     );

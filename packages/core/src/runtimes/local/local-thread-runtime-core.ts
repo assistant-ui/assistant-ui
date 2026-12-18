@@ -141,7 +141,7 @@ const withCancelledPause = (
   const content = message.content.map((part): ThreadAssistantMessagePart => {
     if (
       part.type !== "tool-call" ||
-      part.approval === undefined ||
+      part.approval == null ||
       part.approval.approved !== undefined ||
       part.approval.resolution !== undefined
     )

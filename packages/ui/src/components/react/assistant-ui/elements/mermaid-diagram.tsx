@@ -28,7 +28,11 @@ export type MermaidDiagramProps = {
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 4;
 
-const DANGLING_LINK = /(?:--|==|-\.|~~)[-.=~]*[>ox]?\s*(?:\|[^|]*\|)?$/;
+// Matching begins only at the first character of a run of link characters; the
+// lookahead then requires a link opener somewhere in that run. Without the
+// boundary every `--` in a long run is a start that rescans the rest of it.
+const DANGLING_LINK =
+  /(?:^|[^-.=~])(?=[-.=~]*(?:--|==|-\.|~~))[-.=~]+[>ox]?\s*(?:\|[^|]*\|)?$/;
 
 const isIncompleteDiagram = (code: string, svg: string) => {
   if (/^<svg\b[^>]*\swidth="0"/.test(svg)) return true;
@@ -168,6 +172,15 @@ function MermaidSvg({ svg, ...props }: MermaidSvgProps) {
   );
 }
 
+// Consumes one attribute, name through closing quote. Label text can leave a
+// value ending in `id=`; a pattern anchored on that would take the value's
+// closing quote for an opening one and unquote the attribute after it.
+const SVG_ATTRIBUTE = /(\s)([^\s"'<>/=]+)="([^"]*)"/g;
+
+const isIdOrIdReference = (name: string, value: string) =>
+  name === "id" ||
+  ((name === "href" || name === "xlink:href") && value.startsWith("#"));
+
 type MermaidZoomProps = {
   svg: string;
   children: ReactNode;
@@ -192,9 +205,14 @@ function MermaidZoom({ svg, children }: MermaidZoomProps) {
   const zoomSvg = useMemo(
     () =>
       svg
-        .replace(/id="([^"]+)"/g, 'id="$1-zoom"')
-        .replace(/url\(#([^)]+)\)/g, "url(#$1-zoom)")
-        .replace(/(href|xlink:href)="#([^"]+)"/g, '$1="#$2-zoom"'),
+        .replace(
+          SVG_ATTRIBUTE,
+          (attribute, space: string, name: string, value: string) =>
+            isIdOrIdReference(name, value)
+              ? `${space}${name}="${value}-zoom"`
+              : attribute,
+        )
+        .replace(/url\(#([^)"]+)\)/g, "url(#$1-zoom)"),
     [svg],
   );
 

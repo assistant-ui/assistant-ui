@@ -1169,6 +1169,63 @@ describe("reduceAdkThreadState", () => {
     expect(turn.failedRunIds.size).toBe(0);
   });
 
+  it("scans the thread's tool calls once while the answers of one group arrive", () => {
+    const answer = (id: string): Extract<AdkMessage, { type: "tool" }> => ({
+      id: `answer-${id}`,
+      type: "tool",
+      name: "lookup",
+      tool_call_id: id,
+      content: id,
+    });
+    const ids = ["c1", "c2", "c3", "c4"];
+    let scans = 0;
+    let state: ReturnType<typeof createAdkThreadState> = {
+      ...createAdkThreadState(),
+      messages: [
+        {
+          id: "call",
+          type: "ai",
+          content: "",
+          // A call id that occurs twice is one member of the group.
+          tool_calls: [...ids, "c1"].map((id) => ({
+            id,
+            name: "lookup",
+            args: {},
+          })),
+        },
+        {
+          id: "later",
+          type: "ai",
+          content: "",
+          get tool_calls() {
+            scans += 1;
+            return [];
+          },
+        },
+      ],
+      longRunningToolIds: ids,
+      runIdByToolCallId: new Map(ids.map((id) => [id, "1"])),
+    };
+
+    for (const id of ids.toReversed()) {
+      expect(state.readyBatch).toBeNull();
+      state = reduceAdkThreadState(state, {
+        type: "results.received",
+        message: answer(id),
+      });
+    }
+
+    expect(state.readyBatch).toEqual(ids.map(answer));
+    expect(scans).toBe(1);
+    expect(
+      reduceAdkThreadState(
+        { ...state, longRunningToolIds: ["c2"] },
+        { type: "results.received", message: answer("c2") },
+      ).readyBatch,
+    ).toEqual([answer("c2")]);
+    expect(scans).toBe(2);
+  });
+
   it("clears held answers on cancellation, reload and snapshot", () => {
     const held = reduceAdkThreadState(
       {
