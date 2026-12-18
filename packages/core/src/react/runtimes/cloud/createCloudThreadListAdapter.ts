@@ -39,8 +39,8 @@ export type CloudThreadListAdapterOptions = {
    * Cloud client preserves attachment URLs and message mappings for backward
    * compatibility, but still replaces and reloads the thread-list adapter.
    * History operations attempted before that reload settles are skipped, and
-   * a thread that is still being created for its first message when the scope
-   * changes is not created in the new scope.
+   * the open new-thread draft, including a first message whose thread is
+   * still being created, is dropped rather than carried into the new scope.
    */
   scopeId?: string | undefined;
   sdk?: SdkIdentity | undefined;

@@ -88,14 +88,23 @@ const adapterStoreIdentity = (
   adapter: RemoteThreadListAdapter,
 ): string | RemoteThreadListAdapter => adapter.storeKey ?? adapter;
 
+// Compared with what was recorded at load: a `storeKey` getter or a mutated
+// adapter may already report the new key on the previous adapter object.
 const hasSameScope = (
-  previous: RemoteThreadListAdapter,
+  atLoad: {
+    scopeIdAtLoad: string | undefined;
+    storeIdentityAtLoad: string | RemoteThreadListAdapter;
+  },
   next: RemoteThreadListAdapter,
-) =>
-  previous.__internal_scopeId === next.__internal_scopeId &&
-  (previous.storeKey === undefined ||
-    next.storeKey === undefined ||
-    previous.storeKey === next.storeKey);
+) => {
+  const storeIdentity = adapterStoreIdentity(next);
+  return (
+    atLoad.scopeIdAtLoad === next.__internal_scopeId &&
+    (typeof atLoad.storeIdentityAtLoad !== "string" ||
+      typeof storeIdentity !== "string" ||
+      atLoad.storeIdentityAtLoad === storeIdentity)
+  );
+};
 
 export type RemoteThreadListProps = {
   /**
@@ -691,6 +700,7 @@ const useRemoteThreadList = (
         adapter,
         adapterAtLoad: adapter,
         storeIdentityAtLoad: adapterStoreIdentity(adapter),
+        scopeIdAtLoad: adapter.__internal_scopeId,
         adapterGeneration: 0,
         titleStates: new Map<string, ThreadTitleState>(),
         mutations: new ThreadMutationQueue(),
@@ -876,6 +886,7 @@ const useRemoteThreadList = (
           if (generation !== session.loadGeneration) return state;
           session.adapterAtLoad = adapter;
           session.storeIdentityAtLoad = storeIdentity;
+          session.scopeIdAtLoad = adapter.__internal_scopeId;
           session.replaceListPending = false;
           return applyPage(state, page);
         },
@@ -899,10 +910,9 @@ const useRemoteThreadList = (
 
   const prepareReload = useCallback(() => {
     const storeIdentity = adapterStoreIdentity(adapter);
-    const adapterChanged = !Object.is(
-      storeIdentity,
-      session.storeIdentityAtLoad,
-    );
+    const adapterChanged =
+      !Object.is(storeIdentity, session.storeIdentityAtLoad) ||
+      adapter.__internal_scopeId !== session.scopeIdAtLoad;
     session.loadGeneration++;
     session.loadPromise = undefined;
     session.loadMorePromise = undefined;
@@ -918,7 +928,7 @@ const useRemoteThreadList = (
       // be created, belongs to one account or workspace and is not handed to
       // another.
       const abandonedDraft =
-        draft?.status === "new" && !hasSameScope(session.adapterAtLoad, adapter)
+        draft?.status === "new" && !hasSameScope(session, adapter)
           ? draft
           : undefined;
       const preservedDraft =
@@ -944,6 +954,7 @@ const useRemoteThreadList = (
       session.pendingEnsures.clear();
       session.adapterAtLoad = adapter;
       session.storeIdentityAtLoad = storeIdentity;
+      session.scopeIdAtLoad = adapter.__internal_scopeId;
       return { preserveControlled, preservedDraft, abandonedDraft };
     }
     store.update({
