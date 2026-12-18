@@ -148,4 +148,23 @@ describe("statementRole", () => {
     ] as const)
       expect([command, statementRole(command)]).toEqual([command, role]);
   });
+
+  it("joins a line to the next only at a backslash that ends it", () => {
+    const roles = (command: string) => {
+      const lines = command.split("\n");
+      return statementsOf(lines, piecesOf(command), []).map((s) => [
+        s.line,
+        s.role,
+      ]);
+    };
+    // `my\ ` escapes a space: the next line is a command of its own.
+    expect(roles("cat my\\ \nrm -rf build")).toEqual([
+      [0, "read"],
+      [1, "edit"],
+    ]);
+    // An unindented continuation keeps -d an option.
+    expect(roles("curl -s https://x.test \\\n-d '{}'")).toEqual([
+      [0, "neutral"],
+    ]);
+  });
 });

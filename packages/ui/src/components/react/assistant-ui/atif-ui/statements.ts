@@ -756,7 +756,8 @@ function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
         if (c === "\\") j++;
         else if (c === '"') quote = "";
       } else if (c === "\\") {
-        if (j === line.trimEnd().length - 1) continued = true;
+        // Only a backslash that ends the line continues it (`my\\ ` escapes a space).
+        if (j === line.length - 1) continued = true;
         j++;
       } else if (c === "$" && line[j + 1] === "'") {
         quote = "$'";
@@ -856,7 +857,10 @@ export function statementsOf<C extends RecordedCommand>(
               line.slice(start),
               ...lines.slice(i + 1, last),
               lines[last]!.slice(0, endOf(lines[last]!)),
-            ].join(" ")
+            ]
+              // A continuation's backslash goes with its newline.
+              .map((piece) => piece.replace(/(?<!\\)\\$/, ""))
+              .join(" ")
           : line.slice(start, end),
         hit,
       ),
