@@ -318,6 +318,66 @@ function commandsOf(line: string): string[][] {
 }
 
 const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
+const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
+const RUNNER_BOOL_FLAGS = new Set([
+  "-y",
+  "--yes",
+  "--no",
+  "-q",
+  "--quiet",
+  "--no-install",
+  "--offline",
+  "--prefer-offline",
+]);
+const VALUE_FLAGS = new Set([
+  "-m",
+  "--message",
+  "-F",
+  "--file",
+  "-e",
+  "-c",
+  "-o",
+  "--output",
+]);
+
+function isHelpInvocation(cmd: string, args: string[]): boolean {
+  const dd = args.indexOf("--");
+  const flags = dd < 0 ? args : args.slice(0, dd);
+  if (RUNNER_VERBS.has(cmd)) {
+    if (flags.length === 1) {
+      return (
+        flags[0] === "-h" ||
+        flags[0] === "--help" ||
+        flags[0] === "-help" ||
+        flags[0] === "--version" ||
+        flags[0] === "-V"
+      );
+    }
+    let i = 0;
+    while (
+      i < flags.length &&
+      (RUNNER_BOOL_FLAGS.has(flags[i]!) || /^--[a-z-]+=/i.test(flags[i]!))
+    ) {
+      i++;
+    }
+    const inner = flags[i]?.split("/").pop();
+    if (!inner || inner.startsWith("-")) return false;
+    return isHelpInvocation(inner, flags.slice(i + 1));
+  }
+  if (
+    flags.some(
+      (t, i) =>
+        (t === "--help" || t === "-help") &&
+        !VALUE_FLAGS.has(flags[i - 1] ?? ""),
+    )
+  ) {
+    return true;
+  }
+  if (flags.length === 1 && flags[0] === "--version") return true;
+  if (EDIT_VERBS.has(cmd)) return false;
+  if (flags.find((t) => !t.startsWith("-")) === "help") return true;
+  return flags.length === 1 && (flags[0] === "-h" || flags[0] === "-V");
+}
 const KEYWORDS = new Set([
   "if",
   "elif",
@@ -349,6 +409,7 @@ function commandRole(words: string[]): Role | undefined {
   }
   const cmd = tokens[0]?.split("/").pop();
   if (!cmd) return undefined;
+  if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
   if (EDIT_VERBS.has(cmd)) return "edit";
   if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
     return tokens.some(

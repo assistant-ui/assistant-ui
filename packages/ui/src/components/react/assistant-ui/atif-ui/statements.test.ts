@@ -34,4 +34,29 @@ describe("statementRole", () => {
     expect(statementRole("env")).toBe("read");
     expect(statementRole("env | sort")).toBe("read");
   });
+
+  it("classifies --help, standalone -h/--version, and help subcommands as reads unless redirected", () => {
+    expect(statementRole("npx alto-sdk --help 2>&1")).toBe("read");
+    expect(statementRole("npx alto-sdk pack --help 2>&1")).toBe("read");
+    expect(statementRole("npx --yes alto-sdk -h")).toBe("read");
+    expect(statementRole("npx -h")).toBe("read");
+    expect(statementRole("npx --version")).toBe("read");
+    expect(statementRole("git commit --help")).toBe("read");
+    expect(statementRole("git --no-pager help commit")).toBe("read");
+    expect(statementRole("rm --help")).toBe("read");
+    expect(statementRole("rm --version")).toBe("read");
+    expect(statementRole("alto-sdk -h")).toBe("read");
+    expect(statementRole("npx alto-sdk -h")).toBe("read");
+    expect(statementRole("node --version")).toBe("read");
+    expect(statementRole("pnpm -V")).toBe("read");
+    expect(statementRole("git help commit")).toBe("read");
+    expect(statementRole("pnpm help")).toBe("read");
+    expect(statementRole("npx alto-sdk --help > help.txt")).toBe("edit");
+    expect(statementRole('git commit -m "--help"')).toBe("edit");
+    expect(statementRole("git commit -m --help")).toBe("edit");
+    expect(statementRole("git commit -- --help")).toBe("edit");
+    expect(statementRole("chown -h user file")).toBe("edit");
+    expect(statementRole("npx help")).toBe("neutral");
+    expect(statementRole("psql -h prod -c 'DROP TABLE t'")).toBe("neutral");
+  });
 });
