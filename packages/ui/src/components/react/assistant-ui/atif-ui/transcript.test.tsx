@@ -553,6 +553,37 @@ describe("AtifTranscript", () => {
     expect(screen.getByText("Nothing sensitive.")).toBeTruthy();
   });
 
+  it("colors shell variables, in double quotes too", async () => {
+    const command = `k=$(ls | head -1); echo $k "$k" '$k'`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "vars",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-var]").length).toBeGreaterThan(
+          0,
+        );
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
+    ).toEqual(["$k", "$k"]);
+    for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
+      expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
+  });
+
   it("strikes through a recorded command that never ran, and opens the call as a terminal", async () => {
     const command = "pnpm build && pnpm test && echo ok";
     render(
@@ -1781,34 +1812,18 @@ describe("AtifTranscript", () => {
     });
   });
 
-  it("colors shell variables, in double quotes too", async () => {
-    const command = `k=$(ls | head -1); echo $k "$k" '$k'`;
+  it("reads a notification's usage written as tags", () => {
+    const xml =
+      '<task-notification><tool-use-id>t</tool-use-id><status>completed</status><summary>Agent "x" finished</summary><usage><subagent_tokens>424480</subagent_tokens>\n<tool_uses>6</tool_uses>\n<duration_ms>205680</duration_ms></usage></task-notification>';
     render(
       <AtifTranscript
         document={doc([
-          agent([
-            {
-              action_id: "vars",
-              name: "Bash",
-              arguments: { command },
-              canonical: { shell_command: { command, exit_code: 0 } },
-            },
-          ]),
+          { source: "system", content: [{ type: "text", text: xml }] },
         ])}
       />,
     );
-    await waitFor(
-      () => {
-        expect(document.querySelectorAll("[data-var]").length).toBeGreaterThan(
-          0,
-        );
-      },
-      { timeout: 4000 },
-    );
-    expect(
-      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
-    ).toEqual(["$k", "$k"]);
-    for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
-      expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
+    const row = screen.getByRole("listitem", { name: "Task notification" });
+    expect(row.textContent).toContain("3m 25s · 424.5k tokens · 6 tool uses");
+    expect(row.textContent).not.toContain("<tool_uses>");
   });
 });
