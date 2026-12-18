@@ -1,5 +1,13 @@
 # @assistant-ui/generative-ui
 
+## 0.0.15
+
+### Patch Changes
+
+- [#11365](https://github.com/assistant-ui/assistant-ui/pull/11365) [`60176c2`](https://github.com/assistant-ui/assistant-ui/commit/60176c28bbc79606549f1ab75676f9df449eaef2) - Speed up normalizing and rendering streamed generative UI trees by building each element's props in one pass. ([@bnb](https://github.com/bnb))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d)]:
+  - assistant-stream@0.3.61
+
 ## 0.0.14
 
 ### Patch Changes

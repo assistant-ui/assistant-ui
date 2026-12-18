@@ -1,5 +1,21 @@
 # @assistant-ui/react-langchain
 
+## 0.1.0
+
+### Minor Changes
+
+- [#11348](https://github.com/assistant-ui/assistant-ui/pull/11348) [`59fa30b`](https://github.com/assistant-ui/assistant-ui/commit/59fa30b3c04d0930f2de8b2da5bb439e870a3c55) - `useStreamRuntime` runs on `@langchain/react` 2.x, which it now requires: the peer range is `^2.1.0`, the first release whose `useChannel` reads the subgraphs below its target, and the `@langchain/langgraph-sdk` peer is gone because the runtime no longer imports the SDK. Stay on 0.0.43 while your app is on `@langchain/react` 1.x. Subagent transcripts and live generative UI keep working through the selector hooks `@langchain/react` exports, and regenerate and edit keep working. Live UI now also renders from nested subgraphs and from the subgraphs of subagents, while UI that a subagent pushes for a message in another subagent's transcript no longer renders there. Regenerate and edit find the checkpoint to fork from in the thread's history when you click, for the newest message too. When that checkpoint ends before a tool call's cancellation, as it does for the message sent after a cancelled call, they send the cancellation again rather than leaving the call unanswered. A failed history read now fails the edit or regenerate with its error, and a message sent while an edit or regenerate looks up its checkpoint cancels that edit or regenerate. The subagent snapshots that `useLangChainSubagents` returns, and that `useLangChainStream()` holds in `subagents`, are now the 2.x snapshots: a subagent's `status` can be `"incomplete"`, and its `namespace` is `["tools:<task call id>"]` until the stream knows it. Opening a thread with subagents reads each subagent's saved messages with one history request, plus up to seven lean history pages to find its namespace when its `task` tool message has no `artifact.checkpoint_ns`. `@langchain/react` 2.x works with any Agent Server, and needs Agent Server 0.20 or later for its full behavior. On older servers, live UI that a subagent pushes before its first message has rendered is not shown. Use the latest Agent Server where you can. ([@eliornl](https://github.com/eliornl))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#11369](https://github.com/assistant-ui/assistant-ui/pull/11369) [`e74bdaf`](https://github.com/assistant-ui/assistant-ui/commit/e74bdaf4a88ab0e82773c8603ea77942fc23d9ba) - Give messages that are not streaming and have no queued tool reply the shared empty converter key, and find the streaming message for timing from the end of the thread, so a streamed token no longer rescans every message in the thread. ([@bnb](https://github.com/bnb))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1)]:
+  - assistant-stream@0.3.61
+  - @assistant-ui/core@0.3.42
+  - assistant-cloud@0.3.3
+
 ## 0.0.43
 
 ### Patch Changes

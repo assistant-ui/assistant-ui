@@ -50,7 +50,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.40",
+    "@assistant-ui/core": "^0.3.42",
     "@opencode-ai/sdk": "^1.19.6",
     "assistant-cloud": "*"
   },

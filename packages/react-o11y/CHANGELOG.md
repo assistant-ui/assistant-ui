@@ -1,5 +1,13 @@
 # @assistant-ui/react-o11y
 
+## 0.0.50
+
+### Patch Changes
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`a0be4e9`](https://github.com/assistant-ui/assistant-ui/commit/a0be4e9bc5fb1f1ff2a210589c994e9ddd9d6a5b)]:
+  - @assistant-ui/tap@0.9.29
+
 ## 0.0.49
 
 ### Patch Changes

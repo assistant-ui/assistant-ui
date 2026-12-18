@@ -1,5 +1,15 @@
 # @assistant-ui/react-streamdown
 
+## 0.3.25
+
+### Patch Changes
+
+- [#11349](https://github.com/assistant-ui/assistant-ui/pull/11349) [`4ba4eed`](https://github.com/assistant-ui/assistant-ui/commit/4ba4eedbe460a4d49a3c9476942e0f6163e5b009) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11324](https://github.com/assistant-ui/assistant-ui/pull/11324) [`94dcc20`](https://github.com/assistant-ui/assistant-ui/commit/94dcc2030409dd270300b0f078b88cf72f4b0dd1) - Require rehype-harden 1.1.12, whose hardening drops `name` on image, link and form tags and blocks in-page links with control characters; ids stay prefixed and in-page links keep working. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`e0962a0`](https://github.com/assistant-ui/assistant-ui/commit/e0962a04f909781b8327dd6313acb72dd9fdf92b), [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5)]:
+  - @assistant-ui/react-markdown@0.14.28
+
 ## 0.3.24
 
 ### Patch Changes

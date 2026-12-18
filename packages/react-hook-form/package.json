@@ -38,7 +38,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/core": "^0.3.42",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

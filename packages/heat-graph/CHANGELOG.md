@@ -1,5 +1,11 @@
 # heat-graph
 
+## 0.0.28
+
+### Patch Changes
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.27
 
 ### Patch Changes
