@@ -262,6 +262,182 @@ describe("AtifTranscript", () => {
     ).toEqual(["completed", "in_progress"]);
   });
 
+  it("names Antigravity's and Codex's own tools by what they did", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "steps",
+              name: "update_steps",
+              arguments: {
+                steps: [
+                  { status: "done", title: "Add the route" },
+                  { status: "in_progress", title: "Test it" },
+                ],
+              },
+            },
+            {
+              action_id: "read",
+              name: "read_file",
+              arguments: { Path: "/repo/a.ts", StartLine: 3, EndLine: 9 },
+            },
+            {
+              action_id: "edit",
+              name: "edit_file",
+              arguments: {
+                Path: "/repo/a.ts",
+                Edits: [{ Target: "a();", Replacement: "a();\nb();" }],
+              },
+            },
+            {
+              action_id: "timer",
+              name: "schedule",
+              arguments: {
+                DurationSeconds: 120,
+                Prompt: "Check CI\nthen merge",
+              },
+            },
+            {
+              action_id: "tasks",
+              name: "manage_task",
+              arguments: { Action: "list" },
+              output: [
+                { type: "text", text: "No background tasks are running." },
+              ],
+            },
+            {
+              action_id: "empty",
+              name: "manage_task",
+              arguments: { Action: "" },
+            },
+            {
+              action_id: "kill",
+              name: "manage_task",
+              arguments: { Action: "kill", TaskId: "d8ecae2c/task-464" },
+            },
+            {
+              action_id: "stdin",
+              name: "write_stdin",
+              arguments: { session_id: 7, chars: "y\n" },
+            },
+            {
+              action_id: "patch",
+              name: "apply_patch",
+              arguments: {
+                input:
+                  "*** Begin Patch\n*** Update File: /repo/b.txt\n@@\n-a\n+hi\n*** Add File: /repo/c.txt\n+new\n*** End Patch",
+              },
+            },
+            {
+              action_id: "ask",
+              name: "request_user_input",
+              arguments: { questions: [{ question: "Ship it?" }] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ];
+    expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
+      "todo",
+      "read",
+      "edit",
+      "timer",
+      "background",
+      "background",
+      "background",
+      "stdin",
+      "edit",
+      "ask",
+    ]);
+    const rows = calls.map((call) => call.querySelector("button")!.textContent);
+    expect(rows).toEqual([
+      "Steps1 of 2 done",
+      "Read a.tslines 3–9",
+      "Edit a.ts+1",
+      "Timer Check CI2m 00s",
+      "Background tasksNo background tasks are running.",
+      "Background tasks",
+      "Stop task task-464",
+      'Type "y\\n"session 7',
+      "Edit b.txt, c.txt+2 −1",
+      "Ask Ship it?",
+    ]);
+  });
+
+  it("names a Codex agent by what it was asked when a message goes to it", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "spawn",
+              name: "spawn_agent",
+              arguments: { message: "Audit the sidebar colors\nthen report" },
+              output: [{ type: "text", text: '{"agent_id":"019a-agent"}' }],
+            },
+            {
+              action_id: "send",
+              name: "send_input",
+              arguments: { id: "019a-agent", message: "Also check dark mode" },
+            },
+            {
+              action_id: "wait",
+              name: "wait_agent",
+              arguments: { ids: ["019a-agent"] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const rows = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ].map((call) => call.querySelector("button")!.textContent);
+    expect(rows.slice(1)).toEqual([
+      "Message to Audit the sidebar colors",
+      "Wait for Audit the sidebar colors",
+    ]);
+  });
+
+  it("runs Antigravity's run_command through the shell view and reads write_file's Content", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "run",
+              name: "run_command",
+              arguments: {
+                CommandLine: "git status",
+                toolSummary: "Check the tree",
+              },
+            },
+            {
+              action_id: "write",
+              name: "write_file",
+              arguments: { Path: "/repo/notes.md", Content: "one\ntwo\n" },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const command = document.querySelector(
+      '[data-slot="atif-transcript-command"]',
+    )!;
+    expect(command.textContent).toContain("git status");
+    expect(
+      screen.getByRole("button", { name: "Check the tree: show the response" }),
+    ).toBeTruthy();
+    const write = document.querySelector('[data-tool="write"] button')!;
+    expect(write.textContent).toBe("Write notes.md2 lines");
+  });
+
   it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
       <AtifTranscript
@@ -1335,6 +1511,47 @@ describe("AtifTranscript", () => {
     ).toBeTruthy();
   });
 
+  it("keeps a turn's row when earlier steps are added above it", () => {
+    const step = (step_id: number, source: "user" | "agent", text: string) =>
+      ({ step_id, source, content: [{ type: "text", text }] }) as Step;
+    const later = [
+      step(5, "user", "Later question"),
+      step(6, "agent", "Later answer"),
+    ];
+    const { rerender } = render(<AtifTranscript document={doc(later)} />);
+    const prompt = screen.getByText("Later question").closest("li");
+    const answer = screen.getByText("Later answer").closest("li");
+    rerender(
+      <AtifTranscript
+        document={doc([
+          step(3, "user", "Earlier question"),
+          step(4, "agent", "Earlier answer"),
+          ...later,
+        ])}
+      />,
+    );
+    expect(screen.getByText("Later question").closest("li")).toBe(prompt);
+    expect(screen.getByText("Later answer").closest("li")).toBe(answer);
+  });
+
+  it("keeps an agent turn's row when earlier agent steps join it", () => {
+    const step = (step_id: number, text: string) =>
+      ({ step_id, source: "agent", content: [{ type: "text", text }] }) as Step;
+    const { rerender } = render(
+      <AtifTranscript document={doc([step(5, "Fifth"), step(6, "Sixth")])} />,
+    );
+    const row = screen.getByText("Sixth").closest('li[aria-label="Agent"]');
+    rerender(
+      <AtifTranscript
+        document={doc([step(4, "Fourth"), step(5, "Fifth"), step(6, "Sixth")])}
+      />,
+    );
+    expect(screen.getByText("Sixth").closest('li[aria-label="Agent"]')).toBe(
+      row,
+    );
+    expect(row!.textContent).toContain("Fourth");
+  });
+
   it("shows each task notification as one row, in order, linked to its call", async () => {
     const result = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}.`).join(
       "\n\n",
@@ -1405,8 +1622,14 @@ describe("AtifTranscript", () => {
       expect(agentRow!.textContent).not.toContain(hidden);
     const more = within(agentRow!).getByRole("button", { name: "Show all" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
+    const clamp = () =>
+      agentRow!
+        .querySelector<HTMLElement>("strong")!
+        .closest<HTMLElement>("[style]")?.style.maxHeight;
+    expect(clamp()).toBe("8lh");
     fireEvent.click(more);
     expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(clamp() ?? "").toBe("");
     fireEvent.click(
       within(agentRow!).getByRole("button", { name: "Show call" }),
     );
@@ -1417,11 +1640,82 @@ describe("AtifTranscript", () => {
       '[data-slot="atif-transcript-notice-status"]',
     );
     expect(status?.textContent).toBe("failed");
+    expect(status?.className).toContain("text-red");
     fireEvent.click(
       within(shellRow!).getByRole("button", { name: "Show call" }),
     );
     expect(document.activeElement?.getAttribute("data-action-id")).toBe(
       "toolu_shell",
     );
+  });
+
+  it("links a notification to a subagent's call, not to another run's, and keeps a malformed reference", () => {
+    const notice = (id: string, summary: string) =>
+      `<task-notification><tool-use-id>${id}</tool-use-id><status>completed</status><summary>${summary}</summary></task-notification>`;
+    const document = doc([
+      agent([
+        {
+          action_id: "task",
+          name: "Task",
+          arguments: { description: "Review the route", prompt: "Review" },
+          canonical: { subagent: { trajectory_id: "child" } },
+        },
+      ]),
+      {
+        source: "system",
+        content: [
+          {
+            type: "text",
+            text: [
+              notice("toolu_inner", "Inner command finished"),
+              notice("toolu_other", "Other run's command &#1114112; finished"),
+            ].join("\n"),
+          },
+        ],
+      },
+    ]);
+    document.trajectories.push(
+      {
+        type: "trajectory",
+        trajectory_id: "child",
+        trajectory: { parent_trajectory_id: "root" },
+        steps: [
+          agent([
+            {
+              action_id: "toolu_inner",
+              name: "Bash",
+              arguments: { command: "ls" },
+              canonical: { shell_command: { command: "ls" } },
+            },
+          ]),
+        ],
+      },
+      {
+        type: "trajectory",
+        trajectory_id: "other",
+        trajectory: {},
+        steps: [
+          agent([
+            {
+              action_id: "toolu_other",
+              name: "Bash",
+              arguments: { command: "pwd" },
+              canonical: { shell_command: { command: "pwd" } },
+            },
+          ]),
+        ],
+      },
+    );
+    render(<AtifTranscript document={document} />);
+    const [inner, other] = screen.getAllByRole("listitem", {
+      name: "Task notification",
+    });
+    expect(
+      within(inner!).getByRole("button", { name: "Show call" }),
+    ).toBeTruthy();
+    expect(
+      within(other!).queryByRole("button", { name: "Show call" }),
+    ).toBeNull();
+    expect(other!.textContent).toContain("&#1114112;");
   });
 });

@@ -33,13 +33,17 @@ import {
   FolderSearchIcon,
   GlobeIcon,
   InboxIcon,
+  KeyboardIcon,
+  LayersIcon,
   ListTodoIcon,
+  MessageCircleQuestionIcon,
   MessageSquareIcon,
   PlugIcon,
   SearchIcon,
   SquareKanbanIcon,
   TerminalIcon,
   TextSearchIcon,
+  TimerIcon,
   WrenchIcon,
   XIcon,
   type LucideIcon,
@@ -150,10 +154,12 @@ type Part =
   | { kind: "thought"; text: string }
   | { kind: "calls"; calls: Action[] };
 
-type Turn =
+/** A turn of the run; `id` is its first step's, `steps` all of its steps' ids. */
+type Turn = { id: string; steps: string[] } & (
   | { who: "user"; text: string; via?: MessageVia }
-  | { who: "system"; text: string; id: string }
-  | { who: "agent"; parts: Part[] };
+  | { who: "system"; text: string }
+  | { who: "agent"; parts: Part[] }
+);
 
 const said = (step: Step) =>
   (step.content ?? [])
@@ -177,23 +183,26 @@ function addCall(turn: { parts: Part[] }, action: Action) {
 function turnsOf(steps: Step[], nested: boolean): Turn[] {
   const turns: Turn[] = [];
   for (const [i, step] of steps.entries()) {
+    const id = step.step_id === undefined ? `#${i}` : `${step.step_id}`;
     if (step.source === "user") {
       const text = said(step);
       const via = viaOf(step);
-      if (text) turns.push({ who: "user", text, ...(via && { via }) });
+      if (text)
+        turns.push({ id, steps: [id], who: "user", text, ...(via && { via }) });
       continue;
     }
     if (step.source === "system") {
       const text = nested ? "" : said(step);
-      if (text) turns.push({ who: "system", text, id: `${step.step_id ?? i}` });
+      if (text) turns.push({ id, steps: [id], who: "system", text });
       continue;
     }
     if (step.source !== "agent") continue;
     let turn = turns.at(-1);
     if (turn?.who !== "agent") {
-      turn = { who: "agent", parts: [] };
+      turn = { id, steps: [], who: "agent", parts: [] };
       turns.push(turn);
     }
+    turn.steps.push(id);
     const actions = new Map(
       (step.actions ?? []).map((action) => [action.action_id, action]),
     );
@@ -253,14 +262,17 @@ const outputOf = (action: Action) =>
     .join("\n")
     .trim();
 
-const SEND_MESSAGE = new Set(["sendmessage", "send_message"]);
+const SEND_MESSAGE = new Set(["sendmessage", "send_message", "send_input"]);
 const isSendMessage = (action: Action) =>
   SEND_MESSAGE.has((action.name ?? "").toLowerCase());
 
 /** The id a subagent call gave the agent it started: recorded, or in what the call returned (`agentId: …`). */
 const agentIdOf = (action: Action) =>
   action.canonical?.subagent?.agent_identifier ??
-  /\bagentId:\s*([\w-]+)/.exec(outputOf(action))?.[1];
+  /\bagentId:\s*([\w-]+)|"agent_id"\s*:\s*"([\w-]+)"/
+    .exec(outputOf(action))
+    ?.slice(1)
+    .find(Boolean);
 
 function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
   const agents = new Map<string, string>();
@@ -271,7 +283,8 @@ function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
         const id = agentIdOf(action);
         const name =
           str(action.arguments?.["description"]) ??
-          action.canonical?.subagent?.agent_name;
+          action.canonical?.subagent?.agent_name ??
+          argOf(action, "message")?.split("\n", 1)[0]?.slice(0, 60);
         if (id && name) agents.set(id, name);
       }
     }
@@ -279,19 +292,18 @@ function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
   return agents;
 }
 
+/** An agent by its id: the description it was started with, else its short id. */
+const agentName = (id: string, agents: ReadonlyMap<string, string>) =>
+  // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
+  agents.get(id) ?? (/^a[0-9a-f]{16}$/.test(id) ? id.slice(0, 7) : id);
+
 /** Who a SendMessage call wrote to: the description its agent was started with, else its short id. */
 const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
-  const args = action.arguments ?? {};
-  const to = str(args["to"]) ?? str(args["recipient"]);
+  const to = argOf(action, "to", "recipient", "id", "target");
   if (to === undefined) return undefined;
   // The name a converter that saw the whole log recorded (its starting call may be outside the steps shown).
   const named = str(action.extensions?.[MESSAGE_NAMESPACE]?.["to_name"]);
-  // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
-  return (
-    agents.get(to) ??
-    named ??
-    (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to)
-  );
+  return agents.get(to) ?? named ?? agentName(to, agents);
 };
 
 /** A SendMessage call's words, when they are text. */
@@ -391,18 +403,24 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
-  // The calls a notification can point back at: those of the run's own trajectories, always on the page.
-  const calls = useMemo(
-    () =>
-      new Set(
-        lineage.roots.flatMap((entry) =>
-          (lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps).flatMap(
-            (step) => (step.actions ?? []).map((action) => action.action_id),
-          ),
-        ),
-      ),
-    [lineage],
-  );
+  // The calls a notification can point back at: those the transcript draws, the shown run's and its subagents'.
+  const calls = useMemo(() => {
+    const ids = new Set<string>();
+    const walk = (entry: TrajectoryWithSteps) => {
+      for (const step of lineage.ownSteps.get(entry.trajectory_id) ??
+        entry.steps) {
+        for (const action of step.actions ?? []) {
+          ids.add(action.action_id);
+          const children = lineage.byAction.get(
+            atifActionKey(entry.trajectory_id, action.action_id),
+          );
+          children?.forEach(walk);
+        }
+      }
+    };
+    if (lineage.roots[0]) walk(lineage.roots[0]);
+    return ids;
+  }, [lineage]);
   const context = useMemo<TranscriptContextValue>(
     () => ({ lineage, agents, calls, scroller }),
     [lineage, agents, calls, scroller],
@@ -490,16 +508,24 @@ function Turns({
   const { lineage } = useTranscript();
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
   const turns = useMemo(() => turnsOf(steps, nested), [steps, nested]);
+  // A turn keeps the key its steps had: earlier agent steps that load above join the first turn without remounting it.
+  const keyOf = useRef(new Map<string, string>());
+  const keys = turns.map((turn) => {
+    const key =
+      turn.steps.map((id) => keyOf.current.get(id)).find(Boolean) ?? turn.id;
+    for (const id of turn.steps) keyOf.current.set(id, key);
+    return key;
+  });
   const cwd = atifCwd(entry);
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      <SystemRow key={`system-${turn.id}`} text={turn.text} />
+      <SystemRow key={`system-${keys[i]}`} text={turn.text} />
     ) : turn.who === "user" ? (
       nested ? null : turn.via ? (
         <li
-          key={i}
+          key={keys[i]}
           aria-label="Message"
           className="border-border max-w-[85%] min-w-0 self-end rounded-2xl border px-3.5 py-2.5"
         >
@@ -515,7 +541,7 @@ function Turns({
         </li>
       ) : (
         <li
-          key={i}
+          key={keys[i]}
           aria-label="Prompt"
           className="bg-muted max-w-[85%] min-w-0 self-end rounded-2xl px-3.5 py-2.5"
         >
@@ -523,7 +549,11 @@ function Turns({
         </li>
       )
     ) : (
-      <li key={i} aria-label="Agent" className="flex min-w-0 flex-col gap-1.5">
+      <li
+        key={keys[i]}
+        aria-label="Agent"
+        className="flex min-w-0 flex-col gap-1.5"
+      >
         {i === firstAgent ? header : null}
         {turn.parts.map((part, j) =>
           part.kind === "text" ? (
@@ -572,19 +602,22 @@ const ENTITIES: Record<string, string> = {
   apos: "'",
 };
 
-/** A tag's text, its XML character references decoded. */
+/** A numeric reference's character (`#38`, `#x26`); none past Unicode's last code point. */
+function codePoint(reference: string): string | undefined {
+  const hex = reference[1] === "x" || reference[1] === "X";
+  const n = parseInt(reference.slice(hex ? 2 : 1), hex ? 16 : 10);
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff
+    ? String.fromCodePoint(n)
+    : undefined;
+}
+
+/** A tag's text, its XML character references decoded; a malformed one kept as written. */
 const tagOf = (xml: string, tag: string) =>
   new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)
     .exec(xml)?.[1]
     ?.trim()
     .replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
-      e[0] === "#"
-        ? String.fromCodePoint(
-            e[1] === "x" || e[1] === "X"
-              ? parseInt(e.slice(2), 16)
-              : parseInt(e.slice(1), 10),
-          )
-        : ENTITIES[e.toLowerCase()]!,
+      e[0] === "#" ? (codePoint(e) ?? `&${e};`) : ENTITIES[e.toLowerCase()]!,
     ) || undefined;
 
 /** A system message as its text and task notifications, in the order they came. */
@@ -1027,7 +1060,12 @@ type ToolKind =
   | "search"
   | "todo"
   | "task"
+  | "agents"
   | "mcp"
+  | "stdin"
+  | "timer"
+  | "background"
+  | "ask"
   | "other";
 
 const TOOL_NAMES: Record<string, ToolKind> = {
@@ -1035,15 +1073,21 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   shell: "shell",
   run_shell_command: "shell",
   exec_command: "shell",
+  shell_command: "shell",
+  local_shell: "shell",
+  run_command: "shell",
+  write_stdin: "stdin",
   read: "read",
   read_file: "read",
   read_many_files: "read",
   notebookread: "read",
+  view_image: "read",
   write: "write",
   write_file: "write",
   edit: "edit",
   multiedit: "edit",
   replace: "edit",
+  edit_file: "edit",
   notebookedit: "edit",
   apply_patch: "edit",
   glob: "glob",
@@ -1059,8 +1103,21 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   todowrite: "todo",
   write_todos: "todo",
   update_plan: "todo",
+  update_steps: "todo",
   task: "task",
   agent: "task",
+  spawn_agent: "task",
+  wait_agent: "agents",
+  close_agent: "agents",
+  resume_agent: "agents",
+  tool_search: "search",
+  list_mcp_resources: "mcp",
+  list_mcp_resource_templates: "mcp",
+  read_mcp_resource: "mcp",
+  schedule: "timer",
+  manage_task: "background",
+  request_user_input: "ask",
+  request_permissions: "ask",
 };
 
 function kindOf(action: Action): ToolKind {
@@ -1081,11 +1138,25 @@ function kindOf(action: Action): ToolKind {
   return "other";
 }
 
+const toolName = (action: Action) => action.name?.toLowerCase();
+
+/** The first of `keys` that is a string among an action's arguments: harnesses spell the same argument differently. */
+const argOf = (action: Action, ...keys: string[]) => {
+  const args = action.arguments ?? {};
+  for (const key of keys) {
+    const value = args[key];
+    if (typeof value === "string") return value;
+  }
+  return undefined;
+};
+
 function shellCommandOf(action: Action): string | undefined {
-  const command =
+  return (
     action.canonical?.shell_command?.command ??
-    (kindOf(action) === "shell" ? action.arguments?.["command"] : undefined);
-  return typeof command === "string" ? command : undefined;
+    (kindOf(action) === "shell"
+      ? argOf(action, "command", "CommandLine", "cmd")
+      : undefined)
+  );
 }
 
 const KIND_ICON: Record<ToolKind, LucideIcon> = {
@@ -1100,7 +1171,12 @@ const KIND_ICON: Record<ToolKind, LucideIcon> = {
   search: SearchIcon,
   todo: ListTodoIcon,
   task: BotIcon,
+  agents: BotIcon,
   mcp: PlugIcon,
+  stdin: KeyboardIcon,
+  timer: TimerIcon,
+  background: LayersIcon,
+  ask: MessageCircleQuestionIcon,
   other: WrenchIcon,
 };
 
@@ -1129,12 +1205,19 @@ interface Edit {
 
 function editsOf(action: Action): Edit[] {
   const args = action.arguments ?? {};
-  const list = Array.isArray(args["edits"]) ? args["edits"] : [args];
+  const edits = args["edits"] ?? args["Edits"];
+  const list = Array.isArray(edits) ? edits : [args];
   return list.flatMap((edit) => {
     if (typeof edit !== "object" || edit === null) return [];
     const record = edit as Record<string, unknown>;
-    const before = str(record["old_string"]) ?? str(record["old_str"]);
-    const after = str(record["new_string"]) ?? str(record["new_str"]);
+    const before =
+      str(record["old_string"]) ??
+      str(record["old_str"]) ??
+      str(record["Target"]);
+    const after =
+      str(record["new_string"]) ??
+      str(record["new_str"]) ??
+      str(record["Replacement"]);
     return before === undefined && after === undefined
       ? []
       : [{ old: before ?? "", new: after ?? "" }];
@@ -1209,8 +1292,15 @@ interface Todo {
   status: string;
 }
 
+const TODO_STATUS: Record<string, string> = {
+  done: "completed",
+  complete: "completed",
+  in_progress: "in_progress",
+};
+
 function todosOf(action: Action): Todo[] {
-  const list = action.arguments?.["todos"] ?? action.arguments?.["plan"];
+  const args = action.arguments ?? {};
+  const list = args["todos"] ?? args["plan"] ?? args["steps"];
   if (!Array.isArray(list)) return [];
   return list.flatMap((item) => {
     if (typeof item !== "object" || item === null) return [];
@@ -1218,10 +1308,19 @@ function todosOf(action: Action): Todo[] {
     const content =
       str(record["content"]) ??
       str(record["step"]) ??
-      str(record["description"]);
+      str(record["description"]) ??
+      str(record["title"]);
+    const status = str(record["status"]) ?? "pending";
     return content === undefined
       ? []
-      : [{ content, status: str(record["status"]) ?? "pending" }];
+      : [
+          {
+            content,
+            status: Object.hasOwn(TODO_STATUS, status)
+              ? TODO_STATUS[status]!
+              : status,
+          },
+        ];
   });
 }
 
@@ -1239,9 +1338,19 @@ function filePathOf(action: Action): string | undefined {
     action.canonical?.file_read?.path ??
     str(args["file_path"]) ??
     str(args["path"]) ??
-    str(args["absolute_path"])
+    str(args["absolute_path"]) ??
+    str(args["Path"]) ??
+    (patchPathsOf(action).length === 1 ? patchPathsOf(action)[0] : undefined)
   );
 }
+
+/** The files an `apply_patch` body names, in order. */
+const patchPathsOf = (action: Action) =>
+  [
+    ...(patchTextOf(action) ?? "").matchAll(
+      /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm,
+    ),
+  ].map((match) => match[1]!);
 
 const FILE_DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/;
 const PATCH_MARKER =
@@ -1358,7 +1467,7 @@ function inlineDiffHunksOf(action: Action, kind: ToolKind): DiffLine[][] {
   if (kind === "write") {
     const recorded = action.canonical?.file_write?.diff;
     if (recorded) return parseUnifiedDiff(recorded);
-    const content = str(action.arguments?.["content"]);
+    const content = argOf(action, "content", "Content");
     if (!content) return [];
     const op = action.canonical?.file_write?.operation;
     const isNew =
@@ -1389,14 +1498,18 @@ function labelOf(
   const outputLines = output ? countLines(output) : undefined;
   switch (kind) {
     case "read": {
-      const start = canonical?.file_read?.line_start ?? num(args["offset"]);
+      const start =
+        canonical?.file_read?.line_start ??
+        num(args["offset"]) ??
+        num(args["StartLine"]);
       const end =
         canonical?.file_read?.line_end ??
+        num(args["EndLine"]) ??
         (start !== undefined && num(args["limit"]) !== undefined
           ? start + num(args["limit"])! - 1
           : undefined);
       return {
-        verb: "Read",
+        verb: toolName(action) === "view_image" ? "View" : "Read",
         subject: path,
         mono: true,
         meta:
@@ -1408,7 +1521,7 @@ function labelOf(
       };
     }
     case "write": {
-      const content = str(args["content"]);
+      const content = argOf(action, "content", "Content");
       const lines =
         content !== undefined
           ? countLines(content)
@@ -1423,9 +1536,13 @@ function labelOf(
     case "edit": {
       const { added, deleted } = changeOf(action);
       const edits = editsOf(action).length;
+      const files = patchPathsOf(action);
       return {
         verb: "Edit",
-        subject: path,
+        subject:
+          files.length > 1
+            ? files.map((file) => relative(file, cwd)).join(", ")
+            : path,
         mono: true,
         meta: (
           <>
@@ -1490,7 +1607,7 @@ function labelOf(
     case "search": {
       const query = canonical?.search?.query ?? str(args["query"]);
       return {
-        verb: "Search",
+        verb: toolName(action) === "tool_search" ? "Find tools" : "Search",
         subject: query === undefined ? undefined : `“${query}”`,
       };
     }
@@ -1498,7 +1615,7 @@ function labelOf(
       const todos = todosOf(action);
       const done = todos.filter((todo) => todo.status === "completed").length;
       return {
-        verb: "Todos",
+        verb: toolName(action) === "update_steps" ? "Steps" : "Todos",
         meta: todos.length ? `${done} of ${todos.length} done` : undefined,
       };
     }
@@ -1508,11 +1625,86 @@ function labelOf(
         subject:
           str(args["description"]) ??
           canonical?.subagent?.agent_name ??
-          canonical?.subagent?.prompt?.split("\n", 1)[0],
-        meta: str(args["subagent_type"]),
+          (
+            canonical?.subagent?.prompt ?? argOf(action, "message", "prompt")
+          )?.split("\n", 1)[0],
+        meta: argOf(action, "subagent_type", "agent_type"),
       };
+    case "agents": {
+      const ids = args["ids"] ?? args["targets"];
+      const named = Array.isArray(ids)
+        ? ids.filter((id): id is string => typeof id === "string")
+        : [argOf(action, "id", "target")].filter((id) => id !== undefined);
+      const who = named.map((id) => agentName(id, agents));
+      return {
+        verb:
+          toolName(action) === "wait_agent"
+            ? "Wait for"
+            : toolName(action) === "close_agent"
+              ? "Close"
+              : "Resume",
+        subject: who.length ? who.join(", ") : "agents",
+      };
+    }
+    case "stdin": {
+      const chars = str(args["chars"]);
+      const session = args["session_id"];
+      return chars
+        ? {
+            verb: "Type",
+            subject: JSON.stringify(chars),
+            mono: true,
+            meta: session === undefined ? undefined : `session ${session}`,
+          }
+        : {
+            verb: "Read terminal",
+            meta: session === undefined ? undefined : `session ${session}`,
+          };
+    }
+    case "timer": {
+      const seconds = num(args["DurationSeconds"]);
+      return {
+        verb: "Timer",
+        subject: argOf(action, "Prompt", "prompt")?.split("\n", 1)[0],
+        meta:
+          seconds === undefined ? undefined : formatDuration(seconds * 1000),
+      };
+    }
+    case "background": {
+      const verb = argOf(action, "Action", "action") || "list";
+      const task = argOf(action, "TaskId", "task_id")?.split("/").at(-1);
+      return verb === "list"
+        ? {
+            verb: "Background tasks",
+            meta:
+              outputLines === undefined ? undefined : output.split("\n").at(-1),
+          }
+        : {
+            verb: verb === "kill" ? "Stop task" : `${capitalize(verb)} task`,
+            subject: task,
+            mono: true,
+          };
+    }
+    case "ask": {
+      const questions = args["questions"];
+      const first = Array.isArray(questions)
+        ? (questions[0] as Record<string, unknown> | undefined)
+        : undefined;
+      return {
+        verb:
+          toolName(action) === "request_permissions" ? "Ask permission" : "Ask",
+        subject: (
+          str(first?.["question"]) ??
+          argOf(action, "question", "reason", "justification")
+        )?.split("\n", 1)[0],
+        meta:
+          Array.isArray(questions) && questions.length > 1
+            ? plural(questions.length, "question")
+            : undefined,
+      };
+    }
     case "mcp": {
-      const [, server, tool] =
+      const [, server = str(args["server"]), tool = action.name] =
         /^mcp__(.+?)__(.+)$/.exec(action.name ?? "") ?? [];
       const summary = atifActionSummary(action);
       return {
@@ -2129,7 +2321,7 @@ function ShellCommand({
   const [hover, setHover] = useState<number>();
   const [markHover, setMarkHover] = useState(false);
   const [focused, setFocused] = useState(false);
-  const description = str(action.arguments?.["description"]);
+  const description = argOf(action, "description", "toolSummary");
 
   const under = (event: MouseEvent) => {
     const origin = box.current?.getBoundingClientRect();
@@ -2891,22 +3083,23 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
       );
     }
   }
-  if (kind === "write" && typeof args["content"] === "string") {
+  const content = argOf(action, "content", "Content");
+  if (kind === "write" && content !== undefined) {
     return (
       <Section label="Content">
         <SyntaxHighlighter
-          code={args["content"]}
-          language={languageOf(
-            str(args["file_path"]) ?? action.canonical?.file_write?.path,
-          )}
+          code={content}
+          language={languageOf(filePathOf(action))}
           theme={THEME}
           className={BOXED_CODE}
         />
       </Section>
     );
   }
-  const prompt = str(args["prompt"]) ?? action.canonical?.subagent?.prompt;
-  if (kind === "task" && prompt !== undefined) {
+  const prompt =
+    argOf(action, "prompt", "Prompt", "message") ??
+    action.canonical?.subagent?.prompt;
+  if ((kind === "task" || kind === "timer") && prompt !== undefined) {
     const description =
       str(args["description"]) ?? action.canonical?.subagent?.agent_name;
     return (
