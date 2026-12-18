@@ -145,10 +145,12 @@ type Part =
   | { kind: "thought"; text: string }
   | { kind: "calls"; calls: Action[] };
 
-type Turn =
+/** A turn of the run; `id` is its first step's, so a turn keeps its row when earlier steps are added above it. */
+type Turn = { id: string } & (
   | { who: "user"; text: string; via?: MessageVia }
-  | { who: "system"; text: string; id: string }
-  | { who: "agent"; parts: Part[] };
+  | { who: "system"; text: string }
+  | { who: "agent"; parts: Part[] }
+);
 
 const said = (step: Step) =>
   (step.content ?? [])
@@ -172,21 +174,22 @@ function addCall(turn: { parts: Part[] }, action: Action) {
 function turnsOf(steps: Step[], nested: boolean): Turn[] {
   const turns: Turn[] = [];
   for (const [i, step] of steps.entries()) {
+    const id = step.step_id === undefined ? `#${i}` : `${step.step_id}`;
     if (step.source === "user") {
       const text = said(step);
       const via = viaOf(step);
-      if (text) turns.push({ who: "user", text, ...(via && { via }) });
+      if (text) turns.push({ id, who: "user", text, ...(via && { via }) });
       continue;
     }
     if (step.source === "system") {
       const text = nested ? "" : said(step);
-      if (text) turns.push({ who: "system", text, id: `${step.step_id ?? i}` });
+      if (text) turns.push({ id, who: "system", text });
       continue;
     }
     if (step.source !== "agent") continue;
     let turn = turns.at(-1);
     if (turn?.who !== "agent") {
-      turn = { who: "agent", parts: [] };
+      turn = { id, who: "agent", parts: [] };
       turns.push(turn);
     }
     const actions = new Map(
@@ -470,7 +473,7 @@ function Turns({
     ) : turn.who === "user" ? (
       nested ? null : turn.via ? (
         <li
-          key={i}
+          key={turn.id}
           aria-label="Message"
           className="border-border max-w-[85%] min-w-0 self-end rounded-2xl border px-3.5 py-2.5"
         >
@@ -486,7 +489,7 @@ function Turns({
         </li>
       ) : (
         <li
-          key={i}
+          key={turn.id}
           aria-label="Prompt"
           className="bg-muted max-w-[85%] min-w-0 self-end rounded-2xl px-3.5 py-2.5"
         >
@@ -494,7 +497,11 @@ function Turns({
         </li>
       )
     ) : (
-      <li key={i} aria-label="Agent" className="flex min-w-0 flex-col gap-1.5">
+      <li
+        key={turn.id}
+        aria-label="Agent"
+        className="flex min-w-0 flex-col gap-1.5"
+      >
         {i === firstAgent ? header : null}
         {turn.parts.map((part, j) =>
           part.kind === "text" ? (

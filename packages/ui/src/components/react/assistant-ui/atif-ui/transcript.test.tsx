@@ -1298,4 +1298,27 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("keeps a turn's row when earlier steps are added above it", () => {
+    const step = (step_id: number, source: "user" | "agent", text: string) =>
+      ({ step_id, source, content: [{ type: "text", text }] }) as Step;
+    const later = [
+      step(5, "user", "Later question"),
+      step(6, "agent", "Later answer"),
+    ];
+    const { rerender } = render(<AtifTranscript document={doc(later)} />);
+    const prompt = screen.getByText("Later question").closest("li");
+    const answer = screen.getByText("Later answer").closest("li");
+    rerender(
+      <AtifTranscript
+        document={doc([
+          step(3, "user", "Earlier question"),
+          step(4, "agent", "Earlier answer"),
+          ...later,
+        ])}
+      />,
+    );
+    expect(screen.getByText("Later question").closest("li")).toBe(prompt);
+    expect(screen.getByText("Later answer").closest("li")).toBe(answer);
+  });
 });
