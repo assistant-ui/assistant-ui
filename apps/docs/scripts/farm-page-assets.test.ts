@@ -9,6 +9,22 @@ import {
 } from "./farm-page-assets.mts";
 
 describe("Farm production assets", () => {
+  it("rejects a streamed document nested inside the hydration root", () => {
+    const hint = '<link rel="preload" href="/demo.js" as="script">';
+    const layout = '<html lang="en"><head></head><body>Demo</body></html>';
+    const shell = `<!doctype html><html><head></head><body><div id="root">${hint}<div data-farm-layout-pattern="/">${layout}</div></div><script src="/boot.js"></script></body></html>`;
+    expect(() => firstLoadAssets(shell, { boot: { file: "boot.js" } })).toThrow(
+      "nested HTML document",
+    );
+  });
+
+  it("allows head preloads and HTML examples in scripts and page content", () => {
+    const page = `<!doctype html><html lang="en"><head><link rel="preload" as="script" href="/demo.js"></head><body><div id="root"><code>&lt;html&gt;</code></div><script>const example = "<html><head></head></html>";</script><script src="/boot.js"></script></body></html>`;
+    expect(firstLoadAssets(page, { boot: { file: "boot.js" } })).toEqual([
+      "boot.js",
+    ]);
+  });
+
   it("rejects images that still require Next's optimizer", () => {
     const image = renderToStaticMarkup(
       createElement(NextImage, {
