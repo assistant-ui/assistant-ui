@@ -9,7 +9,11 @@ import {
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
-import { AtifTranscript, BAKEOFF_NAMESPACE } from "./transcript";
+import {
+  AtifTranscript,
+  BAKEOFF_NAMESPACE,
+  MESSAGE_NAMESPACE,
+} from "./transcript";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -54,6 +58,53 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("shows a message that came through a channel apart from a prompt, with where it came from", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          { source: "user", content: [{ type: "text", text: "Typed here" }] },
+          {
+            source: "user",
+            content: [{ type: "text", text: "What is left of it?" }],
+            extensions: {
+              [MESSAGE_NAMESPACE]: {
+                via: { label: "Simon · LIFE-12", channel: "board" },
+              },
+            },
+          },
+        ])}
+      />,
+    );
+
+    expect(screen.getByLabelText("Prompt").textContent).toBe("Typed here");
+    const message = screen.getByLabelText("Message");
+    expect(within(message).getByText("Simon · LIFE-12")).toBeTruthy();
+    expect(within(message).getByText("What is left of it?")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeTruthy();
+  });
+
+  it("draws a tray for a message from any other channel", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          {
+            source: "user",
+            content: [{ type: "text", text: "Ping" }],
+            extensions: {
+              [MESSAGE_NAMESPACE]: {
+                via: { label: "Ada · chat", channel: "slack" },
+              },
+            },
+          },
+        ])}
+      />,
+    );
+
+    const message = screen.getByLabelText("Message");
+    expect(message.querySelector(".lucide-inbox")).toBeTruthy();
+    expect(message.querySelector(".lucide-square-kanban")).toBeNull();
+  });
+
   it("shows a system step as a quiet row, its later lines on demand", () => {
     render(
       <AtifTranscript
