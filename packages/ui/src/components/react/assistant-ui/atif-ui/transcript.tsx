@@ -804,7 +804,13 @@ function SystemRow({ text, stepId }: { text: string; stepId?: number }) {
   );
 }
 
-function SystemText({ text, stepId }: { text: string; stepId?: number }) {
+function SystemText({
+  text,
+  stepId,
+}: {
+  text: string;
+  stepId?: number | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const { fallback } = useTranscript();
   const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(text)?.[1];
