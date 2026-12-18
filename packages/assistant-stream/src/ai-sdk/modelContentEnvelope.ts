@@ -18,12 +18,18 @@ const isModelContentPart = (part: unknown): part is ToolModelContentPart => {
   );
 };
 
-// The envelope key travels inside the result itself. Anything that is not a
-// complete list of text and file parts is therefore an ordinary tool result.
+// The envelope key travels inside the result itself. Anything without its own
+// `value` and a complete list of text and file parts is therefore an ordinary
+// tool result.
 function isModelContentEnvelope<TResult = unknown>(
   value: TResult | ModelContentEnvelope<TResult>,
 ): value is ModelContentEnvelope<TResult> {
-  if (value == null || typeof value !== "object" || !(ENVELOPE_KEY in value))
+  if (
+    value == null ||
+    typeof value !== "object" ||
+    !(ENVELOPE_KEY in value) ||
+    !Object.hasOwn(value, "value")
+  )
     return false;
   const modelContent = (value as Record<string, unknown>)[ENVELOPE_KEY];
   return Array.isArray(modelContent) && modelContent.every(isModelContentPart);

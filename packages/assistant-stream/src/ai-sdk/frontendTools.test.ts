@@ -158,6 +158,23 @@ describe("frontendTools", () => {
     },
   );
 
+  it("keeps a result with model content but no value of its own as a plain result", async () => {
+    const tools = frontendTools({
+      fetchJson: {
+        parameters: { type: "object" },
+      },
+    });
+    const result = { __aui_modelContent: [{ type: "text", text: "x" }] };
+
+    const output = await tools.fetchJson!.toModelOutput!({
+      toolCallId: "tc-1",
+      input: {},
+      output: result,
+    });
+
+    expect(output).toEqual({ type: "json", value: result });
+  });
+
   it("falls back to a text output for plain string results", async () => {
     const tools = frontendTools({
       echo: {

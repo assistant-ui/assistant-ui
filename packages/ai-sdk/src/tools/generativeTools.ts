@@ -77,11 +77,21 @@ type StandardSchemaParameters = Extract<
 
 const isStandardSchemaV1 = (
   schema: Tool["parameters"],
-): schema is StandardSchemaParameters =>
-  typeof schema === "object" &&
-  schema !== null &&
-  "~standard" in schema &&
-  (schema as StandardSchemaParameters)["~standard"].version === 1;
+): schema is StandardSchemaParameters => {
+  // ArkType and Effect schemas are functions, so a Standard Schema can be one.
+  if (
+    (typeof schema !== "object" && typeof schema !== "function") ||
+    schema === null ||
+    !("~standard" in schema)
+  )
+    return false;
+  const standard = (schema as { "~standard": unknown })["~standard"];
+  return (
+    typeof standard === "object" &&
+    standard !== null &&
+    (standard as { version?: unknown }).version === 1
+  );
+};
 
 // A schema without `validate` makes the AI SDK accept any input, and converting
 // a Standard Schema to JSON Schema leaves its validator behind.

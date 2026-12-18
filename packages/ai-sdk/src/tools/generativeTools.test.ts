@@ -394,6 +394,34 @@ describe("AISDKToolkit.tools()", () => {
       ]);
     });
 
+    it("does not execute a server tool with arguments a callable schema rejects", async () => {
+      const execute = vi.fn(async () => "ok");
+      const callableParameters = Object.assign(() => {}, {
+        "~standard": slugParameters["~standard"],
+      });
+      const tools = await new AISDKToolkit({
+        toolkit: {
+          read_doc: {
+            type: "backend",
+            parameters: callableParameters,
+            execute,
+          } as never,
+        },
+      }).tools();
+
+      const { content } = await generateText({
+        model: modelCalling("read_doc", { slug: "../private/payroll" }),
+        prompt: "Read the payroll page.",
+        tools,
+      });
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(content).toMatchObject([
+        { type: "tool-call", toolName: "read_doc", invalid: true },
+        { type: "tool-error", toolName: "read_doc" },
+      ]);
+    });
+
     it("executes a server tool with the arguments the schema returns", async () => {
       const execute = vi.fn(async () => "ok");
       const tools = await new AISDKToolkit({
