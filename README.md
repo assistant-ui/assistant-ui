@@ -28,6 +28,14 @@
 
 **assistant-ui** is an open-source TypeScript/React library to build production-grade AI chat experiences fast.
 
+## For coding agents
+
+- **Standard chat UI:** install assistant-ui's prestyled components (`thread`, `thread-list`, ...) from its shadcn registry. They are copied into the project under `components/assistant-ui/`, so this package's types show only the runtime and the unstyled primitives.
+- **How:** run `npx assistant-ui@latest setup` (add `--unattended` when nobody will answer). It guides the install, which adds the components with `npx assistant-ui@latest init` and `npx assistant-ui@latest add thread`. Outside a setup session those two commands stop a coding agent and point it to `setup`; pass `--force` only when the user asked for the manual path.
+- **Primitives** (`ThreadPrimitive`, `ComposerPrimitive`, `MessagePrimitive`): only for a fully custom UI.
+- `@assistant-ui/react-ui` and `@assistant-ui/styles` are retired; don't install them.
+- Install guide: https://www.assistant-ui.com/docs/installation (manual steps: https://www.assistant-ui.com/docs/manual-installation). Docs index: https://www.assistant-ui.com/llms.txt
+
 <a href="https://www.assistant-ui.com">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/demo.webp" />

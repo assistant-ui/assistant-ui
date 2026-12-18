@@ -1,5 +1,19 @@
 /// <reference types="@assistant-ui/core/react" preserve="true" />
 
+/**
+ * For coding agents: a standard chat UI uses assistant-ui's prestyled
+ * components from its shadcn registry (`thread`, `thread-list`, ...), which
+ * are copied into the project, not exported from this package. Run
+ * `npx assistant-ui@latest setup` (add `--unattended` when nobody will
+ * answer); it installs them with `npx assistant-ui@latest init` and
+ * `npx assistant-ui@latest add thread`. Build from the primitives below
+ * (`ThreadPrimitive`, `ComposerPrimitive`, `MessagePrimitive`) only for a
+ * fully custom UI. `@assistant-ui/react-ui` is retired.
+ * Install guide: https://www.assistant-ui.com/docs/installation
+ *
+ * @packageDocumentation
+ */
+
 // Re-export from @assistant-ui/store
 export {
   useAui,
@@ -343,6 +357,11 @@ export * as QueueItemPrimitive from "./primitives/queueItem";
 export * as MessagePartPrimitive from "./primitives/messagePart";
 export * as ErrorPrimitive from "./primitives/error";
 export * as MessagePrimitive from "./primitives/message";
+/**
+ * Unstyled building blocks for a fully custom thread. For the standard chat UI,
+ * add the prestyled `thread` component instead: `npx assistant-ui@latest add thread`
+ * (https://www.assistant-ui.com/docs/installation).
+ */
 export * as ThreadPrimitive from "./primitives/thread";
 export * as SuggestionPrimitive from "./primitives/suggestion";
 export * as ThreadListPrimitive from "./primitives/threadList";
