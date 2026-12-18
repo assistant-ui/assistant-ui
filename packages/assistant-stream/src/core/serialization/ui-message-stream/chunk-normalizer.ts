@@ -60,7 +60,8 @@ export const createChunkNormalizer = (): {
     if (chunk.providerExecuted === true) tool.providerExecuted = true;
   };
   const emitPendingTool = (out: ChunkController, tool: PendingTool) => {
-    if (!tool.emitted) {
+    const opensCall = !tool.emitted;
+    if (opensCall) {
       tool.emitted = true;
       // The part is created now, so the call belongs to the step it lands in.
       tool.ownerStep = stepIndex;
@@ -74,8 +75,10 @@ export const createChunkNormalizer = (): {
       for (const argsText of tool.deltas) {
         out.enqueue({ type: "tool-call-delta", argsText });
       }
-      out.enqueue({ type: "tool-call-end" });
     }
+    // Held results go out ahead of the end of the input: the decoder handles
+    // each chunk in its own tick, and with no step open the end of the input
+    // runs the frontend tool unless a backend result is already known.
     while (tool.pendingResults.length > 0) {
       const pendingResult = tool.pendingResults.shift()!;
       out.enqueue({
@@ -86,6 +89,7 @@ export const createChunkNormalizer = (): {
         ...(pendingResult.isPreliminary ? { isPreliminary: true } : {}),
       });
     }
+    if (opensCall) out.enqueue({ type: "tool-call-end" });
   };
 
   return {
@@ -335,6 +339,16 @@ export const createChunkNormalizer = (): {
     },
     flush(controller) {
       for (const tool of pendingTools.values()) {
+        // The server issues, validates and gates a call only once its input is
+        // complete, and this input never was. The part is kept, closed with an
+        // error result, so no frontend tool executes it.
+        if (!tool.emitted && tool.pendingResults.length === 0) {
+          tool.pendingResults.push({
+            result: "Tool input was not completed.",
+            isError: true,
+          });
+          tool.hasFinalResult = true;
+        }
         emitPendingTool(controller, tool);
       }
     },

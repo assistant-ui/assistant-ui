@@ -40,8 +40,9 @@ type InternalToolResultStreamOptions = Omit<
 const isStandardSchemaV1 = (
   schema: Tool["parameters"],
 ): schema is StandardSchemaV1<Record<string, unknown>> => {
+  // ArkType and Effect schemas are functions, so a Standard Schema can be one.
   return (
-    typeof schema === "object" &&
+    (typeof schema === "object" || typeof schema === "function") &&
     schema !== null &&
     "~standard" in schema &&
     (schema as StandardSchemaV1<unknown>)["~standard"].version === 1
