@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { partsOf, stdinLanguageOf } from "./parts.ts";
+import { roleOf } from "./roles.ts";
+
+const shown = (command: string) =>
+  partsOf(command).map((p) => [
+    p.kind === "code" ? p.language : p.kind,
+    command.slice(p.start, p.end),
+  ]);
+
+describe("partsOf", () => {
+  it("finds the plumbing: pipes, separators, fd duplications and /dev/null", () => {
+    expect(shown("board run beat LIFE-3890 2>&1 | tail -1")).toEqual([
+      ["plumbing", "2>&1"],
+      ["plumbing", "|"],
+    ]);
+    expect(
+      shown("a 2>/dev/null && b > /dev/null; c >&2 || d > out.log"),
+    ).toEqual([
+      ["plumbing", "2>/dev/null"],
+      ["plumbing", "&&"],
+      ["plumbing", "> /dev/null"],
+      ["plumbing", ";"],
+      ["plumbing", ">&2"],
+      ["plumbing", "||"],
+    ]);
+  });
+
+  it("leaves operators inside quotes alone", () => {
+    expect(shown(`grep "a|b" x; echo 'c && d'`)).toEqual([["plumbing", ";"]]);
+  });
+
+  it("finds inline code in its language, inside its quotes", () => {
+    const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
+for b in d['boards']: print(b)" | tail -8`;
+    expect(shown(command)).toEqual([
+      ["plumbing", "2>/dev/null"],
+      ["plumbing", "|"],
+      [
+        "python",
+        "import json,sys;d=json.load(sys.stdin)\nfor b in d['boards']: print(b)",
+      ],
+      ["plumbing", "|"],
+    ]);
+    expect(shown("node -e 'console.log(1)'")).toEqual([
+      ["javascript", "console.log(1)"],
+    ]);
+    expect(
+      shown("ruby -e 'puts 1'; perl -E 'say 1'; php -r 'echo 1;'"),
+    ).toEqual([
+      ["ruby", "puts 1"],
+      ["plumbing", ";"],
+      ["perl", "say 1"],
+      ["plumbing", ";"],
+      ["php", "echo 1;"],
+    ]);
+    expect(shown(`psql -d app -c "select 1"`)).toEqual([["sql", "select 1"]]);
+    expect(shown(`sqlite3 app.db "select * from t"`)).toEqual([
+      ["sql", "select * from t"],
+    ]);
+    expect(shown(`awk -F: '{print $1}' /etc/passwd`)).toEqual([
+      ["awk", "{print $1}"],
+    ]);
+    expect(shown("deno eval 'console.log(1)'")).toEqual([
+      ["typescript", "console.log(1)"],
+    ]);
+  });
+
+  it("reads sh -c's code again for its own parts", () => {
+    expect(shown("sh -c 'ls | wc -l'")).toEqual([
+      ["bash", "ls | wc -l"],
+      ["plumbing", "|"],
+    ]);
+  });
+
+  it("finds code in a command substitution", () => {
+    expect(shown(`x=$(node -p '1+1')`)).toEqual([["javascript", "1+1"]]);
+  });
+});
+
+describe("stdinLanguageOf", () => {
+  it("names the language a heredoc or stdin feeds", () => {
+    expect(stdinLanguageOf("python3 - <<'EOF'")).toBe("python");
+    expect(stdinLanguageOf("node <<EOF")).toBe("javascript");
+    expect(stdinLanguageOf("psql -d app <<SQL")).toBe("sql");
+    expect(stdinLanguageOf("python3 script.py <<EOF")).toBeUndefined();
+    expect(stdinLanguageOf("cat > x.py <<EOF")).toBeUndefined();
+  });
+});
+
+describe("inline code's role", () => {
+  it("reads code that only computes and prints", () => {
+    expect(
+      roleOf(
+        `board tasks --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin); print(len(d))" | tail -8`,
+      ),
+    ).toBe("read");
+    expect(roleOf(`python3 -c "open('x','w').write('1')"`)).toBe("neutral");
+    expect(roleOf(`node -e "require('fs').writeFileSync('x', '1')"`)).toBe(
+      "neutral",
+    );
+    expect(roleOf(`sh -c 'ls | wc -l'`)).toBe("read");
+    expect(roleOf(`sh -c 'rm x'`)).toBe("edit");
+    expect(roleOf(`sqlite3 app.db "select * from t"`)).toBe("read");
+    expect(roleOf(`sqlite3 app.db "delete from t"`)).toBe("neutral");
+  });
+});

@@ -1,3 +1,4 @@
+import { stdinLanguageOf } from "cmdfold";
 /** `<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"` or `<<\EOF`, not a `<<<` here-string. */
 const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
@@ -290,7 +291,10 @@ export function piecesOf(command: string): Piece[] {
       if (end > body) {
         out.push({
           text: lines.slice(body, end).join("\n"),
-          language: languageOf(target),
+          // A file's language by its name; else what the command reads its stdin as (`python3 - <<'EOF'`).
+          language: target
+            ? languageOf(target)
+            : (stdinLanguageOf(line.slice(start, stop)) ?? "text"),
           shift: 0,
           body: true,
           ...(target && { target }),

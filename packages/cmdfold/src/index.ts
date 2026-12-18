@@ -1,3 +1,10 @@
+export {
+  INLINE_CODE,
+  partsOf,
+  stdinLanguageOf,
+  type InlineCode,
+  type Part,
+} from "./parts.ts";
 export { roleOf, rolesIn, type PlacedCommand, type Role } from "./roles.ts";
 
 interface Line {

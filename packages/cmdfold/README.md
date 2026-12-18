@@ -36,6 +36,8 @@ fold("make && make test | tail");
 
 ### What a command does
 
+These helpers serve one rule for showing a command to a person: only the command part that actually does something is highlighted. Full colour goes only to the parts that act (commands that write, and redirects to real files); everything else (read-only commands, plumbing, a `cd` whose effect is only reads, a loop or group that only reads) can be dimmed.
+
 ```ts
 import { fold, roleOf, rolesIn } from "cmdfold";
 
@@ -50,6 +52,28 @@ roleOf("pnpm build"); // "neutral"
 
 - `roles`: each command's role. A `cd`, `pushd` or `popd` reads only when every command after it in its group reads too; when a write or a build follows, it is `"neutral"`, because that command depends on it.
 - `quiet`: the structure lines (`done`, `fi`, `else`, a group's `)`) of each loop, `if` or group whose commands all read, each with the index of the command on its opening line, so a viewer can quiet the whole compound together.
+
+### Plumbing and inline code
+
+```ts
+import { partsOf, stdinLanguageOf } from "cmdfold";
+
+partsOf(`gh api x | python3 -c "print(1)" 2>/dev/null`);
+// [{ kind: "plumbing", start: 9, end: 10 },
+//  { kind: "code", start: 23, end: 31, language: "python" },
+//  { kind: "plumbing", start: 33, end: 44 }]
+stdinLanguageOf("python3 - <<'EOF'"); // "python"
+```
+
+`partsOf(command)` gives the offsets of a command's plumbing (`|`, `;`, `&&`, `||`, `2>&1`, `>&2`, `2>/dev/null`) and of the inline code its programs take, inside its quotes, with its language: `python3 -c`, `node -e`, `sh -c` (whose code is read again for its own parts), `psql -c`, `awk '…'` and the others in `INLINE_CODE`. `stdinLanguageOf(command)` names the language a program reads its stdin as, for a heredoc such as `python3 - <<'EOF'` or `node <<EOF`.
+
+`INLINE_CODE` is the table behind both, one row a program:
+
+```ts
+{ commands: ["python", "python3"], code: ["-c"], language: "python", stdin: "empty" }
+```
+
+`code` lists the options followed by code, or `"@1"` for its first plain word (`awk '{print $1}'`); `stdin` says the program reads code from stdin when it has none otherwise (`"empty"`) or always (`"always"`). Languages are Shiki's ids. `roleOf` reads inline code too: code that only computes and prints (parsing JSON in a pipeline) reads.
 
 ## CLI
 

@@ -32,7 +32,7 @@ describe("piecesOf", () => {
       { text: "cd $D &&\n  python3 - <<'EOF'", language: "bash", shift: 0 },
       {
         text: script,
-        language: "text",
+        language: "python",
         shift: 0,
         body: true,
         quoted: true,

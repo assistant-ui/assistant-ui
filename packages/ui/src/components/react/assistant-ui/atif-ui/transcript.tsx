@@ -20,7 +20,8 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { fold, rolesIn } from "cmdfold";
+import { fold, partsOf, rolesIn } from "cmdfold";
+import type { ThemedToken } from "shiki/core";
 import {
   BellIcon,
   BotIcon,
@@ -2448,6 +2449,49 @@ function glueSpan(node: HastElement, line: string, column: number) {
   visit(node);
 }
 
+/** A line's tokens with the columns `from` to `to` replaced by `insert`. */
+function spliceTokens(
+  row: ThemedToken[],
+  from: number,
+  to: number,
+  insert: ThemedToken[],
+): ThemedToken[] {
+  const out: ThemedToken[] = [];
+  let column = 0;
+  let placed = false;
+  const place = () => {
+    if (placed) return;
+    placed = true;
+    let at = (row[0]?.offset ?? 0) + from;
+    for (const token of insert) {
+      out.push({ ...token, offset: at });
+      at += token.content.length;
+    }
+  };
+  for (const token of row) {
+    const start = column;
+    const end = column + token.content.length;
+    column = end;
+    if (end <= from) {
+      out.push(token);
+      continue;
+    }
+    if (start < from)
+      out.push({ ...token, content: token.content.slice(0, from - start) });
+    place();
+    if (end > to) {
+      const cut = Math.max(0, to - start);
+      out.push({
+        ...token,
+        content: token.content.slice(cut),
+        offset: token.offset + cut,
+      });
+    }
+  }
+  place();
+  return out;
+}
+
 /** Copies a command exactly: the original whole when all of it is selected, else the selected text with its hidden prefixes and no wrap hints. */
 function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
   const selection = window.getSelection();
@@ -2963,6 +3007,21 @@ function CommandPiece({
     [diff, piece.text],
   );
   const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
+  const parts = useMemo(
+    () =>
+      piece.language === "bash" && !piece.body && !piece.closes
+        ? partsOf(piece.text)
+        : [],
+    [piece],
+  );
+  const languages = useMemo(
+    () => [
+      ...new Set(
+        parts.flatMap((part) => (part.kind === "code" ? [part.language] : [])),
+      ),
+    ],
+    [parts],
+  );
   const transformers = useMemo<Transformer[]>(() => {
     if (diff) {
       const outerGuides = (guides[piece.from] ?? [])
@@ -2975,6 +3034,12 @@ function CommandPiece({
     }
     const lines = piece.text.split("\n");
     const baseIndent = piece.body ? piece.shift - outerCol : piece.shift;
+    const starts = lines.map((_, i) =>
+      lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0),
+    );
+    const plumbing = parts.filter((part) => part.kind === "plumbing");
+    const isPlumbing = (at: number) =>
+      plumbing.some((part) => at >= part.start && at < part.end);
     return [
       {
         name: "atif-transcript:command",
@@ -2982,6 +3047,29 @@ function CommandPiece({
           code.startsWith(KEEP) && code.endsWith(KEEP)
             ? code.slice(1, -1)
             : code,
+        // Inline code (`python3 -c "…"`) in its own language, its quotes still the shell's.
+        tokens(rows) {
+          for (const part of parts) {
+            if (part.kind !== "code") continue;
+            let embedded: ThemedToken[][];
+            try {
+              embedded = this.codeToTokens(
+                piece.text.slice(part.start, part.end),
+                { ...this.options, lang: part.language, transformers: [] },
+              ).tokens;
+            } catch {
+              continue;
+            }
+            const line = starts.findLastIndex((start) => start <= part.start);
+            embedded.forEach((row, k) => {
+              const from = k === 0 ? part.start - starts[line]! : 0;
+              const to = from + row.reduce((n, t) => n + t.content.length, 0);
+              const at = line + k;
+              if (rows[at]) rows[at] = spliceTokens(rows[at], from, to, row);
+            });
+          }
+          return rows;
+        },
         code(node) {
           node.children = node.children.filter(
             (child) => !(child.type === "text" && child.value === "\n"),
@@ -3015,6 +3103,14 @@ function CommandPiece({
           const text = node.children
             .map((child) => (child.type === "text" ? child.value : ""))
             .join("");
+          // Plumbing (`|`, `;`, `2>&1`, `>/dev/null`) only connects what acts: drawn muted.
+          const offset = (starts[line - 1] ?? 0) + column;
+          if (
+            text.trim() &&
+            [...text].every((c, i) => !c.trim() || isPlumbing(offset + i))
+          ) {
+            this.addClassToHast(node, "text-muted-foreground!");
+          }
           const opens = piece.opens;
           if (
             piece.closes ||
@@ -3074,7 +3170,7 @@ function CommandPiece({
         },
       },
     ];
-  }, [piece, guides, skipped, readLines, diff, outerCol]);
+  }, [piece, guides, skipped, readLines, diff, outerCol, parts]);
 
   const highlighted = (
     <SyntaxHighlighter
@@ -3082,6 +3178,7 @@ function CommandPiece({
       language={piece.language}
       theme={THEME}
       transformers={transformers}
+      {...(languages.length && { preloadLanguages: languages })}
       className={piece.body ? BODY_CODE : COMMAND_CODE}
     />
   );

@@ -1,3 +1,5 @@
+import { inlineCodeOf } from "./parts.ts";
+
 /** What a command does to the files it touches. */
 export type Role = "edit" | "read" | "neutral";
 
@@ -462,6 +464,26 @@ export function roleOf(command: string): Role {
       : "neutral";
 }
 
+/** Code that writes, deletes, runs or reaches out: `open(…, "w")`, `fs.writeFileSync`, `subprocess`, `fetch(`. */
+const CODE_ACTS =
+  /\bopen\s*\([^)]*,\s*['"][wax+]|\.write|write_text|write_bytes|writeFile|appendFile|\bunlink|\brmdir|rmSync|\bmkdir|\brename|\bremove\s*\(|\bshutil\b|\bsubprocess\b|os\.system|child_process|\bexecSync|\bexecFile|\bspawn|\bfetch\s*\(|\brequests\.|\burllib\b|\bsystem\s*\(|\bFile\.(?:write|open)|\bdo shell script\b|`/;
+const SQL_READS =
+  /^\s*(?:select|with|explain|show|describe|pragma|\\d|\.tables|\.schema)\b/i;
+const SQL_WRITES =
+  /\b(?:insert|update|delete|create|drop|alter|replace|truncate|vacuum|attach)\b/i;
+
+/** Inline code's role: a read when it only computes and prints (parsing JSON in a pipeline). */
+function codeRole(language: string, code: string): Role {
+  if (language === "bash") return roleOf(code.replace(/\n/g, "; "));
+  if (language === "sql")
+    return SQL_READS.test(code) && !SQL_WRITES.test(code) ? "read" : "neutral";
+  if (language === "awk")
+    return /\bsystem\s*\(|\bprintf?\b[^;{}]*>\s*["$\w]|\|\s*["$]/.test(code)
+      ? "neutral"
+      : "read";
+  return CODE_ACTS.test(code) ? "neutral" : "read";
+}
+
 /** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
@@ -798,6 +820,8 @@ function commandRole(words: string[]): Role | undefined {
   // A loop's header only names its words; a substitution in them is a command of its own.
   if (cmd === "for" || cmd === "select") return "read";
   if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
+  const inline = inlineCodeOf(tokens);
+  if (inline) return codeRole(inline.language, inline.code);
   if (EDIT_VERBS.has(cmd)) return "edit";
   if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
     return tokens.some(

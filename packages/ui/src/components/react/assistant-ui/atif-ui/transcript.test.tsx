@@ -670,6 +670,50 @@ describe("AtifTranscript", () => {
     );
   });
 
+  it("highlights inline Python in its language and mutes the plumbing", async () => {
+    const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
+for b in d['boards']: print(b['key'])" | tail -8`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "py",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const spans = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>("[data-command-line] span"),
+      ].filter(
+        (s) => s.children.length === 0 || s.dataset["var"] === undefined,
+      );
+    const text = (s: HTMLElement) => s.textContent!.replace(/\u2060/g, "");
+    await waitFor(
+      () => {
+        expect(spans().some((s) => text(s) === "import")).toBe(true);
+      },
+      { timeout: 4000 },
+    );
+    const color = (word: string) =>
+      spans()
+        .find((s) => text(s) === word)
+        ?.getAttribute("style");
+    // A Python keyword and name, not one string color.
+    expect(color("import")).not.toBe(color("json"));
+    const muted = spans()
+      .filter((s) => s.className.includes("text-muted-foreground"))
+      .map(text)
+      .join("")
+      .replace(/\s+/g, "");
+    expect(muted).toBe("2>/dev/null||");
+  });
+
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
@@ -704,7 +748,7 @@ describe("AtifTranscript", () => {
   });
 
   it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
-    const command = "python -c 'print(1)\nls\n' && rm -rf build";
+    const command = 'python -c \'f = open("out", "w")\nls\n\' && rm -rf build';
     render(
       <AtifTranscript
         document={doc([

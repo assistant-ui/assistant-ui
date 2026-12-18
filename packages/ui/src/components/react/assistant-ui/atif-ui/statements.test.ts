@@ -140,9 +140,9 @@ describe("statementRole", () => {
     expect(
       statements.map((s) => [s.line, s.endLine, s.ran === "skipped", s.role]),
     ).toEqual([
-      // The cd reads in its context: the node script after it depends on it.
-      [0, 0, false, "neutral"],
-      [1, 3, false, "neutral"],
+      // A script that only computes and prints reads, and so does the cd before it.
+      [0, 0, false, "read"],
+      [1, 3, false, "read"],
       [4, 4, false, "read"],
     ]);
     expect(statements[1]!.end).toBe("console.log(a)'".length);
