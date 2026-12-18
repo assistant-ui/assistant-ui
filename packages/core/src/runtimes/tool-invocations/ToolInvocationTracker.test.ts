@@ -3995,6 +3995,26 @@ describe("ToolInvocationTracker reset", () => {
       expect(onResult).not.toHaveBeenCalled();
     });
 
+    it("honors an ownership gate from the run that takes the message up again", async () => {
+      const isClientToolCall = vi.fn<() => boolean | undefined>(
+        () => undefined,
+      );
+      const { tracker, execute } = setup(isClientToolCall);
+      const message = createAssistantMessage("{}", {});
+
+      tracker.setState(createState([message], true));
+      tracker.setState(createState([failed(message)], false));
+      tracker.setState(createState([running(message)], true));
+      isClientToolCall.mockReturnValue(false);
+      tracker.setState(createState([message], false));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(execute).not.toHaveBeenCalled();
+
+      isClientToolCall.mockReturnValue(undefined);
+      tracker.setState(createState([message], false));
+      await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    });
+
     it("does not execute a call first observed after the run failed", async () => {
       const { tracker, execute } = setup();
 

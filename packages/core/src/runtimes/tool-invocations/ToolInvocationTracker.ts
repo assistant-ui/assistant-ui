@@ -819,6 +819,9 @@ export class ToolInvocationTracker {
     }
     const ownership = this._isClientToolCall?.(content);
     if (ownership === false) return;
+    // A failed run settles without the provider having said who owns the
+    // call, so the question stays open for the run that resumes it (A.13).
+    if (ownership === undefined && entry.runFailed) return;
     entry.ownershipDeferred = false;
     if (ownership === true) entry.clientOwned = true;
   }
@@ -1189,9 +1192,9 @@ export class ToolInvocationTracker {
       // the ownership predicate says (EDGE_CASES.md A.9).
       if (content.providerExecuted === true) entry.skipExecute = true;
 
-      this._resolveDeferredOwnership(entry, content);
-
       this._resolveRunFailed(entry, getRunState(toolCall));
+
+      this._resolveDeferredOwnership(entry, content);
 
       if (this._isReplacedAtHandover(entry, content)) {
         // The part being left behind is never closed, which is what keeps
