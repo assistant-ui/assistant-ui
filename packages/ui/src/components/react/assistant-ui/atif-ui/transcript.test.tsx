@@ -1615,4 +1615,37 @@ describe("AtifTranscript", () => {
       { timeout: 4000 },
     );
   });
+
+  it("keeps a backslash-continued command in one statement when it dims reads", () => {
+    const command =
+      "curl -s https://example.com/api \\\n  -d '{\"a\":1}' && ls";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "post",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          false,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
 });

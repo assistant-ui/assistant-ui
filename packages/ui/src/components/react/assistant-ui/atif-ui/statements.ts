@@ -732,13 +732,17 @@ const endOf = (line: string) =>
   line.trimEnd().replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "").length;
 
 /**
- * Which lines start inside a quote a line before them opened (`node -e '` and
- * its script). Heredoc lines (`commandLine` false) are read past.
+ * Which lines go on with a command an earlier line started: inside a quote it
+ * opened (`node -e '` and its script), or after its trailing backslash.
+ * Heredoc lines (`commandLine` false) are read past.
  */
 function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
   let quote = "";
+  /** The line before ended in a backslash outside quotes: this one goes on with its command. */
+  let continued = false;
   return lines.map((line, i) => {
-    const inside = quote !== "";
+    const inside = quote !== "" || continued;
+    continued = false;
     if (!inside && !commandLine[i]) return false;
     for (let j = 0; j < line.length; j++) {
       const c = line[j]!;
@@ -751,8 +755,10 @@ function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
       } else if (quote === '"') {
         if (c === "\\") j++;
         else if (c === '"') quote = "";
-      } else if (c === "\\") j++;
-      else if (c === "$" && line[j + 1] === "'") {
+      } else if (c === "\\") {
+        if (j === line.trimEnd().length - 1) continued = true;
+        j++;
+      } else if (c === "$" && line[j + 1] === "'") {
         quote = "$'";
         j++;
       } else if (c === "'" || c === '"') quote = c;
