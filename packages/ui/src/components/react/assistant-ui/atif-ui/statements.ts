@@ -309,7 +309,7 @@ export function statementRole(
 }
 
 /** A command of the folded command: where its text is, its role, and what the record says of its run. */
-export interface Statement {
+export interface Statement<C extends BakeoffCommand = BakeoffCommand> {
   line: number;
   start: number;
   endLine: number;
@@ -317,7 +317,7 @@ export interface Statement {
   role: Role;
   pipedTo?: string | undefined;
   /** The last time it ran (a loop's body runs more than once), or "skipped": it never did. */
-  ran: BakeoffCommand | "skipped";
+  ran: C | "skipped";
 }
 
 export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
@@ -329,11 +329,11 @@ export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
  * commands match lines in order, from the top again when a loop goes round;
  * a command line no record matches never ran.
  */
-export function statementsOf(
+export function statementsOf<C extends BakeoffCommand>(
   lines: string[],
   pieces: Piece[],
-  recorded: BakeoffCommand[],
-): Statement[] {
+  recorded: C[],
+): Statement<C>[] {
   const keys = lines.map(bare);
   const commandLine = lines.map((line) => !NOT_A_COMMAND.test(line.trim()));
   const closes = new Map<number, number>();
@@ -350,7 +350,7 @@ export function statementsOf(
       );
     }
   }
-  const ran = new Map<number, BakeoffCommand>();
+  const ran = new Map<number, C>();
   const paren = new Set<number>();
   let at = 0;
   for (const command of recorded) {
@@ -368,7 +368,7 @@ export function statementsOf(
     ran.set(i, command);
     at = i + 1;
   }
-  const out: Statement[] = [];
+  const out: Statement<C>[] = [];
   lines.forEach((line, i) => {
     if (!commandLine[i] || !line.trim()) return;
     let start = line.length - line.trimStart().length;
