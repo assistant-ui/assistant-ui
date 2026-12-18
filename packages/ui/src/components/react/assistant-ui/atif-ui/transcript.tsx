@@ -391,16 +391,17 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
+  // The calls a notification can point back at: those of the run's own trajectories, always on the page.
   const calls = useMemo(
     () =>
       new Set(
-        document.trajectories.flatMap((entry) =>
-          entry.steps.flatMap((step) =>
-            (step.actions ?? []).map((action) => action.action_id),
+        lineage.roots.flatMap((entry) =>
+          (lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps).flatMap(
+            (step) => (step.actions ?? []).map((action) => action.action_id),
           ),
         ),
       ),
-    [document],
+    [lineage],
   );
   const context = useMemo<TranscriptContextValue>(
     () => ({ lineage, agents, calls, scroller }),
@@ -563,26 +564,49 @@ interface TaskNotice {
 
 const NOTICE = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 
-const tagOf = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml)?.[1]?.trim() ||
-  undefined;
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
 
-/** A system message's task notifications, and the text around them. */
-function noticesOf(text: string): { notices: TaskNotice[]; rest: string } {
-  const notices: TaskNotice[] = [];
-  const rest = text
-    .replace(NOTICE, (_, xml: string) => {
-      notices.push({
-        toolUseId: tagOf(xml, "tool-use-id"),
-        status: tagOf(xml, "status"),
-        summary: tagOf(xml, "summary"),
-        result: tagOf(xml, "result"),
-        usage: tagOf(xml, "usage"),
-      });
-      return "";
-    })
-    .trim();
-  return { notices, rest };
+/** A tag's text, its XML character references decoded. */
+const tagOf = (xml: string, tag: string) =>
+  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)
+    .exec(xml)?.[1]
+    ?.trim()
+    .replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
+      e[0] === "#"
+        ? String.fromCodePoint(
+            e[1] === "x" || e[1] === "X"
+              ? parseInt(e.slice(2), 16)
+              : parseInt(e.slice(1), 10),
+          )
+        : ENTITIES[e.toLowerCase()]!,
+    ) || undefined;
+
+/** A system message as its text and task notifications, in the order they came. */
+function segmentsOf(text: string): (TaskNotice | string)[] {
+  const segments: (TaskNotice | string)[] = [];
+  let from = 0;
+  for (const match of text.matchAll(NOTICE)) {
+    const before = text.slice(from, match.index).trim();
+    if (before) segments.push(before);
+    const xml = match[1]!;
+    segments.push({
+      toolUseId: tagOf(xml, "tool-use-id"),
+      status: tagOf(xml, "status"),
+      summary: tagOf(xml, "summary"),
+      result: tagOf(xml, "result"),
+      usage: tagOf(xml, "usage"),
+    });
+    from = match.index + match[0].length;
+  }
+  const after = text.slice(from).trim();
+  if (after) segments.push(after);
+  return segments;
 }
 
 /** A notification's `<usage>` (`total_tokens: 1200`, `tool_uses: 3`, `duration_ms: 4000`) in a few words. */
@@ -605,7 +629,7 @@ function usageLine(usage: string): string {
 }
 
 function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
-  const { calls } = useTranscript();
+  const { calls, scroller } = useTranscript();
   const status = notice.status?.toLowerCase();
   const failed =
     status !== undefined &&
@@ -615,10 +639,14 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
   const id = notice.toolUseId;
   const linked = id !== undefined && calls.has(id);
   const showCall = () => {
-    const row = document.querySelector<HTMLElement>(
-      `[data-action-id="${CSS.escape(id ?? "")}"] button`,
+    // A shell call's row is its button; any other call's row holds one.
+    const target = scroller?.querySelector<HTMLElement>(
+      `[data-action-id="${CSS.escape(id ?? "")}"]`,
     );
-    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const row = target?.matches("button")
+      ? target
+      : target?.querySelector<HTMLElement>("button");
+    row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     row?.focus({ preventScroll: true });
   };
   return (
@@ -627,7 +655,10 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
         <p className="text-[12.5px] break-words">
           {notice.summary ?? `Task ${notice.status ?? "finished"}`}
           {failed ? (
-            <span className={cn("ms-1.5", STATE_COLOR.failed)}>
+            <span
+              data-slot="atif-transcript-notice-status"
+              className={cn("ms-1.5", STATE_COLOR.failed)}
+            >
               {notice.status}
             </span>
           ) : null}
@@ -657,15 +688,13 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
 }
 
 function SystemRow({ text }: { text: string }) {
-  const { notices, rest } = useMemo(() => noticesOf(text), [text]);
-  if (notices.length === 0) return <SystemText text={text} />;
-  return (
-    <>
-      {notices.map((notice, i) => (
-        <TaskNoticeRow key={i} notice={notice} />
-      ))}
-      {rest ? <SystemText text={rest} /> : null}
-    </>
+  const segments = useMemo(() => segmentsOf(text), [text]);
+  return segments.map((segment, i) =>
+    typeof segment === "string" ? (
+      <SystemText key={i} text={segment} />
+    ) : (
+      <TaskNoticeRow key={i} notice={segment} />
+    ),
   );
 }
 
@@ -2160,6 +2189,7 @@ function ShellCommand({
         ref={row}
         type="button"
         data-slot="atif-transcript-command"
+        data-action-id={action.action_id}
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}

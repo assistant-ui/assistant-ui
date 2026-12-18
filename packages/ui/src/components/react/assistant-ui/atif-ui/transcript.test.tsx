@@ -1335,20 +1335,25 @@ describe("AtifTranscript", () => {
     ).toBeTruthy();
   });
 
-  it("shows a task notification as one row: its summary, result and usage", () => {
+  it("shows each task notification as one row, in order, linked to its call", async () => {
+    const result = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}.`).join(
+      "\n\n",
+    );
     const xml = [
+      "Before the first.",
       "<task-notification>",
       "<task-id>ab12</task-id>",
       "<tool-use-id>toolu_agent</tool-use-id>",
       "<output-file>/tmp/ab12.output</output-file>",
       "<status>completed</status>",
-      '<summary>Agent "npm invite root fix" finished</summary>',
+      '<summary>Agent "R&amp;D fix" finished</summary>',
       "<note>Read the output file for more.</note>",
-      "<result>Fixed it in **two** files.</result>",
+      `<result>Fixed it in **two** files.\n\n${result}</result>`,
       "<usage>total_tokens: 12345\ntool_uses: 7\nduration_ms: 65000</usage>",
       "</task-notification>",
+      "Between the two.",
       "<task-notification>",
-      "<tool-use-id>toolu_gone</tool-use-id>",
+      "<tool-use-id>toolu_shell</tool-use-id>",
       "<status>failed</status>",
       '<summary>Background command "pnpm test" failed with exit code 1</summary>',
       "</task-notification>",
@@ -1360,37 +1365,63 @@ describe("AtifTranscript", () => {
             {
               action_id: "toolu_agent",
               name: "Agent",
-              arguments: { description: "npm invite root fix", prompt: "Fix." },
+              arguments: { description: "R&D fix", prompt: "Fix." },
+            },
+            {
+              action_id: "toolu_shell",
+              name: "Bash",
+              arguments: { command: "pnpm test" },
+              canonical: { shell_command: { command: "pnpm test" } },
             },
           ]),
-          {
-            source: "system",
-            content: [{ type: "text", text: xml }],
-          },
+          { source: "system", content: [{ type: "text", text: xml }] },
         ])}
       />,
     );
-    const rows = screen.getAllByRole("listitem", {
-      name: "Task notification",
-    });
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain(
-      'Agent "npm invite root fix" finished',
-    );
-    expect(rows[0]!.querySelector("strong")?.textContent).toBe("two");
-    expect(rows[0]!.textContent).toContain(
+    const items = screen
+      .getAllByRole("listitem")
+      .filter((li) =>
+        ["System", "Task notification"].includes(
+          li.getAttribute("aria-label")!,
+        ),
+      );
+    expect(items.map((li) => li.getAttribute("aria-label"))).toEqual([
+      "System",
+      "Task notification",
+      "System",
+      "Task notification",
+    ]);
+    const [, agentRow, , shellRow] = items;
+    expect(agentRow!.textContent).toContain('Agent "R&D fix" finished');
+    expect(agentRow!.querySelector("strong")?.textContent).toBe("two");
+    expect(agentRow!.textContent).toContain(
       "1m 05s · 12.3k tokens · 7 tool uses",
     );
-    expect(rows[0]!.textContent).not.toContain("toolu_agent");
-    expect(rows[0]!.textContent).not.toContain("/tmp/ab12.output");
-    expect(rows[0]!.textContent).not.toContain("Read the output file");
+    for (const hidden of [
+      "toolu_agent",
+      "/tmp/ab12.output",
+      "Read the output file",
+    ])
+      expect(agentRow!.textContent).not.toContain(hidden);
+    const more = within(agentRow!).getByRole("button", { name: "Show all" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(
+      within(agentRow!).getByRole("button", { name: "Show call" }),
+    );
     expect(
-      within(rows[0]!).getByRole("button", { name: "Show call" }),
+      document.activeElement?.closest('[data-action-id="toolu_agent"]'),
     ).toBeTruthy();
-    expect(rows[1]!.textContent).toContain("failed");
-    expect(
-      within(rows[1]!).queryByRole("button", { name: "Show call" }),
-    ).toBeNull();
-    expect(screen.queryByRole("listitem", { name: "System" })).toBeNull();
+    const status = shellRow!.querySelector(
+      '[data-slot="atif-transcript-notice-status"]',
+    );
+    expect(status?.textContent).toBe("failed");
+    fireEvent.click(
+      within(shellRow!).getByRole("button", { name: "Show call" }),
+    );
+    expect(document.activeElement?.getAttribute("data-action-id")).toBe(
+      "toolu_shell",
+    );
   });
 });
