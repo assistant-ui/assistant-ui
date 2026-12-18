@@ -1036,6 +1036,23 @@ describe("AtifTranscript", () => {
     ]);
   });
 
+  it("strikes through only double tildes", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "Read ~/code/appos and ~/code/x, about ~5 min; ~~dropped~~.",
+          ),
+        ])}
+      />,
+    );
+    const struck = [...document.querySelectorAll("del")].map(
+      (el) => el.textContent,
+    );
+    expect(struck).toEqual(["dropped"]);
+  });
+
   it("runs a pipeline's guide beside its first command's wrapped rows", async () => {
     const command =
       'board step add X "a long title" --type user.choose 2>&1 | tail -1';
