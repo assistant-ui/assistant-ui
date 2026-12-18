@@ -5,6 +5,10 @@ import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { GenerativeUITree } from "./GenerativeUITree";
+import {
+  renderGenerativeUITree,
+  type ChildKeyMemory,
+} from "./renderGenerativeUI";
 import type { GenerativeUILibrary } from "./types";
 
 (
@@ -94,4 +98,50 @@ it("gives a keyed child inserted where a finished keyless child was its own stat
   } finally {
     await unmount();
   }
+});
+
+it("keeps a nested child's state when its $key arrives late and its keyed parent moves", async () => {
+  const { show, counts, click, unmount } = mount();
+  try {
+    await show(
+      parsePartialJsonObject(
+        '{"$type":"Stack","children":[{"$type":"Stack","$key":"a/b","children":[{"$type":"Counter"',
+      ),
+    );
+    await click();
+    await show(
+      stack([
+        { ...stack([{ $type: "Counter" }]), $key: "a" },
+        { ...stack([{ $type: "Counter", $key: "late" }]), $key: "a/b" },
+      ]),
+    );
+    expect(counts()).toEqual(["0", "1"]);
+  } finally {
+    await unmount();
+  }
+});
+
+it("remembers a long $key once, not again for every list and keyed child below it", () => {
+  const longKey = "k".repeat(50_000);
+  const keys: ChildKeyMemory = {
+    committed: new Map(),
+    keyed: new Map(),
+    paths: new Map(),
+    rendered: new Map(),
+  };
+  const children = Array.from({ length: 100 }, (_, index) => ({
+    ...stack([]),
+    $key: `child-${index}`,
+  }));
+  renderGenerativeUITree(
+    stack([{ ...stack(children), $key: longKey }]),
+    library,
+    { status: "done" },
+    keys,
+  );
+  expect(keys.rendered.size).toBe(102);
+  const remembered = [keys.keyed, keys.paths, keys.rendered]
+    .flatMap((memory) => [...memory.keys()])
+    .join("");
+  expect(remembered.length).toBeLessThan(3 * longKey.length);
 });

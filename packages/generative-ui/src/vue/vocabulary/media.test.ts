@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
+import { createApp, h } from "vue";
 import type { Spec } from "generative-frame/spec";
 import { toSpecCatalog } from "../toSpecCatalog";
 import {
@@ -8,6 +9,7 @@ import {
   renderVueSpec,
   spec,
 } from "../testUtils";
+import { mediaVocabulary } from "./media";
 
 afterEach(cleanupSpecs);
 
@@ -27,6 +29,22 @@ describe("media vocabulary in Vue", () => {
     expect(renderImage("https://cdn.example.com/photo.png")).toContain(
       'src="https://cdn.example.com/photo.png"',
     );
+  });
+
+  it("leaves no alt for a blocked image unless the alt is text", () => {
+    const container = document.createElement("div");
+    const app = createApp({
+      render: () =>
+        h(mediaVocabulary.Image.component, {
+          src: "https://other.example.com/photo.png",
+          alt: [[["Photo"]]],
+          imageOrigins: ["https://cdn.example.com"],
+        }),
+    });
+    app.mount(container);
+
+    expect(container.textContent).toBe("");
+    app.unmount();
   });
 
   it("sets the referrer policy before the image source", () => {

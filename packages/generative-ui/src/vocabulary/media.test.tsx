@@ -80,6 +80,16 @@ describe("mediaVocabulary", () => {
     ).toBe("alt");
   });
 
+  it("Image leaves no alt for a disallowed src unless the alt is text", () => {
+    const blocked = (alt: unknown) =>
+      render({ $type: "Image", src: "https://other.example.com/a.png", alt }, [
+        "https://cdn.example.com",
+      ]);
+    expect(blocked(7)).toBe("7");
+    expect(blocked([[["alt"]]])).toBe("");
+    expect(blocked({ nested: "alt" })).toBe("");
+  });
+
   it("Image loads all origins by default and none of the remote origins with an empty list", () => {
     const node = {
       $type: "Image",
