@@ -3125,7 +3125,7 @@ function CommandPiece({
             try {
               embedded = this.codeToTokens(
                 piece.text.slice(part.start, part.end),
-                { ...this.options, lang: part.language, transformers: [] },
+                { ...this.options, lang: part.language },
               ).tokens;
             } catch {
               continue;

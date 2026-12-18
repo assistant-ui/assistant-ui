@@ -281,7 +281,7 @@ function codeRange(word: Word): [number, number] | undefined {
 /** The row of INLINE_CODE for a command's words, and where its code is in them, or "stdin". */
 function inlineOf(
   words: Word[],
-): { row: InlineCode; code?: Word; stdin: boolean } | undefined {
+): { row: InlineCode; code?: Word | undefined; stdin: boolean } | undefined {
   const [head, ...args] = commandWords(words);
   if (!head) return undefined;
   const name = unquote(head.text).split("/").pop()!;
