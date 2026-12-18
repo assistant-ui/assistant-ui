@@ -58,6 +58,8 @@ on:
       - "scripts/check-vendored-tarballs.test.mjs"
       - "scripts/deploy-examples-changes.mjs"
       - "scripts/deploy-examples-changes.test.mjs"
+      - "scripts/vercel-ignore-unchanged.mjs"
+      - "scripts/vercel-ignore-unchanged.test.mjs"
       - "scripts/checkout-worker-release.mjs"
       - "scripts/checkout-worker-release.test.mjs"
       - "scripts/api-reference-inputs.mjs"
@@ -190,6 +192,9 @@ jobs:
 
       - name: Test VS Code workflow input coverage
         run: node --test scripts/vscode-test-bed.test.mjs
+
+      - name: Test the Vercel ignore step
+        run: node --test scripts/vercel-ignore-unchanged.test.mjs
 
       - name: Test root install selection
         run: node --test scripts/root-install-selection.test.mjs
