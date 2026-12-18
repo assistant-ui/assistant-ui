@@ -172,7 +172,7 @@ When present, `AtifTranscript` enables:
 |---|---|---|---|
 | `document` | `AtifTrajectoriesDocument` | required | Parsed ATIF v2.0 trajectories document. |
 | `className` | `string` | | Merged onto the scrolling root `<div>`. |
-| `onFallback` | `(fallback: AtifFallback) => void` | | Hears each step drawn with the generic view, once per kind and name per transcript. `AtifFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
+| `onFallback` | `(fallback: AtifFallback) => void` | | Hears each step drawn with the generic view, once per kind and name while the transcript stays mounted (a live document's updates count as one run; give it a new `key` for another run). `AtifFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
 
 All other `<div>` attributes are forwarded to the root element.
 

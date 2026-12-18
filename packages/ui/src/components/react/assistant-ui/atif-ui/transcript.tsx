@@ -92,8 +92,9 @@ import {
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 
 /**
- * Where a converter records a message's extras: on a user step, `via` (where a message came from when it wasn't
- * typed to the agent directly); on a SendMessage call, `to_name` (the agent it went to).
+ * A message's extension: on a user step, where it came from when it wasn't
+ * typed to the agent directly (`via`); on a SendMessage call, the name of the
+ * agent it went to (`to_name`).
  */
 export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
