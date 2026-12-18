@@ -187,7 +187,7 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
           who: "system",
           text,
           id: `${step.step_id ?? i}`,
-          ...(step.step_id !== undefined && { stepId: step.step_id }),
+          ...(Number.isInteger(step.step_id) && { stepId: step.step_id! }),
         });
       }
       continue;
@@ -376,7 +376,7 @@ export interface AtifFallback {
 
 interface TranscriptContextValue {
   lineage: AtifLineage;
-  /** Says a generic view drew something (AtifFallback), once per kind and name; `when` is asked only if it would be told. */
+  /** Says a generic view drew something (AtifFallback), once per kind and name per transcript; `when` is asked only if it would be told. */
   fallback: (fallback: AtifFallback, when?: () => boolean) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
@@ -407,7 +407,7 @@ export function AtifTranscript({
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   document: AtifTrajectoriesDocument;
-  /** Hears each step drawn with a generic view (AtifFallback), once per kind and name. */
+  /** Hears each step drawn with a generic view (AtifFallback), once per kind and name per transcript. */
   onFallback?: (fallback: AtifFallback) => void;
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);

@@ -73,7 +73,9 @@ describe("AtifTranscript", () => {
       />,
     );
 
-    expect(heard).toEqual([{ kind: "system", name: "local-command-stdout" }]);
+    expect(heard).toStrictEqual([
+      { kind: "system", name: "local-command-stdout" },
+    ]);
   });
 
   it("reports each generic view once: an unknown tool, raw JSON output, raw markup", () => {
