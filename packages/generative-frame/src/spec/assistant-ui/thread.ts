@@ -11,6 +11,7 @@ import { escapePointerToken, getAtPointer } from "../pointer";
 import type { SpecPromptOptions } from "../prompt";
 import {
   createSpecTools,
+  reportSpecIssues,
   SPEC_TOOL_RESULTS_RULE,
   specGuidanceModule,
   type RenderSpecInput,
@@ -19,7 +20,7 @@ import type { SpecStateWrite } from "../state";
 import { parseSpecStream } from "../stream";
 import { childIdsOf, safePointer } from "../tree";
 import type { Spec, SpecElement } from "../types";
-import { formatSpecIssues, type SpecIssue } from "../validate";
+import type { SpecIssue } from "../validate";
 
 /** The arguments of a `render_spec` call, which stream in. */
 export type SpecArgs = Partial<RenderSpecInput>;
@@ -76,11 +77,16 @@ const WIDGET_TOOLS = new Set([
   "render_spec",
 ]);
 
+// Each call mounts every result before it, so one decoded value per result text serves all the calls, where a value per call would hold a long result as many times as there are calls. The key is the text rather than the message that carries it, since a running thread swaps its messages for new ones with each update. Only the calls that mount a value hold it, so it is collected with the last of them, and the next call to mount drops its entry.
+const decodedResults = new Map<string, WeakRef<object>>();
+
 /** Results of the tool calls before this one, by tool name and newest first, leaving out the widget toolkit's own tools. Tool names are keys every model can see, unlike call ids, which some formats never show, and counting back from this call keeps an index stable when a host prunes older history. */
 export function resolveToolResults(
   messages: readonly MessageLike[],
   toolCallId: string,
 ): Record<string, unknown[]> {
+  for (const [text, decoded] of decodedResults)
+    if (!decoded.deref()) decodedResults.delete(text);
   const results: Record<string, unknown[]> = Object.create(null);
   for (const call of toolCalls(messages)) {
     if (call.id === toolCallId) break;
@@ -93,9 +99,13 @@ export function resolveToolResults(
 /** A string result that holds a JSON object or array is decoded, since the model read that string as the structure. */
 function decodeResult(result: unknown): unknown {
   if (typeof result !== "string") return result;
+  const decoded = decodedResults.get(result)?.deref();
+  if (decoded) return decoded;
   try {
     const value: unknown = JSON.parse(result);
-    return typeof value === "object" && value !== null ? value : result;
+    if (typeof value !== "object" || value === null) return result;
+    decodedResults.set(result, new WeakRef(value));
+    return value;
   } catch {
     return result;
   }
@@ -108,6 +118,35 @@ export const specFromArgs = (spec: object): Spec => {
     ? value
     : { ...value, elements: {} };
 };
+
+/** What each call's arguments last produced, with the spec they started from, so that a call's patches are parsed once for a thread instead of again by every later call that shares its title and rebuilds the spec from the first call on. */
+const specsAfterCalls = new WeakMap<
+  object,
+  { base: Spec | undefined; source: object | string; spec: Spec }
+>();
+
+/** The spec a title has once a `render_spec` call with these arguments is applied onto the spec the title had before it. */
+function specAfterCall(
+  args: Record<string, unknown>,
+  base: Spec | undefined,
+): Spec | undefined {
+  const { spec: whole, patches } = args;
+  const source =
+    whole && typeof whole === "object"
+      ? whole
+      : typeof patches === "string"
+        ? patches
+        : undefined;
+  if (source === undefined) return base;
+  const known = specsAfterCalls.get(args);
+  if (known?.source === source && known.base === base) return known.spec;
+  const spec =
+    typeof source === "string"
+      ? parseSpecStream(source, base ? { initial: base } : {}).spec
+      : specFromArgs(source);
+  specsAfterCalls.set(args, { base, source, spec });
+  return spec;
+}
 
 /**
  * The spec a `render_spec` call's patches apply onto: the result of the
@@ -122,14 +161,7 @@ export function resolveSpecBase(
   for (const call of toolCalls(messages)) {
     if (call.id === toolCallId) return spec;
     if (call.name !== "render_spec" || call.args["title"] !== title) continue;
-    if (call.args["spec"] && typeof call.args["spec"] === "object") {
-      spec = specFromArgs(call.args["spec"]);
-    } else if (typeof call.args["patches"] === "string") {
-      spec = parseSpecStream(
-        call.args["patches"],
-        spec ? { initial: spec } : {},
-      ).spec;
-    }
+    spec = specAfterCall(call.args, spec);
   }
   return spec;
 }
@@ -220,30 +252,34 @@ function collectShown(
   }
 }
 
-/** Each place a spec can render an element, with the paths a `visible` condition on it or an ancestor guards there: reachable from the root through children and slots, leaving out one hidden with `visible: false` along with what it holds, and the repeated children of a `/tools` path the results hold no array at. An element under parents that guard different paths appears once per set of guards. */
+type RenderedElement = {
+  element: SpecElement;
+  /** The paths the `visible` condition of this element itself guards. */
+  guards: ReadonlySet<string>;
+  /** The ids its children and slots render, one per link. */
+  children: readonly string[];
+};
+
+/** The elements a spec can render, keyed by id: reachable from the root through children and slots, leaving out one hidden with `visible: false` along with what it holds, and the repeated children of a `/tools` path the results hold no array at. An element is listed once, no matter how many parents name it. */
 function renderedElements(
   spec: Spec,
   state: unknown,
-): [string, SpecElement, ReadonlySet<string>][] {
+): Map<string, RenderedElement> {
   const elements = spec.elements ?? {};
-  const rendered: [string, SpecElement, ReadonlySet<string>][] = [];
-  const seen = new Set<string>();
-  const pending: [string, ReadonlySet<string>][] =
-    typeof spec.root === "string" ? [[spec.root, new Set()]] : [];
+  const rendered = new Map<string, RenderedElement>();
+  const pending: string[] = typeof spec.root === "string" ? [spec.root] : [];
   while (pending.length > 0) {
-    const [id, inherited] = pending.pop()!;
-    if (!Object.hasOwn(elements, id)) continue;
+    const id = pending.pop()!;
+    if (rendered.has(id) || !Object.hasOwn(elements, id)) continue;
     const element = elements[id];
     if (typeof element !== "object" || element === null) continue;
     if (element.visible === false) continue;
-    const guarded = new Set([
-      ...inherited,
-      ...conditionGuards(element.visible).map(safePointer),
-    ]);
-    const visit = JSON.stringify([id, ...[...guarded].sort()]);
-    if (seen.has(visit)) continue;
-    seen.add(visit);
-    rendered.push([id, element, guarded]);
+    const children: string[] = [];
+    rendered.set(id, {
+      element,
+      guards: new Set(conditionGuards(element.visible).map(safePointer)),
+      children,
+    });
     const repeat =
       typeof element.repeat?.path === "string"
         ? safePointer(element.repeat.path)
@@ -254,34 +290,78 @@ function renderedElements(
       !Array.isArray(getAtPointer(state, repeat));
     for (const slot of ["default", ...Object.keys(element.slots ?? {})]) {
       if (slot === "default" && repeatsNothing) continue;
-      for (const child of childIdsOf(element, slot))
-        if (typeof child === "string") pending.push([child, guarded]);
+      for (const child of childIdsOf(element, slot)) {
+        if (typeof child !== "string") continue;
+        children.push(child);
+        pending.push(child);
+      }
     }
   }
   return rendered;
 }
 
-/** Each place a spec shows state under `/tools` that the mounted results do not have, as a warning, since the model may have read the value from output the thread does not store or may mean a field that is absent. A read that only renders while its path has a value, under a `visible` condition or `$cond` test on it, is left out. */
+/** The rendered elements that at least one way down from the root reaches without a `visible` condition guarding `pointer`, on the element or on an ancestor. Walking per state path keeps it to one visit per element: a walk that carried the guards down would visit an element once per set of guards its parents hand it, and that number can double with each layer. */
+function renderedUnguarded(
+  rendered: ReadonlyMap<string, RenderedElement>,
+  root: string,
+  pointer: string,
+): Set<string> {
+  const reached = new Set<string>();
+  const pending = [root];
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    const entry = rendered.get(id);
+    if (!entry || reached.has(id) || entry.guards.has(pointer)) continue;
+    reached.add(id);
+    for (const child of entry.children) pending.push(child);
+  }
+  return reached;
+}
+
+/** The parent-child links all the walks of one {@link missingToolResults} check may follow together. Each guarded path has a walk to itself, so a large spec with many such paths would otherwise cost the two multiplied. */
+const GUARD_WALK_LINKS = 1_000_000;
+
+/** Each place a spec shows state under `/tools` that the mounted results do not have, as a warning, since the model may have read the value from output the thread does not store or may mean a field that is absent. A read that only renders while its path has a value, under a `visible` condition or `$cond` test on it, is left out. An element several parents hold is left out only when every way to it guards the path, and a guarded path is left out once the walks have followed {@link GUARD_WALK_LINKS} links. */
 function missingToolResults(
   spec: Spec,
   toolResults: Record<string, unknown[]>,
 ): SpecIssue[] {
   const issues: SpecIssue[] = [];
   const state = { tools: toolResults };
-  const reported = new Set<string>();
-  for (const [id, element, guarded] of renderedElements(spec, state)) {
+  const rendered = renderedElements(spec, state);
+  // Every path that the `visible` condition of some element guards.
+  const guarded = new Set<string>();
+  // Per missing path, the elements showing it without guarding it themselves.
+  const missing = new Map<string, string[]>();
+  // The most a single walk follows: the root, and each link one time.
+  let links = 1;
+  for (const [id, { element, guards, children }] of rendered) {
+    links += children.length;
+    for (const pointer of guards) guarded.add(pointer);
     const shown: string[] = [];
-    collectShown([element.props, element.on, element.watch], guarded, shown);
+    collectShown([element.props, element.on, element.watch], guards, shown);
     if (typeof element.repeat?.path === "string") {
       const pointer = safePointer(element.repeat.path);
-      if (!guarded.has(pointer)) shown.push(pointer);
+      if (!guards.has(pointer)) shown.push(pointer);
     }
     for (const pointer of new Set(shown)) {
       if (!readsTools(pointer)) continue;
       if (getAtPointer(state, pointer) !== undefined) continue;
-      const report = JSON.stringify([id, pointer]);
-      if (reported.has(report)) continue;
-      reported.add(report);
+      const ids = missing.get(pointer);
+      if (ids) ids.push(id);
+      else missing.set(pointer, [id]);
+    }
+  }
+  let walks = Math.floor(GUARD_WALK_LINKS / links);
+  for (const [pointer, ids] of missing) {
+    // Only a path some element guards takes a walk, and its result goes before the next path's walk, so one set of elements is held at a time.
+    let reached: ReadonlySet<string> | undefined;
+    if (guarded.has(pointer)) {
+      if (walks-- <= 0) continue;
+      reached = renderedUnguarded(rendered, spec.root, pointer);
+    }
+    for (const id of ids) {
+      if (reached && !reached.has(id)) continue;
       issues.push({
         code: "missing-tool-result",
         severity: "warning",
@@ -334,8 +414,7 @@ export function createSpecCalls(
       return result;
     const missing = missingToolResults(spec, history.toolResults);
     if (missing.length === 0) return result;
-    const issues = [...result.issues, ...missing];
-    return { ...result, issues, feedback: formatSpecIssues(issues) };
+    return { ...result, ...reportSpecIssues([...result.issues, ...missing]) };
   };
   return { tools, histories, execute };
 }

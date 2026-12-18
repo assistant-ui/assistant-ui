@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   boundContext,
   contextInstruction,
@@ -31,6 +31,42 @@ describe("shared model context", () => {
     ).toEqual({ text: "a\nb", data: { n: 2 } });
     expect(frameContext("text")).toBeUndefined();
     expect(frameContext({ content: [] })).toBeUndefined();
+  });
+
+  it("reads sparse MCP Apps content without traversing holes", () => {
+    const content: unknown[] = new Array(50_000_000);
+    content[0] = { type: "text", text: "sparse" };
+
+    const lastIndex = String(content.length - 1);
+    const arrayPrototypeLength = Array.prototype.length;
+    const visitedHole = vi.fn();
+    Object.defineProperty(Array.prototype, lastIndex, {
+      configurable: true,
+      get() {
+        visitedHole();
+        return undefined;
+      },
+    });
+
+    try {
+      expect(frameContext({ content })).toEqual({ text: "sparse" });
+    } finally {
+      delete (Array.prototype as unknown[])[Number(lastIndex)];
+      Array.prototype.length = arrayPrototypeLength;
+    }
+
+    expect(visitedHole).not.toHaveBeenCalled();
+  });
+
+  it("ignores non-index MCP Apps content properties", () => {
+    const content: unknown[] = [{ type: "text", text: "a" }];
+    Object.defineProperty(content, "filter", {
+      configurable: true,
+      enumerable: true,
+      value: { type: "text", text: "not an array element" },
+    });
+
+    expect(frameContext({ content })).toEqual({ text: "a" });
   });
 
   it("restores the context of the call's newest snapshot", () => {
@@ -71,6 +107,33 @@ describe("shared model context", () => {
     const angles = boundContext({ text: "<".repeat(3980) })!;
     expect(section(angles).length).toBeLessThanOrEqual(4000);
     expect(section(angles)).toMatch(/^\{"text":"(\\u003c)+…"\}$/);
+  });
+
+  it("drops a context too large to write out, without writing it out", () => {
+    const visited = vi.fn();
+    const sparse: unknown[] = new Array(50_000_000);
+    Object.defineProperty(sparse, sparse.length - 1, {
+      enumerable: true,
+      get: visited,
+    });
+    expect(boundContext({ text: "x", data: sparse })).toBeUndefined();
+    expect(visited).not.toHaveBeenCalled();
+
+    let shared: unknown = ["x"];
+    for (let depth = 0; depth < 21; depth++) shared = [shared, shared];
+    expect(boundContext({ data: shared })).toBeUndefined();
+  });
+
+  it("counts typed arrays, string objects and repeated text blocks against the budget", () => {
+    expect(boundContext({ data: new Uint8Array(2_000_000) })).toBeUndefined();
+    const big = new String("x".repeat(10_000));
+    expect(
+      boundContext({ data: Array.from({ length: 200 }, () => big) }),
+    ).toBeUndefined();
+    const block = { type: "text", text: "x".repeat(10_000) };
+    expect(
+      frameContext({ content: Array.from({ length: 200 }, () => block) }),
+    ).toBeUndefined();
   });
 
   it("turns a context into plain JSON, so it cannot make a snapshot unrecordable", () => {

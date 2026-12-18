@@ -116,52 +116,65 @@ export { deepEqual };
 export type ValidateOptions = {
   /** Values for which this returns true are accepted without checking, e.g. expressions. */
   skip?: (value: unknown) => boolean;
+  /** An issue is dropped when this returns false for it. */
+  keep?: (issue: SchemaIssue) => boolean;
 };
 
 /**
- * Validates a value against the JSON Schema subset above and returns every
- * issue found. Keywords outside the subset are ignored.
+ * The most issues one validation returns. An issue spells out the full path
+ * of its value, and the value supplies the keys, so the total size would
+ * otherwise be the number of wrong values times the length of a key.
+ */
+const MAX_ISSUES = 100;
+
+/**
+ * Validates a value against the JSON Schema subset above and hands each
+ * issue found to `report`. Keywords outside the subset are ignored.
  */
 export function validateJsonSchema(
   schema: JsonSchema,
   value: unknown,
-  options: ValidateOptions = {},
-  path = "",
-): SchemaIssue[] {
-  if (options.skip?.(value)) return [];
-  const issues: SchemaIssue[] = [];
+  options: ValidateOptions,
+  path: string,
+  report: (issue: SchemaIssue) => void,
+): void {
+  if (options.skip?.(value)) return;
   const at = path || "/";
 
   if (schema.anyOf || schema.oneOf) {
     const branches = (schema.anyOf ?? schema.oneOf)!;
-    const passes = branches.some(
-      (branch) => validateJsonSchema(branch, value, options, path).length === 0,
-    );
+    const passes = branches.some((branch) => {
+      let valid = true;
+      validateJsonSchema(branch, value, options, path, () => {
+        valid = false;
+      });
+      return valid;
+    });
     if (!passes) {
-      issues.push({ path: at, message: "does not match any allowed shape" });
-      return issues;
+      report({ path: at, message: "does not match any allowed shape" });
+      return;
     }
   }
 
   if (schema.type !== undefined) {
     const types = typeof schema.type === "string" ? [schema.type] : schema.type;
     if (!types.some((type) => matchesType(value, type))) {
-      issues.push({
+      report({
         path: at,
         message: `expected ${types.join(" or ")}, got ${typeOf(value)}`,
       });
-      return issues;
+      return;
     }
   }
 
   if (schema.const !== undefined && !deepEqual(schema.const, value)) {
-    issues.push({
+    report({
       path: at,
       message: `must be ${JSON.stringify(schema.const)}`,
     });
   }
   if (schema.enum && !schema.enum.some((option) => deepEqual(option, value))) {
-    issues.push({
+    report({
       path: at,
       message: `must be one of ${schema.enum.map((o) => JSON.stringify(o)).join(", ")}`,
     });
@@ -169,13 +182,13 @@ export function validateJsonSchema(
 
   if (typeof value === "string") {
     if (schema.minLength !== undefined && value.length < schema.minLength) {
-      issues.push({
+      report({
         path: at,
         message: `must be at least ${schema.minLength} characters`,
       });
     }
     if (schema.maxLength !== undefined && value.length > schema.maxLength) {
-      issues.push({
+      report({
         path: at,
         message: `must be at most ${schema.maxLength} characters`,
       });
@@ -184,35 +197,34 @@ export function validateJsonSchema(
 
   if (typeof value === "number") {
     if (schema.minimum !== undefined && value < schema.minimum) {
-      issues.push({ path: at, message: `must be >= ${schema.minimum}` });
+      report({ path: at, message: `must be >= ${schema.minimum}` });
     }
     if (schema.maximum !== undefined && value > schema.maximum) {
-      issues.push({ path: at, message: `must be <= ${schema.maximum}` });
+      report({ path: at, message: `must be <= ${schema.maximum}` });
     }
   }
 
   if (Array.isArray(value)) {
     if (schema.minItems !== undefined && value.length < schema.minItems) {
-      issues.push({
+      report({
         path: at,
         message: `must have at least ${schema.minItems} items`,
       });
     }
     if (schema.maxItems !== undefined && value.length > schema.maxItems) {
-      issues.push({
+      report({
         path: at,
         message: `must have at most ${schema.maxItems} items`,
       });
     }
     if (schema.items) {
       value.forEach((item, index) =>
-        issues.push(
-          ...validateJsonSchema(
-            schema.items!,
-            item,
-            options,
-            `${path}/${index}`,
-          ),
+        validateJsonSchema(
+          schema.items!,
+          item,
+          options,
+          `${path}/${index}`,
+          report,
         ),
       );
     }
@@ -222,7 +234,7 @@ export function validateJsonSchema(
     const record = value as Record<string, unknown>;
     for (const key of schema.required ?? []) {
       if (!Object.hasOwn(record, key) || record[key] === undefined) {
-        issues.push({
+        report({
           path: `${path}/${escapeToken(key)}`,
           message: "is required",
         });
@@ -236,26 +248,21 @@ export function validateJsonSchema(
           : undefined;
       if (childSchema) {
         if (child !== undefined) {
-          issues.push(
-            ...validateJsonSchema(childSchema, child, options, childPath),
-          );
+          validateJsonSchema(childSchema, child, options, childPath, report);
         }
       } else if (schema.additionalProperties === false) {
-        issues.push({ path: childPath, message: "is not an allowed property" });
+        report({ path: childPath, message: "is not an allowed property" });
       } else if (typeof schema.additionalProperties === "object") {
-        issues.push(
-          ...validateJsonSchema(
-            schema.additionalProperties,
-            child,
-            options,
-            childPath,
-          ),
+        validateJsonSchema(
+          schema.additionalProperties,
+          child,
+          options,
+          childPath,
+          report,
         );
       }
     }
   }
-
-  return issues;
 }
 
 const containsSkipped = (
@@ -267,40 +274,73 @@ const containsSkipped = (
     value !== null &&
     Object.values(value).some((child) => containsSkipped(child, skip)));
 
+const isThenable = <T>(value: T | PromiseLike<T>): value is PromiseLike<T> =>
+  typeof (value as PromiseLike<T> | null | undefined)?.then === "function";
+
+// Without a synchronous result the schema has said nothing about the value,
+// so the value as a whole is reported rather than passed.
+const notValidated = (): SchemaIssue[] => [
+  { path: "/", message: "could not be validated" },
+];
+
 /**
- * Validates against JSON Schema or a Standard Schema. A Standard Schema that
- * validates asynchronously is not awaited and reports no issues, and neither
- * does one whose value contains a skipped placeholder.
+ * Validates against JSON Schema or a Standard Schema. Of the issues that
+ * `options.keep` lets through, the first `MAX_ISSUES` are returned. A
+ * Standard Schema reports no issues for a value that contains a skipped
+ * placeholder. When it throws or validates asynchronously, the result is not
+ * awaited and the value is reported as not validated.
  */
 export function validateSchema(
   schema: JsonSchema | StandardSchemaLike,
   value: unknown,
   options: ValidateOptions = {},
 ): SchemaIssue[] {
+  const issues: SchemaIssue[] = [];
+  const report = (issue: SchemaIssue) => {
+    if (issues.length < MAX_ISSUES && (options.keep?.(issue) ?? true)) {
+      issues.push(issue);
+    }
+  };
   if (!isStandardSchema(schema)) {
-    return validateJsonSchema(schema, value, options);
+    validateJsonSchema(schema, value, options, "", report);
+    return issues;
   }
   // A Standard Schema cannot be told to accept placeholders, so values that
   // contain one are left to the component.
   if (options.skip && containsSkipped(value, options.skip)) return [];
-  const result = schema["~standard"].validate(value);
-  if (result instanceof Promise) return [];
-  return (result.issues ?? []).map((issue) => ({
-    path:
-      (issue.path ?? [])
-        .map(
-          (segment) =>
-            `/${escapeToken(
-              String(
-                typeof segment === "object" && segment !== null
-                  ? segment.key
-                  : segment,
-              ),
-            )}`,
-        )
-        .join("") || "/",
-    message: issue.message,
-  }));
+  let result: StandardResult | PromiseLike<StandardResult>;
+  try {
+    result = schema["~standard"].validate(value);
+  } catch {
+    return notValidated();
+  }
+  if (isThenable(result)) {
+    // Zod falls back to a promise that rejects when its synchronous run
+    // throws; the handler keeps the rejection from ending a Node process.
+    result.then(undefined, () => {});
+    return notValidated();
+  }
+  for (const issue of result.issues ?? []) {
+    // Joining a path copies it in full, so none is built once the list is full.
+    if (issues.length === MAX_ISSUES) break;
+    report({
+      path:
+        (issue.path ?? [])
+          .map(
+            (segment) =>
+              `/${escapeToken(
+                String(
+                  typeof segment === "object" && segment !== null
+                    ? segment.key
+                    : segment,
+                ),
+              )}`,
+          )
+          .join("") || "/",
+      message: issue.message,
+    });
+  }
+  return issues;
 }
 
 const describeType = (

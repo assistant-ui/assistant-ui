@@ -128,7 +128,7 @@ The result is a `PreviewResult`: `{ ok, kind, width, height, blank, errors, cons
 | `patches` | `string` | JSONL patch operations, one per line. Applied onto the title's previous spec, if there is one. |
 | `spec` | `object` | A complete spec, replacing the previous one. |
 
-Result: `{ ok, title, version, elementCount, issues, feedback }`. `issues` come from [`validateSpec`](/generative-frame/docs/spec-mode#validation) plus one `invalid-patch` issue per skipped line, and `feedback` is the same list as text for a repair round.
+Result: `{ ok, title, version, elementCount, issues, feedback }`. `issues` come from [`validateSpec`](/generative-frame/docs/spec-mode#validation) plus one `invalid-patch` issue per skipped line, and `feedback` is the same list as text for a repair round. A result holds no more than 20 issues, errors first, and no more than 300 characters of each issue's `path`, `message` and `elementId`; when issues were left out `feedback` says so, and `ok` still reflects every one of them.
 
 ## Use them with a provider
 

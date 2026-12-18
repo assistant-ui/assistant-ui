@@ -1,5 +1,5 @@
 import { deepEqual } from "../json-schema";
-import { evaluateFormula } from "./calc";
+import { evaluateFormula, type FormulaBudget } from "./calc";
 import {
   FORBIDDEN_KEYS,
   getAtPointer,
@@ -12,6 +12,8 @@ import type { Condition } from "./types";
 export type ExpressionContext = {
   state: unknown;
   locale?: string | undefined;
+  /** The steps and formula results one render shares, valid for this state and locale only. Action params are resolved without one. */
+  budget?: FormulaBudget | undefined;
   /** The current item and index inside a `repeat`. */
   item?: unknown;
   index?: number;
@@ -139,7 +141,7 @@ export function resolveValue(value: unknown, ctx: ExpressionContext): unknown {
   }
   if ("$calc" in value) {
     return typeof value["$calc"] === "string"
-      ? evaluateFormula(value["$calc"], ctx)
+      ? evaluateFormula(value["$calc"], ctx, value)
       : null;
   }
   if ("$template" in value) {
