@@ -116,7 +116,111 @@ const READ_VERBS = new Set([
   "awk",
   "jq",
   "yq",
+  "tac",
+  "rev",
+  "seq",
+  "ps",
+  "pgrep",
+  "lsof",
+  "sleep",
+  "md5",
+  "md5sum",
+  "shasum",
+  "sha256sum",
+  "man",
 ]);
+
+const GH_READ = new Set([
+  "view",
+  "list",
+  "status",
+  "diff",
+  "checks",
+  "search",
+  "listen",
+  "watch",
+  "browse",
+]);
+const GH_EDIT = new Set([
+  "create",
+  "merge",
+  "edit",
+  "close",
+  "reopen",
+  "comment",
+  "review",
+  "delete",
+  "rerun",
+  "cancel",
+  "ready",
+  "lock",
+  "unlock",
+  "transfer",
+  "archive",
+  "fork",
+  "clone",
+  "checkout",
+  "sync",
+  "upload",
+]);
+const BOARD_READ = new Set([
+  "show",
+  "tasks",
+  "log",
+  "thread",
+  "boards",
+  "members",
+  "help",
+]);
+const NOMOS_READ = new Set(["list", "show", "search", "get", "status", "help"]);
+
+/** gh, board, nomos and curl: a read when it only looks. */
+function cliRole(cmd: string, tokens: string[]): Role | undefined {
+  const args = tokens.slice(1);
+  const words = args.filter((t) => !t.startsWith("-"));
+  if (cmd === "gh") {
+    if (words[0] === "api") {
+      const sends = args.some((t) =>
+        /^(?:-f|-F|--field|--raw-field|--input)(?:=|$)/.test(t),
+      );
+      const i = args.findIndex((t) => t === "-X" || t === "--method");
+      const method = (
+        i >= 0
+          ? args[i + 1]
+          : args.find((t) => t.startsWith("--method="))?.slice(9)
+      )?.toUpperCase();
+      return sends || (method && method !== "GET") ? "neutral" : "read";
+    }
+    if (words[0] === "status") return "read";
+    const action = words[1];
+    if (action && GH_READ.has(action)) return "read";
+    if (action && GH_EDIT.has(action)) return "edit";
+    return "neutral";
+  }
+  if (cmd === "board") {
+    return words[0] && BOARD_READ.has(words[0]) ? "read" : "neutral";
+  }
+  if (cmd === "nomos") {
+    return words.slice(0, 2).some((w) => NOMOS_READ.has(w))
+      ? "read"
+      : "neutral";
+  }
+  if (cmd === "curl") {
+    if (args.some((t) => /^(?:-o|-O|--output|--remote-name)(?:=|$)/.test(t)))
+      return "edit";
+    const sends = args.some((t) =>
+      /^(?:-d|--data(?:-[a-z]+)?|-F|--form|-T|--upload-file|--json)(?:=|$)/.test(
+        t,
+      ),
+    );
+    const i = args.findIndex((t) => t === "-X" || t === "--request");
+    const method = (i >= 0 ? args[i + 1] : undefined)?.toUpperCase();
+    return sends || (method && method !== "GET" && method !== "HEAD")
+      ? "neutral"
+      : "read";
+  }
+  return undefined;
+}
 const PKG_EDIT = new Set([
   "add",
   "install",
@@ -429,6 +533,8 @@ function commandRole(words: string[]): Role | undefined {
       : "read";
   }
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
+  const cli = cliRole(cmd, tokens);
+  if (cli) return cli;
   if (cmd === "git") {
     if (sub === "branch") {
       const restArgs = tokens.slice(tokens.indexOf(sub) + 1);

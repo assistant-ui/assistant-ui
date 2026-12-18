@@ -1237,4 +1237,36 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("dims each read statement of a command with no record", () => {
+    const command = "ls src && rm -rf build && git status";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "mixed",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          true,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
 });

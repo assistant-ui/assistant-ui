@@ -1883,6 +1883,15 @@ function ShellCommand({
           for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
         }
       });
+      // No record of what ran (a Claude Code trace): the statements as the command reads, each read one dimmed,
+      // unless every one is a read and the whole row dims.
+      if (!statements && rowRole !== "read") {
+        statementsOf(lines, rawPieces, []).forEach((s, idx) => {
+          if (s.role === "read") {
+            for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
+          }
+        });
+      }
       return {
         lines,
         pieces,
@@ -1904,6 +1913,7 @@ function ShellCommand({
   const [hover, setHover] = useState<number>();
   const [markHover, setMarkHover] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [rowHover, setRowHover] = useState(false);
   const description = str(action.arguments?.["description"]);
 
   const under = (event: MouseEvent) => {
@@ -1979,9 +1989,11 @@ function ShellCommand({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onMouseMove={(event) => statements && setHover(under(event))}
+        onMouseEnter={() => setRowHover(true)}
         onMouseLeave={() => {
           setHover(undefined);
           setMarkHover(false);
+          setRowHover(false);
         }}
         className={cn(
           ROW,
@@ -2020,7 +2032,7 @@ function ShellCommand({
           ref={box}
           className="relative flex min-w-0 flex-col"
           style={
-            (markHover || focused
+            (markHover || focused || (!statements && rowHover)
               ? { "--st-all": 1 }
               : hover !== undefined
                 ? { [`--st-${hover}`]: 1 }

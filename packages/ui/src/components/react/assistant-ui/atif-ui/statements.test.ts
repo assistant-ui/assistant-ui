@@ -59,4 +59,34 @@ describe("statementRole", () => {
     expect(statementRole("npx help")).toBe("neutral");
     expect(statementRole("psql -h prod -c 'DROP TABLE t'")).toBe("neutral");
   });
+
+  it("reads gh, board, nomos and curl commands that only look", () => {
+    for (const read of [
+      "gh pr view 11385 -R assistant-ui/assistant-ui",
+      "gh pr checks 11385",
+      "gh run list -L 2",
+      "gh api repos/o/r/pulls/1/comments --jq .",
+      "gh status",
+      "board show AUI-1072 --board AUI",
+      "board tasks --board AUI",
+      "nomos harvest list --since 1d",
+      "nomos blueprints show principles",
+      "nomos wiki search atif",
+      "curl -s https://example.com",
+      "curl -sI https://example.com",
+    ])
+      expect([read, statementRole(read)]).toEqual([read, "read"]);
+    for (const [command, role] of [
+      ["gh pr merge 1 --admin --squash", "edit"],
+      ["gh pr create --title x", "edit"],
+      ["gh api repos/o/r/issues -f title=x", "neutral"],
+      ["gh api -X DELETE repos/o/r", "neutral"],
+      ["board step add AUI-1 x", "neutral"],
+      ["nomos harvest mark --id h_1 --status fixed", "neutral"],
+      ["curl -X POST https://example.com", "neutral"],
+      ["curl -d a=1 https://example.com", "neutral"],
+      ["curl -o out.html https://example.com", "edit"],
+    ] as const)
+      expect([command, statementRole(command)]).toEqual([command, role]);
+  });
 });
