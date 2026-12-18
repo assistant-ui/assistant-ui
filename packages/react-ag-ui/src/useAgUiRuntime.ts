@@ -279,7 +279,9 @@ export function useAgUiRuntime(
               core.applyExternalMessages([]);
               core.resetThreadState();
               core.markNextMessagesAsHistory();
-              core.applyExternalMessages(result.messages);
+              core.applyExternalMessages(result.messages, {
+                preserveRunning: result.unstable_resume === true,
+              });
               if (result.state !== undefined) {
                 core.loadExternalState(result.state);
               }
