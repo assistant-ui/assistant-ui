@@ -495,6 +495,7 @@ export function createWidgetToolkit(
     args,
     toolCallId,
     result,
+    isPreliminary,
     unstable_interactions,
     unstable_recordInteraction,
   }: ToolCallMessagePartProps<ShowArgs>) {
@@ -504,7 +505,7 @@ export function createWidgetToolkit(
     const code = typeof args.widget_code === "string" ? args.widget_code : "";
     const title = typeof args.title === "string" ? args.title : "";
     const storageId = useStorageId(toolCallId);
-    const hasResult = result !== undefined;
+    const hasResult = result !== undefined && isPreliminary !== true;
     const superseded = useWidgetCallSuperseded(
       messages,
       toolCallId,
@@ -544,6 +545,7 @@ export function createWidgetToolkit(
     args,
     toolCallId,
     result,
+    isPreliminary,
     unstable_interactions,
     unstable_recordInteraction,
   }: ToolCallMessagePartProps<EditArgs>) {
@@ -551,7 +553,7 @@ export function createWidgetToolkit(
     const messages = useAuiState((s) => s.thread.messages);
     const title = typeof args.title === "string" ? args.title : "";
     const complete = argsStatus === "complete";
-    const hasResult = result !== undefined;
+    const hasResult = result !== undefined && isPreliminary !== true;
     const superseded = useWidgetCallSuperseded(
       messages,
       toolCallId,

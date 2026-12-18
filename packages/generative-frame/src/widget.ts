@@ -399,6 +399,9 @@ const truncate = (text: string) =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+const isSize = (value: unknown): value is number =>
+  isFiniteNumber(value) && value >= 0;
+
 const getWidgetError = (value: unknown): WidgetError | undefined => {
   if (!isRecord(value)) return undefined;
   const { kind, message, source, line, column, stack } = value;
@@ -439,8 +442,8 @@ const getInspection = (value: unknown): FrameInspection => {
     kind: inspection["kind"] === "svg" ? "svg" : "html",
     ended: inspection["ended"] === true,
     size: {
-      width: isFiniteNumber(size["width"]) ? size["width"] : 0,
-      height: isFiniteNumber(size["height"]) ? size["height"] : 0,
+      width: isSize(size["width"]) ? size["width"] : 0,
+      height: isSize(size["height"]) ? size["height"] : 0,
     },
     blank: inspection["blank"] === true,
     errors: getList(inspection["errors"], MAX_ERRORS, getWidgetError),
@@ -492,8 +495,8 @@ const readScreenshot = (value: unknown): Screenshot => {
     !isRecord(value) ||
     typeof value["dataUrl"] !== "string" ||
     !PNG_DATA_URL.test(value["dataUrl"]) ||
-    typeof value["width"] !== "number" ||
-    typeof value["height"] !== "number"
+    !isSize(value["width"]) ||
+    !isSize(value["height"])
   )
     throw new Error("Widget frame returned no screenshot");
   return {
