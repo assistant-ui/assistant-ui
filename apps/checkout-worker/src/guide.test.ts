@@ -133,6 +133,18 @@ describe("buildGuide", () => {
     expect(text).toContain("Otherwise keep waiting for the user.");
   });
 
+  it("installs the chat UI from the prestyled registry components, primitives only on request", () => {
+    for (const context of CONTEXTS) {
+      const text = briefing(context);
+      expect(text).toContain("`npx assistant-ui@latest init --yes`");
+      expect(text).toContain("`npx assistant-ui@latest add thread`");
+      expect(text).toContain("only when the user asks for a fully custom UI");
+      expect(text).toContain(
+        "naming the command that adds each assistant-ui component",
+      );
+    }
+  });
+
   it("asks contextual entry points before the plan", () => {
     const text = briefing({ started: "user", opened: true });
     expect(text).toContain("only 1–3 sensible alternatives");
