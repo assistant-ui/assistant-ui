@@ -149,4 +149,39 @@ describe("piecesOf", () => {
     expect(quoted).not.toHaveProperty("target");
     expect(quoted).toMatchObject({ language: "text" });
   });
+
+  it("never opens a heredoc at an arithmetic shift or inside quotes", () => {
+    for (const command of [
+      "echo $((1<<2))\n2\nls",
+      'echo "$((1<<2))"\n2\nls',
+      "(( x << 1 )) && echo a\n1\nls",
+      "echo $(( (1 + 2) <<EOF ))\nEOF",
+      "echo $((1 \\\n<<2))\n2\nls",
+      'echo "a <<b"\nb',
+      "echo 'x <<EOF'\nEOF",
+    ]) {
+      expect(piecesOf(command), command).toHaveLength(1);
+    }
+    const [opener, body] = piecesOf("echo $((1<<2)) && cat <<EOF\nhi\nEOF");
+    expect(opener!.opens).toEqual([{ at: 22, length: 5 }]);
+    expect(body).toMatchObject({ body: true, text: "hi" });
+    const [, quoted] = piecesOf('echo "((x" && cat <<EOF\nhi\nEOF');
+    expect(quoted).toMatchObject({ body: true, text: "hi" });
+  });
+
+  it("still opens a heredoc in a quoted $( ), and after a comment or quotes", () => {
+    for (const command of [
+      "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"",
+      "x=$(cat <<EOF\nmsg\nEOF\n)",
+      "# it's needed\ncat <<'EOF' > c.json\nmsg\nEOF",
+      "echo 'a' \"b\" $'c\\'d' && cat <<EOF\nmsg\nEOF",
+      "echo $((1<<2)) \"$(echo ')')\" && cat <<EOF\nmsg\nEOF",
+      "(cd a && cat <<EOF\nmsg\nEOF\n)",
+    ]) {
+      expect(
+        piecesOf(command).find((piece) => piece.body),
+        command,
+      ).toMatchObject({ text: "msg" });
+    }
+  });
 });

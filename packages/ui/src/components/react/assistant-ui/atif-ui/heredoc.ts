@@ -3,6 +3,86 @@ const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
 /** What ends a command on a line: `;`, `&&`, `||`, `|`, `|&` or `&`, not `>&` or `&>`. */
 const SEPARATOR = /;|&&|\|\||\|&?|(?<![<>])&(?!>)/g;
+/** What a scanner is inside: a command (the line's own, or a `$( )`), a quote, or `(( ))` arithmetic. */
+type Context =
+  | { kind: "command"; depth: number }
+  | { kind: "'" | "$'" | '"' }
+  | { kind: "arithmetic"; depth: number };
+
+/**
+ * Where a `<<` can open a heredoc, line after line: in a command, its own or
+ * a `$( )` (in double quotes too, `"$(cat <<'EOF' …)"`), never in quotes, a
+ * `#` comment or `(( ))` arithmetic (`$((1<<2))`, `(( x << 1 ))`). What it's
+ * inside carries across lines (a quote or arithmetic continued on the next);
+ * heredoc bodies are left out, as bash reads those apart.
+ */
+function heredocScanner() {
+  const stack: Context[] = [{ kind: "command", depth: 0 }];
+  return (line: string): boolean[] => {
+    const open: boolean[] = [];
+    for (let i = 0; i < line.length; i++) {
+      const top = stack[stack.length - 1]!;
+      open[i] = top.kind === "command";
+      const c = line[i]!;
+      if (top.kind === "'") {
+        if (c === "'") stack.pop();
+        continue;
+      }
+      if (c === "\\" && top.kind !== "arithmetic") {
+        open[++i] = false;
+        continue;
+      }
+      if (top.kind === "$'") {
+        if (c === "'") stack.pop();
+        continue;
+      }
+      if (top.kind === "arithmetic") {
+        if (c === "(") top.depth++;
+        else if (c === ")" && --top.depth === 0) stack.pop();
+        continue;
+      }
+      // A command, or double quotes: both expand `$(( ))` and `$( )`.
+      if (
+        line.startsWith("$((", i) ||
+        (top.kind === "command" && line.startsWith("((", i))
+      ) {
+        const at = line.startsWith("$", i) ? i + 1 : i;
+        for (; i <= at + 1; i++) open[i] = false;
+        i--;
+        stack.push({ kind: "arithmetic", depth: 2 });
+        continue;
+      }
+      if (line.startsWith("$(", i)) {
+        open[++i] = false;
+        stack.push({ kind: "command", depth: 1 });
+        continue;
+      }
+      if (top.kind !== "command") {
+        if (c === '"') stack.pop();
+        continue;
+      }
+      // A command.
+      if (c === "#" && (i === 0 || /[\s;&|()]/.test(line[i - 1]!))) {
+        for (; i < line.length; i++) open[i] = false;
+        break;
+      }
+      if (c === "'" || c === '"') stack.push({ kind: c });
+      else if (c === "$" && line[i + 1] === "'") {
+        open[++i] = false;
+        stack.push({ kind: "$'" });
+      } else if (c === "(") top.depth++;
+      else if (
+        c === ")" &&
+        top.depth > 0 &&
+        --top.depth === 0 &&
+        stack.length > 1
+      )
+        stack.pop();
+    }
+    return open;
+  };
+}
+
 /** A line with what its quotes hold replaced by spaces, columns kept. */
 function blankQuotes(line: string): string {
   let out = "";
@@ -151,6 +231,7 @@ export function piecesOf(command: string): Piece[] {
   const lines = command.split("\n");
   let bash: string[] = [];
   let from = 0;
+  const scan = heredocScanner();
   for (let i = 0; i < lines.length; i++) {
     if (!bash.length) from = i;
     const line = lines[i]!;
@@ -158,7 +239,10 @@ export function piecesOf(command: string): Piece[] {
     // Each heredoc the line opens, its body after the last one's, in order (`cat <<A >a; cat <<B >b`).
     const opens: Opened[] = [];
     let next = i + 1;
+    // A `<<` in quotes or arithmetic (`$((1<<2))`) is no heredoc.
+    const canOpen = scan(line);
     for (const open of line.matchAll(HEREDOC)) {
+      if (!canOpen[open.index]) continue;
       const stripTabs = open[1] === "-";
       const word = open[2] ?? open[3] ?? open[5]!;
       const end = lines.findIndex(
