@@ -668,10 +668,12 @@ describe("MessageRepository", () => {
     it("should generate an id for a message whose id is not a string", () => {
       const result = ExportedMessageRepository.fromArray([
         { id: 5 as unknown as string, role: "user", content: "Hello" },
+        { id: "", role: "user", content: "Hello again" },
         { id: "a1", role: "assistant", content: "Hi" },
       ]);
 
       expect(typeof result.messages[0]!.message.id).toBe("string");
+      expect(result.messages[1]!.message.id).not.toBe("");
       expect(result.messages[1]!.parentId).toBe(result.messages[0]!.message.id);
     });
 

@@ -107,6 +107,15 @@ describe("shouldContinue", () => {
     expect(shouldContinue(msg, [])).toBe(true);
   });
 
+  it("does not count a null approval as an answer to a human tool", () => {
+    const msg = makeMessage({
+      status: { type: "requires-action", reason: "tool-calls" },
+      content: [{ ...toolCall("confirm"), approval: null } as never],
+    });
+    expect(shouldContinue(msg, ["confirm"])).toBe(false);
+    expect(shouldContinue(msg, undefined)).toBe(false);
+  });
+
   it("returns true when a decided approval has no result", () => {
     const msg = makeMessage({
       status: { type: "requires-action", reason: "tool-calls" },

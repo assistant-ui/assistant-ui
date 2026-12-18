@@ -86,6 +86,7 @@ describe("unstable_getInteractableSnapshots", () => {
       [],
       { id: 1, name: "note", state: {} },
       { id: "b", state: {} },
+      { id: "c", name: "note", state: {}, partial: "false" },
       entry("a", { v: 1 }),
     ] as Unstable_InteractableSnapshotEntry[];
     expect(unstable_getInteractableSnapshots(userMsg(interactables))).toEqual([

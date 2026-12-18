@@ -628,7 +628,7 @@ export const convertExternalMessageChunk = <T>(
   if (
     createdAtByMessageId &&
     joined.createdAt == null &&
-    joined.id !== undefined
+    typeof joined.id === "string"
   ) {
     createdAtByMessageId.set(joined.id, newMessage.createdAt);
   }

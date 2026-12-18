@@ -24,9 +24,7 @@ export const shouldContinue = (
   if (humanToolNames === undefined) {
     return result.content.every(
       (c) =>
-        c.type !== "tool-call" ||
-        c.result !== undefined ||
-        c.approval !== undefined,
+        c.type !== "tool-call" || c.result !== undefined || c.approval != null,
     );
   }
 
@@ -34,7 +32,7 @@ export const shouldContinue = (
     (c) =>
       c.type !== "tool-call" ||
       c.result !== undefined ||
-      c.approval !== undefined ||
+      c.approval != null ||
       !humanToolNames.includes(c.toolName),
   );
 };

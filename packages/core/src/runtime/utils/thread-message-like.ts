@@ -143,7 +143,12 @@ export const fromThreadMessageLike = (
   const { role, id, createdAt, attachments, status, metadata } = like;
   const common = {
     // Arrives from a backend at run time; consumers call string methods on it.
-    id: isString(id) ? id : fallbackId,
+    id:
+      isString(id) && id.length > 0
+        ? id
+        : isString(fallbackId) && fallbackId.length > 0
+          ? fallbackId
+          : generateId(),
     createdAt: createdAt ?? new Date(),
   };
 

@@ -47,7 +47,17 @@ describe("fromThreadMessageLike", () => {
     ]);
   });
 
-  it.each([5, {}, null])("uses the fallback id for the id %j", (id) => {
+  it("generates an id when both the id and the fallback are empty", () => {
+    const message = fromThreadMessageLike(
+      { role: "user", id: "", content: "Hello" },
+      "",
+      { type: "complete", reason: "unknown" },
+    );
+
+    expect(message.id).toMatch(/.+/);
+  });
+
+  it.each([5, {}, null, ""])("uses the fallback id for the id %j", (id) => {
     const message = fromThreadMessageLike(
       { role: "user", id: id as unknown as string, content: "Hello" },
       "fallback-id",

@@ -32,7 +32,8 @@ const isSnapshotEntry = (
 ): entry is Unstable_InteractableSnapshotEntry =>
   isRecord(entry) &&
   typeof entry.id === "string" &&
-  typeof entry.name === "string";
+  typeof entry.name === "string" &&
+  (entry.partial === undefined || typeof entry.partial === "boolean");
 
 /**
  * Reads the interactable snapshots stamped on a message's
