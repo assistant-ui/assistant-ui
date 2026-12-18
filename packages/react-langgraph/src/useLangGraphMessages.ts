@@ -117,7 +117,7 @@ export type LangGraphStreamCallback<TMessage> = (
   | AsyncGenerator<LangGraphMessagesEvent<TMessage>>;
 
 export type LangGraphInterruptState = {
-  /** The id the server assigns to the interrupt; a resume of the form `{ [id]: value }` is addressed to this interrupt alone. */
+  /** The id the server assigns to the interrupt; a resume of the form `{ [id]: value }` is addressed to this interrupt alone. Only a LangGraph interrupt id (32 hex characters) is used as a key; a resume for any other id is sent bare. */
   id?: string;
   value?: any;
   resumable?: boolean;

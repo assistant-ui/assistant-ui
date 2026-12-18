@@ -638,7 +638,7 @@ const useLangGraphRuntimeImpl = (
         ? interruptsRef.current[0]
         : undefined;
     const command =
-      config.command?.resume !== undefined &&
+      config.command?.resume != null &&
       shown?.id !== undefined &&
       isInterruptId(shown.id) &&
       !isResumeMap(config.command.resume)
