@@ -53,13 +53,18 @@ export async function previewWidget(
   code: string,
   options: PreviewOptions = {},
 ): Promise<PreviewResult> {
-  const width = options.width ?? 680;
+  const width =
+    typeof options.width === "number" && Number.isFinite(options.width)
+      ? options.width
+      : 680;
   const container = document.createElement("div");
   container.setAttribute("aria-hidden", "true");
   // Chrome stops animation frames in cross-origin frames outside the viewport,
   // which would freeze script-driven charts mid-animation, so the frame stays
   // in view, nearly transparent and behind the page.
-  container.style.cssText = `position:fixed;left:0;top:0;width:${width}px;opacity:0.01;pointer-events:none;z-index:-2147483647;`;
+  container.style.cssText =
+    "position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;z-index:-2147483647;";
+  container.style.width = `${width}px`;
   document.body.appendChild(container);
 
   let widget: WidgetHandle | undefined;

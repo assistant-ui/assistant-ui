@@ -52,6 +52,38 @@ describe("media vocabulary on React Native", () => {
     const blocked = render("https://other.example.com/a.png");
     expect(blocked.querySelector("img")).toBeNull();
     expect(blocked.textContent).toBe("Portrait");
+    // `URL` reports the listed origin for each of these, while iOS would take a different host from the same string.
+    for (const src of [
+      "https://cdn.example.com\\@other.example.com/a.png",
+      "https://cdn.example.com:443\\@other.example.com/a.png",
+      "https://cdn.example.com#@other.example.com/a b.png",
+      "https:///cdn.example.com/a.png",
+    ]) {
+      const confused = render(src);
+      expect(confused.querySelector("img")).toBeNull();
+      expect(confused.textContent).toBe("Portrait");
+    }
+    expect(
+      render("https://cdn.example.com/a.png?by=a@b\\c#d").querySelector("img"),
+    ).not.toBeNull();
+  });
+
+  it("leaves no alt for a blocked image unless the alt is text", () => {
+    const blocked = renderElement(
+      <>
+        {renderGenerativeUI(
+          {
+            $type: "Image",
+            src: "https://other.example.com/a.png",
+            alt: [[["Portrait"]]],
+          },
+          mediaVocabulary,
+          { status: "done", imageOrigins: ["https://cdn.example.com"] },
+        )}
+      </>,
+    );
+    expect(blocked.querySelector("img")).toBeNull();
+    expect(blocked.textContent).toBe("");
   });
 
   it("writes a blocked image's alt text in the theme's ink", () => {

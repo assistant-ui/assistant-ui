@@ -106,6 +106,19 @@ describe("unstable_injectInteractableContext", () => {
     expect(unstable_injectInteractableContext(input)[0]).toBe(input[0]);
   });
 
+  it("ignores malformed entries in stored metadata", () => {
+    const malformed = [userMsg([null] as unknown as Interactable[])];
+    expect(unstable_injectInteractableContext(malformed)[0]).toBe(malformed[0]);
+
+    const mixed = [null, { name: "note", id: "n1", state: { v: 1 } }];
+    const out = unstable_injectInteractableContext([
+      userMsg(mixed as Interactable[]),
+    ]);
+    expect(textOf(out[0]!.parts[0])).toBe(
+      '[Current state of "note" (id: "n1"): {"v":1}]\n\n',
+    );
+  });
+
   it("does not throw when a user message has no parts", () => {
     const input = [
       {

@@ -25,6 +25,16 @@ type SnapshotCarrierMessage = {
   content?: readonly unknown[] | undefined;
 };
 
+// Metadata comes back from storage, remote agents and request bodies exactly
+// as it was written, so each element is checked before it is typed.
+const isSnapshotEntry = (
+  entry: unknown,
+): entry is Unstable_InteractableSnapshotEntry =>
+  isRecord(entry) &&
+  typeof entry.id === "string" &&
+  typeof entry.name === "string" &&
+  (entry.partial === undefined || typeof entry.partial === "boolean");
+
 /**
  * Reads the interactable snapshots stamped on a message's
  * `metadata.custom.interactables`, or `undefined` if none. This is the read
@@ -42,9 +52,8 @@ export function unstable_getInteractableSnapshots(message: {
   const custom = (metadata as Record<string, unknown>).custom;
   if (!custom || typeof custom !== "object") return undefined;
   const items = (custom as Record<string, unknown>).interactables;
-  return Array.isArray(items)
-    ? (items as Unstable_InteractableSnapshotEntry[])
-    : undefined;
+  if (!Array.isArray(items)) return undefined;
+  return items.every(isSnapshotEntry) ? items : items.filter(isSnapshotEntry);
 }
 
 /**

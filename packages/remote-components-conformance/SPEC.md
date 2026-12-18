@@ -578,6 +578,9 @@ rc/overlay/open {
   `overlay:<id>`, and renders the content with `<RemoteComponent>` in a
   portal on `document.body`, with the owner's isolation (an SCF owner's
   overlays run on the same hashed origin).
+- A host can switch overlays off altogether (an empty list of allowed
+  origins). Every `rc/overlay/open` is then refused with an `overlay` error,
+  whether its content is `src` or `html`: this is not an origin check.
 - **Popover**: `position: fixed`, placed by `computePosition` (side, flip to
   the opposite side if it overflows and the other side has more room, align,
   shift into the viewport with 8px padding). Re-positioned on

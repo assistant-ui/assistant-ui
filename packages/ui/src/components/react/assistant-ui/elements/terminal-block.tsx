@@ -37,6 +37,14 @@ const ANSI_COLORS = new Set<AnsiColor>([
   30, 31, 32, 33, 34, 35, 36, 37, 90, 91, 92, 93, 94, 95, 96, 97,
 ]);
 
+const findIntroducer = (line: string, start: number) => {
+  for (let index = start; index < line.length; index += 1) {
+    const code = line.charCodeAt(index);
+    if (code === 0x1b || code === 0x9b || code === 0x9d) return index;
+  }
+  return -1;
+};
+
 const findCsiEnd = (line: string, start: number) => {
   for (let index = start; index < line.length; index += 1) {
     const code = line.charCodeAt(index);
@@ -106,10 +114,7 @@ export function parseAnsi(line: string): AnsiSegment[] {
   };
 
   while (index < line.length) {
-    const escape = line.indexOf("\u001b", index);
-    const c1Offset = line.slice(index).search(/[\u009b\u009d]/);
-    const c1 = c1Offset === -1 ? -1 : index + c1Offset;
-    const next = escape === -1 ? c1 : c1 === -1 ? escape : Math.min(escape, c1);
+    const next = findIntroducer(line, index);
 
     if (next === -1) {
       append(line.slice(index));

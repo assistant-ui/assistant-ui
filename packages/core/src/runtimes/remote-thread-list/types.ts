@@ -107,13 +107,25 @@ export type RemoteThreadListAdapter = {
    * recreates the adapter for the same backend, and derive it from every value
    * that scopes the store (account, workspace, endpoint) so a real store change
    * yields a different key. A constant key carries the previous store's
-   * optimistic state and queued mutations into the new one.
+   * optimistic state and queued mutations into the new one. A thread that is
+   * still being created for its first message when the adapter is replaced
+   * is not created on a replacement that declares a different key.
    *
    * `useRemoteThreadListRuntime` ignores this when it mounts with an adapter
    * that has `unstable_Provider`, because that runtime runs on the deprecated
    * class core.
    */
   storeKey?: string | undefined;
+
+  /**
+   * The account or workspace the adapter works on behalf of; the Cloud adapter
+   * fills it in from its `scopeId`. A thread that is still being created for
+   * its first message when the adapter is replaced is created on the
+   * replacement only if both adapters have the same scope.
+   *
+   * @internal
+   */
+  __internal_scopeId?: string | undefined;
 
   /**
    * Optional React component wrapped around each active thread, an older face of `unstable_useAdapters` for injecting per-thread adapters such as history or attachments. A component that only wraps `children` in `RuntimeAdapterProvider` migrates by returning those adapters from `unstable_useAdapters`.

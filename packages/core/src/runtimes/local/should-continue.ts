@@ -15,7 +15,7 @@ export const shouldContinue = (
     (c) =>
       c.type === "tool-call" &&
       !hasFinalResult(c) &&
-      c.approval !== undefined &&
+      c.approval != null &&
       c.approval.approved === undefined &&
       c.approval.resolution === undefined,
   );
@@ -24,8 +24,7 @@ export const shouldContinue = (
   // TODO legacy behavior -- make specifying human tool names required
   if (humanToolNames === undefined) {
     return result.content.every(
-      (c) =>
-        c.type !== "tool-call" || hasFinalResult(c) || c.approval !== undefined,
+      (c) => c.type !== "tool-call" || hasFinalResult(c) || c.approval != null,
     );
   }
 
@@ -33,7 +32,7 @@ export const shouldContinue = (
     (c) =>
       c.type !== "tool-call" ||
       hasFinalResult(c) ||
-      c.approval !== undefined ||
+      c.approval != null ||
       !humanToolNames.includes(c.toolName),
   );
 };

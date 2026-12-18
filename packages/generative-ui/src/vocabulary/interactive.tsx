@@ -833,6 +833,7 @@ function SliderRender({
   const answeredValue = useAnsweredValue(name);
   const updateBinding = useA2uiBinding(name);
   const isBound = updateBinding !== undefined;
+  const labelText = toTextContent(label);
   const safeMin = finiteNumber(min) ? min : 0;
   const safeMax = finiteNumber(max) ? Math.max(max, safeMin) : safeMin + 100;
   const safeStep = finiteNumber(step) && step > 0 ? step : 1;
@@ -855,7 +856,7 @@ function SliderRender({
       step={safeStep}
       initialValue={initialValue}
       {...(name !== undefined ? { name } : {})}
-      {...(label !== undefined ? { label } : {})}
+      {...(labelText != null ? { label: labelText } : {})}
       {...(unit !== undefined ? { unit } : {})}
       {...($action !== undefined ? { $action } : {})}
       {...($dispatch !== undefined ? { $dispatch } : {})}

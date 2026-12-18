@@ -116,6 +116,12 @@ describe("DiffViewer", () => {
     );
   });
 
+  it("shows the empty state when a no-newline marker directly follows a hunk header", () => {
+    render(<DiffViewer patch={"@@ -1 +1 @@\n\\ No newline at end of file"} />);
+
+    expect(screen.getByText("No diff content provided")).toBeTruthy();
+  });
+
   it("does not render copy buttons when copying is disabled", () => {
     render(<DiffViewer patch={SMALL_PATCH} copyable={false} />);
 

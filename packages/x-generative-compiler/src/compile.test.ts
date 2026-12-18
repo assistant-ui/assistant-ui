@@ -2033,6 +2033,344 @@ export default defineToolkit({
   });
 });
 
+describe("compileGenerative — server-only code stays out of the client", () => {
+  it.each([
+    ["backend", "async ({ id }) => findInvoice(id)"],
+    ["human", "humanTool()"],
+  ])(
+    "drops the result callbacks of a %s tool and what only they use",
+    (type, execute) => {
+      const src = `"use generative";
+import { z } from "zod";
+import { defineToolkit, humanTool } from "@assistant-ui/react";
+import { findInvoice } from "@/server/db";
+import { readPdf } from "@/server/storage";
+import { audit } from "@/server/audit";
+const bucket = "SECRET";
+export default defineToolkit({
+  get_invoice: {
+    parameters: z.object({ id: z.string() }),
+    execute: ${execute},
+    toModelOutput: async ({ output }) => [
+      { type: "file", data: await readPdf(bucket, output.key), mediaType: "application/pdf" },
+    ],
+    experimental_onSchemaValidationError(args) {
+      return audit(args);
+    },
+    render: () => null,
+  },
+});`;
+      const client = compileGenerative(src, { target: "client" }).code;
+      expect(client).toContain(`type: "${type}"`);
+      expect(client).toContain("z.object");
+      expect(client).not.toContain("toModelOutput");
+      expect(client).not.toContain("experimental_onSchemaValidationError");
+      expect(client).not.toContain("@/server/");
+      expect(client).not.toContain("SECRET");
+
+      const server = compileGenerative(src, { target: "server" }).code;
+      expect(server).toContain("readPdf(bucket, output.key)");
+      expect(server).toContain("audit(args)");
+      expect(server).toContain("SECRET");
+    },
+  );
+
+  it.each([
+    [
+      "a frontend",
+      'async () => {\n      "use client";\n      return 1;\n    }',
+    ],
+    ["a stub", "stubTool()"],
+  ])("keeps the result callbacks of %s tool", (_label, execute) => {
+    const src = `"use generative";
+import { z } from "zod";
+import { defineToolkit, stubTool } from "@assistant-ui/react";
+import { toParts } from "@/lib/parts";
+import { recover } from "@/lib/recover";
+export default defineToolkit({
+  snapshot: {
+    parameters: z.object({ id: z.string() }),
+    execute: ${execute},
+    toModelOutput: ({ output }) => toParts(output),
+    experimental_onSchemaValidationError: (args) => recover(args),
+    render: () => null,
+  },
+});`;
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).toContain("toParts(output)");
+    expect(client).toContain("recover(args)");
+    expect(client).toContain("@/lib/parts");
+    expect(client).toContain("@/lib/recover");
+  });
+
+  it.each([
+    [
+      "a type alias",
+      "type Order = Awaited<ReturnType<typeof loadOrder>>;",
+      "null",
+    ],
+    ["a type alias of a member", "type Find = typeof db.find;", "null"],
+    [
+      "a type alias of the import",
+      "type Db = ReturnType<typeof createDb>;",
+      "null",
+    ],
+    [
+      "an `as` target",
+      "",
+      "(result as Awaited<ReturnType<typeof loadOrder>>).id",
+    ],
+    [
+      "a `satisfies` target",
+      "",
+      "(result satisfies Awaited<ReturnType<typeof loadOrder>>)",
+    ],
+    [
+      "a type argument",
+      "",
+      "useMemo<Awaited<ReturnType<typeof loadOrder>>>(() => result, [])",
+    ],
+    ["an interface member", "interface Repo { find: typeof db.find }", "null"],
+    [
+      "an overload signature",
+      "async function loadOrder(id: number): Promise<unknown>;",
+      "null",
+    ],
+  ])(
+    "prunes a server binding that only %s still names",
+    (_label, declaration, render) => {
+      const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { useMemo } from "react";
+import { createDb } from "@/server/db";
+const db = createDb("SECRET");
+${declaration}
+async function loadOrder(id: unknown) {
+  return db.find(id);
+}
+export default defineToolkit({
+  order: {
+    execute: async ({ id }) => loadOrder(id),
+    render: ({ result }) => ${render},
+  },
+});`;
+      const client = compileGenerative(src, { target: "client" }).code;
+      expect(client).not.toContain("SECRET");
+      expect(client).not.toContain("@/server/db");
+      expect(client).not.toContain("db.find(id)");
+      const server = compileGenerative(src, { target: "server" }).code;
+      expect(server).toContain("SECRET");
+      expect(server).toContain("db.find(id)");
+    },
+  );
+
+  it("keeps a helper the render calls when a type names it too", () => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { format } from "@/format";
+function label(id: string) {
+  return format(id);
+}
+type Label = ReturnType<typeof label>;
+export default defineToolkit({
+  order: {
+    execute: async ({ id }) => label(id),
+    render: ({ result }) => label(result as Label),
+  },
+});`;
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).toContain("format(id)");
+    expect(client).toContain("@/format");
+  });
+
+  it.each([
+    [
+      "a recursive function",
+      "async function list(cursor) { const page = await crm.get(cursor); return page.next ? [...page.items, ...(await list(page.next))] : page.items; }",
+      "list()",
+    ],
+    [
+      "a recursive arrow function",
+      "const walk = (node) => crm.get(node).children.map(walk);",
+      'walk("root")',
+    ],
+    [
+      "mutually recursive functions",
+      "function even(n) { return n === 0 ? crm.get(n) : odd(n - 1); }\nfunction odd(n) { return n === 0 ? crm.get(n) : even(n - 1); }",
+      "even(2)",
+    ],
+    [
+      "a class that names itself",
+      "class Repo { static get() { return new Repo(); } find() { return crm.get(); } }",
+      "Repo.get().find()",
+    ],
+    [
+      "an initializer that names its own binding",
+      "const limiter = crm.createLimiter({ onLimit: () => limiter.reset() });",
+      "limiter.run()",
+    ],
+    [
+      "an initializer and a function that name each other",
+      "const cache = crm.createCache({ load: () => refresh() });\nfunction refresh() { return cache.reload(); }",
+      "cache.get()",
+    ],
+  ])(
+    "prunes %s that only a backend execute used",
+    (_label, declaration, use) => {
+      const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { crm } from "@/server/crm";
+${declaration}
+export default defineToolkit({
+  invoices: {
+    execute: async () => ${use},
+    render: () => null,
+  },
+});`;
+      const client = compileGenerative(src, { target: "client" }).code;
+      expect(client).not.toContain("crm");
+      const server = compileGenerative(src, { target: "server" }).code;
+      expect(server).toContain("@/server/crm");
+      expect(server).toContain(use);
+    },
+  );
+
+  it("keeps mutually recursive helpers the render still uses", () => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { format } from "@/lib/format";
+function even(n) { return n === 0 ? format(n) : odd(n - 1); }
+function odd(n) { return n === 0 ? format(n) : even(n - 1); }
+export default defineToolkit({
+  parity: {
+    execute: async () => even(2),
+    render: () => odd(3),
+  },
+});`;
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).toContain("function even");
+    expect(client).toContain("function odd");
+    expect(client).toContain("@/lib/format");
+  });
+
+  it("keeps unused bindings whose initializers only name each other", () => {
+    const src = minimalSource.replace(
+      "export default",
+      "const limiter = register({ onLimit: () => limiter.reset() });\nconst cache = register({ load: () => refresh() });\nfunction refresh() { return cache.reload(); }\nexport default",
+    );
+    const code = compileGenerative(src, { target: "client" }).code;
+    expect(code).toContain("const limiter = register(");
+    expect(code).toContain("const cache = register(");
+    expect(code).toContain("function refresh");
+  });
+
+  it.each([
+    [
+      "an event listener",
+      'const db = new Pool("SECRET");\ndb.on("error", console.error);',
+    ],
+    [
+      "a listener on an imported handle",
+      'import { db } from "@/server/handle";\ndb.on("error", console.error);',
+    ],
+    [
+      "the client singleton assignment",
+      'const g = globalThis as { db?: Pool };\nconst db = g.db ?? new Pool("SECRET");\nif (process.env.NODE_ENV !== "production") g.db = db;',
+    ],
+    ["a deferred assignment", 'let db: Pool;\ndb = new Pool("SECRET");'],
+    [
+      "a timer",
+      'const db = new Pool("SECRET");\nsetInterval(() => db.ping(), 1000);',
+    ],
+    [
+      "a statement on a binding a server helper wraps",
+      'const pool = new Pool("SECRET");\nconst db = wrap(pool);\npool.on("error", console.error);',
+    ],
+  ])("prunes a server binding that %s touches", (_label, setup) => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { Pool, wrap } from "@/server/db";
+${setup}
+export default defineToolkit({
+  weather: {
+    execute: async () => db.query(),
+    render: () => null,
+  },
+});`;
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).not.toContain("SECRET");
+    expect(client).not.toContain("@/server/");
+    expect(client).not.toMatch(/\b(db|pool)\b/);
+    const server = compileGenerative(src, { target: "server" }).code;
+    expect(server).toContain(setup.split("\n").at(-1)!.replace(/;$/, ""));
+  });
+
+  it("keeps top-level statements on bindings the client uses or no region used", () => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { Chart, Line } from "chart";
+import { tracker } from "@/tracker";
+import { loadConfig } from "@/config";
+Chart.register(Line);
+tracker.start();
+let label = "";
+label = loadConfig().label;
+export default defineToolkit({
+  weather: {
+    execute: async () => loadConfig().url,
+    render: () => Chart.draw(label),
+  },
+});`;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).toContain("Chart.register(Line)");
+    expect(client).toContain("tracker.start()");
+    expect(client).toContain("label = loadConfig().label");
+    expect(client).toContain("@/config");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain(
+      "line 9: a top-level statement keeps `loadConfig` in the client build",
+    );
+    warn.mockRestore();
+  });
+
+  it("keeps a bare assignment to a binding kept code reads", () => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+let count;
+count = 1;
+export default defineToolkit({
+  weather: {
+    execute: async () => 1,
+    render: () => count,
+  },
+});`;
+    const client = compileGenerative(src, { target: "client" }).code;
+    expect(client).toContain("let count;");
+    expect(client).toContain("count = 1");
+  });
+
+  it("keeps the uncompiled file out of the client source map", () => {
+    const src = `"use generative";
+import { defineToolkit } from "@assistant-ui/react";
+import { db } from "@/db";
+export default defineToolkit({
+  weather: {
+    execute: async ({ city }) => db.weather.get(city),
+    render: () => null,
+  },
+});`;
+    const { map } = compileGenerative(src, {
+      target: "client",
+      sourceMaps: true,
+      filename: "/app/toolkit.tsx",
+    });
+    expect(map).toBeTruthy();
+    expect(JSON.stringify(map)).not.toContain("db.weather.get");
+    expect(JSON.stringify(map)).not.toContain("@/db");
+  });
+});
+
 describe("directive placement", () => {
   it.each([
     ['"use client";\n"use generative";\nexport default {};'],

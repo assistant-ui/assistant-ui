@@ -1209,15 +1209,19 @@ describe("convertLangChainBaseMessage tool messages", () => {
     expect(part.toolName).toBe("search");
   });
 
-  it("still rejects a result naming a different tool", () => {
-    expect(() =>
-      convertExternalMessages(
-        [aiWithToolCall(), toolResult("other_tool")],
-        (message) => convertLangChainBaseMessage(message, {}),
-        false,
-        {},
-      ),
-    ).toThrow(/does not match existing tool call/);
+  it("merges a result naming a different tool into the call with its id", () => {
+    const messages = convertExternalMessages(
+      [aiWithToolCall(), toolResult("other_tool")],
+      (message) => convertLangChainBaseMessage(message, {}),
+      false,
+      {},
+    );
+
+    expect(messages).toHaveLength(1);
+    const part = messages[0]!.content[0]!;
+    if (part.type !== "tool-call") throw new Error("expected a tool call part");
+    expect(part.toolName).toBe("search");
+    expect(part.result).toBe("3 results");
   });
 });
 

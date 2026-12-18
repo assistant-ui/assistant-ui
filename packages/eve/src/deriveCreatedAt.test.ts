@@ -132,6 +132,35 @@ describe("collectTurnTimestamps", () => {
     );
   });
 
+  it.each([
+    undefined,
+    null,
+    "data",
+    { turnId: TURN },
+    { turnId: TURN, parts: "hi" },
+  ])("skips a delivery.consumed fact with data %j without throwing", (data) => {
+    const events = [
+      {
+        type: "delivery.consumed",
+        data,
+        meta: {
+          at: "2026-01-02T10:00:00.000Z",
+          position: { line: 1, index: 0 },
+        },
+      },
+      deliveryConsumed("2026-01-02T10:00:01.000Z"),
+    ] as unknown as SessionStreamEvent[];
+
+    const timestamps = collectTurnTimestamps(
+      events,
+      createTurnTimestampCache(),
+    );
+
+    expect(timestamps.get(TURN)?.user).toEqual(
+      new Date("2026-01-02T10:00:01.000Z"),
+    );
+  });
+
   it("re-derives from scratch when the log is replaced, so a recurring turn id serves the new session's stamps", () => {
     const cache = createTurnTimestampCache();
     collectTurnTimestamps(

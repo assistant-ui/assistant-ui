@@ -56,3 +56,31 @@ describe("styledGenerativeUILibrary Diagram", () => {
     expect(screen.getByText("Flow")).not.toBeNull();
   });
 });
+
+describe("styledGenerativeUILibrary Markdown", () => {
+  it("loads images only from the renderer's imageOrigins", async () => {
+    const { styledGenerativeUILibrary } = await import("./generative-ui");
+    const { renderGenerativeUI } =
+      await import("@assistant-ui/generative-ui/react");
+    const { container } = render(
+      <>
+        {renderGenerativeUI(
+          {
+            $type: "Markdown",
+            value:
+              "![Listed](https://cdn.example.com/a.png) ![Unlisted](https://attacker.example/b.png)",
+          },
+          styledGenerativeUILibrary,
+          { status: "done", imageOrigins: ["https://cdn.example.com"] },
+        )}
+      </>,
+    );
+
+    expect(
+      Array.from(container.querySelectorAll("img"), (image) =>
+        image.getAttribute("src"),
+      ),
+    ).toEqual(["https://cdn.example.com/a.png"]);
+    expect(screen.getByText("Unlisted")).not.toBeNull();
+  });
+});

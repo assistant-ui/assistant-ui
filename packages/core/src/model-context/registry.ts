@@ -4,6 +4,8 @@ import {
   type ModelContextProvider,
   type AssistantToolProps,
   type AssistantInstructionsConfig,
+  isExternallyNamedTool,
+  warnExternallyNamedToolUnregistered,
 } from "./types";
 import { notifySubscribers as notifyStateSubscribers } from "../subscribable/subscribable";
 import { CompositeContextProvider } from "../utils/composite-context-provider";
@@ -56,6 +58,14 @@ export class ModelContextRegistry implements ModelContextProvider {
 
     if (providerContexts.tools) {
       context.tools = nullProtoRecord(context.tools, providerContexts.tools);
+      // A frame publishing the name of a tool added to this registry does not take that name over.
+      for (const [name, tool] of Object.entries(tools)) {
+        if (!Object.hasOwn(providerContexts.tools, name)) continue;
+        const providerTool = providerContexts.tools[name]!;
+        if (!isExternallyNamedTool(providerTool)) continue;
+        context.tools[name] = tool;
+        warnExternallyNamedToolUnregistered(name, providerTool);
+      }
     }
 
     if (providerContexts.callSettings) {

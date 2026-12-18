@@ -5240,6 +5240,53 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
     });
   });
 
+  it("reads a null approval as no approval when a turn follows its message", async () => {
+    const runs: ChatModelRunOptions[] = [];
+    const thread = createThread({
+      async run(options) {
+        runs.push(options);
+        return { content: [{ type: "text", text: "done" }] };
+      },
+    });
+    const stored = (
+      id: string,
+      parentId: string | null,
+    ): ExportedMessageRepositoryItem => ({
+      parentId,
+      message: {
+        id,
+        role: "assistant",
+        content: [
+          {
+            ...toolCallPart("search"),
+            result: "ok",
+            approval: null,
+          } as unknown as ToolCallMessagePart,
+        ],
+        status: { type: "complete", reason: "stop" },
+        createdAt: new Date(),
+        metadata: {
+          unstable_state: null,
+          unstable_annotations: [],
+          unstable_data: [],
+          steps: [],
+          custom: {},
+        },
+      },
+    });
+
+    thread.import({ messages: [stored("a1", null), stored("a2", "a1")] });
+    expect(thread.messages.map((m) => m.id)).toEqual(["a1", "a2"]);
+
+    await thread.append({ ...userMessage("and then"), parentId: "a2" });
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.content).toEqual([
+      { type: "text", text: "done" },
+    ]);
+  });
+
   it("keeps a pause answerable when the turn after it is not sent", async () => {
     const { history, updated } = createHistory();
     const thread = createApprovalThreadWithHistory(history);

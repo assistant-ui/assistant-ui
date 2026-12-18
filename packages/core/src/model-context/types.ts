@@ -105,6 +105,33 @@ const mergeSystem = (
   return parts.map((part) => part.system).join(SYSTEM_SEPARATOR);
 };
 
+const EXTERNALLY_NAMED_TOOL = Symbol.for("assistant-ui.externally-named-tool");
+
+/**
+ * Marks a tool that was named by something other than the application, for
+ * example an embedded frame. `mergeModelContexts` only registers such a tool
+ * when its name is otherwise unused; it never throws for it or merges it.
+ */
+export const externallyNamedTool = (tool: Tool<any, any>): Tool<any, any> =>
+  Object.assign(tool, { [EXTERNALLY_NAMED_TOOL]: true });
+
+export const isExternallyNamedTool = (tool: Tool<any, any>): boolean =>
+  Object.hasOwn(tool, EXTERNALLY_NAMED_TOOL);
+
+// Merging happens on every read of the context; a tool object warns only once.
+const warnedUnregisteredTools = new WeakSet<Tool<any, any>>();
+
+export const warnExternallyNamedToolUnregistered = (
+  name: string,
+  tool: Tool<any, any>,
+): void => {
+  if (warnedUnregisteredTools.has(tool)) return;
+  warnedUnregisteredTools.add(tool);
+  console.warn(
+    `[assistant-ui] The tool name "${name}" is already in use; the tool a frame published under it is not registered.`,
+  );
+};
+
 const stripOverwrite = (tool: Tool<any, any>): Tool<any, any> => {
   if (!tool.overwrite) return tool;
   const { overwrite: _, ...rest } = tool;
@@ -121,6 +148,7 @@ export const mergeModelContexts = (
 
   const toolPriorities = nullProtoRecord<number>();
   const systemParts: SystemPart[] = [];
+  const externallyNamedTools = new Map<string, Set<Tool<any, any>>>();
 
   const merged = configs.reduce((acc, config) => {
     const priority = config.priority ?? 0;
@@ -129,6 +157,13 @@ export const mergeModelContexts = (
     }
     if (config.tools) {
       for (const [name, tool] of Object.entries(config.tools)) {
+        if (isExternallyNamedTool(tool)) {
+          const tools = externallyNamedTools.get(name);
+          if (tools) tools.add(tool);
+          else externallyNamedTools.set(name, new Set([tool]));
+          continue;
+        }
+
         const hasExisting =
           acc.tools !== undefined && Object.hasOwn(acc.tools, name);
         const existing = hasExisting ? acc.tools![name] : undefined;
@@ -183,6 +218,21 @@ export const mergeModelContexts = (
     }
     return acc;
   }, {} as ModelContext);
+
+  // Whatever the application registered under a name, at any priority, keeps
+  // that name untouched. When two distinct tools claim one name, a call meant
+  // for one could reach the other, so neither of them is registered.
+  for (const [name, tools] of externallyNamedTools) {
+    const taken =
+      merged.tools !== undefined && Object.hasOwn(merged.tools, name);
+    if (taken || tools.size > 1) {
+      for (const tool of tools) warnExternallyNamedToolUnregistered(name, tool);
+      continue;
+    }
+    const [tool] = tools;
+    merged.tools ??= nullProtoRecord();
+    merged.tools[name] = tool!;
+  }
 
   const system = mergeSystem(systemParts, options);
   if (system) merged.system = system;
