@@ -128,6 +128,14 @@ const hasResolvedToolCalls = (message: ThreadMessage): boolean => {
   return false;
 };
 
+const settleRestoredRunningAssistant = (message: ThreadMessage) =>
+  message.role === "assistant" && message.status?.type === "running"
+    ? {
+        ...message,
+        status: { type: "incomplete" as const, reason: "cancelled" as const },
+      }
+    : message;
+
 const listedPendingToolCallIds = (
   assistant: Pick<ThreadAssistantMessage, "metadata">,
 ): ReadonlySet<string> | undefined => {
@@ -560,7 +568,17 @@ export class AgUiThreadController {
     const promise = this.history.load().then((repo) => {
       if (!repo) return;
 
-      this.session.applyExternalMessageRepository(repo);
+      const loadedRepository =
+        repo.unstable_resume || this.activeRun !== null
+          ? repo
+          : {
+              ...repo,
+              messages: repo.messages.map((item) => ({
+                ...item,
+                message: settleRestoredRunningAssistant(item.message),
+              })),
+            };
+      this.session.applyExternalMessageRepository(loadedRepository);
       this.snapshotHeadMovedAssistantIds.clear();
       this.historyWriter.pendingParents.clear();
       this.subagentParentToolCallIds.clear();
@@ -1666,7 +1684,15 @@ export class AgUiThreadController {
     });
   }
 
-  applyExternalMessages(messages: readonly ThreadMessage[]): void {
+  applyExternalMessages(
+    messages: readonly ThreadMessage[],
+    options?: { preserveRunning?: boolean },
+  ): void {
+    const preserveRunning = options?.preserveRunning ?? this.activeRun !== null;
+    if (!preserveRunning) {
+      messages = messages.map(settleRestoredRunningAssistant);
+    }
+
     if (!this.state.isRunning) this.snapshotHeadMovedAssistantIds.clear();
     messages = messages.map((message) => {
       if (message.role === "system" || message.metadata.modality !== undefined)

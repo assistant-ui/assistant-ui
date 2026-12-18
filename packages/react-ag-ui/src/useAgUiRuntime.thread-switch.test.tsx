@@ -4,7 +4,11 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { HttpAgent } from "@ag-ui/client";
-import type { ThreadHistoryAdapter, ThreadMessage } from "@assistant-ui/core";
+import type {
+  ThreadAssistantMessage,
+  ThreadHistoryAdapter,
+  ThreadMessage,
+} from "@assistant-ui/core";
 import { AgUiThreadController } from "./runtime/AgUiThreadController";
 import type {
   UseAgUiRuntimeOptions,
@@ -36,6 +40,23 @@ function message(id: string): ThreadMessage {
     attachments: [],
     createdAt: new Date(0),
     metadata: { custom: {} },
+  };
+}
+
+function runningAssistant(id: string): ThreadAssistantMessage {
+  return {
+    id,
+    role: "assistant",
+    content: [],
+    createdAt: new Date(0),
+    status: { type: "running" },
+    metadata: {
+      custom: {},
+      unstable_state: null,
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+    },
   };
 }
 
@@ -117,9 +138,10 @@ describe("useAgUiRuntime thread switching", () => {
         });
       const abortRun = vi.spyOn(agent, "abortRun").mockImplementation(() => {});
       const detach = vi.spyOn(agent, "detachActiveRun").mockResolvedValue();
+      const restoredAssistant = runningAssistant("loaded-answer");
       const { result } = renderRuntime(
         async () => ({
-          messages: [message("loaded")],
+          messages: [message("loaded"), restoredAssistant],
           state: { owner: "new" },
         }),
         undefined,
@@ -140,6 +162,12 @@ describe("useAgUiRuntime thread switching", () => {
         expect(abortRun).toHaveBeenCalledTimes(reconnect ? 0 : 1);
         expect(detach).toHaveBeenCalledTimes(reconnect ? 1 : 0);
         const switched = result.current.thread.getState();
+        if (destination === "existing") {
+          expect(switched.messages.at(-1)).toMatchObject({
+            id: restoredAssistant.id,
+            status: { type: "incomplete", reason: "cancelled" },
+          });
+        }
         act(() => {
           subscriber.onStateSnapshotEvent?.({
             event: { type: "STATE_SNAPSHOT", snapshot: { owner: "old" } },
@@ -669,6 +697,22 @@ describe("useAgUiRuntime thread switching", () => {
     await waitFor(() => expect(resume).toHaveBeenCalledOnce());
   });
 
+  it("settles a running assistant when switching to a thread without resume", async () => {
+    const assistant = runningAssistant("answer");
+    const { result } = renderRuntime(async () => ({
+      messages: [message("question"), assistant],
+    }));
+
+    await act(async () => {
+      await result.current.threads.switchToThread("thread-a");
+    });
+
+    expect(result.current.thread.getState().messages.at(-1)).toMatchObject({
+      id: assistant.id,
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+  });
+
   it("does not dispatch a queued send on the aborted run's idle edge", async () => {
     const runAgent = vi.fn(
       async (
@@ -989,7 +1033,8 @@ describe("useAgUiRuntime thread switching", () => {
     const resume = vi
       .spyOn(AgUiThreadController.prototype, "resumeInFlightRun")
       .mockResolvedValue();
-    const messages = [message("thread-a")];
+    const assistant = runningAssistant("answer");
+    const messages = [message("thread-a"), assistant];
     const { result } = renderRuntime(async () => ({
       messages,
       state: { owner: "thread-a" },
@@ -1002,7 +1047,11 @@ describe("useAgUiRuntime thread switching", () => {
 
     expect(result.current.thread.getState().messages.map((m) => m.id)).toEqual([
       "thread-a",
+      assistant.id,
     ]);
+    expect(result.current.thread.getState().messages.at(-1)?.status).toEqual({
+      type: "running",
+    });
     expect(result.current.thread.getState().state).toEqual({
       owner: "thread-a",
     });
