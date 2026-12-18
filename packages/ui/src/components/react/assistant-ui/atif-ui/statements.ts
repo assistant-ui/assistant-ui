@@ -920,10 +920,13 @@ export function statementsOf<C extends RecordedCommand>(
         commandLine[j] = false;
     }
     if (piece.opens) {
-      closes.set(
-        piece.from + count - 1,
-        pieces.slice(i + 1).find((next) => next.closes)?.from ?? -1,
-      );
+      // The command reaches to the last closing word of the heredocs its line opens.
+      let last = -1;
+      for (const next of pieces.slice(i + 1)) {
+        if (!next.body && !next.closes) break;
+        if (next.closes) last = next.from;
+      }
+      closes.set(piece.from + count - 1, last);
     }
   }
   // A line that starts inside a quote an earlier line opened (`node -e '` and its script) continues that command.

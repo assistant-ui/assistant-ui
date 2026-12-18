@@ -2179,8 +2179,10 @@ function guidesOf(pieces: Piece[], total: number): Guide[][] {
   const indents: (number | undefined)[] = Array.from({ length: total });
   for (const piece of pieces) {
     piece.text.split("\n").forEach((line, i) => {
-      if (line.trim() === "") return;
-      indents[piece.from + i] = piece.shift + /^ */.exec(line)![0].length;
+      // A heredoc's body and closing word aren't shell: no guide runs through them, nor from their own indentation.
+      if (piece.body || piece.closes) indents[piece.from + i] = 0;
+      else if (line.trim() !== "")
+        indents[piece.from + i] = piece.shift + /^ */.exec(line)![0].length;
     });
   }
   const guides: Guide[][] = indents.map(() => []);
@@ -2646,6 +2648,10 @@ const KEEP = "\u2063";
 const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
+/** A heredoc's body: its lines as written, scrolled sideways rather than wrapped. */
+const BODY_CODE =
+  "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre! [&_pre]:overflow-visible! [&_pre]:w-max [&_pre]:min-w-full";
+
 const STRUCK =
   "text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 60%,transparent)";
 
@@ -2752,7 +2758,10 @@ function CommandPiece({
       const outerGuides = (guides[piece.from] ?? [])
         .filter((guide) => guide.column < outerCol && !guide.wraps)
         .map((guide) => guide.column - outerCol);
-      return [createDiffTransformer(diff, piece.shift - outerCol, outerGuides)];
+      // Two columns for the diff's green and red guide, left of the body's own.
+      return [
+        createDiffTransformer(diff, piece.shift - outerCol + 2, outerGuides),
+      ];
     }
     const lines = piece.text.split("\n");
     const baseIndent = piece.body ? piece.shift - outerCol : piece.shift;
@@ -2802,8 +2811,11 @@ function CommandPiece({
             (opens &&
               line === lines.length &&
               text.trim() &&
-              column < opens.at + opens.length &&
-              column + text.length > opens.at)
+              opens.some(
+                (open) =>
+                  column < open.at + open.length &&
+                  column + text.length > open.at,
+              ))
           ) {
             this.addClassToHast(node, "text-muted-foreground!");
           }
@@ -2867,7 +2879,7 @@ function CommandPiece({
       language={piece.language}
       theme={THEME}
       transformers={transformers}
-      className={COMMAND_CODE}
+      className={piece.body ? BODY_CODE : COMMAND_CODE}
     />
   );
   if (piece.body) {
@@ -2875,7 +2887,7 @@ function CommandPiece({
       <span
         data-body-from={piece.from}
         data-body-lines={piece.text.split("\n").length}
-        className="block"
+        className="block overflow-x-auto"
         style={outerCol ? { marginInlineStart: `${outerCol}ch` } : undefined}
       >
         {highlighted}

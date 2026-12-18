@@ -1664,6 +1664,44 @@ describe("AtifTranscript", () => {
     expect(guidesOn("1")).toEqual(["0px"]);
   });
 
+  it("draws a heredoc's body as written: its own columns, no guides, no wrapping", async () => {
+    const command =
+      "cd /w && python3 - <<'EOF'\nfor a in b:\n  print(a); print(b)\nEOF\nls";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "py",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const line = (n: number) =>
+      document.querySelector<HTMLElement>(`[data-command-line="${n}"]`);
+    await waitFor(() => expect(line(4)).not.toBeNull(), { timeout: 4000 });
+    // The python3 line sits in the `&&` chain's guide; the body and EOF don't.
+    expect(line(1)!.querySelectorAll(".w-px").length).toBe(1);
+    for (const n of [2, 3, 4]) {
+      expect(line(n)!.querySelectorAll(".w-px").length).toBe(0);
+      expect(line(n)!.style.paddingInlineStart).toMatch(/^\d+ch$/);
+    }
+    expect(line(3)!.textContent!.replace(/[\u200B\u2060]/g, "")).toBe(
+      "  print(a); print(b)",
+    );
+    expect(line(3)!.style.paddingInlineStart).toBe("6ch");
+    expect(line(4)!.style.paddingInlineStart).toBe("4ch");
+    const body = document.querySelector<HTMLElement>('[data-body-from="2"]')!;
+    expect(body.className).toContain("overflow-x-auto");
+    expect(body.firstElementChild!.className).toContain(
+      "[&_pre]:whitespace-pre!",
+    );
+  });
+
   it("says what became of each message, and reads a canonical-only prompt", async () => {
     const send = (
       action_id: string,
