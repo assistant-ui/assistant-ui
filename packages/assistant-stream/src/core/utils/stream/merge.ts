@@ -69,10 +69,13 @@ export const createMergeStream = () => {
   // Items with no read in flight. A pull starts reads only for these, so its
   // cost does not grow with the number of open parts.
   let unread: MergeStreamItem[] = [];
-  // Every counted item with chunks not yet delivered, plus items that caught up
-  // since the last part barrier, which prunes them. Only items with undelivered
-  // chunks need a hold at a part barrier; an idle item instead takes the latest
-  // part barrier as its gate when it writes again.
+  // Counted items that have written since the last part barrier. A part barrier
+  // takes a hold on those that still have undelivered chunks, then empties the
+  // set. An item with undelivered chunks that is missing from the set already
+  // has a hold from an earlier part barrier, and every later part barrier waits
+  // for that one, so what a part barrier costs does not depend on how many
+  // parts have chunks waiting. An idle item instead takes the latest part
+  // barrier as its gate when it writes again.
   const busy = new Set<MergeStreamItem>();
   let countedItems = 0;
   let partBarriers = 0;
@@ -148,12 +151,20 @@ export const createMergeStream = () => {
   };
 
   const noteWrite = (item: MergeStreamItem) => {
-    // Only the write that ends an idle stretch has work to do.
-    if (item.delivered < item.written!.count - 1) return;
     if (!item.inBusy) {
       item.inBusy = true;
       busy.add(item);
     }
+    // Part barriers enqueued after the item's last hold skipped the item and
+    // took no hold of their own. The first chunk written after that hold must
+    // stay behind all of them, so the hold releases it after the latest part
+    // barrier, which is the last of them to flush.
+    const hold = item.holds.at(-1);
+    if (latestPartBarrier && hold?.writtenBefore === item.written!.count - 1) {
+      hold.flushed = latestPartBarrier;
+    }
+    // A gate is only for the write that ends an idle stretch.
+    if (item.delivered < item.written!.count - 1) return;
     // A chunk written after a part barrier must not pass that part-start.
     if (latestPartBarrier && partBarriers > item.idleAt) {
       item.gate = item.gate
@@ -295,11 +306,10 @@ export const createMergeStream = () => {
         for (const item of busy) {
           if (item.delivered < item.written!.count) {
             reached.push(holdChild(item, flushed.promise));
-          } else {
-            busy.delete(item);
-            item.inBusy = false;
           }
+          item.inBusy = false;
         }
+        busy.clear();
       }
       if (flushed) rawBarrier = flushed.promise;
       if (partBarrier) {

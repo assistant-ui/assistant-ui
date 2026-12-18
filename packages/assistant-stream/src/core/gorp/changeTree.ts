@@ -12,10 +12,25 @@ export function assertSafePathSegment(segment: string): void {
   }
 }
 
+// An operation path arrives as parsed JSON and is typed but never checked. An
+// array-like such as `{ length: 1e9 }` makes the walk run `length` steps, and
+// a segment that is not a primitive, e.g. `["__proto__"]`, is not caught by
+// assertSafePathSegment but still turns into that key when used. Numbers are
+// accepted on purpose: array indices may be sent as numeric segments.
+export function assertPath(path: unknown): void {
+  if (
+    !Array.isArray(path) ||
+    !path.every((key) => typeof key === "string" || typeof key === "number")
+  ) {
+    throw new Error("Invalid gorp operation path");
+  }
+}
+
 export function markChanged(
   node: ChangeNode,
   path: readonly string[],
 ): ChangeNode {
+  assertPath(path);
   if (node === true || path.length === 0) return true;
   let cursor = node;
   for (let i = 0; i < path.length - 1; i++) {

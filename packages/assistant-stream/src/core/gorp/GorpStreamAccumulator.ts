@@ -3,7 +3,7 @@ import type {
   ReadonlyJSONValue,
   ReadonlyJSONObject,
 } from "../../utils";
-import { assertSafePathSegment } from "./changeTree";
+import { assertPath, assertSafePathSegment } from "./changeTree";
 import type { GorpStreamOperation } from "./types";
 
 type PathFrame =
@@ -52,6 +52,7 @@ export class GorpStreamAccumulator {
   }
 
   private apply(state: ReadonlyJSONValue, op: GorpStreamOperation) {
+    assertPath(op.path);
     const type = op.type;
     switch (type) {
       case "set":
