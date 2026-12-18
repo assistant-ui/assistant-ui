@@ -118,7 +118,8 @@ Tool kinds are detected from `action.canonical` first, then by tool name (coveri
 | **Search / List** | `Glob`, `Grep`, `LS`, `list_directory`, `search_file_content` | Pattern or directory and match count (dimmed) | Arguments + matches |
 | **Web** | `WebFetch`, `WebSearch`, `google_web_search` | URL or query (dimmed) | Arguments + response |
 | **Todos** | `TodoWrite`, `write_todos`, `update_plan` | Completion tally + inline checklist | Arguments + output |
-| **Subagent** | `Task`, `Agent`, or `canonical.subagent` | Description; expands child trajectory inline | Child return value (inside expanded thread) |
+| **Subagent** | `Task`, `Agent`, or `canonical.subagent` | Description; expands child trajectory inline | Description, the prompt (folded when long), and the call's output |
+| **Message** | `SendMessage` | "Message to" the agent, named by the description it was started with (else its id); "Broadcast" for a broadcast | Summary, the message, one status line (delivered, queued for its next step, resumed it, or the error), and the raw call folded away |
 | **MCP** | `mcp__<server>__<tool>` or `canonical.mcp` | `server · tool` and argument summary | JSON arguments + output |
 | **Fallback** | Any other tool | Tool name and argument summary | JSON arguments + output |
 

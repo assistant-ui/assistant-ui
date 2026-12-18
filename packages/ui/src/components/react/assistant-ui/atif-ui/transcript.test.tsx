@@ -1083,6 +1083,59 @@ describe("AtifTranscript", () => {
     expect(struck).toEqual(["dropped"]);
   });
 
+  it("shows a SendMessage call as a message to the agent it started", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "start",
+              name: "Agent",
+              arguments: {
+                description: "Fix the parser",
+                prompt: "Fix it.",
+              },
+              output: [
+                {
+                  type: "text",
+                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d (internal ID)",
+                },
+              ],
+            },
+            {
+              action_id: "send",
+              name: "SendMessage",
+              arguments: {
+                to: "a8eb09a5f12a0a93d",
+                summary: "Add a test",
+                message: "Please add a **test** for it.",
+                type: "message",
+              },
+              output: [
+                {
+                  type: "text",
+                  text: '{"success":true,"message":"Message queued for delivery to a8eb09a5f12a0a93d at its next tool round."}',
+                },
+              ],
+            },
+          ]),
+        ])}
+      />,
+    );
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    const row = calls[1]!.querySelector("button")!;
+    expect(row.textContent).toBe("Message to Fix the parser");
+    fireEvent.click(row);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Message to Fix the parser");
+    expect(dialog.textContent).toContain("Add a test");
+    expect(dialog.querySelector("strong")?.textContent).toBe("test");
+    expect(dialog.textContent).toContain("Queued for its next step");
+    expect(dialog.querySelector("details")?.open).toBe(false);
+  });
+
   it("runs a pipeline's guide beside its first command's wrapped rows", async () => {
     const command =
       'board step add X "a long title" --type user.choose 2>&1 | tail -1';
@@ -1115,5 +1168,62 @@ describe("AtifTranscript", () => {
       { timeout: 4000 },
     );
     expect(guidesOn("1")).toEqual(["0px"]);
+  });
+
+  it("says what became of each message, and reads a canonical-only prompt", async () => {
+    const send = (
+      action_id: string,
+      text: string,
+      args: Record<string, unknown> = { to: "a1", message: "Hi." },
+    ) => ({
+      action_id,
+      name: "SendMessage",
+      arguments: args,
+      output: [{ type: "text" as const, text }],
+    });
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            send("delivered", '{"success":true,"message":"Sent."}'),
+            send(
+              "resumed",
+              '{"success":true,"message":"Resuming agent a1","resumedAgentId":"a1"}',
+            ),
+            send("failed", '{"success":false,"message":"No such agent a1"}'),
+            send("broadcast", '{"success":true}', {
+              type: "broadcast",
+              message: "All stop.",
+            }),
+            {
+              action_id: "canonical",
+              name: "Task",
+              arguments: {},
+              canonical: {
+                subagent: { agent_name: "reviewer", prompt: "Review **it**." },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    const open = async (i: number) => {
+      fireEvent.click(calls[i]!.querySelector("button")!);
+      const dialog = await screen.findByRole("dialog");
+      const text = dialog.textContent;
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      return text;
+    };
+    expect(await open(0)).toContain("Delivered");
+    expect(await open(1)).toContain("Resumed it with the message");
+    expect(await open(2)).toContain("No such agent a1");
+    expect(calls[3]!.querySelector("button")!.textContent).toBe("Broadcast");
+    const task = await open(4);
+    expect(task).toContain("reviewer");
+    expect(task).toContain("Review it.");
   });
 });

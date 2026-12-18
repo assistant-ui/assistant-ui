@@ -223,6 +223,69 @@ const outputOf = (action: Action) =>
     .join("\n")
     .trim();
 
+const SEND_MESSAGE = new Set(["sendmessage", "send_message"]);
+const isSendMessage = (action: Action) =>
+  SEND_MESSAGE.has((action.name ?? "").toLowerCase());
+
+/** The id a subagent call gave the agent it started: recorded, or in what the call returned (`agentId: …`). */
+const agentIdOf = (action: Action) =>
+  action.canonical?.subagent?.agent_identifier ??
+  /\bagentId:\s*([\w-]+)/.exec(outputOf(action))?.[1];
+
+function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
+  const agents = new Map<string, string>();
+  for (const entry of document.trajectories) {
+    for (const step of entry.steps) {
+      for (const action of step.actions ?? []) {
+        if (kindOf(action) !== "task") continue;
+        const id = agentIdOf(action);
+        const name =
+          str(action.arguments?.["description"]) ??
+          action.canonical?.subagent?.agent_name;
+        if (id && name) agents.set(id, name);
+      }
+    }
+  }
+  return agents;
+}
+
+/** Who a SendMessage call wrote to: the description its agent was started with, else its id. */
+const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
+  const args = action.arguments ?? {};
+  const to = str(args["to"]) ?? str(args["recipient"]);
+  return to === undefined ? undefined : (agents.get(to) ?? to);
+};
+
+/** What became of a sent message, in a few words, and whether it failed. */
+function deliveryOf(action: Action): { text: string; failed: boolean } {
+  const output = outputOf(action);
+  let result: Record<string, unknown> | undefined;
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (typeof parsed === "object" && parsed !== null) {
+      result = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Not JSON: say its first line.
+  }
+  const message = str(result?.["message"]) ?? str(result?.["error"]);
+  if (atifActionFailed(action) || result?.["success"] === false) {
+    const text =
+      action.error?.message ??
+      message ??
+      (output.split("\n", 1)[0] || "Not delivered");
+    return { text, failed: true };
+  }
+  const text = !result
+    ? output.split("\n", 1)[0] || "Sent"
+    : str(result["resumedAgentId"])
+      ? "Resumed it with the message"
+      : message?.startsWith("Message queued")
+        ? "Queued for its next step"
+        : "Delivered";
+  return { text, failed: false };
+}
+
 type CallState = "done" | "failed" | "unknown";
 
 const stateOf = (action: Action): CallState =>
@@ -247,6 +310,8 @@ interface Response {
 
 interface TranscriptContextValue {
   lineage: AtifLineage;
+  /** Each subagent the run started, by its id: the description it was started with. */
+  agents: ReadonlyMap<string, string>;
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -276,9 +341,10 @@ export function AtifTranscript({
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const agents = useMemo(() => agentsOf(document), [document]);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, scroller }),
-    [lineage, scroller],
+    () => ({ lineage, agents, scroller }),
+    [lineage, agents, scroller],
   );
   const root = lineage.roots[0];
   const model =
@@ -1088,7 +1154,11 @@ function inlineDiffHunksOf(action: Action, kind: ToolKind): DiffLine[][] {
   return [];
 }
 
-function labelOf(action: Action, cwd: string | undefined): ToolLabel {
+function labelOf(
+  action: Action,
+  cwd: string | undefined,
+  agents: ReadonlyMap<string, string>,
+): ToolLabel {
   const args = action.arguments ?? {};
   const canonical = action.canonical;
   const kind = kindOf(action);
@@ -1229,6 +1299,14 @@ function labelOf(action: Action, cwd: string | undefined): ToolLabel {
       };
     }
     default: {
+      if (isSendMessage(action)) {
+        const to = recipientOf(action, agents);
+        return to
+          ? { verb: "Message to", subject: to }
+          : {
+              verb: str(args["type"]) === "broadcast" ? "Broadcast" : "Message",
+            };
+      }
       const summary = atifActionSummary(action);
       return {
         verb: action.name ?? "Tool",
@@ -1250,7 +1328,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage } = useTranscript();
+  const { lineage, agents } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -1259,7 +1337,7 @@ function ToolCall({
   const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   const kind = kindOf(action);
   const Icon = KIND_ICON[kind];
-  const label = labelOf(action, cwd);
+  const label = labelOf(action, cwd, agents);
   const failed = atifActionFailed(action);
   const error = failed
     ? (
@@ -2252,9 +2330,9 @@ function CallResponse({
   anchor: ResponseAnchor;
   trigger: RefObject<HTMLElement | null>;
 }) {
-  const { scroller } = useTranscript();
+  const { scroller, agents } = useTranscript();
   const { action, command, cwd } = response;
-  const label = labelOf(action, cwd);
+  const label = labelOf(action, cwd, agents);
   const title = (
     command?.text ??
     shellCommandOf(action) ??
@@ -2430,6 +2508,8 @@ function ResponseBody({ response }: { response: Response }) {
     );
   }
 
+  if (isSendMessage(action)) return <MessageResponse action={action} />;
+
   const output = outputOf(action);
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -2455,6 +2535,101 @@ function ResponseBody({ response }: { response: Response }) {
           </p>
         ) : null}
       </Section>
+    </div>
+  );
+}
+
+const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
+
+/** Markdown at the popover's small size, folded to its first lines when long. */
+function Folded({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = countLines(text) > 8 || text.length > 600;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div
+        className={cn(
+          SMALL_TEXT,
+          "w-full",
+          long &&
+            !open &&
+            "max-h-[8lh] overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
+        )}
+      >
+        <Markdown text={text} />
+      </div>
+      {long ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm text-xs outline-none focus-visible:ring-2"
+        >
+          {open ? "Show less" : "Show all"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A message to another agent: who it went to, its gist, its words, and what became of it. */
+function MessageResponse({ action }: { action: Action }) {
+  const { agents } = useTranscript();
+  const args = action.arguments ?? {};
+  const to = recipientOf(action, agents);
+  const summary = str(args["summary"]);
+  const message = args["message"] ?? args["content"];
+  const delivery = deliveryOf(action);
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-0.5">
+        <p className="text-sm font-medium">
+          {to
+            ? `Message to ${to}`
+            : str(args["type"]) === "broadcast"
+              ? "Broadcast"
+              : "Message"}
+        </p>
+        {summary ? (
+          <p className="text-muted-foreground text-xs">{summary}</p>
+        ) : null}
+      </div>
+      {typeof message === "string" ? (
+        <Folded text={message} />
+      ) : message !== undefined ? (
+        <SyntaxHighlighter
+          code={JSON.stringify(message, null, 2)}
+          language="json"
+          theme={THEME}
+          className={BOXED_CODE}
+        />
+      ) : null}
+      <p
+        className={cn(
+          "text-xs",
+          delivery.failed ? STATE_COLOR.failed : "text-muted-foreground",
+        )}
+      >
+        {delivery.text}
+      </p>
+      <details className="group text-xs">
+        <summary className="text-muted-foreground hover:text-foreground select-none">
+          Raw call
+        </summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <SyntaxHighlighter
+            code={JSON.stringify(args, null, 2)}
+            language="json"
+            theme={THEME}
+            className={BOXED_CODE}
+          />
+          {outputOf(action) ? (
+            <pre className="text-foreground/90 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+              {outputOf(action)}
+            </pre>
+          ) : null}
+        </div>
+      </details>
     </div>
   );
 }
@@ -2499,13 +2674,19 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
       </Section>
     );
   }
-  if (kind === "task" && typeof args["prompt"] === "string") {
+  const prompt = str(args["prompt"]) ?? action.canonical?.subagent?.prompt;
+  if (kind === "task" && prompt !== undefined) {
+    const description =
+      str(args["description"]) ?? action.canonical?.subagent?.agent_name;
     return (
-      <Section label="Prompt">
-        <div className="text-foreground/90 text-xs leading-relaxed">
-          <Markdown text={args["prompt"]} />
-        </div>
-      </Section>
+      <>
+        {description ? (
+          <p className="text-sm font-medium">{description}</p>
+        ) : null}
+        <Section label="Prompt">
+          <Folded text={prompt} />
+        </Section>
+      </>
     );
   }
   if (Object.keys(args).length === 0) return null;
