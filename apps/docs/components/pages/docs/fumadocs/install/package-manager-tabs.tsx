@@ -7,6 +7,12 @@ import { analytics } from "@/lib/analytics";
 const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm", "vlt"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
+// Expo CLI picks npm, yarn, pnpm or bun from the lockfile and falls back to npm.
+type ExpoPackageManager = Exclude<PackageManager, "vlt">;
+const EXPO_PACKAGE_MANAGERS = PACKAGE_MANAGERS.filter(
+  (pm): pm is ExpoPackageManager => pm !== "vlt",
+);
+
 function getInstallCommand(pm: PackageManager, packages: string[]): string {
   const pkgList = packages.join(" ");
   switch (pm) {
@@ -42,7 +48,10 @@ function getShadcnCommand(pm: PackageManager, urls: string[]): string {
   }
 }
 
-function getExpoInstallCommand(pm: PackageManager, packages: string[]): string {
+function getExpoInstallCommand(
+  pm: ExpoPackageManager,
+  packages: string[],
+): string {
   const pkgList = packages.join(" ");
   switch (pm) {
     case "npm":
@@ -55,8 +64,6 @@ function getExpoInstallCommand(pm: PackageManager, packages: string[]): string {
       return `npx expo install --bun ${pkgList}`;
     case "xpm":
       return `xpx expo install ${pkgList}`;
-    case "vlt":
-      return `vlx expo install ${pkgList}`;
   }
 }
 
@@ -77,12 +84,12 @@ function getAssistantUiAddCommand(pm: PackageManager, items: string[]): string {
   }
 }
 
-function CommandTabs({
+function CommandTabs<T extends PackageManager>({
   getCommand,
-  packageManagers = PACKAGE_MANAGERS,
+  packageManagers,
 }: {
-  getCommand: (pm: PackageManager) => string;
-  packageManagers?: readonly PackageManager[];
+  getCommand: (pm: T) => string;
+  packageManagers: readonly T[];
 }) {
   const lastPicked = useRef<string | null>(null);
   const commands = Object.fromEntries(
@@ -108,7 +115,12 @@ export function PackageManagerTabs({
 }: {
   packages: string[];
 }): React.ReactElement {
-  return <CommandTabs getCommand={(pm) => getInstallCommand(pm, packages)} />;
+  return (
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getInstallCommand(pm, packages)}
+    />
+  );
 }
 
 export function ExpoInstallTabs({
@@ -117,7 +129,10 @@ export function ExpoInstallTabs({
   packages: string[];
 }): React.ReactElement {
   return (
-    <CommandTabs getCommand={(pm) => getExpoInstallCommand(pm, packages)} />
+    <CommandTabs
+      packageManagers={EXPO_PACKAGE_MANAGERS}
+      getCommand={(pm) => getExpoInstallCommand(pm, packages)}
+    />
   );
 }
 
@@ -127,7 +142,10 @@ export function AssistantUiAddTabs({
   items: string[];
 }): React.ReactElement {
   return (
-    <CommandTabs getCommand={(pm) => getAssistantUiAddCommand(pm, items)} />
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getAssistantUiAddCommand(pm, items)}
+    />
   );
 }
 
@@ -136,5 +154,10 @@ export function ShadcnInstallTabs({
 }: {
   urls: string[];
 }): React.ReactElement {
-  return <CommandTabs getCommand={(pm) => getShadcnCommand(pm, urls)} />;
+  return (
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getShadcnCommand(pm, urls)}
+    />
+  );
 }
