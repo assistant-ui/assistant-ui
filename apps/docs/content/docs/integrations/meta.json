@@ -9,6 +9,7 @@
     "observability",
     "auth",
     "persistence",
+    "memory",
     "attachments"
   ]
 }

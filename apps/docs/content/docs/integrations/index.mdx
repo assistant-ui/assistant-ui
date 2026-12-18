@@ -21,7 +21,7 @@ flowchart LR
     server -->|"observability tools (e.g. Langfuse, LangSmith)"| provider
 ```
 
-**Agent frameworks** like Mastra take over the API route. **Gateways** swap the upstream provider URL. **Observability** logs or traces every call. **Auth** gates the route and scopes per-user data. **Persistence** and **attachments** are adapter recipes for storing chat data outside the default in-memory path. **Voice** connects browser audio to a realtime model through a voice adapter.
+**Agent frameworks** like Mastra take over the API route. **Gateways** swap the upstream provider URL. **Observability** logs or traces every call. **Auth** gates the route and scopes per-user data. **Persistence** and **attachments** are adapter recipes for storing chat data outside the default in-memory path. **Memory** keeps what the assistant learns about a user across threads. **Voice** connects browser audio to a realtime model through a voice adapter.
 
 ## Frameworks
 
@@ -151,6 +151,18 @@ Store threads and messages outside AssistantCloud.
     title="Thread list adapters"
     description="The RemoteThreadListAdapter and ExternalStoreThreadListAdapter contracts and the cases a production list handles."
     href="/docs/integrations/persistence/thread-list-adapters"
+  />
+</Cards>
+
+## Memory
+
+Remember each user across threads: their preferences, their work, what they said last week.
+
+<Cards>
+  <Card
+    title="supermemory"
+    description="Profile and relevant memories in every turn through withSupermemory, one document per thread, and a forget button with the Memory element."
+    href="/docs/integrations/memory/supermemory"
   />
 </Cards>
 
