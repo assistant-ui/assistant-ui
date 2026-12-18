@@ -1,5 +1,12 @@
 # @assistant-ui/react-generative-ui
 
+## 0.1.15
+
+### Patch Changes
+
+- Updated dependencies [[`1eb8074`](https://github.com/assistant-ui/assistant-ui/commit/1eb80742372ece1ecd3f8fe54bf3cbe450211350), [`a0604e1`](https://github.com/assistant-ui/assistant-ui/commit/a0604e15224ae09088db38362cdddbc434f38dcd)]:
+  - @assistant-ui/generative-ui@0.0.16
+
 ## 0.1.14
 
 ### Patch Changes

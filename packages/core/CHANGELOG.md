@@ -1,5 +1,53 @@
 # @assistant-ui/core
 
+## 0.3.43
+
+### Patch Changes
+
+- [#11434](https://github.com/assistant-ui/assistant-ui/pull/11434) [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b) - Runtime adapters handle agent input more defensively: ([@Yonom](https://github.com/Yonom))
+  
+  - `react-google-adk`: a confirmation request maps onto a tool call only when every call under that id has the quoted name and arguments; tool-result grouping no longer scans quadratically.
+  - `react-ag-ui`: JSON Patch state and activity deltas that copy past a size limit are rejected, and a patch no longer writes into the received event.
+  - `react-a2a`: data parts nested deeper than 16 levels are rendered as compact JSON instead of indented JSON.
+  - `eve`: a stored event without `data` is skipped, and a typed answer to a free-form question is not sent as the approve option.
+  - `react-opencode` and core: a permission or question request is paired with its call by message id and call id, and a tool part's approval is answered from that part when calls in one message share an id.
+
+- [#11426](https://github.com/assistant-ui/assistant-ui/pull/11426) [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529) - Changing the Cloud `scopeId` (or replacing the thread list adapter with one that declares a different `storeKey`) drops the open new-thread draft on the next thread list reload (the Cloud thread list runtimes reload automatically), including its typed text, attachments and a first message still waiting for its thread to be created, and opens an empty draft in the new scope. A replacement within the same scope keeps the draft as before. ([@Yonom](https://github.com/Yonom))
+
+- [#11423](https://github.com/assistant-ui/assistant-ui/pull/11423) [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce) - Assistant frames: a frame tool whose name the page already uses, or that another frame tool also claims, is not registered (the page's tool stays unchanged and a warning is logged), and `AssistantFrameProvider` validates tool call arguments against the tool's Standard Schema before `execute`, like page tools. ([@Yonom](https://github.com/Yonom))
+
+- [#11433](https://github.com/assistant-ui/assistant-ui/pull/11433) [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322) - Messages from hosts, backends and storage no longer crash rendering when a field has an unexpected shape: ([@Yonom](https://github.com/Yonom))
+  
+  - A message status with an unknown `type`, a missing, empty or non-string message id, or a non-object entry in an external message list falls back or is skipped.
+  - A tool result whose `toolName` differs from its call is joined by `toolCallId` and keeps the call's name.
+  - A tool call whose `approval` cannot be read (from storage or from a host's converted messages) is dropped instead of shown ungated, and malformed `mcp` metadata is removed.
+  - Malformed interactable snapshot entries in message metadata are skipped.
+  - `stableStringifyToolArgs` keys nested values by short ids, so long keys no longer slow it quadratically.
+
+- [#11438](https://github.com/assistant-ui/assistant-ui/pull/11438) [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d) - Small runtime fixes: ([@Yonom](https://github.com/Yonom))
+  
+  - Generative UI: a node `key` that is not a string or number falls back to its position, and a very long `children` list no longer overflows the stack.
+  - `defaultDirectiveFormatter.serialize` quotes labels and ids that contain line breaks or other control characters.
+  - `respondToToolApproval` rejects an `optionId` that the request declares more than once.
+  - The local runtime waits for a final result before resuming after a human tool or undecided approval receives a preliminary one.
+  - `RemoteThreadList` gives the first new thread a per-process local id where there is no `document` (Ink, React Native).
+  - Image media type checks read only the data URL header, and replaying an interactable update with many added items is linear.
+  - `@assistant-ui/ai-sdk`: a tool result's `_meta.ui.resourceUri` opens an MCP App only for calls marked as MCP calls, and a timed-out MCP connection attempt is cancelled.
+  - `@assistant-ui/react-a2a`: artifacts with non-string `artifactId`, `name` or `description` are refused as malformed.
+  - `@assistant-ui/react-opencode`: a tool attachment without a url is omitted instead of throwing.
+
+- [#11422](https://github.com/assistant-ui/assistant-ui/pull/11422) [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b) - Frontend tools run only for calls made live in the current session, with the arguments the thread shows: ([@Yonom](https://github.com/Yonom))
+  
+  - Tool calls brought in by `thread.import()`, `thread.reset(initialMessages)`, a branch switch, a thread switch (AG-UI), a chat switch (`useAISDKRuntime`), a late `messageRepository`, or a load that publishes messages in the same commit that ends loading are history and do not run.
+  - Restored calls that repeat a tool call id stay history, and a call without an id gets the same fallback id on every conversion.
+  - The fallback id comes from the message id and the call's position, so a host that supplies neither message ids nor tool call ids gives a regenerated message's call the id of the call it replaces, and that call does not run. Supply either id to run it.
+  - A call whose arguments or tool name change before it is handed to `execute` runs with what the thread shows; a `human()` request made after the arguments changed is rejected.
+  - A call is not handed to `execute` when its run ended in an error before the provider answered or gated it.
+  - On the local runtime, a result added while the run is streaming stays on its call only while the call's name and arguments are unchanged.
+  - `@assistant-ui/ai-sdk` skips a message part that repeats a tool call id.
+- Updated dependencies [[`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e)]:
+  - assistant-stream@0.3.62
+
 ## 0.3.42
 
 ### Patch Changes

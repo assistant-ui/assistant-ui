@@ -1,5 +1,11 @@
 # cmdfold
 
+## 0.1.3
+
+### Patch Changes
+
+- [#11418](https://github.com/assistant-ui/assistant-ui/pull/11418) [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af) - The `cmdfold` CLI prints control characters and bidirectional controls as `\uXXXX` escapes when its output goes to a terminal. A command could hide itself from the person reviewing it, for example with an erase-line sequence or a carriage return inside a comment, so that the screen showed a different command from the one that runs. Piped output is unchanged. ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.2
 
 ### Patch Changes

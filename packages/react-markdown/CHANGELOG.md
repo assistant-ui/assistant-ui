@@ -1,5 +1,15 @@
 # @assistant-ui/react-markdown
 
+## 0.14.29
+
+### Patch Changes
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - `MarkdownTextPrimitive` shows markdown nested deeper than 100 levels as its source text, so a message made of a few thousand `>` or list markers no longer overflows the stack while rendering and takes the whole chat down with it. ([@Yonom](https://github.com/Yonom))
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - Keep preprocessing linear for lines that open `\[` display math and never close it ([@Yonom](https://github.com/Yonom))
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - Keep the inline bracket rewrite linear on a line with many unclosed `\(` openers ([@Yonom](https://github.com/Yonom))
+
 ## 0.14.28
 
 ### Patch Changes
