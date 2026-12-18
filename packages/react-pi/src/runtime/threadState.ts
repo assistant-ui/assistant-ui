@@ -49,7 +49,8 @@ export interface PiThreadState {
   /** Index into `messages` of the assistant message currently streaming, or
    * `undefined` when not streaming. */
   streamingMessageIndex: number | undefined;
-  /** Live streaming tool output, keyed by `toolCallId`. */
+  /** Live streaming tool output, keyed by `toolCallId`. Bounded: only the
+   * most recent tool calls are kept. */
   toolExecutions: Readonly<Record<string, PiToolExecutionState>>;
   runStatus: PiRunStatus;
   queue: { steering: readonly string[]; followUp: readonly string[] };
@@ -181,22 +182,48 @@ const replaceAt = <T>(arr: readonly T[], index: number, value: T): T[] => {
   return next;
 };
 
+/** Upper bound on buffered tool executions. The stream picks their ids and
+ * each tool event copies the whole buffer, so its size must not follow the
+ * stream; only the tool calls still in flight need an entry. */
+const MAX_TOOL_EXECUTIONS = 128;
+
+/** Leave room for one new entry. A full buffer sheds its older half at once
+ * instead of one entry per event, so a stream of new ids rebuilds the record
+ * once per `MAX_TOOL_EXECUTIONS / 2` events rather than on every event. */
+const trimToolExecutions = (
+  toolExecutions: PiThreadState["toolExecutions"],
+): PiThreadState["toolExecutions"] => {
+  const ids = Object.keys(toolExecutions);
+  if (ids.length < MAX_TOOL_EXECUTIONS) return toolExecutions;
+  return Object.fromEntries(
+    ids.slice(-MAX_TOOL_EXECUTIONS / 2).map((id) => [id, toolExecutions[id]!]),
+  );
+};
+
 const upsertToolExecution = (
   state: PiThreadState,
   toolCallId: string,
   patch: Partial<PiToolExecutionState>,
-): PiThreadState => ({
-  ...state,
-  toolExecutions: {
-    ...state.toolExecutions,
-    [toolCallId]: {
-      toolCallId,
-      status: "running",
-      ...state.toolExecutions[toolCallId],
-      ...patch,
+): PiThreadState => {
+  const toolExecutions = Object.prototype.hasOwnProperty.call(
+    state.toolExecutions,
+    toolCallId,
+  )
+    ? state.toolExecutions
+    : trimToolExecutions(state.toolExecutions);
+  return {
+    ...state,
+    toolExecutions: {
+      ...toolExecutions,
+      [toolCallId]: {
+        toolCallId,
+        status: "running",
+        ...toolExecutions[toolCallId],
+        ...patch,
+      },
     },
-  },
-});
+  };
+};
 
 export const removeHostUiRequest = (
   state: PiThreadState,
