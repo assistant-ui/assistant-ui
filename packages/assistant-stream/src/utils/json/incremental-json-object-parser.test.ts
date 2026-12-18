@@ -252,6 +252,19 @@ describe("IncrementalJsonObjectParser", () => {
     });
   });
 
+  it("publishes held-back values as final arguments", () => {
+    const text = `{"values":[${"[],".repeat(20_000)}`;
+    const parser = IncrementalJsonObjectParser.from(text);
+    const args = parser.currentArgs;
+    const partial = parser.append("[1],");
+
+    expect(partial.currentArgs).toBe(args);
+    expect(JSON.stringify(partial.finalArgs)).toBe(
+      JSON.stringify(parsePartialJsonObject(`${text}[1],`)),
+    );
+    expect(partial.currentArgs).toBe(partial.finalArgs);
+  });
+
   it("publishes every delta of a string that follows a small tree", () => {
     let parser = IncrementalJsonObjectParser.from(
       `{"values":[${"1,".repeat(200)}1],"text":"`,
