@@ -13,14 +13,8 @@ export function isSupersededException(
   properties: Record<string, unknown> | undefined,
 ): boolean {
   const list = properties?.["$exception_list"];
-  return (
-    Array.isArray(list) &&
-    list.some(
-      (entry) =>
-        typeof entry === "object" &&
-        entry !== null &&
-        // posthog-js words a DOMException as `${name}: ${message}`.
-        String((entry as { value?: unknown }).value).endsWith(SUPERSEDED),
-    )
-  );
+  if (!Array.isArray(list) || list.length !== 1) return false;
+  const value = (list[0] as { value?: unknown } | null)?.value;
+  // posthog-js words a DOMException as `${name}: ${message}`.
+  return value === SUPERSEDED || value === `AbortError: ${SUPERSEDED}`;
 }

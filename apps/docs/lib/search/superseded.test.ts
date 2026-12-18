@@ -25,6 +25,21 @@ describe("superseded searches", () => {
         ],
       }),
     ).toBe(false);
+    expect(
+      isSupersededException({
+        $exception_list: [
+          { type: "Error", value: `Request failed: ${SUPERSEDED}` },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      isSupersededException({
+        $exception_list: [
+          { type: "TypeError", value: "Failed to fetch" },
+          { type: "DOMException", value: `AbortError: ${SUPERSEDED}` },
+        ],
+      }),
+    ).toBe(false);
     expect(isSupersededException({})).toBe(false);
     expect(isSupersededException(undefined)).toBe(false);
   });
