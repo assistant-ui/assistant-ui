@@ -84,6 +84,29 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     ),
   ],
   [
+    "a substitution inside another command stays whole",
+    "cd $(git rev-parse --show-toplevel | head -1) && find $(git ls-files | xargs dirname) -delete; export K=$(a | b)",
+    lines(
+      "cd $(git rev-parse --show-toplevel | head -1) &&",
+      "  find $(git ls-files | xargs dirname) -delete;",
+      "export K=$(a | b)",
+    ),
+  ],
+  [
+    "an assigned substitution with a here-string, a group or a # in a word",
+    'x=$(tr a-z A-Z <<< "$v" | head -1); y=$(echo x#y | cat)',
+    lines(
+      "x=$(",
+      '  tr a-z A-Z <<< "$v" |',
+      "    head -1",
+      ");",
+      "y=$(",
+      "  echo x#y |",
+      "    cat",
+      ")",
+    ),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),
@@ -265,12 +288,35 @@ describe("fold", () => {
   ];
 
   // Bash prints a function's body in one canonical form, so the same print means the same command.
-  // Bash 3.2 prints a `$( )`'s text as written, so there a fold inside one shows only as the blanks it adds.
-  const flat = (printed: string | null) => printed?.replace(/\s+/g, "") ?? null;
+  // Bash 3.2 prints a `$( )`'s text as written, so there a fold inside one shows as the blanks it adds. Only the
+  // blanks inside a `$( )` (and around its operators) are evened out; the rest is compared exactly.
+  const evenSubstitutions = (printed: string | null) => {
+    if (printed === null) return null;
+    let out = "";
+    for (let i = 0; i < printed.length; i++) {
+      if (!printed.startsWith("$(", i)) {
+        out += printed[i];
+        continue;
+      }
+      let depth = 0;
+      let j = i + 1;
+      for (; j < printed.length; j++) {
+        if (printed[j] === "(") depth++;
+        else if (printed[j] === ")" && --depth === 0) break;
+      }
+      out += `$(${printed
+        .slice(i + 2, j)
+        .replace(/\s+/g, " ")
+        .replace(/ ?(\|\||&&|\||;) ?/g, "$1 ")
+        .trim()})`;
+      i = j;
+    }
+    return out;
+  };
   it.each(commands)("parses to the same command: %j", (command) => {
-    const folded = parse(fold(command));
-    if (command.includes("$(")) expect(flat(folded)).toBe(flat(parse(command)));
-    else expect(folded).toBe(parse(command));
+    expect(evenSubstitutions(parse(fold(command)))).toBe(
+      evenSubstitutions(parse(command)),
+    );
   });
 
   it("takes linear time over long runs of blanks", () => {

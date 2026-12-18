@@ -95,6 +95,8 @@ export function fold(command: string): string {
   let naming = false;
   /** The depths a `$(` that runs a chain opened. */
   const substitutions: number[] = [];
+  /** Where the value of an assignment that starts a command begins (`k=` then `$(`). */
+  let assignsAt = -1;
 
   const token = (from: number, to: number) => {
     if (line.first < 0) line.first = from;
@@ -181,11 +183,15 @@ export function fold(command: string): string {
       c === "$" &&
       s[i + 1] === "(" &&
       s[i + 2] !== "(" &&
+      i === assignsAt &&
       !inTest &&
-      holdsChain(s, i + 2)
+      !pattern &&
+      holdsChain(s, i + 2) &&
+      endsWord(s, skipGroup(s, i + 2, ")"))
     ) {
-      // A command substitution that runs a chain (`k=$(a | b)`) lays its commands out as a command of its own: a break
-      // after `$(`, and its `)` on a line of its own.
+      // An assignment whose whole value is a command substitution running a chain (`k=$(a | b)`) lays the chain out as
+      // a command of its own: a break after `$(`, and its `)` on a line of its own. A substitution inside another
+      // command (`cd $(…) && …`) stays whole, so that command stays on one line.
       i += 2;
       open();
       substitutions.push(depth);
@@ -255,6 +261,7 @@ export function fold(command: string): string {
     } else {
       const word = at(WORD, s, i)?.[0] ?? c;
       i += word.length;
+      if (placed && /^[A-Za-z_]\w*=$/.test(word)) assignsAt = i;
       const whole = i >= s.length || DELIMITER.test(s[i]!);
       // `function name` defines a function, whose body comes next.
       if (naming && !placed) {
@@ -375,8 +382,11 @@ function holdsChain(s: string, i: number): boolean {
     else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
     else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
       i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
-    else if (c === "(" || c === "<" || c === "\n" || c === "#") return false;
-    else if (c === ")") return false;
+    else if (c === "(") i = skipGroup(s, i + 1, ")");
+    else if (s.startsWith("<<<", i)) i += 3;
+    else if (s.startsWith("<<", i)) return false;
+    else if (c === "#" && DELIMITER.test(s[i - 1]!)) return false;
+    else if (c === "\n" || c === ")") return false;
     else if (c === "|" || c === ";" || c === "&") {
       // Not a redirection's `>|`, `>&` or `&>`.
       if (s[i - 1] === ">" || (c === "&" && s[i + 1] === ">")) i++;
@@ -385,6 +395,10 @@ function holdsChain(s: string, i: number): boolean {
   }
   return false;
 }
+
+/** Whether `i` ends a word: the end, or a blank or operator next. */
+const endsWord = (s: string, i: number) =>
+  i >= s.length || DELIMITER.test(s[i]!);
 
 /** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */
 function skipGroup(s: string, i: number, close: string): number {

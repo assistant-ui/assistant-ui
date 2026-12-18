@@ -1326,5 +1326,7 @@ describe("AtifTranscript", () => {
     expect(
       [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
     ).toEqual(["$k", "$k"]);
+    for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
+      expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
   });
 });

@@ -155,9 +155,10 @@ function withVariables(node: HastContent): HastContent[] {
     out.push({
       type: "element",
       tagName: "span",
+      // As the highlighter colors every token: light-dark(), which follows the page's color-scheme.
       properties: {
         "data-var": "",
-        className: ["text-[#e36209]", "dark:text-[#f69d50]"],
+        style: "color:light-dark(#e36209,#f69d50)",
       },
       children: [{ type: "text", value: match[0] }],
     });
@@ -2356,8 +2357,12 @@ function CommandPiece({
           }
           // github-light leaves `$k` in the text color: give a shell variable outside a string the theme's
           // variable orange.
+          const muted = String(node.properties["class"] ?? "").includes(
+            "text-muted-foreground",
+          );
           if (
             piece.language === "bash" &&
+            !muted &&
             /#24292e/i.test(String(node.properties["style"] ?? ""))
           ) {
             node.children = node.children.flatMap(withVariables);

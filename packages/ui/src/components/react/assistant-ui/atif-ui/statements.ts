@@ -253,8 +253,27 @@ const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
  * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
  */
+/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. */
+function closeOf(line: string, i: number): number {
+  let depth = 1;
+  let quote = "";
+  for (; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
 function commandsOf(line: string): string[][] {
   const commands: string[][] = [[]];
+  /** The commands inside `$( )` and `( )` groups, after the line's own. */
+  const inner: string[][] = [];
   let word = "";
   let quote = "";
   let target = false;
@@ -263,9 +282,30 @@ function commandsOf(line: string): string[][] {
     if (word) target = false;
     word = "";
   };
+  const atCommandStart = () =>
+    word === "" && commands[commands.length - 1]!.length === 0;
+  /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
+  const substitution = (i: number): number => {
+    const end = closeOf(line, i + 2);
+    if (end < 0) {
+      inner.push(...commandsOf(line.slice(i + 2)));
+      return line.length;
+    }
+    inner.push(...commandsOf(line.slice(i + 2, end - 1)));
+    word += "$(…)";
+    return end;
+  };
   for (let i = 0; i < line.length;) {
     const c = line[i]!;
     if (quote) {
+      if (
+        quote === '"' &&
+        line.startsWith("$(", i) &&
+        !line.startsWith("$((", i)
+      ) {
+        i = substitution(i);
+        continue;
+      }
       word += c;
       if (c === "\\" && quote === '"') word += line[++i] ?? "";
       else if (c === quote) quote = "";
@@ -291,6 +331,53 @@ function commandsOf(line: string): string[][] {
     // A comment runs to the end of the line.
     if (c === "#" && word === "") break;
     const rest = line.slice(i);
+    // A test is one command, whatever its `&&`, `||` and parentheses.
+    if (atCommandStart() && /^\[\[\s/.test(rest)) {
+      const end = rest.indexOf("]]");
+      const test = end < 0 ? rest : rest.slice(0, end + 2);
+      commands[commands.length - 1]!.push("[[", test.slice(2).trim());
+      i += test.length;
+      continue;
+    }
+    if (rest.startsWith("$((")) {
+      // Arithmetic, a word of its own, to its matching `))`.
+      const end = closeOf(line, i + 3);
+      if (end >= 0 && line[end] === ")") {
+        word += line.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
+    }
+    if (rest.startsWith("$(")) {
+      i = substitution(i);
+      continue;
+    }
+    if (c === "(") {
+      const end = closeOf(line, i + 1);
+      if (atCommandStart()) {
+        // A subshell: its commands are commands of their own.
+        inner.push(
+          ...commandsOf(
+            end < 0 ? line.slice(i + 1) : line.slice(i + 1, end - 1),
+          ),
+        );
+        i = end < 0 ? line.length : end;
+        continue;
+      }
+      // Part of a word: an array (`files=(a b)`), a pattern.
+      const group = end < 0 ? line.slice(i) : line.slice(i, end);
+      word += group;
+      i += group.length;
+      continue;
+    }
+    // A `)` whose `(` is on a line before (a folded group): the command ends.
+    if (c === ")") {
+      push();
+      target = false;
+      commands.push([]);
+      i++;
+      continue;
+    }
     const redirect = REDIRECT.exec(rest);
     if (redirect) {
       if (/^[0-9]+$/.test(word)) word = "";
@@ -300,22 +387,6 @@ function commandsOf(line: string): string[][] {
       const fd = /^[0-9-]+/.exec(line.slice(i));
       if (redirect[0].endsWith("&") && fd) i += fd[0].length;
       else target = true;
-      continue;
-    }
-    if (rest.startsWith("$((")) {
-      // Arithmetic, a word of its own.
-      const end = rest.indexOf("))");
-      word += end < 0 ? rest : rest.slice(0, end + 2);
-      i += end < 0 ? rest.length : end + 2;
-      continue;
-    }
-    // A command substitution's commands and a `( )` group's are commands of their own.
-    const group = /^(?:\$\(|[()])/.exec(rest);
-    if (group) {
-      push();
-      target = false;
-      commands.push([]);
-      i += group[0].length;
       continue;
     }
     const control = CONTROL.exec(rest);
@@ -330,7 +401,7 @@ function commandsOf(line: string): string[][] {
     i++;
   }
   push();
-  return commands.filter((words) => words.length > 0);
+  return [...commands, ...inner].filter((words) => words.length > 0);
 }
 
 const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
