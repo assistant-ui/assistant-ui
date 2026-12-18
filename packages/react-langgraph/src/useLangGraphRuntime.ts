@@ -148,15 +148,15 @@ const isSpokenMessage = (message: LangChainMessage) =>
   (message.type === "human" || message.type === "ai") &&
   getMessageModality(message.additional_kwargs) !== undefined;
 
+/** An id LangGraph routes a resume by: both servers key a resume map by xxh3-128 hex digests and treat any other object as a plain value. */
+const isInterruptId = (key: string) => /^[0-9a-f]{32}$/.test(key);
+
 /** Already keyed by interrupt id, the form LangGraph routes to that interrupt alone. */
-const isResumeMap = (resume: unknown, shownId: string) => {
+const isResumeMap = (resume: unknown) => {
   if (typeof resume !== "object" || resume === null || Array.isArray(resume))
     return false;
   const keys = Object.keys(resume);
-  return (
-    keys.length > 0 &&
-    keys.every((key) => key === shownId || /^[0-9a-f]{32}$/.test(key))
-  );
+  return keys.length > 0 && keys.every(isInterruptId);
 };
 
 const useLangGraphRuntimeImpl = (
@@ -640,7 +640,8 @@ const useLangGraphRuntimeImpl = (
     const command =
       config.command?.resume !== undefined &&
       shown?.id !== undefined &&
-      !isResumeMap(config.command.resume, shown.id)
+      isInterruptId(shown.id) &&
+      !isResumeMap(config.command.resume)
         ? { ...config.command, resume: { [shown.id]: config.command.resume } }
         : config.command;
     const resolvedConfig =
@@ -1213,7 +1214,9 @@ const useLangGraphRuntimeImpl = (
         await handleSendMessage([], {
           command: {
             resume:
-              current.id === undefined ? response : { [current.id]: response },
+              current.id !== undefined && isInterruptId(current.id)
+                ? { [current.id]: response }
+                : response,
           },
         });
       } finally {

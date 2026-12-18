@@ -3017,6 +3017,64 @@ describe("useLangGraphRuntime", () => {
             yield {
               event: "updates",
               data: {
+                __interrupt__: [
+                  {
+                    id: "0123456789abcdef0123456789abcdef",
+                    value: "approval-needed",
+                  },
+                ],
+              },
+            };
+          }
+        });
+        const { result: runtimeResult } = renderHook(() =>
+          useLangGraphRuntime({ stream: streamMock }),
+        );
+        const wrapper = wrapperWithTool(runtimeResult.current, async () => ({
+          ok: true,
+        }));
+        const { result: controls } = renderHook(
+          () => ({
+            send: useLangGraphSend(),
+            command: useLangGraphSendCommand(),
+          }),
+          { wrapper },
+        );
+
+        await act(async () => {
+          controls.current.send([{ type: "human", content: "hello" }], {});
+        });
+        await waitFor(() =>
+          expect(
+            (
+              runtimeResult.current.thread.getState().extras as {
+                interrupt?: unknown;
+              }
+            ).interrupt,
+          ).toEqual({
+            id: "0123456789abcdef0123456789abcdef",
+            value: "approval-needed",
+          }),
+        );
+
+        await act(async () => {
+          controls.current.command({ resume: "approved" });
+        });
+        await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+        expect(streamMock.mock.calls[1]?.[1].command).toEqual({
+          resume: { "0123456789abcdef0123456789abcdef": "approved" },
+        });
+      });
+
+      it("passes a bare resume through when the interrupt id is not a LangGraph id", async () => {
+        const streamMock = vi.fn(async function* (
+          _messages: LangChainMessage[],
+          _config: { command?: unknown },
+        ) {
+          if (streamMock.mock.calls.length === 1) {
+            yield {
+              event: "updates",
+              data: {
                 __interrupt__: [{ id: "int-1", value: "approval-needed" }],
               },
             };
@@ -3054,7 +3112,7 @@ describe("useLangGraphRuntime", () => {
         });
         await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
         expect(streamMock.mock.calls[1]?.[1].command).toEqual({
-          resume: { "int-1": "approved" },
+          resume: "approved",
         });
       });
 
