@@ -229,4 +229,30 @@ describe("statementRole", () => {
       ]);
     }
   });
+
+  it("leaves a line nested past reading as plain text instead of throwing", () => {
+    const deep = (n: number) =>
+      "echo " + "$(".repeat(n) + "rm x" + ")".repeat(n);
+    expect(statementRole(deep(20))).toBe("edit");
+    expect(statementRole(deep(20000))).toBe("neutral");
+    for (const open of ["(", "$(", "<(", "[[ $("])
+      expect(() => statementRole(open.repeat(3500))).not.toThrow();
+    expect(statementRole("(".repeat(20000) + "ls" + ")".repeat(20000))).toBe(
+      "neutral",
+    );
+    expect(() =>
+      statementsOf([deep(20000)], piecesOf(deep(20000)), []),
+    ).not.toThrow();
+  });
+
+  it("ends a [[ ]] test at its own ]], not one inside quotes", () => {
+    expect(statementRole('[[ "a]]b" == x ]] && rm -rf y')).toBe("edit");
+    expect(statementRole("[[ 'a]]' == x ]] && ls")).toBe("read");
+    expect(statementRole("[[ $'a\\']]' == x ]] && rm -rf y")).toBe("edit");
+    expect(statementRole("[[ 'a\\' == x ]] && ls")).toBe("read");
+    expect(statementRole(`[[ "$(printf '%s' "it's")" == x ]] && rm x`)).toBe(
+      "edit",
+    );
+    expect(statementRole("[[ $(echo ']]') == x ]] && rm x")).toBe("edit");
+  });
 });

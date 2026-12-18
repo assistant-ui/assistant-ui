@@ -465,14 +465,49 @@ export function statementRole(
     .replace(/<<<?|<<-/g, "")
     .replace(/(?:[0-9]*&?>>?\|?\s*\/dev\/null|[0-9]*>&[0-9-]+)/g, "");
   if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
-  const roles = commandsOf(first)
-    .map(commandRole)
-    .filter((role) => role !== undefined);
+  let commands: string[][];
+  try {
+    commands = commandsOf(first);
+  } catch (error) {
+    // Nested past what's worth reading: a plain line, neither read nor edit.
+    if (error instanceof TooDeep) return "neutral";
+    throw error;
+  }
+  const roles = commands.map(commandRole).filter((role) => role !== undefined);
   return roles.includes("edit")
     ? "edit"
     : roles.length > 0 && roles.every((role) => role === "read")
       ? "read"
       : "neutral";
+}
+
+/** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
+const MAX_DEPTH = 64;
+class TooDeep extends Error {}
+
+/** Past the `]]` that ends a test starting at `i`, quotes (`$'…'` with its escapes) and substitutions passed over; -1 when it isn't on the line. */
+function testEnd(line: string, i: number): number {
+  let quote = "";
+  for (; i < line.length; i++) {
+    const c = line[i]!;
+    // A substitution has quotes of its own, in double quotes too: passed over whole.
+    if ((quote === "" || quote === '"') && line.startsWith("$(", i)) {
+      const close = closeOf(line, i + 2);
+      if (close < 0) return -1;
+      i = close - 1;
+      continue;
+    }
+    if (quote) {
+      if (c === "\\" && quote !== "'") i++;
+      else if (c === quote[quote.length - 1]) quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "$" && line[i + 1] === "'") {
+      quote = "$'";
+      i++;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (line.startsWith("]]", i)) return i + 2;
+  }
+  return -1;
 }
 
 const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
@@ -496,7 +531,7 @@ function closeOf(line: string, i: number): number {
 }
 
 /** The commands of each `$( )` in a text (a test, an arithmetic expression), not those inside single quotes. */
-function substitutionsIn(text: string): string[][] {
+function substitutionsIn(text: string, depth: number): string[][] {
   const out: string[][] = [];
   let single = false;
   let double = false;
@@ -510,7 +545,10 @@ function substitutionsIn(text: string): string[][] {
     else if (text.startsWith("$(", j)) {
       const close = closeOf(text, j + 2);
       out.push(
-        ...commandsOf(text.slice(j + 2, close < 0 ? undefined : close - 1)),
+        ...commandsOf(
+          text.slice(j + 2, close < 0 ? undefined : close - 1),
+          depth + 1,
+        ),
       );
       if (close < 0) break;
       j = close - 1;
@@ -524,7 +562,8 @@ function substitutionsIn(text: string): string[][] {
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
  * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
  */
-function commandsOf(line: string): string[][] {
+function commandsOf(line: string, depth = 0): string[][] {
+  if (depth > MAX_DEPTH) throw new TooDeep();
   const commands: string[][] = [[]];
   /** The commands inside `$( )` and `( )` groups, after the line's own. */
   const inner: string[][] = [];
@@ -542,10 +581,10 @@ function commandsOf(line: string): string[][] {
   const substitution = (i: number): number => {
     const end = closeOf(line, i + 2);
     if (end < 0) {
-      inner.push(...commandsOf(line.slice(i + 2)));
+      inner.push(...commandsOf(line.slice(i + 2), depth + 1));
       return line.length;
     }
-    inner.push(...commandsOf(line.slice(i + 2, end - 1)));
+    inner.push(...commandsOf(line.slice(i + 2, end - 1), depth + 1));
     word += "$(…)";
     return end;
   };
@@ -587,11 +626,11 @@ function commandsOf(line: string): string[][] {
     const rest = line.slice(i);
     // A test is one command, whatever its `&&`, `||` and parentheses.
     if (atCommandStart() && /^\[\[\s/.test(rest)) {
-      const end = rest.indexOf("]]");
-      const test = end < 0 ? rest : rest.slice(0, end + 2);
+      const end = testEnd(rest, 2);
+      const test = end < 0 ? rest : rest.slice(0, end);
       commands[commands.length - 1]!.push("[[", test.slice(2).trim());
       // A substitution in the test still runs its commands.
-      inner.push(...substitutionsIn(test));
+      inner.push(...substitutionsIn(test, depth));
       i += test.length;
       continue;
     }
@@ -600,7 +639,7 @@ function commandsOf(line: string): string[][] {
       const end = closeOf(line, i + 3);
       if (end >= 0 && line[end] === ")") {
         const arithmetic = line.slice(i, end + 1);
-        inner.push(...substitutionsIn(arithmetic.slice(3, -2)));
+        inner.push(...substitutionsIn(arithmetic.slice(3, -2), depth));
         word += arithmetic;
         i = end + 1;
         continue;
@@ -610,7 +649,10 @@ function commandsOf(line: string): string[][] {
     if (rest.startsWith("<(") || rest.startsWith(">(")) {
       const end = closeOf(line, i + 2);
       inner.push(
-        ...commandsOf(line.slice(i + 2, end < 0 ? undefined : end - 1)),
+        ...commandsOf(
+          line.slice(i + 2, end < 0 ? undefined : end - 1),
+          depth + 1,
+        ),
       );
       word += `${c}(…)`;
       i = end < 0 ? line.length : end;
@@ -627,6 +669,7 @@ function commandsOf(line: string): string[][] {
         inner.push(
           ...commandsOf(
             end < 0 ? line.slice(i + 1) : line.slice(i + 1, end - 1),
+            depth + 1,
           ),
         );
         i = end < 0 ? line.length : end;
@@ -634,7 +677,7 @@ function commandsOf(line: string): string[][] {
       }
       // Part of a word: an array (`files=(a b)`), a pattern. A substitution in it still runs its commands.
       const group = end < 0 ? line.slice(i) : line.slice(i, end);
-      inner.push(...substitutionsIn(group));
+      inner.push(...substitutionsIn(group, depth));
       word += group;
       i += group.length;
       continue;
