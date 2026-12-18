@@ -101,6 +101,5 @@ All messages are wrapped with a channel identifier to avoid conflicts with other
 #### Error Handling
 
 - Tool execution errors are serialized and sent back as error messages
-- Before executing a tool call, the iframe checks its arguments against the tool's Standard Schema (e.g. Zod), since the parent only receives the JSON Schema conversion. Arguments that fail are passed to `experimental_onSchemaValidationError`, or the call is returned as an error
 - Connection failures (timeout, no response) are silently handled - the Host continues to work as an empty ModelContextProvider
 - If the iframe doesn't register any providers, the AssistantFrameHost acts as a no-op empty ModelContextProvider returning `{}` from `getModelContext()`
