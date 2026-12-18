@@ -1106,6 +1106,8 @@ function conventionalRole(tokens: string[]): Role | undefined {
   }
   return undefined;
 }
+/** Builtins that set or print variables, changing no file: `export X=$(…)`, `local x`. */
+const DECLARES = new Set(["export", "local", "readonly", "declare", "typeset"]);
 const KEYWORDS = new Set([
   "if",
   "elif",
@@ -1124,6 +1126,8 @@ const KEYWORDS = new Set([
 /** One command's role, from its words; none for a bare keyword (`then`, `done`). */
 function commandRole(words: string[]): Role | undefined {
   const tokens = [...words];
+  /** Whether it sets a variable, which changes no file. */
+  let assigns = false;
   // `command -v rm` only says where `rm` is.
   if (tokens[0] === "command" && /^-[vV]$/.test(tokens[1] ?? "")) return "read";
   for (let was = -1; was !== tokens.length;) {
@@ -1131,7 +1135,10 @@ function commandRole(words: string[]): Role | undefined {
     if (tokens[0]) tokens[0] = tokens[0].replace(/^[({!]+/, "");
     if (tokens[0] === "") tokens.shift();
     if (KEYWORDS.has(tokens[0] ?? "")) tokens.shift();
-    while (/^[A-Za-z_]\w*=/.test(tokens[0] ?? "")) tokens.shift();
+    while (/^[A-Za-z_]\w*=/.test(tokens[0] ?? "")) {
+      tokens.shift();
+      assigns = true;
+    }
     if (WRAPPERS.has(tokens[0] ?? "") && tokens.length > 1) {
       tokens.shift();
       while (tokens[0]?.startsWith("-")) tokens.shift();
@@ -1144,7 +1151,9 @@ function commandRole(words: string[]): Role | undefined {
     }
   }
   const cmd = tokens[0]?.split("/").pop();
-  if (!cmd) return undefined;
+  // Only assignments (`x=1`, `f=$(…)`): a read, its substitutions commands of their own.
+  if (!cmd) return assigns ? "read" : undefined;
+  if (DECLARES.has(cmd)) return "read";
   // A loop's header only names its words; a substitution in them is a command of its own.
   if (cmd === "for" || cmd === "select") return "read";
   if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
@@ -1248,7 +1257,9 @@ export interface PlacedCommand {
   role?: Role | undefined;
 }
 
-const OPENER = /^(?:(?:for|select|while|until|if|case)\s|[({](?:\s|$))/;
+const OPENER = /^(?:(?:for|select|while|until|if|case)\s|[({](?:\s|$))|\$\($/;
+/** The line that opens a command substitution laid over several lines (`f=$(`). */
+const SUBSTITUTION_OPENER = /\$\($/;
 const MIDDLE = /^(?:else|elif|then|do)(?:\W|$)/;
 const CLOSER = /^(?:done|fi|esac|\}|\))(?:\W|$)/;
 const CHANGES_DIRECTORY =
@@ -1327,6 +1338,22 @@ export function rolesIn(
       ? "neutral"
       : role;
   });
+  // A substitution laid over several lines takes the role of all it runs, so `f=$(`, its commands and its `)` read
+  // alike; innermost first, so an outer one counts an inner one's.
+  for (let i = commands.length - 1; i >= 0; i--) {
+    const opener = commands[i]!;
+    if (!SUBSTITUTION_OPENER.test(lines[opener.line]!)) continue;
+    const end = closerOf(lines, opener);
+    const inside = roles.filter(
+      (_, j) => j > i && commands[j]!.line <= (end < 0 ? Infinity : end),
+    );
+    const all = [roles[i]!, ...inside];
+    roles[i] = all.includes("edit")
+      ? "edit"
+      : all.every((role) => role === "read")
+        ? "read"
+        : "neutral";
+  }
   const quiet = new Map<number, number>();
   commands.forEach((opener, index) => {
     const end = closerOf(lines, opener);

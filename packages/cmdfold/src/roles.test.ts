@@ -133,6 +133,27 @@ describe("roleOf", () => {
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
 
+  it("reads an assignment as what its substitutions do", () => {
+    for (const [command, role] of [
+      ["x=1", "read"],
+      ["x=1 y=2;", "read"],
+      ["f=$(grep -l x . | head -1)", "read"],
+      ["f=$(rm -v x)", "edit"],
+      ["f=$(pnpm build)", "neutral"],
+      ["export K=$(git rev-parse HEAD)", "read"],
+      ["export PATH=$PATH:/x", "read"],
+      ["local n=$((i + 1))", "read"],
+      ["n=$(( $(wc -l < f) + 1 ))", "read"],
+      ["readonly V=$(node -p 1)", "read"],
+      ["declare -a xs=(a b)", "read"],
+      ["typeset -i n=1", "read"],
+      ["export K=$(curl -o out https://x)", "edit"],
+      ["f=$(", "read"],
+      ["export f=$(", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
   it("reads commands that change nothing", () => {
     for (const read of [
       "sleep 5",
