@@ -456,6 +456,35 @@ describe("findModelKnownState", () => {
       );
     },
   );
+
+  it("replays each field's assigned ids in order and stops when they run out", () => {
+    const history = [
+      userMsg([entry("board", { tasks: [], notes: [] }, "taskBoard")]),
+      assistantToolCall(
+        "update_taskBoard",
+        {
+          id: "board",
+          tasks: {
+            add: [{ title: "A" }, { id: "own", title: "B" }, { title: "C" }],
+          },
+          notes: { add: [{ text: "D" }, { text: "E" }] },
+        },
+        {
+          success: true,
+          id: "board",
+          addedItemIds: { tasks: ["task-1", "task-2"], notes: ["note-1"] },
+        },
+      ),
+    ];
+    expect(findModelKnownState(history, "board", "taskBoard")?.state).toEqual({
+      tasks: [
+        { title: "A", id: "task-1" },
+        { id: "own", title: "B" },
+        { title: "C", id: "task-2" },
+      ],
+      notes: [{ text: "D", id: "note-1" }, { text: "E" }],
+    });
+  });
 });
 
 describe("unstable_getInteractableVersions", () => {

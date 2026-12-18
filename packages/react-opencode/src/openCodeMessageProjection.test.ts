@@ -499,6 +499,75 @@ describe("projectOpenCodeThreadMessages", () => {
     ]);
   });
 
+  it.each([
+    ["an attachment without a url", [{ type: "file", mime: "image/png" }]],
+    ["an attachment whose url is not a string", [{ type: "file", url: 1 }]],
+    ["a null attachment", [null]],
+    ["attachments that are not a list", "data:image/png;base64,aW1hZ2U="],
+  ])("leaves out %s instead of throwing", (_name, malformed) => {
+    const attachment = {
+      id: "file-1",
+      sessionID: "ses_1",
+      messageID: "assistant-1",
+      type: "file",
+      mime: "image/png",
+      url: "data:image/png;base64,aW1hZ2U=",
+    };
+    const state: OpenCodeThreadState = {
+      ...createOpenCodeThreadState("ses_1"),
+      messageOrder: ["assistant-1"],
+      messagesById: {
+        "assistant-1": {
+          id: "assistant-1",
+          info: {
+            id: "assistant-1",
+            role: "assistant",
+            sessionID: "ses_1",
+            time: { created: 1 },
+            finish: "stop",
+          } as never,
+          parts: [
+            {
+              id: "tool-1",
+              callID: "call-1",
+              sessionID: "ses_1",
+              messageID: "assistant-1",
+              type: "tool",
+              tool: "screenshot",
+              state: {
+                status: "completed",
+                input: {},
+                output: "1 image",
+                title: "screenshot",
+                metadata: {},
+                time: { start: 1, end: 2 },
+                attachments: Array.isArray(malformed)
+                  ? [...malformed, attachment]
+                  : malformed,
+              },
+            } as never,
+          ],
+          shadowParts: undefined,
+        },
+      },
+    };
+
+    const [message] = projectOpenCodeThreadMessages(state);
+
+    expect(message?.content).toMatchObject([
+      {
+        type: "tool-call",
+        toolCallId: "call-1",
+        modelContent: [
+          { type: "text", text: "1 image" },
+          ...(Array.isArray(malformed)
+            ? [{ type: "file", data: "aW1hZ2U=", mediaType: "image/png" }]
+            : []),
+        ],
+      },
+    ]);
+  });
+
   it("projects Task child sessions into nested tool-call messages", () => {
     const grandchildState: OpenCodeThreadState = {
       ...createOpenCodeThreadState("ses_grandchild"),

@@ -2372,6 +2372,37 @@ describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
     expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
   });
 
+  it("pauses on requires-action while a listed tool call only has a preliminary result", async () => {
+    const { thread, runs } = createApprovalThread({
+      content: [
+        {
+          ...toolCallPart("send_email"),
+          result: { preview: true },
+          isPreliminary: true,
+        },
+      ],
+      status: { type: "requires-action", reason: "tool-calls" },
+    });
+
+    await thread.append(userMessage("send an email"));
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+
+    thread.addToolResult({
+      messageId: thread.messages.at(-1)!.id,
+      toolCallId: "call-send_email",
+      toolName: "send_email",
+      result: { sent: true },
+      isError: false,
+    });
+    await flush();
+
+    expect(runs).toHaveLength(2);
+    expect(thread.messages.at(-1)?.status?.type).toBe("complete");
+  });
+
   it("stores a result on a message later turns follow without resuming it", async () => {
     const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
     const runs: ChatModelRunOptions[] = [];

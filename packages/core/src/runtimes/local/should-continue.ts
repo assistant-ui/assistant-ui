@@ -1,4 +1,5 @@
 import type { ThreadAssistantMessage } from "../../types/message";
+import { hasFinalResult } from "../../runtime/utils/tool-call-result";
 
 export const shouldContinue = (
   result: ThreadAssistantMessage,
@@ -13,7 +14,7 @@ export const shouldContinue = (
   const hasPendingApproval = result.content.some(
     (c) =>
       c.type === "tool-call" &&
-      c.result === undefined &&
+      !hasFinalResult(c) &&
       c.approval != null &&
       c.approval.approved === undefined &&
       c.approval.resolution === undefined,
@@ -23,15 +24,14 @@ export const shouldContinue = (
   // TODO legacy behavior -- make specifying human tool names required
   if (humanToolNames === undefined) {
     return result.content.every(
-      (c) =>
-        c.type !== "tool-call" || c.result !== undefined || c.approval != null,
+      (c) => c.type !== "tool-call" || hasFinalResult(c) || c.approval != null,
     );
   }
 
   return result.content.every(
     (c) =>
       c.type !== "tool-call" ||
-      c.result !== undefined ||
+      hasFinalResult(c) ||
       c.approval != null ||
       !humanToolNames.includes(c.toolName),
   );

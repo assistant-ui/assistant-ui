@@ -188,7 +188,7 @@ export type ToolApprovalOptionKind =
   | "reject-always";
 
 export type ToolApprovalOption = {
-  /** Opaque, host-defined identifier. Scope semantics (session vs project vs global) belong to the option supplier. */
+  /** Opaque, host-defined identifier, unique within the request; a response names its option by it. Scope semantics (session vs project vs global) belong to the option supplier. */
   readonly id: string;
   /**
    * Decision class. Drives approved-resolution and default rendering.

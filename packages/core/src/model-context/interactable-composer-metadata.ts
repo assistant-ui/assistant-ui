@@ -299,17 +299,19 @@ const createAddedItemIdFactory = (result: unknown) => {
   const value = toolResultRecord(result)?.addedItemIds;
   if (!isRecord(value)) return undefined;
 
-  const idsByField = new Map<string, string[]>();
+  // A field's ids are read front to back through an iterator, which only
+  // advances a position; shift() relocates the rest of a large array each time.
+  const idsByField = new Map<string, Iterator<string, undefined>>();
   for (const [field, ids] of Object.entries(value)) {
     if (!Array.isArray(ids)) continue;
     const stringIds = ids.filter(
       (item): item is string => typeof item === "string",
     );
-    if (stringIds.length > 0) idsByField.set(field, stringIds);
+    if (stringIds.length > 0) idsByField.set(field, stringIds.values());
   }
   if (idsByField.size === 0) return undefined;
 
-  return (field: string) => idsByField.get(field)?.shift();
+  return (field: string) => idsByField.get(field)?.next().value;
 };
 
 /** @deprecated Experimental since 2026-06-23. Not scheduled for removal; the API may change in any release. */

@@ -94,6 +94,11 @@ Labels containing `]` or distinct IDs containing `}` use
 `:type{label="..." name="..."}` with JSON-quoted values instead. The `name`
 field is omitted when it equals the label. Existing bracket syntax stays literal.
 
+A label or distinct ID with a control character, such as a line break, is
+written in the quoted form as well, and quoted values spell `:` as `\u003a`.
+An empty label or ID, or one over 1024 characters, has no parseable form: it
+is written quoted and `parse` returns it as text.
+
 ```ts
 const defaultDirectiveFormatter: DirectiveFormatter;
 ```

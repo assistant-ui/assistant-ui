@@ -376,9 +376,13 @@ const getToolModelContent = (
   const cached = toolModelContentCache.get(state);
   if (cached) return cached;
 
+  // Nothing checks the server's payload against the SDK types at run time, so
+  // an entry lacking a string url is skipped like any unreadable attachment.
+  const attachments = Array.isArray(state.attachments) ? state.attachments : [];
   const modelContent: ToolModelContentPart[] = [
     { type: "text", text: state.output },
-    ...(state.attachments ?? []).flatMap((attachment) => {
+    ...attachments.flatMap((attachment) => {
+      if (typeof attachment?.url !== "string") return [];
       const parsed = parseDataUrl(attachment.url, attachment.mime);
       if (!parsed) return [];
       return [

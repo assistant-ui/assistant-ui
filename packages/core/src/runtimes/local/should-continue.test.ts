@@ -139,4 +139,43 @@ describe("shouldContinue", () => {
     });
     expect(shouldContinue(msg, ["human-approval"])).toBe(true);
   });
+
+  it("returns false when a human tool call only has a preliminary result", () => {
+    const msg = makeMessage({
+      status: { type: "requires-action", reason: "tool-calls" },
+      content: [
+        {
+          ...toolCall("human-approval", { preview: true }),
+          isPreliminary: true,
+        },
+      ],
+    });
+    expect(shouldContinue(msg, ["human-approval"])).toBe(false);
+    expect(shouldContinue(msg, undefined)).toBe(false);
+  });
+
+  it("returns false while a pending approval only has a preliminary result", () => {
+    const msg = makeMessage({
+      status: { type: "requires-action", reason: "tool-calls" },
+      content: [
+        {
+          ...toolCall("deploy", { preview: true }),
+          isPreliminary: true,
+          approval: { id: "a1" },
+        },
+      ],
+    });
+    expect(shouldContinue(msg, undefined)).toBe(false);
+    expect(shouldContinue(msg, ["human-approval"])).toBe(false);
+  });
+
+  it("returns true when a preliminary result is on a tool that is not a human tool", () => {
+    const msg = makeMessage({
+      status: { type: "requires-action", reason: "tool-calls" },
+      content: [
+        { ...toolCall("auto-tool", { progress: 0.5 }), isPreliminary: true },
+      ],
+    });
+    expect(shouldContinue(msg, ["human-approval"])).toBe(true);
+  });
 });
