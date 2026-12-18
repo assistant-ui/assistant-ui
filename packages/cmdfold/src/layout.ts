@@ -49,6 +49,14 @@ function thenOrDo(s: string, i: number): boolean {
   );
 }
 
+/**
+ * Whether a subshell's `)` comes next, so a `&` before it ends the subshell's last command, not a line. A `{ }`
+ * group already breaks after its `{`, and its `}` keeps a line of its own as after a `;`.
+ */
+function closesSubshell(s: string, i: number): boolean {
+  return s[skipBlanks(s, i)] === ")";
+}
+
 /** The heredoc whose `<<` is at `i`, and where its operator and delimiter end; none when no delimiter follows. */
 function heredocAt(s: string, i: number): { heredoc?: Heredoc; end: number } {
   const tabs = s[i + 2] === "-";
@@ -245,7 +253,8 @@ export function linesOf(command: string): Line[] {
       commandPlace = true;
       if (inTest) continue;
       endChains();
-      if (c === "&" || !thenOrDo(s, i)) breakAfter(i);
+      // `(server &)` keeps its `)` on the line.
+      if (c === "&" ? !closesSubshell(s, i) : !thenOrDo(s, i)) breakAfter(i);
       continue;
     } else if (c === "(" && s[i + 1] === "(") i = skipGroup(s, i + 1, ")");
     else if (c === "(" || c === ")") {

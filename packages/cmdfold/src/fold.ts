@@ -35,9 +35,8 @@ export interface Folded {
   parts: Part[];
 }
 
-/** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
-const NOT_A_COMMAND =
-  /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
+/** A line that is only structure: a closing keyword or bracket. */
+const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
 
 /** For each row of a line, whether it goes on with the row before: inside a quote, or after a backslash. */
 function continuedRows(head: string): boolean[] {
