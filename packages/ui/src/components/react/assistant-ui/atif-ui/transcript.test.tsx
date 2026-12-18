@@ -14,6 +14,7 @@ import {
   BAKEOFF_NAMESPACE,
   MESSAGE_NAMESPACE,
 } from "./transcript";
+import type { AtifFallback } from "./transcript";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -58,6 +59,59 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("reports a raw markup row without a step_id when its step has none", () => {
+    const heard: AtifFallback[] = [];
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          {
+            source: "system",
+            content: [{ type: "text", text: "<local-command-stdout>ok" }],
+          },
+        ])}
+      />,
+    );
+
+    expect(heard).toStrictEqual([
+      { kind: "system", name: "local-command-stdout" },
+    ]);
+  });
+
+  it("reports each generic view once: an unknown tool, raw JSON output, raw markup", () => {
+    const heard: AtifFallback[] = [];
+    const call = (action_id: string, name: string, output: string): Action => ({
+      action_id,
+      name,
+      arguments: {},
+      output: [{ type: "text", text: output }],
+    });
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          {
+            step_id: 1,
+            source: "system",
+            content: [{ type: "text", text: "<task-notification>done" }],
+          },
+          agent([
+            call("a", "Frobnicate", "ok"),
+            call("b", "Frobnicate", "ok again"),
+            call("c", "Read", '{"lines": 3}'),
+            call("d", "Grep", "src/a.ts:1"),
+          ]),
+        ])}
+      />,
+    );
+
+    expect(heard).toEqual([
+      { kind: "system", name: "task-notification", step_id: 1 },
+      { kind: "tool", name: "Frobnicate", action_id: "a" },
+      { kind: "output", name: "Read", action_id: "c" },
+    ]);
+  });
+
   it("shows a message that came through a channel apart from a prompt, with where it came from", () => {
     render(
       <AtifTranscript
@@ -1649,7 +1703,7 @@ describe("AtifTranscript", () => {
     );
   });
 
-  it("links a notification to a subagent's call, not to another run's, and keeps a malformed reference", () => {
+  it("links a notification to a subagent's call, not to another run's, and keeps a malformed reference", async () => {
     const notice = (id: string, summary: string) =>
       `<task-notification><tool-use-id>${id}</tool-use-id><status>completed</status><summary>${summary}</summary></task-notification>`;
     const document = doc([
@@ -1717,5 +1771,13 @@ describe("AtifTranscript", () => {
       within(other!).queryByRole("button", { name: "Show call" }),
     ).toBeNull();
     expect(other!.textContent).toContain("&#1114112;");
+    // The subagent is collapsed: the link opens it, then focuses its call.
+    expect(screen.queryByText("ls")).toBeNull();
+    fireEvent.click(within(inner!).getByRole("button", { name: "Show call" }));
+    await waitFor(() => {
+      expect(
+        window.document.activeElement?.getAttribute("data-action-id"),
+      ).toBe("toolu_inner");
+    });
   });
 });

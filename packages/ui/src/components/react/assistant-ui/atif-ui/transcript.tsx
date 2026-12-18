@@ -2,8 +2,10 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -157,7 +159,7 @@ type Part =
 /** A turn of the run; `id` is its first step's, `steps` all of its steps' ids. */
 type Turn = { id: string; steps: string[] } & (
   | { who: "user"; text: string; via?: MessageVia }
-  | { who: "system"; text: string }
+  | { who: "system"; text: string; stepId?: number }
   | { who: "agent"; parts: Part[] }
 );
 
@@ -193,7 +195,15 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
     }
     if (step.source === "system") {
       const text = nested ? "" : said(step);
-      if (text) turns.push({ id, steps: [id], who: "system", text });
+      if (text) {
+        turns.push({
+          id,
+          steps: [id],
+          who: "system",
+          text,
+          ...(Number.isInteger(step.step_id) && { stepId: step.step_id! }),
+        });
+      }
       continue;
     }
     if (step.source !== "agent") continue;
@@ -263,6 +273,18 @@ const outputOf = (action: Action) =>
     .trim();
 
 const SEND_MESSAGE = new Set(["sendmessage", "send_message", "send_input"]);
+/** Whether a tool's output is a JSON object or array, which the generic view shows raw. */
+function isJson(output: string): boolean {
+  const text = output.trim();
+  if (!/^[[{]/.test(text)) return false;
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null;
+  } catch {
+    return false;
+  }
+}
+
 const isSendMessage = (action: Action) =>
   SEND_MESSAGE.has((action.name ?? "").toLowerCase());
 
@@ -367,12 +389,27 @@ interface Response {
   cwd?: string | undefined;
 }
 
+/**
+ * A step the transcript draws with its generic view, for its host to notice
+ * what it has no view for: a tool it doesn't know (`tool`), a tool output it
+ * shows as raw JSON (`output`), or a system row that is raw markup (`system`,
+ * named by its tag). Each kind and name is reported once per transcript.
+ */
+export interface AtifFallback {
+  kind: "tool" | "output" | "system";
+  name: string;
+  action_id?: string;
+  step_id?: number;
+}
+
 interface TranscriptContextValue {
   lineage: AtifLineage;
+  /** Says a generic view drew something (AtifFallback), once per kind and name per transcript; `when` is asked only if it would be told. */
+  fallback: (fallback: AtifFallback, when?: () => boolean) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
   /** The ids of the run's calls, for a notification to point back at its call. */
-  calls: ReadonlySet<string>;
+  calls: ReadonlyMap<string, readonly string[]>;
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -396,34 +433,52 @@ const useTranscript = () => {
 export function AtifTranscript({
   document,
   className,
+  onFallback,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   document: AtifTrajectoriesDocument;
+  /** Hears each step drawn with a generic view (AtifFallback), once per kind and name per transcript. */
+  onFallback?: (fallback: AtifFallback) => void;
 }) {
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
-  // The calls a notification can point back at: those the transcript draws, the shown run's and its subagents'.
+  // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
+  // (outermost first) that hold it, to open before it can be shown.
   const calls = useMemo(() => {
-    const ids = new Set<string>();
-    const walk = (entry: TrajectoryWithSteps) => {
+    const within = new Map<string, string[]>();
+    const walk = (entry: TrajectoryWithSteps, outer: string[]) => {
       for (const step of lineage.ownSteps.get(entry.trajectory_id) ??
         entry.steps) {
         for (const action of step.actions ?? []) {
-          ids.add(action.action_id);
+          within.set(action.action_id, outer);
           const children = lineage.byAction.get(
             atifActionKey(entry.trajectory_id, action.action_id),
           );
-          children?.forEach(walk);
+          children?.forEach((child) =>
+            walk(child, [...outer, action.action_id]),
+          );
         }
       }
     };
-    if (lineage.roots[0]) walk(lineage.roots[0]);
-    return ids;
+    if (lineage.roots[0]) walk(lineage.roots[0], []);
+    return within;
   }, [lineage]);
+  const heard = useRef(onFallback);
+  useInsertionEffect(() => {
+    heard.current = onFallback;
+  }, [onFallback]);
+  const reported = useRef(new Set<string>());
+  const fallback = useCallback((f: AtifFallback, when?: () => boolean) => {
+    const key = `${f.kind}\0${f.name}`;
+    if (!heard.current || reported.current.has(key)) return;
+    if (when && !when()) return;
+    reported.current.add(key);
+    heard.current(f);
+  }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, calls, scroller }),
-    [lineage, agents, calls, scroller],
+    () => ({ lineage, agents, calls, scroller, fallback }),
+    [lineage, agents, calls, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -521,7 +576,11 @@ function Turns({
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      <SystemRow key={`system-${keys[i]}`} text={turn.text} />
+      <SystemRow
+        key={`system-${keys[i]}`}
+        text={turn.text}
+        {...(turn.stepId !== undefined && { stepId: turn.stepId })}
+      />
     ) : turn.who === "user" ? (
       nested ? null : turn.via ? (
         <li
@@ -673,14 +732,28 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
   const linked = id !== undefined && calls.has(id);
   const showCall = () => {
     // A shell call's row is its button; any other call's row holds one.
-    const target = scroller?.querySelector<HTMLElement>(
-      `[data-action-id="${CSS.escape(id ?? "")}"]`,
-    );
-    const row = target?.matches("button")
-      ? target
-      : target?.querySelector<HTMLElement>("button");
-    row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    row?.focus({ preventScroll: true });
+    const rowOf = (callId: string) => {
+      const target = scroller?.querySelector<HTMLElement>(
+        `[data-action-id="${CSS.escape(callId)}"]`,
+      );
+      return target?.matches("button")
+        ? target
+        : (target?.querySelector<HTMLElement>("button") ?? undefined);
+    };
+    // A subagent's call shows once the calls that hold it are open: open each, outermost first, then focus it.
+    const open = (outer: readonly string[]) => {
+      const [next, ...rest] = outer;
+      if (next === undefined) {
+        const row = id === undefined ? undefined : rowOf(id);
+        row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+        row?.focus({ preventScroll: true });
+        return;
+      }
+      const holder = rowOf(next);
+      if (holder?.getAttribute("aria-expanded") === "false") holder.click();
+      requestAnimationFrame(() => open(rest));
+    };
+    open(id === undefined ? [] : (calls.get(id) ?? []));
   };
   return (
     <li aria-label="Task notification" className="min-w-0">
@@ -720,19 +793,29 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
   );
 }
 
-function SystemRow({ text }: { text: string }) {
+function SystemRow({ text, stepId }: { text: string; stepId?: number }) {
   const segments = useMemo(() => segmentsOf(text), [text]);
   return segments.map((segment, i) =>
     typeof segment === "string" ? (
-      <SystemText key={i} text={segment} />
+      <SystemText key={i} text={segment} stepId={stepId} />
     ) : (
       <TaskNoticeRow key={i} notice={segment} />
     ),
   );
 }
 
-function SystemText({ text }: { text: string }) {
+function SystemText({ text, stepId }: { text: string; stepId?: number }) {
   const [open, setOpen] = useState(false);
+  const { fallback } = useTranscript();
+  const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(text)?.[1];
+  useEffect(() => {
+    if (!tag) return;
+    fallback({
+      kind: "system",
+      name: tag,
+      ...(stepId !== undefined && { step_id: stepId }),
+    });
+  }, [tag, stepId, fallback]);
   const [first = "", ...more] = text.split("\n");
   return (
     <li aria-label="System" className="min-w-0">
@@ -1742,7 +1825,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, agents } = useTranscript();
+  const { lineage, agents, fallback } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -1751,6 +1834,13 @@ function ToolCall({
   const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   const kind = kindOf(action);
   const Icon = KIND_ICON[kind];
+  useEffect(() => {
+    if (shellCommandOf(action) !== undefined || isSendMessage(action)) return;
+    const name = action.name ?? "tool";
+    const at = { action_id: action.action_id };
+    if (kind === "other") fallback({ kind: "tool", name, ...at });
+    fallback({ kind: "output", name, ...at }, () => isJson(outputOf(action)));
+  }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
   const failed = atifActionFailed(action);
   const error = failed
