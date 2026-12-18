@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { sanitizeTerminalText } from "setup-agent/internal";
 import { readOptionalFile, writeCloudFile } from "./cloud-config";
 import { assertSafeProjectFile } from "./safe-project-file";
 import { validateCloudUrl } from "./cloud-auth";
@@ -74,7 +75,11 @@ export const provisionCloudHarness = async (
       message?: string;
     } | null;
     const detail = body?.message ?? body?.error ?? response.statusText;
-    throw new Error(`Cloud setup failed (${response.status}): ${detail}`);
+    throw new Error(
+      sanitizeTerminalText(
+        `Cloud setup failed (${response.status}): ${detail}`,
+      ),
+    );
   }
   const result = (await response.json()) as CloudProvisionResult;
   if (

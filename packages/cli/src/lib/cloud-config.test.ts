@@ -128,10 +128,30 @@ describe("cloud environment", () => {
     ).toThrow("already configured");
   });
 
-  it("encodes multiline values and quotes", () => {
-    expect(mergeCloudEnvironment("", { KEY: 'hello\nworld"' })).toBe(
-      'KEY="hello\\nworld\\""\n',
+  it("writes one-word values, including origins", () => {
+    expect(
+      mergeCloudEnvironment("", {
+        KEY: "sk_aui-proj.4f9a+/=",
+        URL: "http://[::1]:3000/base",
+      }),
+    ).toBe('KEY="sk_aui-proj.4f9a+/="\nURL="http://[::1]:3000/base"\n');
+  });
+
+  it.each([
+    ["a variable reference", "https://cloud.example.com/${OPENAI_API_KEY}"],
+    ["a trailing backslash", "secret\\"],
+    ["a quote", 'hello"world'],
+    ["a line break", "hello\nNODE_OPTIONS=--import=x"],
+    ["a line separator", "hello\u2028NODE_OPTIONS=--import=x"],
+    ["a comment", "hello #world"],
+    ["nothing", ""],
+  ])("refuses a value with %s, which dotenv reads differently", (_, value) => {
+    expect(() => mergeCloudEnvironment("", { KEY: value })).toThrow(
+      "KEY has a value that cannot be written to .env.local safely",
     );
+    expect(() =>
+      mergeCloudEnvironment(`KEY=${JSON.stringify(value)}\n`, { KEY: value }),
+    ).toThrow("KEY has a value that cannot be written to .env.local safely");
   });
 
   it("keeps API keys in an ignored private server environment file", async () => {
