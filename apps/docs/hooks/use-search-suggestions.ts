@@ -7,6 +7,7 @@ import {
   type RoutePage,
   type SearchScope,
 } from "@/lib/search/route-query";
+import { supersede } from "@/lib/search/superseded";
 
 const responseSchema = z.object({
   pages: z.array(
@@ -36,6 +37,10 @@ export function useSearchSuggestions(
   useEffect(() => {
     if (!eligible) return;
     const controller = new AbortController();
+    // Set once the response is in hand: from then on a newer query only drops
+    // the answer, since aborting a body being read leaves an unhandled rejection.
+    let received = false;
+    let stale = false;
     const timer = setTimeout(async () => {
       let suggestions: RoutePage[] = [];
       try {
@@ -46,23 +51,23 @@ export function useSearchSuggestions(
             AbortSignal.timeout(3000),
           ]),
         });
+        received = true;
         if (response.ok) {
           const data = responseSchema.safeParse(await response.json());
           if (data.success) {
             suggestions = data.data.pages;
-            if (data.data.enabled === false && !controller.signal.aborted)
-              setEnabled(false);
+            if (data.data.enabled === false && !stale) setEnabled(false);
           }
         }
       } catch {
         // Page and in-page matches remain usable if suggestions are unavailable.
       }
-      if (!controller.signal.aborted)
-        setResult({ query, scope, pages: suggestions });
+      if (!stale) setResult({ query, scope, pages: suggestions });
     }, 200);
     return () => {
       clearTimeout(timer);
-      controller.abort();
+      stale = true;
+      if (!received) supersede(controller);
     };
   }, [query, scope, eligible]);
 
