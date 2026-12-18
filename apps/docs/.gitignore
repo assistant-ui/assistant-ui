@@ -6,7 +6,7 @@ dist
 .docs
 .lighthouseci
 /public/rc/
-/public/appos/
+/public/alto/
 
 .farm
 farm.d.ts

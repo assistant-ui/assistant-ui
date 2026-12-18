@@ -1,16 +1,12 @@
 "use client";
 
-import {
-  aiGateway,
-  type AiService,
-  type AiStreamPart,
-} from "@assistant-ui/appos-host";
-import { AppOSApp } from "@assistant-ui/appos-host/react";
+import { aiGateway, type AiService, type AiStreamPart } from "@alto-os/host";
+import { AltoApp } from "@alto-os/host/react";
 import { useTheme } from "next-themes";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { ensureAnonymousSession } from "@/lib/anonymous-session-client";
 
-const gateway = aiGateway({ url: "/api/appos/ai" });
+const gateway = aiGateway({ url: "/api/alto/ai" });
 
 /**
  * The docs' AI gateway, after the public assistant's anonymous session: the
@@ -22,11 +18,11 @@ const ai: AiService = async function* (request) {
   yield* gateway(request) as AsyncIterable<AiStreamPart>;
 };
 
-/** A local appOS sandbox for development, e.g. http://{key}.localhost:10032; default the hosted one. */
-const sandbox = process.env.NEXT_PUBLIC_APPOS_SANDBOX;
+/** A local Alto sandbox for development, e.g. http://{key}.localhost:10032; default the hosted one. */
+const sandbox = process.env.NEXT_PUBLIC_ALTO_SANDBOX;
 
-/** An example's appOS bundle, embedded with @assistant-ui/appos-host. */
-export function AppOSExample({ src, title }: { src: string; title: string }) {
+/** An example's Alto bundle, embedded with @alto-os/host. */
+export function AltoExample({ src, title }: { src: string; title: string }) {
   // The docs' theme toggle (next-themes): the app follows it, live. The
   // server doesn't know the theme, so "system" until hydrated.
   const { resolvedTheme } = useTheme();
@@ -36,7 +32,7 @@ export function AppOSExample({ src, title }: { src: string; title: string }) {
       ? resolvedTheme
       : "system";
   return (
-    <AppOSApp
+    <AltoApp
       src={src}
       title={title}
       services={{ ai }}

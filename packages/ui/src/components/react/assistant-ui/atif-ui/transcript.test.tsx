@@ -995,7 +995,7 @@ describe("AtifTranscript", () => {
 
   it("renders a heredoc overwriting an existing file as an inline diff when before is recorded", async () => {
     const command =
-      'cat > vite.config.ts <<\'EOF\'\nimport { appos } from "@assistant-ui/appos/vite";\nimport react from "@vitejs/plugin-react";\nexport default { plugins: [react(), appos()] };\nEOF';
+      'cat > vite.config.ts <<\'EOF\'\nimport { alto } from "@alto-os/sdk/vite";\nimport react from "@vitejs/plugin-react";\nexport default { plugins: [react(), alto()] };\nEOF';
     render(
       <AtifTranscript
         document={doc([
@@ -1042,10 +1042,10 @@ describe("AtifTranscript", () => {
         (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
       ]),
     ).toEqual([
-      ["add", 'import { appos } from "@assistant-ui/appos/vite";'],
+      ["add", 'import { alto } from "@alto-os/sdk/vite";'],
       ["context", 'import react from "@vitejs/plugin-react";'],
       ["del", "export default { plugins: [react()] };"],
-      ["add", "export default { plugins: [react(), appos()] };"],
+      ["add", "export default { plugins: [react(), alto()] };"],
     ]);
   });
 
@@ -1671,7 +1671,7 @@ describe("AtifTranscript", () => {
         document={doc([
           agent(
             [],
-            "Read ~/code/appos and ~/code/x, about ~5 min; ~~dropped~~.",
+            "Read ~/code/alto and ~/code/x, about ~5 min; ~~dropped~~.",
           ),
         ])}
       />,

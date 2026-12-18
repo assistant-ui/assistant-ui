@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     // A plain model string: the AI SDK's default provider resolves it (the
-    // Vercel AI Gateway, or appOS's AI when the docs run the app).
+    // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
     messages: modelMessages,
     stopWhen: stepCountIs(10),
