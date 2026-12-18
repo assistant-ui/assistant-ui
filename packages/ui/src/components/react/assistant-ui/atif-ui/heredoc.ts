@@ -1,4 +1,4 @@
-import { stdinLanguageOf } from "cmdfold";
+import { fold, type Part } from "cmdfold";
 /** `<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"` or `<<\EOF`, not a `<<<` here-string. */
 const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
@@ -167,6 +167,8 @@ export interface Piece {
   closes?: true;
   /** Its first line's index in the folded command. */
   from: number;
+  /** A bash piece's plumbing and inline code, by offsets into `text`. */
+  parts?: Part[];
   /** A heredoc's body or closing word: the indentation of the command that opens it. */
   under?: number;
 }
@@ -227,11 +229,28 @@ interface Opened {
 
 /**
  * A folded command in pieces: bash, and each heredoc's body and closing word
- * as written, since cmdfold leaves them verbatim (`shift` 0).
+ * as written, since cmdfold leaves them verbatim (`shift` 0). `parts` are
+ * its fold's (offsets into `command`): each bash piece takes those inside
+ * it, and a heredoc body a program reads as code takes its language.
  */
-export function piecesOf(command: string): Piece[] {
+export function piecesOf(
+  command: string,
+  parts: readonly Part[] = fold(command).parts,
+): Piece[] {
   const out: Piece[] = [];
   const lines = command.split("\n");
+  const starts: number[] = [];
+  lines.reduce((at, line) => {
+    starts.push(at);
+    return at + line.length + 1;
+  }, 0);
+  const codeAt = (line: number) =>
+    parts.find(
+      (part) =>
+        part.kind === "code" &&
+        part.start <= starts[line]! &&
+        starts[line]! < part.end,
+    );
   let bash: string[] = [];
   let from = 0;
   const scan = heredocScanner();
@@ -296,7 +315,7 @@ export function piecesOf(command: string): Piece[] {
           // A file's language by its name; else what the command reads its stdin as (`python3 - <<'EOF'`).
           language: target
             ? languageOf(target)
-            : (stdinLanguageOf(line.slice(start, stop)) ?? "text"),
+            : (codeAt(body)?.language ?? "text"),
           shift: 0,
           body: true,
           ...(target && { target }),
@@ -320,6 +339,19 @@ export function piecesOf(command: string): Piece[] {
   }
   if (bash.length) {
     out.push({ text: bash.join("\n"), language: "bash", shift: 0, from });
+  }
+  for (const piece of out) {
+    if (piece.language !== "bash" || piece.body || piece.closes) continue;
+    const start = starts[piece.from]!;
+    const end = start + piece.text.length;
+    const inside = parts
+      .filter((part) => part.start >= start && part.end <= end)
+      .map((part) => ({
+        ...part,
+        start: part.start - start,
+        end: part.end - start,
+      }));
+    if (inside.length) piece.parts = inside;
   }
   return out.filter(
     (piece) =>

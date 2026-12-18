@@ -28,52 +28,44 @@ Lines break after `&&`, `||`, `|`, `;` and `&`. A `$( )` that runs a chain (`k=$
 ```ts
 import { fold } from "cmdfold";
 
-fold("make && make test | tail");
-// "make &&\n  make test |\n  tail"
+const folded = fold("cd app && rm -f out; for f in *.md; do wc -l $f; done");
+folded.text;
+// "cd app &&\n  rm -f out;\nfor f in *.md; do\n  wc -l $f;\ndone"
 ```
 
-`fold(command: string): string` takes a command and returns it laid out. It has no options and no dependencies.
-
-### What a command does
-
-These helpers serve one rule for showing a command to a person: only the command part that actually does something is highlighted. Full colour goes only to the parts that act (commands that write, and redirects to real files); everything else (read-only commands, plumbing, a `cd` whose effect is only reads, a loop or group that only reads) can be dimmed.
+`fold(command: string): Folded` takes a command and returns it laid out, with what each part of it does. It has no options and no dependencies.
 
 ```ts
-import { fold, roleOf, rolesIn } from "cmdfold";
+interface Folded {
+  text: string; // the command laid out; lines and offsets below point into it
+  role: Role; // the whole command's: "edit" when any command edits, "read" when every one reads
+  commands: Command[];
+  parts: Part[];
+}
 
-roleOf("git status | head"); // "read"
-roleOf("rm -f notes.md"); // "edit"
-roleOf("pnpm build"); // "neutral"
+interface Command {
+  line: number; // its first line in text
+  endLine: number; // its last, past heredoc bodies and multi-line quotes
+  role: Role;
+  quiet: number[];
+}
+
+type Role = "read" | "edit" | "neutral";
+
+type Part =
+  | { kind: "plumbing"; start: number; end: number }
+  | { kind: "code"; start: number; end: number; language: string };
 ```
 
-`roleOf(command: string): Role` says whether a command only reads (`"read"`: `ls`, `grep`, `git status`, a stream filter like `base64 -d` or `jq`), writes files (`"edit"`: an output redirection, `rm`, `sed -i`, `git commit`), or does something else (`"neutral"`). A line of several commands reads only when each of them does, and edits when any does.
+It serves one rule for showing a command to a person: full colour goes only to the parts that act. Everything else can be dimmed.
 
-`rolesIn(lines, commands)` reads the commands of a folded command in context. `lines` is `fold`'s output split at newlines, and each command gives the lines it spans, its text, and optionally a role you know better (say, from a record of what it wrote). It returns:
+- **Roles.** A command reads (`"read"`: `ls`, `grep`, `git status`, a stream filter like `jq`, inline code that only computes and prints), writes files (`"edit"`: an output redirection, `rm`, `sed -i`, `git commit`), or does something else (`"neutral"`: a build, a script). Roles are read in context: a `cd` that a write or a build after it depends on is `"neutral"`, not a read.
+- **Quiet structure.** A command that opens a loop, `if` or group whose commands all read lists that compound's lines with no command of their own (`do`, `else`, `done`, `fi`, a group's `)`) in `quiet`, so they can be dimmed with it.
+- **Parts.** `parts` are offsets into `text`: the plumbing that only connects the commands that act (`|`, `;`, `&&`, `||`, `2>&1`, `>&2`, `2>/dev/null`), and code in another language with its Shiki language id: inline code inside its quotes (`python3 -c`, `node -e`, `sh -c`, `psql -c`, `awk '…'`), and a heredoc body a program reads as code (`python3 - <<'EOF'`, `node <<EOF`).
 
-- `roles`: each command's role. A `cd`, `pushd` or `popd` reads only when every command after it in its group reads too; when a write or a build follows, it is `"neutral"`, because that command depends on it.
-- `quiet`: the structure lines (`done`, `fi`, `else`, a group's `)`) of each loop, `if` or group whose commands all read, each with the index of the command on its opening line, so a viewer can quiet the whole compound together.
+### From 0.1
 
-### Plumbing and inline code
-
-```ts
-import { partsOf, stdinLanguageOf } from "cmdfold";
-
-partsOf(`gh api x | python3 -c "print(1)" 2>/dev/null`);
-// [{ kind: "plumbing", start: 9, end: 10 },
-//  { kind: "code", start: 23, end: 31, language: "python" },
-//  { kind: "plumbing", start: 33, end: 44 }]
-stdinLanguageOf("python3 - <<'EOF'"); // "python"
-```
-
-`partsOf(command)` gives the offsets of a command's plumbing (`|`, `;`, `&&`, `||`, `2>&1`, `>&2`, `2>/dev/null`) and of the inline code its programs take, inside its quotes, with its language: `python3 -c`, `node -e`, `sh -c` (whose code is read again for its own parts), `psql -c`, `awk '…'` and the others in `INLINE_CODE`. `stdinLanguageOf(command)` names the language a program reads its stdin as, for a heredoc such as `python3 - <<'EOF'` or `node <<EOF`.
-
-`INLINE_CODE` is the table behind both, one row a program:
-
-```ts
-{ commands: ["python", "python3"], code: ["-c"], language: "python", stdin: "empty" }
-```
-
-`code` lists the options followed by code, or `"@1"` for its first plain word (`awk '{print $1}'`); `stdin` says the program reads code from stdin when it has none otherwise (`"empty"`) or always (`"always"`). Languages are Shiki's ids. `roleOf` reads inline code too: code that only computes and prints (parsing JSON in a pipeline) reads.
+`fold` returned the folded text before 0.2. It now returns a `Folded`, whose `text` is that same string: replace `fold(command)` with `fold(command).text`.
 
 ## CLI
 

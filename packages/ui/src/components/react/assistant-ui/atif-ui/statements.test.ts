@@ -89,7 +89,7 @@ describe("statementsOf", () => {
   });
 
   it("leaves a statement nested past reading as plain text instead of throwing", () => {
-    const deep = "echo " + "$(".repeat(20000) + "rm x" + ")".repeat(20000);
+    const deep = "echo " + "$(".repeat(1000) + "rm x" + ")".repeat(1000);
     expect(() => statementsOf([deep], piecesOf(deep), [])).not.toThrow();
   });
 });

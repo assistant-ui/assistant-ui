@@ -1,5 +1,7 @@
 ---
-"cmdfold": patch
+"cmdfold": minor
 ---
 
-feat: `roleOf(command)` tells whether a command only reads, writes files, or neither, and `rolesIn(lines, commands)` reads a folded command's commands in context: a `cd` that a write depends on no longer reads, and a loop, `if` or group that only reads is quiet as a whole; `partsOf(command)` finds a command's plumbing and the inline code its programs take (`python3 -c`, `node -e`, `sh -c`, from the `INLINE_CODE` table), and `stdinLanguageOf(command)` names the language a heredoc feeds
+<!-- caret-break: intended -->
+
+feat!: `fold(command)` returns a `Folded`: the laid-out `text`, each command's lines and role (`"read"`, `"edit"` or `"neutral"`, read in context: a `cd` a write depends on is not a read), the structure lines of a loop, `if` or group that only reads, and the command's `parts` (plumbing, and code in another language: inline code such as `python3 -c`, and a heredoc body a program reads as code). Migration: replace `fold(command)` with `fold(command).text`.

@@ -20,7 +20,7 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { fold, partsOf, rolesIn } from "cmdfold";
+import { fold, type Part as CommandPart } from "cmdfold";
 import type { ThemedToken } from "shiki/core";
 import {
   BellIcon,
@@ -84,7 +84,6 @@ import {
 } from "./heredoc";
 import { glued, HINTS, plain, shortPathsIn } from "./command-text";
 import {
-  placedOf,
   statementsOf,
   statementState,
   type Role,
@@ -2725,18 +2724,19 @@ function ShellCommand({
   const recorded = recordedCommands(action);
   const { lines, pieces, guides, statements, rowRole, readLines } =
     useMemo(() => {
-      const lines = fold(command).split("\n");
-      const rawPieces = piecesOf(lines.join("\n"));
+      const folded = fold(command);
+      const lines = folded.text.split("\n");
+      const rawPieces = piecesOf(folded.text, folded.parts);
       // An empty record (`commands: []`) says nothing of what ran: read it as no record.
       const statements = recorded?.length
-        ? statementsOf(lines, rawPieces, recorded)
+        ? statementsOf(lines, rawPieces, recorded, folded.commands)
         : undefined;
       const pieces = attachBefore(rawPieces, statements);
       // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
       // argument or heredoc kept in its command.
       const shapes = statements?.length
         ? statements
-        : statementsOf(lines, rawPieces, []);
+        : statementsOf(lines, rawPieces, [], folded.commands);
       const roles: Role[] = shapes.map((s) => s.role);
       const rowRole: Role = roles.includes("edit")
         ? "edit"
@@ -2758,12 +2758,10 @@ function ShellCommand({
         });
       }
       // A loop, if or group whose dimmed commands are all it runs dims its `done`, `fi` and `)` with them.
-      const { quiet } = rolesIn(
-        lines,
-        shapes.map((s) => placedOf(lines, s)),
-      );
-      for (const [line, idx] of quiet) {
-        if (readLines.get(shapes[idx]!.line) === idx) readLines.set(line, idx);
+      for (const opener of folded.commands) {
+        const idx = shapes.findIndex((s) => s.line === opener.line);
+        if (idx < 0 || readLines.get(opener.line) !== idx) continue;
+        for (const line of opener.quiet) readLines.set(line, idx);
       }
       return {
         lines,
@@ -2974,6 +2972,7 @@ type HastContent = HastElement["children"][number];
  * indentation and blank lines; the transformer takes the brackets off again.
  */
 const KEEP = "\u2063";
+const NO_PARTS: readonly CommandPart[] = [];
 
 const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
@@ -3075,13 +3074,7 @@ function CommandPiece({
     [diff, piece.text],
   );
   const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
-  const parts = useMemo(
-    () =>
-      piece.language === "bash" && !piece.body && !piece.closes
-        ? partsOf(piece.text)
-        : [],
-    [piece],
-  );
+  const parts = piece.parts ?? NO_PARTS;
   const languages = useMemo(
     () => [
       ...new Set(
@@ -3355,7 +3348,7 @@ function TerminalResponse({
   redirects?: BakeoffCommand["redirects"] | undefined;
   pipedTo?: string | undefined;
 }) {
-  const folded = fold(command.replace(/\n$/, ""));
+  const folded = fold(command.replace(/\n$/, "")).text;
   const glue = useMemo<Transformer[]>(() => {
     const lines = folded.split("\n");
     return [

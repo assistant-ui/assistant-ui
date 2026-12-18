@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { partsOf, stdinLanguageOf } from "./parts.ts";
+import { heredocLanguage, partsOf } from "./parts.ts";
 import { roleOf } from "./roles.ts";
 
 const shown = (command: string) =>
@@ -117,13 +117,15 @@ for b in d['boards']: print(b)" | tail -8`;
   });
 });
 
-describe("stdinLanguageOf", () => {
-  it("names the language a heredoc or stdin feeds", () => {
-    expect(stdinLanguageOf("python3 - <<'EOF'")).toBe("python");
-    expect(stdinLanguageOf("node <<EOF")).toBe("javascript");
-    expect(stdinLanguageOf("psql -d app <<SQL")).toBe("sql");
-    expect(stdinLanguageOf("python3 script.py <<EOF")).toBeUndefined();
-    expect(stdinLanguageOf("cat > x.py <<EOF")).toBeUndefined();
+describe("heredocLanguage", () => {
+  it("names the language the program fed by a heredoc reads it as", () => {
+    expect(heredocLanguage("python3 - <<'EOF'", 0)).toBe("python");
+    expect(heredocLanguage("node <<EOF", 0)).toBe("javascript");
+    expect(heredocLanguage("psql -d app <<SQL", 0)).toBe("sql");
+    expect(heredocLanguage("python3 script.py <<EOF", 0)).toBeUndefined();
+    expect(heredocLanguage("cat > x.py <<EOF", 0)).toBeUndefined();
+    expect(heredocLanguage("cat <<A > a; node <<-B", 1)).toBe("javascript");
+    expect(heredocLanguage("cat <<A", 1)).toBeUndefined();
   });
 });
 

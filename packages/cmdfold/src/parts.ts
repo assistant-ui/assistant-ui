@@ -5,7 +5,7 @@
  * code or script otherwise (`"empty"`), whatever its plain words (`"always"`),
  * or never (none).
  */
-export interface InlineCode {
+interface InlineCode {
   commands: readonly string[];
   code: readonly string[];
   language: string;
@@ -15,7 +15,7 @@ export interface InlineCode {
 }
 
 /** The programs whose inline code is read in its own language. Shiki's language ids. */
-export const INLINE_CODE: readonly InlineCode[] = [
+const INLINE_CODE: readonly InlineCode[] = [
   {
     commands: ["python", "python3", "python2"],
     code: ["-c"],
@@ -375,13 +375,23 @@ export function partsOf(command: string): Part[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
-/** The language a command reads its stdin as code in (`python3 - <<'EOF'`, `node <<EOF`, `psql db`), if it does. */
-export function stdinLanguageOf(command: string): string | undefined {
+/**
+ * The language the program fed by a command's `k`-th heredoc reads it as
+ * code in (`python3 - <<'EOF'`, `node <<EOF`, `psql db <<SQL`), if it does.
+ */
+export function heredocLanguage(
+  command: string,
+  k: number,
+): string | undefined {
   const { tokens } = tokensOf(command, 0, command.length);
-  const commands = commandsIn(tokens);
-  for (const { words } of commands.reverse()) {
-    const found = inlineOf(words);
-    if (found?.stdin) return found.row.language;
+  let seen = -1;
+  for (const { words, ops } of commandsIn(tokens)) {
+    for (const op of ops) {
+      if (op.kind !== "op" || !/^[0-9]*<<-?$/.test(op.op) || ++seen !== k)
+        continue;
+      const found = inlineOf(words);
+      return found?.stdin ? found.row.language : undefined;
+    }
   }
   return undefined;
 }

@@ -1122,7 +1122,7 @@ const atifUiRegistryItems: RegistryItem[] = [
       atifUiFile("command-text.ts"),
     ],
     dependencies: [
-      "cmdfold@^0.1.3",
+      "cmdfold@^0.2.0",
       "lucide-react",
       "react-markdown",
       "remark-gfm",

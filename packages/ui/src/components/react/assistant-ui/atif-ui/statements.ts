@@ -1,4 +1,4 @@
-import { roleOf, rolesIn, type PlacedCommand, type Role } from "cmdfold";
+import { fold, type Command, type Role } from "cmdfold";
 import type { Piece } from "./heredoc";
 
 /**
@@ -32,21 +32,6 @@ export function bare(text: string): string {
 
 export type { Role } from "cmdfold";
 
-/** A command's role, from its text, or `"edit"` when its record shows it redirected stdout to a file. */
-export function statementRole(
-  text: string,
-  ran?: RecordedCommand | "skipped",
-): Role {
-  if (
-    ran &&
-    ran !== "skipped" &&
-    ran.redirects?.some((r) => r.fd === "stdout")
-  ) {
-    return "edit";
-  }
-  return roleOf(text);
-}
-
 /** A command of the folded command: where its text is, its role, and what the record says of its run. */
 export interface Statement<C extends RecordedCommand = RecordedCommand> {
   line: number;
@@ -62,17 +47,6 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
 /** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
 export const NOT_A_COMMAND =
   /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
-
-/** A statement as cmdfold's rolesIn reads it: its lines, its first line's text, and its role. */
-export const placedOf = (
-  lines: readonly string[],
-  s: Pick<Statement, "line" | "start" | "endLine" | "end" | "role">,
-): PlacedCommand => ({
-  line: s.line,
-  endLine: s.endLine,
-  text: lines[s.line]!.slice(s.start, s.endLine === s.line ? s.end : undefined),
-  role: s.role,
-});
 
 /** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
 const endOf = (line: string) =>
@@ -122,13 +96,19 @@ function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
  * `;` after it; a heredoc's command reaches to its closing word, and one
  * with a quoted multi-line argument to the line that closes it. Recorded
  * commands match lines in order, from the top again when a loop goes round;
- * a command line no record matches never ran.
+ * a command line no record matches never ran. Each takes its role from the
+ * folded command's command on its line (`commands`), or `"edit"` when its record
+ * shows it redirected stdout to a file.
  */
 export function statementsOf<C extends RecordedCommand>(
   lines: string[],
   pieces: Piece[],
   recorded: C[],
+  commands: readonly Command[] = fold(lines.join("\n")).commands,
 ): Statement<C>[] {
+  const roles = new Map(
+    commands.map((command) => [command.line, command.role]),
+  );
   const keys = lines.map(bare);
   const commandLine = lines.map((line) => !NOT_A_COMMAND.test(line.trim()));
   const closes = new Map<number, number>();
@@ -200,31 +180,13 @@ export function statementsOf<C extends RecordedCommand>(
       start,
       endLine: last,
       end: last === i ? end : endOf(lines[last]!),
-      role: statementRole(
-        // A quoted multi-line argument: the whole command, so what follows its closing quote counts too.
-        quoted[last] && last !== i
-          ? [
-              line.slice(start),
-              ...lines.slice(i + 1, last),
-              lines[last]!.slice(0, endOf(lines[last]!)),
-            ]
-              // A continuation's backslash goes with its newline.
-              .map((piece) => piece.replace(/(?<!\\)\\$/, ""))
-              .join(" ")
-          : line.slice(start, end),
-        hit,
-      ),
+      role:
+        hit !== "skipped" && hit.redirects?.some((r) => r.fd === "stdout")
+          ? "edit"
+          : (roles.get(i) ?? "neutral"),
       ...(pipes && { pipedTo: "" }),
       ran: hit,
     });
-  });
-  // A `cd` a later write depends on, read in its context.
-  const { roles } = rolesIn(
-    lines,
-    out.map((s) => placedOf(lines, s)),
-  );
-  out.forEach((s, i) => {
-    s.role = roles[i]!;
   });
   for (let i = 0; i < out.length; i++) {
     if (out[i]!.pipedTo === "") {

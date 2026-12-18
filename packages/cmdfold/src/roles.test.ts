@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fold } from "./index.ts";
+import { fold as foldCommand } from "./index.ts";
 import { roleOf, rolesIn, type PlacedCommand } from "./roles.ts";
+
+const fold = (command: string) => foldCommand(command).text;
 
 /** Each non-structure line of a folded command as one command. */
 function placed(lines: string[]): PlacedCommand[] {
