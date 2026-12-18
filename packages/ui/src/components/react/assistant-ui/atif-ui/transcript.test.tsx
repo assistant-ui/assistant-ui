@@ -1247,4 +1247,40 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("shows a message inline, named by the converter when its agent isn't loaded", async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}.`).join(
+      "\n\n",
+    );
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "send",
+              name: "SendMessage",
+              arguments: { to: "ac98094a0686948eb", message: long },
+              extensions: {
+                "com.assistant-ui.message": { to_name: "Review+merge #11385" },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const call = document.querySelector<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    )!;
+    expect(call.querySelector("button")!.textContent).toBe(
+      "Message to Review+merge #11385",
+    );
+    expect(call.textContent).toContain("Line 1.");
+    const more = within(call).getByRole("button", { name: "Show all" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      within(call).getByRole("button", { name: "Show less" }),
+    ).toBeTruthy();
+  });
 });
