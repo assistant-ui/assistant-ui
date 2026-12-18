@@ -340,6 +340,7 @@ describe("evaluateA2uiValueFunction", () => {
       resolve: () => tags,
       warn: (message: string) => warnings.push(message),
       templates: new Map(),
+      numberFormats: new Map(),
       texts: new WeakMap(),
     };
     const args = { value: "${/tags}|${/tags}" };
