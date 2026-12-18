@@ -2543,7 +2543,7 @@ function MessageResponse({ action }: { action: Action }) {
         {deliveryOf(action)}
       </p>
       <details className="group text-xs">
-        <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
+        <summary className="text-muted-foreground hover:text-foreground select-none">
           Raw call
         </summary>
         <div className="mt-2 flex flex-col gap-2">
