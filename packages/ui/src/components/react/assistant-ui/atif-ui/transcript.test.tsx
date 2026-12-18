@@ -1925,7 +1925,12 @@ describe("AtifTranscript", () => {
       "Read the output file",
     ])
       expect(agentRow!.textContent).not.toContain(hidden);
-    const more = within(agentRow!).getByRole("button", { name: "Show all" });
+    expect(
+      within(agentRow!).queryByRole("button", { name: "Show all" }),
+    ).toBeNull();
+    const more = within(agentRow!).getByRole("button", {
+      name: "Show the rest",
+    });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     const clamp = () =>
       agentRow!
