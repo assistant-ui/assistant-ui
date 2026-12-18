@@ -446,7 +446,6 @@ declare class IncrementalJsonObjectParser {
   static from(text?: string, fallback?: ReadonlyJSONObject): IncrementalJsonObjectParser;
   get currentTextLength(): number;
   get currentArgs(): ReadonlyJSONObject;
-  get finalArgs(): ReadonlyJSONObject;
   append(delta: string): IncrementalJsonObjectParser;
 }
 

@@ -268,8 +268,6 @@ export class IncrementalJsonObjectParser {
   private publishedArgs: ReadonlyJSONObject | undefined;
   /** Defined once `args` is a snapshot of the parsed values. */
   private snapshotCost: SnapshotCost | undefined;
-  /** Whether the last snapshot kept the previous `args` to stay within the copy budget. */
-  private heldBack = false;
 
   private constructor(fallback: ReadonlyJSONObject) {
     this.args = fallback;
@@ -337,15 +335,6 @@ export class IncrementalJsonObjectParser {
     return this.publishedArgs;
   }
 
-  /** Like `currentArgs`, but publishes every parsed value even past the copy budget: for the last arguments a stream reports. */
-  get finalArgs() {
-    const args = this.currentArgs;
-    if (!this.heldBack) return args;
-    this.args = this.snapshot(true);
-    this.publishedArgs = this.args;
-    return this.args;
-  }
-
   append(delta: string) {
     if (delta.length === 0) return this;
     if (this.backend) {
@@ -406,9 +395,18 @@ export class IncrementalJsonObjectParser {
     parser.root = this.root;
     parser.pendingWrites = this.pendingWrites;
     parser.snapshotCost = this.snapshotCost;
-    // Paths are never changed in place (a child gets a new array), so they are shared rather than copied, which would cost the depth squared per delta.
-    parser.frames = this.frames.map((frame) => ({ ...frame }));
-    parser.token = this.token ? { ...this.token } : undefined;
+    parser.frames = this.frames.map((frame) => ({
+      ...frame,
+      path: [...frame.path],
+    }));
+    parser.token = this.token
+      ? {
+          ...this.token,
+          ...("path" in this.token && this.token.path
+            ? { path: [...this.token.path] }
+            : undefined),
+        }
+      : undefined;
     return parser;
   }
 
@@ -425,15 +423,15 @@ export class IncrementalJsonObjectParser {
     this.publishedArgs = this.args;
   }
 
-  private snapshot(force = false): ReadonlyJSONObject {
+  private snapshot(): ReadonlyJSONObject {
     const last = this.snapshotCost;
-    this.heldBack =
-      !force &&
-      last !== undefined &&
+    if (
+      last &&
       this.mode !== "complete" &&
       (this.currentTextLength - last.textLength) * SNAPSHOT_COST_PER_CHARACTER <
-        last.cost;
-    if (this.heldBack) return this.args;
+        last.cost
+    )
+      return this.args;
 
     const writes: PendingWrite[] = [];
     for (let write = this.pendingWrites; write; write = write.previous) {

@@ -338,10 +338,6 @@ export class ToolCallArgsReaderImpl<
       this.failure = { reason: error };
     } finally {
       this.finished = true;
-      if (!this.failure && this.handles.size > 0) {
-        this.parseCurrentArgs();
-        if (this.parser) this.args = this.parser.finalArgs;
-      }
       for (const handle of this.handles) {
         this.settleHandle(handle);
       }
