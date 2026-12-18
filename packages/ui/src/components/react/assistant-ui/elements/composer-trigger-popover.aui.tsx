@@ -68,7 +68,9 @@ function resolveIcon(
   iconMap: Record<string, IconComponent> | undefined,
   fallback: IconComponent,
 ): IconComponent {
-  if (iconKey && iconMap?.[iconKey]) return iconMap[iconKey]!;
+  if (iconKey && iconMap && Object.hasOwn(iconMap, iconKey)) {
+    return iconMap[iconKey] || fallback;
+  }
   return fallback;
 }
 

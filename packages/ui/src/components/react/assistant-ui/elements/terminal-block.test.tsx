@@ -188,4 +188,22 @@ describe("parseAnsi", () => {
       { text: "indexed", color: undefined, bold: false, dim: false },
     ]);
   });
+
+  it("reads 7-bit and 8-bit introducers on the same line", () => {
+    expect(
+      parseAnsi("\u009b31mred\u001b[0m plain\u009d0;title\u0007\u001b[1mbold"),
+    ).toEqual([
+      { text: "red", color: 31, bold: false, dim: false },
+      { text: " plain", color: undefined, bold: false, dim: false },
+      { text: "bold", color: undefined, bold: true, dim: false },
+    ]);
+  });
+
+  it("stays linear on a line of many escape sequences", () => {
+    const started = performance.now();
+    expect(parseAnsi(`${"\u001b[m".repeat(100_000)}end`)).toEqual([
+      { text: "end", color: undefined, bold: false, dim: false },
+    ]);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
