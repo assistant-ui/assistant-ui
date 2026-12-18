@@ -189,6 +189,111 @@ describe("AtifTranscript", () => {
     expect(screen.getByLabelText("Agent").textContent).toContain("On it.");
   });
 
+  it("folds a system reminder into a quiet row and does not report it as raw markup", () => {
+    const heard: AtifFallback[] = [];
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          {
+            step_id: 4,
+            source: "system",
+            content: [
+              {
+                type: "text",
+                text: "<system-reminder>\n<tools-used-before-summary>Monitor</tools-used-before-summary>\n</system-reminder>",
+              },
+            ],
+          },
+        ])}
+      />,
+    );
+
+    const row = screen.getByLabelText("System reminder");
+    const toggle = within(row).getByRole("button", { name: "System reminder" });
+    expect(row.textContent).toBe("System reminder");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(row.textContent).toContain(
+      "<tools-used-before-summary>Monitor</tools-used-before-summary>",
+    );
+    expect(screen.queryByLabelText("System")).toBeNull();
+    expect(heard).toEqual([]);
+  });
+
+  it("shows a ToolSearch call as the tools it asked for and loaded", async () => {
+    const heard: AtifFallback[] = [];
+    const loaded = (...names: string[]) =>
+      names.map((tool_name) => ({
+        type: "data",
+        data: { type: "tool_reference", tool_name },
+      }));
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          agent([
+            {
+              action_id: "select",
+              name: "ToolSearch",
+              arguments: { query: "select:Monitor,WebFetch" },
+              output: loaded("Monitor", "WebFetch"),
+            },
+            {
+              action_id: "partial",
+              name: "ToolSearch",
+              arguments: { query: "select:Monitor,Nope" },
+              output: loaded("Monitor"),
+            },
+            {
+              action_id: "find",
+              name: "ToolSearch",
+              arguments: { query: "slack send", max_results: 5 },
+              output: loaded("mcp__slack__send", "mcp__slack__read"),
+            },
+            {
+              action_id: "none",
+              name: "ToolSearch",
+              arguments: { query: "fax" },
+              output: [
+                { type: "text", text: "No matching deferred tools found" },
+              ],
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ];
+    expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
+      "search",
+      "search",
+      "search",
+      "search",
+    ]);
+    expect(
+      calls.map((call) => call.querySelector("button")!.textContent),
+    ).toEqual([
+      "Load tools Monitor, WebFetch",
+      "Load tools Monitor, Nope1 of 2 loaded",
+      "Find tools “slack send”2 loaded",
+      "Find tools “fax”none found",
+    ]);
+    expect(heard).toEqual([]);
+
+    fireEvent.click(calls[2]!.querySelector("button")!);
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByText("slack send")).toBeTruthy();
+    expect(
+      within(popover)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["mcp__slack__send", "mcp__slack__read"]);
+    expect(popover.textContent).not.toContain("tool_reference");
+  });
+
   it("reads the run as a chat headed by the model, closed by its totals", () => {
     render(
       <AtifTranscript
