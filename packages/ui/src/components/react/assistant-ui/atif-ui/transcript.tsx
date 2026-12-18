@@ -15,7 +15,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fold } from "cmdfold";
 import {
@@ -620,11 +620,16 @@ const markdownComponents: Components = {
 const BOXED_CODE =
   "[&_pre]:rounded-md! [&_pre]:border-t! [&_pre]:px-3! [&_pre]:py-2.5! [&_pre]:text-[12.5px]!";
 
+/** GFM, but only `~~text~~` strikes through: a run's text is full of `~/path` and `~5 min`. */
+const REMARK_PLUGINS: Options["remarkPlugins"] = [
+  [remarkGfm, { singleTilde: false }],
+];
+
 function Markdown({ text }: { text: string }) {
   return (
     <div className={MARKDOWN}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
         components={markdownComponents}
         urlTransform={safeUrl}
         skipHtml
@@ -3008,7 +3013,9 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
   if (kind === "task" && typeof args["prompt"] === "string") {
     return (
       <Section label="Prompt">
-        <Markdown text={args["prompt"]} />
+        <div className="text-foreground/90 text-xs leading-relaxed">
+          <Markdown text={args["prompt"]} />
+        </div>
       </Section>
     );
   }

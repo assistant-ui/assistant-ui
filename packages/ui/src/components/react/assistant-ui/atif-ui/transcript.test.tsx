@@ -1035,4 +1035,21 @@ describe("AtifTranscript", () => {
       ["add", "d();"],
     ]);
   });
+
+  it("strikes through only double tildes", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent(
+            [],
+            "Read ~/code/appos and ~/code/x, about ~5 min; ~~dropped~~.",
+          ),
+        ])}
+      />,
+    );
+    const struck = [...document.querySelectorAll("del")].map(
+      (el) => el.textContent,
+    );
+    expect(struck).toEqual(["dropped"]);
+  });
 });
