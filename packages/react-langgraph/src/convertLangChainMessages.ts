@@ -57,7 +57,11 @@ const getToolApprovals = (
   message: LangChainMessage,
   metadata: LangGraphMessageConverterMetadata,
 ) =>
-  message === metadata.toolApprovalMessage ? metadata.toolApprovals : undefined;
+  // Callers that name no gated message keep applying the map to every message.
+  !("toolApprovalMessage" in metadata) ||
+  message === metadata.toolApprovalMessage
+    ? metadata.toolApprovals
+    : undefined;
 
 export const createLangGraphMetadataKey =
   (): useExternalMessageConverter.GetMetadataKey<LangChainMessage> =>
