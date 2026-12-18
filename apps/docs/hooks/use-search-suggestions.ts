@@ -37,9 +37,6 @@ export function useSearchSuggestions(
   useEffect(() => {
     if (!eligible) return;
     const controller = new AbortController();
-    // Set once the response is in hand: from then on a newer query only drops
-    // the answer, since aborting a body being read leaves an unhandled rejection.
-    let received = false;
     let stale = false;
     const timer = setTimeout(async () => {
       let suggestions: RoutePage[] = [];
@@ -51,7 +48,6 @@ export function useSearchSuggestions(
             AbortSignal.timeout(3000),
           ]),
         });
-        received = true;
         if (response.ok) {
           const data = responseSchema.safeParse(await response.json());
           if (data.success) {
@@ -67,7 +63,7 @@ export function useSearchSuggestions(
     return () => {
       clearTimeout(timer);
       stale = true;
-      if (!received) supersede(controller);
+      supersede(controller);
     };
   }, [query, scope, eligible]);
 

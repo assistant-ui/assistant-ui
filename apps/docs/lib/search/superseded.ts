@@ -19,7 +19,8 @@ export function isSupersededException(
       (entry) =>
         typeof entry === "object" &&
         entry !== null &&
-        (entry as { value?: unknown }).value === SUPERSEDED,
+        // posthog-js words a DOMException as `${name}: ${message}`.
+        String((entry as { value?: unknown }).value).endsWith(SUPERSEDED),
     )
   );
 }

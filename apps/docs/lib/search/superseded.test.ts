@@ -13,7 +13,9 @@ describe("superseded searches", () => {
   it("recognizes only its own exception", () => {
     expect(
       isSupersededException({
-        $exception_list: [{ type: "AbortError", value: SUPERSEDED }],
+        $exception_list: [
+          { type: "DOMException", value: `AbortError: ${SUPERSEDED}` },
+        ],
       }),
     ).toBe(true);
     expect(
