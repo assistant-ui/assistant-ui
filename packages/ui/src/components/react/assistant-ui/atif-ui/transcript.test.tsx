@@ -683,6 +683,37 @@ describe("AtifTranscript", () => {
     expect(screen.getByText("Nothing sensitive.")).toBeTruthy();
   });
 
+  it("colors shell variables, in double quotes too", async () => {
+    const command = `k=$(ls | head -1); echo $k "$k" '$k'`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "vars",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-var]").length).toBeGreaterThan(
+          0,
+        );
+      },
+      { timeout: 4000 },
+    );
+    expect(
+      [...document.querySelectorAll("[data-var]")].map((v) => v.textContent),
+    ).toEqual(["$k", "$k"]);
+    for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
+      expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
+  });
+
   it("strikes through a recorded command that never ran, and opens the call as a terminal", async () => {
     const command = "pnpm build && pnpm test && echo ok";
     render(

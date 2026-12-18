@@ -63,6 +63,65 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     lines("test -d node_modules ||", "  (cd .. &&", "    pnpm install)"),
   ],
   [
+    "a command substitution that runs a pipeline",
+    'k=$(board add "Fix it" 2>&1 | grep -oE "AUI-[0-9]+"|head -1); echo $k',
+    lines(
+      "k=$(",
+      '  board add "Fix it" 2>&1 |',
+      '    grep -oE "AUI-[0-9]+"|',
+      "    head -1",
+      ");",
+      "echo $k",
+    ),
+  ],
+  [
+    "a command substitution with one command, or quoted",
+    'x=$(date) && cd "$(git rev-parse --show-toplevel | head -1)" && n=$(ls &>/dev/null)',
+    lines(
+      "x=$(date) &&",
+      '  cd "$(git rev-parse --show-toplevel | head -1)" &&',
+      "  n=$(ls &>/dev/null)",
+    ),
+  ],
+  [
+    "a substitution inside another command stays whole",
+    "cd $(git rev-parse --show-toplevel | head -1) && find $(git ls-files | xargs dirname) -delete; export K=$(a | b)",
+    lines(
+      "cd $(git rev-parse --show-toplevel | head -1) &&",
+      "  find $(git ls-files | xargs dirname) -delete;",
+      "export K=$(a | b)",
+    ),
+  ],
+  [
+    "an assigned substitution with a here-string, a group or a # in a word",
+    'x=$(tr a-z A-Z <<< "$v" | head -1); y=$(echo x#y | cat)',
+    lines(
+      "x=$(",
+      '  tr a-z A-Z <<< "$v" |',
+      "    head -1",
+      ");",
+      "y=$(",
+      "  echo x#y |",
+      "    cat",
+      ")",
+    ),
+  ],
+  [
+    "an assigned substitution reading a descriptor stays whole",
+    "x=$(cat <&3) && echo $x",
+    lines("x=$(cat <&3) &&", "  echo $x"),
+  ],
+  [
+    "an assigned substitution after an assignment prefix",
+    "A=1 k=$(a | b)",
+    lines("A=1 k=$(", "  a |", "    b", ")"),
+  ],
+  [
+    "an assignment's substitution before a command stays whole",
+    "SHA=$(a | b) make",
+    lines("SHA=$(a | b) make"),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),
@@ -76,7 +135,11 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     "command substitution and backticks",
     "x=$(git rev-parse HEAD && echo; true) && echo `date && whoami` ${y:-a;b}",
     lines(
-      "x=$(git rev-parse HEAD && echo; true) &&",
+      "x=$(",
+      "  git rev-parse HEAD &&",
+      "    echo;",
+      "  true",
+      ") &&",
       "  echo `date && whoami` ${y:-a;b}",
     ),
   ],
@@ -240,8 +303,35 @@ describe("fold", () => {
   ];
 
   // Bash prints a function's body in one canonical form, so the same print means the same command.
+  // Bash 3.2 prints a `$( )`'s text as written, so there a fold inside one shows as the blanks it adds. Only the
+  // blanks inside a `$( )` (and around its operators) are evened out; the rest is compared exactly.
+  const evenSubstitutions = (printed: string | null) => {
+    if (printed === null) return null;
+    let out = "";
+    for (let i = 0; i < printed.length; i++) {
+      if (!printed.startsWith("$(", i)) {
+        out += printed[i];
+        continue;
+      }
+      let depth = 0;
+      let j = i + 1;
+      for (; j < printed.length; j++) {
+        if (printed[j] === "(") depth++;
+        else if (printed[j] === ")" && --depth === 0) break;
+      }
+      out += `$(${printed
+        .slice(i + 2, j)
+        .replace(/\s+/g, " ")
+        .replace(/ ?(\|\||&&|\||;) ?/g, "$1 ")
+        .trim()})`;
+      i = j;
+    }
+    return out;
+  };
   it.each(commands)("parses to the same command: %j", (command) => {
-    expect(parse(fold(command))).toBe(parse(command));
+    expect(evenSubstitutions(parse(fold(command)))).toBe(
+      evenSubstitutions(parse(command)),
+    );
   });
 
   it("takes linear time over long runs of blanks", () => {

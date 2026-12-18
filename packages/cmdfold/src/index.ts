@@ -93,6 +93,10 @@ export function fold(command: string): string {
   let pattern = false;
   let inTest = false;
   let naming = false;
+  /** The depths a `$(` that runs a chain opened. */
+  const substitutions: number[] = [];
+  /** Where the value of an assignment that starts a command begins (`k=` then `$(`). */
+  let assignsAt = -1;
 
   const token = (from: number, to: number) => {
     if (line.first < 0) line.first = from;
@@ -175,7 +179,27 @@ export function fold(command: string): string {
     else if (c === '"') i = skipDouble(s, i + 1);
     else if (c === "`") i = skipEscaped(s, i + 1, "`");
     else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
-    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+    else if (
+      c === "$" &&
+      s[i + 1] === "(" &&
+      s[i + 2] !== "(" &&
+      i === assignsAt &&
+      !inTest &&
+      !pattern &&
+      holdsChain(s, i + 2) &&
+      endsCommand(s, skipGroup(s, i + 2, ")"))
+    ) {
+      // An assignment whose whole value is a command substitution running a chain (`k=$(a | b)`) lays the chain out as
+      // a command of its own: a break after `$(`, and its `)` on a line of its own. A substitution inside another
+      // command (`cd $(…) && …`) stays whole, so that command stays on one line.
+      i += 2;
+      open();
+      substitutions.push(depth);
+      commandPlace = true;
+      token(start, i);
+      breakAfter(i);
+      continue;
+    } else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
       i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
     else if ((c === "<" || c === ">") && s[i + 1] === "(")
       i = skipGroup(s, i + 2, ")");
@@ -221,6 +245,14 @@ export function fold(command: string): string {
       continue;
     } else if (c === "(" && s[i + 1] === "(") i = skipGroup(s, i + 1, ")");
     else if (c === "(" || c === ")") {
+      if (!inTest && c === ")" && substitutions.at(-1) === depth) {
+        substitutions.pop();
+        close();
+        breakAfter(i);
+        i++;
+        token(start, i);
+        continue;
+      }
       i++;
       if (!inTest && c === "(") opened = open();
       else if (!inTest) close();
@@ -229,7 +261,21 @@ export function fold(command: string): string {
     } else {
       const word = at(WORD, s, i)?.[0] ?? c;
       i += word.length;
+      if (placed && /^[A-Za-z_]\w*=$/.test(word)) assignsAt = i;
       const whole = i >= s.length || DELIMITER.test(s[i]!);
+      // An assignment before a command (`A=1 k=$(…)`, `A=1 cmd`): the next word still starts the command.
+      if (
+        placed &&
+        whole &&
+        /^[A-Za-z_]\w*=/.test(word) &&
+        !inTest &&
+        !pattern &&
+        !awaitIn
+      ) {
+        token(start, i);
+        commandPlace = true;
+        continue;
+      }
       // `function name` defines a function, whose body comes next.
       if (naming && !placed) {
         naming = false;
@@ -336,6 +382,43 @@ function skipEscaped(s: string, i: number, quote: string): number {
     else i++;
   }
   return s.length;
+}
+
+/** Whether the `$( )` whose inside starts at `i` holds `&&`, `||`, `|`, `;` or `&` of its own, outside quotes and nested groups. */
+function holdsChain(s: string, i: number): boolean {
+  while (i < s.length) {
+    const c = s[i]!;
+    if (c === "\\") i += 2;
+    else if (c === "'") i = closing(s, i + 1, "'");
+    else if (c === '"') i = skipDouble(s, i + 1);
+    else if (c === "`") i = skipEscaped(s, i + 1, "`");
+    else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
+    else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+    else if (c === "(") i = skipGroup(s, i + 1, ")");
+    else if (s.startsWith("<<<", i)) i += 3;
+    else if (s.startsWith("<<", i)) return false;
+    else if (c === "#" && DELIMITER.test(s[i - 1]!)) return false;
+    else if (c === "\n" || c === ")") return false;
+    else if (c === "|" || c === ";" || c === "&") {
+      // Not a redirection's `>|`, `>&`, `<&` or `&>`.
+      if (
+        s[i - 1] === ">" ||
+        s[i - 1] === "<" ||
+        (c === "&" && s[i + 1] === ">")
+      )
+        i++;
+      else return true;
+    } else i++;
+  }
+  return false;
+}
+
+/** Whether `i` ends a word: the end, or a blank or operator next. */
+/** Whether a command ends at `i`, past blanks: the end, a newline, an operator or a comment (not `k=$(…) make`). */
+function endsCommand(s: string, i: number): boolean {
+  const j = skipBlanks(s, i);
+  return j >= s.length || /[\n;&|)#]/.test(s[j]!);
 }
 
 /** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */

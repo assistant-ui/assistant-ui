@@ -478,6 +478,47 @@ export function statementRole(
 const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
 const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
 
+/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. */
+function closeOf(line: string, i: number): number {
+  let depth = 1;
+  let quote = "";
+  for (; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/** The commands of each `$( )` in a text (a test, an arithmetic expression), not those inside single quotes. */
+function substitutionsIn(text: string): string[][] {
+  const out: string[][] = [];
+  let single = false;
+  let double = false;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j]!;
+    if (c === "'" && !double) single = !single;
+    else if (single) continue;
+    else if (c === '"') double = !double;
+    else if (c === "\\") j++;
+    else if (text.startsWith("$((", j)) j += 2;
+    else if (text.startsWith("$(", j)) {
+      const close = closeOf(text, j + 2);
+      out.push(
+        ...commandsOf(text.slice(j + 2, close < 0 ? undefined : close - 1)),
+      );
+      if (close < 0) break;
+      j = close - 1;
+    }
+  }
+  return out;
+}
+
 /**
  * A line's commands, each as its words: split at control operators (`&&`,
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
@@ -485,6 +526,8 @@ const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
  */
 function commandsOf(line: string): string[][] {
   const commands: string[][] = [[]];
+  /** The commands inside `$( )` and `( )` groups, after the line's own. */
+  const inner: string[][] = [];
   let word = "";
   let quote = "";
   let target = false;
@@ -493,9 +536,30 @@ function commandsOf(line: string): string[][] {
     if (word) target = false;
     word = "";
   };
+  const atCommandStart = () =>
+    word === "" && commands[commands.length - 1]!.length === 0;
+  /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
+  const substitution = (i: number): number => {
+    const end = closeOf(line, i + 2);
+    if (end < 0) {
+      inner.push(...commandsOf(line.slice(i + 2)));
+      return line.length;
+    }
+    inner.push(...commandsOf(line.slice(i + 2, end - 1)));
+    word += "$(…)";
+    return end;
+  };
   for (let i = 0; i < line.length;) {
     const c = line[i]!;
     if (quote) {
+      if (
+        quote === '"' &&
+        line.startsWith("$(", i) &&
+        !line.startsWith("$((", i)
+      ) {
+        i = substitution(i);
+        continue;
+      }
       word += c;
       if (c === "\\" && quote === '"') word += line[++i] ?? "";
       else if (c === quote) quote = "";
@@ -521,6 +585,68 @@ function commandsOf(line: string): string[][] {
     // A comment runs to the end of the line.
     if (c === "#" && word === "") break;
     const rest = line.slice(i);
+    // A test is one command, whatever its `&&`, `||` and parentheses.
+    if (atCommandStart() && /^\[\[\s/.test(rest)) {
+      const end = rest.indexOf("]]");
+      const test = end < 0 ? rest : rest.slice(0, end + 2);
+      commands[commands.length - 1]!.push("[[", test.slice(2).trim());
+      // A substitution in the test still runs its commands.
+      inner.push(...substitutionsIn(test));
+      i += test.length;
+      continue;
+    }
+    if (rest.startsWith("$((")) {
+      // Arithmetic, a word of its own, to its matching `))`; a substitution in it still runs its commands.
+      const end = closeOf(line, i + 3);
+      if (end >= 0 && line[end] === ")") {
+        const arithmetic = line.slice(i, end + 1);
+        inner.push(...substitutionsIn(arithmetic.slice(3, -2)));
+        word += arithmetic;
+        i = end + 1;
+        continue;
+      }
+    }
+    // A process substitution (`<(…)`, `>(…)`) runs its commands; it stands as a word of the command.
+    if (rest.startsWith("<(") || rest.startsWith(">(")) {
+      const end = closeOf(line, i + 2);
+      inner.push(
+        ...commandsOf(line.slice(i + 2, end < 0 ? undefined : end - 1)),
+      );
+      word += `${c}(…)`;
+      i = end < 0 ? line.length : end;
+      continue;
+    }
+    if (rest.startsWith("$(")) {
+      i = substitution(i);
+      continue;
+    }
+    if (c === "(") {
+      const end = closeOf(line, i + 1);
+      if (atCommandStart()) {
+        // A subshell: its commands are commands of their own.
+        inner.push(
+          ...commandsOf(
+            end < 0 ? line.slice(i + 1) : line.slice(i + 1, end - 1),
+          ),
+        );
+        i = end < 0 ? line.length : end;
+        continue;
+      }
+      // Part of a word: an array (`files=(a b)`), a pattern. A substitution in it still runs its commands.
+      const group = end < 0 ? line.slice(i) : line.slice(i, end);
+      inner.push(...substitutionsIn(group));
+      word += group;
+      i += group.length;
+      continue;
+    }
+    // A `)` whose `(` is on a line before (a folded group): the command ends.
+    if (c === ")") {
+      push();
+      target = false;
+      commands.push([]);
+      i++;
+      continue;
+    }
     const redirect = REDIRECT.exec(rest);
     if (redirect) {
       if (/^[0-9]+$/.test(word)) word = "";
@@ -544,7 +670,7 @@ function commandsOf(line: string): string[][] {
     i++;
   }
   push();
-  return commands.filter((words) => words.length > 0);
+  return [...commands, ...inner].filter((words) => words.length > 0);
 }
 
 const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
@@ -725,7 +851,9 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
   ran: C | "skipped";
 }
 
-export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
+/** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
+export const NOT_A_COMMAND =
+  /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
 
 /** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
 const endOf = (line: string) =>

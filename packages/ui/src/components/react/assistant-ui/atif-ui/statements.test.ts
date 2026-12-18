@@ -154,6 +154,68 @@ describe("statementRole", () => {
     expect([node!.endLine, node!.role]).toEqual([1, "edit"]);
   });
 
+  it("reads the commands inside $( ) and ( ) groups", () => {
+    expect(statementRole('k=$(board add "Fix it" --board AUI 2>&1 |')).toBe(
+      "neutral",
+    );
+    expect(statementRole('k=$(grep -oE "AUI-[0-9]+" f | head -1)')).toBe(
+      "read",
+    );
+    expect(statementRole("(cd x && ls)")).toBe("read");
+    expect(statementRole("head -1);")).toBe("read");
+    expect(statementRole("x=$(rm -rf build)")).toBe("edit");
+    expect(statementRole("echo $((1 + 2))")).toBe("read");
+    expect(statementRole('echo "$(ls)"')).toBe("read");
+    expect(statementRole("git commit -m --help")).toBe("edit");
+    for (const [command, role] of [
+      ["find $(printf .) -delete", "edit"],
+      ["git branch $(echo feature)", "edit"],
+      ["echo $(ls) result", "read"],
+      ['echo "$(rm -rf x)"', "edit"],
+      ["[[ -f a && ( -f b || -f c ) ]] && ls", "read"],
+      ["[[ x =~ (rm) ]]", "read"],
+      ["files=(rm mv) && echo ok", "read"],
+      ["echo $(( ((1)) + (rm) ))", "read"],
+      ["cd $(git rev-parse --show-toplevel | head -1)", "read"],
+      ["make) &&", "neutral"],
+      ["[[ -n $(rm -rf x) ]]", "edit"],
+      ["[[ -n $(ls) && -f a ]]", "read"],
+      ["files=($(rm -rf x))", "edit"],
+      ["files=(a b) && ls", "read"],
+      ['[[ "it\'s $(rm -rf x)" ]]', "edit"],
+      ["echo $(( $(rm -rf x) + 1 ))", "edit"],
+      ["[[ '$(rm -rf x)' == literal ]]", "read"],
+      ["cat <(rm -rf x)", "edit"],
+      ["diff <(sort a) <(sort b)", "read"],
+    ] as const)
+      expect([command, statementRole(command)]).toEqual([command, role]);
+  });
+
+  it("matches the commands of a command substitution laid out on lines of their own", () => {
+    const command = [
+      "k=$(",
+      '  board add "Fix it" 2>&1 |',
+      '    grep -oE "AUI-[0-9]+" |',
+      "    head -1",
+      ");",
+      "echo $k",
+    ].join("\n");
+    const statements = statementsOf(command.split("\n"), piecesOf(command), [
+      { text: 'board add "Fix it" 2>&1', exit_code: 0 },
+      { text: 'grep -oE "AUI-[0-9]+"', exit_code: 0 },
+      { text: "head -1", exit_code: 0 },
+      { text: "echo $k", exit_code: 0 },
+    ]);
+    expect(
+      statements.map((s) => [s.line, s.ran === "skipped", s.role]),
+    ).toEqual([
+      [1, false, "neutral"],
+      [2, false, "read"],
+      [3, false, "read"],
+      [5, false, "read"],
+    ]);
+  });
+
   it("knows ANSI-C quotes and comments after operators", () => {
     for (const command of [
       "printf %s $'it\\'s' &&\n  ls",
