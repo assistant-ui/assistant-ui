@@ -2,6 +2,7 @@ import type { AssistantStreamChunk, PartInit } from "../AssistantStreamChunk";
 import type { ToolCallPart } from "../utils/types";
 import type { ReadonlyJSONValue } from "../../utils";
 import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
+import type { WarnOnce } from "./message-parts";
 
 export const createToolCallPart = (
   partInit: PartInit & { type: "tool-call" },
@@ -18,12 +19,48 @@ export const createToolCallPart = (
   ...(partInit.parentId && { parentId: partInit.parentId }),
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// The `messages` of a result is untyped JSON, yet consumers of the part iterate
+// it as thread messages, nested tool calls included, and trust that shape.
+export const isNestedMessages = (value: unknown): boolean => {
+  const pending = [value];
+  while (pending.length > 0) {
+    const messages = pending.pop();
+    if (!Array.isArray(messages)) return false;
+    for (const message of messages) {
+      if (
+        !isRecord(message) ||
+        typeof message["role"] !== "string" ||
+        (message["status"] != null && !isRecord(message["status"])) ||
+        !Array.isArray(message["content"])
+      )
+        return false;
+      for (const part of message["content"]) {
+        if (!isRecord(part) || typeof part["type"] !== "string") return false;
+        if (part["type"] === "tool-call" && part["messages"] !== undefined)
+          pending.push(part["messages"]);
+      }
+    }
+  }
+  return true;
+};
+
 const applyResult = (
   part: ToolCallPart,
   chunk: AssistantStreamChunk & { type: "result" },
+  warnOnce: WarnOnce,
 ): ToolCallPart => {
   const isPreliminary = chunk.isPreliminary === true;
   if (isPreliminary && part.state === "result") return part;
+  const hasMessages = isNestedMessages(chunk.messages);
+  if (chunk.messages !== undefined && !hasMessages) {
+    warnOnce(
+      "invalid-result-messages",
+      "Dropped result messages: not a list of messages with content parts",
+    );
+  }
   const {
     isPreliminary: _isPreliminary,
     modelContent: _modelContent,
@@ -49,7 +86,7 @@ const applyResult = (
       ...(chunk.modelContent !== undefined
         ? { modelContent: chunk.modelContent }
         : {}),
-      ...(chunk.messages !== undefined ? { messages: chunk.messages } : {}),
+      ...(hasMessages ? { messages: chunk.messages } : {}),
       status: runningStatus,
     };
   }
@@ -71,7 +108,7 @@ const applyResult = (
     ...(chunk.modelContent !== undefined
       ? { modelContent: chunk.modelContent }
       : {}),
-    ...(chunk.messages !== undefined ? { messages: chunk.messages } : {}),
+    ...(hasMessages ? { messages: chunk.messages } : {}),
     status: { type: "complete", reason: "stop" },
   };
 };
@@ -84,7 +121,7 @@ export type ToolCallChunk = AssistantStreamChunk & {
     | "result";
 };
 
-export const createToolCallUpdater = () => {
+export const createToolCallUpdater = (warnOnce: WarnOnce) => {
   const parserByPart = new WeakMap<ToolCallPart, IncrementalJsonObjectParser>();
   return (part: ToolCallPart, chunk: ToolCallChunk): ToolCallPart => {
     switch (chunk.type) {
@@ -117,7 +154,7 @@ export const createToolCallUpdater = () => {
       case "tool-call-approval":
         return { ...part, approval: chunk.approval };
       case "result":
-        return applyResult(part, chunk);
+        return applyResult(part, chunk, warnOnce);
     }
   };
 };

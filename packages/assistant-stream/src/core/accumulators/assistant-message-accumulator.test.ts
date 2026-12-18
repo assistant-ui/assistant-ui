@@ -261,6 +261,98 @@ describe("AssistantMessageAccumulator tool argument status", () => {
     expect(messages.at(-1)?.parts[0]).not.toHaveProperty("messages");
   });
 
+  it.each([
+    ["an object", {}],
+    ["null", null],
+    ["a string", "transcript"],
+    ["a list holding null", [null]],
+    ["a message with string content", [{ role: "assistant", content: "hi" }]],
+    ["a message with a null part", [{ role: "assistant", content: [null] }]],
+    [
+      "a message with a string status",
+      [{ role: "assistant", status: "done", content: [] }],
+    ],
+    [
+      "a nested tool call whose messages is an object",
+      [
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-2", messages: {} }],
+        },
+      ],
+    ],
+  ])("leaves messages off the part when it is %s", async (_, value) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const result = (isPreliminary: boolean) =>
+      ({
+        type: "result",
+        path: [0],
+        result: "done",
+        isError: false,
+        ...(isPreliminary ? { isPreliminary } : {}),
+        messages: value,
+      }) as AssistantStreamChunk;
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "tc-1", toolName: "agent" },
+      },
+      { type: "tool-call-args-text-finish", path: [0] },
+      result(true),
+      result(false),
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({
+      state: "result",
+      result: "done",
+    });
+    for (const message of messages) {
+      expect(message.parts[0]).not.toHaveProperty("messages");
+    }
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "Dropped result messages: not a list of messages with content parts",
+    );
+  });
+
+  it("keeps messages that nest further tool calls", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const nested = [
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "delegating" },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "agent",
+            messages: [{ role: "assistant", status: null, content: [] }],
+          },
+        ],
+      },
+    ];
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "tc-1", toolName: "agent" },
+      },
+      { type: "tool-call-args-text-finish", path: [0] },
+      {
+        type: "result",
+        path: [0],
+        result: "done",
+        isError: false,
+        messages: nested,
+      },
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({ messages: nested });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("ignores a preliminary result after the final one", async () => {
     const messages = await collectStream([
       {

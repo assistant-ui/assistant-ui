@@ -1148,6 +1148,64 @@ describe("tool-call approvals on the data stream", () => {
     );
   });
 
+  it("keeps an approval whose descriptor carries prototype-pollution keys", async () => {
+    const descriptor = JSON.parse(
+      '{"invoice":{"amount":1,"__proto__":{},"constructor":{"prototype":{}}}}',
+    );
+    const lines = await encodeChunks([
+      approvalChunks[0]!,
+      {
+        type: "tool-call-approval",
+        path: [0],
+        approval: { id: "a1", descriptor },
+      },
+    ]);
+
+    const chunks = await decodeLines(lines);
+
+    expect(chunks.find((c) => c.type === "tool-call-approval")).toEqual({
+      type: "tool-call-approval",
+      path: [0],
+      approval: { id: "a1", descriptor: { invoice: { amount: 1 } } },
+    });
+  });
+
+  it("does not run the frontend execute for an approval whose descriptor carries prototype-pollution keys", async () => {
+    const execute = vi.fn(async () => "frontend result");
+    const [input, assistantController] = createAssistantStreamController();
+    const toolCallController = assistantController.addToolCallPart({
+      toolCallId: "t1",
+      toolName: "deploy",
+    });
+    const completion = input
+      .pipeThrough(new DataStreamEncoder())
+      .pipeThrough(new DataStreamDecoder())
+      .pipeThrough(
+        toolResultStream(
+          {
+            deploy: {
+              parameters: { type: "object", properties: {} },
+              execute,
+            },
+          },
+          new AbortController().signal,
+          async () => undefined,
+        ),
+      )
+      .pipeTo(new WritableStream());
+
+    toolCallController.argsText.append("{}");
+    toolCallController.setApproval({
+      id: "a1",
+      descriptor: JSON.parse('{"invoice":{"amount":1,"__proto__":{}}}'),
+    });
+    toolCallController.close();
+    assistantController.close();
+    await completion;
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("puts a round-tripped approval on its tool call", async () => {
     const part = await roundTripFirstPart(approvalChunks);
 
