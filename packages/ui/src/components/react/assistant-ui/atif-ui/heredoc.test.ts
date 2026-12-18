@@ -150,16 +150,22 @@ describe("piecesOf", () => {
     expect(quoted).toMatchObject({ language: "text" });
   });
 
-  it("never opens a heredoc at an arithmetic shift", () => {
+  it("never opens a heredoc at an arithmetic shift or inside quotes", () => {
     for (const command of [
-      "echo $((1<<2))\n2",
-      "(( x << 1 )) && echo a\n1",
+      "echo $((1<<2))\n2\nls",
+      'echo "$((1<<2))"\n2\nls',
+      "(( x << 1 )) && echo a\n1\nls",
       "echo $(( (1 + 2) <<EOF ))\nEOF",
+      "echo $((1 \\\n<<2))\n2\nls",
+      'echo "a <<b"\nb',
+      "echo 'x <<EOF'\nEOF",
     ]) {
-      expect(piecesOf(command).some((piece) => piece.body)).toBe(false);
+      expect(piecesOf(command), command).toHaveLength(1);
     }
     const [opener, body] = piecesOf("echo $((1<<2)) && cat <<EOF\nhi\nEOF");
     expect(opener!.opens).toEqual([{ at: 22, length: 5 }]);
     expect(body).toMatchObject({ body: true, text: "hi" });
+    const [, quoted] = piecesOf('echo "((x" && cat <<EOF\nhi\nEOF');
+    expect(quoted).toMatchObject({ body: true, text: "hi" });
   });
 });
