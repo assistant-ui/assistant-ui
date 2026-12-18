@@ -73,6 +73,14 @@ export type WriteBatch = {
   readonly undo?: (() => void)[];
 };
 
+const setOwn = (record: Record<string, unknown>, key: string, value: unknown) =>
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+
 /** The container a write may change: `doc` itself when it is one of the batch's copies, otherwise a new copy, which the batch then remembers. */
 export function writableCopy<T extends object>(
   doc: T,
@@ -217,7 +225,7 @@ function writeAtPointerAt(
   const had = Object.hasOwn(doc, token);
   const previous = doc[token];
   const restore = (copy: Record<string, unknown>) => {
-    if (had) copy[token] = previous;
+    if (had) setOwn(copy, token, previous);
     else delete copy[token];
   };
   if (last) {
@@ -228,7 +236,7 @@ function writeAtPointerAt(
     }
     const copy = writableCopy(doc, batch);
     if (mode === "remove") delete copy[token];
-    else copy[token] = value;
+    else setOwn(copy, token, value);
     batch?.undo?.push(() => restore(copy));
     return copy;
   }
@@ -246,7 +254,7 @@ function writeAtPointerAt(
     batch,
   );
   const copy = writableCopy(doc, batch);
-  copy[token] = child;
+  setOwn(copy, token, child);
   // The child's copy is left where it is, so that the next write finds it in the batch; only a child this write created is taken back.
   if (!isContainer(previous)) batch?.undo?.push(() => restore(copy));
   return copy;
