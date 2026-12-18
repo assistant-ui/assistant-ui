@@ -101,6 +101,7 @@ export function MinimalTrace() {
 - **Edit-first visual hierarchy:** File edits and mutating shell commands stay at full contrast, while reads, searches, reasoning summaries, agent prose, and closing totals dim until hovered so actual changes stand out immediately.
 - **Inline file diffs:** `Edit`, `MultiEdit`, `Write`, and `apply_patch` (`patch`, `patchText`, or Codex `input`) render frameless, syntax-highlighted diffs directly under the row. Diffs longer than 16 lines auto-collapse to an 8-line preview with a toggle; failed or no-op edits omit inline diffs.
 - **Shell formatting and popovers:** Multi-line commands are folded with `cmdfold`, syntax-highlighted as bash (with heredoc bodies highlighted in the target file's language), and open a terminal popover showing stdout, stderr, and exit code on click.
+- **System steps:** A `system` step (a notification, an injected event) shows as a dimmed one-line row; a multi-line one expands to its remaining lines on click.
 - **Nested subagents:** `Task` calls linked via `canonical.subagent.trajectory_id` (or a child trajectory's `parent_action_id`) expand inline as a nested transcript.
 - **Safe Markdown rendering:** Links open in a new tab (`http:`, `https:`, `mailto:` only), raw HTML is stripped, and remote Markdown images render as links instead of fetching external URLs.
 

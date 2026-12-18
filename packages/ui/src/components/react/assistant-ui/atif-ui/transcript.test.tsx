@@ -54,6 +54,35 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("shows a system step as a quiet row, its later lines on demand", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          {
+            source: "system",
+            content: [{ type: "text", text: "board · LIFE-1: Simon replied" }],
+          },
+          {
+            source: "system",
+            content: [
+              { type: "text", text: "email.received\nFrom Ada: lunch?" },
+            ],
+          },
+          agent([], "On it."),
+        ])}
+      />,
+    );
+
+    const [one, two] = screen.getAllByLabelText("System");
+    expect(one!.textContent).toBe("board · LIFE-1: Simon replied");
+    const toggle = within(two!).getByRole("button", { name: "email.received" });
+    expect(within(two!).queryByText("From Ada: lunch?")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(two!).getByText("From Ada: lunch?")).toBeTruthy();
+    expect(screen.getByLabelText("Agent").textContent).toContain("On it.");
+  });
+
   it("reads the run as a chat headed by the model, closed by its totals", () => {
     render(
       <AtifTranscript
