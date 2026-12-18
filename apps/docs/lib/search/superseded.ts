@@ -14,7 +14,10 @@ export function isSupersededException(
 ): boolean {
   const list = properties?.["$exception_list"];
   if (!Array.isArray(list) || list.length !== 1) return false;
-  const value = (list[0] as { value?: unknown } | null)?.value;
+  const entry = list[0] as { type?: unknown; value?: unknown } | null;
   // posthog-js words a DOMException as `${name}: ${message}`.
-  return value === SUPERSEDED || value === `AbortError: ${SUPERSEDED}`;
+  return (
+    entry?.type === "DOMException" &&
+    entry.value === `AbortError: ${SUPERSEDED}`
+  );
 }
