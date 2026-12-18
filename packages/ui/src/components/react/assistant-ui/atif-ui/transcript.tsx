@@ -71,6 +71,7 @@ import {
   type TrajectoryWithSteps,
 } from "./atif";
 import { formatDuration } from "../utils/duration";
+import { formatTokenCount } from "../utils/tokens";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover";
 import {
   attachBefore,
@@ -407,6 +408,8 @@ interface TranscriptContextValue {
   fallback: (fallback: AtifFallback, when?: () => boolean) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
+  /** The ids of the run's calls, for a notification to point back at its call. */
+  calls: ReadonlyMap<string, readonly string[]>;
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -440,6 +443,27 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
+  // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
+  // (outermost first) that hold it, to open before it can be shown.
+  const calls = useMemo(() => {
+    const within = new Map<string, string[]>();
+    const walk = (entry: TrajectoryWithSteps, outer: string[]) => {
+      for (const step of lineage.ownSteps.get(entry.trajectory_id) ??
+        entry.steps) {
+        for (const action of step.actions ?? []) {
+          within.set(action.action_id, outer);
+          const children = lineage.byAction.get(
+            atifActionKey(entry.trajectory_id, action.action_id),
+          );
+          children?.forEach((child) =>
+            walk(child, [...outer, action.action_id]),
+          );
+        }
+      }
+    };
+    if (lineage.roots[0]) walk(lineage.roots[0], []);
+    return within;
+  }, [lineage]);
   const heard = useRef(onFallback);
   useInsertionEffect(() => {
     heard.current = onFallback;
@@ -453,8 +477,8 @@ export function AtifTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, scroller, fallback }),
-    [lineage, agents, scroller, fallback],
+    () => ({ lineage, agents, calls, scroller, fallback }),
+    [lineage, agents, calls, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -618,7 +642,175 @@ function Turns({
 
 const ICON = "size-3.5 shrink-0";
 
+/** A background task's `<task-notification>`, as Claude Code writes one into the conversation. */
+interface TaskNotice {
+  toolUseId?: string | undefined;
+  status?: string | undefined;
+  summary?: string | undefined;
+  result?: string | undefined;
+  usage?: string | undefined;
+}
+
+const NOTICE = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/** A numeric reference's character (`#38`, `#x26`); none past Unicode's last code point. */
+function codePoint(reference: string): string | undefined {
+  const hex = reference[1] === "x" || reference[1] === "X";
+  const n = parseInt(reference.slice(hex ? 2 : 1), hex ? 16 : 10);
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff
+    ? String.fromCodePoint(n)
+    : undefined;
+}
+
+/** A tag's text, its XML character references decoded; a malformed one kept as written. */
+const tagOf = (xml: string, tag: string) =>
+  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)
+    .exec(xml)?.[1]
+    ?.trim()
+    .replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
+      e[0] === "#" ? (codePoint(e) ?? `&${e};`) : ENTITIES[e.toLowerCase()]!,
+    ) || undefined;
+
+/** A system message as its text and task notifications, in the order they came. */
+function segmentsOf(text: string): (TaskNotice | string)[] {
+  const segments: (TaskNotice | string)[] = [];
+  let from = 0;
+  for (const match of text.matchAll(NOTICE)) {
+    const before = text.slice(from, match.index).trim();
+    if (before) segments.push(before);
+    const xml = match[1]!;
+    segments.push({
+      toolUseId: tagOf(xml, "tool-use-id"),
+      status: tagOf(xml, "status"),
+      summary: tagOf(xml, "summary"),
+      result: tagOf(xml, "result"),
+      usage: tagOf(xml, "usage"),
+    });
+    from = match.index + match[0].length;
+  }
+  const after = text.slice(from).trim();
+  if (after) segments.push(after);
+  return segments;
+}
+
+/** A notification's `<usage>` (`total_tokens: 1200`, `tool_uses: 3`, `duration_ms: 4000`) in a few words. */
+function usageLine(usage: string): string {
+  const facts = new Map(
+    usage.split("\n").flatMap((line) => {
+      const m = /^\s*([\w-]+)\s*:\s*(\d+)\s*$/.exec(line);
+      return m ? [[m[1]!, Number(m[2])] as const] : [];
+    }),
+  );
+  const tokens = facts.get("total_tokens");
+  const tools = facts.get("tool_uses");
+  const ms = facts.get("duration_ms");
+  const line = [
+    ms === undefined ? undefined : formatDuration(ms),
+    tokens === undefined ? undefined : `${formatTokenCount(tokens)} tokens`,
+    tools === undefined ? undefined : plural(tools, "tool use"),
+  ].filter((fact) => fact !== undefined);
+  return line.length ? line.join(" · ") : usage.replace(/\s*\n\s*/g, " · ");
+}
+
+function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
+  const { calls, scroller } = useTranscript();
+  const status = notice.status?.toLowerCase();
+  const failed =
+    status !== undefined &&
+    status !== "completed" &&
+    status !== "done" &&
+    status !== "success";
+  const id = notice.toolUseId;
+  const linked = id !== undefined && calls.has(id);
+  const showCall = () => {
+    // A shell call's row is its button; any other call's row holds one.
+    const rowOf = (callId: string) => {
+      const target = scroller?.querySelector<HTMLElement>(
+        `[data-action-id="${CSS.escape(callId)}"]`,
+      );
+      return target?.matches("button")
+        ? target
+        : (target?.querySelector<HTMLElement>("button") ?? undefined);
+    };
+    // A subagent's call shows once the calls that hold it are open: open each, outermost first, then focus it.
+    const open = (outer: readonly string[]) => {
+      const [next, ...rest] = outer;
+      if (next === undefined) {
+        const row = id === undefined ? undefined : rowOf(id);
+        row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+        row?.focus({ preventScroll: true });
+        return;
+      }
+      const holder = rowOf(next);
+      if (holder?.getAttribute("aria-expanded") === "false") holder.click();
+      requestAnimationFrame(() => open(rest));
+    };
+    open(id === undefined ? [] : (calls.get(id) ?? []));
+  };
+  return (
+    <li aria-label="Task notification" className="min-w-0">
+      <Block quiet icon={<BotIcon className={ICON} strokeWidth={1.5} />}>
+        <p className="text-[12.5px] break-words">
+          {notice.summary ?? `Task ${notice.status ?? "finished"}`}
+          {failed ? (
+            <span
+              data-slot="atif-transcript-notice-status"
+              className={cn("ms-1.5", STATE_COLOR.failed)}
+            >
+              {notice.status}
+            </span>
+          ) : null}
+          {linked ? (
+            <button
+              type="button"
+              onClick={showCall}
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 ms-1.5 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2"
+            >
+              Show call
+            </button>
+          ) : null}
+        </p>
+        {notice.result ? (
+          <div className="mt-1">
+            <Folded text={notice.result} />
+          </div>
+        ) : null}
+        {notice.usage ? (
+          <p className="text-muted-foreground mt-1 text-[11.5px]">
+            {usageLine(notice.usage)}
+          </p>
+        ) : null}
+      </Block>
+    </li>
+  );
+}
+
 function SystemRow({ text, stepId }: { text: string; stepId?: number }) {
+  const segments = useMemo(() => segmentsOf(text), [text]);
+  return segments.map((segment, i) =>
+    typeof segment === "string" ? (
+      <SystemText key={i} text={segment} stepId={stepId} />
+    ) : (
+      <TaskNoticeRow key={i} notice={segment} />
+    ),
+  );
+}
+
+function SystemText({
+  text,
+  stepId,
+}: {
+  text: string;
+  stepId?: number | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const { fallback } = useTranscript();
   const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(text)?.[1];
@@ -1686,6 +1878,7 @@ function ToolCall({
   return (
     <div
       data-slot="atif-transcript-call"
+      data-action-id={action.action_id}
       data-tool={kind}
       data-status={stateOf(action)}
       className={cn(
@@ -2284,6 +2477,7 @@ function ShellCommand({
         ref={row}
         type="button"
         data-slot="atif-transcript-command"
+        data-action-id={action.action_id}
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}
