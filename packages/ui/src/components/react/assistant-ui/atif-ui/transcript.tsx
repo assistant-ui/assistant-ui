@@ -316,6 +316,30 @@ function isJson(output: string): boolean {
 const isSendMessage = (action: Action) =>
   SEND_MESSAGE.has((action.name ?? "").toLowerCase());
 
+/** Claude Code's ToolSearch, which loads deferred tools' schemas. */
+const isToolSearch = (action: Action) => toolName(action) === "toolsearch";
+
+/** The tools a ToolSearch call loaded: the `tool_reference` blocks it returned; undefined before it returns. */
+function loadedToolsOf(action: Action): string[] | undefined {
+  if (!action.output?.length) return undefined;
+  return action.output.flatMap((part) =>
+    part.data?.["type"] === "tool_reference" &&
+    typeof part.data["tool_name"] === "string"
+      ? [part.data["tool_name"]]
+      : [],
+  );
+}
+
+/** The tools a `select:A,B` query names; undefined for a keyword search. */
+const selectedToolsOf = (query: string | undefined) =>
+  query?.startsWith("select:")
+    ? query
+        .slice("select:".length)
+        .split(",")
+        .map((name) => name.trim())
+        .filter(Boolean)
+    : undefined;
+
 /** The id a subagent call gave the agent it started: recorded, or in what the call returned (`agentId: …`). */
 const agentIdOf = (action: Action) =>
   action.canonical?.subagent?.agent_identifier ??
@@ -679,7 +703,13 @@ interface TaskNotice {
   usage?: string | undefined;
 }
 
-const NOTICE = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+/** Context Claude Code adds to the conversation for the model, in `<system-reminder>`. */
+interface Reminder {
+  reminder: string;
+}
+
+const NOTICE =
+  /<(task-notification|system-reminder)>([\s\S]*?)<\/(?:task-notification|system-reminder)>/g;
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -707,14 +737,19 @@ const tagOf = (xml: string, tag: string) =>
       e[0] === "#" ? (codePoint(e) ?? `&${e};`) : ENTITIES[e.toLowerCase()]!,
     ) || undefined;
 
-/** A system message as its text and task notifications, in the order they came. */
-function segmentsOf(text: string): (TaskNotice | string)[] {
-  const segments: (TaskNotice | string)[] = [];
+/** A system message as its text, task notifications and reminders, in the order they came. */
+function segmentsOf(text: string): (TaskNotice | Reminder | string)[] {
+  const segments: (TaskNotice | Reminder | string)[] = [];
   let from = 0;
   for (const match of text.matchAll(NOTICE)) {
     const before = text.slice(from, match.index).trim();
     if (before) segments.push(before);
-    const xml = match[1]!;
+    const xml = match[2]!;
+    if (match[1] === "system-reminder") {
+      segments.push({ reminder: xml.trim() });
+      from = match.index + match[0].length;
+      continue;
+    }
     segments.push({
       toolUseId: tagOf(xml, "tool-use-id"),
       status: tagOf(xml, "status"),
@@ -826,9 +861,42 @@ function SystemRow({ text, stepId }: { text: string; stepId?: number }) {
   return segments.map((segment, i) =>
     typeof segment === "string" ? (
       <SystemText key={i} text={segment} stepId={stepId} />
+    ) : "reminder" in segment ? (
+      <ReminderRow key={i} text={segment.reminder} />
     ) : (
       <TaskNoticeRow key={i} notice={segment} />
     ),
+  );
+}
+
+/** A system reminder: one quiet line, what it told the model on a click. */
+function ReminderRow({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li aria-label="System reminder" className="min-w-0">
+      <Block quiet icon={<BellIcon className={ICON} strokeWidth={1.5} />}>
+        {text ? (
+          <>
+            <button
+              type="button"
+              aria-expanded={open}
+              {...(open && { "data-open": "" })}
+              onClick={() => setOpen((was) => !was)}
+              className="block w-full min-w-0 text-start text-[12.5px]"
+            >
+              System reminder
+            </button>
+            {open ? (
+              <p className="text-muted-foreground mt-1 text-[12.5px] break-words whitespace-pre-wrap">
+                {text}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-[12.5px]">System reminder</p>
+        )}
+      </Block>
+    </li>
   );
 }
 
@@ -1228,6 +1296,7 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   close_agent: "agents",
   resume_agent: "agents",
   tool_search: "search",
+  toolsearch: "search",
   list_mcp_resources: "mcp",
   list_mcp_resource_templates: "mcp",
   read_mcp_resource: "mcp",
@@ -1723,6 +1792,32 @@ function labelOf(
     }
     case "search": {
       const query = canonical?.search?.query ?? str(args["query"]);
+      if (isToolSearch(action)) {
+        const loaded = loadedToolsOf(action);
+        const selected = selectedToolsOf(query);
+        if (selected) {
+          return {
+            verb: "Load tools",
+            subject: selected.join(", "),
+            meta:
+              loaded === undefined || loaded.length >= selected.length
+                ? undefined
+                : loaded.length === 0
+                  ? "not found"
+                  : `${loaded.length} of ${selected.length} loaded`,
+          };
+        }
+        return {
+          verb: "Find tools",
+          subject: query === undefined ? undefined : `“${query}”`,
+          meta:
+            loaded === undefined
+              ? undefined
+              : loaded.length === 0
+                ? "none found"
+                : `${loaded.length} loaded`,
+        };
+      }
       return {
         verb: toolName(action) === "tool_search" ? "Find tools" : "Search",
         subject: query === undefined ? undefined : `“${query}”`,
@@ -1869,7 +1964,12 @@ function ToolCall({
   const kind = kindOf(action);
   const Icon = KIND_ICON[kind];
   useEffect(() => {
-    if (shellCommandOf(action) !== undefined || isSendMessage(action)) return;
+    if (
+      shellCommandOf(action) !== undefined ||
+      isSendMessage(action) ||
+      isToolSearch(action)
+    )
+      return;
     const name = action.name ?? "tool";
     const at = { action_id: action.action_id };
     if (kind === "other") fallback({ kind: "tool", name, ...at });
@@ -3101,6 +3201,7 @@ function ResponseBody({ response }: { response: Response }) {
   }
 
   if (isSendMessage(action)) return <MessageResponse action={action} />;
+  if (isToolSearch(action)) return <ToolSearchResponse action={action} />;
 
   const output = outputOf(action);
   return (
@@ -3271,6 +3372,50 @@ function MessageResponse({ action }: { action: Action }) {
           ) : null}
         </div>
       </details>
+    </div>
+  );
+}
+
+/** A ToolSearch call: what it asked for and the tools it loaded, by name. */
+function ToolSearchResponse({ action }: { action: Action }) {
+  const query = str(action.arguments?.["query"]);
+  const loaded = loadedToolsOf(action);
+  const said = (action.output ?? [])
+    .map((part) => part.text ?? "")
+    .join("\n")
+    .trim();
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      {query !== undefined ? (
+        <Section label="Query">
+          <p className="text-foreground/90 font-mono text-xs break-words">
+            {query}
+          </p>
+        </Section>
+      ) : null}
+      <Section label="Loaded">
+        {loaded?.length ? (
+          <ul className="text-foreground/90 flex flex-col gap-0.5 font-mono text-xs break-all">
+            {loaded.map((name, i) => (
+              <li key={i}>{name}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {loaded === undefined ? "No result recorded." : "No tools."}
+          </p>
+        )}
+        {said && !action.error?.message ? (
+          <p className="text-muted-foreground mt-1 text-xs break-words whitespace-pre-wrap">
+            {said}
+          </p>
+        ) : null}
+        {action.error?.message ? (
+          <p className={cn("mt-1 font-mono text-xs", STATE_COLOR.failed)}>
+            {action.error.message}
+          </p>
+        ) : null}
+      </Section>
     </div>
   );
 }
