@@ -130,6 +130,8 @@ The top-level provider. Renders a `<div>` that computes the grid layout and prov
 | `classify`   | `ClassifyFn`           | `autoLevels(5)`     | Bucketing function mapping counts to levels        |
 | `colorScale` | `string[]`             | —                   | Array of colors, one per level (index 0 = lowest)  |
 
+The range is limited to the ten years (3,660 days) that end at `end`; a `start` earlier than that is moved forward to the limit.
+
 ### Grid
 
 A `<div>` with CSS Grid layout. Renders `gridTemplateColumns` and `gridTemplateRows` based on the computed data. Accepts all standard div props.

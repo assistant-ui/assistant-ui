@@ -168,7 +168,7 @@ Each cell's shade comes from `heat-graph`'s own `level` classification (0 throug
 
 ### Choosing the date range
 
-`start` and `end` bound the grid; `heat-graph` fills in every day between them from `data`, including days with no matching point, which render at the lowest tint.
+`start` and `end` bound the grid; `heat-graph` fills in every day between them from `data`, including days with no matching point, which render at the lowest tint. `heat-graph` limits the window to the ten years (3,660 days) that end at `end`, so a longer window drops its oldest days.
 
 ```tsx
 <ActivityGraph data={data} start={sixMonthsAgo} end={today} title="Agent runs" total={total} />
