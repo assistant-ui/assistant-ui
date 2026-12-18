@@ -130,4 +130,15 @@ describe("piecesOf", () => {
       { text: "grep x <<< EOF\nEOF", language: "bash", shift: 0 },
     ]);
   });
+
+  it("finds the file a heredoc writes past a quoted separator", () => {
+    const [, body] = piecesOf("python3 - >out.py 'x;y' <<'EOF'\nprint(1)\nEOF");
+    expect(body).toMatchObject({
+      body: true,
+      target: "out.py",
+      language: "python",
+    });
+    const [, after] = piecesOf("cat <<'EOF' 'a|b' > notes.md\n# hi\nEOF");
+    expect(after).toMatchObject({ target: "notes.md", language: "markdown" });
+  });
 });

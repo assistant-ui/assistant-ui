@@ -3,6 +3,33 @@ const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
 /** What ends a command on a line: `;`, `&&`, `||`, `|`, `|&` or `&`, not `>&` or `&>`. */
 const SEPARATOR = /;|&&|\|\||\|&?|(?<![<>])&(?!>)/g;
+/** A line with what its quotes hold replaced by spaces, columns kept. */
+function blankQuotes(line: string): string {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') {
+        out += "  ";
+        i++;
+        continue;
+      }
+      if (c === quote) quote = "";
+      out += c === quote || !quote ? c : " ";
+      continue;
+    }
+    if (c === "\\") {
+      out += c + (line[i + 1] ?? "");
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    out += c;
+  }
+  return out;
+}
+
 const TARGET = /(?:>>?|\btee\s+(?:-a\s+)?)\s*(['"]?)([^\s'";&|<>]+)\1/;
 
 /**
@@ -109,6 +136,8 @@ export function piecesOf(command: string): Piece[] {
       next = end + 1;
     }
     if (!opens.length) continue;
+    // The line with its quoted text blanked, so a `;` or `|` inside quotes ends no command.
+    const unquoted = blankQuotes(line);
     out.push({
       text: bash.join("\n"),
       language: "bash",
@@ -126,11 +155,11 @@ export function piecesOf(command: string): Piece[] {
       const previous = opens[k - 1]?.open;
       const start = Math.max(
         previous ? previous.index + previous[0].length : 0,
-        ...[...line.slice(0, open.index).matchAll(SEPARATOR)].map(
+        ...[...unquoted.slice(0, open.index).matchAll(SEPARATOR)].map(
           (m) => m.index + m[0].length,
         ),
       );
-      const stop = line.slice(after).search(SEPARATOR);
+      const stop = unquoted.slice(after).search(SEPARATOR);
       const target =
         TARGET.exec(line.slice(start, open.index))?.[2] ??
         TARGET.exec(
