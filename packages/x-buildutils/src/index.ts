@@ -93,6 +93,11 @@ if (cjsEntries.length > 0 && cjsEntries.length !== exportEntries.length) {
   );
 }
 
+// Every package build runs inside each Vercel deploy of the monorepo's apps, and
+// Vercel ships build logs to the log drain, billed by the GB: there, leave out
+// the per-file size report, which nobody reads.
+const quietOptions = { report: !process.env["VERCEL"] };
+
 if (cjsEntries.length > 0) {
   const escapeRegExp = (name: string) =>
     name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -124,6 +129,7 @@ if (cjsEntries.length > 0) {
     dts: isDev ? false : { sourcemap: true, tsc: { build: true } },
     sourcemap: true,
     watch: isDev,
+    ...quietOptions,
     ...(onSuccess ? { onSuccess } : {}),
     deps: {
       alwaysBundle: bundledWorkspaceDevDeps,
@@ -203,6 +209,11 @@ if (cjsEntries.length > 0) {
     dts: false,
     sourcemap: true,
     watch: isDev,
+    ...quietOptions,
+    // An unbundled build keeps each file's "use client" as it is, so rolldown's
+    // MODULE_LEVEL_DIRECTIVE warning ("may not be preserved when bundling") is a
+    // false alarm, nine log lines for every such file.
+    checks: { moduleLevelDirective: false },
     ...(onSuccess ? { onSuccess } : {}),
     // React Compiler only for tap+react packages: its memo cache needs the
     // shimmed compiler-runtime, and tap itself must never be compiled.
