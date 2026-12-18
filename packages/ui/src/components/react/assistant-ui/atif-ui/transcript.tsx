@@ -3033,7 +3033,9 @@ function ResponseBody({ response }: { response: Response }) {
     <div className="flex flex-col gap-4 p-4">
       <Input action={action} kind={kind} />
       <Section label="Output">
-        {output ? (
+        {output && kind === "task" ? (
+          <TaskOutput text={output} failed={atifActionFailed(action)} />
+        ) : output ? (
           <pre
             className={cn(
               "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
@@ -3059,8 +3061,54 @@ function ResponseBody({ response }: { response: Response }) {
 
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
 
-/** Markdown at the popover's small size, folded to its first lines when long. */
-function Folded({ text, lines = 8 }: { text: string; lines?: number }) {
+/**
+ * A subagent call's output, mostly its harness's boilerplate ("Async agent
+ * launched…", its id, its output file): the first line, the rest on a click.
+ */
+function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [first = "", ...rest] = text.split("\n");
+  const more = rest.join("\n").trim();
+  // The text stays passive, so it can be selected and copied; a small control beside it folds and unfolds it.
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <pre
+        className={cn(
+          "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
+          failed ? STATE_COLOR.failed : "text-foreground/90",
+        )}
+      >
+        {open ? text : first}
+      </pre>
+      {more ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Fold the output" : "Show the rest of the output"}
+          onClick={() => setOpen((value) => !value)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-2"
+        >
+          {open ? "less" : "…"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Markdown at the popover's small size, folded to its first `lines` when long.
+ * `toggle` false: it only fades out at its clamp, with no "Show all" (a
+ * subagent's prompt).
+ */
+function Folded({
+  text,
+  lines = 8,
+  toggle = true,
+}: {
+  text: string;
+  lines?: number;
+  toggle?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const long = countLines(text) > lines || text.length > lines * 75;
   return (
@@ -3077,7 +3125,7 @@ function Folded({ text, lines = 8 }: { text: string; lines?: number }) {
       >
         <Markdown text={text} />
       </div>
-      {long ? (
+      {long && toggle ? (
         <button
           type="button"
           aria-expanded={open}
@@ -3204,7 +3252,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={prompt} />
+          <Folded text={prompt} toggle={false} />
         </Section>
       </>
     );
