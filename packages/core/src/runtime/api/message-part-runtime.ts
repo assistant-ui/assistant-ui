@@ -185,7 +185,9 @@ export class MessagePartRuntimeImpl implements MessagePartRuntime {
       selector.type === "index" ? content?.[selector.index] : undefined;
     const part = isOriginalToolCall(ownPart)
       ? ownPart
-      : content?.find(isOriginalToolCall);
+      : selector.type === "toolCallId"
+        ? content?.find(isOriginalToolCall)
+        : undefined;
     const approval = part?.type === "tool-call" ? part.approval : undefined;
     if (
       !approval ||
