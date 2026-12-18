@@ -18,7 +18,7 @@ export const mediaVocabulary = {
               props.imageOrigins as readonly string[] | undefined,
             )
           )
-            return props.alt ?? null;
+            return toTextContent(props.alt);
           const { numericSize, style } = imageStyle(
             props.size as string | number | undefined,
             props.round as boolean | undefined,

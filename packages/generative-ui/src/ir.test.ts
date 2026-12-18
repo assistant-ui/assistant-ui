@@ -116,6 +116,80 @@ describe("normalizeUINode", () => {
       expect(node.action).toBeUndefined();
     });
 
+    it("lifts children out of a legacy node's props and normalizes them", () => {
+      const node = asElement(
+        normalizeUINode({
+          component: "Card",
+          props: {
+            title: "Hi",
+            children: ["inside", { not: "a node" }, { _type: "Divider" }],
+          },
+        }),
+      );
+
+      expect(node.props).toEqual({ title: "Hi" });
+      expect(node.children).toEqual([
+        "inside",
+        null,
+        expect.objectContaining({ type: "Divider", props: {} }),
+      ]);
+    });
+
+    it("prefers a legacy node's own children over a children prop", () => {
+      const node = asElement(
+        normalizeUINode({
+          component: "Card",
+          props: { children: "from props" },
+          children: ["inside"],
+        }),
+      );
+
+      expect(node.props).toEqual({});
+      expect(node.children).toEqual(["inside"]);
+    });
+
+    it("bounds the depth of a legacy node's children prop", () => {
+      let children: unknown = ["too deep"];
+      for (let depth = 0; depth < 10_000; depth++) children = [children];
+      const node = asElement(
+        normalizeUINode({ component: "Text", props: { children } }),
+      );
+
+      let levels = 0;
+      let level: unknown = node.children;
+      while (Array.isArray(level)) {
+        levels++;
+        level = level[0];
+      }
+      expect(level).toBeNull();
+      expect(levels).toBeLessThanOrEqual(64);
+      expect(node.props).toEqual({});
+    });
+
+    it("charges a legacy node's children prop against the node budget", () => {
+      const children = Array.from({ length: 6_000 }, (_, index) => `${index}`);
+      const node = asElement(
+        normalizeUINode({ component: "Text", props: { children } }),
+      );
+
+      expect(node.children).toHaveLength(4_999);
+    });
+
+    it("holds back a node still streaming its type in a legacy children prop", () => {
+      const tree = {
+        component: "Card",
+        props: { children: [{ _type: "Divider" }, { _type: "Te" }] },
+      };
+      const node = asElement(
+        normalizeUINode(tree, ["props", "children", "1", "_type"]),
+      );
+
+      expect(node.children).toEqual([
+        expect.objectContaining({ type: "Divider" }),
+        null,
+      ]);
+    });
+
     it("strips the _ spellings from a legacy node's props", () => {
       const node = asElement(
         normalizeUINode({
