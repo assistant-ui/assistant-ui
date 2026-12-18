@@ -211,6 +211,106 @@ describe("AtifTranscript", () => {
     ).toEqual(["completed", "in_progress"]);
   });
 
+  it("names Antigravity's and Codex's own tools by what they did", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "steps",
+              name: "update_steps",
+              arguments: {
+                steps: [
+                  { status: "done", title: "Add the route" },
+                  { status: "in_progress", title: "Test it" },
+                ],
+              },
+            },
+            {
+              action_id: "read",
+              name: "read_file",
+              arguments: { Path: "/repo/a.ts", StartLine: 3, EndLine: 9 },
+            },
+            {
+              action_id: "edit",
+              name: "edit_file",
+              arguments: {
+                Path: "/repo/a.ts",
+                Edits: [{ Target: "a();", Replacement: "a();\nb();" }],
+              },
+            },
+            {
+              action_id: "timer",
+              name: "schedule",
+              arguments: {
+                DurationSeconds: 120,
+                Prompt: "Check CI\nthen merge",
+              },
+            },
+            {
+              action_id: "tasks",
+              name: "manage_task",
+              arguments: { Action: "list" },
+              output: [
+                { type: "text", text: "No background tasks are running." },
+              ],
+            },
+            {
+              action_id: "kill",
+              name: "manage_task",
+              arguments: { Action: "kill", TaskId: "d8ecae2c/task-464" },
+            },
+            {
+              action_id: "stdin",
+              name: "write_stdin",
+              arguments: { session_id: 7, chars: "y\n" },
+            },
+            {
+              action_id: "patch",
+              name: "apply_patch",
+              arguments: {
+                input:
+                  "*** Begin Patch\n*** Add File: /repo/b.txt\n+hi\n*** End Patch",
+              },
+            },
+            {
+              action_id: "ask",
+              name: "request_user_input",
+              arguments: { questions: [{ question: "Ship it?" }] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ];
+    expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
+      "todo",
+      "read",
+      "edit",
+      "timer",
+      "background",
+      "background",
+      "stdin",
+      "edit",
+      "ask",
+    ]);
+    const rows = calls.map((call) => call.querySelector("button")!.textContent);
+    expect(rows).toEqual([
+      "Steps1 of 2 done",
+      "Read a.tslines 3–9",
+      "Edit a.ts+1",
+      "Timer Check CI2m 00s",
+      "Background tasksNo background tasks are running.",
+      "Stop task task-464",
+      'Type "y\\n"session 7',
+      "Edit b.txt+1",
+      "Ask Ship it?",
+    ]);
+  });
+
   it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
       <AtifTranscript
