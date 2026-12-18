@@ -30,5 +30,8 @@ describe("statementRole", () => {
     expect(statementRole("ls src | wc -l")).toBe("read");
     expect(statementRole("FOO=1 sudo -E git branch &&")).toBe("read");
     expect(statementRole("if git branch -a; then")).toBe("read");
+    expect(statementRole("ls # && rm old")).toBe("read");
+    expect(statementRole("env")).toBe("read");
+    expect(statementRole("env | sort")).toBe("read");
   });
 });

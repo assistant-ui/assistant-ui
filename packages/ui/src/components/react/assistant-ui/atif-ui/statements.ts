@@ -288,6 +288,8 @@ function commandsOf(line: string): string[][] {
       i++;
       continue;
     }
+    // A comment runs to the end of the line.
+    if (c === "#" && word === "") break;
     const rest = line.slice(i);
     const redirect = REDIRECT.exec(rest);
     if (redirect) {
@@ -340,7 +342,7 @@ function commandRole(words: string[]): Role | undefined {
     if (tokens[0] === "") tokens.shift();
     if (KEYWORDS.has(tokens[0] ?? "")) tokens.shift();
     while (/^[A-Za-z_]\w*=/.test(tokens[0] ?? "")) tokens.shift();
-    if (WRAPPERS.has(tokens[0] ?? "")) {
+    if (WRAPPERS.has(tokens[0] ?? "") && tokens.length > 1) {
       tokens.shift();
       while (tokens[0]?.startsWith("-")) tokens.shift();
     }
