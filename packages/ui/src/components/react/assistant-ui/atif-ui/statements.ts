@@ -502,6 +502,27 @@ export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
  * commands match lines in order, from the top again when a loop goes round;
  * a command line no record matches never ran.
  */
+/** Which lines start inside a quote a line before them opened; heredoc lines (`commandLine` false) are read past. */
+function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
+  let quote = "";
+  return lines.map((line, i) => {
+    const inside = quote !== "";
+    if (!inside && !commandLine[i]) return false;
+    for (let j = 0; j < line.length; j++) {
+      const c = line[j]!;
+      if (quote === "'") {
+        if (c === "'") quote = "";
+      } else if (quote === '"') {
+        if (c === "\\") j++;
+        else if (c === '"') quote = "";
+      } else if (c === "\\") j++;
+      else if (c === "'" || c === '"') quote = c;
+      else if (c === "#" && (j === 0 || /\s/.test(line[j - 1]!))) break;
+    }
+    return inside;
+  });
+}
+
 export function statementsOf<C extends RecordedCommand>(
   lines: string[],
   pieces: Piece[],
@@ -523,6 +544,11 @@ export function statementsOf<C extends RecordedCommand>(
       );
     }
   }
+  // A line that starts inside a quote an earlier line opened (`node -e '` and its script) continues that command.
+  const quoted = quotedLines(lines, commandLine);
+  quoted.forEach((inside, i) => {
+    if (inside) commandLine[i] = false;
+  });
   const ran = new Map<number, C>();
   const paren = new Set<number>();
   let at = 0;
@@ -559,7 +585,8 @@ export function statementsOf<C extends RecordedCommand>(
       if (paren.has(i) && line[end - 1] === ")" && ran.has(i)) end--;
     }
     const close = closes.get(i);
-    const last = close !== undefined && close >= 0 ? close : i;
+    let last = close !== undefined && close >= 0 ? close : i;
+    while (quoted[last + 1]) last++;
     const hit = ran.get(i) ?? "skipped";
     const pipes =
       /(?:^|[^|])\|&?$/.test(lines[i]!.trimEnd()) ||
