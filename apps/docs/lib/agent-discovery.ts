@@ -1,4 +1,4 @@
-import { AGENT_SETUP_HINT } from "./agent-setup-prompt";
+import { AGENT_CHAT_UI_HINT, AGENT_SETUP_HINT } from "./agent-setup-prompt";
 import { BASE_URL } from "./constants";
 import { sha256 } from "./sha256";
 import {
@@ -38,6 +38,8 @@ Use this skill when implementing, configuring, migrating, or troubleshooting ass
 
 ${AGENT_SETUP_HINT}
 
+${AGENT_CHAT_UI_HINT}
+
 ## Start here
 
 1. Read the documentation index at ${absoluteUrl("/llms.txt")}.
@@ -75,6 +77,8 @@ Base URL: ${BASE_URL}
 Use these instructions when reading assistant-ui documentation or implementing assistant-ui in a project.
 
 ${AGENT_SETUP_HINT}
+
+${AGENT_CHAT_UI_HINT}
 
 ## Retrieval workflow
 
