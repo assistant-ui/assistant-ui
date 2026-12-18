@@ -93,6 +93,8 @@ export function fold(command: string): string {
   let pattern = false;
   let inTest = false;
   let naming = false;
+  /** The depths a `$(` that runs a chain opened. */
+  const substitutions: number[] = [];
 
   const token = (from: number, to: number) => {
     if (line.first < 0) line.first = from;
@@ -182,11 +184,14 @@ export function fold(command: string): string {
       !inTest &&
       holdsChain(s, i + 2)
     ) {
-      // A command substitution that runs a chain (`k=$(a | b)`) folds as a `( )` group does.
+      // A command substitution that runs a chain (`k=$(a | b)`) lays its commands out as a command of its own: a break
+      // after `$(`, and its `)` on a line of its own.
       i += 2;
-      opened = open();
+      open();
+      substitutions.push(depth);
       commandPlace = true;
       token(start, i);
+      breakAfter(i);
       continue;
     } else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
       i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
@@ -234,6 +239,14 @@ export function fold(command: string): string {
       continue;
     } else if (c === "(" && s[i + 1] === "(") i = skipGroup(s, i + 1, ")");
     else if (c === "(" || c === ")") {
+      if (!inTest && c === ")" && substitutions.at(-1) === depth) {
+        substitutions.pop();
+        close();
+        breakAfter(i);
+        i++;
+        token(start, i);
+        continue;
+      }
       i++;
       if (!inTest && c === "(") opened = open();
       else if (!inTest) close();

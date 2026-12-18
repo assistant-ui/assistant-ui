@@ -509,7 +509,9 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
   ran: C | "skipped";
 }
 
-export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
+/** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
+export const NOT_A_COMMAND =
+  /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=)?\$\()$/;
 
 /**
  * The commands of the folded command, one a line as cmdfold lays them out:

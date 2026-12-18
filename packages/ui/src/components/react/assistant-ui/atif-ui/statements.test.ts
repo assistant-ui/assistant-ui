@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { statementRole } from "./statements";
+import { statementRole, statementsOf } from "./statements";
+import { piecesOf } from "./heredoc";
 
 describe("statementRole", () => {
   it("reads git branch as a list unless it names a branch", () => {
@@ -73,5 +74,30 @@ describe("statementRole", () => {
     expect(statementRole("echo $((1 + 2))")).toBe("read");
     expect(statementRole('echo "$(ls)"')).toBe("read");
     expect(statementRole("git commit -m --help")).toBe("edit");
+  });
+
+  it("matches the commands of a command substitution laid out on lines of their own", () => {
+    const command = [
+      "k=$(",
+      '  board add "Fix it" 2>&1 |',
+      '    grep -oE "AUI-[0-9]+" |',
+      "    head -1",
+      ");",
+      "echo $k",
+    ].join("\n");
+    const statements = statementsOf(command.split("\n"), piecesOf(command), [
+      { text: 'board add "Fix it" 2>&1', exit_code: 0 },
+      { text: 'grep -oE "AUI-[0-9]+"', exit_code: 0 },
+      { text: "head -1", exit_code: 0 },
+      { text: "echo $k", exit_code: 0 },
+    ]);
+    expect(
+      statements.map((s) => [s.line, s.ran === "skipped", s.role]),
+    ).toEqual([
+      [1, false, "neutral"],
+      [2, false, "read"],
+      [3, false, "read"],
+      [5, false, "read"],
+    ]);
   });
 });
