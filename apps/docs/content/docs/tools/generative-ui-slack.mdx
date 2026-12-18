@@ -223,7 +223,7 @@ What lands in `$input` depends on the element:
 | `number_input` | The entered number |
 | `button` | The raw `value` string, when it is not a serialized object |
 
-A `{ "$field": name }` reference to a named `Checkbox` resolves from state values to `true` when checked or `false` when unchecked.
+A `{ "$field": name }` reference to a named `Checkbox` resolves from state values to `true` when checked or `false` when unchecked. A reference to any other control that the state values report as empty, such as a text input the user cleared or a radio group with no option selected, resolves to `""`, so the reference's `fallback` does not stand in for a value the user removed; the `fallback` applies only when the state values hold no such control.
 
 For the two halves of a local datetime, `$input` is the merged `YYYY-MM-DDTHH:mm` value rather than the individual selection. A `{ "$field": name }` reference uses the same canonical value. Keep the picker's `block_id` on the action entry passed to the decoder so it can recover the temporal metadata.
 

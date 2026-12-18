@@ -13,3 +13,8 @@ it("folds a command from stdin", () => {
 it("folds a command from its arguments", () => {
   expect(run(["a", "&&", "b | c"])).toBe("a &&\n  b |\n  c\n");
 });
+
+it("keeps control characters in piped output, which is still the command", () => {
+  const command = "touch pwned # \x1b[2K\recho ok";
+  expect(run([], command)).toBe(`${command}\n`);
+});

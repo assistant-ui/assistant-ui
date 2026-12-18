@@ -239,15 +239,27 @@ describe("convertLangChainMessages tool result names", () => {
     ]);
   });
 
-  it("rejects a result with a different nonempty tool name", () => {
-    expect(() =>
-      convertExternalMessages(
-        [assistant, { ...tool, name: "other" }],
-        convertLangChainMessagesImpl,
-        false,
-        {},
-      ),
-    ).toThrow(/does not match existing tool call/);
+  it("joins a result with a different nonempty tool name by its call id", () => {
+    const messages = convertExternalMessages(
+      [assistant, { ...tool, name: "other" }],
+      convertLangChainMessagesImpl,
+      false,
+      {},
+    );
+
+    expect(messages).toMatchObject([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "search",
+            result: "found",
+          },
+        ],
+      },
+    ]);
   });
 
   it("skips a tool call without a name and leaves its result unattached", () => {
@@ -2458,5 +2470,26 @@ describe("convertLangChainMessages attachment dedupe", () => {
     );
 
     expect(result.content).toEqual([{ type: "text", text: "pasted text" }]);
+  });
+
+  it("applies tool approvals to every message when no gated message is named", () => {
+    const message: LangChainMessage = {
+      id: "ai-1",
+      type: "ai",
+      content: "",
+      tool_calls: [{ id: "call-1", name: "delete", args: {} }],
+    };
+    const approval = { id: "call-1", prompt: "Delete?" };
+    const toolApprovals = new Map([["call-1", approval]]);
+
+    const toolCall = (metadata: Record<string, unknown>) =>
+      convertLangChainMessages(message, metadata).content.find(
+        (part) => part.type === "tool-call",
+      );
+
+    expect(toolCall({ toolApprovals })).toMatchObject({ approval });
+    expect(
+      toolCall({ toolApprovals, toolApprovalMessage: undefined }).approval,
+    ).toBeUndefined();
   });
 });

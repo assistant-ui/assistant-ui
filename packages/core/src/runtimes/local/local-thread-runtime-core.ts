@@ -2,11 +2,13 @@ import { fromThreadMessageLike } from "../../runtime/utils/thread-message-like";
 import { hasFinalResult } from "../../runtime/utils/tool-call-result";
 import { appendToolInteraction } from "../../runtime/utils/tool-interactions";
 import { generateId } from "../../utils/id";
+import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 import type {
   ChatModelAdapter,
   ChatModelRunResult,
 } from "../../runtime/utils/chat-model-adapter";
 import { shouldContinue } from "./should-continue";
+import { isEquivalentCompleteArgsText } from "../tool-invocations/ToolInvocationTracker";
 import { getAutoStatus } from "../../runtime/utils/auto-status";
 import {
   type ExportedMessageRepository,
@@ -139,7 +141,7 @@ const withCancelledPause = (
   const content = message.content.map((part): ThreadAssistantMessagePart => {
     if (
       part.type !== "tool-call" ||
-      part.approval === undefined ||
+      part.approval == null ||
       part.approval.approved !== undefined ||
       part.approval.resolution !== undefined
     )
@@ -1492,6 +1494,16 @@ export class LocalThreadRuntimeCore
         if (hasFinalResult(part)) return part;
         const completed = previousToolCalls.get(part.toolCallId)?.[occurrence];
         if (!completed || !hasFinalResult(completed)) return part;
+        // A stored result is the answer to one particular call: the name and
+        // arguments it had when the answer was given. If either has changed
+        // since, the call stays open. Equal JSON written differently is kept.
+        if (
+          completed.toolName !== part.toolName ||
+          !isJSONValueEqual(completed.args, part.args) ||
+          (completed.argsText !== part.argsText &&
+            !isEquivalentCompleteArgsText(completed.argsText, part.argsText))
+        )
+          return part;
         const {
           isPreliminary: _,
           artifact: _artifact,

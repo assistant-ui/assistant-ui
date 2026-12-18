@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   evaluateCondition,
   isExpression,
@@ -74,6 +74,26 @@ describe("resolveValue", () => {
         ),
       ).toBe(condition ? 6 : 4);
     }
+  });
+
+  it("parses each formula once when a spec holds more than 500 of them", () => {
+    const values = Array.from({ length: 501 }, (_, n) => ({
+      $calc: `${n} + 1`,
+    }));
+    const first = resolveValue(values, { state });
+    // Parsing a formula tokenizes it, which matches its characters by regex.
+    const scanned = vi.spyOn(RegExp.prototype, "test");
+    let again: unknown;
+    let scans: number;
+    try {
+      again = resolveValue(values, { state });
+      scans = scanned.mock.calls.length;
+    } finally {
+      scanned.mockRestore();
+    }
+    expect(first).toEqual(values.map((_, n) => n + 1));
+    expect(again).toEqual(first);
+    expect(scans).toBe(0);
   });
 
   it("returns null for non-string formulas", () => {

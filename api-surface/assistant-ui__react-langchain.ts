@@ -1251,6 +1251,7 @@ type LangChainMessageConverterMetadata = useExternalMessageConverter.Metadata & 
   messageTiming?: Record<string, MessageTiming>;
   streamingMessage?: LangChainBaseMessage | undefined;
   toolApprovals?: ReadonlyMap<string, NonNullable<ToolCallMessagePart["approval"]>>;
+  toolApprovalMessage?: LangChainBaseMessage | undefined;
 };
 
 type LangChainRuntimeExtraOptions = ExternalStoreSharedOptions & {

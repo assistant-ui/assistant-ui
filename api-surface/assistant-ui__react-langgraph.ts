@@ -1240,6 +1240,7 @@ type LangGraphCommand = {
 };
 
 type LangGraphInterruptState = {
+  id?: string;
   value?: any;
   resumable?: boolean;
   when?: string;

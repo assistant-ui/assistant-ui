@@ -808,7 +808,7 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
         </p>
         {notice.result ? (
           <div className="mt-1">
-            <Folded text={notice.result} />
+            <Folded text={notice.result} toggle={false} />
           </div>
         ) : null}
         {notice.usage ? (
@@ -3172,7 +3172,7 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
 /**
  * Markdown at the popover's small size, folded to its first `lines` when long.
  * `toggle` false: it only fades out at its clamp, with no "Show all" (a
- * subagent's prompt).
+ * subagent's prompt, a task's result).
  */
 function Folded({
   text,

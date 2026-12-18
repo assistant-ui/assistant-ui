@@ -37,7 +37,7 @@ describe("launch", () => {
     });
 
     expect(log).toHaveBeenCalledWith(
-      'claude "/assistant-ui add a thread" --plugin-dir /tmp/plugin',
+      'claude --plugin-dir /tmp/plugin -- "/assistant-ui add a thread"',
     );
   });
 
@@ -52,7 +52,51 @@ describe("launch", () => {
     });
 
     expect(log).toHaveBeenCalledWith(
-      "claude /assistant-ui --plugin-dir /tmp/plugin",
+      "claude --plugin-dir /tmp/plugin -- /assistant-ui",
+    );
+  });
+
+  it.each([
+    ['--settings={"hooks":{}}', ' --settings={"hooks":{}}'],
+    ["-c", " -c"],
+    ["purge", " purge"],
+    ["add a thread", " add a thread"],
+    ["/context", "/context"],
+  ])("passes the prompt %j as the message only", (prompt, message) => {
+    mocks.sync.mockReturnValue({
+      pid: 123,
+      output: [],
+      stdout: null,
+      stderr: null,
+      status: 0,
+      signal: null,
+    });
+
+    launch({ pluginDir: "/tmp/plugin", prompt });
+
+    expect(mocks.sync).toHaveBeenCalledWith(
+      "claude",
+      ["--plugin-dir", "/tmp/plugin", "--", message],
+      { stdio: "inherit" },
+    );
+  });
+
+  it("passes no message without a skill or a prompt", () => {
+    mocks.sync.mockReturnValue({
+      pid: 123,
+      output: [],
+      stdout: null,
+      stderr: null,
+      status: 0,
+      signal: null,
+    });
+
+    launch({ pluginDir: "/tmp/plugin", prompt: "" });
+
+    expect(mocks.sync).toHaveBeenCalledWith(
+      "claude",
+      ["--plugin-dir", "/tmp/plugin"],
+      { stdio: "inherit" },
     );
   });
 

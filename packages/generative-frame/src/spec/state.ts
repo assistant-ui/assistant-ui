@@ -3,6 +3,7 @@ import {
   joinPointer,
   parsePointer,
   writeAtPointer,
+  type WriteBatch,
 } from "./pointer";
 
 export type StateListener = (state: Record<string, unknown>) => void;
@@ -34,10 +35,37 @@ export type SpecStateStore = {
 const normalize = (path: string) =>
   path === "" || path.startsWith("/") ? path : `/${path}`;
 
+/** What `set` has written, one node per path token: the revision of the last write at this exact path, the revision of the last write anywhere below it, and the nodes one token further down. */
+type WrittenPaths = {
+  at: number;
+  below: number;
+  children: Map<string, WrittenPaths>;
+};
+
+const createWrittenPaths = (): WrittenPaths => ({
+  at: 0,
+  below: 0,
+  children: new Map(),
+});
+
 const setRevisions = new WeakMap<
   SpecStateStore,
-  { revision: number; paths: Map<string, number> }
+  { revision: number; written: WrittenPaths }
 >();
+
+const markWritten = (root: WrittenPaths, path: string, revision: number) => {
+  let node = root;
+  for (const token of parsePointer(path)) {
+    node.below = revision;
+    let child = node.children.get(token);
+    if (!child) {
+      child = createWrittenPaths();
+      node.children.set(token, child);
+    }
+    node = child;
+  }
+  node.at = revision;
+};
 
 export function getStateStoreRevision(
   store: SpecStateStore,
@@ -50,22 +78,32 @@ export function wasStateStorePathWrittenSince(
   path: string,
   revision: number,
 ): boolean {
-  const written = setRevisions.get(store)?.paths;
-  if (!written) return false;
-  const watched = normalize(path);
-  for (const [candidate, writtenAt] of written) {
-    if (
-      writtenAt > revision &&
-      (watched === "" ||
-        candidate === "" ||
-        candidate === watched ||
-        candidate.startsWith(`${watched}/`) ||
-        watched.startsWith(`${candidate}/`))
-    )
-      return true;
+  let node = setRevisions.get(store)?.written;
+  if (!node) return false;
+  // A write matters to a watch when it landed on the watched path, on one of its ancestors or somewhere under it; one walk along the watched path finds all three, whatever the number of paths written.
+  for (const token of parsePointer(normalize(path))) {
+    if (node.at > revision) return true;
+    node = node.children.get(token);
+    if (!node) return false;
   }
-  return false;
+  return node.at > revision || node.below > revision;
 }
+
+/** One path of the write log: `held` lists the writes that a replacement at this path removes, together with all writes under `below`, whose keys are the next token of the path. */
+type WriteNode = { held: SpecStateWrite[]; below: Map<string, WriteNode> };
+
+const createWriteNode = (): WriteNode => ({ held: [], below: new Map() });
+
+const takeBelow = (node: WriteNode) => {
+  const taken: SpecStateWrite[] = [];
+  const pending = [...node.below.values()];
+  node.below = new Map();
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    for (const write of next.held) taken.push(write);
+    for (const child of next.below.values()) pending.push(child);
+  }
+  return taken;
+};
 
 export type StateStoreOptions = {
   /** Writes to apply over the initial state and keep, such as changes saved from an earlier session. One that no longer applies is dropped. */
@@ -83,16 +121,26 @@ export function createStateStore(
 } {
   let base = initial;
   let state = initial;
-  let writes: readonly SpecStateWrite[] = [];
+  // The writes live in `log` in the order they were made, and `root` is a tree over their paths that lets a write reach the ones it replaces without going through the others.
+  const log = new Set<SpecStateWrite>();
+  let logged: readonly SpecStateWrite[] | undefined;
+  let root = createWriteNode();
   const shifting = new WeakSet<SpecStateWrite>();
   const listeners = new Set<StateListener>();
 
   const arrayParentsAt = (target: Record<string, unknown>, path: string) => {
     const tokens = parsePointer(path);
-    return tokens.flatMap((_, index) => {
-      const parent = joinPointer(tokens.slice(0, index));
-      return Array.isArray(getAtPointer(target, parent)) ? [parent] : [];
-    });
+    const parents: string[] = [];
+    // The target is descended once and only as far as it reaches, since looking every prefix up from the root is quadratic in the length of the path.
+    let current: unknown = target;
+    for (const [index, token] of tokens.entries()) {
+      if (current === undefined) break;
+      if (Array.isArray(current)) {
+        parents.push(joinPointer(tokens.slice(0, index)));
+      }
+      current = getAtPointer(current, [token]);
+    }
+    return parents;
   };
 
   const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
@@ -103,6 +151,7 @@ export function createStateStore(
     value: unknown,
     mode: "add" | "replace",
     savedArrayParents: readonly string[] = [],
+    batch?: WriteBatch,
   ) => {
     const arrayParents = [
       ...new Set([...savedArrayParents, ...arrayParentsAt(target, path)]),
@@ -121,6 +170,7 @@ export function createStateStore(
       value,
       { createMissing: true },
       arrayParents,
+      batch,
     ) as Record<string, unknown>;
     return { next, inserted, arrayParents };
   };
@@ -135,25 +185,32 @@ export function createStateStore(
     return mode === "replace" ? [path, value, mode] : [path, value];
   };
 
-  const record = (entry: SpecStateWrite, inserted: boolean) => {
-    const path = entry[0];
-    if (inserted) {
-      if (!path.endsWith("/-")) shifting.add(entry);
-      writes = [...writes, entry];
-      return;
+  const append = (entry: SpecStateWrite, replaces: boolean) => {
+    const tokens = entry[0].split("/").slice(1);
+    const shifts = shifting.has(entry);
+    // Inserting at an index can push the writes under its array onto a different item, so the insert and those writes are kept at the array itself, and nothing short of a write at the array or above it removes them.
+    if (shifts) tokens.pop();
+    let node = root;
+    for (const token of tokens) {
+      let child = node.below.get(token);
+      if (!child) node.below.set(token, (child = createWriteNode()));
+      node = child;
     }
-    const moved = writes.findLastIndex(
-      (write) =>
-        shifting.has(write) && path.startsWith(`${parentOf(write[0])}/`),
-    );
-    writes = [
-      ...writes.filter(
-        ([written], index) =>
-          index <= moved ||
-          (written !== path && !written.startsWith(`${path}/`)),
-      ),
-      entry,
-    ];
+    if (shifts) {
+      for (const write of takeBelow(node)) node.held.push(write);
+    } else if (replaces) {
+      for (const write of takeBelow(node)) log.delete(write);
+      for (const write of node.held) log.delete(write);
+      node.held = [];
+    }
+    node.held.push(entry);
+    log.add(entry);
+    logged = undefined;
+  };
+
+  const record = (entry: SpecStateWrite, inserted: boolean) => {
+    if (inserted && !entry[0].endsWith("/-")) shifting.add(entry);
+    append(entry, !inserted);
   };
 
   const modeOf = (saved: unknown) => (saved === "replace" ? "replace" : "add");
@@ -162,6 +219,8 @@ export function createStateStore(
     for (const listener of [...listeners]) listener(state);
   };
 
+  // Only the state after the last saved write is ever seen, so the writes share one batch.
+  const savedBatch: WriteBatch = { copied: new WeakSet() };
   for (const [rawPath, value, saved, savedArrayParents] of options.writes ??
     []) {
     const path = normalize(rawPath);
@@ -173,6 +232,7 @@ export function createStateStore(
         value,
         mode,
         savedArrayParents?.map(normalize),
+        savedBatch,
       );
       state = result.next;
       record(entryFor(path, value, mode, result.arrayParents), result.inserted);
@@ -188,24 +248,33 @@ export function createStateStore(
       record(entryFor(path, value, mode, result.arrayParents), result.inserted);
       state = result.next;
       const revisions = setRevisions.get(store)!;
-      revisions.paths.set(
+      markWritten(
+        revisions.written,
         result.inserted ? parentOf(path) : path,
         ++revisions.revision,
       );
       emit();
     },
-    writes: () => writes,
+    writes: () => (logged ??= [...log]),
     seed(next) {
       if (next === base) return;
       base = next;
       let merged = next;
       let changed = false;
       const applied: SpecStateWrite[] = [];
-      for (const write of writes) {
+      const batch: WriteBatch = { copied: new WeakSet() };
+      for (const write of log) {
         const [path, value, saved, savedArrayParents] = write;
         const mode = modeOf(saved);
         try {
-          const result = apply(merged, path, value, mode, savedArrayParents);
+          const result = apply(
+            merged,
+            path,
+            value,
+            mode,
+            savedArrayParents,
+            batch,
+          );
           merged = result.next;
           if (result.arrayParents.length === (savedArrayParents?.length ?? 0)) {
             applied.push(write);
@@ -219,7 +288,12 @@ export function createStateStore(
           changed = true;
         }
       }
-      if (changed) writes = applied;
+      if (changed) {
+        log.clear();
+        root = createWriteNode();
+        for (const write of applied) append(write, false);
+        logged = applied;
+      }
       state = merged;
       emit();
     },
@@ -228,6 +302,6 @@ export function createStateStore(
       return () => listeners.delete(listener);
     },
   };
-  setRevisions.set(store, { revision: 0, paths: new Map() });
+  setRevisions.set(store, { revision: 0, written: createWrittenPaths() });
   return store;
 }

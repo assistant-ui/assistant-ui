@@ -1,0 +1,40 @@
+/**
+ * Upper bound on how many objects and arrays may be nested inside a JSON
+ * value taken from a stream. `JSON.parse` has no such bound, while the code
+ * that later serializes, compares and renders the value is recursive, so a
+ * few kilobytes of brackets would exhaust its stack.
+ */
+export const MAX_JSON_DEPTH = 512;
+
+/** Iterative on purpose: it has to survive the values it turns away. */
+export const exceedsJsonDepth = (
+  value: unknown,
+  maxDepth: number = MAX_JSON_DEPTH,
+): boolean => {
+  let level = [value];
+  for (let depth = 0; level.length > 0; depth++) {
+    const next: unknown[] = [];
+    for (const item of level) {
+      if (typeof item !== "object" || item === null) continue;
+      if (depth >= maxDepth) return true;
+      for (const child of Array.isArray(item) ? item : Object.values(item)) {
+        if (typeof child === "object" && child !== null) next.push(child);
+      }
+    }
+    level = next;
+  }
+  return false;
+};
+
+/**
+ * Throws so that the stream fails rather than losing the chunk: this is a
+ * limit, as for an over-long line, not a malformed frame, and the chunk could
+ * carry a tool result or an approval.
+ */
+export const assertJsonDepth = (value: unknown): void => {
+  if (exceedsJsonDepth(value)) {
+    throw new Error(
+      `Stream chunk exceeds the maximum JSON nesting depth (${MAX_JSON_DEPTH})`,
+    );
+  }
+};

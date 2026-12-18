@@ -148,13 +148,30 @@ const getPartToolCallId = (part: Part) => {
   return typeof part.callID === "string" ? part.callID : undefined;
 };
 
+/**
+ * The model provider picks call ids and may hand out the same one again in a
+ * later assistant message of the session, so a call id identifies the call a
+ * request is for only when paired with the message the request names.
+ */
+const getToolCallKey = (messageId: string, callId: string) =>
+  JSON.stringify([messageId, callId]);
+
+const getRequestToolCallKey = (request: {
+  readonly tool?:
+    | { readonly messageID: string; readonly callID: string }
+    | undefined;
+}) =>
+  request.tool?.callID
+    ? getToolCallKey(request.tool.messageID, request.tool.callID)
+    : undefined;
+
 type PermissionState = OpenCodeThreadState["interactions"]["permissions"];
 type PendingPermission = PermissionState["pending"][string];
 type ResolvedPermission = PermissionState["resolved"][string];
 
 type PermissionIndex = {
-  pendingByCallId: ReadonlyMap<string, PendingPermission>;
-  resolvedByCallId: ReadonlyMap<string, ResolvedPermission>;
+  pendingByToolCall: ReadonlyMap<string, PendingPermission>;
+  resolvedByToolCall: ReadonlyMap<string, ResolvedPermission>;
 };
 
 const permissionIndexCache = new WeakMap<PermissionState, PermissionIndex>();
@@ -164,18 +181,19 @@ const getPermissionIndex = (state: OpenCodeThreadState): PermissionIndex => {
   const cached = permissionIndexCache.get(permissions);
   if (cached) return cached;
 
-  const pendingByCallId = new Map<string, PendingPermission>();
+  const pendingByToolCall = new Map<string, PendingPermission>();
   for (const request of Object.values(permissions.pending)) {
-    if (request.tool?.callID) pendingByCallId.set(request.tool.callID, request);
+    const key = getRequestToolCallKey(request);
+    if (key) pendingByToolCall.set(key, request);
   }
 
-  const resolvedByCallId = new Map<string, ResolvedPermission>();
+  const resolvedByToolCall = new Map<string, ResolvedPermission>();
   for (const entry of Object.values(permissions.resolved)) {
-    const callId = entry.request.tool?.callID;
-    if (callId) resolvedByCallId.set(callId, entry);
+    const key = getRequestToolCallKey(entry.request);
+    if (key) resolvedByToolCall.set(key, entry);
   }
 
-  const index: PermissionIndex = { pendingByCallId, resolvedByCallId };
+  const index: PermissionIndex = { pendingByToolCall, resolvedByToolCall };
   permissionIndexCache.set(permissions, index);
   return index;
 };
@@ -186,9 +204,9 @@ type AnsweredQuestion = QuestionState["answered"][string];
 type RejectedQuestion = QuestionState["rejected"][string];
 
 type QuestionIndex = {
-  pendingByCallId: ReadonlyMap<string, PendingQuestion>;
-  answeredByCallId: ReadonlyMap<string, AnsweredQuestion>;
-  rejectedByCallId: ReadonlyMap<string, RejectedQuestion>;
+  pendingByToolCall: ReadonlyMap<string, PendingQuestion>;
+  answeredByToolCall: ReadonlyMap<string, AnsweredQuestion>;
+  rejectedByToolCall: ReadonlyMap<string, RejectedQuestion>;
 };
 
 const questionIndexCache = new WeakMap<QuestionState, QuestionIndex>();
@@ -198,30 +216,31 @@ const getQuestionIndex = (state: OpenCodeThreadState): QuestionIndex => {
   const cached = questionIndexCache.get(questions);
   if (cached) return cached;
 
-  const pendingByCallId = new Map<string, PendingQuestion>();
+  const pendingByToolCall = new Map<string, PendingQuestion>();
   for (const request of Object.values(questions.pending)) {
-    if (request.tool?.callID && isProjectableOpenCodeQuestion(request))
-      pendingByCallId.set(request.tool.callID, request);
+    const key = getRequestToolCallKey(request);
+    if (key && isProjectableOpenCodeQuestion(request))
+      pendingByToolCall.set(key, request);
   }
 
-  const answeredByCallId = new Map<string, AnsweredQuestion>();
+  const answeredByToolCall = new Map<string, AnsweredQuestion>();
   for (const entry of Object.values(questions.answered)) {
-    const callId = entry.request.tool?.callID;
-    if (callId && isProjectableOpenCodeQuestion(entry.request))
-      answeredByCallId.set(callId, entry);
+    const key = getRequestToolCallKey(entry.request);
+    if (key && isProjectableOpenCodeQuestion(entry.request))
+      answeredByToolCall.set(key, entry);
   }
 
-  const rejectedByCallId = new Map<string, RejectedQuestion>();
+  const rejectedByToolCall = new Map<string, RejectedQuestion>();
   for (const entry of Object.values(questions.rejected)) {
-    const callId = entry.request.tool?.callID;
-    if (callId && isProjectableOpenCodeQuestion(entry.request))
-      rejectedByCallId.set(callId, entry);
+    const key = getRequestToolCallKey(entry.request);
+    if (key && isProjectableOpenCodeQuestion(entry.request))
+      rejectedByToolCall.set(key, entry);
   }
 
   const index: QuestionIndex = {
-    pendingByCallId,
-    answeredByCallId,
-    rejectedByCallId,
+    pendingByToolCall,
+    answeredByToolCall,
+    rejectedByToolCall,
   };
   questionIndexCache.set(questions, index);
   return index;
@@ -247,25 +266,27 @@ const getChildMessages = (
 
 const getPendingPermissionForToolCall = (
   state: OpenCodeThreadState,
-  toolCallId: string,
-) => getPermissionIndex(state).pendingByCallId.get(toolCallId);
+  toolCallKey: string,
+) => getPermissionIndex(state).pendingByToolCall.get(toolCallKey);
 
 const getResolvedPermissionForToolCall = (
   state: OpenCodeThreadState,
-  toolCallId: string,
-) => getPermissionIndex(state).resolvedByCallId.get(toolCallId);
+  toolCallKey: string,
+) => getPermissionIndex(state).resolvedByToolCall.get(toolCallKey);
 
 const hasPendingInteractionForToolCall = (
   state: OpenCodeThreadState,
+  messageId: string,
   toolCallId: string | undefined,
 ) => {
   if (!toolCallId) return false;
 
-  if (getPermissionIndex(state).pendingByCallId.has(toolCallId)) {
+  const toolCallKey = getToolCallKey(messageId, toolCallId);
+  if (getPermissionIndex(state).pendingByToolCall.has(toolCallKey)) {
     return true;
   }
 
-  return getQuestionIndex(state).pendingByCallId.has(toolCallId);
+  return getQuestionIndex(state).pendingByToolCall.has(toolCallKey);
 };
 
 const hasPendingInteractionForMessage = (
@@ -273,7 +294,13 @@ const hasPendingInteractionForMessage = (
   message: OpenCodeServerMessage,
 ) => {
   for (const part of message.parts) {
-    if (hasPendingInteractionForToolCall(state, getPartToolCallId(part))) {
+    if (
+      hasPendingInteractionForToolCall(
+        state,
+        part.messageID,
+        getPartToolCallId(part),
+      )
+    ) {
       return true;
     }
   }
@@ -349,9 +376,13 @@ const getToolModelContent = (
   const cached = toolModelContentCache.get(state);
   if (cached) return cached;
 
+  // Nothing checks the server's payload against the SDK types at run time, so
+  // an entry lacking a string url is skipped like any unreadable attachment.
+  const attachments = Array.isArray(state.attachments) ? state.attachments : [];
   const modelContent: ToolModelContentPart[] = [
     { type: "text", text: state.output },
-    ...(state.attachments ?? []).flatMap((attachment) => {
+    ...attachments.flatMap((attachment) => {
+      if (typeof attachment?.url !== "string") return [];
       const parsed = parseDataUrl(attachment.url, attachment.mime);
       if (!parsed) return [];
       return [
@@ -425,22 +456,23 @@ const projectAssistantContent = (
           childState?.loadState.type === "ready"
             ? getChildMessages(childState)
             : undefined;
-        const permission = getPendingPermissionForToolCall(state, toolCallId);
+        const toolCallKey = getToolCallKey(part.messageID, toolCallId);
+        const permission = getPendingPermissionForToolCall(state, toolCallKey);
         const resolvedPermission = permission
           ? undefined
-          : getResolvedPermissionForToolCall(state, toolCallId);
+          : getResolvedPermissionForToolCall(state, toolCallKey);
         const questions =
           permission || resolvedPermission
             ? undefined
             : getQuestionIndex(state);
-        const question = questions?.pendingByCallId.get(toolCallId);
+        const question = questions?.pendingByToolCall.get(toolCallKey);
         const answeredQuestion = question
           ? undefined
-          : questions?.answeredByCallId.get(toolCallId);
+          : questions?.answeredByToolCall.get(toolCallKey);
         const rejectedQuestion =
           question || answeredQuestion
             ? undefined
-            : questions?.rejectedByCallId.get(toolCallId);
+            : questions?.rejectedByToolCall.get(toolCallKey);
         content.push({
           type: "tool-call",
           toolCallId,

@@ -26,6 +26,11 @@ export type ComputeGridOptions = {
 
 const DEFAULT_CLASSIFY = autoLevels(5);
 
+// The grid allocates one cell per day, and `start` and `end` may arrive from a
+// source the app does not own (a tool result, a persisted thread), so at most
+// the ten years that end at `end` are laid out.
+const MAX_RANGE_DAYS = 3660;
+
 export const emptyGrid = (weekStart: WeekStart): HeatGraphState => ({
   cells: [],
   totalWeeks: 0,
@@ -44,9 +49,11 @@ export const computeGrid = (options: ComputeGridOptions): HeatGraphState => {
   const end = options.end
     ? normalizeDate(options.end)
     : normalizeDate(new Date());
-  const start = options.start
+  const requestedStart = options.start
     ? normalizeDate(options.start)
     : addDays(end, -364);
+  const earliestStart = addDays(end, 1 - MAX_RANGE_DAYS);
+  const start = requestedStart < earliestStart ? earliestStart : requestedStart;
 
   // Align start to beginning of its week
   const gridStart = startOfWeek(start, weekStart);

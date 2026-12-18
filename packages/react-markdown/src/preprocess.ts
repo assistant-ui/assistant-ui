@@ -313,6 +313,11 @@ function htmlBlockRanges(text: string): {
   let mathQuoteDepth = 0;
   let mathItemIndent = 0;
   let mathQuoteIndents: number[] = [];
+  // Start of the next closer of each kind: 0 until searched, -1 once none is
+  // left. Lines are walked in order, so a position found for an earlier opener
+  // that still lies ahead is what a new search would return. Reusing it keeps
+  // openers that never close from each scanning the rest of the text.
+  const nextMathClose = { "\\]": 0, "[/math]": 0 };
   let inParagraph = false;
   let paragraphItemIndent = 0;
   let lastQuoteDepth = 0;
@@ -608,7 +613,12 @@ function htmlBlockRanges(text: string): {
         ? "[/math]"
         : "";
     if (mathClose !== "") {
-      const close = text.indexOf(mathClose, mathStart + mathClose.length);
+      const bodyStart = mathStart + mathClose.length;
+      let close = nextMathClose[mathClose];
+      if (close !== -1 && close < bodyStart) {
+        close = text.indexOf(mathClose, bodyStart);
+        nextMathClose[mathClose] = close;
+      }
       if (close !== -1) {
         mathEnd = close + mathClose.length;
         mathQuoteDepth = depth;
@@ -732,7 +742,10 @@ function rewriteOutsideBlocks(
   return out + rewriteSlice(cursor, text.length);
 }
 
-const LATEX_INLINE_DELIMITER = /\\{1,2}\(([^\n]+?)\\{1,2}\)/g;
+// An opener whose line holds no closer falls to the second alternative, which
+// takes the rest of that line with it. A closer for any later opener on the
+// line would have closed this one too, so none of them needs its own scan.
+const LATEX_INLINE_DELIMITER = /\\{1,2}\(([^\n]+?)\\{1,2}\)|\\{1,2}\([^\n]*/g;
 const LATEX_DISPLAY_MARKER = /\\{1,2}[[\]]/g;
 
 // A closer has to sit at its opener's blockquote depth, counted in markers so
@@ -1198,9 +1211,9 @@ function emitDisplayMath(
  */
 export function rewriteLatexBracketDelimiters(text: string): string {
   const inline = rewriteOutsideCode(text, (segment) =>
-    segment.replace(LATEX_INLINE_DELIMITER, (match: string, body: string) => {
-      const trimmed = body.trim();
-      return trimmed === "" ? match : `$${trimmed}$`;
+    segment.replace(LATEX_INLINE_DELIMITER, (match: string, body?: string) => {
+      const trimmed = body?.trim();
+      return trimmed ? `$${trimmed}$` : match;
     }),
   );
   return rewriteOutsideBlocks(inline, (block, blockStarts) => {

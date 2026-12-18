@@ -8,4 +8,5 @@ export {
 export { agentKindName } from "./agent-names";
 export { defaultBrowserCommand } from "./browser";
 export { createCheckoutClient } from "./client";
+export { sanitizeTerminalText } from "./guide";
 export { isPathWithin } from "./project-path";

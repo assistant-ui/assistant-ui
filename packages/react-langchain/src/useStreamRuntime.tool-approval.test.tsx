@@ -238,3 +238,54 @@ it("offers no approval while a second interrupt is also pending", async () => {
     toolCallPart(runtime.current, "call-delete")?.approval,
   ).toBeUndefined();
 });
+
+it("asks only on the gated call when an earlier turn used the same tool call id", async () => {
+  const { stream, runtime } = renderWithInterrupts(
+    [review],
+    [
+      {
+        id: "ai-0",
+        _getType: () => "ai",
+        content: "",
+        tool_calls: [
+          {
+            id: "call-delete",
+            name: "delete_file",
+            args: { path: "/tmp/old" },
+          },
+        ],
+      },
+      {
+        id: "tool-0",
+        _getType: () => "tool",
+        content: "deleted",
+        tool_call_id: "call-delete",
+      },
+      { id: "human-1", _getType: () => "human", content: "and the other one" },
+      gatedTurn,
+    ],
+  );
+
+  const approvals = () =>
+    runtime.current.thread
+      .getState()
+      .messages.flatMap((message) =>
+        message.content.flatMap((part) =>
+          part.type === "tool-call" ? [[message.id, part.approval]] : [],
+        ),
+      );
+  await waitFor(() =>
+    expect(approvals()).toEqual([
+      ["ai-0", undefined],
+      ["ai-1", { id: "call-delete", prompt: "Delete /tmp/a?" }],
+    ]),
+  );
+
+  expect(() =>
+    runtime.current.thread
+      .getMessageById("ai-0")
+      .getMessagePartByToolCallId("call-delete")
+      .respondToToolApproval({ approved: true }),
+  ).toThrow("Tool call has no pending approval");
+  expect(stream.respond).not.toHaveBeenCalled();
+});

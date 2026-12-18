@@ -41,9 +41,11 @@ const readField = (
  * binds each action request to the tool call it reviews. The request carries
  * no tool call id, so each one binds to the next call of the gated AI message
  * with the same name and arguments, which is the order the middleware lists
- * them in. The middleware resumes only with a decision for every request, so
- * a request that cannot bind, or whose review config does not allow both
- * `approve` and `reject`, leaves the whole interrupt to the interrupt hooks.
+ * them in. A decision reaches its call by id alone, so a call whose id another
+ * call of the message also carries does not bind. The middleware resumes only
+ * with a decision for every request, so a request that cannot bind, or whose
+ * review config does not allow both `approve` and `reject`, leaves the whole
+ * interrupt to the interrupt hooks.
  */
 export const getHitlToolApprovalGates = (
   interruptValue: unknown,
@@ -90,9 +92,17 @@ export const getHitlToolApprovalGates = (
     );
     if (index === -1) return EMPTY_GATES;
     nextCall = index + 1;
+    const toolCallId = (toolCalls[index] as { id: string }).id;
+    if (
+      toolCalls.some(
+        (call, callIndex) =>
+          callIndex !== index && isRecord(call) && call.id === toolCallId,
+      )
+    )
+      return EMPTY_GATES;
     const description = request.description;
     gates.push({
-      toolCallId: (toolCalls[index] as { id: string }).id,
+      toolCallId,
       description:
         typeof description === "string" && description !== ""
           ? description

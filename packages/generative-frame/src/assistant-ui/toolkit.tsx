@@ -182,6 +182,10 @@ function createRenderReports() {
         early.delete(early.keys().next().value as string);
       }
     },
+    /** Takes back a report that no call picked up, since tool call ids are unique only within a thread. */
+    discard(toolCallId: string, report: WidgetRenderReport) {
+      if (early.get(toolCallId) === report) early.delete(toolCallId);
+    },
     wait(
       toolCallId: string,
       timeoutMs: number,
@@ -233,6 +237,8 @@ const previewFrameOptions = (
   ...(widget?.opaqueOrigin !== undefined
     ? { opaqueOrigin: widget.opaqueOrigin }
     : {}),
+  ...(widget?.csp !== undefined ? { csp: widget.csp } : {}),
+  ...(widget?.css !== undefined ? { css: widget.css } : {}),
 });
 
 function savedWidgetState(
@@ -334,6 +340,7 @@ export function createWidgetToolkit(
     streaming,
     title,
     toolCallId,
+    hasResult,
     storageId,
     unstable_interactions,
     unstable_recordInteraction,
@@ -342,6 +349,7 @@ export function createWidgetToolkit(
     streaming: boolean;
     title: string;
     toolCallId: string;
+    hasResult: boolean;
     storageId: string | undefined;
     unstable_interactions: ToolCallMessagePartProps<ShowArgs>["unstable_interactions"];
     unstable_recordInteraction: ToolCallMessagePartProps<ShowArgs>["unstable_recordInteraction"];
@@ -411,21 +419,24 @@ export function createWidgetToolkit(
     );
 
     useEffect(() => {
-      if (!widget || !reportOptions) return;
+      if (!widget || !reportOptions || hasResult) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let reported: WidgetRenderReport | undefined;
+      let mounted = true;
       const off = widget.on("end", () => {
         off();
         timer = setTimeout(() => {
           widget
             .inspect()
             .then((inspection) => {
+              if (!mounted) return;
               const feedback = buildRepairFeedback({
                 errors: inspection.errors,
                 console: inspection.console,
                 blank: inspection.blank,
                 height: inspection.size.height,
               });
-              reports.report(toolCallId, {
+              reported = {
                 status: "rendered",
                 ok: feedback.ok,
                 blank: feedback.blank,
@@ -433,16 +444,19 @@ export function createWidgetToolkit(
                 errors: feedback.errors,
                 console: feedback.console,
                 feedback: feedback.text,
-              });
+              };
+              reports.report(toolCallId, reported);
             })
             .catch(() => {});
         }, settleMs);
       });
       return () => {
+        mounted = false;
         off();
         clearTimeout(timer);
+        if (reported) reports.discard(toolCallId, reported);
       };
-    }, [widget, toolCallId]);
+    }, [widget, toolCallId, hasResult]);
 
     useEffect(() => {
       if (widget) syncWidgetCode(widget, code, streaming);
@@ -455,6 +469,7 @@ export function createWidgetToolkit(
     messages: readonly MessageLike[],
     toolCallId: string,
     title: string,
+    hasResult: boolean,
   ) {
     const superseded = useMemo(
       () =>
@@ -464,19 +479,23 @@ export function createWidgetToolkit(
       [messages, toolCallId, title],
     );
     useEffect(() => {
-      if (!superseded || !reportOptions) return;
-      reports.report(toolCallId, {
+      if (!superseded || !reportOptions || hasResult) return;
+      const report: WidgetRenderReport = {
         status: "timeout",
         feedback:
           "This widget was superseded by a later call with the same title in this message and was not rendered.",
-      });
-    }, [superseded, toolCallId]);
+      };
+      reports.report(toolCallId, report);
+      return () => reports.discard(toolCallId, report);
+    }, [superseded, toolCallId, hasResult]);
     return superseded;
   }
 
   function ShowWidgetUI({
     args,
     toolCallId,
+    result,
+    isPreliminary,
     unstable_interactions,
     unstable_recordInteraction,
   }: ToolCallMessagePartProps<ShowArgs>) {
@@ -486,14 +505,21 @@ export function createWidgetToolkit(
     const code = typeof args.widget_code === "string" ? args.widget_code : "";
     const title = typeof args.title === "string" ? args.title : "";
     const storageId = useStorageId(toolCallId);
-    const superseded = useWidgetCallSuperseded(messages, toolCallId, title);
+    const hasResult = result !== undefined && isPreliminary !== true;
+    const superseded = useWidgetCallSuperseded(
+      messages,
+      toolCallId,
+      title,
+      hasResult,
+    );
 
     useEffect(() => {
       if (streaming || !title || !code) return;
       if (registry.get(title)?.code !== code) registry.set(title, code);
     }, [streaming, title, code]);
     if (superseded) return null;
-    const status = args.loading_messages?.[0];
+    const loading = args.loading_messages?.[0];
+    const status = typeof loading === "string" ? loading : "";
     return (
       <div data-gf-widget={title || undefined}>
         {streaming && !code && status ? (
@@ -506,6 +532,7 @@ export function createWidgetToolkit(
           streaming={streaming}
           title={title}
           toolCallId={toolCallId}
+          hasResult={hasResult}
           storageId={storageId}
           unstable_interactions={unstable_interactions}
           unstable_recordInteraction={unstable_recordInteraction}
@@ -517,6 +544,8 @@ export function createWidgetToolkit(
   function EditWidgetUI({
     args,
     toolCallId,
+    result,
+    isPreliminary,
     unstable_interactions,
     unstable_recordInteraction,
   }: ToolCallMessagePartProps<EditArgs>) {
@@ -524,7 +553,13 @@ export function createWidgetToolkit(
     const messages = useAuiState((s) => s.thread.messages);
     const title = typeof args.title === "string" ? args.title : "";
     const complete = argsStatus === "complete";
-    const superseded = useWidgetCallSuperseded(messages, toolCallId, title);
+    const hasResult = result !== undefined && isPreliminary !== true;
+    const superseded = useWidgetCallSuperseded(
+      messages,
+      toolCallId,
+      title,
+      hasResult,
+    );
     const code = useMemo(
       () => (complete ? resolveWidgetCode(messages, toolCallId) : undefined),
       [complete, messages, toolCallId],
@@ -562,6 +597,7 @@ export function createWidgetToolkit(
           streaming={false}
           title={title}
           toolCallId={toolCallId}
+          hasResult={hasResult}
           storageId={storageId}
           unstable_interactions={unstable_interactions}
           unstable_recordInteraction={unstable_recordInteraction}

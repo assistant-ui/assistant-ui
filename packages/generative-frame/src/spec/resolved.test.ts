@@ -144,4 +144,60 @@ describe("rejectedPropType after resolution", () => {
       ),
     ).toBe("href is not allowed");
   });
+
+  it("reports an issue that follows more than 100 dropped ones", () => {
+    const standard = {
+      "~standard": {
+        version: 1 as const,
+        vendor: "test",
+        validate: (value: unknown) => ({
+          issues: [
+            ...(value as { tags: unknown[] }).tags.map((_, index) => ({
+              message: "is required",
+              path: ["tags", index],
+            })),
+            { message: "is not allowed", path: ["href"] },
+          ],
+        }),
+      },
+    };
+    const unset = { $state: "/unset" };
+    expect(
+      rejectedPropType(
+        standard,
+        { tags: Array(250).fill(undefined), href: "javascript:bad()" },
+        { tags: Array(250).fill(unset), href: "javascript:bad()" },
+      ),
+    ).toBe("href is not allowed");
+    expect(
+      rejectedPropType(
+        {
+          type: "object",
+          properties: {
+            tags: { type: "array", items: { type: "string" } },
+            href: schema.properties.href,
+          },
+        },
+        { tags: Array(250).fill(undefined), href: "javascript:bad()" },
+        { tags: Array(250).fill(unset), href: "javascript:bad()" },
+      ),
+    ).toBe('href must be one of "/home", "/docs"');
+  });
+
+  it("rejects resolved props a Standard Schema could not validate", () => {
+    const standard = {
+      "~standard": {
+        version: 1 as const,
+        vendor: "test",
+        validate: () => Promise.reject(new RangeError("too deep")),
+      },
+    };
+    expect(
+      rejectedPropType(
+        standard,
+        { href: "javascript:bad()", label: "Home" },
+        { href: "javascript:bad()", label: { $state: "/label" } },
+      ),
+    ).toBe("props could not be validated");
+  });
 });

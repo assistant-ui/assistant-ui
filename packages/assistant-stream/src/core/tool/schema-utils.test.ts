@@ -78,6 +78,39 @@ describe("toJSONSchema", () => {
     });
   });
 
+  it("converts a Standard Schema that is a function", () => {
+    const schema = Object.assign(() => {}, {
+      "~standard": {
+        version: 1,
+        vendor: "arktype",
+        validate: () => ({ value: {} }),
+        jsonSchema: {
+          input: () => ({ type: "object", properties: {} }),
+          output: () => ({ type: "object", properties: {} }),
+        },
+      },
+    });
+
+    expect(toJSONSchema(schema as never)).toEqual({
+      type: "object",
+      properties: {},
+    });
+  });
+
+  it("throws for a function Standard Schema with no converter", () => {
+    const schema = Object.assign(() => {}, {
+      "~standard": {
+        version: 1,
+        vendor: "arktype",
+        validate: () => ({ value: {} }),
+      },
+    });
+
+    expect(() => toJSONSchema(schema as never)).toThrow(
+      /Could not convert the "arktype" schema/,
+    );
+  });
+
   it("passes through plain JSONSchema7", () => {
     const plainSchema = {
       type: "object" as const,

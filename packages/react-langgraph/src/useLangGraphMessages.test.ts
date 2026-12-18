@@ -846,6 +846,45 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.interrupt).toEqual({ value: "approve?" });
   });
 
+  it("keeps the run's interrupt when a parallel task reports after it", async () => {
+    const stream = vi.fn(async function* (
+      _messages: unknown,
+      config: { command?: unknown },
+    ) {
+      if (config.command) {
+        yield { event: "updates", data: { tool: { messages: [] } } };
+        return;
+      }
+      yield {
+        event: "updates",
+        data: { __interrupt__: [{ id: "int-1", value: "approve?" }] },
+      };
+      yield { event: "updates", data: { tool: { messages: [] } } };
+    });
+
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+
+    await act(async () => {
+      await result.current.sendMessage(
+        [{ id: "user-1", type: "human" as const, content: "hi" }],
+        {},
+      );
+    });
+
+    expect(result.current.interrupt).toEqual({
+      id: "int-1",
+      value: "approve?",
+    });
+
+    await act(async () => {
+      await result.current.sendMessage([], { command: { resume: "yes" } });
+    });
+
+    expect(result.current.interrupt).toBeUndefined();
+  });
+
   it("keeps streaming after messages events with null payloads", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     onTestFinished(() => warnSpy.mockRestore());

@@ -67,19 +67,38 @@ describe("DataStreamChunkDecoder", () => {
     expect(decoded).toEqual(values);
   });
 
-  it("drops chunks carrying prototype-pollution keys", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("keeps a chunk carrying prototype-pollution keys and removes the keys", async () => {
     const chunks = await collectChunks(
       createLineStream([
-        '0:{"__proto__":{"polluted":true}}',
-        '0:{"constructor":{"prototype":{"polluted":true}}}',
-        '0:"ok"',
+        '2:[{"a":1,"__proto__":{"polluted":true}}]',
+        '2:[{"b":{"c":2,"constructor":{"prototype":{"polluted":true}}}}]',
       ]).pipeThrough(new DataStreamChunkDecoder()),
     );
-    expect(warn).toHaveBeenCalledTimes(2);
     expect(chunks).toEqual([
-      { type: DataStreamStreamChunkType.TextDelta, value: "ok" },
+      { type: DataStreamStreamChunkType.Data, value: [{ a: 1 }] },
+      { type: DataStreamStreamChunkType.Data, value: [{ b: { c: 2 } }] },
     ]);
+    expect(Object.keys((chunks[0]!.value as object[])[0]!)).toEqual(["a"]);
+    expect(Object.prototype).not.toHaveProperty("polluted");
+  });
+
+  it("fails on a chunk nested past the depth limit", async () => {
+    const result = (depth: number) =>
+      `a:{"toolCallId":"call_1","result":${"[".repeat(depth)}${"]".repeat(depth)}}`;
+    await expect(
+      collectChunks(
+        createLineStream([result(500)]).pipeThrough(
+          new DataStreamChunkDecoder(),
+        ),
+      ),
+    ).resolves.toHaveLength(1);
+    await expect(
+      collectChunks(
+        createLineStream([result(10_000)]).pipeThrough(
+          new DataStreamChunkDecoder(),
+        ),
+      ),
+    ).rejects.toThrow("exceeds the maximum JSON nesting depth");
   });
 
   it("drops chunks that are not valid JSON", async () => {

@@ -6319,6 +6319,8 @@ type ToolCallTiming = MessagePartTiming;
 type ToolCallTreeEntry = {
   readonly part: ToolCallMessagePart;
   readonly messageId: string;
+  readonly message: ThreadAssistantMessage;
+  readonly parent: ToolCallTreeEntry | undefined;
 };
 
 type ToolDeclaration<TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = FrontendTool<TArgs, TResult> | BackendToolDeclaration<TArgs, TResult> | HumanTool<TArgs, TResult> | ProviderTool<TArgs, TResult> | McpTool | ToolWithoutType<TArgs, TResult>;
@@ -6353,6 +6355,7 @@ declare class ToolInvocationTracker {
   #private;
   constructor(getTools: () => Record<string, Tool> | undefined, callbacks: ToolInvocationTracker.Callbacks, isClientToolCall?: (toolCall: ToolCallMessagePart) => boolean | undefined);
   setState(snapshot: ToolInvocationTracker.Snapshot): void;
+  restore(messages: readonly ThreadMessage[]): void;
   reset(): void;
   abort(options?: {
     discardPending?: boolean;

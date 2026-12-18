@@ -327,6 +327,18 @@ const hasValidNestedParts = (value: unknown): boolean =>
 const hasValidNestedPartsInCollection = (value: unknown): boolean =>
   !Array.isArray(value) || value.every(hasValidNestedParts);
 
+// Applications print an artifact's id, name and description as text, trusting
+// their string types, so each that is present and not null must be a string.
+const ARTIFACT_STRING_FIELDS = ["artifactId", "name", "description"] as const;
+
+const hasValidNestedArtifactFields = (value: unknown): boolean =>
+  !Array.isArray(value) ||
+  value.every(
+    (artifact) =>
+      !isRecord(artifact) ||
+      hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
+  );
+
 const isTask = (value: unknown): value is A2ATask =>
   isRecord(value) &&
   typeof value.id === "string" &&
@@ -336,6 +348,7 @@ const isTask = (value: unknown): value is A2ATask =>
   isTaskState(value.status.state) &&
   hasValidNestedParts(value.status.message) &&
   hasValidNestedPartsInCollection(value.artifacts) &&
+  hasValidNestedArtifactFields(value.artifacts) &&
   hasValidNestedPartsInCollection(value.history);
 
 const isMessage = (value: unknown): value is A2AMessage =>
@@ -427,6 +440,7 @@ const toWrappedStatusUpdate = (
 const isArtifact = (value: unknown): value is Record<string, unknown> =>
   isRecord(value) &&
   typeof value.artifactId === "string" &&
+  hasOptionalStringIds(value, ARTIFACT_STRING_FIELDS) &&
   Array.isArray(value.parts) &&
   value.parts.every(isPart);
 

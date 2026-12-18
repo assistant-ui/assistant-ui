@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { isValidElement, type ReactElement } from "react";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import { z } from "zod";
-import { renderGenerativeUI } from "./renderGenerativeUI";
+import {
+  renderGenerativeUI,
+  renderGenerativeUITree,
+  type ChildKeyMemory,
+} from "./renderGenerativeUI";
 import { buildPresentParameters } from "./buildPresentParameters";
 import type { GenerativeUILibrary } from "./types";
 import { defaultGenerativeUILibrary } from "./vocabulary";
@@ -250,6 +254,32 @@ describe("renderGenerativeUI", () => {
       "2:#text",
       "3:Text",
     ]);
+  });
+
+  it("gives siblings that repeat one $key distinct keys in linear time", () => {
+    const siblings = Array.from({ length: 4999 }, () => ({
+      $type: "Text",
+      $key: "a",
+    }));
+    const keys: ChildKeyMemory = {
+      committed: new Map(),
+      keyed: new Map(),
+      paths: new Map(),
+      rendered: new Map(),
+    };
+    const start = performance.now();
+    const out = renderGenerativeUITree(
+      siblings,
+      library,
+      { status: "done" },
+      keys,
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+
+    const elements = (out as ReactElement<{ children: ReactElement[] }>).props
+      .children;
+    expect(elements[0]!.key).toBe("model:a");
+    expect(new Set(elements.map((element) => element.key)).size).toBe(4999);
   });
 
   it("passes a component's own `type` prop through without collision", () => {

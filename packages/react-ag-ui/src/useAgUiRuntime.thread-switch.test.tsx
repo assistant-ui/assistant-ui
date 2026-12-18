@@ -589,6 +589,63 @@ describe("useAgUiRuntime thread switching", () => {
     ]);
   });
 
+  it("does not run a stored tool call without a result when switching to its thread", async () => {
+    const execute = vi.fn(async () => "deleted");
+    const { result } = renderRuntime(async () => ({
+      messages: [
+        message("question"),
+        {
+          id: "answer",
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "call-1",
+              toolName: "delete_project",
+              args: { name: "payroll" },
+              argsText: '{"name":"payroll"}',
+            },
+          ],
+          status: { type: "complete", reason: "stop" },
+          createdAt: new Date(0),
+          metadata: {
+            unstable_state: null,
+            unstable_annotations: [],
+            unstable_data: [],
+            steps: [],
+            custom: {},
+          },
+        },
+      ],
+    }));
+    act(() => {
+      result.current.registerModelContextProvider({
+        getModelContext: () => ({
+          tools: {
+            delete_project: {
+              parameters: { type: "object", properties: {} },
+              execute,
+            },
+          },
+        }),
+      });
+    });
+
+    await act(async () => {
+      await result.current.threads.switchToThread("thread-a");
+    });
+    await waitFor(() =>
+      expect(
+        result.current.thread.getState().messages.map((m) => m.id),
+      ).toEqual(["question", "answer"]),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("resumes an in-flight run through history after the switch", async () => {
     const resume = vi.fn(async function* () {
       yield { content: [{ type: "text" as const, text: "resumed" }] };

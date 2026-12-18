@@ -1,4 +1,9 @@
-import { applyPatchOperation, checkPatchOperation } from "./patch";
+import {
+  applyPatchOperation,
+  checkPatchOperation,
+  type CopyBudget,
+} from "./patch";
+import { writableCopy, type WriteBatch } from "./pointer";
 import { emptySpec, type PatchOperation, type Spec } from "./types";
 
 /**
@@ -43,7 +48,11 @@ export type CreateSpecStreamOptions = {
   initial?: Spec;
 };
 
-const FENCE = /^\s*(`{3,}|~{3,})\s*([\w-]*)\s*$/;
+/**
+ * Trailing whitespace belongs to the language: without one, the run after the
+ * marker is the only one, so each blank has a single way to be matched.
+ */
+const FENCE = /^\s*(`{3,}|~{3,})\s*(?:([\w-]+)\s*)?$/;
 const SPEC_FENCES = new Set(["spec", "jsonl", "json-patch", "spec-jsonl"]);
 const LOOKS_LIKE_PATCH = /^\s*\{\s*"op"\s*:/;
 /** A partial line that can no longer turn into a patch or a fence. */
@@ -73,11 +82,22 @@ export function createSpecStream(
   let fence: string | undefined;
   let fenceIsSpec = false;
   let finished = false;
+  const copyBudget: CopyBudget = {};
   /** Characters of the current, unfinished line already emitted as prose. */
   let proseEmitted = 0;
   const allPatches: PatchOperation[] = [];
   const allErrors: SpecStreamError[] = [];
   let allText = "";
+  /** The steps that take back the writes of the patch being applied, in case it fails. */
+  const undo: (() => void)[] = [];
+  /** The copies made since the spec was last handed out; patches may change nothing else in place. */
+  let batch: WriteBatch = { copied: new WeakSet(), undo };
+  /** What patches apply to: `spec` itself, or a copy with the same content that failed patches left behind. */
+  let draft = spec;
+  const startBatch = () => {
+    batch = { copied: new WeakSet(), undo };
+    draft = spec;
+  };
 
   const applyLine = (
     raw: string,
@@ -103,7 +123,7 @@ export function createSpecStream(
       if (fenceMatch) {
         if (fence === undefined) {
           fence = fenceMatch[1]!;
-          fenceIsSpec = SPEC_FENCES.has(fenceMatch[2]!.toLowerCase());
+          fenceIsSpec = SPEC_FENCES.has((fenceMatch[2] ?? "").toLowerCase());
           if (!fenceIsSpec) prose();
           return;
         }
@@ -141,6 +161,7 @@ export function createSpecStream(
 
     if (isSpecShape(parsed)) {
       spec = { state: {}, ...parsed };
+      draft = spec;
       return;
     }
     const operations = Array.isArray(parsed) ? parsed : [parsed];
@@ -151,20 +172,29 @@ export function createSpecStream(
         continue;
       }
       try {
-        const next = applyPatchOperation(spec, checked.op, {
-          createMissing: true,
-        });
+        // The root is copied before the patch can fail, so that failing patches share its copy as well.
+        draft = writableCopy(draft, batch);
+        const next = applyPatchOperation(
+          draft,
+          checked.op,
+          { createMissing: true },
+          batch,
+          copyBudget,
+        );
         if (!isSpecShape(next)) {
           throw new Error(
             "A spec needs a string root, an elements object, and optional state object",
           );
         }
-        spec = next;
+        draft = next;
+        if (checked.op.op !== "test") spec = next;
         update.patches.push(checked.op);
         allPatches.push(checked.op);
       } catch (error) {
+        while (undo.length > 0) undo.pop()!();
         fail(error instanceof Error ? error.message : String(error));
       }
+      undo.length = 0;
     }
   };
 
@@ -174,6 +204,7 @@ export function createSpecStream(
       SpecStreamUpdate,
       "spec"
     >;
+    startBatch();
     buffer += chunk;
     let newline = buffer.indexOf("\n");
     while (newline !== -1) {
@@ -203,6 +234,7 @@ export function createSpecStream(
       if (!finished && buffer) {
         const rest = buffer;
         buffer = "";
+        startBatch();
         applyLine(rest, { patches: [], text: "", errors: [] }, false);
       }
       finished = true;

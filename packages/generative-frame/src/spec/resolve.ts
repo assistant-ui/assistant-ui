@@ -1,3 +1,4 @@
+import { createFormulaBudget } from "./calc";
 import { evaluateCondition, resolveProps, resolveValue } from "./expressions";
 import {
   childIdsOf,
@@ -55,6 +56,7 @@ export function resolveSpec(
   const state =
     options.state === undefined ? (spec.state ?? {}) : options.state;
   if (exceedsRenderBudget(spec, state)) return null;
+  const budget = createFormulaBudget();
   const resolve = (
     id: unknown,
     scope: RepeatScope,
@@ -76,7 +78,7 @@ export function resolveSpec(
     ) {
       return null;
     }
-    const ctx = { ...scope, state, locale: options.locale };
+    const ctx = { ...scope, state, locale: options.locale, budget };
     if (!evaluateCondition(element.visible, ctx)) return null;
     const { props, bindings } = resolveProps(element.props, ctx);
     const on: Record<string, ResolvedAction[]> = {};

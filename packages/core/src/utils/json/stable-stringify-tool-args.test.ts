@@ -95,6 +95,48 @@ describe("stableStringifyToolArgs", () => {
       JSON.stringify({ x: [{ m: 6, n: 5 }] }),
     );
   });
+
+  it("keeps the same key independent under different parents", () => {
+    const cache = new Map<string, Map<string, string[]>>();
+    stableStringifyToolArgs(cache, "key", {
+      a: { item: { p: 1, q: 2 } },
+      b: [{ item: { q: 3, p: 4 } }],
+    });
+    expect(
+      stableStringifyToolArgs(cache, "key", {
+        a: { item: { q: 5, p: 6 } },
+        b: [{ item: { p: 7, q: 8 } }],
+      }),
+    ).toBe(
+      JSON.stringify({
+        a: { item: { p: 6, q: 5 } },
+        b: [{ item: { q: 8, p: 7 } }],
+      }),
+    );
+  });
+
+  it("stays linear on many objects below one long key", () => {
+    const cache = new Map<string, Map<string, string[]>>();
+    // Past 16,383 characters V8 derives a string's hash from its length only.
+    const longKey = "k".repeat(17_000);
+    const argsOf = (item: () => { a: number; b: number }) => ({
+      [longKey]: Array.from({ length: 4_000 }, item),
+    });
+    const started = performance.now();
+    stableStringifyToolArgs(
+      cache,
+      "key",
+      argsOf(() => ({ a: 1, b: 2 })),
+    );
+    expect(
+      stableStringifyToolArgs(
+        cache,
+        "key",
+        argsOf(() => ({ b: 3, a: 4 })),
+      ),
+    ).toBe(JSON.stringify(argsOf(() => ({ a: 4, b: 3 }))));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
 
 describe("trackToolArgsKeyOrder", () => {

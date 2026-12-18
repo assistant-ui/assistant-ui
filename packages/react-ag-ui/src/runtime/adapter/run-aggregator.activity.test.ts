@@ -84,6 +84,45 @@ describe("RunAggregator ACTIVITY_DELTA", () => {
     );
   });
 
+  it("leaves the delta's patch as it was sent", () => {
+    const { aggregator, dataParts } = createAggregator();
+    const patch = [
+      { op: "add", path: "/a", value: [] },
+      { op: "copy", from: "/a", path: "/a/-" },
+      { op: "copy", from: "/a", path: "/a/-" },
+    ];
+    aggregator.handle(snapshot());
+    aggregator.handle(delta(patch));
+
+    expect(dataParts()[0]?.data).toEqual({
+      step: 1,
+      label: "loading",
+      a: [[], [[]]],
+    });
+    expect(patch[0]).toEqual({ op: "add", path: "/a", value: [] });
+  });
+
+  it("leaves the part unchanged and logs an error when a patch copies past the limit", () => {
+    const { aggregator, logger, dataParts } = createAggregator();
+    aggregator.handle(snapshot());
+    aggregator.handle(
+      delta([
+        { op: "add", path: "/a", value: ["x".repeat(300_000)] },
+        ...Array.from({ length: 4 }, () => ({
+          op: "copy",
+          from: "/a/0",
+          path: "/a/-",
+        })),
+      ]),
+    );
+
+    expect(dataParts()[0]?.data).toEqual({ step: 1, label: "loading" });
+    expect(logger.error).toHaveBeenCalledWith(
+      "[agui] failed to apply activity delta",
+      expect.objectContaining({ name: "JsonPatchCopyLimitError" }),
+    );
+  });
+
   it("adopts the delta's activityType the way the client does", () => {
     const { aggregator, dataParts } = createAggregator();
     aggregator.handle(snapshot());

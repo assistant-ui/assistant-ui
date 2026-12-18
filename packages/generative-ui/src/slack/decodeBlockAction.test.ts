@@ -102,6 +102,30 @@ describe("decodeBlockAction", () => {
     });
   });
 
+  it.each([
+    { type: "plain_text_input", value: null },
+    { type: "number_input", value: null },
+    { type: "datepicker", selected_date: null },
+    { type: "static_select", selected_option: null },
+    { type: "radio_buttons", selected_option: null },
+  ])(
+    "resolves a field reference to an empty $type to an empty string rather than the fallback",
+    (control) => {
+      const blockId = `aui:0:${JSON.stringify([["edit_cc", "cc"]])}`;
+      const action = {
+        action_id: "send",
+        value: JSON.stringify({ cc: { $field: "cc", fallback: "prefilled" } }),
+      };
+      expect(
+        decodeBlockAction(action, { [blockId]: { edit_cc: control } }),
+      ).toEqual({ type: "send", cc: "" });
+      expect(decodeBlockAction(action, { [blockId]: {} })).toEqual({
+        type: "send",
+        cc: "prefilled",
+      });
+    },
+  );
+
   it("decodes a static_select action, reading $input from selected_option.value", () => {
     const action = {
       action_id: "choose_color",

@@ -1,3 +1,4 @@
+import { sanitizeTerminalText } from "setup-agent/internal";
 import { validateCloudUrl } from "./cloud-url";
 
 export const CLOUD_CLI_RUN_PATH = "/api/cli/run";
@@ -102,7 +103,7 @@ export const sendCloudCommand = async (
   const body = parseCloudCliResponse(await response.json().catch(() => null));
   if (!body) {
     throw new Error(
-      `Unexpected response from ${url} (${response.status} ${response.statusText}).`,
+      `Unexpected response from ${url} (${response.status} ${sanitizeTerminalText(response.statusText)}).`,
     );
   }
   return body;
@@ -182,6 +183,8 @@ export const runCloudCommand = async (
     openUrl?: (url: string) => void;
   },
 ): Promise<number> => {
+  const stdout = (text: string) => deps.stdout(sanitizeTerminalText(text));
+  const stderr = (text: string) => deps.stderr(sanitizeTerminalText(text));
   let response: CloudCliResponse;
   try {
     const defaults = deps.defaults
@@ -191,22 +194,20 @@ export const runCloudCommand = async (
       deps.cloudUrl,
       args,
       await deps.accessToken().catch((error: unknown) => {
-        deps.stderr(
-          `${error instanceof Error ? error.message : String(error)}\n`,
-        );
+        stderr(`${error instanceof Error ? error.message : String(error)}\n`);
         return null;
       }),
       ...(defaults ? [defaults] : []),
     );
   } catch (error) {
-    deps.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
+    stderr(`${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   }
   const unknown = response.actions?.find(
     (action) => !Object.hasOwn(ACTION_HANDLERS, action.type),
   );
   if (unknown) {
-    deps.stderr(
+    stderr(
       `This command needs a newer assistant-ui (unsupported action "${unknown.type}"). Update the CLI and try again.\n`,
     );
     return 1;
@@ -215,18 +216,18 @@ export const runCloudCommand = async (
     (action) => !ACTION_HANDLERS[action.type]!.valid(action),
   );
   if (malformed) {
-    deps.stderr(
+    stderr(
       `Unexpected response from the server (malformed "${malformed.type}" action).\n`,
     );
     return 1;
   }
-  if (response.stdout) deps.stdout(response.stdout);
-  if (response.stderr) deps.stderr(response.stderr);
+  if (response.stdout) stdout(response.stdout);
+  if (response.stderr) stderr(response.stderr);
   const context: ActionContext = {
     cloudUrl: deps.cloudUrl,
     open: !deps.noOpen && !!deps.interactive && !!deps.openUrl,
     openUrl: deps.openUrl ?? (() => {}),
-    stderr: deps.stderr,
+    stderr,
   };
   for (const action of response.actions ?? []) {
     const code = await ACTION_HANDLERS[action.type]!.run(action, context);

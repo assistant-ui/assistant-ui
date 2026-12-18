@@ -52,6 +52,12 @@ predates the first-class answer field) when the request takes a free-form
 answer (`display: "text"`, `allowFreeform`, or no options at all, and never
 `display: "confirmation"`) and the response is not a refusal.
 
+A response `text` to a question that takes a free-form answer is that answer
+and is submitted as text alone, never as the `"approve"` option: typing an
+answer sets `approved` because an answer is not a refusal, not because the
+user picked approve. On a decision the boolean still names the option and
+the `text` travels with it as a note.
+
 A response the known request cannot record as the answer it asked for throws
 instead of being submitted, because Eve resolves an interaction the moment
 any answer for it arrives, and an empty one is recorded as an answer with no

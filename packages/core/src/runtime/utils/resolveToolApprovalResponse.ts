@@ -75,9 +75,16 @@ const validateAnswers = (
         `Question "${question.id}" lists an option more than once`,
       );
     for (const optionId of optionIds) {
-      if (!question.options?.some((option) => option.id === optionId))
+      const declared =
+        question.options?.filter((option) => option.id === optionId).length ??
+        0;
+      if (declared === 0)
         throw new Error(
           `Question "${question.id}" has no option with id "${optionId}"`,
+        );
+      if (declared > 1)
+        throw new Error(
+          `Question "${question.id}" declares option "${optionId}" more than once`,
         );
     }
     if (
@@ -153,10 +160,17 @@ export const resolveToolApprovalResponse = (
   let optionId: string | undefined;
 
   if ("optionId" in response) {
-    const option = approval.options?.find((o) => o.id === response.optionId);
+    const [option, ...duplicates] =
+      approval.options?.filter((o) => o.id === response.optionId) ?? [];
     if (!option)
       throw new Error(
         `Tool approval has no option with id "${response.optionId}"`,
+      );
+    // A response identifies its choice by id and nothing else, so an id shared
+    // by an allowing and a rejecting option cannot say which one was picked.
+    if (duplicates.length > 0)
+      throw new Error(
+        `Tool approval "${approval.id}" declares option "${response.optionId}" more than once`,
       );
 
     if ("approved" in response) {

@@ -4,6 +4,7 @@ import { fetchProjects } from "aui-auth/accounts";
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sanitizeTerminalText } from "setup-agent/internal";
 import {
   cloudAccessToken,
   cloudAuthConfig,
@@ -84,7 +85,7 @@ const selectResource = async <
       message: `Choose a ${kind.toLowerCase()}`,
       options: resources.map((resource) => ({
         value: resource.id,
-        label: `${resource.name} (${resource.slug})`,
+        label: sanitizeTerminalText(`${resource.name} (${resource.slug})`),
       })),
     }),
   );
@@ -107,7 +108,9 @@ const cloudJson = async <T>(
   if (response.exitCode !== 0)
     return {
       ok: false,
-      message: (response.stderr ?? "").trim() || `${args.join(" ")} failed.`,
+      message:
+        sanitizeTerminalText(response.stderr ?? "").trim() ||
+        `${args.join(" ")} failed.`,
     };
   let value: unknown;
   try {
@@ -333,7 +336,9 @@ export const setupCloud = async (
         "Cloud settings are missing from .env.local. Restore them before running setup again.",
       );
     logger.success(
-      `Already configured: ${previous.projectSlug} / ${previous.harnessId}`,
+      sanitizeTerminalText(
+        `Already configured: ${previous.projectSlug} / ${previous.harnessId}`,
+      ),
     );
     return;
   }
@@ -390,7 +395,9 @@ export const setupCloud = async (
     },
     result.api_key,
   );
-  logger.success(`Multiplayer chat configured for ${project.name}.`);
+  logger.success(
+    sanitizeTerminalText(`Multiplayer chat configured for ${project.name}.`),
+  );
   logger.info(`Project: ${target}`);
   logger.info(
     "Add OPENAI_API_KEY to .env.local, then start the app with your package manager's dev command.",

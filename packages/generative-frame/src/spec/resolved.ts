@@ -74,24 +74,25 @@ const containsExpression = (value: unknown): boolean =>
     Object.values(value).some(containsExpression));
 
 /**
- * Validates values resolved from `source` against `schema`. Spec validation
- * skips expressions, so when `source` has any, the resolved values are
- * checked here with nothing skipped. A value an expression resolved to
- * `undefined`, such as state that is not set yet, is not an issue.
+ * Validates values resolved from `source` against `schema`, skipping
+ * nothing. An expression that resolved to `undefined`, such as state that is
+ * not set yet, is not an issue.
  */
 export function resolvedIssues(
   schema: PropsSchema | undefined,
   resolved: Record<string, unknown>,
   source: unknown,
 ): SchemaIssue[] {
-  if (!schema || !containsExpression(source)) return [];
-  return validateSchema(schema, resolved).filter((issue) => {
-    const tokens = issueTokens(issue.path);
-    return !(
-      tokens.length > 0 &&
-      getAtPointer(resolved, tokens) === undefined &&
-      fromExpression(source, tokens)
-    );
+  if (!schema) return [];
+  return validateSchema(schema, resolved, {
+    keep: (issue) => {
+      const tokens = issueTokens(issue.path);
+      return !(
+        tokens.length > 0 &&
+        getAtPointer(resolved, tokens) === undefined &&
+        fromExpression(source, tokens)
+      );
+    },
   });
 }
 
@@ -119,7 +120,10 @@ export function rejectedPropType(
       }
     }
   }
-  const issues = resolvedIssues(schema, props, source ?? {});
+  // Props written as literals are validated by the renderer before resolving.
+  const issues = containsExpression(source)
+    ? resolvedIssues(schema, props, source)
+    : [];
   return issues.length
     ? issues.slice(0, 2).map(describeIssue).join("; ")
     : undefined;

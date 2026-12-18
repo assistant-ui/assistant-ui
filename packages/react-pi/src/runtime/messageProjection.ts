@@ -473,8 +473,14 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null &&
   Object.getPrototypeOf(value) === Object.prototype;
 
-const deepEqual = (a: unknown, b: unknown): boolean => {
+// The model or a tool decides how deep tool arguments and result details nest.
+// Past this depth values are equal only when they are the same reference, which
+// keeps the recursion bounded; a miss merely publishes the message again.
+const MAX_EQUALITY_DEPTH = 100;
+
+const deepEqual = (a: unknown, b: unknown, depth = 0): boolean => {
   if (a === b) return true;
+  if (depth > MAX_EQUALITY_DEPTH) return false;
 
   const dateEqual = isDateEqual(a, b);
   if (dateEqual !== undefined) return dateEqual;
@@ -483,7 +489,7 @@ const deepEqual = (a: unknown, b: unknown): boolean => {
     if (!Array.isArray(a) || !Array.isArray(b)) return false;
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) {
-      if (!deepEqual(a[i], b[i])) return false;
+      if (!deepEqual(a[i], b[i], depth + 1)) return false;
     }
     return true;
   }
@@ -495,7 +501,7 @@ const deepEqual = (a: unknown, b: unknown): boolean => {
     if (aKeys.length !== bKeys.length) return false;
     for (const key of aKeys) {
       if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
-      if (!deepEqual(a[key], b[key])) return false;
+      if (!deepEqual(a[key], b[key], depth + 1)) return false;
     }
     return true;
   }

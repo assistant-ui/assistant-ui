@@ -73,6 +73,7 @@ import {
   filterUIMessagesBySurvivingIds,
   getPendingToolCallGroups,
   getPendingToolCalls,
+  getToolResultIds,
   hasToolResult,
   truncateLangChainMessages,
 } from "./messageHelpers";
@@ -85,17 +86,19 @@ const STOPPED = Symbol("stopped");
 
 const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
 
+const getToolApprovalMessage = (messages: readonly LangChainMessage[]) =>
+  messages.findLast(
+    (message): message is LangChainMessage & { type: "ai" } =>
+      message.type === "ai",
+  );
+
 const getToolApprovalGates = (
   interrupt: LangGraphInterruptState | undefined,
   messages: readonly LangChainMessage[],
 ) =>
   getHitlToolApprovalGates(
     interrupt?.value,
-    interrupt &&
-      messages.findLast(
-        (message): message is LangChainMessage & { type: "ai" } =>
-          message.type === "ai",
-      )?.tool_calls,
+    interrupt && getToolApprovalMessage(messages)?.tool_calls,
   );
 
 const restoreInOrder = <T extends { id?: string | undefined }>(
@@ -144,6 +147,17 @@ const toLangGraphTranscriptMessage = (message: ThreadMessage) => {
 const isSpokenMessage = (message: LangChainMessage) =>
   (message.type === "human" || message.type === "ai") &&
   getMessageModality(message.additional_kwargs) !== undefined;
+
+/** An id LangGraph routes a resume by: both servers key a resume map by xxh3-128 hex digests and treat any other object as a plain value. */
+const isInterruptId = (key: string) => /^[0-9a-f]{32}$/.test(key);
+
+/** Already keyed by interrupt id, the form LangGraph routes to that interrupt alone. */
+const isResumeMap = (resume: unknown) => {
+  if (typeof resume !== "object" || resume === null || Array.isArray(resume))
+    return false;
+  const keys = Object.keys(resume);
+  return keys.length > 0 && keys.every(isInterruptId);
+};
 
 const useLangGraphRuntimeImpl = (
   options: UseLangGraphRuntimeOptions,
@@ -353,26 +367,34 @@ const useLangGraphRuntimeImpl = (
   });
   const interrupt = interrupts?.[0];
 
+  const [isRunning, setIsRunning] = useState(false);
+  // The held set covers the calls left pending by the run that raised the
+  // interrupt. The interrupt is reported once its own task stops, and parallel
+  // tasks of that run may still add calls, so the set tracks the messages
+  // until the run ends. After that it stays fixed: a resumed run keeps the
+  // interrupt until its first update, and its own calls are not held by it.
   const heldToolCallIdsRef = useRef<{
     interrupt: LangGraphInterruptState;
     ids: ReadonlySet<string>;
+    isFinal: boolean;
   } | null>(null);
   const heldToolCallIds =
     interrupt === undefined
       ? null
-      : heldToolCallIdsRef.current?.interrupt === interrupt
+      : heldToolCallIdsRef.current?.interrupt === interrupt &&
+          heldToolCallIdsRef.current.isFinal
         ? heldToolCallIdsRef.current
         : {
             interrupt,
             ids: new Set(
               getPendingToolCalls(messages).map((toolCall) => toolCall.id),
             ),
+            isFinal: !isRunning,
           };
   useInsertionEffect(() => {
     heldToolCallIdsRef.current = heldToolCallIds;
   }, [heldToolCallIds]);
 
-  const [isRunning, setIsRunning] = useState(false);
   const isRunningRef = useLatestRef(isRunning);
   const [isLoadingThread, setIsLoadingThread] = useState(
     () =>
@@ -439,6 +461,7 @@ const useLangGraphRuntimeImpl = (
         streamingMessage: isRunning ? messages.at(-1) : undefined,
         bufferedReplyIds: queuedReplyIds,
         toolApprovals,
+        toolApprovalMessage: getToolApprovalMessage(messages),
       }) as unknown as useExternalMessageConverter.Metadata,
     [
       uiMessagesByParent,
@@ -608,8 +631,23 @@ const useLangGraphRuntimeImpl = (
       interruptsRef.current?.[0] !== undefined
         ? threadController.getState().interruptRunConfig
         : config.runConfig;
+    // A bare resume answers every interrupt pending when it arrives; bind it
+    // to the interrupt on the page now, before it waits in the queue.
+    const shown =
+      interruptsRef.current?.length === 1
+        ? interruptsRef.current[0]
+        : undefined;
+    const command =
+      config.command?.resume != null &&
+      shown?.id !== undefined &&
+      isInterruptId(shown.id) &&
+      !isResumeMap(config.command.resume)
+        ? { ...config.command, resume: { [shown.id]: config.command.resume } }
+        : config.command;
     const resolvedConfig =
-      runConfig === config.runConfig ? config : { ...config, runConfig };
+      runConfig === config.runConfig && command === config.command
+        ? config
+        : { ...config, runConfig, ...(command && { command }) };
     return runQueue.enqueue({
       messages: outgoing,
       config: state ? { ...resolvedConfig, state } : resolvedConfig,
@@ -1124,9 +1162,11 @@ const useLangGraphRuntimeImpl = (
             .getState()
             .pendingToolCallIdsByRun.get(producingRunId)
         : undefined;
-      const savedCalls = savedGroup?.includes(toolCallId)
-        ? savedGroup.filter((id) => !hasToolResult(messages, id))
-        : undefined;
+      let savedCalls: string[] | undefined;
+      if (savedGroup?.includes(toolCallId)) {
+        const toolResultIds = getToolResultIds(messages);
+        savedCalls = savedGroup.filter((id) => !toolResultIds.has(id));
+      }
       const groupKey =
         savedCalls !== undefined
           ? `run:${producingRunId}`
@@ -1169,7 +1209,16 @@ const useLangGraphRuntimeImpl = (
       setHeldToolApprovals(next);
       if (!response) return;
       try {
-        await handleSendMessage([], { command: { resume: response } });
+        // An unkeyed resume goes to every interrupt waiting when it arrives,
+        // even one raised after this answer; the id addresses the reviewed one.
+        await handleSendMessage([], {
+          command: {
+            resume:
+              current.id !== undefined && isInterruptId(current.id)
+                ? { [current.id]: response }
+                : response,
+          },
+        });
       } finally {
         if (heldToolApprovalsRef.current === next) {
           heldToolApprovalsRef.current = null;
