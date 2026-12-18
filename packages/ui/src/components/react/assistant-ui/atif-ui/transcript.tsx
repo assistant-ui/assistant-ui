@@ -89,7 +89,11 @@ import {
  */
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 
-/** A user step's extension naming where a message came from when it wasn't typed to the agent directly. */
+/**
+ * A message's extension: on a user step, where it came from when it wasn't
+ * typed to the agent directly (`via`); on a SendMessage call, the name of the
+ * agent it went to (`to_name`).
+ */
 export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
 export interface MessageVia {
@@ -279,9 +283,19 @@ const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const args = action.arguments ?? {};
   const to = str(args["to"]) ?? str(args["recipient"]);
   if (to === undefined) return undefined;
+  // The name a converter that saw the whole log recorded (its starting call may be outside the steps shown).
+  const named = str(action.extensions?.[MESSAGE_NAMESPACE]?.["to_name"]);
   // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
-  return agents.get(to) ?? (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to);
+  return (
+    agents.get(to) ??
+    named ??
+    (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to)
+  );
 };
+
+/** A SendMessage call's words, when they are text. */
+const messageOf = (action: Action) =>
+  str(action.arguments?.["message"]) ?? str(action.arguments?.["content"]);
 
 /** What became of a sent message, in a few words, and whether it failed. */
 function deliveryOf(action: Action): { text: string; failed: boolean } {
@@ -1398,6 +1412,7 @@ function ToolCall({
       atifActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
   const todos = kind === "todo" ? todosOf(action) : [];
+  const message = isSendMessage(action) ? messageOf(action) : undefined;
   const inlineDiff = useMemo(
     () => (failed ? [] : inlineDiffHunksOf(action, kind)),
     [action, kind, failed],
@@ -1481,6 +1496,11 @@ function ToolCall({
         </span>
       </button>
       {todos.length > 0 ? <Todos todos={todos} /> : null}
+      {message !== undefined ? (
+        <div className="border-muted-foreground/20 ms-[26px] mt-0.5 mb-1 border-s-2 ps-2.5">
+          <Folded text={message} lines={3} />
+        </div>
+      ) : null}
       {inlineDiff.length > 0 ? (
         <InlineDiff
           hunks={inlineDiff}
@@ -2591,7 +2611,6 @@ function ResponseBody({ response }: { response: Response }) {
 
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
 
-/** Markdown at the popover's small size, folded to its first lines when long. */
 /**
  * A subagent call's output, mostly its harness's boilerplate ("Async agent
  * launched…", its id, its output file): the first line, the rest on a click.
@@ -2617,10 +2636,22 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
   );
 }
 
-/** `toggle` false: a long text only fades out at its clamp, with no "Show all" (a subagent's prompt). */
-function Folded({ text, toggle = true }: { text: string; toggle?: boolean }) {
+/**
+ * Markdown at the popover's small size, folded to its first `lines` when long.
+ * `toggle` false: it only fades out at its clamp, with no "Show all" (a
+ * subagent's prompt).
+ */
+function Folded({
+  text,
+  lines = 8,
+  toggle = true,
+}: {
+  text: string;
+  lines?: number;
+  toggle?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const long = countLines(text) > 8 || text.length > 600;
+  const long = countLines(text) > lines || text.length > lines * 75;
   return (
     <div className="flex flex-col items-start gap-1">
       <div
@@ -2629,8 +2660,9 @@ function Folded({ text, toggle = true }: { text: string; toggle?: boolean }) {
           "w-full",
           long &&
             !open &&
-            "max-h-[8lh] overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
+            "overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
         )}
+        style={long && !open ? { maxHeight: `${lines}lh` } : undefined}
       >
         <Markdown text={text} />
       </div>
