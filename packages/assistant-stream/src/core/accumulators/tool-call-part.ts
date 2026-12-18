@@ -167,6 +167,7 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
 
         return keepParser(part, {
           ...part,
+          args: parserByPart.get(part)?.finalArgs ?? part.args,
           state: "call",
           status:
             part.status.type === "running"
@@ -182,6 +183,7 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
 
         return keepParser(part, {
           ...part,
+          args: parserByPart.get(part)?.finalArgs ?? part.args,
           status: { type: "complete", reason: "unknown" },
         });
     }
