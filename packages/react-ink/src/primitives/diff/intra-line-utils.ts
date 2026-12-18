@@ -49,6 +49,10 @@ export const buildLinePairMap = (lines: ParsedLine[]) => {
   return pairMap;
 };
 
+// Word diffing costs grow with the square of the edit count, and the lines may
+// come from a model. Pairs beyond this many edits render as changed in full.
+const MAX_INTRA_LINE_EDITS = 100;
+
 export const buildIntraLineSegments = (
   delText: string,
   addText: string,
@@ -56,10 +60,20 @@ export const buildIntraLineSegments = (
   delSegments: StyledDiffSegment[];
   addSegments: StyledDiffSegment[];
 } => {
+  const parts = diffWordsWithSpace(delText, addText, {
+    maxEditLength: MAX_INTRA_LINE_EDITS,
+  });
+  if (!parts) {
+    return {
+      delSegments: delText ? [{ text: delText, changed: true }] : [],
+      addSegments: addText ? [{ text: addText, changed: true }] : [],
+    };
+  }
+
   const delSegments: StyledDiffSegment[] = [];
   const addSegments: StyledDiffSegment[] = [];
 
-  for (const part of diffWordsWithSpace(delText, addText)) {
+  for (const part of parts) {
     if (!part.added) {
       delSegments.push({
         text: part.value,

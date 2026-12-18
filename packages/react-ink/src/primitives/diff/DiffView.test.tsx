@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { parsePatch, computeDiff, foldContext } from "./diff-utils";
 import { DiffContent } from "./DiffContent";
@@ -183,6 +183,47 @@ describe("buildIntraLineSegments", () => {
       delSegments: [{ text: "old", changed: true }],
       addSegments: [],
     });
+  });
+
+  it("keeps word highlighting for a small edit in a long line", () => {
+    const rest = "=".repeat(12_000);
+
+    expect(buildIntraLineSegments(`a${rest}`, `b${rest}`)).toEqual({
+      delSegments: [
+        { text: "a", changed: true },
+        { text: rest, changed: false },
+      ],
+      addSegments: [
+        { text: "b", changed: true },
+        { text: rest, changed: false },
+      ],
+    });
+  });
+
+  it("marks both lines fully changed when too many words differ to highlight", () => {
+    const words = Array.from({ length: 400 }, (_, i) => `w${i}`);
+    const delText = words.join(" ");
+    const addText = words.map((w, i) => (i % 2 ? w : `${w}x`)).join(" ");
+
+    expect(buildIntraLineSegments(delText, addText)).toEqual({
+      delSegments: [{ text: delText, changed: true }],
+      addSegments: [{ text: addText, changed: true }],
+    });
+    expect(buildIntraLineSegments("", addText)).toEqual({
+      delSegments: [],
+      addSegments: [{ text: addText, changed: true }],
+    });
+  });
+
+  it("does not stall on long lines with no word in common", () => {
+    const delText = "=".repeat(12_000);
+    const addText = ".".repeat(12_000);
+    const started = performance.now();
+    expect(buildIntraLineSegments(delText, addText)).toEqual({
+      delSegments: [{ text: delText, changed: true }],
+      addSegments: [{ text: addText, changed: true }],
+    });
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
 
@@ -384,6 +425,34 @@ describe("computeDiff", () => {
   it("assigns no hunkIndex when there are no changes", () => {
     const { lines } = computeDiff("a\nb\n", "a\nb\n");
     expect(lines.every((l) => l.hunkIndex === undefined)).toBe(true);
+  });
+
+  it("shows the files as one replacement when the line diff runs out of time", () => {
+    let time = 0;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => {
+      time += 1_000;
+      return time;
+    });
+
+    const result = computeDiff("a\nkeep\nb\n", "c\nkeep\nd\n");
+    const created = computeDiff("", "c\n");
+    now.mockRestore();
+
+    expect(result).toEqual({
+      additions: 3,
+      deletions: 3,
+      lines: [
+        { type: "del", content: "a", oldLineNumber: 1, hunkIndex: 0 },
+        { type: "del", content: "keep", oldLineNumber: 2, hunkIndex: 0 },
+        { type: "del", content: "b", oldLineNumber: 3, hunkIndex: 0 },
+        { type: "add", content: "c", newLineNumber: 1, hunkIndex: 0 },
+        { type: "add", content: "keep", newLineNumber: 2, hunkIndex: 0 },
+        { type: "add", content: "d", newLineNumber: 3, hunkIndex: 0 },
+      ],
+    });
+    expect(created.lines).toEqual([
+      { type: "add", content: "c", newLineNumber: 1, hunkIndex: 0 },
+    ]);
   });
 });
 

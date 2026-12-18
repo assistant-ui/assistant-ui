@@ -72,9 +72,11 @@ const Inline: FC<{ node: InlineNode; components: MarkdownComponents }> = ({
     "children" in node ? renderInlines(node.children, components) : undefined;
   return override(components, node, children, () => {
     switch (node.type) {
+      // Parsing turns character references and an autolink's percent escapes
+      // into real characters, so a value can carry controls its source lacked.
       case "text":
       case "htmlInline":
-        return node.value;
+        return sanitizeTerminalText(node.value);
       case "softBreak":
       case "hardBreak":
         return "\n";
@@ -86,18 +88,18 @@ const Inline: FC<{ node: InlineNode; components: MarkdownComponents }> = ({
         return <Text strikethrough>{children}</Text>;
       case "codeSpan":
       case "mathInline":
-        return <Text color="cyan">{node.value}</Text>;
+        return <Text color="cyan">{sanitizeTerminalText(node.value)}</Text>;
       case "link":
         return (
           <>
             <Text underline>{children}</Text>
             {node.url && plainText(node.children) !== node.url && (
-              <Text dimColor>{` (${node.url})`}</Text>
+              <Text dimColor>{` (${sanitizeTerminalText(node.url)})`}</Text>
             )}
           </>
         );
       case "image":
-        return `[image: ${node.alt}]`;
+        return `[image: ${sanitizeTerminalText(node.alt)}]`;
     }
   });
 };
@@ -282,19 +284,21 @@ const Block: FC<{ node: BlockNode; components: MarkdownComponents }> = memo(
         case "codeBlock":
           return (
             <Box flexDirection="column" paddingLeft={2}>
-              <Text color="green">{node.value.replace(/\n$/, "")}</Text>
+              <Text color="green">
+                {sanitizeTerminalText(node.value.replace(/\n$/, ""))}
+              </Text>
             </Box>
           );
         case "mathBlock":
           return (
             <Box flexDirection="column">
-              <Text color="cyan">{node.value}</Text>
+              <Text color="cyan">{sanitizeTerminalText(node.value)}</Text>
             </Box>
           );
         case "htmlBlock":
           return (
             <Box flexDirection="column">
-              <Text>{node.value.replace(/\n$/, "")}</Text>
+              <Text>{sanitizeTerminalText(node.value.replace(/\n$/, ""))}</Text>
             </Box>
           );
         case "table":

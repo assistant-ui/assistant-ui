@@ -23,6 +23,12 @@ const inputs = [
   ["20,000 triple-backtick spans on one line", "a ```b``` ".repeat(20_000)],
   ["20,000 tilde runs on one line", "x ~~~ ".repeat(20_000)],
   ["20,000 tildes after prose", "x " + "~".repeat(20_000)],
+  ["20,000 unclosed display opener lines", "\\[\n".repeat(20_000)],
+  [
+    "10,000 quoted display openers closed after the quote",
+    "> \\[\n\n".repeat(10_000) + "\\]",
+  ],
+  ["20,000 unclosed inline openers on one line", "\\( ".repeat(20_000)],
   ["mixed message, 100 sections", message],
 ] as const;
 

@@ -34,6 +34,7 @@ vi.mock("ink", async (importOriginal) => {
 });
 
 import {
+  ComposerTextInput,
   TextInput,
   type TextInputProps,
 } from "../primitives/textInput/TextInput";
@@ -367,5 +368,51 @@ describe("TextInput", () => {
     await flush();
 
     expect(lastFrame()).toContain("a b");
+  });
+
+  const hostileText =
+    "open \x1b]8;;file:///etc/passwd\x07docs\x1b]8;;\x07 now\x1b]52;c;YWJj\x07\x1b[2J";
+
+  it("keeps terminal control sequences in the value off the screen", async () => {
+    const onChange = vi.fn();
+    const { lastFrame } = render(
+      <Controlled initial={hostileText} onChange={onChange} />,
+    );
+    await flush();
+
+    const frame = lastFrame();
+    expect(frame).toContain("open docs now");
+    expect(frame).not.toContain("\x1b]8");
+    expect(frame).not.toContain("\x1b]52");
+    expect(frame).not.toContain("\x1b[2J");
+
+    inputHandler?.("!", {});
+    expect(onChange).toHaveBeenLastCalledWith(`${hostileText}!`);
+  });
+
+  it("keeps control sequences off the screen at every cursor position", async () => {
+    const { lastFrame } = render(<Controlled initial={hostileText} />);
+    await flush();
+
+    for (let i = 0; i < hostileText.length; i++) {
+      inputHandler?.("", { leftArrow: true });
+      await flush();
+
+      const frame = lastFrame();
+      expect(frame).not.toContain("\x1b]");
+      expect(frame).not.toContain("\x07");
+      expect(frame).not.toContain("\x1b[2J");
+    }
+  });
+
+  it("keeps control sequences off the screen while disabled", async () => {
+    const { lastFrame } = render(
+      <ComposerTextInput value={hostileText} onChange={() => {}} isDisabled />,
+    );
+    await flush();
+
+    const frame = lastFrame();
+    expect(frame).toContain("open docs now");
+    expect(frame).not.toContain("\x1b");
   });
 });

@@ -7,6 +7,7 @@ import {
   textBufferReducer,
   useTextBuffer,
 } from "./useTextBuffer";
+import { sanitizeTerminalText } from "../../sanitizeTerminalText";
 
 export type TextInputProps = ComponentProps<typeof Box> & {
   value: string;
@@ -229,13 +230,13 @@ const TextInputInternal = ({
     <Box {...boxProps}>
       {!isFocused || isDisabled ? (
         <Text dimColor={isShowingPlaceholder}>
-          {hasText ? text : placeholder}
+          {hasText ? sanitizeTerminalText(text) : placeholder}
         </Text>
       ) : (
         <Text dimColor={isShowingPlaceholder}>
-          {before}
+          {sanitizeTerminalText(before)}
           <Text inverse>{atCursor}</Text>
-          {after}
+          {hasText ? sanitizeTerminalText(after) : placeholder}
         </Text>
       )}
     </Box>

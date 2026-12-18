@@ -22,7 +22,10 @@ vi.mock("@assistant-ui/react", async (importOriginal) => {
   };
 });
 
-import { MarkdownTextPrimitive } from "./MarkdownText";
+import {
+  MarkdownTextPrimitive,
+  type MarkdownTextPrimitiveProps,
+} from "./MarkdownText";
 import { normalizeMathDelimiters } from "../preprocess";
 
 beforeEach(() => {
@@ -144,5 +147,71 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
     expect(html).toContain("<blockquote>");
     expect(html).toContain("<ul>");
     expect(html).not.toContain("<hr/>");
+  });
+});
+
+describe("MarkdownTextPrimitive nesting limit", () => {
+  const render = (text: string, props?: MarkdownTextPrimitiveProps) => {
+    mocks.messagePartText = {
+      type: "text",
+      text,
+      status: { type: "complete" },
+    };
+    return renderToStaticMarkup(<MarkdownTextPrimitive {...props} />);
+  };
+  const countOf = (html: string, tag: string) =>
+    html.split(`<${tag}>`).length - 1;
+
+  it.each([
+    ["blockquotes", `${">".repeat(4_000)} a`, "blockquote", "&gt; a"],
+    ["lists", `${"- ".repeat(300)}a`, "li", "- a"],
+    [
+      "emphasis",
+      `${"*a _b ".repeat(300)}x${" b_ a*".repeat(300)}`,
+      "em",
+      "_b x b_",
+    ],
+  ])(
+    "renders %s nested past the limit as their source text",
+    (_, text, tag, source) => {
+      const html = render(text);
+
+      expect(countOf(html, tag)).toBeGreaterThan(0);
+      expect(countOf(html, tag)).toBeLessThanOrEqual(100);
+      expect(html).toContain(source);
+    },
+  );
+
+  it("leaves nesting within the limit as markdown", () => {
+    const html = render(`${">".repeat(50)} **a**`);
+
+    expect(countOf(html, "blockquote")).toBe(50);
+    expect(html).toContain("<p><strong>a</strong></p>");
+  });
+
+  it("limits the tree before the parser transforms of other plugins run", () => {
+    type Nested = { children?: Nested[] };
+    let height = 0;
+    function measureAtParse(this: { data(): object }) {
+      const data: { fromMarkdownExtensions?: unknown[] } = this.data();
+      (data.fromMarkdownExtensions ??= []).push({
+        transforms: [
+          (tree: Nested) => {
+            for (
+              let node: Nested | undefined = tree;
+              node;
+              node = node.children?.[0]
+            ) {
+              height++;
+            }
+          },
+        ],
+      });
+    }
+
+    render(`${">".repeat(4_000)} a`, { remarkPlugins: [measureAtParse] });
+
+    expect(height).toBeGreaterThan(50);
+    expect(height).toBeLessThan(110);
   });
 });
