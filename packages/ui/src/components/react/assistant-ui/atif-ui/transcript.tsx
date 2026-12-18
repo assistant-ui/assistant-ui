@@ -89,7 +89,11 @@ import {
  */
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 
-/** A user step's extension naming where a message came from when it wasn't typed to the agent directly. */
+/**
+ * A message's extension: on a user step, where it came from when it wasn't
+ * typed to the agent directly (`via`); on a SendMessage call, the name of the
+ * agent it went to (`to_name`).
+ */
 export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
 export interface MessageVia {
@@ -288,9 +292,6 @@ const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
     (/^a[0-9a-f]{16}$/.test(to) ? to.slice(0, 7) : to)
   );
 };
-
-/** Where a converter records a message's extras: the name of the agent it went to (`to_name`). */
-export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
 /** A SendMessage call's words, when they are text. */
 const messageOf = (action: Action) =>
