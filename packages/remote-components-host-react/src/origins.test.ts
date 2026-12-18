@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkOverlaySrc, isSameOrigin, parseHttpUrl } from "./origins.js";
+import {
+  checkOverlayContent,
+  checkOverlaySrc,
+  isSameOrigin,
+  parseHttpUrl,
+} from "./origins.js";
 
 const REMOTE = "https://r.example/widget/";
 const INLINE = "about:srcdoc";
@@ -132,5 +137,45 @@ describe("checkOverlaySrc", () => {
     expect(checkOverlaySrc("https://r.example/m/", REMOTE, list)).toMatchObject(
       { ok: false },
     );
+  });
+});
+
+describe("checkOverlayContent", () => {
+  const html = { html: "<form></form>" };
+  const src = { src: "https://r.example/menu/" };
+
+  it("refuses every overlay when the list is empty", () => {
+    for (const content of [html, src, { ...src, ...html }])
+      for (const remote of [REMOTE, INLINE])
+        expect(checkOverlayContent(content, remote, [])).toEqual({
+          ok: false,
+          reason: "Overlays are turned off by this host",
+        });
+  });
+
+  it("allows html content under every other policy", () => {
+    for (const allowed of [
+      "same-origin",
+      "any",
+      ["https://menus.example"],
+    ] as const)
+      for (const remote of [REMOTE, INLINE])
+        expect(checkOverlayContent(html, remote, allowed)).toEqual({
+          ok: true,
+        });
+  });
+
+  it("checks the origin of src content", () => {
+    expect(checkOverlayContent(src, REMOTE, "same-origin")).toEqual({
+      ok: true,
+    });
+    expect(checkOverlayContent(src, INLINE, "same-origin")).toMatchObject({
+      ok: false,
+    });
+    expect(
+      checkOverlayContent({ ...src, ...html }, REMOTE, [
+        "https://menus.example",
+      ]),
+    ).toMatchObject({ ok: false });
   });
 });
