@@ -1600,7 +1600,7 @@ type Box = { left: number; top: number; width: number; height: number };
  */
 function useStatementBoxes(
   ref: RefObject<HTMLSpanElement | null>,
-  statements: Statement[] | undefined,
+  statements: Statement<BakeoffCommand>[] | undefined,
 ): Box[][] {
   const [boxes, setBoxes] = useState<Box[][]>([]);
   useEffect(() => {

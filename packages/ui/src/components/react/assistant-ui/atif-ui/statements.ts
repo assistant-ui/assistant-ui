@@ -1,5 +1,15 @@
 import type { Piece } from "./heredoc";
-import type { BakeoffCommand } from "./transcript";
+
+/**
+ * A command bash ran as statementsOf reads it (transcript.tsx's
+ * BakeoffCommand is one): its text, its exit code, and the streams it
+ * redirected.
+ */
+export interface RecordedCommand {
+  text: string;
+  exit_code?: number | undefined;
+  redirects?: readonly { fd: "stdout" | "stderr" }[] | undefined;
+}
 
 /**
  * A command's text as a line of the folded command holds it, to match with
@@ -208,7 +218,7 @@ const GIT_BRANCH_EDIT_FLAGS = new Set([
 
 export function statementRole(
   text: string,
-  ran?: BakeoffCommand | "skipped",
+  ran?: RecordedCommand | "skipped",
 ): Role {
   if (
     ran &&
@@ -309,7 +319,7 @@ export function statementRole(
 }
 
 /** A command of the folded command: where its text is, its role, and what the record says of its run. */
-export interface Statement<C extends BakeoffCommand = BakeoffCommand> {
+export interface Statement<C extends RecordedCommand = RecordedCommand> {
   line: number;
   start: number;
   endLine: number;
@@ -329,7 +339,7 @@ export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
  * commands match lines in order, from the top again when a loop goes round;
  * a command line no record matches never ran.
  */
-export function statementsOf<C extends BakeoffCommand>(
+export function statementsOf<C extends RecordedCommand>(
   lines: string[],
   pieces: Piece[],
   recorded: C[],
