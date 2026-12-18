@@ -32,10 +32,12 @@ import {
   FolderIcon,
   FolderSearchIcon,
   GlobeIcon,
+  InboxIcon,
   ListTodoIcon,
   MessageSquareIcon,
   PlugIcon,
   SearchIcon,
+  SquareKanbanIcon,
   TerminalIcon,
   TextSearchIcon,
   WrenchIcon,
@@ -86,6 +88,28 @@ import {
  * simple command bash ran, in the order they started.
  */
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
+
+/** A user step's extension naming where a message came from when it wasn't typed to the agent directly. */
+export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
+
+export interface MessageVia {
+  /** Who sent it and where, as people read it: `Simon · LIFE-12`. */
+  label: string;
+  /** What carried it: `board` draws a board, anything else a tray. */
+  channel?: string;
+}
+
+function viaOf(step: Step): MessageVia | undefined {
+  const via = step.extensions?.[MESSAGE_NAMESPACE]?.["via"] as
+    | Partial<MessageVia>
+    | undefined;
+  return typeof via?.label === "string" && via.label
+    ? {
+        label: via.label,
+        ...(typeof via.channel === "string" && { channel: via.channel }),
+      }
+    : undefined;
+}
 
 export interface BakeoffCommand {
   text: string;
@@ -151,7 +175,7 @@ type Part =
   | { kind: "calls"; calls: Action[] };
 
 type Turn =
-  | { who: "user"; text: string }
+  | { who: "user"; text: string; via?: MessageVia }
   | { who: "system"; text: string; id: string }
   | { who: "agent"; parts: Part[] };
 
@@ -179,7 +203,8 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
   for (const [i, step] of steps.entries()) {
     if (step.source === "user") {
       const text = said(step);
-      if (text) turns.push({ who: "user", text });
+      const via = viaOf(step);
+      if (text) turns.push({ who: "user", text, ...(via && { via }) });
       continue;
     }
     if (step.source === "system") {
@@ -292,7 +317,10 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
   const output = outputOf(action);
   let result: Record<string, unknown> | undefined;
   try {
-    const parsed: unknown = JSON.parse(output);
+    // Parts joined as written: a result streamed in pieces can split its JSON anywhere.
+    const parsed: unknown = JSON.parse(
+      (action.output ?? []).map((part) => part.text ?? "").join("") || output,
+    );
     if (typeof parsed === "object" && parsed !== null) {
       result = parsed as Record<string, unknown>;
     }
@@ -469,7 +497,23 @@ function Turns({
     turn.who === "system" ? (
       <SystemRow key={`system-${turn.id}`} text={turn.text} />
     ) : turn.who === "user" ? (
-      nested ? null : (
+      nested ? null : turn.via ? (
+        <li
+          key={i}
+          aria-label="Message"
+          className="border-border max-w-[85%] min-w-0 self-end rounded-2xl border px-3.5 py-2.5"
+        >
+          <p className="text-muted-foreground mb-1 flex min-w-0 items-center gap-1.5 text-[12.5px]">
+            {turn.via.channel === "board" ? (
+              <SquareKanbanIcon className={ICON} strokeWidth={1.5} />
+            ) : (
+              <InboxIcon className={ICON} strokeWidth={1.5} />
+            )}
+            <span className="truncate">{turn.via.label}</span>
+          </p>
+          <Markdown text={turn.text} />
+        </li>
+      ) : (
         <li
           key={i}
           aria-label="Prompt"

@@ -100,4 +100,44 @@ describe("statementRole", () => {
       [5, false, "read"],
     ]);
   });
+
+  it("keeps a quoted multi-line argument in its command", () => {
+    const command =
+      "cd /work &&\n  node -e '\nconst a = 1;\nconsole.log(a)' &&\n  ls";
+    const lines = command.split("\n");
+    const statements = statementsOf(lines, piecesOf(command), [
+      { text: "cd /work", exit_code: 0 },
+      { text: "node -e '\nconst a = 1;\nconsole.log(a)'", exit_code: 0 },
+      { text: "ls", exit_code: 0 },
+    ]);
+    expect(
+      statements.map((s) => [s.line, s.endLine, s.ran === "skipped", s.role]),
+    ).toEqual([
+      [0, 0, false, "read"],
+      [1, 3, false, "neutral"],
+      [4, 4, false, "read"],
+    ]);
+    expect(statements[1]!.end).toBe("console.log(a)'".length);
+  });
+
+  it("reads what follows a quoted multi-line argument's closing quote", () => {
+    const command = "node -e '\nconsole.log(1)' > out.txt &&\n  ls";
+    const lines = command.split("\n");
+    const [node] = statementsOf(lines, piecesOf(command), []);
+    expect([node!.endLine, node!.role]).toEqual([1, "edit"]);
+  });
+
+  it("knows ANSI-C quotes and comments after operators", () => {
+    for (const command of [
+      "printf %s $'it\\'s' &&\n  ls",
+      "echo ok;# don't\nls",
+    ]) {
+      const lines = command.split("\n");
+      const statements = statementsOf(lines, piecesOf(command), []);
+      expect([command, statements.map((s) => s.line)]).toEqual([
+        command,
+        [0, 1],
+      ]);
+    }
+  });
 });
