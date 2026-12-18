@@ -235,6 +235,8 @@ describe("statementRole", () => {
       "echo " + "$(".repeat(n) + "rm x" + ")".repeat(n);
     expect(statementRole(deep(20))).toBe("edit");
     expect(statementRole(deep(20000))).toBe("neutral");
+    for (const open of ["(", "$(", "<(", "[[ $("])
+      expect(() => statementRole(open.repeat(3500))).not.toThrow();
     expect(statementRole("(".repeat(20000) + "ls" + ")".repeat(20000))).toBe(
       "neutral",
     );
