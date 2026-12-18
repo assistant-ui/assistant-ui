@@ -34,6 +34,23 @@ fold("make && make test | tail");
 
 `fold(command: string): string` takes a command and returns it laid out. It has no options and no dependencies.
 
+### What a command does
+
+```ts
+import { fold, roleOf, rolesIn } from "cmdfold";
+
+roleOf("git status | head"); // "read"
+roleOf("rm -f notes.md"); // "edit"
+roleOf("pnpm build"); // "neutral"
+```
+
+`roleOf(command: string): Role` says whether a command only reads (`"read"`: `ls`, `grep`, `git status`, a stream filter like `base64 -d` or `jq`), writes files (`"edit"`: an output redirection, `rm`, `sed -i`, `git commit`), or does something else (`"neutral"`). A line of several commands reads only when each of them does, and edits when any does.
+
+`rolesIn(lines, commands)` reads the commands of a folded command in context. `lines` is `fold`'s output split at newlines, and each command gives the lines it spans, its text, and optionally a role you know better (say, from a record of what it wrote). It returns:
+
+- `roles`: each command's role. A `cd`, `pushd` or `popd` reads only when every command after it in its group reads too; when a write or a build follows, it is `"neutral"`, because that command depends on it.
+- `quiet`: the structure lines (`done`, `fi`, `else`, a group's `)`) of each loop, `if` or group whose commands all read, each with the index of the command on its opening line, so a viewer can quiet the whole compound together.
+
 ## CLI
 
 ```sh

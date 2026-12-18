@@ -1,3 +1,5 @@
+export { roleOf, rolesIn, type PlacedCommand, type Role } from "./roles.ts";
+
 interface Line {
   indent: number;
   /** Where the line's first token starts, or -1 while it has none. */

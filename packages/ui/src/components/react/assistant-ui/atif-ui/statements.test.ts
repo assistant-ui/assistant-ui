@@ -140,7 +140,8 @@ describe("statementRole", () => {
     expect(
       statements.map((s) => [s.line, s.endLine, s.ran === "skipped", s.role]),
     ).toEqual([
-      [0, 0, false, "read"],
+      // The cd reads in its context: the node script after it depends on it.
+      [0, 0, false, "neutral"],
       [1, 3, false, "neutral"],
       [4, 4, false, "read"],
     ]);

@@ -19,7 +19,7 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { fold } from "cmdfold";
+import { fold, rolesIn } from "cmdfold";
 import {
   BellIcon,
   BotIcon,
@@ -81,6 +81,7 @@ import {
   type Piece,
 } from "./heredoc";
 import {
+  placedOf,
   statementsOf,
   statementState,
   type Role,
@@ -2535,6 +2536,14 @@ function ShellCommand({
             for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
           }
         });
+      }
+      // A loop, if or group whose dimmed commands are all it runs dims its `done`, `fi` and `)` with them.
+      const { quiet } = rolesIn(
+        lines,
+        shapes.map((s) => placedOf(lines, s)),
+      );
+      for (const [line, idx] of quiet) {
+        if (readLines.get(shapes[idx]!.line) === idx) readLines.set(line, idx);
       }
       return {
         lines,

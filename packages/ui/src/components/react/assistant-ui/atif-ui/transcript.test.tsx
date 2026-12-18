@@ -560,6 +560,45 @@ describe("AtifTranscript", () => {
     );
   });
 
+  it("dims a loop that only reads, its done included, and a cd only reads follow", () => {
+    const command =
+      'for i in $(seq 1 360); do grep -qiE "logged in|error" $f && break; sleep 5; done; tail -3 $f; cd ~/.nomos/coordinator; rm -f RELAUNCH-NEXT.md;';
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "loop",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: number) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    // for, grep, break, sleep, done, tail: read; the cd an rm depends on, and the rm: not.
+    return waitFor(
+      () => {
+        expect([0, 1, 2, 3, 4, 5, 6, 7].map(dimmed)).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(

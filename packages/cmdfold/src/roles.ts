@@ -1,0 +1,994 @@
+/** What a command does to the files it touches. */
+export type Role = "edit" | "read" | "neutral";
+
+const EDIT_VERBS = new Set([
+  "tee",
+  "rm",
+  "mv",
+  "cp",
+  "mkdir",
+  "rmdir",
+  "touch",
+  "chmod",
+  "chown",
+  "ln",
+  "install",
+  "patch",
+  "truncate",
+  "dd",
+]);
+const READ_VERBS = new Set([
+  "ls",
+  "ll",
+  "la",
+  "dir",
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "bat",
+  "nl",
+  "od",
+  "xxd",
+  "hexdump",
+  "strings",
+  "wc",
+  "file",
+  "stat",
+  "readlink",
+  "realpath",
+  "dirname",
+  "basename",
+  "pwd",
+  "cd",
+  "pushd",
+  "popd",
+  "echo",
+  "printf",
+  "true",
+  "false",
+  "test",
+  "[",
+  "[[",
+  "which",
+  "whereis",
+  "type",
+  "hash",
+  "env",
+  "printenv",
+  "uname",
+  "whoami",
+  "id",
+  "hostname",
+  "date",
+  "find",
+  "fd",
+  "locate",
+  "rg",
+  "grep",
+  "egrep",
+  "fgrep",
+  "ag",
+  "ack",
+  "tree",
+  "du",
+  "df",
+  "diff",
+  "cmp",
+  "comm",
+  "sort",
+  "uniq",
+  "cut",
+  "tr",
+  "paste",
+  "column",
+  "awk",
+  "jq",
+  "yq",
+  "tac",
+  "rev",
+  "seq",
+  "break",
+  "continue",
+  "ps",
+  "pgrep",
+  "lsof",
+  "sleep",
+  "md5",
+  "zcat",
+  "gzcat",
+  "bzcat",
+  "xzcat",
+  "fold",
+  "fmt",
+  "expand",
+  "unexpand",
+  "iconv",
+  "cksum",
+  "sha1sum",
+  "sha512sum",
+  "md5sum",
+  "shasum",
+  "sha256sum",
+  "man",
+]);
+
+const GH_READ = new Set([
+  "view",
+  "list",
+  "status",
+  "diff",
+  "checks",
+  "search",
+  "listen",
+  "watch",
+  "browse",
+]);
+const GH_EDIT = new Set([
+  "create",
+  "merge",
+  "edit",
+  "close",
+  "reopen",
+  "comment",
+  "review",
+  "delete",
+  "rerun",
+  "cancel",
+  "ready",
+  "lock",
+  "unlock",
+  "transfer",
+  "archive",
+  "fork",
+  "clone",
+  "checkout",
+  "sync",
+  "upload",
+]);
+const BOARD_READ = new Set([
+  "show",
+  "tasks",
+  "log",
+  "thread",
+  "boards",
+  "members",
+  "help",
+]);
+const NOMOS_READ = new Set(["list", "show", "search", "get", "status", "help"]);
+
+/** A CLI's arguments as options (name and value, in order) and plain words, given which options take a value. */
+function optionsOf(
+  args: string[],
+  takes: { short: string; long: ReadonlySet<string> },
+): { options: [string, string | undefined][]; words: string[] } {
+  const options: [string, string | undefined][] = [];
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    if (t === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const name = eq < 0 ? t.slice(2) : t.slice(2, eq);
+      const value =
+        eq >= 0
+          ? t.slice(eq + 1)
+          : takes.long.has(name)
+            ? args[++i]
+            : undefined;
+      options.push([name, value]);
+    } else if (t.length > 1 && t.startsWith("-")) {
+      // A cluster (`-fsSL`); a short option that takes a value takes the rest of it (`-XPOST`, `-X=PATCH`) or the next word.
+      for (let j = 1; j < t.length; j++) {
+        const c = t[j]!;
+        if (!takes.short.includes(c)) {
+          options.push([c, undefined]);
+          continue;
+        }
+        const rest = t.slice(j + 1).replace(/^=/, "");
+        options.push([c, rest || args[++i]]);
+        break;
+      }
+    } else words.push(t);
+  }
+  return { options, words };
+}
+
+const lastOf = (options: [string, string | undefined][], names: string[]) =>
+  options
+    .filter(([name]) => names.includes(name))
+    .at(-1)?.[1]
+    ?.toUpperCase();
+
+const CURL_TAKES = {
+  short: "XdFToDcHAuebrmxwEKyYzCPQUt",
+  long: new Set([
+    "request",
+    "data",
+    "data-raw",
+    "data-binary",
+    "data-ascii",
+    "data-urlencode",
+    "form",
+    "form-string",
+    "upload-file",
+    "output",
+    "dump-header",
+    "cookie-jar",
+    "header",
+    "user-agent",
+    "user",
+    "referer",
+    "cookie",
+    "range",
+    "max-time",
+    "proxy",
+    "write-out",
+    "cert",
+    "config",
+    "json",
+    "url",
+    "connect-timeout",
+    "retry",
+    "output-dir",
+  ]),
+};
+const CURL_SENDS = new Set([
+  "d",
+  "F",
+  "T",
+  "data",
+  "data-raw",
+  "data-binary",
+  "data-ascii",
+  "data-urlencode",
+  "form",
+  "form-string",
+  "upload-file",
+  "json",
+]);
+const CURL_WRITES = new Set([
+  "o",
+  "O",
+  "D",
+  "c",
+  "output",
+  "remote-name",
+  "remote-name-all",
+  "dump-header",
+  "cookie-jar",
+  "output-dir",
+]);
+
+const GH_TAKES = {
+  short: "RXfFHqtLbBTJ",
+  long: new Set([
+    "repo",
+    "method",
+    "field",
+    "raw-field",
+    "input",
+    "header",
+    "jq",
+    "template",
+    "limit",
+    "body",
+    "base",
+    "title",
+    "json",
+    "hostname",
+    "cache",
+  ]),
+};
+const GH_SENDS = new Set(["f", "F", "field", "raw-field", "input"]);
+
+/** gh, board, nomos and curl: a read when it only looks. */
+function cliRole(cmd: string, tokens: string[]): Role | undefined {
+  const args = tokens.slice(1);
+  if (cmd === "gh") {
+    const { options, words } = optionsOf(args, GH_TAKES);
+    if (words[0] === "api") {
+      const sends = options.some(([name]) => GH_SENDS.has(name));
+      const method = lastOf(options, ["X", "method"]);
+      return sends || (method && method !== "GET") ? "neutral" : "read";
+    }
+    if (words[0] === "status" || words[0] === "search" || words[0] === "browse")
+      return "read";
+    const action = words[1];
+    if (action && GH_READ.has(action)) return "read";
+    if (action && GH_EDIT.has(action)) return "edit";
+    return "neutral";
+  }
+  if (cmd === "board") {
+    const words = args.filter((t) => !t.startsWith("-"));
+    return words[0] && BOARD_READ.has(words[0]) ? "read" : "neutral";
+  }
+  if (cmd === "nomos") {
+    const words = args.filter((t) => !t.startsWith("-"));
+    return words.slice(0, 2).some((w) => NOMOS_READ.has(w))
+      ? "read"
+      : "neutral";
+  }
+  if (cmd === "curl") {
+    const { options } = optionsOf(args, CURL_TAKES);
+    // Output to stdout (`-o -`, `-D -`) or nowhere writes no file.
+    if (
+      options.some(
+        ([name, value]) =>
+          CURL_WRITES.has(name) && value !== "-" && value !== "/dev/null",
+      )
+    )
+      return "edit";
+    const sends = options.some(([name]) => CURL_SENDS.has(name));
+    const method = lastOf(options, ["X", "request"]);
+    return sends || (method && method !== "GET" && method !== "HEAD")
+      ? "neutral"
+      : "read";
+  }
+  return undefined;
+}
+const PKG_EDIT = new Set([
+  "add",
+  "install",
+  "i",
+  "remove",
+  "rm",
+  "uninstall",
+  "up",
+  "update",
+  "upgrade",
+  "init",
+  "create",
+  "link",
+  "unlink",
+  "patch",
+]);
+const PKG_READ = new Set([
+  "view",
+  "info",
+  "show",
+  "list",
+  "ls",
+  "why",
+  "outdated",
+  "search",
+  "whoami",
+  "root",
+  "bin",
+  "prefix",
+]);
+const GIT_EDIT = new Set([
+  "add",
+  "commit",
+  "checkout",
+  "switch",
+  "restore",
+  "reset",
+  "revert",
+  "apply",
+  "rm",
+  "mv",
+  "init",
+  "clone",
+  "merge",
+  "rebase",
+  "cherry-pick",
+  "stash",
+  "tag",
+  "push",
+  "pull",
+  "fetch",
+  "clean",
+]);
+const GIT_READ = new Set([
+  "status",
+  "diff",
+  "log",
+  "show",
+  "branch",
+  "rev-parse",
+  "ls-files",
+  "ls-tree",
+  "describe",
+  "remote",
+  "blame",
+  "shortlog",
+  "reflog",
+  "cat-file",
+  "check-ignore",
+  "for-each-ref",
+]);
+
+const FIND_EDIT_FLAGS = new Set([
+  "-delete",
+  "-exec",
+  "-execdir",
+  "-ok",
+  "-okdir",
+  "-fprint",
+  "-fprint0",
+  "-fprintf",
+  "-fls",
+]);
+const GIT_BRANCH_EDIT_FLAGS = new Set([
+  "-d",
+  "-D",
+  "-m",
+  "-M",
+  "-c",
+  "-C",
+  "--delete",
+  "--move",
+  "--copy",
+  "--set-upstream-to",
+  "-u",
+  "--unset-upstream",
+  "--edit-description",
+]);
+
+/**
+ * What one command does: `"edit"` when it writes files (an output redirection,
+ * `rm`, `git commit`, `sed -i`), `"read"` when it only looks (`ls`, `grep`,
+ * `git status`, `gh pr view`), and `"neutral"` otherwise (a build, a script).
+ * A line of several commands (`a && b | c`, a `$( )`) reads only when every
+ * one of them does, and edits when any does.
+ */
+export function roleOf(command: string): Role {
+  const first = command.split("\n", 1)[0]!.trim();
+  // Strip quoted strings, heredocs/herestrings (`<<`, `<<<`), /dev/null sinks, and fd duplications (`2>&1`, `>&2`)
+  // before checking for output redirections (`>`, `>>`, `>|`, `&>`, `2>`), with or without a leading space.
+  const stripped = first
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "")
+    .replace(/<<<?|<<-/g, "")
+    .replace(/(?:[0-9]*&?>>?\|?\s*\/dev\/null|[0-9]*>&[0-9-]+)/g, "");
+  if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
+  let commands: string[][];
+  try {
+    commands = commandsOf(first);
+  } catch (error) {
+    // Nested past what's worth reading: a plain line, neither read nor edit.
+    if (error instanceof TooDeep) return "neutral";
+    throw error;
+  }
+  const roles = commands.map(commandRole).filter((role) => role !== undefined);
+  return roles.includes("edit")
+    ? "edit"
+    : roles.length > 0 && roles.every((role) => role === "read")
+      ? "read"
+      : "neutral";
+}
+
+/** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
+const MAX_DEPTH = 64;
+class TooDeep extends Error {}
+
+/** Past the `]]` that ends a test starting at `i`, quotes (`$'…'` with its escapes) and substitutions passed over; -1 when it isn't on the line. */
+function testEnd(line: string, i: number): number {
+  let quote = "";
+  for (; i < line.length; i++) {
+    const c = line[i]!;
+    // A substitution has quotes of its own, in double quotes too: passed over whole.
+    if ((quote === "" || quote === '"') && line.startsWith("$(", i)) {
+      const close = closeOf(line, i + 2);
+      if (close < 0) return -1;
+      i = close - 1;
+      continue;
+    }
+    if (quote) {
+      if (c === "\\" && quote !== "'") i++;
+      else if (c === quote[quote.length - 1]) quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "$" && line[i + 1] === "'") {
+      quote = "$'";
+      i++;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (line.startsWith("]]", i)) return i + 2;
+  }
+  return -1;
+}
+
+const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
+const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
+
+/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. */
+function closeOf(line: string, i: number): number {
+  let depth = 1;
+  let quote = "";
+  for (; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = "";
+    } else if (c === "\\") i++;
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/** The commands of each `$( )` in a text (a test, an arithmetic expression), not those inside single quotes. */
+function substitutionsIn(text: string, depth: number): string[][] {
+  const out: string[][] = [];
+  let single = false;
+  let double = false;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j]!;
+    if (c === "'" && !double) single = !single;
+    else if (single) continue;
+    else if (c === '"') double = !double;
+    else if (c === "\\") j++;
+    else if (text.startsWith("$((", j)) j += 2;
+    else if (text.startsWith("$(", j)) {
+      const close = closeOf(text, j + 2);
+      out.push(
+        ...commandsOf(
+          text.slice(j + 2, close < 0 ? undefined : close - 1),
+          depth + 1,
+        ),
+      );
+      if (close < 0) break;
+      j = close - 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * A line's commands, each as its words: split at control operators (`&&`,
+ * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
+ * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
+ */
+function commandsOf(line: string, depth = 0): string[][] {
+  if (depth > MAX_DEPTH) throw new TooDeep();
+  const commands: string[][] = [[]];
+  /** The commands inside `$( )` and `( )` groups, after the line's own. */
+  const inner: string[][] = [];
+  let word = "";
+  let quote = "";
+  let target = false;
+  const push = () => {
+    if (word && !target) commands[commands.length - 1]!.push(word);
+    if (word) target = false;
+    word = "";
+  };
+  const atCommandStart = () =>
+    word === "" && commands[commands.length - 1]!.length === 0;
+  /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
+  const substitution = (i: number): number => {
+    const end = closeOf(line, i + 2);
+    if (end < 0) {
+      inner.push(...commandsOf(line.slice(i + 2), depth + 1));
+      return line.length;
+    }
+    inner.push(...commandsOf(line.slice(i + 2, end - 1), depth + 1));
+    word += "$(…)";
+    return end;
+  };
+  for (let i = 0; i < line.length;) {
+    const c = line[i]!;
+    if (quote) {
+      if (
+        quote === '"' &&
+        line.startsWith("$(", i) &&
+        !line.startsWith("$((", i)
+      ) {
+        i = substitution(i);
+        continue;
+      }
+      word += c;
+      if (c === "\\" && quote === '"') word += line[++i] ?? "";
+      else if (c === quote) quote = "";
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      word += c;
+      i++;
+      continue;
+    }
+    if (c === "\\") {
+      word += c + (line[i + 1] ?? "");
+      i += 2;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      push();
+      i++;
+      continue;
+    }
+    // A comment runs to the end of the line.
+    if (c === "#" && word === "") break;
+    const rest = line.slice(i);
+    // A test is one command, whatever its `&&`, `||` and parentheses.
+    if (atCommandStart() && /^\[\[\s/.test(rest)) {
+      const end = testEnd(rest, 2);
+      const test = end < 0 ? rest : rest.slice(0, end);
+      commands[commands.length - 1]!.push("[[", test.slice(2).trim());
+      // A substitution in the test still runs its commands.
+      inner.push(...substitutionsIn(test, depth));
+      i += test.length;
+      continue;
+    }
+    if (rest.startsWith("$((")) {
+      // Arithmetic, a word of its own, to its matching `))`; a substitution in it still runs its commands.
+      const end = closeOf(line, i + 3);
+      if (end >= 0 && line[end] === ")") {
+        const arithmetic = line.slice(i, end + 1);
+        inner.push(...substitutionsIn(arithmetic.slice(3, -2), depth));
+        word += arithmetic;
+        i = end + 1;
+        continue;
+      }
+    }
+    // A process substitution (`<(…)`, `>(…)`) runs its commands; it stands as a word of the command.
+    if (rest.startsWith("<(") || rest.startsWith(">(")) {
+      const end = closeOf(line, i + 2);
+      inner.push(
+        ...commandsOf(
+          line.slice(i + 2, end < 0 ? undefined : end - 1),
+          depth + 1,
+        ),
+      );
+      word += `${c}(…)`;
+      i = end < 0 ? line.length : end;
+      continue;
+    }
+    if (rest.startsWith("$(")) {
+      i = substitution(i);
+      continue;
+    }
+    if (c === "(") {
+      const end = closeOf(line, i + 1);
+      if (atCommandStart()) {
+        // A subshell: its commands are commands of their own.
+        inner.push(
+          ...commandsOf(
+            end < 0 ? line.slice(i + 1) : line.slice(i + 1, end - 1),
+            depth + 1,
+          ),
+        );
+        i = end < 0 ? line.length : end;
+        continue;
+      }
+      // Part of a word: an array (`files=(a b)`), a pattern. A substitution in it still runs its commands.
+      const group = end < 0 ? line.slice(i) : line.slice(i, end);
+      inner.push(...substitutionsIn(group, depth));
+      word += group;
+      i += group.length;
+      continue;
+    }
+    // A `)` whose `(` is on a line before (a folded group): the command ends.
+    if (c === ")") {
+      push();
+      target = false;
+      commands.push([]);
+      i++;
+      continue;
+    }
+    const redirect = REDIRECT.exec(rest);
+    if (redirect) {
+      if (/^[0-9]+$/.test(word)) word = "";
+      push();
+      i += redirect[0].length;
+      // `>&2`, `<&0`: the target is a descriptor, read with it.
+      const fd = /^[0-9-]+/.exec(line.slice(i));
+      if (redirect[0].endsWith("&") && fd) i += fd[0].length;
+      else target = true;
+      continue;
+    }
+    const control = CONTROL.exec(rest);
+    if (control) {
+      push();
+      target = false;
+      commands.push([]);
+      i += control[0].length;
+      continue;
+    }
+    word += c;
+    i++;
+  }
+  push();
+  return [...commands, ...inner].filter((words) => words.length > 0);
+}
+
+const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
+const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
+const RUNNER_BOOL_FLAGS = new Set([
+  "-y",
+  "--yes",
+  "--no",
+  "-q",
+  "--quiet",
+  "--no-install",
+  "--offline",
+  "--prefer-offline",
+]);
+const VALUE_FLAGS = new Set([
+  "-m",
+  "--message",
+  "-F",
+  "--file",
+  "-e",
+  "-c",
+  "-o",
+  "--output",
+]);
+
+function isHelpInvocation(cmd: string, args: string[]): boolean {
+  const dd = args.indexOf("--");
+  const flags = dd < 0 ? args : args.slice(0, dd);
+  if (RUNNER_VERBS.has(cmd)) {
+    if (flags.length === 1) {
+      return (
+        flags[0] === "-h" ||
+        flags[0] === "--help" ||
+        flags[0] === "-help" ||
+        flags[0] === "--version" ||
+        flags[0] === "-V"
+      );
+    }
+    let i = 0;
+    while (
+      i < flags.length &&
+      (RUNNER_BOOL_FLAGS.has(flags[i]!) || /^--[a-z-]+=/i.test(flags[i]!))
+    ) {
+      i++;
+    }
+    const inner = flags[i]?.split("/").pop();
+    if (!inner || inner.startsWith("-")) return false;
+    return isHelpInvocation(inner, flags.slice(i + 1));
+  }
+  if (
+    flags.some(
+      (t, i) =>
+        (t === "--help" || t === "-help") &&
+        !VALUE_FLAGS.has(flags[i - 1] ?? ""),
+    )
+  ) {
+    return true;
+  }
+  if (flags.length === 1 && flags[0] === "--version") return true;
+  if (EDIT_VERBS.has(cmd)) return false;
+  if (flags.find((t) => !t.startsWith("-")) === "help") return true;
+  return flags.length === 1 && (flags[0] === "-h" || flags[0] === "-V");
+}
+const KEYWORDS = new Set([
+  "if",
+  "elif",
+  "while",
+  "until",
+  "then",
+  "do",
+  "else",
+  "fi",
+  "done",
+  "esac",
+  "}",
+  ")",
+]);
+
+/** One command's role, from its words; none for a bare keyword (`then`, `done`). */
+function commandRole(words: string[]): Role | undefined {
+  const tokens = [...words];
+  for (let was = -1; was !== tokens.length;) {
+    was = tokens.length;
+    if (tokens[0]) tokens[0] = tokens[0].replace(/^[({!]+/, "");
+    if (tokens[0] === "") tokens.shift();
+    if (KEYWORDS.has(tokens[0] ?? "")) tokens.shift();
+    while (/^[A-Za-z_]\w*=/.test(tokens[0] ?? "")) tokens.shift();
+    if (WRAPPERS.has(tokens[0] ?? "") && tokens.length > 1) {
+      tokens.shift();
+      while (tokens[0]?.startsWith("-")) tokens.shift();
+    }
+    // `timeout 120 tsc`: the command after its duration.
+    if (tokens[0] === "timeout" && tokens.length > 2) {
+      tokens.shift();
+      while (tokens[0]?.startsWith("-")) tokens.shift();
+      tokens.shift();
+    }
+  }
+  const cmd = tokens[0]?.split("/").pop();
+  if (!cmd) return undefined;
+  // A loop's header only names its words; a substitution in them is a command of its own.
+  if (cmd === "for" || cmd === "select") return "read";
+  if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
+  if (EDIT_VERBS.has(cmd)) return "edit";
+  if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
+    return tokens.some(
+      (t) => /^-[a-zA-Z]*i/.test(t) || t === "--in-place" || t === "--inplace",
+    )
+      ? "edit"
+      : "read";
+  }
+  if (cmd === "find") {
+    return tokens.some((t) => FIND_EDIT_FLAGS.has(t)) ? "edit" : "read";
+  }
+  // A stream filter reads unless an option names a file to write.
+  if (cmd === "base64") {
+    return tokens.some(
+      (t) => /^-[a-zA-Z]*o/.test(t) || t.startsWith("--output"),
+    )
+      ? "edit"
+      : "read";
+  }
+  if (cmd === "gunzip" || cmd === "gzip" || cmd === "bunzip2" || cmd === "xz") {
+    const toStdout = tokens.some(
+      (t) => /^-[a-zA-Z]*c/.test(t) || t === "--stdout" || t === "--to-stdout",
+    );
+    const files = tokens.slice(1).filter((t) => !t.startsWith("-"));
+    return toStdout || files.length === 0 ? "read" : "edit";
+  }
+  if (cmd === "sort") {
+    return tokens.some(
+      (t) => t === "-o" || t.startsWith("-o") || t.startsWith("--output"),
+    )
+      ? "edit"
+      : "read";
+  }
+  const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
+  const cli = cliRole(cmd, tokens);
+  if (cli) return cli;
+  if (cmd === "git") {
+    if (sub === "branch") {
+      const restArgs = tokens.slice(tokens.indexOf(sub) + 1);
+      if (
+        restArgs.some(
+          (t) =>
+            GIT_BRANCH_EDIT_FLAGS.has(t) || t.startsWith("--set-upstream-to="),
+        )
+      ) {
+        return "edit";
+      }
+      const listOnly = restArgs.some(
+        (t) =>
+          t === "-l" ||
+          t === "--list" ||
+          t === "-a" ||
+          t === "--all" ||
+          t === "-r" ||
+          t === "--remotes" ||
+          t === "--show-current",
+      );
+      const hasPositional = restArgs.some((t) => !t.startsWith("-"));
+      return !listOnly && hasPositional ? "edit" : "read";
+    }
+    return sub && GIT_EDIT.has(sub)
+      ? "edit"
+      : sub && GIT_READ.has(sub)
+        ? "read"
+        : "neutral";
+  }
+  if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
+    return sub && PKG_EDIT.has(sub)
+      ? "edit"
+      : sub && PKG_READ.has(sub)
+        ? "read"
+        : "neutral";
+  }
+  if (
+    cmd === "pip" ||
+    cmd === "pip3" ||
+    cmd === "uv" ||
+    cmd === "cargo" ||
+    cmd === "brew" ||
+    cmd === "apt" ||
+    cmd === "apt-get"
+  ) {
+    return sub && PKG_EDIT.has(sub) ? "edit" : "neutral";
+  }
+  if (READ_VERBS.has(cmd)) return "read";
+  return "neutral";
+}
+
+/** A command of a folded command: the lines it spans, its text, and its role when the caller knows better than its text. */
+export interface PlacedCommand {
+  line: number;
+  endLine: number;
+  text: string;
+  role?: Role | undefined;
+}
+
+const OPENER = /^(?:(?:for|select|while|until|if|case)\s|[({](?:\s|$))/;
+const MIDDLE = /^(?:else|elif|then|do)(?:\W|$)/;
+const CLOSER = /^(?:done|fi|esac|\}|\))(?:\W|$)/;
+const CHANGES_DIRECTORY =
+  /^(?:(?:[({!]|(?:then|do|else)\s)\s*)*(?:cd|pushd|popd)(?:\s|;|&|$)/;
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** The last line of the subshell or substitution `command` runs in, from its own text on: where its `)` closes. */
+function groupEnd(lines: readonly string[], command: PlacedCommand): number {
+  let depth = 0;
+  let quote = "";
+  for (let g = command.line; g < lines.length; g++) {
+    const line = lines[g]!;
+    const from =
+      g === command.line
+        ? Math.max(0, line.indexOf(command.text.replace(/^[\s({!]+/, "")))
+        : 0;
+    for (let i = from; i < line.length; i++) {
+      const c = line[i]!;
+      if (quote) {
+        if (c === "\\" && quote === '"') i++;
+        else if (c === quote) quote = "";
+      } else if (c === "\\") i++;
+      else if (c === "'" || c === '"') quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")" && --depth < 0) return g;
+    }
+  }
+  return lines.length - 1;
+}
+
+/** The line that closes the compound command opened on `opener`'s line, or -1. */
+function closerOf(lines: readonly string[], opener: PlacedCommand): number {
+  const head = lines[opener.line]!;
+  if (!OPENER.test(head.trimStart())) return -1;
+  const indent = indentOf(head);
+  let end = opener.endLine + 1;
+  for (; end < lines.length; end++) {
+    const line = lines[end]!;
+    if (!line.trim() || indentOf(line) > indent) continue;
+    if (indentOf(line) === indent && MIDDLE.test(line.trimStart())) continue;
+    break;
+  }
+  const close = lines[end];
+  return close !== undefined &&
+    indentOf(close) === indent &&
+    CLOSER.test(close.trimStart())
+    ? end
+    : -1;
+}
+
+/**
+ * The roles of a folded command's commands in context (`lines` is `fold`'s
+ * output split at newlines; `commands` are on those lines, in order):
+ *
+ * - A `cd`, `pushd` or `popd` reads only when every command after it in its
+ *   group reads too; one that a write or a build runs after is `"neutral"`,
+ *   since that command depends on it.
+ * - `quiet` holds the structure lines (`done`, `fi`, `else`, a group's `)`)
+ *   of each loop, `if` or group laid over several lines whose commands all
+ *   read, each with the index of the command on its opening line, so the
+ *   whole compound reads as quiet as its commands.
+ */
+export function rolesIn(
+  lines: readonly string[],
+  commands: readonly PlacedCommand[],
+): { roles: Role[]; quiet: Map<number, number> } {
+  const own = commands.map((command) => command.role ?? roleOf(command.text));
+  const roles = own.map((role, i) => {
+    const command = commands[i]!;
+    if (role !== "read" || !CHANGES_DIRECTORY.test(command.text.trimStart()))
+      return role;
+    const last = groupEnd(lines, command);
+    return commands.some(
+      (later, j) => j > i && later.line <= last && own[j] !== "read",
+    )
+      ? "neutral"
+      : role;
+  });
+  const quiet = new Map<number, number>();
+  commands.forEach((opener, index) => {
+    const end = closerOf(lines, opener);
+    if (end < 0) return;
+    const inside = commands
+      .map((command, i) => ({ command, i }))
+      .filter(
+        ({ command }) => command.line >= opener.line && command.line <= end,
+      );
+    if (!inside.every(({ i }) => roles[i] === "read")) return;
+    const covered = new Set<number>();
+    for (const { command } of inside)
+      for (let g = command.line; g <= command.endLine; g++) covered.add(g);
+    for (let g = opener.line; g <= end; g++)
+      if (!covered.has(g) && lines[g]!.trim() && !quiet.has(g))
+        quiet.set(g, index);
+  });
+  return { roles, quiet };
+}
