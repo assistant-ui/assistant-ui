@@ -257,13 +257,25 @@ function normalizeNode(
   if (isLegacyNode(node)) {
     if (budget.remaining === 0) return null;
     budget.remaining--;
-    const props = stripReservedProps(
-      (node.props ?? {}) as Record<string, unknown>,
-    );
+    // The nested `props` bag reserves `children` too. A node without its own
+    // `children` takes them from there, walked under the same limits, so the
+    // component only ever receives children that were normalized.
+    const { children: propChildren, ...props } = (node.props ?? {}) as Record<
+      string,
+      unknown
+    >;
     return {
       type: node.component,
-      props,
-      children: normalizeChildren(node.children, partialPath, depth, budget),
+      props: stripReservedProps(props),
+      children:
+        node.children !== undefined
+          ? normalizeChildren(node.children, partialPath, depth, budget)
+          : normalizeChildren(
+              propChildren,
+              descend(partialPath, "props"),
+              depth,
+              budget,
+            ),
       key: node.key as string | undefined,
     };
   }

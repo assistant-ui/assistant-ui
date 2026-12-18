@@ -175,7 +175,7 @@ export type McpAppMetadata = {
 export const MCP_APP_URI_SCHEME = "ui://";
 
 export const isMcpAppUri = (uri: string | undefined): boolean =>
-  !!uri?.startsWith(MCP_APP_URI_SCHEME);
+  typeof uri === "string" && uri.startsWith(MCP_APP_URI_SCHEME);
 
 export type ToolCallMessagePartMcpMetadata = {
   readonly app?: McpAppMetadata;
@@ -188,7 +188,7 @@ export type ToolApprovalOptionKind =
   | "reject-always";
 
 export type ToolApprovalOption = {
-  /** Opaque, host-defined identifier. Scope semantics (session vs project vs global) belong to the option supplier. */
+  /** Opaque, host-defined identifier, unique within the request; a response names its option by it. Scope semantics (session vs project vs global) belong to the option supplier. */
   readonly id: string;
   /**
    * Decision class. Drives approved-resolution and default rendering.

@@ -407,6 +407,32 @@ describe("useAgUiRuntime frontend tool deferral", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "RUN_ERROR",
+      (subscriber: Subscriber) =>
+        subscriber.onRunErrorEvent?.({
+          event: { type: "RUN_ERROR", message: "policy failed" },
+        }),
+    ],
+    [
+      "a transport failure",
+      (subscriber: Subscriber) =>
+        subscriber.onRunFailed?.({ error: new Error("terminated") }),
+    ],
+  ])(
+    "does not run a frontend execute when the run ends in %s",
+    async (_label, tail) => {
+      const { runtime, execute, settle } = await renderHeldRun(tail);
+
+      await settle();
+
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
+      expect(toolCalls(runtime.current)[0]!.result).toBeUndefined();
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
   it("runs a frontend execute once the run settles with no outcome for the call", async () => {
     const { runtime, execute, settle } = await renderHeldRun((subscriber) => {
       subscriber.onRunFinishedEvent?.({

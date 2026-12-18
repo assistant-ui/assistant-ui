@@ -202,15 +202,26 @@ function buildSecuritySanitizeSchema(
   };
 }
 
+// unified holds a single entry per plugin function. A second use of the same
+// function adds no step; its options are deep-merged into the first entry's.
+// These wrappers give the built-in sanitize and harden steps a function of
+// their own, so a `rehype-sanitize` or `rehype-harden` in `rehypePlugins`
+// stays a separate, later step and its options are not merged into the
+// built-in ones or into the schema shared between instances. `rehypeRaw` is
+// used as imported: Streamdown finds it by identity to parse raw HTML.
+const securitySanitize: typeof rehypeSanitize = (schema) =>
+  rehypeSanitize(schema);
+const securityHarden: typeof harden = (options) => harden(options);
+
 function buildSecurityRehypePlugins(
   security: SecurityConfig,
   allowedTags: AllowedTags | undefined,
 ): NonNullable<StreamdownProps["rehypePlugins"]> {
   return [
     rehypeRaw,
-    [rehypeSanitize, buildSecuritySanitizeSchema(allowedTags)],
+    [securitySanitize, buildSecuritySanitizeSchema(allowedTags)],
     [
-      harden,
+      securityHarden,
       {
         allowedImagePrefixes: security.allowedImagePrefixes ?? ["*"],
         allowedLinkPrefixes: security.allowedLinkPrefixes ?? ["*"],

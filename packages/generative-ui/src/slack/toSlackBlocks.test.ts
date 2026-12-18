@@ -991,6 +991,169 @@ describe("toSlackBlocks", () => {
           "value was dropped because the action payload was too large to round-trip.",
       });
     });
+
+    it(`keeps a value whose serialized action payload is exactly ${BUTTON_VALUE_CAP} characters`, () => {
+      const payload = {
+        blob: "z".repeat(BUTTON_VALUE_CAP - '{"blob":""}'.length),
+      };
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: "Go",
+        $action: { type: "go", ...payload },
+      });
+      expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify(payload),
+      });
+      expect(warnings).toEqual([]);
+    });
+
+    it("keeps a value whose action payload nests as deep as fits", () => {
+      let nested: unknown = [];
+      while (JSON.stringify({ nested: [nested] }).length <= BUTTON_VALUE_CAP) {
+        nested = [nested];
+      }
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: "Go",
+        $action: { type: "go", nested },
+      });
+      expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify({ nested }),
+      });
+      expect(warnings).toEqual([]);
+    });
+
+    it.each([
+      [
+        "in its members",
+        {
+          boxed: new String("z".repeat(BUTTON_VALUE_CAP / 4)),
+          custom: { blob: "z".repeat(BUTTON_VALUE_CAP), toJSON: () => "short" },
+          callback: () => "z".repeat(BUTTON_VALUE_CAP),
+          missing: undefined,
+          sparse: new Array(BUTTON_VALUE_CAP / 8),
+        },
+      ],
+      [
+        "as a whole",
+        { blob: "z".repeat(BUTTON_VALUE_CAP), toJSON: () => ({ short: true }) },
+      ],
+    ])(
+      "keeps a value whose action payload serializes shorter than it is held %s",
+      (_name, payload) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type: "Button",
+          label: "Go",
+          $action: { type: "go", ...payload },
+        });
+        expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+          value: JSON.stringify(payload),
+        });
+        expect(warnings).toEqual([]);
+      },
+    );
+
+    const passwordInput = {
+      $type: "Input",
+      name: "password",
+      inputType: "password",
+    };
+    const twoButtonsSharing = (shared: unknown, inputs: unknown[] = []) =>
+      toSlackBlocks({
+        $type: "Col",
+        children: [
+          ...inputs,
+          { $type: "Button", label: "Go", $action: { type: "go", shared } },
+          { $type: "Button", label: "Back", $action: { type: "back", shared } },
+        ],
+      });
+    const expectBothValuesDroppedAsTooLarge = ({
+      blocks,
+      warnings,
+    }: ReturnType<typeof toSlackBlocks>) => {
+      const actions = blocks.at(-1) as SlackActionsBlock;
+      expect(actions.elements).toHaveLength(2);
+      for (const button of actions.elements) {
+        expect(button).not.toHaveProperty("value");
+      }
+      expect(
+        warnings.filter((warning) => warning.component === "Button"),
+      ).toEqual(
+        Array.from({ length: 2 }, () => ({
+          code: "dropped",
+          component: "Button",
+          detail:
+            "value was dropped because the action payload was too large to round-trip.",
+        })),
+      );
+    };
+
+    it.each([
+      ["", []],
+      [" beside a password input", [passwordInput]],
+    ])(
+      "stops reading an action payload once it is over the value limit%s",
+      (_name, inputs) => {
+        let reads = 0;
+        const shared = new Proxy(
+          Array.from({ length: 100 * BUTTON_VALUE_CAP }, () => []),
+          {
+            get(target, key, receiver) {
+              if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+              return Reflect.get(target, key, receiver);
+            },
+          },
+        );
+        expectBothValuesDroppedAsTooLarge(twoButtonsSharing(shared, inputs));
+        expect(reads).toBeLessThanOrEqual(2 * BUTTON_VALUE_CAP);
+      },
+    );
+
+    it("lists the keys of a wide action payload once for the buttons that share it", () => {
+      let listings = 0;
+      const shared = new Proxy(
+        Object.fromEntries(
+          Array.from({ length: BUTTON_VALUE_CAP }, (_, index) => [
+            `key${index}`,
+            index,
+          ]),
+        ),
+        {
+          ownKeys(target) {
+            listings += 1;
+            return Reflect.ownKeys(target);
+          },
+        },
+      );
+      expectBothValuesDroppedAsTooLarge(twoButtonsSharing(shared));
+      expect(listings).toBe(1);
+    });
+
+    it("does not count an omitted password's fallback toward the value limit", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Col",
+        children: [
+          passwordInput,
+          {
+            $type: "Button",
+            label: "Submit",
+            $action: {
+              type: "submit",
+              password: {
+                $field: "password",
+                fallback: "z".repeat(BUTTON_VALUE_CAP),
+              },
+            },
+          },
+        ],
+      });
+      expect((blocks[1] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify({ password: { $field: "password" } }),
+      });
+      expect(
+        warnings.filter((warning) => warning.component === "Button"),
+      ).toEqual([]);
+    });
   });
 
   describe("Select", () => {
@@ -2638,6 +2801,29 @@ describe("toSlackBlocks", () => {
       });
     });
 
+    it("does not escape the Markdown of each non-card child it discards", () => {
+      const value = `<${"|".repeat(MARKDOWN_TEXT_BUDGET - 1)}`;
+      const start = performance.now();
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Carousel",
+        children: [
+          { $type: "Card", title: "Kept" },
+          ...Array.from({ length: 30 }, () => ({ $type: "Markdown", value })),
+        ],
+      });
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect((blocks[0] as SlackCarouselBlock).elements).toEqual([
+        { type: "card", title: { type: "mrkdwn", text: "Kept" } },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Carousel",
+          detail: "30 non-card children were dropped.",
+        },
+      ]);
+    });
+
     it("degrades a child card that cannot map cleanly instead of falling back to a block sequence", () => {
       const { blocks, warnings } = toSlackBlocks({
         $type: "Carousel",
@@ -3520,6 +3706,27 @@ describe("toSlackBlocks", () => {
       expect(warnings.some((warning) => warning.component === "Markdown")).toBe(
         false,
       );
+    });
+
+    it("does not escape the Markdown of each non-item child it discards", () => {
+      const value = `<${"|".repeat(MARKDOWN_TEXT_BUDGET - 1)}`;
+      const start = performance.now();
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "ListView",
+        children: Array.from({ length: 30 }, () => ({
+          $type: "Markdown",
+          value,
+        })),
+      });
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "ListView",
+          detail: "30 non-item children were dropped.",
+        },
+      ]);
     });
 
     it("reports a non-item child it filters out", () => {
@@ -4451,6 +4658,32 @@ describe("Slack mrkdwn escaping", () => {
         },
       },
     ]);
+  });
+
+  it("clamps after escaping without cutting a longer word down to a broadcast mention", () => {
+    const clampedText = (value: string) =>
+      (toSlackBlocks({ $type: "Text", value }).blocks[0] as SlackSectionBlock)
+        .text?.text;
+    const padding = "x".repeat(SECTION_TEXT_CAP - 9);
+
+    expect(clampedText(`${padding} @channels`)).toBe(`${padding} `);
+    expect(clampedText(`${padding.slice(1)}\n@Everyone1`)).toBe(
+      `${padding.slice(1)}\n`,
+    );
+    expect(clampedText(`${"x".repeat(SECTION_TEXT_CAP - 5)}@hereabouts`)).toBe(
+      `${"x".repeat(SECTION_TEXT_CAP - 5)}@here`,
+    );
+    expect(clampedText(`${padding} @channel`)).toBe(
+      `${padding} @${MENTION_JOINER}channe`,
+    );
+
+    const cardPadding = "x".repeat(CARD_BODY_CAP - 6);
+    const { blocks } = toSlackBlocks({
+      $type: "Card",
+      title: "Order",
+      children: [{ $type: "Text", value: `${cardPadding} @heresy` }],
+    });
+    expect((blocks[0] as SlackCardBlock).body?.text).toBe(`${cardPadding} `);
   });
 
   it("clamps after escaping without leaving a partial entity", () => {

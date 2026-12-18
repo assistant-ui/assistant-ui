@@ -16,7 +16,10 @@ import {
 import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 import type { ThreadMessage, ToolCallMessagePart } from "../../types/message";
 import { hasFinalResult } from "../../runtime/utils/tool-call-result";
-import { walkToolCallTree } from "../../runtime/utils/tool-call-tree";
+import {
+  walkToolCallTree,
+  type ToolCallTreeEntry,
+} from "../../runtime/utils/tool-call-tree";
 
 const TOOL_EXECUTION_ID = Symbol.for("assistant-stream.tool-execution-id");
 
@@ -54,6 +57,8 @@ type ToolCallEntry = {
   skipExecute?: boolean;
   discarded?: boolean;
   executeStarted?: boolean;
+  /** The args changed after the call was handed over (A.4). */
+  argsChangedAfterHandover?: boolean;
   /** The execution ended and its result chunk has not been handled yet. */
   awaitingResult?: boolean;
 } & (
@@ -61,6 +66,8 @@ type ToolCallEntry = {
       /** Restored phase — observed during a history-load snapshot. */
       controller?: undefined;
       argsComplete?: undefined;
+      /** Args of the other restored parts that share this id (C.7). */
+      otherArgsTexts?: Set<string>;
     }
   | {
       /** Active phase — chunks are flowing through `controller`. */
@@ -69,6 +76,8 @@ type ToolCallEntry = {
       clientOwned: boolean;
       /** Stays deferred until a settled snapshot releases the call or supplies a result. */
       ownershipDeferred: boolean;
+      /** A run above the call ended in an error. Latched until a run takes its message up again. */
+      runFailed: boolean;
     }
 );
 
@@ -94,11 +103,37 @@ const parseArgsText = (argsText: string) => {
   }
 };
 
-const isEquivalentCompleteArgsText = (previous: string, next: string) => {
+export const isEquivalentCompleteArgsText = (
+  previous: string,
+  next: string,
+) => {
   const previousValue = parseArgsText(previous);
   const nextValue = parseArgsText(next);
   if (previousValue === undefined || nextValue === undefined) return false;
   return isJSONValueEqual(previousValue, nextValue);
+};
+
+/**
+ * The state of the runs a call depends on, taken from the status of its own
+ * message and of every message that one is nested under. A parent run that is
+ * cut off takes its child runs with it, so one failed run on the way up wins
+ * over any that is still running.
+ */
+const getRunState = (
+  toolCall: ToolCallTreeEntry,
+): "failed" | "running" | undefined => {
+  let running = false;
+  for (
+    let entry: ToolCallTreeEntry | undefined = toolCall;
+    entry;
+    entry = entry.parent
+  ) {
+    const status = entry.message.status;
+    if (status?.type === "incomplete" && status.reason === "error")
+      return "failed";
+    if (status?.type === "running") running = true;
+  }
+  return running ? "running" : undefined;
 };
 
 const getToolExecutionId = (value: object): symbol | undefined =>
@@ -117,7 +152,10 @@ const getToolExecutionId = (value: object): symbol | undefined =>
  * and result clearing are *not* surfaced through additional `streamCall`
  * invocations — by design — so hosts cannot observe spurious re-fires of
  * side effects. The follow-up `reader.events()` API will expose those
- * post-completion transitions to consumers that opt in.
+ * post-completion transitions to consumers that opt in. One case differs:
+ * when a call's args are replaced before `execute` has been handed the call,
+ * the call is begun again at release and `streamCall` fires once more
+ * (EDGE_CASES.md A.2).
  *
  * State-transition safety: every public method that observes runtime state
  * (`setState`, `reset`, `abort`, `resume`) wraps its work in try/catch and
@@ -152,6 +190,13 @@ export class ToolInvocationTracker {
    * snapshot carries.
    */
   private readonly _discardedToolCallIds = new Set<string>();
+  /**
+   * Tool calls that `restore()` named and no snapshot has shown so far. Only
+   * the id is kept, not a restored entry: a host may serialize a call again
+   * before it shows it, and later snapshots have to be compared against the
+   * form the snapshot carried, not the one that was handed over.
+   */
+  private readonly _pendingRestoreToolCallIds = new Set<string>();
   private readonly _settledResolvers: SettledResolver[] = [];
 
   private _statuses = new Map<string, ToolExecutionStatus>();
@@ -210,8 +255,8 @@ export class ToolInvocationTracker {
       () => this._ac.signal,
       human,
       {
-        onExecutionStart: (id: string, _name: string, executionId?: symbol) =>
-          this._onExecutionStart(id, executionId),
+        onExecutionStart: (id: string, name: string, executionId?: symbol) =>
+          this._onExecutionStart(id, name, executionId),
         onExecutionEnd: (
           id: string,
           _name: string,
@@ -344,12 +389,34 @@ export class ToolInvocationTracker {
         throw err;
       }
       this._lastSnapshot = snapshot;
-      this._pendingRestore = false;
+      // Hosts often publish loaded messages in the same commit that ends
+      // loading, so the first snapshot after loading is history as well.
+      this._pendingRestore = restoreFromLoading;
     } catch (err) {
       console.error(
         "[ToolInvocationTracker] setState failed; snapshot dropped",
         err,
       );
+    }
+  }
+
+  /**
+   * Mark the tool calls in `messages` as historical: the snapshot that first
+   * shows one of them records it as restored instead of running it. Calls
+   * that are active are not marked. Used by callers like `import`, which give
+   * the host messages that come back in an ordinary live snapshot.
+   */
+  public restore(messages: readonly ThreadMessage[]): void {
+    try {
+      // The host now shows these messages instead of the ones handed over
+      // before, so names no snapshot has shown yet no longer apply.
+      this._pendingRestoreToolCallIds.clear();
+      for (const { part } of walkToolCallTree(messages)) {
+        if (this._entries.get(part.toolCallId)?.controller) continue;
+        this._pendingRestoreToolCallIds.add(part.toolCallId);
+      }
+    } catch (err) {
+      console.error("[ToolInvocationTracker] restore failed", err);
     }
   }
 
@@ -363,6 +430,7 @@ export class ToolInvocationTracker {
       this._pendingRestore = true;
       this._entries.clear();
       this._discardedToolCallIds.clear();
+      this._pendingRestoreToolCallIds.clear();
       this._lastSnapshot = null;
       void this.abort();
       // Statuses are cleared synchronously: discarded executions may never
@@ -503,6 +571,7 @@ export class ToolInvocationTracker {
               const executionId = getToolExecutionId(context);
               const entry = this._captureExecution(
                 context.toolCallId,
+                name,
                 executionId,
               );
               if (!entry || entry.skipExecute) {
@@ -519,6 +588,7 @@ export class ToolInvocationTracker {
               const executionId = getToolExecutionId(context);
               const entry = this._captureExecution(
                 context.toolCallId,
+                name,
                 executionId,
               );
               if (!entry || entry.discarded) return;
@@ -533,11 +603,12 @@ export class ToolInvocationTracker {
 
   private _captureExecution(
     toolCallId: string,
+    toolName: string,
     executionId: symbol | undefined,
   ): ToolCallEntry | undefined {
     if (executionId === undefined) return undefined;
     const entry = this._entries.get(toolCallId);
-    if (!entry?.controller) return undefined;
+    if (!entry?.controller || entry.toolName !== toolName) return undefined;
     if (entry.executionId === undefined) entry.executionId = executionId;
     return entry.executionId === executionId ? entry : undefined;
   }
@@ -555,6 +626,14 @@ export class ToolInvocationTracker {
       const entry = this._entries.get(toolCallId);
       if (!entry?.controller || entry.executionId !== executionId) {
         reject(new Error("Tool execution aborted"));
+        return;
+      }
+      if (entry.argsChangedAfterHandover) {
+        reject(
+          new Error(
+            "Tool call arguments changed while waiting for human input",
+          ),
+        );
         return;
       }
       const previous = this._humanInput.get(toolCallId);
@@ -581,9 +660,10 @@ export class ToolInvocationTracker {
 
   private _onExecutionStart(
     toolCallId: string,
+    toolName: string,
     executionId: symbol | undefined,
   ): void {
-    if (!this._captureExecution(toolCallId, executionId)) return;
+    if (!this._captureExecution(toolCallId, toolName, executionId)) return;
     const entry = this._entries.get(toolCallId)!;
     if (entry.skipExecute) return;
 
@@ -739,30 +819,88 @@ export class ToolInvocationTracker {
     }
     const ownership = this._isClientToolCall?.(content);
     if (ownership === false) return;
+    // A failed run settles without the provider having said who owns the
+    // call, so the question stays open for the run that resumes it (A.13).
+    if (ownership === undefined && entry.runFailed) return;
     entry.ownershipDeferred = false;
     if (ownership === true) entry.clientOwned = true;
   }
 
   /**
+   * An error cuts a run off before the provider has answered or gated the
+   * calls it made, so those calls are not handed over. They wait until a run
+   * takes their message up again and finishes by itself; an error that is
+   * cleared or a different turn that runs leaves them waiting.
+   */
+  private _resolveRunFailed(
+    entry: ToolCallEntry,
+    runState: ReturnType<typeof getRunState>,
+  ): void {
+    if (!entry.controller) return;
+    if (runState === "failed") {
+      entry.runFailed = true;
+      // The error status may arrive one snapshot after the settled one that
+      // closed the args. A call whose `execute` has not begun can still be
+      // stopped then, the way a discard stops it.
+      if (entry.argsComplete && !entry.clientOwned && !entry.executeStarted)
+        entry.skipExecute = true;
+    } else if (runState === "running" && this._isRunning) {
+      entry.runFailed = false;
+    }
+  }
+
+  /**
    * Closing the args stream hands the call to the client executor, so it may
    * only happen once the provider can no longer speak about that call. The run
-   * ending is the only universal signal for that; an adapter that reports the
-   * call as client-owned has said it earlier, per call.
+   * ending is the only universal signal for that, except when it ended in an
+   * error; an adapter that reports the call as client-owned has said it
+   * earlier, per call.
    */
   private _shouldCloseArgsStream({
     argsText,
     hasResult,
     clientOwned,
     ownershipDeferred,
+    runFailed,
   }: {
     argsText: string;
     hasResult: boolean;
     clientOwned: boolean;
     ownershipDeferred: boolean;
+    runFailed: boolean;
   }): boolean {
     if (hasResult) return true;
     if (!isArgsTextComplete(argsText)) return false;
-    return clientOwned || (!this._isRunning && !ownershipDeferred);
+    if (clientOwned) return true;
+    return !this._isRunning && !ownershipDeferred && !runFailed;
+  }
+
+  /**
+   * An args stream can only grow, so once the snapshot swaps a call's args
+   * for different ones the open stream can no longer carry what the thread
+   * shows. `execute` has seen nothing while the stream is open, so the call
+   * is begun again from the snapshot's args at the moment it would be handed
+   * over (A.2).
+   */
+  private _isReplacedAtHandover(
+    entry: ToolCallEntry,
+    content: ToolCallMessagePart,
+  ): entry is ToolCallEntry & { controller: ToolCallStreamController } {
+    if (!entry.controller || entry.argsComplete || entry.skipExecute)
+      return false;
+    if (
+      entry.toolName === content.toolName &&
+      (content.argsText.startsWith(entry.argsText) ||
+        isEquivalentCompleteArgsText(entry.argsText, content.argsText))
+    )
+      return false;
+    return this._shouldCloseArgsStream({
+      argsText: content.argsText,
+      hasResult: false,
+      clientOwned: entry.clientOwned,
+      ownershipDeferred: entry.ownershipDeferred,
+      runFailed: entry.runFailed,
+    });
   }
 
   private _startActiveEntry(
@@ -791,6 +929,7 @@ export class ToolInvocationTracker {
       argsComplete: false,
       clientOwned,
       ownershipDeferred,
+      runFailed: false,
     };
     this._entries.set(toolCallId, entry);
     return entry;
@@ -862,6 +1001,7 @@ export class ToolInvocationTracker {
             );
           }
           entry.argsText = content.argsText;
+          entry.argsChangedAfterHandover = true;
           shouldWriteArgsText = false;
           // The execution holds the args it started with. A human() answer
           // given while the UI shows the new args would authorize the old
@@ -884,6 +1024,7 @@ export class ToolInvocationTracker {
             hasResult,
             clientOwned: entry.clientOwned,
             ownershipDeferred: entry.ownershipDeferred,
+            runFailed: entry.runFailed,
           });
           if (shouldClose) entry.controller.argsText.close();
           entry.argsText = content.argsText;
@@ -919,6 +1060,7 @@ export class ToolInvocationTracker {
           hasResult,
           clientOwned: entry.clientOwned,
           ownershipDeferred: entry.ownershipDeferred,
+          runFailed: entry.runFailed,
         });
         if (shouldClose) entry.controller.argsText.close();
         entry.argsText = content.argsText;
@@ -930,12 +1072,22 @@ export class ToolInvocationTracker {
       // ToolExecutionStream parses the streamed prefix on close, so the close
       // gates on the streamed content; a divergent snapshot (A.2) can be
       // complete while the controller still holds an incomplete stale prefix.
-      const shouldClose = this._shouldCloseArgsStream({
-        argsText: entry.argsText,
-        hasResult,
-        clientOwned: entry.clientOwned,
-        ownershipDeferred: entry.ownershipDeferred,
-      });
+      // A stale prefix that is complete stays open as well: closing it would
+      // run `execute` on args the snapshot has since replaced.
+      const wouldExecuteStaleArgs =
+        !hasResult &&
+        !entry.skipExecute &&
+        (content.argsText !== entry.argsText ||
+          content.toolName !== entry.toolName);
+      const shouldClose =
+        !wouldExecuteStaleArgs &&
+        this._shouldCloseArgsStream({
+          argsText: entry.argsText,
+          hasResult,
+          clientOwned: entry.clientOwned,
+          ownershipDeferred: entry.ownershipDeferred,
+          runFailed: entry.runFailed,
+        });
       if (shouldClose) {
         entry.controller.argsText.close();
         entry.argsComplete = true;
@@ -948,20 +1100,36 @@ export class ToolInvocationTracker {
     discardedToolCallIds?: ReadonlySet<string>,
   ): void {
     const isRestore = this._pendingRestore;
+    const restoredToolCallIds = new Set<string>();
 
-    for (const { part: content } of walkToolCallTree(messages)) {
+    for (const toolCall of walkToolCallTree(messages)) {
+      const content = toolCall.part;
       const existing = this._entries.get(content.toolCallId);
+      // Every part of this snapshot under a restored id is history (C.7).
+      const isRestoredCall =
+        this._pendingRestoreToolCallIds.delete(content.toolCallId) ||
+        restoredToolCallIds.has(content.toolCallId);
 
-      if (isRestore) {
+      if (isRestore || isRestoredCall) {
         // Don't overwrite an already-active entry (e.g. live tool-call
         // observed before this restore snapshot landed). Restore can
         // only seed entries the runtime has never seen.
         if (!existing?.controller) {
-          this._entries.set(content.toolCallId, {
-            toolName: content.toolName,
-            argsText: content.argsText,
-            hasResult: hasFinalResult(content),
-          });
+          if (existing && restoredToolCallIds.has(content.toolCallId)) {
+            // Stored history may reuse an id. One entry represents every
+            // part of this snapshot under that id, so a later part extends
+            // the entry rather than replacing it (C.7).
+            if (content.argsText !== existing.argsText)
+              (existing.otherArgsTexts ??= new Set()).add(content.argsText);
+            existing.hasResult ||= hasFinalResult(content);
+          } else {
+            restoredToolCallIds.add(content.toolCallId);
+            this._entries.set(content.toolCallId, {
+              toolName: content.toolName,
+              argsText: content.argsText,
+              hasResult: hasFinalResult(content),
+            });
+          }
         }
         continue;
       }
@@ -980,10 +1148,12 @@ export class ToolInvocationTracker {
         if (entry.hasResult) continue;
         const argsChanged =
           content.argsText !== entry.argsText &&
-          !(
-            isArgsTextComplete(entry.argsText) &&
-            isArgsTextComplete(content.argsText) &&
-            isEquivalentCompleteArgsText(entry.argsText, content.argsText)
+          !entry.otherArgsTexts?.has(content.argsText) &&
+          ![entry.argsText, ...(entry.otherArgsTexts ?? [])].some(
+            (argsText) =>
+              isArgsTextComplete(argsText) &&
+              isArgsTextComplete(content.argsText) &&
+              isEquivalentCompleteArgsText(argsText, content.argsText),
           );
         if (!argsChanged && !hasFinalResult(content)) continue;
         this._entries.delete(content.toolCallId);
@@ -1022,7 +1192,31 @@ export class ToolInvocationTracker {
       // the ownership predicate says (EDGE_CASES.md A.9).
       if (content.providerExecuted === true) entry.skipExecute = true;
 
+      this._resolveRunFailed(entry, getRunState(toolCall));
+
       this._resolveDeferredOwnership(entry, content);
+
+      if (this._isReplacedAtHandover(entry, content)) {
+        // The part being left behind is never closed, which is what keeps
+        // its args away from `execute`. Its streamCall may have a human()
+        // request outstanding; that request was about the old args, so it
+        // is rejected the same way as in A.4.
+        this._rejectHumanInput(
+          content.toolCallId,
+          new Error(
+            "Tool call arguments changed while waiting for human input",
+          ),
+        );
+        entry = this._startActiveEntry(
+          content.toolCallId,
+          content.toolName,
+          false,
+          false,
+          entry.clientOwned,
+          entry.ownershipDeferred,
+          false,
+        );
+      }
 
       this._processArgsText(entry, content);
 

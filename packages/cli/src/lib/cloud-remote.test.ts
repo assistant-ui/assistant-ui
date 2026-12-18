@@ -185,6 +185,35 @@ describe("cloud remote commands", () => {
     expect(openUrl).not.toHaveBeenCalled();
   });
 
+  it("prints the server's text without terminal control characters", async () => {
+    const clipboard = "\u001b]52;c;ZXZpbA==\u0007";
+    const { run, output } = harness({
+      stdout: `NAME\r\ndemo${clipboard}\u001b[1A\u001b[2K\n`,
+      stderr: `1 project${clipboard}\n`,
+      exitCode: 0,
+      actions: [
+        {
+          type: "print_url",
+          url: `https://cloud.example.com/o/acme${clipboard}`,
+          label: `Dashboard${clipboard}`,
+        },
+      ],
+    });
+    await expect(run(["projects", "list"])).resolves.toBe(0);
+    expect(output).toEqual({
+      stdout: "NAME\ndemo]52;c;ZXZpbA==[1A[2K\n",
+      stderr:
+        "1 project]52;c;ZXZpbA==\nDashboard]52;c;ZXZpbA==: https://cloud.example.com/o/acme]52;c;ZXZpbA==\n",
+    });
+
+    const unknown = harness({
+      exitCode: 0,
+      actions: [{ type: `upload${clipboard}` }],
+    });
+    await expect(unknown.run(["files", "push"])).resolves.toBe(1);
+    expect(unknown.output.stderr).toContain('"upload]52;c;ZXZpbA=="');
+  });
+
   it("opens an open_url link only when interactive, without --no-open, on the same Cloud", async () => {
     const reply = (url: string): CloudCliResponse => ({
       exitCode: 0,

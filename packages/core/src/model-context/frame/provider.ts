@@ -31,6 +31,18 @@ const serializeModelContext = (
   }),
 });
 
+type StandardSchemaLike = Extract<
+  NonNullable<Tool<any, any>["parameters"]>,
+  { readonly "~standard": unknown }
+>;
+
+// Some Standard Schemas are functions rather than objects, e.g. ArkType's.
+const isStandardSchema = (schema: unknown): schema is StandardSchemaLike =>
+  (typeof schema === "object" || typeof schema === "function") &&
+  schema !== null &&
+  "~standard" in schema &&
+  (schema as StandardSchemaLike)["~standard"].version === 1;
+
 const getDefaultTargetOrigin = () => window.location.origin;
 
 export class AssistantFrameProvider {
@@ -171,8 +183,29 @@ export class AssistantFrameProvider {
       error = `Tool "${message.toolName}" is disabled`;
     } else {
       try {
-        result = tool.execute
-          ? await tool.execute(message.args, {
+        let executeFn = tool.execute;
+        let args = message.args;
+        // Only this side has the schema itself: the parent is sent a JSON
+        // Schema description of it, and no code there checks arguments.
+        if (executeFn && isStandardSchema(tool.parameters)) {
+          const validation = await tool.parameters["~standard"].validate(args);
+          // An abort during validation has already answered for this call.
+          if (abortController.signal.aborted) return;
+          if (validation.issues) {
+            const issues = validation.issues;
+            executeFn =
+              tool.experimental_onSchemaValidationError ??
+              (() => {
+                throw new Error(
+                  `Function parameter validation failed. ${JSON.stringify(issues)}`,
+                );
+              });
+          } else {
+            args = validation.value;
+          }
+        }
+        result = executeFn
+          ? await executeFn(args, {
               toolCallId: message.id,
               abortSignal: abortController.signal,
               human: async () => {

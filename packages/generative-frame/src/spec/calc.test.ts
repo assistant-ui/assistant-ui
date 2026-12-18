@@ -1,6 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { evaluateFormula, formulaIssue, formulaValueReads } from "./calc";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createFormulaBudget,
+  evaluateFormula,
+  formulaIssue,
+  formulaValueReads,
+} from "./calc";
 
 const ctx = {
   state: {
@@ -288,6 +293,7 @@ describe("formula functions", () => {
     ["number(1.25, 21)", "1.25000000000000000000"],
     ["currency(1234.5, 'USD')", "$1,234.50"],
     ["currency(12.5, 'JPY')", "¥13"],
+    ["currency(1234.5, 'usd')", "$1,234.50"],
     ["percent(0.15)", "15%"],
     ["percent(0.1555, 2)", "15.55%"],
     ["percent(0.15, 2.9)", "15.00%"],
@@ -337,6 +343,8 @@ describe("formula functions", () => {
     "number(1, ${/nan})",
     "currency(1, 'invalid')",
     "currency(1, 'US')",
+    "currency(1, '')",
+    "currency(1, 'US1')",
     "currency(1, 2)",
     "currency(null, 'USD')",
     "percent('1')",
@@ -367,6 +375,46 @@ describe("formula functions", () => {
     expect(evaluateFormula("number(1, 2)", ctx)).toBe("1.00");
     expect(evaluateFormula("number(2, 0)", ctx)).toBe("2");
     expect(evaluateFormula("number(3, 2)", ctx)).toBe("3.00");
+  });
+
+  it.each(["en-US", "de-DE", "ar-EG"])(
+    "formats codes the runtime knows and codes it does not like their own formatter in %s",
+    (locale) => {
+      const own = (currency: string) =>
+        new Intl.NumberFormat(locale, { style: "currency", currency });
+      const context = { ...ctx, locale };
+      expect(evaluateFormula("currency(-1234.5, 'btc')", context)).toBe(
+        own("BTC").format(-1234.5),
+      );
+      expect(evaluateFormula("currency(0.005, 'QQQ')", context)).toBe(
+        own("QQQ").format(0.005),
+      );
+      expect(evaluateFormula("currency(1.5, 'ITL')", context)).toBe(
+        own("ITL").format(1.5),
+      );
+    },
+  );
+
+  it("builds no formatter for a warm set of codes larger than the formatter cache", () => {
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const codes = Array.from(
+      { length: 1200 },
+      (_, n) =>
+        `${letters[Math.floor(n / 676)]}${letters[Math.floor(n / 26) % 26]}${letters[n % 26]}`,
+    );
+    const format = () =>
+      codes.map((code) => evaluateFormula(`currency(1, '${code}')`, ctx));
+    const first = format();
+    expect(new Set(first).size).toBe(1200);
+    format();
+    const built = vi.spyOn(Intl, "NumberFormat");
+    try {
+      expect(format()).toEqual(first);
+      expect(evaluateFormula("currency(1, '')", ctx)).toBeNull();
+      expect(built).not.toHaveBeenCalled();
+    } finally {
+      built.mockRestore();
+    }
   });
 
   it("formats currency, number, and percent with the host locale", () => {
@@ -465,6 +513,45 @@ describe("formula bounds and parsing", () => {
     expect(
       evaluateFormula("without(${/list}, 0)", { state: { list } }),
     ).toBeNull();
+  });
+
+  it("counts the formulas of a render against one budget, and a repeated formula once", () => {
+    const state = { list: Array.from({ length: 9000 }, () => 1) };
+    const render = { state, budget: createFormulaBudget() };
+    const results = Array.from({ length: 120 }, (_, n) =>
+      evaluateFormula(`sum(\${/list}) + ${n}`, render),
+    );
+    expect(results.slice(0, 100)).toEqual(
+      Array.from({ length: 100 }, (_, n) => 9000 + n),
+    );
+    expect(results.slice(112)).toEqual(Array(8).fill(null));
+    expect(evaluateFormula("1 + 1", render)).toBeNull();
+    expect(evaluateFormula("sum(${/list}) + 0", render)).toBe(9000);
+    expect(evaluateFormula("sum(${/list}) + 119", render)).toBeNull();
+    expect(evaluateFormula("sum(${/list}) + 119", { state })).toBe(9119);
+
+    const again = { state, budget: createFormulaBudget() };
+    for (let n = 0; n < 500; n++) {
+      expect(evaluateFormula("sum(${/list})", again)).toBe(9000);
+    }
+    const items = Array.from({ length: 3 }, (_, index) =>
+      evaluateFormula("sum(${/list}) + ${$index}", {
+        ...again,
+        index,
+        itemPath: `/rows/${index}`,
+      }),
+    );
+    expect(items).toEqual([9000, 9001, 9002]);
+  });
+
+  it("keeps the result of a formula that ran, and none once the steps of a render are used up", () => {
+    const render = { state: {}, budget: createFormulaBudget() };
+    render.budget.steps = 3;
+    expect(evaluateFormula("1 +", render)).toBeNull();
+    expect(evaluateFormula("1 + 1", render)).toBe(2);
+    expect(evaluateFormula("2 + 2", render)).toBeNull();
+    expect(evaluateFormula("1 + 1", render)).toBe(2);
+    expect([...render.budget.results.get(undefined)!]).toEqual([["1 + 1", 2]]);
   });
 
   it.each([-1, 0.5, 20_000, null, "0", undefined])(
@@ -608,6 +695,25 @@ describe("formula bounds and parsing", () => {
     expect(formulaIssue("0 + ${/count}")).toBeUndefined();
     expect(formulaIssue("unknown()")).toMatch(/unknown function/i);
     expect(formulaIssue("unknown()")).toMatch(/unknown function/i);
+  });
+
+  it("follows the formula and context of the object a parsed formula is kept for", () => {
+    const owners = Array.from({ length: 501 }, (_, n) => ({
+      $calc: `${n} + ${"${/count}"}`,
+    }));
+    for (const state of [{ count: 3 }, { count: 9 }]) {
+      owners.forEach((owner, n) => {
+        expect(evaluateFormula(owner.$calc, { state }, owner)).toBe(
+          n + state.count,
+        );
+      });
+    }
+    const owner = owners[0]!;
+    owner.$calc = "${/count} * 2";
+    expect(evaluateFormula(owner.$calc, ctx, owner)).toBe(6);
+    owner.$calc = "unknown()";
+    expect(evaluateFormula(owner.$calc, ctx, owner)).toBeNull();
+    expect(evaluateFormula("1 + 1", ctx, owner)).toBe(2);
   });
 });
 

@@ -57,7 +57,7 @@ function RowAction({
   store: ReturnType<typeof createRowLabelStore>;
   activate: () => void;
 }) {
-  const name = useSyncExternalStore(
+  const readName = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
     store.getSnapshot,
@@ -65,7 +65,7 @@ function RowAction({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={name}
+      accessibilityLabel={readName()}
       onPress={activate}
       onAccessibilityTap={activate}
       style={styles.rowAction}

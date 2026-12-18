@@ -22,6 +22,7 @@ import {
 } from "../../vocabulary/chartData";
 import { dataDefinitions } from "../../vocabulary/definitions/data";
 import { formatValue } from "../../vocabulary/formatValue";
+import { repeatedLabel } from "../../vocabulary/repeatedLabel";
 import { linkHost, linkHref } from "../../vocabulary/structureValues";
 import {
   isTableColumn,
@@ -77,6 +78,9 @@ const styles = StyleSheet.create({
   citationSnippet: { fontSize: 12, lineHeight: 18 },
 });
 
+// How much of its cells a Table puts into the name of the pressable row around it.
+const MAX_ROW_TEXT_LENGTH = 1_000;
+
 type TableProps = {
   columns?: { label: string; align?: "start" | "end"; format?: unknown }[];
   rows?: (string | number | boolean)[][];
@@ -101,24 +105,40 @@ function TableView({
   const shownRows = sort ? sortTableRows(safeRows, sort) : safeRows;
   const columnLabel = (index: number) => {
     const column = safeColumns[index];
-    return isTableColumn(column) && column.label ? column.label : undefined;
+    return isTableColumn(column) && column.label
+      ? repeatedLabel(column.label)
+      : undefined;
   };
   const cellText = (cell: unknown, index: number) => {
     const column = safeColumns[index];
     return formatValue(cell, isTableColumn(column) ? column.format : undefined);
   };
   // A row reads its cells as each labels itself, or the column labels while it has no rows.
+  const rowText = () => {
+    const texts: string[] = [];
+    let room = MAX_ROW_TEXT_LENGTH;
+    let cut = false;
+    for (const row of shownRows) {
+      for (let index = 0; index < row.length && !cut; index++) {
+        const text = cellText(row[index], index);
+        if (!text) continue;
+        cut = text.length > room;
+        if (room <= 0) break;
+        const label = columnLabel(index);
+        // The cell is cut before its label is attached, so the row's name never keeps a whole copy of a long cell alive.
+        const shown = text.slice(0, room);
+        const labelled = label ? `${label}: ${shown}` : shown;
+        texts.push(labelled);
+        room -= labelled.length;
+      }
+      if (cut) break;
+    }
+    return `${texts.join(", ")}${cut ? "…" : ""}`;
+  };
   const consumed = useListViewItemText(
-    (shownRows.length > 0
-      ? shownRows.flatMap((row) =>
-          row.flatMap((cell, index) => {
-            const text = cellText(cell, index);
-            const label = columnLabel(index);
-            return text ? [label ? `${label}: ${text}` : text] : [];
-          }),
-        )
-      : safeColumns.flatMap((_, index) => columnLabel(index) ?? [])
-    ).join(", "),
+    shownRows.length > 0
+      ? rowText()
+      : safeColumns.flatMap((_, index) => columnLabel(index) ?? []).join(", "),
   );
   return (
     <ScrollView horizontal>

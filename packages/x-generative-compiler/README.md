@@ -8,8 +8,9 @@ colocates a tool's schema, its server-only `execute`, and its client-only
 `render`, and rewrites it for a single build target:
 
 - **client** — keeps `render` and any `"use client"` `execute` (frontend tools),
-  drops backend `execute` and `humanTool()` sentinels, and stamps each tool's
-  inferred `type`.
+  drops backend `execute` and `humanTool()` sentinels, drops `toModelOutput` and
+  `experimental_onSchemaValidationError` from every tool that is not a frontend
+  tool, and stamps each tool's inferred `type`.
 - **server** — keeps the backend `execute` (importing `server-only`), drops
   `render`, and omits externally-defined backend tools marked with
   `externalTool()`.

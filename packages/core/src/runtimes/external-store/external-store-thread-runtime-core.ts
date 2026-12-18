@@ -706,6 +706,7 @@ export class ExternalStoreThreadRuntimeCore
               store.messageRepository.messages.map(({ message }) => message.id),
             ),
           );
+        if (fromHostSnapshot) this._driveLoadingTransition(oldStore);
         this._notifySubscribers();
         return;
       }
@@ -751,6 +752,7 @@ export class ExternalStoreThreadRuntimeCore
             this._closeDeleteWindows(
               new Set(this._storeMessages.map((message) => message.id)),
             );
+          if (fromHostSnapshot) this._driveLoadingTransition(oldStore);
           this._notifySubscribers();
           // no conversion update
           return;
@@ -992,6 +994,16 @@ export class ExternalStoreThreadRuntimeCore
     this._notifySubscribers();
   }
 
+  /**
+   * The tracker treats the first snapshot after loading as history, so it has
+   * to see loading end even when the messages did not change with it.
+   */
+  private _driveLoadingTransition(oldStore: ExternalStoreAdapter<any>): void {
+    if ((oldStore.isLoading ?? false) === (this._store.isLoading ?? false))
+      return;
+    this._runTrackerUpdate(() => this._driveToolInvocations());
+  }
+
   private _claimToolInvocations(
     retained: RetainedToolInvocations,
   ): ToolInvocationTracker {
@@ -1190,6 +1202,9 @@ export class ExternalStoreThreadRuntimeCore
       this._rollbackPath = messages;
       this._trailingUserRollback = undefined;
     }
+    // The branch is read from the repository, so a call the tracker first
+    // meets here was loaded or imported rather than streamed.
+    this._toolInvocations?.restore(messages);
     this.updateMessages(messages);
     if (pendingResume && this.repository.canonicalHeadId !== previousHeadId) {
       this._clearPendingResume(pendingResume);
@@ -1854,6 +1869,7 @@ export class ExternalStoreThreadRuntimeCore
     repo.import(ExportedMessageRepository.fromArray(initialMessages ?? []));
     const messages = repo.getMessages();
     this._rollbackPath = messages;
+    this._toolInvocations?.restore(messages);
     this.updateMessages(messages);
     this._clearPendingResume(pendingResume);
   }
@@ -1874,6 +1890,9 @@ export class ExternalStoreThreadRuntimeCore
     this._clearPendingResume(pendingResume);
     const messages = this.repository.getMessages();
     this._importedMessageIds = messages.map((message) => message.id);
+    // The tool calls of an import were made outside this session, so the
+    // snapshot in which the host gives them back must not run them.
+    this._toolInvocations?.restore(messages);
     this._store.onImport(messages);
   }
 

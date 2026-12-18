@@ -99,6 +99,24 @@ describe("walkToolCallTree", () => {
         entries.map((entry) => [entry.part.toolCallId, entry.messageId]),
       ),
     ).toEqual({ a: "m1", b: "m2", c: "m3", d: "m2" });
+    for (const entry of entries) {
+      expect(entry.message.id).toBe(entry.messageId);
+      expect(entry.message.content).toContain(entry.part);
+    }
+  });
+
+  it("links each part to the call its message hangs from", () => {
+    const { a } = tree();
+    const entries = [...walkToolCallTree([assistant("m1", [a])])];
+
+    expect(
+      Object.fromEntries(
+        entries.map((entry) => [
+          entry.part.toolCallId,
+          entry.parent?.part.toolCallId,
+        ]),
+      ),
+    ).toEqual({ a: undefined, b: "a", c: "b", d: "a" });
   });
 
   it("skips messages whose content is not an array", () => {

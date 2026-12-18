@@ -112,10 +112,11 @@ const stateFieldValue = (value: unknown, field: FieldMapping): unknown => {
   if (field.component === "Checkbox" && value["type"] === "checkboxes") {
     return checkboxValue(value, field.name);
   }
+  // An empty control arrives from Slack as `null`, and that emptiness is the user's value rather than a sign the control is absent.
   if (value["type"] === "plain_text_input") {
-    return typeof value["value"] === "string" ? value["value"] : undefined;
+    return typeof value["value"] === "string" ? value["value"] : "";
   }
-  return selectedValue(value, field);
+  return selectedValue(value, field) ?? "";
 };
 
 const fieldValuesFromState = (

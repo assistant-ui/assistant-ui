@@ -2,9 +2,12 @@
 
 import type { AgUiEvent } from "../types";
 import { parseAgUiEvent } from "../event-parser";
+import { exceedsJsonPatchCopyLimit } from "../json-patch";
 import type { Logger } from "../logger";
 
 type Dispatch = (event: AgUiEvent) => void;
+
+type StopPropagation = { stopPropagation: true } | undefined;
 
 type Subscriber = {
   onRunStartedEvent?: () => void;
@@ -22,9 +25,15 @@ type Subscriber = {
   onToolCallEndEvent?: (payload: { event: unknown }) => void;
   onToolCallResultEvent?: (payload: { event: unknown }) => void;
   onActivitySnapshotEvent?: (payload: { event: unknown }) => void;
-  onActivityDeltaEvent?: (payload: { event: unknown }) => void;
+  onActivityDeltaEvent?: (payload: {
+    event: unknown;
+    activityMessage?: { content?: unknown };
+  }) => StopPropagation;
   onStateSnapshotEvent?: (payload: { event: unknown }) => void;
-  onStateDeltaEvent?: (payload: { event: unknown }) => void;
+  onStateDeltaEvent?: (payload: {
+    event: unknown;
+    state?: unknown;
+  }) => StopPropagation;
   onMessagesSnapshotEvent?: (payload: { event: unknown }) => void;
   onCustomEvent?: (payload: { event: unknown }) => void;
   onRawEvent?: (payload: { event: unknown }) => void;
@@ -76,6 +85,14 @@ export const createAgUiSubscriber = (
     if (!event) return;
     dispatch(event);
   };
+  // Once this subscriber returns, @ag-ui/client applies the same patch to its own document, and it has no limit of its own.
+  const withholdPastCopyLimit = (
+    document: unknown,
+    patch: unknown,
+  ): StopPropagation =>
+    exceedsJsonPatchCopyLimit(document ?? {}, patch)
+      ? { stopPropagation: true }
+      : undefined;
   return {
     onRunStartedEvent: () => {
       if (onRunStarted?.() === false) return;
@@ -107,11 +124,22 @@ export const createAgUiSubscriber = (
       dispatchIfValid(event, "TOOL_CALL_RESULT"),
     onActivitySnapshotEvent: ({ event }) =>
       dispatchIfValid(event, "ACTIVITY_SNAPSHOT"),
-    onActivityDeltaEvent: ({ event }) =>
-      dispatchIfValid(event, "ACTIVITY_DELTA"),
+    onActivityDeltaEvent: ({ event, activityMessage }) => {
+      dispatchIfValid(event, "ACTIVITY_DELTA");
+      return withholdPastCopyLimit(
+        activityMessage?.content,
+        (event as { patch?: unknown } | null)?.patch,
+      );
+    },
     onStateSnapshotEvent: ({ event }) =>
       dispatchIfValid(event, "STATE_SNAPSHOT"),
-    onStateDeltaEvent: ({ event }) => dispatchIfValid(event, "STATE_DELTA"),
+    onStateDeltaEvent: ({ event, state }) => {
+      dispatchIfValid(event, "STATE_DELTA");
+      return withholdPastCopyLimit(
+        state,
+        (event as { delta?: unknown } | null)?.delta,
+      );
+    },
     onMessagesSnapshotEvent: ({ event }) =>
       dispatchIfValid(event, "MESSAGES_SNAPSHOT"),
     onCustomEvent: ({ event }) => dispatchIfValid(event, "CUSTOM"),

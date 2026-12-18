@@ -1,4 +1,5 @@
-import sjson from "secure-json-parse";
+import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import { assertJsonDepth } from "../../../utils/json/json-depth";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
 import {
@@ -53,10 +54,11 @@ const KNOWN_CHUNK_TYPES: Record<AssistantStreamChunk["type"], ChunkRule> = {
 const parseChunk = (data: string): AssistantStreamChunk | string => {
   let value: unknown;
   try {
-    value = sjson.parse(data);
+    value = parseFrameJson(data);
   } catch {
     return "unparseable";
   }
+  assertJsonDepth(value);
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return "not-an-object";
   const { type, path } = value as { type?: unknown; path?: unknown };

@@ -81,6 +81,9 @@ const TITLE_SCHEMA: JsonSchema = {
  * `extraTools` are added as they are (for example `createSpecTools(catalog)`
  * from `generative-frame/spec/tools`), and `modules` extend `read_me`.
  */
+const MIN_PREVIEW_WIDTH = 240;
+const MAX_PREVIEW_WIDTH = 1600;
+
 export function createWidgetTools<
   Extra extends Record<string, AnyTool> = Record<never, never>,
 >(
@@ -245,8 +248,8 @@ export function createWidgetTools<
           width: {
             type: "number",
             description: "Layout width in CSS pixels. Defaults to 680.",
-            minimum: 240,
-            maximum: 1600,
+            minimum: MIN_PREVIEW_WIDTH,
+            maximum: MAX_PREVIEW_WIDTH,
           },
           appearance: {
             type: "string",
@@ -274,10 +277,18 @@ export function createWidgetTools<
             console: [],
           };
         }
+        const { width, appearance } = input;
         return options.preview(input.widget_code, {
-          ...(input.width !== undefined ? { width: input.width } : {}),
-          ...(input.appearance !== undefined
-            ? { appearance: input.appearance }
+          ...(typeof width === "number" && Number.isFinite(width)
+            ? {
+                width: Math.min(
+                  MAX_PREVIEW_WIDTH,
+                  Math.max(MIN_PREVIEW_WIDTH, width),
+                ),
+              }
+            : {}),
+          ...(appearance === "light" || appearance === "dark"
+            ? { appearance }
             : {}),
         });
       },

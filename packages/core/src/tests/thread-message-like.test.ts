@@ -297,6 +297,30 @@ describe("fromThreadMessageLike", () => {
       expect(result.content).toEqual([]);
     });
 
+    it("keeps an image part with a percent-escaped base64 payload unchanged", () => {
+      const image = "data:image/png;base64,%69%56%42%4F";
+      const result = fromThreadMessageLike(
+        { role: "assistant", content: [{ type: "image", image }] },
+        fallbackId,
+        fallbackStatus,
+      );
+
+      expect(result.content).toEqual([{ type: "image", image }]);
+    });
+
+    it("drops an image part whose base64 marker is in the payload", () => {
+      const result = fromThreadMessageLike(
+        {
+          role: "assistant",
+          content: [{ type: "image", image: "data:image/png,x;base64,AAAA" }],
+        },
+        fallbackId,
+        fallbackStatus,
+      );
+
+      expect(result.content).toEqual([]);
+    });
+
     it("drops an image part with a non-URL string", () => {
       const result = fromThreadMessageLike(
         {

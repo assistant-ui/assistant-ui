@@ -228,6 +228,12 @@ registry.addTool({
 });
 ```
 
+#### Tool Names
+
+The frame picks the names of the tools it publishes, so a published name can never take over one of the parent's tools. If a frame publishes a name that the parent already uses for a tool of its own, the parent's tool stays as it is and the frame's tool is not registered. If two frames publish the same name, neither tool is registered. A warning is logged in both cases.
+
+Before a frame tool's `execute` runs, the frame checks the call's arguments against the tool's Standard Schema `parameters` (for example Zod), as the parent does for its own tools. Arguments that fail go to `experimental_onSchemaValidationError`, or the call returns an error.
+
 ## API Reference
 
 ### AssistantFrameProvider

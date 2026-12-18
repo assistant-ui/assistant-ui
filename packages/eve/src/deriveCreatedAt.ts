@@ -1,3 +1,4 @@
+import { isRecord } from "@assistant-ui/core/internal";
 import type { SessionStreamEvent } from "eve/client";
 
 export type TurnTimestamps = {
@@ -72,6 +73,13 @@ export const collectTurnTimestamps = (
       continue;
     const role = ROLE_BY_EVENT_TYPE[event.type];
     if (role === undefined) continue;
+    // A delivery is logged on its `type` alone, so `data` and `parts` can be
+    // absent or of another kind. Both are read below, so they are checked here.
+    if (
+      event.type === "delivery.consumed" &&
+      !(isRecord(event.data) && Array.isArray(event.data.parts))
+    )
+      continue;
     const turnId =
       event.type === "delivery.consumed"
         ? event.data.turnId

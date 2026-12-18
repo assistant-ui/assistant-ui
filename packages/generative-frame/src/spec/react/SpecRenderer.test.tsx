@@ -1,10 +1,11 @@
-import { startTransition, Suspense, useState } from "react";
+import { startTransition, StrictMode, Suspense, useState } from "react";
 import {
   act,
   cleanup,
   fireEvent,
   render,
   renderHook,
+  waitFor,
 } from "@testing-library/react";
 import { useEffect, useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -242,6 +243,95 @@ describe("SpecRenderer", () => {
       ).toHaveLength(1);
     },
   );
+
+  it("counts the formulas of a render against one budget, once when an element renders twice", () => {
+    const rows = (count: number) =>
+      spec(
+        {
+          main: { type: "Stack", repeat: { path: "/rows" }, children: ["row"] },
+          row: {
+            type: "Text",
+            props: { text: { $calc: "'' + (sum(${/list}) + ${$index})" } },
+          },
+        },
+        {
+          rows: Array(count).fill(null),
+          list: Array.from({ length: 9000 }, () => 1),
+        },
+      );
+    const view = render(
+      <StrictMode>
+        <SpecRenderer components={components} spec={rows(100)} />
+      </StrictMode>,
+    );
+    const texts = () =>
+      [...view.container.querySelectorAll("p")].map((p) => p.textContent);
+    const sums = Array.from({ length: 100 }, (_, n) => String(9000 + n));
+    expect(texts()).toEqual(sums);
+
+    view.rerender(
+      <StrictMode>
+        <SpecRenderer components={components} spec={rows(200)} />
+      </StrictMode>,
+    );
+    expect(texts()).toHaveLength(200);
+    expect(texts().slice(0, 100)).toEqual(sums);
+    expect(texts().slice(112)).toEqual(Array(88).fill(""));
+  });
+
+  it("counts the formulas of a render once when a component suspends and the elements beside it render again", async () => {
+    let loaded = false;
+    let load = () => {};
+    const loading = new Promise<void>((resolve) => {
+      load = () => {
+        loaded = true;
+        resolve();
+      };
+    });
+    const view = render(
+      <SpecRenderer
+        components={{
+          ...components,
+          Stack: ({ children }: SpecComponentProps) => (
+            <Suspense fallback={null}>{children}</Suspense>
+          ),
+          Photo: () => {
+            if (!loaded) throw loading;
+            return <img alt="" />;
+          },
+        }}
+        spec={spec(
+          {
+            main: { type: "Stack", children: ["rows", "photo"] },
+            rows: {
+              type: "Stack",
+              repeat: { path: "/rows" },
+              children: ["row"],
+            },
+            row: {
+              type: "Text",
+              props: { text: { $calc: "'' + (sum(${/list}) + ${$index})" } },
+            },
+            photo: { type: "Photo" },
+          },
+          {
+            rows: Array(60).fill(null),
+            list: Array.from({ length: 9000 }, () => 1),
+          },
+        )}
+      />,
+    );
+    expect(view.container.querySelector("img")).toBeNull();
+
+    await act(async () => {
+      load();
+      await loading;
+    });
+    expect(view.container.querySelector("img")).not.toBeNull();
+    expect(
+      [...view.container.querySelectorAll("p")].map((p) => p.textContent),
+    ).toEqual(Array.from({ length: 60 }, (_, n) => String(9000 + n)));
+  });
 
   it("ignores default entries in named slots when applying the budget", () => {
     const view = render(
@@ -596,6 +686,36 @@ describe("SpecRenderer", () => {
     expect(restored.getState()).toEqual({ name: "edited" });
   });
 
+  it("reports a binding whose path cannot be written and keeps the element", () => {
+    const onError = vi.fn();
+    const store = createStateStore({ order: "milk" });
+    const view = render(
+      <SpecRenderer
+        catalog={catalog}
+        components={components}
+        state={store}
+        onError={onError}
+        spec={spec({
+          main: {
+            type: "Toggle",
+            props: { checked: { $bindState: "/order/terms" }, label: "Accept" },
+          },
+        })}
+      />,
+    );
+    fireEvent.click(view.getByRole("checkbox"));
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: 'Path segment "terms" does not exist',
+      }),
+      { elementId: "main" },
+    );
+    expect(store.getState()).toEqual({ order: "milk" });
+    expect((view.getByRole("checkbox") as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
   it.each(["state", "item"])(
     "replaces a %s-bound array item without growing the list",
     (binding) => {
@@ -709,6 +829,42 @@ describe("SpecRenderer", () => {
       "refresh",
       { from: 1 },
       expect.objectContaining({ elementId: "a" }),
+    );
+  });
+
+  it("runs actions only for events the catalog lists for the component", () => {
+    const refresh = vi.fn();
+    const Button = ({ emit }: SpecComponentProps) => {
+      useEffect(() => emit("ready"), [emit]);
+      return (
+        <button type="button" onClick={() => emit("press")}>
+          Go
+        </button>
+      );
+    };
+    const view = render(
+      <SpecRenderer
+        catalog={catalog}
+        components={{ ...components, Button }}
+        handlers={{ refresh }}
+        spec={spec({
+          main: {
+            type: "Button",
+            props: { label: "Go" },
+            on: {
+              ready: { action: "refresh" },
+              press: { action: "refresh" },
+            },
+          },
+        })}
+      />,
+    );
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(view.getByText("Go"));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ trigger: "press" }),
     );
   });
 
@@ -995,6 +1151,62 @@ describe("SpecRenderer", () => {
       expect.objectContaining({ message: "kaboom" }),
       { elementId: "boom" },
     );
+  });
+
+  it("renders a placeholder for an element whose props validation throws", () => {
+    const onError = vi.fn();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const throwing = defineCatalog({
+      components: {
+        ...catalog.components,
+        Strict: {
+          description: "Validated by a schema that throws",
+          props: {
+            type: "object",
+            get properties(): never {
+              throw new Error("schema broke");
+            },
+          },
+        },
+      },
+    });
+    const hosts = { ...components, Strict: () => <p>Strict</p> };
+    const placeholders = (container: HTMLElement) =>
+      [...container.querySelectorAll("[data-gf-spec-placeholder]")].map(
+        (el) => [el.getAttribute("data-gf-spec-placeholder"), el.textContent],
+      );
+
+    const nested = render(
+      <SpecRenderer
+        catalog={throwing}
+        components={hosts}
+        onError={onError}
+        spec={spec({
+          main: { type: "Stack", children: ["strict", "text"] },
+          strict: { type: "Strict" },
+          text: { type: "Text", props: { text: "Shown" } },
+        })}
+      />,
+    );
+    expect(placeholders(nested.container)).toEqual([
+      ["error", "Strict failed: schema broke"],
+    ]);
+    expect(nested.getByText("Shown")).toBeTruthy();
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "schema broke" }),
+      { elementId: "strict" },
+    );
+
+    const root = render(
+      <SpecRenderer
+        catalog={throwing}
+        components={hosts}
+        spec={spec({ main: { type: "Strict" } })}
+      />,
+    );
+    expect(placeholders(root.container)).toEqual([
+      ["error", "Strict failed: schema broke"],
+    ]);
   });
 
   it("renders an element again once it changes after its component threw", () => {
@@ -1545,6 +1757,150 @@ describe("SpecRenderer", () => {
     );
   });
 
+  it.each([
+    { name: "a setState", actions: [] },
+    { name: "a handler and a setState", actions: [{ action: "refresh" }] },
+  ])(
+    "stops a watch whose actions, $name, keep changing the value it watches",
+    async ({ actions }) => {
+      const onError = vi.fn();
+      const refresh = vi.fn();
+      const store = createStateStore({ page: 0 });
+      render(
+        <SpecRenderer
+          catalog={catalog}
+          components={components}
+          state={store}
+          handlers={{ refresh }}
+          onError={onError}
+          spec={spec({
+            main: {
+              type: "Stack",
+              watch: {
+                "/page": [
+                  ...actions,
+                  {
+                    action: "setState",
+                    params: { path: "/page", value: { $calc: "${/page} + 1" } },
+                  },
+                ],
+              },
+            },
+          })}
+        />,
+      );
+      act(() => store.set("/page", 1));
+      await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+      expect(store.get("/page")).toBe(51);
+      expect(refresh).toHaveBeenCalledTimes(actions.length * 50);
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message:
+            'The watch of "main" on "/page" was stopped after 50 rounds of watches in a row',
+        }),
+        { elementId: "main" },
+      );
+
+      act(() => store.set("/page", 1));
+      await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+      expect(store.get("/page")).toBe(51);
+    },
+  );
+
+  it("stops the watches of elements that keep changing each other's values", () => {
+    const onError = vi.fn();
+    const store = createStateStore({ left: 0, right: 0 });
+    const bump = (path: string) => ({
+      action: "setState",
+      params: { path, value: { $calc: `\${${path}} + 1` } },
+    });
+    render(
+      <SpecRenderer
+        catalog={catalog}
+        components={components}
+        state={store}
+        onError={onError}
+        spec={spec({
+          main: { type: "Stack", children: ["left", "right"] },
+          left: { type: "Stack", watch: { "/left": bump("/right") } },
+          right: { type: "Stack", watch: { "/right": bump("/left") } },
+        })}
+      />,
+    );
+    act(() => store.set("/left", 1));
+    expect(store.getState()).toEqual({ left: 26, right: 25 });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), {
+      elementId: "left",
+    });
+  });
+
+  it("keeps running a watch that settles after changing the value it watches", async () => {
+    const onError = vi.fn();
+    const store = createStateStore({ page: 0 });
+    render(
+      <SpecRenderer
+        catalog={catalog}
+        components={components}
+        state={store}
+        onError={onError}
+        spec={spec({
+          main: {
+            type: "Stack",
+            watch: {
+              "/page": {
+                action: "setState",
+                params: { path: "/page", value: { $calc: "min(${/page}, 3)" } },
+              },
+            },
+          },
+        })}
+      />,
+    );
+    for (let page = 4; page < 64; page++) {
+      act(() => store.set("/page", page));
+      expect(store.get("/page")).toBe(3);
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+    }
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("runs the watches of more than 50 elements for one change", () => {
+    const onError = vi.fn();
+    const store = createStateStore({ page: 0, seen: {} });
+    const ids = Array.from({ length: 60 }, (_, index) => `item${index}`);
+    render(
+      <SpecRenderer
+        catalog={catalog}
+        components={components}
+        state={store}
+        onError={onError}
+        spec={spec({
+          main: { type: "Stack", children: ids },
+          ...Object.fromEntries(
+            ids.map((id) => [
+              id,
+              {
+                type: "Stack",
+                watch: {
+                  "/page": {
+                    action: "setState",
+                    params: { path: `/seen/${id}`, value: { $state: "/page" } },
+                  },
+                },
+              },
+            ]),
+          ),
+        })}
+      />,
+    );
+    act(() => store.set("/page", 1));
+    expect(store.get("/seen")).toEqual(
+      Object.fromEntries(ids.map((id) => [id, 1])),
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("does not dispatch a watch for streamed model state writes", () => {
     const refresh = vi.fn();
     const draw = (x: number) => (
@@ -1733,6 +2089,31 @@ describe("SpecRenderer", () => {
       />,
     );
     act(() => store.seed({ x: 1 }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not dispatch a watch when the store is swapped for another createStateStore store", () => {
+    const refresh = vi.fn();
+    const draw = (store: SpecStateStore) => (
+      <SpecRenderer
+        components={components}
+        state={store}
+        handlers={{ refresh }}
+        spec={spec({
+          main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
+        })}
+      />
+    );
+    const first = createStateStore({ x: 0 });
+    const second = createStateStore({ x: 0 });
+    second.set("/x", 1);
+    const view = render(draw(first));
+    view.rerender(draw(second));
+    view.rerender(draw(first));
+    view.rerender(draw(second));
+    expect(refresh).not.toHaveBeenCalled();
+
+    act(() => second.set("/x", 2));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

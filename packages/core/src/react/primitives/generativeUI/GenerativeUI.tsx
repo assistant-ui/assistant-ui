@@ -89,25 +89,36 @@ const renderNode = (
     return null;
   }
 
-  const { component, props, children, key } = node;
+  const { component, props, children } = node;
+  // `key` is parsed JSON and can hold any value. React coerces a key to a
+  // string when it creates the element, and that throws for some objects.
+  const key =
+    typeof node.key === "string" || typeof node.key === "number"
+      ? node.key
+      : path;
 
   const Resolved = Object.hasOwn(components, component)
     ? components[component]
     : undefined;
   if (!Resolved) {
     if (Fallback) {
-      return <Fallback key={key ?? path} component={component} props={props} />;
+      return <Fallback key={key} component={component} props={props} />;
     }
     throw new GenerativeUIRenderError(component);
   }
 
-  return createElement(
-    Resolved,
-    { ...(props ?? {}), key: key ?? path },
-    ...toNodeList(children).map((child, i) =>
-      renderNode(child, components, Fallback, `${path}/${i}`, depth + 1),
-    ),
+  const rendered = toNodeList(children).map((child, i) =>
+    renderNode(child, components, Fallback, `${path}/${i}`, depth + 1),
   );
+  // The child count comes from the spec, so the children are handed over as a
+  // prop: spread into the call, a long enough list would exhaust the stack.
+  return createElement(Resolved, {
+    ...(props ?? {}),
+    key,
+    ...(rendered.length > 0 && {
+      children: rendered.length === 1 ? rendered[0] : rendered,
+    }),
+  });
 };
 
 /**

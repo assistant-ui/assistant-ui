@@ -237,6 +237,157 @@ describe("defineCatalog", () => {
       { path: "/", message: "invalid" },
     ]);
   });
+
+  it("reports a Standard Schema that throws or answers with a promise as not validated", () => {
+    // A rejecting promise is what Zod returns once its synchronous run throws.
+    const schema = (validate: () => never | Promise<never>): PropsSchema => ({
+      "~standard": { version: 1, vendor: "test", validate },
+    });
+    const catalog = defineCatalog({
+      components: {
+        Rejects: {
+          description: "r",
+          props: schema(() => Promise.reject(new RangeError("too deep"))),
+        },
+        Throws: {
+          description: "t",
+          props: schema(() => {
+            throw new RangeError("too deep");
+          }),
+        },
+        Pending: {
+          description: "p",
+          props: schema(() => new Promise<never>(() => {})),
+        },
+      },
+      actions: {
+        open: {
+          description: "o",
+          params: schema(() => Promise.reject(new RangeError("too deep"))),
+        },
+      },
+    });
+
+    const notValidated = [{ path: "/", message: "could not be validated" }];
+    expect(catalog.validateProps("Rejects", {})).toEqual(notValidated);
+    expect(catalog.validateProps("Throws", {})).toEqual(notValidated);
+    expect(catalog.validateProps("Pending", {})).toEqual(notValidated);
+    expect(catalog.validateParams("open", {})).toEqual(notValidated);
+    expect(
+      validateSpec(
+        {
+          root: "main",
+          elements: { main: { type: "Rejects", props: { src: "x" } } },
+        },
+        catalog,
+      ),
+    ).toMatchObject({
+      ok: false,
+      issues: [
+        {
+          code: "invalid-props",
+          path: "/elements/main/props",
+          message: 'Rejects "main" prop could not be validated.',
+        },
+      ],
+    });
+  });
+});
+
+describe("schema issues", () => {
+  const wrongTags = Array.from({ length: 250 }, () => 0);
+  const standardGroups: PropsSchema = {
+    "~standard": {
+      version: 1,
+      vendor: "test",
+      validate: (value) => {
+        const { groups } = value as { groups: Record<string, unknown[]> };
+        return {
+          issues: Object.entries(groups).flatMap(([name, tags]) =>
+            tags.map((_, index) => ({
+              message: "expected string",
+              path: ["groups", { key: name }, index],
+            })),
+          ),
+        };
+      },
+    },
+  };
+  const jsonGroups: PropsSchema = {
+    type: "object",
+    properties: {
+      groups: {
+        type: "object",
+        additionalProperties: { type: "array", items: { type: "string" } },
+      },
+    },
+  };
+  const tagCatalog = defineCatalog({
+    components: {
+      Button: { description: "b", props: standardGroups, events: ["press"] },
+      Link: { description: "l", props: jsonGroups },
+    },
+    actions: {
+      saveTags: { description: "s", params: standardGroups },
+      sortTags: { description: "s", params: jsonGroups },
+    },
+  });
+
+  it("writes the path of a Standard Schema issue as a JSON Pointer", () => {
+    expect(
+      tagCatalog
+        .validateParams("saveTags", { groups: { "a/b~c": [0, 0], "": [0] } })
+        .map((issue) => issue.path),
+    ).toEqual(["/groups/a~1b~0c/0", "/groups/a~1b~0c/1", "/groups//0"]);
+  });
+
+  it("reports the first 100 issues of a value", () => {
+    // The key is part of every issue's path, so a long key over many wrong
+    // values is what the limit has to hold back.
+    const groups = { ["g".repeat(500)]: wrongTags };
+    for (const issues of [
+      tagCatalog.validateProps("Button", { groups }),
+      tagCatalog.validateProps("Link", { groups }),
+      tagCatalog.validateParams("saveTags", { groups }),
+      tagCatalog.validateParams("sortTags", { groups }),
+    ]) {
+      expect(issues).toHaveLength(100);
+      expect(issues[99]?.path).toBe(`/groups/${"g".repeat(500)}/99`);
+    }
+  });
+
+  it("reports the first 100 over all elements", () => {
+    const { ok, issues } = validateSpec(
+      {
+        root: "save",
+        elements: {
+          save: {
+            type: "Button",
+            props: { groups: { a: wrongTags.slice(0, 60) } },
+            on: {
+              press: {
+                action: "saveTags",
+                params: { groups: { b: wrongTags.slice(0, 30) } },
+              },
+            },
+          },
+          sort: {
+            type: "Link",
+            props: { groups: { c: wrongTags } },
+          },
+        },
+      },
+      tagCatalog,
+    );
+
+    expect(ok).toBe(false);
+    expect(issues.filter((issue) => issue.severity === "error")).toHaveLength(
+      100,
+    );
+    expect(issues[59]?.path).toBe("/elements/save/props/groups/a/59");
+    expect(issues[89]?.path).toBe("/elements/save/on/press/params/groups/b/29");
+    expect(issues[99]?.path).toBe("/elements/sort/props/groups/c/9");
+  });
 });
 
 describe("built-in actions", () => {
@@ -564,6 +715,28 @@ describe("validateSpec", () => {
     expect(validateSpec(spec, catalog)).toEqual({ ok: true, issues: [] });
   });
 
+  it("escapes a long element id once, not again for each of its slots", () => {
+    const spec = validSpec();
+    const id = `•${"~".repeat(20_000)}`;
+    spec.elements["main"]!.children = ["card", id];
+    spec.elements[id] = {
+      type: "Metric",
+      props: { label: "Note", value: 1 },
+      slots: {
+        ...Object.fromEntries(
+          Array.from({ length: 20_000 }, (_, i) => [`s${i}`, []]),
+        ),
+        "a/b": ["m"],
+      },
+    };
+    const started = performance.now();
+    const { issues } = validateSpec(spec, catalog);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(issues.map((issue) => [issue.code, issue.path])).toEqual([
+      ["unknown-slot", `/elements/•${"~0".repeat(20_000)}/slots/a~1b`],
+    ]);
+  });
+
   it("reports formulas that cannot run in props, visibility, and action params", () => {
     const spec = validSpec();
     spec.elements["card"]!.props = {
@@ -730,7 +903,7 @@ describe("state store and actions", () => {
     });
     const results = await dispatch(
       [
-        { action: "refresh" },
+        { action: "refresh", params: { range: "7d" } },
         { action: "setState", params: { path: "/done", value: true } },
       ],
       {},
@@ -976,7 +1149,10 @@ describe("state store and actions", () => {
     );
     expect(
       onError.mock.calls.map(([error]) => (error as Error).message),
-    ).toEqual(['Unknown action "explode"', "setState needs a string `path`"]);
+    ).toEqual([
+      'Unknown action "explode"',
+      'Action "setState" params path is required',
+    ]);
   });
 });
 
@@ -1079,6 +1255,56 @@ describe("resolved action params", () => {
       {},
     );
     expect(refresh).toHaveBeenCalledWith({ range: "7d" }, expect.anything());
+  });
+
+  it("checks params written as literals before the confirmation or the handler runs", async () => {
+    const pages = defineCatalog({
+      components: {},
+      actions: {
+        openPage: {
+          description: "Opens a help page.",
+          params: {
+            type: "object",
+            properties: {
+              url: { type: "string", enum: ["https://help.example.com/"] },
+            },
+            required: ["url"],
+          },
+          confirm: true,
+        },
+      },
+    });
+    const openPage = vi.fn();
+    const confirm = vi.fn(() => true);
+    const onError = vi.fn();
+    const dispatch = createActionDispatcher({
+      store: createStateStore(),
+      catalog: pages,
+      confirm,
+      handlers: { openPage },
+      onError,
+    });
+    const binding = { action: "openPage", params: { url: "javascript:bad()" } };
+    expect(pages.validateParams("openPage", binding.params)).toHaveLength(1);
+    await dispatch(binding, { kind: "event" });
+    await dispatch({ action: "openPage" }, { kind: "event" });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(openPage).not.toHaveBeenCalled();
+    expect(
+      onError.mock.calls.map(([error]) => (error as Error).message),
+    ).toEqual([
+      'Action "openPage" params url must be one of "https://help.example.com/"',
+      'Action "openPage" params url is required',
+    ]);
+
+    await dispatch(
+      { action: "openPage", params: { url: "https://help.example.com/" } },
+      { kind: "event" },
+    );
+    expect(openPage).toHaveBeenCalledWith(
+      { url: "https://help.example.com/" },
+      expect.anything(),
+    );
   });
 
   it("passes an expression that resolves to nothing through", async () => {

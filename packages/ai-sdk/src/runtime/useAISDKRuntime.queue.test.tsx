@@ -550,6 +550,8 @@ describe("useAISDKRuntime unstable_enableMessageQueue", () => {
           toolName: "weather",
           input: {},
         },
+        // finish() ends text part "t"; left unopened, the stream errors and the run fails
+        { type: "text-start", id: "t" },
       );
       harness.requests[0]!.finish();
     });

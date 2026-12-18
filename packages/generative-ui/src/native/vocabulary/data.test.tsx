@@ -209,6 +209,37 @@ describe("data vocabulary on React Native", () => {
     expect(cells[1]!.getAttribute("aria-label")).toBe("Price: $12.00");
   });
 
+  it("shortens a long label where every cell or bar repeats it", () => {
+    const label = "Sales ".repeat(50);
+    const short = `${label.slice(0, 100)}…`;
+    const native = renderNativeSpec(
+      spec({
+        main: { type: "Col", children: ["table", "chart"] },
+        table: {
+          type: "Table",
+          props: { columns: [{ label }], rows: [[1], [2]] },
+        },
+        chart: {
+          type: "Chart",
+          props: {
+            variant: "bar",
+            series: [{ label, data: [{ value: 1 }, { value: 2 }] }],
+          },
+        },
+      }),
+    ).container;
+    expect(native.textContent).toContain(label);
+    expect(
+      [...native.querySelectorAll('[data-testid="table-cell"]')].map((cell) =>
+        cell.getAttribute("aria-label"),
+      ),
+    ).toEqual([`${short}: 1`, `${short}: 2`]);
+    expect(bars(native).map((bar) => bar.getAttribute("aria-label"))).toEqual([
+      `${short}, 1: 1`,
+      `${short}, 2: 2`,
+    ]);
+  });
+
   it("cycles Table sorting with the web and forgets it when disabled", async () => {
     const native = renderNativeSpec(table(true));
     expect(

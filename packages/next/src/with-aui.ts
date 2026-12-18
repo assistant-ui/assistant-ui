@@ -126,9 +126,11 @@ export function withAui<T extends NextConfigLike>(
     webpack(config: any, context: any) {
       // Turbopack-only facade; under webpack, import concrete builds explicitly
       // with `?generative-env=server` / `=client`.
+      // Like the Turbopack rules, this one has no `node_modules` exclusion: a
+      // `"use generative"` module from an installed package that misses the
+      // loader is bundled as written, backend `execute` and all.
       config.module.rules.push({
         test: /\.[cm]?[jt]sx?$/,
-        exclude: /node_modules/,
         use: [loader],
       });
 

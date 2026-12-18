@@ -8,6 +8,7 @@ import {
   READY_MESSAGE,
   type ClearStorageResult,
   type ConsoleEntry,
+  type ConsoleLevel,
   type DisplayMode,
   type EndResult,
   type FrameInspection,
@@ -16,6 +17,7 @@ import {
   type McpAppInitializeParams,
   type ScreenshotOptions,
   type WidgetError,
+  type WidgetErrorKind,
   type WidgetSize,
 } from "./protocol";
 import {
@@ -251,7 +253,7 @@ const prefersReducedMotion = () =>
 
 const promptText = (params: UiMessageParams) => {
   const content = params.content ?? [];
-  return Object.keys(content)
+  const texts = Object.keys(content)
     .filter((key) => {
       const index = Number(key);
       return (
@@ -269,8 +271,13 @@ const promptText = (params: UiMessageParams) => {
         part.type === "text" &&
         typeof part.text === "string",
     )
-    .map((part) => part.text)
-    .join("\n");
+    .map((part) => part.text);
+  let length = texts.length - 1;
+  for (const text of texts) length += text.length;
+  if (length > MAX_STATE_LENGTH) {
+    throw new RpcError(RPC_ERROR.invalidParams, "ui/message text is too long");
+  }
+  return texts.join("\n");
 };
 
 const VALID_DISPLAY_MODES = [
@@ -370,6 +377,85 @@ const isPlainJson = (state: unknown): boolean => {
   return check(state);
 };
 
+// The frame applies these caps too, but widget code can answer in its place.
+const MAX_ERRORS = 50;
+const MAX_CONSOLE = 200;
+const MAX_MESSAGE = 1000;
+
+const WIDGET_ERROR_KINDS = [
+  "error",
+  "unhandledrejection",
+  "csp",
+  "resource",
+  "script",
+] as const satisfies readonly WidgetErrorKind[];
+
+const CONSOLE_LEVELS = [
+  "log",
+  "info",
+  "warn",
+  "error",
+  "debug",
+] as const satisfies readonly ConsoleLevel[];
+
+const truncate = (text: string) =>
+  text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}…` : text;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+const isSize = (value: unknown): value is number =>
+  isFiniteNumber(value) && value >= 0;
+
+const getWidgetError = (value: unknown): WidgetError | undefined => {
+  if (!isRecord(value)) return undefined;
+  const { kind, message, source, line, column, stack } = value;
+  if (typeof message !== "string") return undefined;
+  return {
+    kind: WIDGET_ERROR_KINDS.find((known) => known === kind) ?? "error",
+    message: truncate(message),
+    ...(typeof source === "string" ? { source: truncate(source) } : {}),
+    ...(isFiniteNumber(line) ? { line } : {}),
+    ...(isFiniteNumber(column) ? { column } : {}),
+    ...(typeof stack === "string" ? { stack: truncate(stack) } : {}),
+  };
+};
+
+const getConsoleEntry = (value: unknown): ConsoleEntry | undefined => {
+  if (!isRecord(value)) return undefined;
+  const { level, message } = value;
+  if (typeof message !== "string") return undefined;
+  return {
+    level: CONSOLE_LEVELS.find((known) => known === level) ?? "log",
+    message: truncate(message),
+  };
+};
+
+const getList = <T>(
+  value: unknown,
+  limit: number,
+  get: (item: unknown) => T | undefined,
+): T[] =>
+  Array.isArray(value)
+    ? value.slice(0, limit).flatMap((item) => get(item) ?? [])
+    : [];
+
+const getInspection = (value: unknown): FrameInspection => {
+  const inspection = isRecord(value) ? value : {};
+  const size = isRecord(inspection["size"]) ? inspection["size"] : {};
+  return {
+    kind: inspection["kind"] === "svg" ? "svg" : "html",
+    ended: inspection["ended"] === true,
+    size: {
+      width: isSize(size["width"]) ? size["width"] : 0,
+      height: isSize(size["height"]) ? size["height"] : 0,
+    },
+    blank: inspection["blank"] === true,
+    errors: getList(inspection["errors"], MAX_ERRORS, getWidgetError),
+    console: getList(inspection["console"], MAX_CONSOLE, getConsoleEntry),
+  };
+};
+
 const isAppInfo = (
   value: unknown,
 ): value is NonNullable<McpAppInitializeParams["appInfo"]> =>
@@ -403,6 +489,25 @@ const getInitializeParams = (params: unknown): McpAppInitializeParams => {
     ...(typeof params["protocolVersion"] === "string"
       ? { protocolVersion: params["protocolVersion"] }
       : {}),
+  };
+};
+
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** The capture runs beside widget code, which can replace what produces it. */
+const readScreenshot = (value: unknown): Screenshot => {
+  if (
+    !isRecord(value) ||
+    typeof value["dataUrl"] !== "string" ||
+    !PNG_DATA_URL.test(value["dataUrl"]) ||
+    !isSize(value["width"]) ||
+    !isSize(value["height"])
+  )
+    throw new Error("Widget frame returned no screenshot");
+  return {
+    dataUrl: value["dataUrl"],
+    width: value["width"],
+    height: value["height"],
   };
 };
 
@@ -510,17 +615,20 @@ export function createWidget(options: CreateWidgetOptions): WidgetHandle {
       }
       case METHODS.openLink: {
         const url = p["url"];
-        let protocol = "";
+        let target: URL | undefined;
         try {
-          protocol = typeof url === "string" ? new URL(url).protocol : "";
+          if (typeof url === "string") target = new URL(url);
         } catch {}
-        if (protocol !== "http:" && protocol !== "https:") {
+        if (
+          !target ||
+          (target.protocol !== "http:" && target.protocol !== "https:")
+        ) {
           throw new RpcError(
             RPC_ERROR.invalidParams,
             "ui/open-link requires an http(s) URL",
           );
         }
-        await (options.onOpenLink ?? defaultOpenLink)(url as string);
+        await (options.onOpenLink ?? defaultOpenLink)(target.href);
         return {};
       }
       case METHODS.callTool: {
@@ -721,15 +829,19 @@ export function createWidget(options: CreateWidgetOptions): WidgetHandle {
                 applySize(session, { width: p["width"], height: p["height"] });
               }
               return;
-            case METHODS.error:
-              if (session === activeSession) reportError(p as WidgetError);
+            case METHODS.error: {
+              const error = getWidgetError(p);
+              if (error && session === activeSession) reportError(error);
               return;
-            case METHODS.log:
-              if (session === activeSession) {
-                options.onLog?.(p as ConsoleEntry);
-                emit("log", p as ConsoleEntry);
+            }
+            case METHODS.log: {
+              const entry = getConsoleEntry(p);
+              if (entry && session === activeSession) {
+                options.onLog?.(entry);
+                emit("log", entry);
               }
               return;
+            }
             case METHODS.widgetState:
               if (session !== pendingSession && session !== activeSession)
                 return;
@@ -1008,11 +1120,13 @@ export function createWidget(options: CreateWidgetOptions): WidgetHandle {
       lastToolResult = { result };
       notify(METHODS.toolResult, result);
     },
-    screenshot(screenshotOptions) {
-      return request<Screenshot>(METHODS.screenshot, screenshotOptions ?? {});
+    async screenshot(screenshotOptions) {
+      return readScreenshot(
+        await request<unknown>(METHODS.screenshot, screenshotOptions ?? {}),
+      );
     },
     async inspect() {
-      const inspection = await request<FrameInspection>(METHODS.inspect);
+      const inspection = getInspection(await request(METHODS.inspect));
       return { ...inspection, code };
     },
     on(event, listener) {

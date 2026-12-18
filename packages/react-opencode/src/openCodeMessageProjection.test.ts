@@ -499,6 +499,75 @@ describe("projectOpenCodeThreadMessages", () => {
     ]);
   });
 
+  it.each([
+    ["an attachment without a url", [{ type: "file", mime: "image/png" }]],
+    ["an attachment whose url is not a string", [{ type: "file", url: 1 }]],
+    ["a null attachment", [null]],
+    ["attachments that are not a list", "data:image/png;base64,aW1hZ2U="],
+  ])("leaves out %s instead of throwing", (_name, malformed) => {
+    const attachment = {
+      id: "file-1",
+      sessionID: "ses_1",
+      messageID: "assistant-1",
+      type: "file",
+      mime: "image/png",
+      url: "data:image/png;base64,aW1hZ2U=",
+    };
+    const state: OpenCodeThreadState = {
+      ...createOpenCodeThreadState("ses_1"),
+      messageOrder: ["assistant-1"],
+      messagesById: {
+        "assistant-1": {
+          id: "assistant-1",
+          info: {
+            id: "assistant-1",
+            role: "assistant",
+            sessionID: "ses_1",
+            time: { created: 1 },
+            finish: "stop",
+          } as never,
+          parts: [
+            {
+              id: "tool-1",
+              callID: "call-1",
+              sessionID: "ses_1",
+              messageID: "assistant-1",
+              type: "tool",
+              tool: "screenshot",
+              state: {
+                status: "completed",
+                input: {},
+                output: "1 image",
+                title: "screenshot",
+                metadata: {},
+                time: { start: 1, end: 2 },
+                attachments: Array.isArray(malformed)
+                  ? [...malformed, attachment]
+                  : malformed,
+              },
+            } as never,
+          ],
+          shadowParts: undefined,
+        },
+      },
+    };
+
+    const [message] = projectOpenCodeThreadMessages(state);
+
+    expect(message?.content).toMatchObject([
+      {
+        type: "tool-call",
+        toolCallId: "call-1",
+        modelContent: [
+          { type: "text", text: "1 image" },
+          ...(Array.isArray(malformed)
+            ? [{ type: "file", data: "aW1hZ2U=", mediaType: "image/png" }]
+            : []),
+        ],
+      },
+    ]);
+  });
+
   it("projects Task child sessions into nested tool-call messages", () => {
     const grandchildState: OpenCodeThreadState = {
       ...createOpenCodeThreadState("ses_grandchild"),
@@ -956,6 +1025,145 @@ describe("projectOpenCodeThreadMessages", () => {
         },
       },
     ]);
+  });
+
+  it("attaches a request only to the call in the message it names", () => {
+    const assistant = (id: string, created: number, state: unknown) => ({
+      id,
+      info: {
+        id,
+        role: "assistant",
+        sessionID: "ses_1",
+        parentID: "user-1",
+        modelID: "model",
+        providerID: "provider",
+        mode: "primary",
+        path: { cwd: "/", root: "/" },
+        cost: 0,
+        tokens: {
+          input: 0,
+          output: 0,
+          reasoning: 0,
+          cache: { read: 0, write: 0 },
+        },
+        time: { created },
+      } as never,
+      parts: [
+        {
+          id: `tool-${id}`,
+          // some providers restart call numbering at zero in every response
+          callID: "call_0",
+          sessionID: "ses_1",
+          messageID: id,
+          type: "tool",
+          tool: "bash",
+          state,
+        } as never,
+      ],
+      shadowParts: undefined,
+    });
+    const request = (id: string, messageID: string) => ({
+      id,
+      sessionId: "ses_1",
+      permission: "bash",
+      patterns: [],
+      metadata: {},
+      always: [],
+      askedAt: 1000,
+      raw: {} as never,
+      tool: { messageID, callID: "call_0" },
+    });
+    const base = createOpenCodeThreadState("ses_1");
+    const state: OpenCodeThreadState = {
+      ...base,
+      interactions: {
+        ...base.interactions,
+        permissions: {
+          pending: { permission_2: request("permission_2", "assistant-2") },
+          resolved: {},
+        },
+      },
+      messageOrder: ["assistant-1", "assistant-2"],
+      messagesById: {
+        "assistant-1": assistant("assistant-1", 1, {
+          status: "completed",
+          input: { command: "git status" },
+          output: "clean",
+          title: "git status",
+          metadata: {},
+          time: { start: 1, end: 2 },
+        }),
+        "assistant-2": assistant("assistant-2", 3, {
+          status: "running",
+          input: { command: "rm -rf build" },
+          time: { start: 3 },
+        }),
+      },
+    };
+
+    const [message] = projectOpenCodeThreadMessages(state);
+    expect(message?.content).toMatchObject([
+      { type: "tool-call", toolCallId: "call_0", result: "clean" },
+      {
+        type: "tool-call",
+        toolCallId: "call_0",
+        args: { command: "rm -rf build" },
+        approval: { id: "permission_2" },
+      },
+    ]);
+    expect(message?.content[0]).not.toHaveProperty("approval");
+
+    const resolved = projectOpenCodeThreadMessages({
+      ...state,
+      interactions: {
+        ...state.interactions,
+        permissions: {
+          pending: {},
+          resolved: {
+            permission_1: {
+              request: request("permission_1", "assistant-1"),
+              reply: "once",
+              respondedAt: 2000,
+            },
+          },
+        },
+      },
+    });
+    expect(resolved[0]?.content[0]).toMatchObject({
+      approval: { id: "permission_1", approved: true },
+    });
+    expect(resolved[0]?.content[1]).not.toHaveProperty("approval");
+    expect(resolved[0]?.status).toEqual({ type: "running" });
+
+    const asked = projectOpenCodeThreadMessages({
+      ...state,
+      interactions: {
+        permissions: { pending: {}, resolved: {} },
+        questions: {
+          pending: {
+            question_2: {
+              id: "question_2",
+              sessionID: "ses_1",
+              questions: [
+                {
+                  question: "Continue?",
+                  header: "Confirm",
+                  options: [{ label: "Yes", description: "Proceed" }],
+                },
+              ],
+              askedAt: 1000,
+              tool: { messageID: "assistant-2", callID: "call_0" },
+            },
+          },
+          answered: {},
+          rejected: {},
+        },
+      },
+    });
+    expect(asked[0]?.content[0]).not.toHaveProperty("approval");
+    expect(asked[0]?.content[1]).toMatchObject({
+      approval: { id: "question_2", display: "questions" },
+    });
   });
 
   it("marks assistant messages with pending question requests as requires-action", () => {

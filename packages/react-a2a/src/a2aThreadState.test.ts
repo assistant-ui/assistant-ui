@@ -40,6 +40,13 @@ const surfaceMessage: A2AMessage = {
   ],
 };
 
+const write = (path: string, value: unknown) => ({
+  data: {
+    version: "v0.9",
+    updateDataModel: { surfaceId: "summary", path, value },
+  },
+});
+
 describe("reduceA2AThreadState", () => {
   it("creates and updates a task from status events without dropping its artifacts", () => {
     const initial = createA2AThreadState();
@@ -161,6 +168,142 @@ describe("reduceA2AThreadState", () => {
     expect(complete.a2uiState.has("summary")).toBe(true);
     expect(complete.a2uiState).not.toBe(first.a2uiState);
     expect(complete.a2uiMessageIds.has("message-1")).toBe(true);
+  });
+
+  it("applies a task snapshot's history, artifacts, and status message in order, once per message id", () => {
+    const snapshot = reduceA2AThreadState(createA2AThreadState(), {
+      type: "taskSnapshot",
+      task: {
+        id: "task-1",
+        status: {
+          state: "working",
+          message: {
+            messageId: "message-4",
+            role: "agent",
+            parts: [write("/step", "status")],
+          },
+        },
+        history: [
+          surfaceMessage,
+          {
+            messageId: "message-2",
+            role: "agent",
+            parts: [write("/step", "history"), write("/history", true)],
+          },
+          {
+            messageId: "message-3",
+            role: "user",
+            parts: [write("/user", true)],
+          },
+          {
+            messageId: "message-2",
+            role: "agent",
+            parts: [write("/replayed", true)],
+          },
+        ],
+        artifacts: [
+          {
+            artifactId: "file-1",
+            parts: [write("/step", "artifact"), write("/artifact", true)],
+          },
+        ],
+      },
+    });
+
+    expect(snapshot.a2uiState.get("summary")?.dataModel).toEqual({
+      step: "status",
+      history: true,
+      artifact: true,
+    });
+    expect([...snapshot.a2uiMessageIds]).toEqual([
+      "message-1",
+      "message-2",
+      "message-4",
+    ]);
+  });
+
+  it("skips history applied before a partial task snapshot replays it", () => {
+    const first = reduceA2AThreadState(createA2AThreadState(), {
+      type: "a2uiMessage",
+      message: surfaceMessage,
+    });
+    const live = reduceA2AThreadState(first, {
+      type: "a2uiMessage",
+      message: {
+        messageId: "message-2",
+        role: "agent",
+        parts: [write("/live", true)],
+      },
+    });
+    const partial = reduceA2AThreadState(live, {
+      type: "taskSnapshot",
+      task: {
+        id: "task-1",
+        status: { state: "working" },
+        history: [
+          surfaceMessage,
+          {
+            messageId: "message-3",
+            role: "agent",
+            parts: [write("/next", true)],
+          },
+        ],
+      },
+    });
+
+    expect(partial.a2uiState.get("summary")?.dataModel).toEqual({
+      live: true,
+      next: true,
+    });
+    expect([...partial.a2uiMessageIds]).toEqual([
+      "message-1",
+      "message-2",
+      "message-3",
+    ]);
+    expect(live.a2uiState.get("summary")?.dataModel).toEqual({ live: true });
+  });
+
+  it("stays linear over a task snapshot whose history keeps writing to a large surface", () => {
+    const message = (index: number, data: unknown): A2AMessage => ({
+      messageId: `message-${index}`,
+      role: "agent",
+      parts: [{ data }],
+    });
+    const history = [
+      message(0, [
+        { version: "v0.9", createSurface: { surfaceId: "summary" } },
+        {
+          version: "v0.9",
+          updateDataModel: {
+            surfaceId: "summary",
+            value: Object.fromEntries(
+              Array.from({ length: 10_000 }, (_, index) => [`k${index}`, 0]),
+            ),
+          },
+        },
+      ]),
+      ...Array.from({ length: 2_000 }, (_, index) =>
+        message(index + 1, {
+          version: "v0.9",
+          updateDataModel: { surfaceId: "summary", path: "/k0", value: index },
+        }),
+      ),
+    ];
+
+    const started = performance.now();
+    const snapshot = reduceA2AThreadState(createA2AThreadState(), {
+      type: "taskSnapshot",
+      task: {
+        id: "task-1",
+        status: { state: "completed" },
+        history,
+        artifacts: [],
+      },
+    });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(snapshot.a2uiState.get("summary")?.dataModel).toMatchObject({
+      k0: 1_999,
+    });
   });
 
   it.each(["completed", "failed", "canceled", "rejected"] as const)(

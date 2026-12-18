@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderMermaidSVG } from "beautiful-mermaid";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MermaidDiagram } from "./mermaid-diagram";
 
@@ -19,6 +20,11 @@ const adoptedCss = () =>
   document.adoptedStyleSheets
     .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
     .join("\n");
+
+const openZoom = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Expand diagram" }));
+  return screen.getByRole("dialog", { name: "Diagram" });
+};
 
 describe("MermaidDiagram", () => {
   beforeEach(() => {
@@ -167,6 +173,8 @@ describe("MermaidDiagram", () => {
   it.each([
     ["a dangling edge", "graph TD\n  A --> "],
     ["a dangling labeled edge", "flowchart LR\n  A -->|label|"],
+    ["a dangling dotted edge", "graph TD\n  A -.-> "],
+    ["a dangling edge after a complete one", "graph TD\n  A --> B ==> "],
     ["an empty diagram", "graph TD"],
   ])("shows the fallback for %s", (_, code) => {
     const { container } = render(<MermaidDiagram code={code} />);
@@ -180,6 +188,69 @@ describe("MermaidDiagram", () => {
       <MermaidDiagram code={"graph LR\n  A[a --> b] --> B"} />,
     );
 
+    expect(screen.queryByText("diagram could not be rendered")).toBeNull();
+    expect(container.querySelector("svg")).toBeTruthy();
+  });
+
+  it("gives the zoom overlay its own ids and points its references at them", () => {
+    const { container } = render(
+      <StrictMode>
+        <MermaidDiagram code={FLOW} />
+      </StrictMode>,
+    );
+    const overlay = openZoom();
+
+    const ids = (root: Element) =>
+      [...root.querySelectorAll("[id]")].map((el) => el.id);
+    const markerEnds = (root: Element) =>
+      [...root.querySelectorAll("[marker-end]")].map((el) =>
+        el.getAttribute("marker-end"),
+      );
+    expect(ids(container)).toEqual(["arrowhead", "arrowhead-start"]);
+    expect(ids(overlay)).toEqual(["arrowhead-zoom", "arrowhead-start-zoom"]);
+    expect(markerEnds(container)).toEqual([
+      "url(#arrowhead)",
+      "url(#arrowhead)",
+    ]);
+    expect(markerEnds(overlay)).toEqual([
+      "url(#arrowhead-zoom)",
+      "url(#arrowhead-zoom)",
+    ]);
+  });
+
+  it.each([
+    [
+      "a sequence message",
+      "sequenceDiagram\n  User->>kid=: verify onmouseover=alert(1) token",
+      ".message",
+    ],
+    [
+      "a class relationship",
+      'classDiagram\n  A "x onmouseover=alert(1) y" --> "1" B : id=',
+      ".class-relationship",
+    ],
+  ])(
+    "keeps the label of %s out of the zoom overlay's attribute names",
+    (_, code, selector) => {
+      const { container } = render(<MermaidDiagram code={code} />);
+      const overlay = openZoom();
+
+      const attributeNames = (root: Element) =>
+        [...(root.querySelector(selector)?.attributes ?? [])].map(
+          (attr) => attr.name,
+        );
+      expect(attributeNames(container)).toContain("data-label");
+      expect(attributeNames(overlay)).toEqual(attributeNames(container));
+    },
+  );
+
+  it("checks a long run of link characters in linear time", () => {
+    const code = `graph TD\n  A --> B\n  A ${"-".repeat(60_000)} B`;
+
+    const start = performance.now();
+    const { container } = render(<MermaidDiagram code={code} />);
+
+    expect(performance.now() - start).toBeLessThan(2000);
     expect(screen.queryByText("diagram could not be rendered")).toBeNull();
     expect(container.querySelector("svg")).toBeTruthy();
   });

@@ -37,7 +37,6 @@ import type {
   RunAgentParameters,
   RunAgentResult,
 } from "@ag-ui/client";
-import jsonpatch, { type Operation } from "fast-json-patch";
 import {
   createAgUiThreadState,
   reduceAgUiThreadState,
@@ -45,6 +44,7 @@ import {
   type AgUiThreadState,
 } from "./agUiThreadState";
 import { AgUiRun } from "./AgUiRun";
+import { applyJsonPatch } from "./json-patch";
 import type { Logger } from "./logger";
 import { readMcpAppResourceUri, toolContentText } from "./mcp-tool-result";
 import type {
@@ -502,6 +502,14 @@ export class AgUiThreadController {
 
   attachRuntime(runtime: AssistantRuntime) {
     this.runtime = runtime;
+  }
+
+  /**
+   * The messages applied next come from storage, so a tool call in them
+   * without a result is history and never runs its frontend `execute`.
+   */
+  markNextMessagesAsHistory(): void {
+    this.runtime?.thread.unstable_notifySessionReset();
   }
 
   detachRuntime() {
@@ -3582,15 +3590,13 @@ export class AgUiThreadController {
       case "STATE_DELTA": {
         if (event.delta.length === 0) break;
         try {
-          const result = jsonpatch.applyPatch(
+          const snapshot = applyJsonPatch(
             this.state.stateSnapshot ?? {},
-            event.delta as Operation[],
-            /* validateOperation */ true,
-            /* mutateDocument */ false,
+            event.delta,
           );
           this.dispatch({
             type: "stateSnapshot",
-            snapshot: result.newDocument as ReadonlyJSONValue,
+            snapshot: snapshot as ReadonlyJSONValue,
           });
           this.updateActiveAssistantState(activeAssistantId, true);
         } catch (error) {

@@ -1,12 +1,21 @@
 const SAVE_DELAY_MS = 500;
 
-/** The snapshot as JSON only when it is plain JSON throughout, since `JSON.stringify` quietly turns `NaN`, `undefined`, and class instances into other values, which would compare equal to a different snapshot and restore something else. */
+/** The most characters of JSON a snapshot may come to, the same limit a widget's state has. Every value is counted as one character plus the length of its property name and of its text, which is at most what it occupies in the JSON, and an object that appears in several places is counted at each of them, just as it is written out at each, so the work of saving has a ceiling no matter how the snapshot shares objects. */
+const MAX_SNAPSHOT_LENGTH = 1_000_000;
+
+/** The snapshot as JSON only when it is plain JSON throughout and counts no more than `MAX_SNAPSHOT_LENGTH`, since `JSON.stringify` quietly turns `NaN`, `undefined`, and class instances into other values, which would compare equal to a different snapshot and restore something else. */
 const serialize = (snapshot: unknown): string | undefined => {
+  let budget = MAX_SNAPSHOT_LENGTH;
   try {
     return JSON.stringify(
       snapshot,
       function (this: Record<string, unknown>, key: string, value: unknown) {
         const raw = this[key];
+        budget -=
+          1 +
+          (Array.isArray(this) ? 0 : key.length) +
+          (typeof raw === "string" ? raw.length : 0);
+        if (budget < 0) throw new RangeError("Snapshot is too large");
         if (
           raw === null ||
           typeof raw === "string" ||

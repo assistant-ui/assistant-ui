@@ -139,6 +139,48 @@ describe("computeGrid", () => {
     expect(diffDays).toBeGreaterThanOrEqual(364);
     expect(diffDays).toBeLessThanOrEqual(371);
   });
+
+  it("keeps a range of ten years whole", () => {
+    const result = computeGrid({
+      data: [{ date: "2015-01-12", count: 5 }],
+      start: "2015-01-12", // Monday
+      end: "2025-01-18",
+      weekStart: "monday",
+    });
+
+    expect(result.cells).toHaveLength(3660);
+    expect(dateToKey(result.cells[0]!.date)).toBe("2015-01-12");
+    expect(result.cells[0]!.count).toBe(5);
+  });
+
+  it("holds a longer range to the ten years ending at end", () => {
+    const result = computeGrid({
+      data: [
+        { date: "2015-01-11", count: 3 },
+        { date: "2015-01-12", count: 5 },
+      ],
+      start: "1900-01-01",
+      end: "2025-01-18",
+      weekStart: "monday",
+    });
+
+    expect(result.cells).toHaveLength(3660);
+    expect(dateToKey(result.cells[0]!.date)).toBe("2015-01-12");
+    expect(result.cells[0]!.count).toBe(5);
+    expect(dateToKey(result.cells[result.cells.length - 1]!.date)).toBe(
+      "2025-01-18",
+    );
+    expect(result.totalWeeks).toBe(523);
+  });
+
+  it("returns no cells when a date cannot be parsed", () => {
+    expect(
+      computeGrid({ data: [], start: "invalid", end: "2025-01-18" }).cells,
+    ).toHaveLength(0);
+    expect(
+      computeGrid({ data: [], start: "2025-01-12", end: "invalid" }).cells,
+    ).toHaveLength(0);
+  });
 });
 
 describe("computeGrid across a midnight DST transition", () => {

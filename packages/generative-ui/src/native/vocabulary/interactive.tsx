@@ -441,7 +441,7 @@ function DatePickerField({
     <View style={styles.choiceField}>
       {label !== undefined ? (
         <Text style={[styles.choiceLabel, { color: fade(ink, 0.62) }]}>
-          {label}
+          {toTextContent(label)}
         </Text>
       ) : null}
       <TextInput
@@ -533,7 +533,7 @@ function ChoiceRows({
     <View style={styles.choiceField}>
       {showLabel && label !== undefined ? (
         <Text style={[styles.choiceLabel, { color: fade(ink, 0.62) }]}>
-          {label}
+          {toTextContent(label)}
         </Text>
       ) : null}
       <View
@@ -646,7 +646,7 @@ function SelectField({
     <View style={styles.choiceField}>
       {label !== undefined ? (
         <Text style={[styles.choiceLabel, { color: fade(ink, 0.62) }]}>
-          {label}
+          {toTextContent(label)}
         </Text>
       ) : null}
       {effective === "" && placeholderText ? (
@@ -894,8 +894,10 @@ function SliderField({
       );
     };
     const decimals = Math.max(precision(safeMin), precision(safeStep));
+    const stepped = safeMin + index * safeStep;
     const next = clamp(
-      Number((safeMin + index * safeStep).toFixed(decimals)),
+      // toFixed throws above 100 digits, so a finer grid is kept unrounded.
+      decimals > 100 ? stepped : Number(stepped.toFixed(decimals)),
       safeMin,
       safeMax,
     );
@@ -908,7 +910,7 @@ function SliderField({
     <View style={styles.choiceField}>
       {label !== undefined ? (
         <Text style={[styles.choiceLabel, { color: fade(ink, 0.62) }]}>
-          {label}
+          {toTextContent(label)}
         </Text>
       ) : null}
       <View style={styles.stepperRow}>
@@ -1121,7 +1123,7 @@ function CheckboxGroupField({
     >
       {label !== undefined ? (
         <Text style={[styles.choiceLabel, { color: fade(ink, 0.62) }]}>
-          {label}
+          {toTextContent(label)}
         </Text>
       ) : null}
       {progress ? (

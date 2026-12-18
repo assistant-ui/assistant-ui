@@ -89,6 +89,15 @@ vi.mock("react-native-marked", async () => {
           }
         ).linkImage(imageLink[2] ?? "", imageLink[1] ?? ""),
       ];
+    const image = /^!\[([^\]]*)\]\(([^)]*)\)$/.exec(raw.trim());
+    if (image)
+      return [
+        (
+          options.renderer as unknown as {
+            image(uri: string, alt?: string): unknown;
+          }
+        ).image(image[2] ?? "", image[1] || undefined),
+      ];
     const link = /^\[([^\]]*)\]\(([^)]*)\)$/.exec(raw.trim());
     if (link)
       return [
@@ -274,6 +283,33 @@ describe("MarkdownText", () => {
     expect(container.textContent).toBe(
       "linked image https://example.com/i.png -> https://example.com",
     );
+  });
+
+  it.each([
+    "https://example.com/chart.svg",
+    "https://example.com/chart.SVG?v=1#top",
+    "data:image/svg+xml,%3Csvg%3E%3Crect%20ref=%22x%22/%3E.svg",
+  ])("renders the %s image as its alt text", async (uri) => {
+    await render(`![chart](${uri})`);
+    expect(container.textContent).toBe("chart");
+  });
+
+  it("renders an SVG image without alt text as an empty element", async () => {
+    await render("![](https://example.com/chart.svg)");
+    expect(container.textContent).toBe("");
+    expect(container.firstElementChild?.childElementCount).toBe(1);
+  });
+
+  it("leaves an image that is not an SVG to the base renderer", async () => {
+    await render("![chart](https://example.com/chart.svg.png)");
+    expect(container.textContent).toBe(
+      "image https://example.com/chart.svg.png",
+    );
+  });
+
+  it("keeps an SVG image away from the base renderer when its link is dropped", async () => {
+    await render("[![](https://example.com/i.svg)](tel:5551234)");
+    expect(container.textContent).toBe("");
   });
 
   it("folds an unchecked box into the item text", () => {

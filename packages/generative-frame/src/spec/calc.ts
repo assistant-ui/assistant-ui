@@ -148,10 +148,40 @@ const formatNumber = (
         return null;
       }
     }
-    if (formatters.size >= 64) formatters.clear();
+    // Larger than the set one locale really uses (44 number and percent precisions, plus roughly a hundred currencies that have a format of their own), so formulas cannot rotate formatters out of the cache.
+    if (formatters.size >= 1000) formatters.clear();
     formatters.set(key, formatter);
   }
   return formatter.format(value);
+};
+
+const plainCurrencies = new Map<string, boolean>();
+
+// The runtime has no data for most of the 17,576 codes and writes them as it writes `QQQ`, which ISO 4217 never assigns: the code itself stands in for the symbol. A code that formats one amount that way uses the `QQQ` formatter, because keeping a formatter per code would cost hundreds of megabytes.
+const formatCurrency = (value: unknown, code: unknown, locale: string) => {
+  if (
+    !isNumber(value) ||
+    typeof code !== "string" ||
+    !/^[A-Za-z]{3}$/.test(code)
+  )
+    return null;
+  const currency = code.toUpperCase();
+  const format = (amount: number, plain: boolean) =>
+    plain
+      ? (formatNumber(
+          amount,
+          { style: "currency", currency: "QQQ" },
+          locale,
+        )?.replace("QQQ", currency) ?? null)
+      : formatNumber(amount, { style: "currency", currency }, locale);
+  const key = currency + locale;
+  let plain = plainCurrencies.get(key);
+  if (plain === undefined) {
+    plain = format(-1234567.891, false) === format(-1234567.891, true);
+    if (plainCurrencies.size >= 50_000) plainCurrencies.clear();
+    plainCurrencies.set(key, plain);
+  }
+  return format(value, plain);
 };
 
 const decimalFormat = (
@@ -261,9 +291,7 @@ const functions = new Map<string, FormulaFunction>([
       min: 2,
       max: 2,
       run: ([value, code], _step, locale) =>
-        typeof code === "string"
-          ? formatNumber(value, { style: "currency", currency: code }, locale)
-          : null,
+        formatCurrency(value, code, locale),
     },
   ],
   [
@@ -480,6 +508,20 @@ const parsedFormula = (formula: string): Node | string => {
   return result;
 };
 
+/** Parsed formulas keyed by the `{ "$calc" }` object they belong to. `parsedFormulas` empties itself at 500 formulas, so a larger spec would parse every formula again for each `repeat` item on each render. */
+const ownedFormulas = new WeakMap<
+  object,
+  { formula: string; parsed: Node | string }
+>();
+
+const ownedFormula = (owner: object, formula: string): Node | string => {
+  const cached = ownedFormulas.get(owner);
+  if (cached?.formula === formula) return cached.parsed;
+  const parsed = parsedFormula(formula);
+  ownedFormulas.set(owner, { formula, parsed });
+  return parsed;
+};
+
 const childCount = (value: object, step: () => void) => {
   let count = 0;
   eachChild(value, () => {
@@ -576,21 +618,57 @@ const evaluate = (
   }
 };
 
-/** Evaluates a bounded formula, returning null when it cannot run. */
-export function evaluateFormula(
-  formula: string,
-  ctx: ExpressionContext,
-): unknown {
+/**
+ * The steps left to all the formulas of one render, and each formula's result
+ * per repeat item, so an element that renders a second time costs nothing.
+ */
+export type FormulaBudget = {
+  steps: number;
+  results: Map<string | undefined, Map<string, unknown>>;
+};
+
+export const createFormulaBudget = (): FormulaBudget => ({
+  steps: 1_000_000,
+  results: new Map(),
+});
+
+const runFormula = (node: Node, ctx: ExpressionContext): unknown => {
+  const { budget } = ctx;
+  let steps = 0;
   try {
-    const node = parsedFormula(formula);
-    if (typeof node === "string") return null;
-    let steps = 0;
     return normalize(
       evaluate(node, ctx, () => {
         if (++steps > 10_000)
           throw new Error("Formula exceeds 10000 evaluation steps");
+        if (budget && --budget.steps < 0)
+          throw new Error("Render exceeds 1000000 formula steps");
       }),
     );
+  } catch {
+    return null;
+  }
+};
+
+/** Evaluates a bounded formula, returning null when it cannot run. `owner` is the `{ "$calc" }` object the formula was read from; its parsed form is kept for that object. */
+export function evaluateFormula(
+  formula: string,
+  ctx: ExpressionContext,
+  owner?: object,
+): unknown {
+  try {
+    const { budget, itemPath } = ctx;
+    let results = budget?.results.get(itemPath);
+    if (results?.has(formula)) return results.get(formula);
+    // Only a formula that ran leaves a result, and nothing runs once the steps are gone, so the stored results cannot outnumber the steps.
+    if (budget && budget.steps <= 0) return null;
+    const node = owner ? ownedFormula(owner, formula) : parsedFormula(formula);
+    if (typeof node === "string") return null;
+    const result = runFormula(node, ctx);
+    if (budget) {
+      if (!results) budget.results.set(itemPath, (results = new Map()));
+      results.set(formula, result);
+    }
+    return result;
   } catch {
     return null;
   }

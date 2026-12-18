@@ -29,14 +29,17 @@ const DRAFT_07_SCHEMA_IDS = new Set([
   "https://json-schema.org/draft-07/schema",
 ]);
 
+const isObjectLike = (value: unknown): value is object =>
+  (typeof value === "object" || typeof value === "function") && value !== null;
+
 function isStandardSchema(schema: unknown): schema is StandardSchemaV1 & {
   "~standard": StandardSchemaV1["~standard"] & {
     jsonSchema?: Partial<StandardJSONSchemaV1.Converter>;
   };
 } {
+  // ArkType and Effect schemas are functions, so a schema may be one.
   return (
-    typeof schema === "object" &&
-    schema !== null &&
+    isObjectLike(schema) &&
     "~standard" in schema &&
     typeof (schema as StandardSchemaV1)["~standard"] === "object"
   );
@@ -46,8 +49,7 @@ function hasToJSONSchemaMethod(schema: unknown): schema is {
   toJSONSchema: (options: StandardJSONSchemaV1.Options) => unknown;
 } {
   return (
-    typeof schema === "object" &&
-    schema !== null &&
+    isObjectLike(schema) &&
     "toJSONSchema" in schema &&
     typeof (schema as { toJSONSchema: unknown }).toJSONSchema === "function"
   );
@@ -55,8 +57,7 @@ function hasToJSONSchemaMethod(schema: unknown): schema is {
 
 function hasToJSONMethod(schema: unknown): schema is { toJSON: () => unknown } {
   return (
-    typeof schema === "object" &&
-    schema !== null &&
+    isObjectLike(schema) &&
     "toJSON" in schema &&
     typeof (schema as { toJSON: unknown }).toJSON === "function"
   );

@@ -42,3 +42,5 @@ pbpaste | npx cmdfold
 ```
 
 The command comes from the arguments, or from stdin when there are none.
+
+When the output goes to a terminal, control characters and bidirectional controls in the command are shown as `\uXXXX` escapes, so an escape sequence in it cannot erase or rewrite the text you are reviewing. Piped output is the command unchanged.

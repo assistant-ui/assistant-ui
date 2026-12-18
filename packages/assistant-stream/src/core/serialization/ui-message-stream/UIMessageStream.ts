@@ -1,4 +1,3 @@
-import sjson from "secure-json-parse";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { AssistantTransformStream } from "../../utils/stream/AssistantTransformStream";
 import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
@@ -8,6 +7,8 @@ import type {
   UIMessageStreamDataChunk,
 } from "./chunk-types";
 import { generateId } from "../../utils/generateId";
+import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import { assertJsonDepth } from "../../../utils/json/json-depth";
 import { createToolCallPartRegistry } from "../tool-call-part-registry";
 import { createChunkNormalizer } from "./chunk-normalizer";
 import type { AssistantStreamController } from "../../modules/assistant-stream";
@@ -421,10 +422,11 @@ export class UIMessageStreamDecoder extends PipeableTransformStream<
         parse(data, controller) {
           let chunk;
           try {
-            chunk = sjson.parse(data);
+            chunk = parseFrameJson(data);
           } catch {
             chunk = undefined;
           }
+          assertJsonDepth(chunk);
           if (
             typeof chunk !== "object" ||
             chunk === null ||
