@@ -2400,6 +2400,134 @@ describe("ToolInvocationTracker", () => {
     expect(equivalentStreamCall).not.toHaveBeenCalled();
   });
 
+  it("runs a tool call named by restore() only once its args change after the snapshot that first shows it", async () => {
+    const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        } satisfies Tool,
+      }),
+      { onResult: vi.fn(), onStatusesChange: () => {} },
+    );
+    tracker.setState(createState([], false));
+    const handedOver = createAssistantMessage('{"query":"London"}', {
+      query: "London",
+    });
+
+    tracker.restore([handedOver]);
+    tracker.setState(createState([handedOver], false));
+    tracker.setState(
+      createState(
+        [createAssistantMessage('{"query":"Paris"}', { query: "Paris" })],
+        false,
+      ),
+    );
+
+    await waitFor(() => expect(execute).toHaveBeenCalled());
+    expect(execute.mock.calls.map(([args]) => args)).toEqual([
+      { query: "Paris" },
+    ]);
+  });
+
+  describe("a restored history that repeats a tool call id", () => {
+    const setup = () => {
+      const execute = vi.fn(async (_args: unknown) => ({ sent: true }));
+      const streamCall = vi.fn();
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          transfer: {
+            parameters: { type: "object", properties: {} },
+            execute,
+            streamCall,
+          } satisfies Tool,
+        }),
+        { onResult: vi.fn(), onStatusesChange: () => {} },
+      );
+      return { tracker, execute, streamCall };
+    };
+    const transfer = (
+      messageId: string,
+      argsText: string,
+      result?: ReadonlyJSONValue,
+    ): ThreadAssistantMessage => ({
+      ...createAssistantMessage(
+        argsText,
+        {},
+        {
+          toolCallId: "call_1",
+          toolName: "transfer",
+          ...(result !== undefined && { result }),
+        },
+      ),
+      id: messageId,
+    });
+    const settled = (messages: ThreadAssistantMessage[]) =>
+      createState(messages, false);
+
+    it("keeps every unanswered call historical", async () => {
+      const { tracker, execute, streamCall } = setup();
+      const first = transfer("a1", '{"amount":4200}');
+      const second = transfer("a2", '{"amount":1}');
+
+      tracker.setState(settled([first, second]));
+      tracker.setState(settled([first, second]));
+      // Later snapshots may show only one of the two calls.
+      tracker.setState(settled([first]));
+      tracker.setState(settled([second]));
+      tracker.setState(settled([transfer("a1", '{ "amount": 4200 }')]));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(streamCall).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("keeps the id historical when any of its calls has a result", async () => {
+      const { tracker, execute, streamCall } = setup();
+      const answered = transfer("a1", '{"amount":4200}', { sent: true });
+      const unanswered = transfer("a2", '{"amount":1}');
+
+      tracker.setState(settled([answered, unanswered]));
+      tracker.setState(settled([answered, unanswered]));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(streamCall).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("still promotes the id for args none of its calls had", async () => {
+      const { tracker, execute } = setup();
+      const first = transfer("a1", '{"amount":4200}');
+
+      tracker.setState(settled([first, transfer("a2", '{"amou')]));
+      tracker.setState(settled([first, transfer("a2", '{"amount":7}')]));
+
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(execute.mock.calls[0]![0]).toEqual({ amount: 7 });
+    });
+
+    it("records the id anew on each restore snapshot", async () => {
+      const { tracker, execute } = setup();
+      const loading = (messages: ThreadAssistantMessage[]) => ({
+        ...settled(messages),
+        isLoading: true,
+      });
+
+      tracker.setState(loading([transfer("a1", '{"amount":4200}')]));
+      tracker.setState(loading([transfer("a1", '{"amount":1}')]));
+      tracker.setState(settled([transfer("a1", '{"amount":1}')]));
+      tracker.setState(settled([transfer("a1", '{"amount":4200}')]));
+
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(execute.mock.calls[0]![0]).toEqual({ amount: 4200 });
+    });
+  });
+
   it("keeps a tool call restored with a preliminary result historical until its final result lands", async () => {
     const streamCall = vi.fn();
     const onResult = vi.fn();
@@ -3316,6 +3444,313 @@ describe("ToolInvocationTracker reset", () => {
     }
   });
 
+  describe("a held call whose args are replaced before it is released", () => {
+    const proposed = () =>
+      createAssistantMessage('{"query":"London"}', { query: "London" });
+    const edited = () =>
+      createAssistantMessage('{"query":"Paris"}', { query: "Paris" });
+
+    it("executes the args the snapshot shows at release, not the ones first streamed", async () => {
+      const execute = vi.fn(async () => ({ ok: true }));
+      const onResult = vi.fn();
+      const isClientToolCall = vi.fn<() => boolean | undefined>(() => false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute,
+          } satisfies Tool,
+        }),
+        { onResult, onStatusesChange: () => {} },
+        isClientToolCall,
+      );
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(createState([proposed()], false));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(execute).not.toHaveBeenCalled();
+
+        // Submitting the review reopens the run, and the reopened run carries
+        // the edited args.
+        isClientToolCall.mockReturnValue(undefined);
+        tracker.setState(createState([edited()], true));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(execute).not.toHaveBeenCalled();
+
+        tracker.setState(createState([edited()], false));
+        await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+        tracker.setState(createState([edited()], false));
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(execute).toHaveBeenCalledExactlyOnceWith(
+          { query: "Paris" },
+          expect.anything(),
+        );
+        expect(onResult).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            toolCallId: "tool-1",
+            result: { ok: true },
+          }),
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("fires streamCall again with the new args and rejects a human() request about the old ones", async () => {
+      const execute = vi.fn(async () => ({ ok: true }));
+      const streamed: unknown[] = [];
+      const humanInput = vi.fn();
+      const streamCall = vi.fn<NonNullable<Tool["streamCall"]>>(
+        (reader, { human }) => {
+          void reader.args.get("query").then((query) => streamed.push(query));
+          if (streamCall.mock.calls.length === 1)
+            human({ request: "approve" }).then(humanInput, (error: Error) =>
+              humanInput(error.message),
+            );
+        },
+      );
+      let statuses: Record<string, ToolExecutionStatus> = {};
+      const isClientToolCall = vi.fn<() => boolean | undefined>(() => false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute,
+            streamCall,
+          } satisfies Tool,
+        }),
+        {
+          onResult: vi.fn(),
+          onStatusesChange: (s) => {
+            statuses = Object.fromEntries(s);
+          },
+        },
+        isClientToolCall,
+      );
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(createState([proposed()], false));
+        await waitFor(() => {
+          expect(statuses["tool-1"]?.type).toBe("interrupt");
+        });
+
+        isClientToolCall.mockReturnValue(undefined);
+        tracker.setState(createState([edited()], false));
+
+        await waitFor(() => {
+          expect(execute).toHaveBeenCalledExactlyOnceWith(
+            { query: "Paris" },
+            expect.anything(),
+          );
+        });
+        expect(streamCall).toHaveBeenCalledTimes(2);
+        expect(streamed).toEqual(["London", "Paris"]);
+        expect(humanInput).toHaveBeenCalledExactlyOnceWith(
+          "Tool call arguments changed while waiting for human input",
+        );
+        expect(tracker.resume("tool-1", true)).toBe(false);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("does not execute the first streamed args while the replacement is incomplete", async () => {
+      const execute = vi.fn(async () => ({ ok: true }));
+      const isClientToolCall = vi.fn<() => boolean | undefined>(() => false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute,
+          } satisfies Tool,
+        }),
+        { onResult: vi.fn(), onStatusesChange: () => {} },
+        isClientToolCall,
+      );
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(createState([proposed()], false));
+
+        isClientToolCall.mockReturnValue(undefined);
+        tracker.setState(
+          createState(
+            [createAssistantMessage('{"query":"Par', { query: "Par" })],
+            false,
+          ),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+        expect(execute).not.toHaveBeenCalled();
+
+        tracker.setState(createState([edited()], false));
+        await waitFor(() => {
+          expect(execute).toHaveBeenCalledExactlyOnceWith(
+            { query: "Paris" },
+            expect.anything(),
+          );
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("executes the renamed tool when a held call keeps its args but changes its name", async () => {
+      const ping = vi.fn(async () => ({ ok: "ping" }));
+      const transfer = vi.fn(async () => ({ ok: "transfer" }));
+      const isClientToolCall = vi.fn<() => boolean | undefined>(() => false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          ping: {
+            parameters: { type: "object", properties: {} },
+            execute: ping,
+          } satisfies Tool,
+          transfer: {
+            parameters: { type: "object", properties: {} },
+            execute: transfer,
+          } satisfies Tool,
+        }),
+        { onResult: vi.fn(), onStatusesChange: () => {} },
+        isClientToolCall,
+      );
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(
+          createState(
+            [
+              createAssistantMessage(
+                '{"to":"bob"}',
+                { to: "bob" },
+                { toolName: "transfer" },
+              ),
+            ],
+            false,
+          ),
+        );
+
+        isClientToolCall.mockReturnValue(undefined);
+        tracker.setState(
+          createState(
+            [
+              createAssistantMessage(
+                '{"to":"bob"}',
+                { to: "bob" },
+                { toolName: "ping" },
+              ),
+            ],
+            false,
+          ),
+        );
+
+        await waitFor(() => {
+          expect(ping).toHaveBeenCalledExactlyOnceWith(
+            { to: "bob" },
+            expect.anything(),
+          );
+        });
+        for (let i = 0; i < 5; i++) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        expect(transfer).not.toHaveBeenCalled();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("rejects a human() request made after the args changed post-handover", async () => {
+      let releaseExecute!: () => void;
+      const gate = new Promise<void>((r) => {
+        releaseExecute = r;
+      });
+      const humanOutcome = vi.fn();
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute: async (_args, { human }) => {
+              await gate;
+              return human({ request: "approve" }).then(
+                () => humanOutcome("answered"),
+                (error: Error) => humanOutcome(error.message),
+              );
+            },
+          } satisfies Tool,
+        }),
+        { onResult: vi.fn(), onStatusesChange: () => {} },
+      );
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(createState([proposed()], false));
+        tracker.setState(createState([edited()], false));
+        releaseExecute();
+
+        await waitFor(() => {
+          expect(humanOutcome).toHaveBeenCalledExactlyOnceWith(
+            "Tool call arguments changed while waiting for human input",
+          );
+        });
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("leaves a replaced call that already has a result to the provider", async () => {
+      const execute = vi.fn(async () => ({ ok: true }));
+      const streamCall = vi.fn();
+      const onResult = vi.fn();
+      const isClientToolCall = vi.fn<() => boolean | undefined>(() => false);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute,
+            streamCall,
+          } satisfies Tool,
+        }),
+        { onResult, onStatusesChange: () => {} },
+        isClientToolCall,
+      );
+
+      try {
+        tracker.setState(createState([], false));
+        tracker.setState(createState([proposed()], false));
+
+        isClientToolCall.mockReturnValue(undefined);
+        tracker.setState(
+          createState(
+            [
+              createAssistantMessage(
+                '{"query":"Paris"}',
+                { query: "Paris" },
+                { result: { forecast: "server" } },
+              ),
+            ],
+            false,
+          ),
+        );
+        for (let i = 0; i < 5; i++) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+
+        expect(streamCall).toHaveBeenCalledTimes(1);
+        expect(execute).not.toHaveBeenCalled();
+        expect(onResult).not.toHaveBeenCalled();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+  });
+
   it("holds a call first observed on a settled snapshot until ownership becomes unknown", async () => {
     const execute = vi.fn(async () => ({ ok: true }));
     const onResult = vi.fn();
@@ -3451,5 +3886,224 @@ describe("ToolInvocationTracker reset", () => {
     expect(isClientToolCall).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
     expect(onResult).not.toHaveBeenCalled();
+  });
+
+  describe("a run that ends in an error", () => {
+    const failed = (
+      message: ThreadAssistantMessage,
+    ): ThreadAssistantMessage => ({
+      ...message,
+      status: { type: "incomplete", reason: "error", error: "terminated" },
+    });
+
+    const running = (
+      message: ThreadAssistantMessage,
+    ): ThreadAssistantMessage => ({ ...message, status: { type: "running" } });
+
+    const subagent = (nested: ThreadAssistantMessage, toolCallId = "parent") =>
+      createAssistantMessage(
+        "{}",
+        {},
+        { toolCallId, toolName: "subagent", nestedMessages: [nested] },
+      );
+
+    const setup = (isClientToolCall?: () => boolean | undefined) => {
+      const execute = vi.fn(async () => ({ ok: true }));
+      const onResult = vi.fn();
+      const tracker = new ToolInvocationTracker(
+        () => ({
+          weatherSearch: {
+            parameters: { type: "object", properties: {} },
+            execute,
+          } satisfies Tool,
+        }),
+        { onResult, onStatusesChange: () => {} },
+        isClientToolCall,
+      );
+      tracker.setState(createState([]));
+      return { tracker, execute, onResult };
+    };
+
+    it("does not execute a call the run left unanswered", async () => {
+      const { tracker, execute, onResult } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(onResult).not.toHaveBeenCalled();
+    });
+
+    it("does not execute a call first observed after the run failed", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("does not execute a call whose run is reported failed in the tick it settled", async () => {
+      const { tracker, execute, onResult } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(createState([createAssistantMessage("{}", {})], false));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(onResult).not.toHaveBeenCalled();
+    });
+
+    it("keeps the call waiting when the error is cleared without a new run", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      tracker.setState(createState([createAssistantMessage("{}", {})], false));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("executes the call once a resumed run ends on its own terms", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      tracker.setState(
+        createState([running(createAssistantMessage("{}", {}))], true),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      expect(execute).not.toHaveBeenCalled();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], false));
+      await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    });
+
+    it("honors a gate a resumed run delivers", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      tracker.setState(
+        createState([running(createAssistantMessage("{}", {}))], true),
+      );
+      tracker.setState(
+        createState(
+          [createAssistantMessage("{}", {}, { approval: { id: "a-1" } })],
+          false,
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("never executes the call once the failed turn is discarded", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      void tracker.abort({ discardPending: true });
+      tracker.setState(
+        createState([running(createAssistantMessage("{}", {}))], true),
+      );
+      tracker.setState(createState([createAssistantMessage("{}", {})], false));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("keeps the call waiting while a run that leaves its message alone starts and ends", async () => {
+      const { tracker, execute } = setup();
+      const next = {
+        ...createAssistantMessage("{}", {}, { toolCallId: "tool-2" }),
+        id: "m-2",
+      };
+
+      tracker.setState(createState([createAssistantMessage("{}", {})], true));
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+      tracker.setState(
+        createState([createAssistantMessage("{}", {}), running(next)], true),
+      );
+      tracker.setState(
+        createState([createAssistantMessage("{}", {}), next], false),
+      );
+
+      await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        {},
+        expect.objectContaining({ toolCallId: "tool-2" }),
+      );
+    });
+
+    it("keeps the call waiting when its message fails while a client tool still runs", async () => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], true),
+      );
+      tracker.setState(createState([createAssistantMessage("{}", {})], false));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "its own run failed",
+        () => subagent(failed(createAssistantMessage("{}", {}))),
+      ],
+      [
+        "the run it hangs from failed",
+        () => failed(subagent(createAssistantMessage("{}", {}))),
+      ],
+      [
+        "a run between it and the thread failed",
+        () =>
+          subagent(
+            failed(subagent(createAssistantMessage("{}", {}))),
+            "grandparent",
+          ),
+      ],
+    ])("does not execute a nested call when %s", async (_label, message) => {
+      const { tracker, execute } = setup();
+
+      tracker.setState(createState([message()], false));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("executes a call the adapter reports as client-owned", async () => {
+      const { tracker, execute } = setup(() => true);
+
+      tracker.setState(
+        createState([failed(createAssistantMessage("{}", {}))], false),
+      );
+
+      await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    });
   });
 });

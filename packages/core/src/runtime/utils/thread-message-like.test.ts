@@ -17,6 +17,26 @@ describe("fromThreadMessageLike", () => {
     expect(message.metadata).toMatchObject({ runId: "run-1" });
   });
 
+  it("gives a tool call without an id the same id on every conversion", () => {
+    const convert = () =>
+      fromThreadMessageLike(
+        {
+          role: "assistant",
+          id: "a1",
+          content: [
+            { type: "tool-call", toolCallId: "", toolName: "first" },
+            { type: "tool-call", toolName: "second" },
+          ],
+        },
+        "fallback-id",
+        { type: "requires-action", reason: "tool-calls" },
+      ).content.map((part) => part.type === "tool-call" && part.toolCallId);
+
+    const ids = convert();
+    expect(ids).toEqual(["tool-a1-0", "tool-a1-1"]);
+    expect(convert()).toEqual(ids);
+  });
+
   it("preserves part ids when dropping empty assistant parts", () => {
     const message = fromThreadMessageLike(
       {

@@ -1484,6 +1484,100 @@ describe("AISDKMessageConverter", () => {
     expect(call?.result).toEqual({ temp: 70 });
   });
 
+  it("does not let a dropped duplicate tool call id supply the kept call's input", () => {
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map<string, Map<string, string[]>>(),
+      toolLastInputCache: new Map<string, ReadonlyJSONObject>(),
+    };
+
+    const convert = () =>
+      AISDKMessageConverter.toThreadMessages(
+        [
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-weather",
+                toolCallId: "tc-1",
+                state: "output-available",
+                input: null,
+                output: { temp: 70 },
+              },
+              {
+                type: "tool-weather",
+                toolCallId: "tc-1",
+                state: "input-available",
+                input: { city: "NYC" },
+              },
+            ],
+          } as any,
+        ],
+        false,
+        metadata,
+      )[0]?.content.filter((part): part is any => part.type === "tool-call");
+
+    const first = convert();
+    expect(first).toHaveLength(1);
+    expect(first?.[0]?.argsText).toBe("{}");
+
+    const second = convert();
+    expect(second).toHaveLength(1);
+    expect(second?.[0]?.argsText).toBe("{}");
+    expect(second?.[0]?.result).toEqual({ temp: 70 });
+  });
+
+  it("keeps the last input of calls apart when their message and call ids join to the same text", () => {
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map<string, Map<string, string[]>>(),
+      toolLastInputCache: new Map<string, ReadonlyJSONObject>(),
+    };
+
+    AISDKMessageConverter.toThreadMessages(
+      [
+        {
+          id: "a1:x",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "tc-1",
+              state: "input-available",
+              input: { city: "NYC" },
+            },
+          ],
+        } as any,
+      ],
+      false,
+      metadata,
+    );
+
+    const other = AISDKMessageConverter.toThreadMessages(
+      [
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "x:tc-1",
+              state: "output-available",
+              input: null,
+              output: { temp: 70 },
+            },
+          ],
+        } as any,
+      ],
+      false,
+      metadata,
+    );
+
+    const call = other[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.argsText).toBe("{}");
+  });
+
   it("unwraps the modelContent envelope produced by frontend tool execution", () => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {

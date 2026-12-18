@@ -28,7 +28,10 @@ const toolCallStep = (extra: Record<string, unknown>): UIMessageChunk[] => [
   { type: "finish" },
 ];
 
-const setup = async (request: UIMessageChunk[]) => {
+const setup = async (
+  request: UIMessageChunk[],
+  settled: "ready" | "error" = "ready",
+) => {
   let requests = 0;
   const sendMessages = vi.fn<ChatTransport<UIMessage>["sendMessages"]>(
     async () => {
@@ -58,7 +61,7 @@ const setup = async (request: UIMessageChunk[]) => {
   });
 
   await act(() => result.current.chat.sendMessage({ text: "search" }));
-  await waitFor(() => expect(result.current.chat.status).toBe("ready"));
+  await waitFor(() => expect(result.current.chat.status).toBe(settled));
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -103,4 +106,20 @@ describe("useAISDKRuntime backend-owned tool calls", () => {
       expect(part()).not.toHaveProperty("providerExecuted");
     },
   );
+
+  it("does not run a frontend tool when the response fails before the server is done with the call", async () => {
+    const { execute, part, toolPart } = await setup(
+      [
+        ...toolCallStep({}).slice(0, 3),
+        { type: "error", errorText: "approval policy failed" },
+      ],
+      "error",
+    );
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(part()).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+    expect(toolPart()).toMatchObject({ state: "input-available" });
+  });
 });

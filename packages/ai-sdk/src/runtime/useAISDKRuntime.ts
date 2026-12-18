@@ -876,6 +876,16 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     cancel: cancelRun,
   });
 
+  // Messages of a chat switched to while mounted were stored, not streamed:
+  // core treats a loading snapshot and the one after it as history, so their
+  // tool calls without a result do not run.
+  const [shownChatId, setShownChatId] = useState(chatHelpers.id);
+  const isSwitchingChat = shownChatId !== chatHelpers.id;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isSwitchingChat) setShownChatId(chatHelpers.id);
+  }, [isSwitchingChat, chatHelpers.id]);
+
   const hasSeededRepositoryRef = useRef(false);
   const shouldFeedRepository =
     exportedMessageRepository != null &&
@@ -1197,7 +1207,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       ...adapters,
     },
     extras,
-    isLoading,
+    isLoading: isLoading || shouldFeedRepository || isSwitchingChat,
   });
 
   const setMessagesRef = useRef(chatHelpers.setMessages);
