@@ -1,5 +1,13 @@
 # @assistant-ui/react-markdown
 
+## 0.14.28
+
+### Patch Changes
+
+- [#11364](https://github.com/assistant-ui/assistant-ui/pull/11364) [`e0962a0`](https://github.com/assistant-ui/assistant-ui/commit/e0962a04f909781b8327dd6313acb72dd9fdf92b) - Speed up the `preprocess` helpers on streamed text: `escapeCurrencyDollars` copies unchanged runs in one slice instead of one character at a time, and the block scanner no longer reads index -1 of an empty array. ([@bnb](https://github.com/bnb))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.14.27
 
 ### Patch Changes

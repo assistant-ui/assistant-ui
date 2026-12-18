@@ -1,5 +1,26 @@
 # @assistant-ui/core
 
+## 0.3.42
+
+### Patch Changes
+
+- [#11333](https://github.com/assistant-ui/assistant-ui/pull/11333) [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d) - `AssistantCloudThreadHistoryAdapter.load` and `FormattedCloudHistory.load` now account for elapsed time since the thread run's `readAt` timestamp when judging whether a loaded run is still in progress. ([@embrace897](https://github.com/embrace897))
+
+- [#11325](https://github.com/assistant-ui/assistant-ui/pull/11325) [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb) - With `unstable_serverRuns`, the cloud running-threads store now prunes expired `settledAt` suppression entries once they age past the polling window and logs a warning once per thread-list poll failure streak and for non-404 off-page thread reads via `console.warn`. ([@embrace897](https://github.com/embrace897))
+
+- [#11360](https://github.com/assistant-ui/assistant-ui/pull/11360) [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af) - Remove type cast when reading `isRunning` from remote thread list items in `ClientThreadListRuntimeCore.unstable_isThreadRunning`. ([@okisdev](https://github.com/okisdev))
+
+- [#11367](https://github.com/assistant-ui/assistant-ui/pull/11367) [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea) - Reuse a message's runtime state object while the message is unchanged, and derive a message's tool-call status in one pass over its parts, so a streaming token no longer rebuilds and rescans every mounted message. ([@bnb](https://github.com/bnb))
+
+- [#11156](https://github.com/assistant-ui/assistant-ui/pull/11156) [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36) - Deleting the head message with a replacement on another branch now selects that branch, so deleting the new head afterwards falls back to the right sibling. ([@Kinfe123](https://github.com/Kinfe123))
+
+- [#11317](https://github.com/assistant-ui/assistant-ui/pull/11317) [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54) - A `RemoteThreadListRunningStore` kept as a class instance no longer breaks the thread list: `unstable_runningThreads` is subscribed and read through the store object instead of through detached method references, so a store whose methods use `this` reports its running threads instead of throwing inside `useSyncExternalStore`. ([@egg119](https://github.com/egg119))
+
+- [#11321](https://github.com/assistant-ui/assistant-ui/pull/11321) [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1) - Suggestions now always write to the thread composer. A suggestion rendered inside a message (such as a follow-up suggestion) no longer throws "Composer is not available" when clicked. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d)]:
+  - assistant-stream@0.3.61
+  - assistant-cloud@0.3.3
+
 ## 0.3.41
 
 ### Patch Changes

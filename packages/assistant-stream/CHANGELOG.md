@@ -1,5 +1,15 @@
 # assistant-stream
 
+## 0.3.61
+
+### Patch Changes
+
+- [#11363](https://github.com/assistant-ui/assistant-ui/pull/11363) [`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5) - Keep accumulated assistant messages out of V8's dictionary mode, which makes each streamed chunk cheaper to accumulate. ([@bnb](https://github.com/bnb))
+
+- [#11351](https://github.com/assistant-ui/assistant-ui/pull/11351) [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a) - Add an optional `readBatchSize` to the Redis resumable stream stores. When set to a positive safe integer, replay reads pass it as `XRANGE ... COUNT` on both the node-redis and ioredis adapters, bounding each page while the reader continues to advance its cursor; omitting it keeps the existing unbounded read. ([@lhy-dcf](https://github.com/lhy-dcf))
+
+- [#11157](https://github.com/assistant-ui/assistant-ui/pull/11157) [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d) - `SSEEventDecoder.flush()` no longer returns an empty event on a later call after it rejected the trailing line for exceeding `maxEventLength`. ([@Kinfe123](https://github.com/Kinfe123))
+
 ## 0.3.60
 
 ### Patch Changes

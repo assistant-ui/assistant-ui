@@ -1,5 +1,26 @@
 # @assistant-ui/react
 
+## 0.15.41
+
+### Patch Changes
+
+- [#11270](https://github.com/assistant-ui/assistant-ui/pull/11270) [`c75a474`](https://github.com/assistant-ui/assistant-ui/commit/c75a4746c433524741aa96f540d317036c5ce6c8) - Guard composer autofocus on mount and re-enable when focus is elsewhere. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11327](https://github.com/assistant-ui/assistant-ui/pull/11327) [`1670dc9`](https://github.com/assistant-ui/assistant-ui/commit/1670dc9936d19b49b8a1e5071b66c9856acec64e) - Expose `McpAppView` for hosts to render authorized MCP Apps with out-of-band metadata through existing React tool UI composition. ([@tbrandenburg](https://github.com/tbrandenburg))
+
+- [#11326](https://github.com/assistant-ui/assistant-ui/pull/11326) [`a4c607e`](https://github.com/assistant-ui/assistant-ui/commit/a4c607e7584a4fa924efa48a8f6e893b30d7cf26) - Allow MCP Apps to override widget output through `McpAppRenderer` options without changing the model-facing tool result. ([@tbrandenburg](https://github.com/tbrandenburg))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11368](https://github.com/assistant-ui/assistant-ui/pull/11368) [`a523ae5`](https://github.com/assistant-ui/assistant-ui/commit/a523ae57f3f12304862dde47a12c1e223b089bb5) - Speed up Gemini Live microphone capture: the AudioWorklet and ScriptProcessor resamplers keep their low-pass filter state and output samples in typed arrays, and PCM16 encoding passes integer samples, so these per-chunk loops no longer deoptimize. Output is unchanged. ([@bnb](https://github.com/bnb))
+
+- [#11342](https://github.com/assistant-ui/assistant-ui/pull/11342) [`f118180`](https://github.com/assistant-ui/assistant-ui/commit/f11818025904dc2f34c4ecb79b57d1f2c455841a) - Accept `unsafeShimDomain` in the MCP Apps renderer's `sandbox` options, so widgets can load the Safe Content Frame shim from a self-hosted domain. ([@nkoson](https://github.com/nkoson))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1), [`a0be4e9`](https://github.com/assistant-ui/assistant-ui/commit/a0be4e9bc5fb1f1ff2a210589c994e9ddd9d6a5b)]:
+  - assistant-stream@0.3.61
+  - @assistant-ui/core@0.3.42
+  - assistant-cloud@0.3.3
+  - @assistant-ui/tap@0.9.29
+
 ## 0.15.40
 
 ### Patch Changes
