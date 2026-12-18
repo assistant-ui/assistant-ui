@@ -1269,4 +1269,36 @@ describe("AtifTranscript", () => {
       { timeout: 4000 },
     );
   });
+
+  it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
+    const command = "python -c 'print(1)\nls\n' && rm -rf build";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "quoted",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: string) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        expect([dimmed("0"), dimmed("1"), dimmed("2")]).toEqual([
+          false,
+          false,
+          false,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
 });

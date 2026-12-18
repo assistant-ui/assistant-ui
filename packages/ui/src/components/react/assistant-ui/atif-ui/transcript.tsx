@@ -72,8 +72,6 @@ import {
   type Piece,
 } from "./heredoc";
 import {
-  NOT_A_COMMAND,
-  statementRole,
   statementsOf,
   statementState,
   type Role,
@@ -1867,11 +1865,12 @@ function ShellCommand({
         ? statementsOf(lines, rawPieces, recorded)
         : undefined;
       const pieces = attachBefore(rawPieces, statements);
-      const roles: Role[] = statements?.length
-        ? statements.map((s) => s.role)
-        : lines
-            .filter((l) => l.trim() && !NOT_A_COMMAND.test(l.trim()))
-            .map((l) => statementRole(l));
+      // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
+      // argument or heredoc kept in its command.
+      const shapes = statements?.length
+        ? statements
+        : statementsOf(lines, rawPieces, []);
+      const roles: Role[] = shapes.map((s) => s.role);
       const rowRole: Role = roles.includes("edit")
         ? "edit"
         : roles.length > 0 && roles.every((r) => r === "read")
@@ -1883,10 +1882,9 @@ function ShellCommand({
           for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
         }
       });
-      // No record of what ran (a Claude Code trace): the statements as the command reads, each read one dimmed,
-      // unless every one is a read and the whole row dims.
+      // Without a record, each read statement dims, unless every one is a read and the whole row dims.
       if (!statements && rowRole !== "read") {
-        statementsOf(lines, rawPieces, []).forEach((s, idx) => {
+        shapes.forEach((s, idx) => {
           if (s.role === "read") {
             for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
           }
