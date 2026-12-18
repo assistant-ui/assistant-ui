@@ -675,6 +675,58 @@ describe("AtifTranscript", () => {
     );
   });
 
+  it("keeps a subagent's card quiet: the prompt fades, the output shows its first line", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "task",
+              name: "Agent",
+              arguments: {
+                description: "Fix the parser",
+                prompt: Array.from(
+                  { length: 20 },
+                  (_, i) => `Step ${i + 1}.`,
+                ).join("\n\n"),
+              },
+              output: [
+                {
+                  type: "text",
+                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d\noutput_file: /tmp/x.output",
+                },
+              ],
+            },
+          ]),
+        ])}
+      />,
+    );
+    fireEvent.click(
+      document.querySelector('[data-slot="atif-transcript-call"] button')!,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).queryByRole("button", { name: "Show all" }),
+    ).toBeNull();
+    const output = within(dialog).getByText(
+      /^Async agent launched successfully\.$/,
+    );
+    expect(dialog.textContent).not.toContain("agentId");
+    const more = within(dialog).getByRole("button", {
+      name: "Show the rest of the output",
+    });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(output.textContent).toContain("output_file: /tmp/x.output");
+    // The revealed text is passive: a click on it (the first of a double-click) leaves it open.
+    fireEvent.click(output);
+    expect(output.textContent).toContain("output_file: /tmp/x.output");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Fold the output" }),
+    );
+    expect(output.textContent).not.toContain("agentId");
+  });
+
   it("renders a heredoc overwriting an existing file as an inline diff when before is recorded", async () => {
     const command =
       'cat > vite.config.ts <<\'EOF\'\nimport { appos } from "@assistant-ui/appos/vite";\nimport react from "@vitejs/plugin-react";\nexport default { plugins: [react(), appos()] };\nEOF';
@@ -1781,55 +1833,18 @@ describe("AtifTranscript", () => {
     });
   });
 
-  it("keeps a subagent's card quiet: the prompt fades, the output shows its first line", async () => {
+  it("reads a notification's usage written as tags", () => {
+    const xml =
+      '<task-notification><tool-use-id>t</tool-use-id><status>completed</status><summary>Agent "x" finished</summary><usage><subagent_tokens>424480</subagent_tokens>\n<tool_uses>6</tool_uses>\n<duration_ms>205680</duration_ms></usage></task-notification>';
     render(
       <AtifTranscript
         document={doc([
-          agent([
-            {
-              action_id: "task",
-              name: "Agent",
-              arguments: {
-                description: "Fix the parser",
-                prompt: Array.from(
-                  { length: 20 },
-                  (_, i) => `Step ${i + 1}.`,
-                ).join("\n\n"),
-              },
-              output: [
-                {
-                  type: "text",
-                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d\noutput_file: /tmp/x.output",
-                },
-              ],
-            },
-          ]),
+          { source: "system", content: [{ type: "text", text: xml }] },
         ])}
       />,
     );
-    fireEvent.click(
-      document.querySelector('[data-slot="atif-transcript-call"] button')!,
-    );
-    const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).queryByRole("button", { name: "Show all" }),
-    ).toBeNull();
-    const output = within(dialog).getByText(
-      /^Async agent launched successfully\.$/,
-    );
-    expect(dialog.textContent).not.toContain("agentId");
-    const more = within(dialog).getByRole("button", {
-      name: "Show the rest of the output",
-    });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    // The revealed text is passive: a click on it (the first of a double-click) leaves it open.
-    fireEvent.click(output);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Fold the output" }),
-    );
-    expect(output.textContent).not.toContain("agentId");
+    const row = screen.getByRole("listitem", { name: "Task notification" });
+    expect(row.textContent).toContain("3m 25s · 424.5k tokens · 6 tool uses");
+    expect(row.textContent).not.toContain("<tool_uses>");
   });
 });
