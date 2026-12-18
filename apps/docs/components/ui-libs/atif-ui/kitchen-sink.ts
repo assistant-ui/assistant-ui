@@ -308,6 +308,7 @@ const steps: Step[] = [
                     mode: "write",
                     fd: "stdout",
                     bytes: ROUTE_TS.length + 1,
+                    before: "",
                   },
                 ],
               },

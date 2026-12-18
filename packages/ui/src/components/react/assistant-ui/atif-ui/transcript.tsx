@@ -795,49 +795,35 @@ function editsOf(action: Action): Edit[] {
   });
 }
 
-/** An edit as lines: those both sides share at its ends, and what it changed between them. */
-function linesOf(edit: Edit) {
-  const before = edit.old === "" ? [] : edit.old.replace(/\n$/, "").split("\n");
-  const after = edit.new === "" ? [] : edit.new.replace(/\n$/, "").split("\n");
-  let head = 0;
-  while (
-    head < before.length &&
-    head < after.length &&
-    before[head] === after[head]
-  ) {
-    head++;
-  }
-  let tail = 0;
-  while (
-    tail < before.length - head &&
-    tail < after.length - head &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  ) {
-    tail++;
-  }
-  return {
-    head: before.slice(0, head),
-    removed: before.slice(head, before.length - tail),
-    added: after.slice(head, after.length - tail),
-    tail: before.slice(before.length - tail),
-  };
+function patchTextOf(action: Action): string | undefined {
+  const args = action.arguments ?? {};
+  return (
+    action.canonical?.file_write?.diff ??
+    str(args["patch"]) ??
+    str(args["patchText"]) ??
+    (action.name?.toLowerCase() === "apply_patch"
+      ? str(args["input"])
+      : undefined)
+  );
 }
 
 function diffOf(action: Action): string | undefined {
-  const recorded = action.canonical?.file_write?.diff;
+  const recorded = patchTextOf(action);
   if (recorded) return recorded;
   const edits = editsOf(action);
   if (edits.length === 0) return undefined;
   return edits
-    .map((edit) => {
-      const { head, removed, added, tail } = linesOf(edit);
-      return [
-        ...head.map((line) => ` ${line}`),
-        ...removed.map((line) => `-${line}`),
-        ...added.map((line) => `+${line}`),
-        ...tail.map((line) => ` ${line}`),
-      ].join("\n");
-    })
+    .map((edit) =>
+      diffLinesOf(edit.old, edit.new)
+        .map((line) =>
+          line.kind === "add"
+            ? `+${line.text}`
+            : line.kind === "del"
+              ? `-${line.text}`
+              : ` ${line.text}`,
+        )
+        .join("\n"),
+    )
     .join("\n@@\n");
 }
 
@@ -846,16 +832,30 @@ function changeOf(action: Action): { added: number; deleted: number } {
   if (write?.lines_added !== undefined || write?.lines_deleted !== undefined) {
     return { added: write.lines_added ?? 0, deleted: write.lines_deleted ?? 0 };
   }
-  return editsOf(action).reduce(
-    (sum, edit) => {
-      const { removed, added } = linesOf(edit);
-      return {
-        added: sum.added + added.length,
-        deleted: sum.deleted + removed.length,
-      };
-    },
-    { added: 0, deleted: 0 },
-  );
+  const edits = editsOf(action);
+  if (edits.length > 0) {
+    return edits.reduce(
+      (sum, edit) => {
+        for (const line of diffLinesOf(edit.old, edit.new)) {
+          if (line.kind === "add") sum.added++;
+          else if (line.kind === "del") sum.deleted++;
+        }
+        return sum;
+      },
+      { added: 0, deleted: 0 },
+    );
+  }
+  const patch = patchTextOf(action);
+  if (!patch) return { added: 0, deleted: 0 };
+  let added = 0;
+  let deleted = 0;
+  for (const hunk of parseUnifiedDiff(patch)) {
+    for (const line of hunk) {
+      if (line.kind === "add") added++;
+      else if (line.kind === "del") deleted++;
+    }
+  }
+  return { added, deleted };
 }
 
 interface Todo {
@@ -886,18 +886,137 @@ interface ToolLabel {
   meta?: ReactNode;
 }
 
+function filePathOf(action: Action): string | undefined {
+  const args = action.arguments ?? {};
+  return (
+    action.canonical?.file_write?.path ??
+    action.canonical?.file_read?.path ??
+    str(args["file_path"]) ??
+    str(args["path"]) ??
+    str(args["absolute_path"])
+  );
+}
+
+const FILE_DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/;
+const PATCH_MARKER =
+  /^\*\*\* (?:Begin Patch|End Patch|Update File:|Add File:|Delete File:|Move to:)/;
+
+/** Parses a unified diff or `apply_patch` body into hunks of diff lines. */
+function parseUnifiedDiff(diff: string): DiffLine[][] {
+  const hunks: DiffLine[][] = [];
+  let current: DiffLine[] = [];
+  let inHunk = false;
+  const flush = () => {
+    if (current.length > 0) {
+      hunks.push(current);
+      current = [];
+    }
+  };
+  for (const line of diff.replace(/\n$/, "").split("\n")) {
+    if (line.startsWith("\\ No newline")) continue;
+    if (PATCH_MARKER.test(line)) {
+      flush();
+      inHunk = false;
+      continue;
+    }
+    if (line.startsWith("diff --git ")) {
+      flush();
+      inHunk = false;
+      continue;
+    }
+    if (line.startsWith("@@")) {
+      flush();
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk && FILE_DIFF_HEADER.test(line)) continue;
+    if (line.startsWith("+")) {
+      inHunk = true;
+      current.push({ kind: "add", text: line.slice(1) });
+    } else if (line.startsWith("-")) {
+      inHunk = true;
+      current.push({ kind: "del", text: line.slice(1) });
+    } else if (line.startsWith(" ")) {
+      inHunk = true;
+      current.push({ kind: "context", text: line.slice(1) });
+    } else if (line === "" && current.length > 0) {
+      current.push({ kind: "context", text: "" });
+    }
+  }
+  flush();
+  return hunks;
+}
+
+/** Trims long unchanged runs inside an edit diff to `radius` lines around each change. */
+function trimDiffContext(lines: DiffLine[], radius = 3): DiffLine[][] {
+  if (lines.length === 0) return [];
+  const changed = lines.map((line) => line.kind !== "context");
+  if (!changed.some(Boolean)) return [];
+  const keep = new Array<boolean>(lines.length).fill(false);
+  for (let i = 0; i < lines.length; i++) {
+    if (!changed[i]) continue;
+    for (
+      let j = Math.max(0, i - radius);
+      j <= Math.min(lines.length - 1, i + radius);
+      j++
+    ) {
+      keep[j] = true;
+    }
+  }
+  for (let i = 1; i < lines.length - 1; i++) {
+    if (!keep[i] && keep[i - 1] && keep[i + 1]) keep[i] = true;
+  }
+  const hunks: DiffLine[][] = [];
+  let current: DiffLine[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (keep[i]) {
+      current.push(lines[i]!);
+    } else if (current.length > 0) {
+      hunks.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) hunks.push(current);
+  return hunks;
+}
+
+function inlineDiffHunksOf(action: Action, kind: ToolKind): DiffLine[][] {
+  if (kind === "edit") {
+    const edits = editsOf(action);
+    if (edits.length > 0) {
+      return edits.flatMap((edit) =>
+        trimDiffContext(diffLinesOf(edit.old, edit.new)),
+      );
+    }
+    const raw = patchTextOf(action);
+    return raw ? parseUnifiedDiff(raw) : [];
+  }
+  if (kind === "write") {
+    const recorded = action.canonical?.file_write?.diff;
+    if (recorded) return parseUnifiedDiff(recorded);
+    const content = str(action.arguments?.["content"]);
+    if (!content) return [];
+    const op = action.canonical?.file_write?.operation;
+    const isNew =
+      op === "create" ||
+      (op === undefined && /\bcreated\b/i.test(outputOf(action)));
+    return isNew
+      ? [diffLinesOf("", content)]
+      : [
+          content
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((text): DiffLine => ({ kind: "context", text })),
+        ];
+  }
+  return [];
+}
+
 function labelOf(action: Action, cwd: string | undefined): ToolLabel {
   const args = action.arguments ?? {};
   const canonical = action.canonical;
   const kind = kindOf(action);
-  const path = relative(
-    canonical?.file_write?.path ??
-      canonical?.file_read?.path ??
-      str(args["file_path"]) ??
-      str(args["path"]) ??
-      str(args["absolute_path"]),
-    cwd,
-  );
+  const path = relative(filePathOf(action), cwd);
   const output = outputOf(action);
   const outputLines = output ? countLines(output) : undefined;
   switch (kind) {
@@ -1077,6 +1196,10 @@ function ToolCall({
       atifActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
   const todos = kind === "todo" ? todosOf(action) : [];
+  const inlineDiff = useMemo(
+    () => (failed ? [] : inlineDiffHunksOf(action, kind)),
+    [action, kind, failed],
+  );
   const nests = children.length > 0;
 
   const isRead =
@@ -1156,6 +1279,12 @@ function ToolCall({
         </span>
       </button>
       {todos.length > 0 ? <Todos todos={todos} /> : null}
+      {inlineDiff.length > 0 ? (
+        <InlineDiff
+          hunks={inlineDiff}
+          language={languageOf(filePathOf(action))}
+        />
+      ) : null}
       {nests && expanded ? (
         <ol className="border-border ms-[6px] mt-1 mb-1.5 flex flex-col gap-3 border-s ps-[19px]">
           {children.map((child) => (
@@ -1184,6 +1313,108 @@ function ToolCall({
         anchor={anchor}
         trigger={trigger}
       />
+    </div>
+  );
+}
+
+const INLINE_DIFF_COLLAPSE_AT = 16;
+const INLINE_DIFF_PREVIEW_LINES = 8;
+
+function InlineDiffHunk({
+  lines,
+  language,
+}: {
+  lines: DiffLine[];
+  language: string;
+}) {
+  const code = useMemo(
+    () => lines.map((line) => line.text).join("\n"),
+    [lines],
+  );
+  const transformers = useMemo<Transformer[]>(
+    () => [createDiffTransformer(lines, 2)],
+    [lines],
+  );
+  return (
+    <SyntaxHighlighter
+      code={`${KEEP}${code}${KEEP}`}
+      language={language}
+      theme={THEME}
+      transformers={transformers}
+      className={COMMAND_CODE}
+    />
+  );
+}
+
+/**
+ * Inline frameless diff under Edit/Write tool rows, matching the 1px
+ * green/red guide style of heredoc diffs and collapsing long diffs behind a
+ * toggle.
+ */
+function InlineDiff({
+  hunks,
+  language,
+}: {
+  hunks: DiffLine[][];
+  language: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const totalLines = useMemo(
+    () => hunks.reduce((sum, hunk) => sum + hunk.length, 0),
+    [hunks],
+  );
+  const collapsible = totalLines > INLINE_DIFF_COLLAPSE_AT;
+  const shownHunks = useMemo(() => {
+    if (!collapsible || expanded) return hunks;
+    const out: DiffLine[][] = [];
+    let left = INLINE_DIFF_PREVIEW_LINES;
+    for (const hunk of hunks) {
+      if (left <= 0) break;
+      if (hunk.length <= left) {
+        out.push(hunk);
+        left -= hunk.length;
+      } else {
+        out.push(hunk.slice(0, left));
+        left = 0;
+      }
+    }
+    return out;
+  }, [hunks, collapsible, expanded]);
+  const hiddenLines = totalLines - INLINE_DIFF_PREVIEW_LINES;
+
+  return (
+    <div
+      data-slot="atif-transcript-diff"
+      className="ms-[26px] mt-0.5 mb-1 min-w-0"
+    >
+      {shownHunks.map((hunk, index) => (
+        <div key={index}>
+          {index > 0 ? (
+            <div
+              aria-hidden
+              className="text-muted-foreground/70 relative ps-[2ch] font-mono text-[12.5px] leading-5 select-none"
+            >
+              <span className="bg-muted-foreground/20 pointer-events-none absolute top-0 bottom-0 left-0 w-px" />
+              …
+            </div>
+          ) : null}
+          <InlineDiffHunk lines={hunk} language={language} />
+        </div>
+      ))}
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 relative block w-full ps-[2ch] text-start font-mono text-xs leading-5 transition-colors outline-none focus-visible:ring-2"
+        >
+          <span
+            aria-hidden
+            className="bg-muted-foreground/20 pointer-events-none absolute top-0 bottom-0 left-0 w-px"
+          />
+          {expanded ? "Show less" : `Show ${plural(hiddenLines, "more line")}`}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -1790,11 +2021,11 @@ function useStatementBoxes(
       for (const statement of statements) {
         const rects: Box[] = [];
         for (let g = statement.line; g <= statement.endLine; g++) {
-          const diffEl = box.querySelector<HTMLElement>(
-            `[data-diff-from="${g}"]`,
+          const bodyEl = box.querySelector<HTMLElement>(
+            `[data-body-from="${g}"]`,
           );
-          if (diffEl) {
-            const r = diffEl.getBoundingClientRect();
+          if (bodyEl) {
+            const r = bodyEl.getBoundingClientRect();
             if (r.width && r.height) {
               rects.push({
                 left: r.left - origin.left - 2,
@@ -1803,7 +2034,7 @@ function useStatementBoxes(
                 height: r.height,
               });
             }
-            const span = Number(diffEl.dataset["diffLines"] ?? 1);
+            const span = Number(bodyEl.dataset["bodyLines"] ?? 1);
             g += span - 1;
             continue;
           }
@@ -2120,6 +2351,71 @@ const element = (className: string, style: string): HastElement => ({
   children: [],
 });
 
+function createDiffTransformer(
+  diff: DiffLine[],
+  indent: number,
+  outerGuides: number[] = [],
+): Transformer {
+  return {
+    name: "atif-transcript:diff",
+    preprocess: (code) =>
+      code.startsWith(KEEP) && code.endsWith(KEEP) ? code.slice(1, -1) : code,
+    code(node) {
+      node.children = node.children.filter(
+        (child) => !(child.type === "text" && child.value === "\n"),
+      );
+    },
+    line(node, number) {
+      const entry = diff[number - 1];
+      const lineText = entry?.text ?? "";
+      const kind = entry?.kind ?? "context";
+      const hang = /^ */.exec(lineText)![0].length + 4;
+      delete node.properties["class"];
+      if (kind === "add") {
+        this.addClassToHast(
+          node,
+          "bg-emerald-600/[0.14] dark:bg-emerald-400/[0.16]",
+        );
+      } else if (kind === "del") {
+        this.addClassToHast(node, "bg-red-600/[0.14] dark:bg-red-400/[0.16]");
+      }
+      node.properties["data-diff-line"] = kind;
+      node.properties["style"] =
+        `display:block;position:relative;min-height:1lh;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
+      const guideColor =
+        kind === "add"
+          ? "bg-emerald-600 dark:bg-emerald-400"
+          : kind === "del"
+            ? "bg-red-600 dark:bg-red-400"
+            : "bg-muted-foreground/20";
+      for (const offset of outerGuides) {
+        node.children.push(
+          element(
+            "pointer-events-none absolute w-px bg-muted-foreground/20",
+            `left:${offset}ch;top:0;bottom:0`,
+          ),
+        );
+      }
+      node.children.push(
+        element(
+          `pointer-events-none absolute w-px ${guideColor}`,
+          "left:0;top:0;bottom:0",
+        ),
+      );
+    },
+    span(node) {
+      for (const child of node.children) {
+        if (child.type === "text") child.value = hinted(child.value);
+        else if (child.type === "element") {
+          for (const inner of child.children) {
+            if (inner.type === "text") inner.value = hinted(inner.value);
+          }
+        }
+      }
+    },
+  };
+}
+
 /**
  * One piece of a command, highlighted: each line on the command's grid of
  * columns, its rows after the first hanging 4 columns in from its text, its
@@ -2145,9 +2441,16 @@ function CommandPiece({
     () => (diff ? diff.map((d) => d.text).join("\n") : piece.text),
     [diff, piece.text],
   );
+  const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
   const transformers = useMemo<Transformer[]>(() => {
-    const lines = diffCode.split("\n");
-    const outerCol = Math.max(0, piece.shift - 2);
+    if (diff) {
+      const outerGuides = (guides[piece.from] ?? [])
+        .filter((guide) => guide.column < outerCol)
+        .map((guide) => guide.column - outerCol);
+      return [createDiffTransformer(diff, piece.shift - outerCol, outerGuides)];
+    }
+    const lines = piece.text.split("\n");
+    const baseIndent = piece.body ? piece.shift - outerCol : piece.shift;
     return [
       {
         name: "atif-transcript:command",
@@ -2165,42 +2468,11 @@ function CommandPiece({
           const hang = /^ */.exec(lineText)![0].length + 4;
           // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the columns here.
           delete node.properties["class"];
-          if (diff) {
-            const kind = diff[number - 1]?.kind ?? "context";
-            const indent = piece.shift - outerCol;
-            if (kind === "add") {
-              this.addClassToHast(
-                node,
-                "bg-emerald-600/[0.14] dark:bg-emerald-400/[0.16]",
-              );
-            } else if (kind === "del") {
-              this.addClassToHast(
-                node,
-                "bg-red-600/[0.14] dark:bg-red-400/[0.16]",
-              );
-            }
-            node.properties["data-diff-line"] = kind;
-            node.properties["style"] =
-              `display:block;position:relative;min-height:1lh;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
-            const guideColor =
-              kind === "add"
-                ? "bg-emerald-600 dark:bg-emerald-400"
-                : kind === "del"
-                  ? "bg-red-600 dark:bg-red-400"
-                  : "bg-muted-foreground/20";
-            node.children.push(
-              element(
-                `pointer-events-none absolute w-px ${guideColor}`,
-                `left:0;top:0;bottom:0`,
-              ),
-            );
-            return;
-          }
           const index = piece.from + number - 1;
           const readIdx = readLines.get(index);
           node.properties["data-command-line"] = String(index);
           node.properties["style"] =
-            `display:block;position:relative;min-height:1lh;padding-inline-start:${piece.shift + hang}ch;text-indent:-${hang}ch` +
+            `display:block;position:relative;min-height:1lh;padding-inline-start:${baseIndent + hang}ch;text-indent:-${hang}ch` +
             (skipped.has(index)
               ? ";opacity:0.45"
               : readIdx !== undefined
@@ -2210,7 +2482,7 @@ function CommandPiece({
             ...(guides[index] ?? []).map((guide) =>
               element(
                 "pointer-events-none absolute w-px bg-muted-foreground/20",
-                `left:${guide.column}ch;top:0;bottom:0`,
+                `left:${guide.column - outerCol}ch;top:0;bottom:0`,
               ),
             ),
           );
@@ -2232,7 +2504,6 @@ function CommandPiece({
           }
           const indent = /^ */.exec(lines[line - 1] ?? "")![0].length;
           if (
-            !diff &&
             skipped.has(piece.from + line - 1) &&
             column + text.length > indent
           ) {
@@ -2263,7 +2534,7 @@ function CommandPiece({
         },
       },
     ];
-  }, [piece, guides, skipped, readLines, diff, diffCode]);
+  }, [piece, guides, skipped, readLines, diff, outerCol]);
 
   const highlighted = (
     <SyntaxHighlighter
@@ -2274,14 +2545,13 @@ function CommandPiece({
       className={COMMAND_CODE}
     />
   );
-  if (diff) {
-    const outer = Math.max(0, piece.shift - 2);
+  if (piece.body) {
     return (
       <span
-        data-diff-from={piece.from}
-        data-diff-lines={piece.text.split("\n").length}
+        data-body-from={piece.from}
+        data-body-lines={piece.text.split("\n").length}
         className="block"
-        style={outer ? { marginInlineStart: `${outer}ch` } : undefined}
+        style={outerCol ? { marginInlineStart: `${outerCol}ch` } : undefined}
       >
         {highlighted}
       </span>

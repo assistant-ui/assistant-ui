@@ -163,7 +163,9 @@ describe("AtifTranscript", () => {
       "mcp",
       "todo",
     ]);
-    expect(calls[0]!.textContent).toBe("Edit src/server.ts+1");
+    expect(calls[0]!.querySelector("button")!.textContent).toBe(
+      "Edit src/server.ts+1",
+    );
     expect(calls[1]!.getAttribute("data-status")).toBe("failed");
     expect(calls[1]!.textContent).toContain("File does not exist.");
     expect(calls[2]!.textContent).toBe(
@@ -642,5 +644,344 @@ describe("AtifTranscript", () => {
     expect(wrapper.style.getPropertyValue("--st-all")).toBe("1");
     fireEvent.blur(readRow);
     expect(wrapper.style.getPropertyValue("--st-all")).toBe("");
+  });
+
+  it("renders new-file heredocs (before: '') as all-added diffs and wraps all heredoc bodies uniformly", async () => {
+    const newCmd =
+      "cat > new.ts <<'EOF'\nexport const a = 1;\nexport const b = 2;\nEOF";
+    const plainCmd = "cat > unknown.ts <<'EOF'\nexport const c = 3;\nEOF";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "new-file",
+              name: "Bash",
+              arguments: { command: newCmd },
+              canonical: { shell_command: { command: newCmd, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    {
+                      text: newCmd,
+                      exit_code: 0,
+                      redirects: [
+                        {
+                          path: "new.ts",
+                          mode: "write",
+                          fd: "stdout",
+                          bytes: 40,
+                          before: "",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              action_id: "plain-file",
+              name: "Bash",
+              arguments: { command: plainCmd },
+              canonical: { shell_command: { command: plainCmd, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    {
+                      text: plainCmd,
+                      exit_code: 0,
+                      redirects: [
+                        {
+                          path: "unknown.ts",
+                          mode: "write",
+                          fd: "stdout",
+                          bytes: 20,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const diffLines = await screen.findAllByText(
+      (_, element) => element?.hasAttribute("data-diff-line") ?? false,
+      {},
+      { timeout: 5000 },
+    );
+    expect(
+      diffLines.map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]),
+    ).toEqual([
+      ["add", "export const a = 1;"],
+      ["add", "export const b = 2;"],
+    ]);
+
+    // Both diff and non-diff heredoc bodies use the same body wrapper so hover boxes match.
+    const bodies = document.querySelectorAll("[data-body-from]");
+    expect(bodies.length).toBe(2);
+    expect(bodies[1]!.querySelectorAll("[data-diff-line]").length).toBe(0);
+  });
+
+  it("renders inline diffs for Edit, MultiEdit, Write, and apply_patch, and omits them for failed edits", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "edit-ok",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/server.ts",
+                old_string: "users(app);\nbilling(app);",
+                new_string: "users(app);\nbilling(app);\nhealth(app);",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "multi-edit",
+              name: "MultiEdit",
+              arguments: {
+                file_path: "/repo/README.md",
+                edits: [
+                  { old_string: "Hono 3", new_string: "Hono 4" },
+                  { old_string: "v1", new_string: "v2" },
+                ],
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "write-new",
+              name: "Write",
+              arguments: {
+                file_path: "/repo/src/hello.ts",
+                content: "export const hi = 1;\nexport const bye = 2;\n",
+              },
+              output: [{ type: "text", text: "Created." }],
+            },
+            {
+              action_id: "patch",
+              name: "apply_patch",
+              arguments: { file_path: "/repo/src/patch.ts" },
+              canonical: {
+                file_write: {
+                  path: "/repo/src/patch.ts",
+                  operation: "edit",
+                  diff: "--- a/src/patch.ts\n+++ b/src/patch.ts\n@@ -1,2 +1,2 @@\n-old();\n+next();\n keep();",
+                },
+              },
+              output: [{ type: "text", text: "Patched." }],
+            },
+            {
+              action_id: "edit-fail",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/missing.ts",
+                old_string: "a",
+                new_string: "b",
+              },
+              errored: true,
+              error: { message: "old_string not found" },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    await waitFor(
+      () => {
+        expect(
+          calls[0]!.querySelectorAll("[data-diff-line]").length,
+        ).toBeGreaterThan(0);
+        expect(
+          calls[1]!.querySelectorAll("[data-diff-line]").length,
+        ).toBeGreaterThan(0);
+        expect(
+          calls[2]!.querySelectorAll("[data-diff-line]").length,
+        ).toBeGreaterThan(0);
+        expect(
+          calls[3]!.querySelectorAll("[data-diff-line]").length,
+        ).toBeGreaterThan(0);
+      },
+      { timeout: 5000 },
+    );
+
+    const linesOfCall = (el: HTMLElement) =>
+      [...el.querySelectorAll("[data-diff-line]")].map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]);
+
+    expect(linesOfCall(calls[0]!)).toEqual([
+      ["context", "users(app);"],
+      ["context", "billing(app);"],
+      ["add", "health(app);"],
+    ]);
+    expect(linesOfCall(calls[1]!)).toEqual([
+      ["del", "Hono 3"],
+      ["add", "Hono 4"],
+      ["del", "v1"],
+      ["add", "v2"],
+    ]);
+    expect(linesOfCall(calls[2]!)).toEqual([
+      ["add", "export const hi = 1;"],
+      ["add", "export const bye = 2;"],
+    ]);
+    expect(linesOfCall(calls[3]!)).toEqual([
+      ["del", "old();"],
+      ["add", "next();"],
+      ["context", "keep();"],
+    ]);
+    expect(
+      calls[4]!.querySelector('[data-slot="atif-transcript-diff"]'),
+    ).toBeNull();
+  });
+
+  it("collapses long inline diffs and toggles expansion without opening the response popover", async () => {
+    const content = Array.from(
+      { length: 20 },
+      (_, i) => `export const line${i + 1} = ${i + 1};`,
+    ).join("\n");
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "long-write",
+              name: "Write",
+              arguments: {
+                file_path: "/repo/src/long.ts",
+                content,
+              },
+              output: [{ type: "text", text: "Created." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Show 12 more lines" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-diff-line]").length).toBe(8);
+      },
+      { timeout: 5000 },
+    );
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "Show less" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-diff-line]").length).toBe(20);
+      },
+      { timeout: 5000 },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-diff-line]").length).toBe(8);
+      },
+      { timeout: 5000 },
+    );
+  });
+
+  it("keeps badge counts aligned with LCS inline diffs, parses Codex apply_patch input with -- lines, and renders unknown Writes as plain context", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "middle-unchanged",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/a.ts",
+                old_string: "a\nb\nc",
+                new_string: "x\nb\ny",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "codex-patch",
+              name: "apply_patch",
+              arguments: {
+                input:
+                  "*** Begin Patch\n*** Update File: src/query.sql\n@@\n--- old comment\n+++ new comment\n SELECT 1;\n*** End Patch",
+              },
+              output: [{ type: "text", text: "Patched." }],
+            },
+            {
+              action_id: "write-overwrite",
+              name: "Write",
+              arguments: {
+                file_path: "/repo/src/existing.ts",
+                content: "export const v = 2;\n",
+              },
+              output: [{ type: "text", text: "The file has been updated." }],
+            },
+            {
+              action_id: "noop-edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/same.ts",
+                old_string: "same",
+                new_string: "same",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    expect(calls[0]!.querySelector("button")!.textContent).toBe(
+      "Edit src/a.ts+2 −2",
+    );
+    expect(calls[1]!.querySelector("button")!.textContent).toContain("+1 −1");
+
+    await waitFor(
+      () => {
+        expect(calls[0]!.querySelectorAll("[data-diff-line]").length).toBe(5);
+        expect(calls[1]!.querySelectorAll("[data-diff-line]").length).toBe(3);
+        expect(calls[2]!.querySelectorAll("[data-diff-line]").length).toBe(1);
+      },
+      { timeout: 5000 },
+    );
+
+    const linesOfCall = (el: HTMLElement) =>
+      [...el.querySelectorAll("[data-diff-line]")].map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]);
+
+    expect(linesOfCall(calls[1]!)).toEqual([
+      ["del", "-- old comment"],
+      ["add", "++ new comment"],
+      ["context", "SELECT 1;"],
+    ]);
+    expect(linesOfCall(calls[2]!)).toEqual([
+      ["context", "export const v = 2;"],
+    ]);
+    expect(
+      calls[3]!.querySelector('[data-slot="atif-transcript-diff"]'),
+    ).toBeNull();
   });
 });
