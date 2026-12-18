@@ -1154,15 +1154,17 @@ function filePathOf(action: Action): string | undefined {
     str(args["path"]) ??
     str(args["absolute_path"]) ??
     str(args["Path"]) ??
-    patchPathOf(action)
+    (patchPathsOf(action).length === 1 ? patchPathsOf(action)[0] : undefined)
   );
 }
 
-/** The first file an `apply_patch` body names. */
-const patchPathOf = (action: Action) =>
-  /^\*\*\* (?:Update|Add|Delete) File: (.+)$/m.exec(
-    patchTextOf(action) ?? "",
-  )?.[1];
+/** The files an `apply_patch` body names, in order. */
+const patchPathsOf = (action: Action) =>
+  [
+    ...(patchTextOf(action) ?? "").matchAll(
+      /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm,
+    ),
+  ].map((match) => match[1]!);
 
 const FILE_DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/;
 const PATCH_MARKER =
@@ -1348,9 +1350,13 @@ function labelOf(
     case "edit": {
       const { added, deleted } = changeOf(action);
       const edits = editsOf(action).length;
+      const files = patchPathsOf(action);
       return {
         verb: "Edit",
-        subject: path,
+        subject:
+          files.length > 1
+            ? files.map((file) => relative(file, cwd)).join(", ")
+            : path,
         mono: true,
         meta: (
           <>

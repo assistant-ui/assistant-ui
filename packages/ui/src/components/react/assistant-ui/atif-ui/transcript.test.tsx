@@ -307,6 +307,11 @@ describe("AtifTranscript", () => {
               ],
             },
             {
+              action_id: "empty",
+              name: "manage_task",
+              arguments: { Action: "" },
+            },
+            {
               action_id: "kill",
               name: "manage_task",
               arguments: { Action: "kill", TaskId: "d8ecae2c/task-464" },
@@ -344,6 +349,7 @@ describe("AtifTranscript", () => {
       "timer",
       "background",
       "background",
+      "background",
       "stdin",
       "edit",
       "ask",
@@ -355,10 +361,46 @@ describe("AtifTranscript", () => {
       "Edit a.ts+1",
       "Timer Check CI2m 00s",
       "Background tasksNo background tasks are running.",
+      "Background tasks",
       "Stop task task-464",
       'Type "y\\n"session 7',
-      "Edit b.txt+2 −1",
+      "Edit b.txt, c.txt+2 −1",
       "Ask Ship it?",
+    ]);
+  });
+
+  it("names a Codex agent by what it was asked when a message goes to it", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "spawn",
+              name: "spawn_agent",
+              arguments: { message: "Audit the sidebar colors\nthen report" },
+              output: [{ type: "text", text: '{"agent_id":"019a-agent"}' }],
+            },
+            {
+              action_id: "send",
+              name: "send_input",
+              arguments: { id: "019a-agent", message: "Also check dark mode" },
+            },
+            {
+              action_id: "wait",
+              name: "wait_agent",
+              arguments: { ids: ["019a-agent"] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const rows = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ].map((call) => call.querySelector("button")!.textContent);
+    expect(rows.slice(1)).toEqual([
+      "Message to Audit the sidebar colors",
+      "Wait for Audit the sidebar colors",
     ]);
   });
 
