@@ -41,6 +41,7 @@ describe("GorpStreamAccumulator", () => {
       null,
       [["__proto__"], "polluted"],
       ["a", { toString: () => "__proto__" }],
+      new Array<string>(1e9),
     ]) {
       const acc = new GorpStreamAccumulator({});
       expect(() =>

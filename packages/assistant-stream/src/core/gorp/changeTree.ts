@@ -17,12 +17,15 @@ export function assertSafePathSegment(segment: string): void {
 // a segment that is not a primitive, e.g. `["__proto__"]`, is not caught by
 // assertSafePathSegment but still turns into that key when used. Numbers are
 // accepted on purpose: array indices may be sent as numeric segments.
+// Indices are read one by one rather than with `every`, which skips the holes
+// of a sparse array such as `new Array(1e9)`.
 export function assertPath(path: unknown): void {
-  if (
-    !Array.isArray(path) ||
-    !path.every((key) => typeof key === "string" || typeof key === "number")
-  ) {
-    throw new Error("Invalid gorp operation path");
+  if (!Array.isArray(path)) throw new Error("Invalid gorp operation path");
+  for (let i = 0; i < path.length; i++) {
+    const key: unknown = path[i];
+    if (typeof key !== "string" && typeof key !== "number") {
+      throw new Error("Invalid gorp operation path");
+    }
   }
 }
 
