@@ -263,7 +263,10 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
   const output = outputOf(action);
   let result: Record<string, unknown> | undefined;
   try {
-    const parsed: unknown = JSON.parse(output);
+    // Parts joined as written: a result streamed in pieces can split its JSON anywhere.
+    const parsed: unknown = JSON.parse(
+      (action.output ?? []).map((part) => part.text ?? "").join("") || output,
+    );
     if (typeof parsed === "object" && parsed !== null) {
       result = parsed as Record<string, unknown>;
     }
