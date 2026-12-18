@@ -263,6 +263,19 @@ export function fold(command: string): string {
       i += word.length;
       if (placed && /^[A-Za-z_]\w*=$/.test(word)) assignsAt = i;
       const whole = i >= s.length || DELIMITER.test(s[i]!);
+      // An assignment before a command (`A=1 k=$(…)`, `A=1 cmd`): the next word still starts the command.
+      if (
+        placed &&
+        whole &&
+        /^[A-Za-z_]\w*=/.test(word) &&
+        !inTest &&
+        !pattern &&
+        !awaitIn
+      ) {
+        token(start, i);
+        commandPlace = true;
+        continue;
+      }
       // `function name` defines a function, whose body comes next.
       if (naming && !placed) {
         naming = false;

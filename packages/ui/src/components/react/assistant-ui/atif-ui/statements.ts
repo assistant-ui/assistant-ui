@@ -265,6 +265,28 @@ function closeOf(line: string, i: number): number {
   return -1;
 }
 
+/** The commands of each `$( )` in a text (a test, an arithmetic expression), not those inside single quotes. */
+function substitutionsIn(text: string): string[][] {
+  const out: string[][] = [];
+  let single = false;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j]!;
+    if (c === "'") single = !single;
+    else if (single) continue;
+    else if (c === "\\") j++;
+    else if (text.startsWith("$((", j)) j += 2;
+    else if (text.startsWith("$(", j)) {
+      const close = closeOf(text, j + 2);
+      out.push(
+        ...commandsOf(text.slice(j + 2, close < 0 ? undefined : close - 1)),
+      );
+      if (close < 0) break;
+      j = close - 1;
+    }
+  }
+  return out;
+}
+
 /**
  * A line's commands, each as its words: split at control operators (`&&`,
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
@@ -337,24 +359,30 @@ function commandsOf(line: string): string[][] {
       const test = end < 0 ? rest : rest.slice(0, end + 2);
       commands[commands.length - 1]!.push("[[", test.slice(2).trim());
       // A substitution in the test still runs its commands.
-      for (let j = test.indexOf("$("); j >= 0; j = test.indexOf("$(", j + 2)) {
-        if (test.startsWith("$((", j)) continue;
-        const close = closeOf(test, j + 2);
-        inner.push(
-          ...commandsOf(test.slice(j + 2, close < 0 ? undefined : close - 1)),
-        );
-      }
+      inner.push(...substitutionsIn(test));
       i += test.length;
       continue;
     }
     if (rest.startsWith("$((")) {
-      // Arithmetic, a word of its own, to its matching `))`.
+      // Arithmetic, a word of its own, to its matching `))`; a substitution in it still runs its commands.
       const end = closeOf(line, i + 3);
       if (end >= 0 && line[end] === ")") {
-        word += line.slice(i, end + 1);
+        const arithmetic = line.slice(i, end + 1);
+        inner.push(...substitutionsIn(arithmetic.slice(3, -2)));
+        word += arithmetic;
         i = end + 1;
         continue;
       }
+    }
+    // A process substitution (`<(…)`, `>(…)`) runs its commands; it stands as a word of the command.
+    if (rest.startsWith("<(") || rest.startsWith(">(")) {
+      const end = closeOf(line, i + 2);
+      inner.push(
+        ...commandsOf(line.slice(i + 2, end < 0 ? undefined : end - 1)),
+      );
+      word += `${c}(…)`;
+      i = end < 0 ? line.length : end;
+      continue;
     }
     if (rest.startsWith("$(")) {
       i = substitution(i);

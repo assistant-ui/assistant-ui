@@ -87,6 +87,10 @@ describe("statementRole", () => {
       ["make) &&", "neutral"],
       ["[[ -n $(rm -rf x) ]]", "edit"],
       ["[[ -n $(ls) && -f a ]]", "read"],
+      ["echo $(( $(rm -rf x) + 1 ))", "edit"],
+      ["[[ '$(rm -rf x)' == literal ]]", "read"],
+      ["cat <(rm -rf x)", "edit"],
+      ["diff <(sort a) <(sort b)", "read"],
     ] as const)
       expect([command, statementRole(command)]).toEqual([command, role]);
   });

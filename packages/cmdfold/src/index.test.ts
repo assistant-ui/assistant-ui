@@ -112,6 +112,11 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     lines("x=$(cat <&3) &&", "  echo $x"),
   ],
   [
+    "an assigned substitution after an assignment prefix",
+    "A=1 k=$(a | b)",
+    lines("A=1 k=$(", "  a |", "    b", ")"),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),
