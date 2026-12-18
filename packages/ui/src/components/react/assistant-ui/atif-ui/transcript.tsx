@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -368,8 +369,8 @@ export interface AtifFallback {
 
 interface TranscriptContextValue {
   lineage: AtifLineage;
-  /** Says a generic view drew something (AtifFallback), once per kind and name. */
-  fallback: (fallback: AtifFallback) => void;
+  /** Says a generic view drew something (AtifFallback), once per kind and name; `when` is asked only if it would be told. */
+  fallback: (fallback: AtifFallback, when?: () => boolean) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
   /** The element that scrolls: a response stays inside it. */
@@ -406,13 +407,14 @@ export function AtifTranscript({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
   const heard = useRef(onFallback);
-  useEffect(() => {
+  useInsertionEffect(() => {
     heard.current = onFallback;
   }, [onFallback]);
   const reported = useRef(new Set<string>());
-  const fallback = useCallback((f: AtifFallback) => {
+  const fallback = useCallback((f: AtifFallback, when?: () => boolean) => {
     const key = `${f.kind}\0${f.name}`;
     if (!heard.current || reported.current.has(key)) return;
+    if (when && !when()) return;
     reported.current.add(key);
     heard.current(f);
   }, []);
@@ -1443,7 +1445,7 @@ function ToolCall({
     const name = action.name ?? "tool";
     const at = { action_id: action.action_id };
     if (kind === "other") fallback({ kind: "tool", name, ...at });
-    if (isJson(outputOf(action))) fallback({ kind: "output", name, ...at });
+    fallback({ kind: "output", name, ...at }, () => isJson(outputOf(action)));
   }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
   const failed = atifActionFailed(action);
