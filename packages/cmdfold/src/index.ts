@@ -388,8 +388,13 @@ function holdsChain(s: string, i: number): boolean {
     else if (c === "#" && DELIMITER.test(s[i - 1]!)) return false;
     else if (c === "\n" || c === ")") return false;
     else if (c === "|" || c === ";" || c === "&") {
-      // Not a redirection's `>|`, `>&` or `&>`.
-      if (s[i - 1] === ">" || (c === "&" && s[i + 1] === ">")) i++;
+      // Not a redirection's `>|`, `>&`, `<&` or `&>`.
+      if (
+        s[i - 1] === ">" ||
+        s[i - 1] === "<" ||
+        (c === "&" && s[i + 1] === ">")
+      )
+        i++;
       else return true;
     } else i++;
   }

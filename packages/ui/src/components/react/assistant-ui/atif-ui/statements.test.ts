@@ -55,19 +55,6 @@ describe("statementRole", () => {
     expect(statementRole("npx alto-sdk --help > help.txt")).toBe("edit");
     expect(statementRole('git commit -m "--help"')).toBe("edit");
     expect(statementRole("git commit -m --help")).toBe("edit");
-    for (const [command, role] of [
-      ["find $(printf .) -delete", "edit"],
-      ["git branch $(echo feature)", "edit"],
-      ["echo $(ls) result", "read"],
-      ['echo "$(rm -rf x)"', "edit"],
-      ["[[ -f a && ( -f b || -f c ) ]] && ls", "read"],
-      ["[[ x =~ (rm) ]]", "read"],
-      ["files=(rm mv) && echo ok", "read"],
-      ["echo $(( ((1)) + (rm) ))", "read"],
-      ["cd $(git rev-parse --show-toplevel | head -1)", "read"],
-      ["make) &&", "neutral"],
-    ] as const)
-      expect([command, statementRole(command)]).toEqual([command, role]);
     expect(statementRole("git commit -- --help")).toBe("edit");
     expect(statementRole("chown -h user file")).toBe("edit");
     expect(statementRole("npx help")).toBe("neutral");
@@ -98,6 +85,8 @@ describe("statementRole", () => {
       ["echo $(( ((1)) + (rm) ))", "read"],
       ["cd $(git rev-parse --show-toplevel | head -1)", "read"],
       ["make) &&", "neutral"],
+      ["[[ -n $(rm -rf x) ]]", "edit"],
+      ["[[ -n $(ls) && -f a ]]", "read"],
     ] as const)
       expect([command, statementRole(command)]).toEqual([command, role]);
   });

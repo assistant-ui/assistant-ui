@@ -107,6 +107,11 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     ),
   ],
   [
+    "an assigned substitution reading a descriptor stays whole",
+    "x=$(cat <&3) && echo $x",
+    lines("x=$(cat <&3) &&", "  echo $x"),
+  ],
+  [
     "a function",
     'f() { local x=$1; echo "$x"; }; f a',
     lines("f() {", "  local x=$1;", '  echo "$x";', "};", "f a"),

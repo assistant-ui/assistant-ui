@@ -248,11 +248,6 @@ export function statementRole(
 const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
 const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
 
-/**
- * A line's commands, each as its words: split at control operators (`&&`,
- * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
- * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
- */
 /** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. */
 function closeOf(line: string, i: number): number {
   let depth = 1;
@@ -270,6 +265,11 @@ function closeOf(line: string, i: number): number {
   return -1;
 }
 
+/**
+ * A line's commands, each as its words: split at control operators (`&&`,
+ * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
+ * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
+ */
 function commandsOf(line: string): string[][] {
   const commands: string[][] = [[]];
   /** The commands inside `$( )` and `( )` groups, after the line's own. */
@@ -336,6 +336,14 @@ function commandsOf(line: string): string[][] {
       const end = rest.indexOf("]]");
       const test = end < 0 ? rest : rest.slice(0, end + 2);
       commands[commands.length - 1]!.push("[[", test.slice(2).trim());
+      // A substitution in the test still runs its commands.
+      for (let j = test.indexOf("$("); j >= 0; j = test.indexOf("$(", j + 2)) {
+        if (test.startsWith("$((", j)) continue;
+        const close = closeOf(test, j + 2);
+        inner.push(
+          ...commandsOf(test.slice(j + 2, close < 0 ? undefined : close - 1)),
+        );
+      }
       i += test.length;
       continue;
     }
