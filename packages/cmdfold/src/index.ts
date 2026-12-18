@@ -421,9 +421,6 @@ function endsCommand(s: string, i: number): boolean {
   return j >= s.length || /[\n;&|)#]/.test(s[j]!);
 }
 
-const endsWord = (s: string, i: number) =>
-  i >= s.length || DELIMITER.test(s[i]!);
-
 /** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */
 function skipGroup(s: string, i: number, close: string): number {
   const open = close === ")" ? "(" : "{";
