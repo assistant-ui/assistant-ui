@@ -9,6 +9,8 @@ const geist = localFont({
   family: "Geist Sans",
   weight: "100 900",
   variable: "--font-sans",
+  // Only these demos use it: a preload would spend the site's two-font budget on every page.
+  preload: false,
 });
 
 const geistMono = localFont({
@@ -16,6 +18,8 @@ const geistMono = localFont({
   family: "Geist Mono",
   weight: "100 900",
   variable: "--font-mono",
+  // Only these demos use it: a preload would spend the site's two-font budget on every page.
+  preload: false,
 });
 
 const pageFonts = `:root:has(.document-editor), body:has(.document-editor) {
