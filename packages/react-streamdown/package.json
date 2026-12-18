@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-streamdown",
-  "version": "0.3.25",
+  "version": "0.3.26",
   "description": "Streamdown-based markdown rendering for assistant-ui",
   "keywords": [
     "markdown",
@@ -41,7 +41,7 @@
     "bench": "vitest bench --run"
   },
   "dependencies": {
-    "@assistant-ui/react-markdown": "^0.14.28",
+    "@assistant-ui/react-markdown": "^0.14.29",
     "@types/hast": "^3.0.5",
     "micromark-util-html-tag-name": "^2.0.1",
     "rehype-harden": "^1.1.12",

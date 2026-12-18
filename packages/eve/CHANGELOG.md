@@ -1,5 +1,25 @@
 # @assistant-ui/eve
 
+## 0.0.32
+
+### Patch Changes
+
+- [#11434](https://github.com/assistant-ui/assistant-ui/pull/11434) [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b) - Runtime adapters handle agent input more defensively: ([@Yonom](https://github.com/Yonom))
+  
+  - `react-google-adk`: a confirmation request maps onto a tool call only when every call under that id has the quoted name and arguments; tool-result grouping no longer scans quadratically.
+  - `react-ag-ui`: JSON Patch state and activity deltas that copy past a size limit are rejected, and a patch no longer writes into the received event.
+  - `react-a2a`: data parts nested deeper than 16 levels are rendered as compact JSON instead of indented JSON.
+  - `eve`: a stored event without `data` is skipped, and a typed answer to a free-form question is not sent as the approve option.
+  - `react-opencode` and core: a permission or question request is paired with its call by message id and call id, and a tool part's approval is answered from that part when calls in one message share an id.
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - An Eve session fact with a malformed payload, such as a `turn.settled` or `session.ended` fact whose `data` is not an object, a failed `session.ended` whose `cause` is not an object, or a `delivery.consumed` fact without a `parts` array, is now skipped when reading interrupted turns and message timestamps from the event log, instead of throwing during render and unmounting the page. ([@Yonom](https://github.com/Yonom))
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - When an Eve subagent asks for approval of, or asks a question about, one of its own calls, the request now appears as a separate tool-call part that carries that call's name and input. Previously it was attached to the call that delegated to the subagent, so the approval sat next to the delegating call's name and input while the call that actually ran on approval stayed hidden. ([@Yonom](https://github.com/Yonom))
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - Text typed as the answer to an Eve question that accepts free-form input is now sent to Eve as text, even if the question also declares an option whose id is `approve`. Before, it went out as the `approve` option, so a tool that asks before acting would run after the user had typed a refusal. Submitting an empty typed answer to such a question is now rejected rather than sent as `approve`. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b), [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529), [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce), [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322), [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d), [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b)]:
+  - @assistant-ui/core@0.3.43
+
 ## 0.0.31
 
 ### Patch Changes

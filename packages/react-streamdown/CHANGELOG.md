@@ -1,5 +1,13 @@
 # @assistant-ui/react-streamdown
 
+## 0.3.26
+
+### Patch Changes
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - `rehype-harden` and `rehype-sanitize` passed in `rehypePlugins` run as separate steps after the built-in ones. Their options used to be merged into the built-in steps, which left the allow-all default in place for an empty or omitted allow-list and applied one instance's sanitize schema to all the others. A step added this way can only restrict what the built-in steps let through; `allowedTags` is the way to allow more tags. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e), [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e), [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e)]:
+  - @assistant-ui/react-markdown@0.14.29
+
 ## 0.3.25
 
 ### Patch Changes

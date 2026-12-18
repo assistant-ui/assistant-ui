@@ -1,5 +1,31 @@
 # generative-frame
 
+## 0.0.14
+
+### Patch Changes
+
+- [#11425](https://github.com/assistant-ui/assistant-ui/pull/11425) [`b378509`](https://github.com/assistant-ui/assistant-ui/commit/b3785095a33bc3054f2029c31fad62d42d7c9843) - fix(generative-frame): bound the work and memory a model-written spec can cost, and keep its failures inside the element ([@Yonom](https://github.com/Yonom))
+  
+  - `render_spec` and `validateSchema` report a bounded number of issues; `validateSpec` escapes each element id once.
+  - The 5000-element render budget counts across the whole walk, including repeats whose children are not a list.
+  - `$calc` formulas share one step budget per render, are parsed once per `$calc` object, and `currency()` reuses formatters.
+  - Patch `copy` is refused past 1,000,000 characters of JSON; the patches of one call or stream push, and the saved writes a state store replays, share their copies; write paths are limited to 256 levels.
+  - State store write logs, watch checks and `render_spec` replays no longer grow quadratically; watch loops stop after 50 rounds.
+  - Snapshots, shared model context and widget prompts give up at their size limit instead of expanding shared or sparse values.
+  - Props validation and `visible` conditions run inside the element's error boundary; a Standard Schema that throws or returns a promise is reported as not validated; a failed `$bindState` write goes to `onError` when given and is logged otherwise.
+  - Inline spec fence detection runs in linear time.
+  - Literal action params are checked against the catalog's schema; a renderer with a `catalog` runs `on` actions only for the component's listed events; swapping in another `createStateStore` store doesn't run watches.
+  - A `repeat.key` value that is not a string, number or boolean falls back to the index.
+
+- [#11419](https://github.com/assistant-ui/assistant-ui/pull/11419) [`07fffeb`](https://github.com/assistant-ui/assistant-ui/commit/07fffeb9031f2954d64a87db5ea020ea20d049c6) - fix(generative-frame): validate what a widget frame and a model's widget tool calls send to the host ([@Yonom](https://github.com/Yonom))
+  
+  - `widget.screenshot()` resolves only with a PNG data URL; `inspect()`, `error` and `log` apply the frame's diagnostics limits on the host.
+  - `onOpenLink` and the MCP Apps bridge's `openLink` receive the parsed URL that was checked.
+  - `previewWidget` and `preview_widget` ignore a non-numeric `width` and an unknown `appearance`; the toolkit's preview frame uses the host's `widget.csp` and `widget.css`.
+  - Malformed `edit_widget` edits and `loading_messages` items no longer throw during render.
+  - The widget toolkit replays a thread's widget calls once per update.
+  - A widget's render report is not handed to a call with the same id in another thread.
+
 ## 0.0.13
 
 ### Patch Changes
