@@ -262,6 +262,182 @@ describe("AtifTranscript", () => {
     ).toEqual(["completed", "in_progress"]);
   });
 
+  it("names Antigravity's and Codex's own tools by what they did", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "steps",
+              name: "update_steps",
+              arguments: {
+                steps: [
+                  { status: "done", title: "Add the route" },
+                  { status: "in_progress", title: "Test it" },
+                ],
+              },
+            },
+            {
+              action_id: "read",
+              name: "read_file",
+              arguments: { Path: "/repo/a.ts", StartLine: 3, EndLine: 9 },
+            },
+            {
+              action_id: "edit",
+              name: "edit_file",
+              arguments: {
+                Path: "/repo/a.ts",
+                Edits: [{ Target: "a();", Replacement: "a();\nb();" }],
+              },
+            },
+            {
+              action_id: "timer",
+              name: "schedule",
+              arguments: {
+                DurationSeconds: 120,
+                Prompt: "Check CI\nthen merge",
+              },
+            },
+            {
+              action_id: "tasks",
+              name: "manage_task",
+              arguments: { Action: "list" },
+              output: [
+                { type: "text", text: "No background tasks are running." },
+              ],
+            },
+            {
+              action_id: "empty",
+              name: "manage_task",
+              arguments: { Action: "" },
+            },
+            {
+              action_id: "kill",
+              name: "manage_task",
+              arguments: { Action: "kill", TaskId: "d8ecae2c/task-464" },
+            },
+            {
+              action_id: "stdin",
+              name: "write_stdin",
+              arguments: { session_id: 7, chars: "y\n" },
+            },
+            {
+              action_id: "patch",
+              name: "apply_patch",
+              arguments: {
+                input:
+                  "*** Begin Patch\n*** Update File: /repo/b.txt\n@@\n-a\n+hi\n*** Add File: /repo/c.txt\n+new\n*** End Patch",
+              },
+            },
+            {
+              action_id: "ask",
+              name: "request_user_input",
+              arguments: { questions: [{ question: "Ship it?" }] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ];
+    expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
+      "todo",
+      "read",
+      "edit",
+      "timer",
+      "background",
+      "background",
+      "background",
+      "stdin",
+      "edit",
+      "ask",
+    ]);
+    const rows = calls.map((call) => call.querySelector("button")!.textContent);
+    expect(rows).toEqual([
+      "Steps1 of 2 done",
+      "Read a.tslines 3–9",
+      "Edit a.ts+1",
+      "Timer Check CI2m 00s",
+      "Background tasksNo background tasks are running.",
+      "Background tasks",
+      "Stop task task-464",
+      'Type "y\\n"session 7',
+      "Edit b.txt, c.txt+2 −1",
+      "Ask Ship it?",
+    ]);
+  });
+
+  it("names a Codex agent by what it was asked when a message goes to it", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "spawn",
+              name: "spawn_agent",
+              arguments: { message: "Audit the sidebar colors\nthen report" },
+              output: [{ type: "text", text: '{"agent_id":"019a-agent"}' }],
+            },
+            {
+              action_id: "send",
+              name: "send_input",
+              arguments: { id: "019a-agent", message: "Also check dark mode" },
+            },
+            {
+              action_id: "wait",
+              name: "wait_agent",
+              arguments: { ids: ["019a-agent"] },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const rows = [
+      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+    ].map((call) => call.querySelector("button")!.textContent);
+    expect(rows.slice(1)).toEqual([
+      "Message to Audit the sidebar colors",
+      "Wait for Audit the sidebar colors",
+    ]);
+  });
+
+  it("runs Antigravity's run_command through the shell view and reads write_file's Content", () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "run",
+              name: "run_command",
+              arguments: {
+                CommandLine: "git status",
+                toolSummary: "Check the tree",
+              },
+            },
+            {
+              action_id: "write",
+              name: "write_file",
+              arguments: { Path: "/repo/notes.md", Content: "one\ntwo\n" },
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const command = document.querySelector(
+      '[data-slot="atif-transcript-command"]',
+    )!;
+    expect(command.textContent).toContain("git status");
+    expect(
+      screen.getByRole("button", { name: "Check the tree: show the response" }),
+    ).toBeTruthy();
+    const write = document.querySelector('[data-tool="write"] button')!;
+    expect(write.textContent).toBe("Write notes.md2 lines");
+  });
+
   it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
       <AtifTranscript
