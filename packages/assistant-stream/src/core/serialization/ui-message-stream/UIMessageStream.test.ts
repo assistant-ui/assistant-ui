@@ -951,13 +951,13 @@ describe("UIMessageStreamDecoder", () => {
     warn.mockRestore();
   });
 
-  it("drops frames carrying prototype-pollution keys", async () => {
+  it("keeps frames carrying prototype-pollution keys and removes the keys", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const events = [
-      '{"type":"text-delta","delta":"x","__proto__":{"polluted":true}}',
-      '{"type":"text-delta","delta":"y","constructor":{"prototype":{"polluted":true}}}',
       JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "text-delta", id: "t", delta: "ok" }),
+      '{"type":"text-delta","id":"t","delta":"x","__proto__":{"polluted":true}}',
+      '{"type":"text-delta","id":"t","delta":"y","constructor":{"prototype":{"polluted":true}}}',
+      '{"type":"data-invoice","data":{"amount":1,"__proto__":{"polluted":true}}}',
       "[DONE]",
     ];
 
@@ -965,13 +965,17 @@ describe("UIMessageStreamDecoder", () => {
       createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
     );
 
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).not.toHaveBeenCalled();
     const deltas = chunks.filter(
       (c): c is AssistantStreamChunk & { type: "text-delta" } =>
         c.type === "text-delta",
     );
-    expect(deltas).toHaveLength(1);
-    expect(deltas[0]!.textDelta).toBe("ok");
+    expect(deltas.map((c) => c.textDelta)).toEqual(["x", "y"]);
+    const data = chunks.find(
+      (c): c is AssistantStreamChunk & { type: "data" } => c.type === "data",
+    );
+    expect(data?.data).toEqual([{ name: "invoice", data: { amount: 1 } }]);
+    expect(Object.prototype).not.toHaveProperty("polluted");
     warn.mockRestore();
   });
 

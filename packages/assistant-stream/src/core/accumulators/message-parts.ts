@@ -183,7 +183,7 @@ type PartUpdate =
   | (AssistantStreamChunk & { type: "part-finish" });
 
 export const createPartUpdater = (warnOnce: WarnOnce) => {
-  const updateToolCall = createToolCallUpdater();
+  const updateToolCall = createToolCallUpdater(warnOnce);
   const foldPart = (
     part: AssistantMessagePart,
     chunk: PartUpdate,

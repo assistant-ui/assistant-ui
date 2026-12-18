@@ -68,7 +68,7 @@ The sub-agent's conversation has to reach `ToolCallMessagePart.messages`. Whethe
 | LangChain | The subagent discovered for each `task` tool call |
 | OpenCode | The child session behind each `task` tool call |
 | `useExternalStoreRuntime` | Your `convertMessage`: a tool-call part or a `role: "tool"` message carries `messages` (see the External store tab) |
-| Backends on `assistant-stream` (data stream, assistant transport) | The `messages` field of the tool result, for example `new ToolResponse({ result, messages })`. The runtime copies it onto the part unchanged, so it has to be `ThreadMessage` shaped |
+| Backends on `assistant-stream` (data stream, assistant transport) | The `messages` field of the tool result, for example `new ToolResponse({ result, messages })`. The runtime copies it onto the part unchanged, so it has to be `ThreadMessage` shaped. Anything other than a list of messages that each carry a `role` and a `content` array of parts is left off the part with a console warning, while the result itself is kept |
 | LangGraph | Not set. Subgraph messages stream into the parent thread (see the LangGraph tab) |
 | Google ADK | Not set. A long-running call is owned by the client and settles on `requires-action` until the function response is sent; see [long-running tools](/docs/runtimes/google-adk/hooks#long-running-tools) |
 | AI SDK (`useChatRuntime`) | Not set. A tool output that contains a `messages` array stays on the call's `result`, so render it from there or move the sub-agent to a runtime above |

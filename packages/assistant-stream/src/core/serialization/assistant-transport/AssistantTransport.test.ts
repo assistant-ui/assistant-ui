@@ -434,6 +434,28 @@ describe("AssistantTransportDecoder", () => {
     warn.mockRestore();
   });
 
+  it("keeps a tool-call approval carrying prototype-pollution keys and removes the keys", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const decodedChunks = await collectChunks(
+      sseStream([
+        '{"type":"tool-call-approval","approval":{"id":"a1","descriptor":{"amount":1,"__proto__":{"polluted":true}}},"path":[0]}',
+        '{"type":"result","result":{"ok":true,"constructor":{"prototype":{"polluted":true}}},"path":[0]}',
+      ]),
+    );
+
+    expect(decodedChunks).toEqual([
+      {
+        type: "tool-call-approval",
+        approval: { id: "a1", descriptor: { amount: 1 } },
+        path: [0],
+      },
+      { type: "result", result: { ok: true }, path: [0] },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(Object.prototype).not.toHaveProperty("polluted");
+    warn.mockRestore();
+  });
+
   it("drops frames that are not valid JSON", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const decodedChunks = await collectChunks(
