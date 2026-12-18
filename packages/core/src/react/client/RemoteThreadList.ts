@@ -77,12 +77,19 @@ import {
   startThreadTitleRename,
   type ThreadTitleState,
 } from "../../runtimes/remote-thread-list/title-generation";
+import { generateId } from "../../utils/id";
 import { invokeUserCallback } from "../../utils/invoke-user-callback";
 import { isSilentRuntimeAction } from "../../utils/silent-runtime-action";
 
 const RESOLVED_PROMISE = Promise.resolve();
 
 const EMPTY_LIST = createEmptyRemoteThreadState();
+
+// With no `document` (Ink, React Native) a client is taken for a server render
+// and seeds its first draft from useId, a counter that starts over in each
+// process. That draft id is handed to adapter.initialize, so the seed also
+// holds a value drawn once per process, at module load and never in a render.
+const processThreadIdSeed = generateId();
 
 const adapterStoreIdentity = (
   adapter: RemoteThreadListAdapter,
@@ -673,7 +680,9 @@ const useRemoteThreadList = (
     const seeded = seedNewThread(
       EMPTY_LIST,
       props.__internal_initialThreadIdSeed ??
-        (isServerRender ? serverThreadIdSeed : undefined),
+        (isServerRender
+          ? `${processThreadIdSeed}${serverThreadIdSeed}`
+          : undefined),
     );
     return {
       store: new OptimisticState(seeded.state),

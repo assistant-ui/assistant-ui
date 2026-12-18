@@ -598,6 +598,29 @@ describe("A2AClient", () => {
     });
 
     it.each([
+      ["artifactId", { artifactId: { nested: "object" } }],
+      ["name", { artifactId: "a1", name: { text: "report" } }],
+      ["description", { artifactId: "a1", description: ["report"] }],
+    ])(
+      "rejects a task with a non-string artifact %s",
+      async (_name, fields) => {
+        fetchMock.mockResolvedValue(
+          mockFetchResponse({
+            task: {
+              id: "t1",
+              status: { state: "completed" },
+              artifacts: [{ ...fields, parts: [{ text: "done" }] }],
+            },
+          }),
+        );
+
+        await expect(client.sendMessage(userMessage)).rejects.toThrow(
+          "Invalid A2A message:send response: expected a valid task or message payload.",
+        );
+      },
+    );
+
+    it.each([
       ["task", { id: "t1", status: { state: "completed" } }],
       [
         "message",
@@ -1397,6 +1420,80 @@ describe("A2AClient", () => {
 
         expect(events).toEqual([]);
       }
+    });
+
+    it("drops artifact updates whose name or description is not a string", async () => {
+      const artifact = { artifactId: "a1", parts: [{ text: "done" }] };
+      const frames = [
+        {
+          artifactUpdate: {
+            taskId: "t1",
+            contextId: "c1",
+            artifact: { ...artifact, name: { text: "report" } },
+          },
+        },
+        {
+          artifactUpdate: {
+            taskId: "t1",
+            contextId: "c1",
+            artifact: { ...artifact, description: ["report"] },
+          },
+        },
+        {
+          kind: "artifact-update",
+          taskId: "t1",
+          contextId: "c1",
+          artifact: { ...artifact, name: 42 },
+        },
+        {
+          task: {
+            id: "t1",
+            contextId: "c1",
+            status: { state: "TASK_STATE_WORKING" },
+            artifacts: [{ ...artifact, name: { text: "report" } }],
+          },
+        },
+      ];
+
+      for (const frame of frames) {
+        fetchMock.mockResolvedValue(
+          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
+        );
+
+        const events: A2AStreamEvent[] = [];
+        for await (const event of client.streamMessage(userMessage)) {
+          events.push(event);
+        }
+
+        expect(events).toEqual([]);
+      }
+    });
+
+    it("keeps artifact updates whose name and description are strings or null", async () => {
+      const sseData = JSON.stringify({
+        artifactUpdate: {
+          taskId: "t1",
+          contextId: "c1",
+          artifact: {
+            artifactId: "a1",
+            name: "report",
+            description: null,
+            parts: [{ text: "done" }],
+          },
+        },
+      });
+
+      fetchMock.mockResolvedValue(
+        mockSSEResponse([`data: ${sseData}`, "", ""]),
+      );
+
+      const events: A2AStreamEvent[] = [];
+      for await (const event of client.streamMessage(userMessage)) {
+        events.push(event);
+      }
+
+      expect(events).toHaveLength(1);
+      expect(events[0]!.type).toBe("artifactUpdate");
     });
 
     it("normalizes default-valued wrapped status updates", async () => {

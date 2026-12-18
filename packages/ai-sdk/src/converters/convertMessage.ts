@@ -174,6 +174,14 @@ function extractMcpAppMetadata(
   if (apps.length > 0) {
     a = { ...(apps[1] ?? {}), ...apps[0]! };
   } else {
+    // The result body belongs to whoever produced the result, which for a
+    // frontend tool is the browser or a server the user connected there. Its
+    // pointer is honoured only on a call the route marked as an MCP call.
+    if (
+      !(toolMetadata && typeof toolMetadata === "object") &&
+      !(mcp && typeof mcp === "object")
+    )
+      return undefined;
     // MCP-UI tools surface the pointer on result._meta: canonical nested
     // `ui.resourceUri`, or the deprecated flat `"ui/resourceUri"` key.
     const output = (part as { output?: unknown }).output;

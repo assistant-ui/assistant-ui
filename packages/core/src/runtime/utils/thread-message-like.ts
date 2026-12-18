@@ -155,8 +155,12 @@ export const fromThreadMessageLike = (
     ...rest
   }: ImageMessagePart): ImageMessagePart | null => {
     if (typeof image !== "string") return null;
+    // The media type is all this check reads, so only the data URL header is
+    // parsed. Each delta converts the running message again, and decoding an
+    // unchanged image payload on every pass stalls the page during streaming.
+    const header = image.slice(0, image.indexOf(",") + 1);
     if (
-      parseDataUrl(image)?.mimeType.startsWith("image/") ||
+      parseDataUrl(header)?.mimeType.startsWith("image/") ||
       /^(https:\/\/|blob:)/i.test(image)
     ) {
       return withoutInvalidOptionals({ ...rest, image });

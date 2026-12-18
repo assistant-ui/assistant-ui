@@ -276,9 +276,15 @@ export class AISDKToolkit {
   ): Promise<MCPClient> {
     const existing = this.#mcpClients.get(name);
     if (existing) return existing;
-    const createPromise = createMCPClient(
-      toMCPClientConfig(config),
-    ) as Promise<MCPClient>;
+    // No client object exists until `createMCPClient` finishes its handshake,
+    // so an attempt that stalls before then is only reachable through a signal.
+    const connectAbortController = new AbortController();
+    const createPromise = createMCPClient({
+      ...toMCPClientConfig(config),
+      ...(config.connectionTimeout !== undefined && {
+        initializationOptions: { signal: connectAbortController.signal },
+      }),
+    }) as Promise<MCPClient>;
     let next: Promise<MCPClient>;
     next = withConnectionDeadline(
       createPromise,
@@ -291,6 +297,7 @@ export class AISDKToolkit {
         this.#mcpClients.delete(name);
       }
       if (error instanceof MCPConnectionTimeoutError) {
+        connectAbortController.abort(error);
         void createPromise.then((client) => client.close()).catch(() => {});
       }
       throw error;
