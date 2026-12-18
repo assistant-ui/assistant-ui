@@ -118,6 +118,8 @@ const evaluate = (
         : undefined,
     warn: (message) => warnings.push(message),
     templates: new Map(),
+    numberFormats: new Map(),
+    texts: new WeakMap(),
   });
   return { value, warnings };
 };
@@ -281,6 +283,75 @@ describe("evaluateA2uiValueFunction", () => {
     expect(evaluate("or", { values: [false, "x"] }).value).toBe(true);
     expect(evaluate("not", { value: 0 }).value).toBe(true);
     expect(evaluate("not", { value: undefined }).value).toBe(true);
+  });
+
+  it("accepts arguments at the length cap", () => {
+    expect(evaluate("and", { values: Array(256).fill(true) })).toEqual({
+      value: true,
+      warnings: [],
+    });
+    expect(evaluate("or", { values: Array(256).fill(false) })).toEqual({
+      value: false,
+      warnings: [],
+    });
+    expect(
+      evaluate("formatNumber", {
+        value: `${" ".repeat(255)}7`,
+        grouping: false,
+      }),
+    ).toEqual({ value: new Intl.NumberFormat().format(7), warnings: [] });
+    expect(
+      evaluate("formatDate", {
+        value: "2026-03-15",
+        format: `yyyy${"-".repeat(252)}`,
+      }),
+    ).toEqual({ value: `2026${"-".repeat(252)}`, warnings: [] });
+  });
+
+  it.each([
+    ["and", { values: Array(257).fill(true) }],
+    ["or", { values: Array(257).fill(false) }],
+    ["formatNumber", { value: "1".repeat(257) }],
+    ["formatNumber", { value: 1, decimals: `${" ".repeat(256)}2` }],
+    ["formatCurrency", { value: 1, currency: "USD".repeat(86) }],
+    ["formatDate", { value: "2026-03-15", format: "-".repeat(257) }],
+    ["formatDate", { value: "x".repeat(257), format: "yyyy" }],
+    ["pluralize", { value: `${" ".repeat(256)}1`, other: "reviews" }],
+  ])(
+    "warns and skips %s with an argument beyond the length cap",
+    (name, args) => {
+      expect(evaluate(name, args)).toEqual({
+        value: undefined,
+        warnings: [`A2UI function "${name}" received invalid arguments.`],
+      });
+    },
+  );
+
+  it("serializes a formatString value once however often it is interpolated", () => {
+    let serialized = 0;
+    const tags = {
+      toJSON: () => {
+        serialized++;
+        return ["a", "b"];
+      },
+    };
+    const warnings: string[] = [];
+    const context = {
+      resolve: () => tags,
+      warn: (message: string) => warnings.push(message),
+      templates: new Map(),
+      texts: new WeakMap(),
+    };
+    const args = { value: "${/tags}|${/tags}" };
+
+    expect(evaluateA2uiValueFunction("formatString", args, context)).toBe(
+      '["a","b"]|["a","b"]',
+    );
+    expect(evaluateA2uiValueFunction("formatString", args, context)).toBe(
+      '["a","b"]|["a","b"]',
+    );
+    expect(serialized).toBe(1);
+    expect(warnings).toEqual([]);
   });
 
   it("warns instead of evaluating a function it does not support", () => {

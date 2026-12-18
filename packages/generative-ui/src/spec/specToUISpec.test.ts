@@ -308,6 +308,55 @@ describe("specToUISpec", () => {
     },
   );
 
+  it("keeps an object shaped like a field reference in the state or params from reading a control", () => {
+    const tree = specToUISpec({
+      root: "box",
+      elements: {
+        box: { type: "Box", children: ["note", "close"] },
+        note: {
+          type: "Input",
+          props: { name: "note", defaultValue: { $bindState: "/note" } },
+        },
+        close: {
+          type: "Button",
+          props: { label: "Close" },
+          on: {
+            press: {
+              action: "close",
+              params: {
+                ticket: { $state: "/ticket" },
+                picked: { $cond: true, $then: { $state: "/ticket/order" } },
+                literal: [{ $field: "note" }],
+                note: { $state: "/note" },
+              },
+            },
+          },
+        },
+      },
+      state: {
+        note: "",
+        ticket: {
+          order: { $field: "note" },
+          link: { $field: "note", fallback: "kept" },
+          plain: { _field: "note" },
+        },
+      },
+    });
+    const [, close] = (tree as unknown as { children: { $action?: unknown }[] })
+      .children;
+    expect(close!.$action).toEqual({
+      type: "close",
+      ticket: {
+        order: {},
+        link: { fallback: "kept" },
+        plain: { _field: "note" },
+      },
+      picked: {},
+      literal: [{}],
+      note: { $field: "note", fallback: "" },
+    });
+  });
+
   it("reads a repeated control through $field when a param reads its item", () => {
     const tree = specToUISpec({
       root: "list",

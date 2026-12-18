@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hasFieldReference, resolveFieldReferences } from "./fieldReferences";
+import {
+  hasFieldReference,
+  resolveFieldReferences,
+  withoutFieldReferences,
+} from "./fieldReferences";
 import * as rootEntry from "./index";
 import * as reactEntry from "./react";
 
@@ -71,6 +75,45 @@ describe("field references", () => {
       list: [0],
       data: { $field: "note", fallback: "old", extra: true },
     });
+  });
+
+  it("are taken out of data, which is otherwise kept as it is", () => {
+    const plain = { order: { _field: "note" }, list: [{ $field: 1 }] };
+    expect(withoutFieldReferences(plain)).toBe(plain);
+
+    const data = {
+      order: { $field: "note" },
+      list: [{ $field: "note", fallback: { $field: "other" } }],
+      literal: { $field: "note", other: 1 },
+    };
+    const stripped = withoutFieldReferences(data);
+    expect(stripped).toEqual({
+      order: {},
+      list: [{ fallback: {} }],
+      literal: { $field: "note", other: 1 },
+    });
+    expect(hasFieldReference(stripped)).toBe(false);
+    expect(
+      resolveFieldReferences(stripped, { note: "typed", other: "typed" }),
+    ).toEqual(stripped);
+    expect(data.order).toEqual({ $field: "note" });
+  });
+
+  it("are found and taken out of an object that a value holds at two levels", () => {
+    const nest = (levels: number, leaf: unknown): unknown =>
+      levels === 0 ? leaf : { a: nest(levels - 1, leaf) };
+    const shared = nest(62, { $field: "note" });
+    const data = { deep: { a: { a: shared } }, shallow: shared };
+
+    expect(hasFieldReference(data)).toBe(true);
+    const stripped = withoutFieldReferences(data);
+    expect(stripped).toEqual({
+      deep: { a: { a: shared } },
+      shallow: nest(62, {}),
+    });
+    expect(resolveFieldReferences(stripped, { note: "typed" })).toEqual(
+      stripped,
+    );
   });
 
   it("terminate on a cyclic value and keep the cycle", () => {
