@@ -338,7 +338,7 @@ describe("rolesIn", () => {
   it("quiets an if and a group that only read", () => {
     const lines = fold("if [ -f x ]; then cat x; else ls; fi").split("\n");
     expect([...rolesIn(lines, placed(lines)).quiet.keys()]).toEqual([2, 4]);
-    const group = fold("( cd ~/a && ls -la & ) ; pnpm build").split("\n");
+    const group = fold("( cd ~/a && ls -la; ) ; pnpm build").split("\n");
     const { quiet } = rolesIn(group, placed(group));
     expect(group[quiet.keys().next().value!]!.trim()).toMatch(/^\)/);
   });

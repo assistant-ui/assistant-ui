@@ -250,6 +250,24 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     "echo a\\ \necho b",
     lines("echo a\\ ", "echo b"),
   ],
+  [
+    "background jobs in subshells",
+    "(npx tsx server.ts > /tmp/api.log 2>&1 &); (npx vite --port 5173 > /tmp/web.log 2>&1 &);",
+    lines(
+      "(npx tsx server.ts > /tmp/api.log 2>&1 &);",
+      "(npx vite --port 5173 > /tmp/web.log 2>&1 &);",
+    ),
+  ],
+  [
+    "a background job last in a subshell of several",
+    "(cd web && pnpm dev & ) ; ls",
+    lines("(cd web &&", "  pnpm dev & ) ;", "ls"),
+  ],
+  [
+    "a background job in a { } group",
+    "{ sleep 1 & }; echo hi",
+    lines("{", "  sleep 1 &", "};", "echo hi"),
+  ],
   ["blank input", "  \n\t\n", ""],
 ];
 
@@ -416,6 +434,25 @@ describe("fold", () => {
       ["python", "print(1)"],
       ["plumbing", "&&"],
       ["python", "import os"],
+    ]);
+  });
+
+  it("keeps a background job's subshell as written, its role and plumbing", () => {
+    const command =
+      "(npx tsx server.ts > /tmp/api.log 2>&1 &); (npx vite --port 5173 > /tmp/web.log 2>&1 &);";
+    const folded = foldCommand(command);
+    expect(folded.text.replace(/\n/g, " ")).toBe(command);
+    // Each writes its log.
+    expect(folded.commands.map((c) => [c.line, c.role])).toEqual([
+      [0, "edit"],
+      [1, "edit"],
+    ]);
+    expect(
+      folded.parts.map((part) => folded.text.slice(part.start, part.end)),
+    ).toEqual(["2>&1", ";", "2>&1", ";"]);
+    expect(foldCommand("(pnpm dev &) && ls").commands).toEqual([
+      { line: 0, endLine: 0, role: "neutral", quiet: [] },
+      { line: 1, endLine: 1, role: "read", quiet: [] },
     ]);
   });
 
