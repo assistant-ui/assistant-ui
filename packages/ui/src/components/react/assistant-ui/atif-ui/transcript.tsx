@@ -2816,7 +2816,8 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
         onKeyDown: (event: KeyboardEvent) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            setOpen((value) => !value);
+            // A held key repeats its keydown: one press, one toggle.
+            if (!event.repeat) setOpen((value) => !value);
           }
         },
       })}

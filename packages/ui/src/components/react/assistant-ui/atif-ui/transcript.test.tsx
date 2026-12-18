@@ -1591,5 +1591,15 @@ describe("AtifTranscript", () => {
     expect(output.textContent).not.toContain("agentId");
     fireEvent.click(output);
     expect(output.textContent).toContain("output_file: /tmp/x.output");
+    // A held key toggles once; a click that selected text doesn't toggle.
+    fireEvent.keyDown(output, { key: "Enter" });
+    fireEvent.keyDown(output, { key: "Enter", repeat: true });
+    expect(output.textContent).not.toContain("agentId");
+    const selection = vi
+      .spyOn(window, "getSelection")
+      .mockReturnValue({ toString: () => "Async" } as Selection);
+    fireEvent.click(output);
+    expect(output.textContent).not.toContain("agentId");
+    selection.mockRestore();
   });
 });
