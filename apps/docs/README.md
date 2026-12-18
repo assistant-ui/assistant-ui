@@ -25,6 +25,12 @@ Lite mode also:
 - uses the built SDK packages (`packages/*/dist`) instead of compiling their sources. The root script builds them first. After editing a package, rebuild it (`pnpm turbo run build --filter=<package>`); its changes do not hot reload.
 - shows a "Load demo" button in place of the home page demo and the playground. Clicking it compiles the demo and reloads the page. Loaded demos are remembered in `.source/lite-demos.json`.
 
+## Playground templates
+
+The landing grid and both template pickers share one `/api/xulux/templates` request per mounted playground. **Try again** retries a failed request for all three. Leaving the playground cancels a pending request and discards the catalog.
+
+Only the selected template loads a live preview. Cards use a lazy image or their labeled background if the image is missing or fails. When a local demo changes, refresh `public/screenshot/playground/<slug>.webp` from the production build's `/demos/<slug>` in Chrome. Use a light 896 × 504 viewport, device scale factor 0.75, reduced motion and denied `aui-consent`. Wait for the composer and fonts, blur the composer, then use `Page.captureScreenshot` with WebP quality 84.
+
 ## Production verification
 
 The site builds with Farm.js. Run the complete build from the repository root:

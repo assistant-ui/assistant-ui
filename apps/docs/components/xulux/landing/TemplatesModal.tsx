@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +38,8 @@ export function TemplatesModal({
   onSelect,
 }: Props) {
   const analyticsCtx = useXuluxAnalytics();
-  const { categories, templates, isLoading, error } = useXuluxTemplateCatalog();
+  const { categories, templates, isLoading, error, load } =
+    useXuluxTemplateCatalog();
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
   const [detailTemplate, setDetailTemplate] = useState<XuluxTemplate | null>(
@@ -138,6 +140,15 @@ export function TemplatesModal({
                 <div className="text-muted-foreground mt-2 text-sm">
                   {error}
                 </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={load}
+                >
+                  Try again
+                </Button>
               </div>
             ) : filtered.length === 0 ? (
               <div className="text-muted-foreground py-10 text-center text-sm">
@@ -167,7 +178,6 @@ export function TemplatesModal({
                     <Thumbnail
                       gradient={template.gradient}
                       src={template.screenshotUrl}
-                      previewUrl={template.previewUrl}
                       label={template.title}
                       className="aspect-video w-full"
                     />
