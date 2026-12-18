@@ -78,6 +78,17 @@ describe("getHitlToolApprovalGates", () => {
   ])("leaves %s to the interrupt hooks", (_label, value) => {
     expect(getHitlToolApprovalGates(value, toolCalls)).toEqual([]);
   });
+
+  it("leaves a call that shares its id with another call of the message to the interrupt hooks", () => {
+    const value = reviewOf([{ name: "delete_file", args: { path: "/c" } }]);
+
+    expect(
+      getHitlToolApprovalGates(value, [
+        { id: "call-delete", name: "delete_file", args: { path: "/a" } },
+        { id: "call-delete", name: "delete_file", args: { path: "/c" } },
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe("decideHitlToolApproval", () => {

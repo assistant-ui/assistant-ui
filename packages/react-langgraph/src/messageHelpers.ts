@@ -70,6 +70,20 @@ export const hasToolResult = (
 ): boolean =>
   messages.some((m) => m.type === "tool" && m.tool_call_id === toolCallId);
 
+/**
+ * Every tool call id that a tool message in the thread answers. Checking
+ * several ids belongs here: `hasToolResult` walks the whole thread per id.
+ */
+export const getToolResultIds = (
+  messages: readonly LangChainMessage[],
+): Set<string> => {
+  const toolResultIds = new Set<string>();
+  for (const m of messages) {
+    if (m.type === "tool") toolResultIds.add(m.tool_call_id);
+  }
+  return toolResultIds;
+};
+
 export const truncateLangChainMessages = (
   threadMessages: readonly ThreadMessage[],
   parentId: string | null,

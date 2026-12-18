@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   getPendingToolCallGroups,
   getPendingToolCalls,
+  getToolResultIds,
+  hasToolResult,
   pendingToolCallGroupKey,
   filterUIMessagesBySurvivingIds,
 } from "./messageHelpers";
@@ -209,6 +211,27 @@ describe("getPendingToolCalls", () => {
       { id: "tc-1", name: "a", args: {} },
       { id: "tc-2", name: "b", args: {} },
     ]);
+  });
+});
+
+describe("getToolResultIds", () => {
+  it("returns the ids answered by a tool message and nothing else", () => {
+    const messages = [
+      ai("ai-1", [
+        { id: "tc-1", name: "first" },
+        { id: "tc-2", name: "second" },
+        { id: "tc-3", name: "third" },
+      ]),
+      tool("tc-1"),
+      tool("tc-3"),
+    ];
+
+    const toolResultIds = getToolResultIds(messages);
+
+    expect([...toolResultIds]).toEqual(["tc-1", "tc-3"]);
+    for (const id of ["tc-1", "tc-2", "tc-3", "missing"]) {
+      expect(toolResultIds.has(id)).toBe(hasToolResult(messages, id));
+    }
   });
 });
 
