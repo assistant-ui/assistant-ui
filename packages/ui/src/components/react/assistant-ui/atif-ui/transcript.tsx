@@ -375,6 +375,58 @@ const agentName = (id: string, agents: ReadonlyMap<string, string>) =>
   // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
   agents.get(id) ?? (/^a[0-9a-f]{16}$/.test(id) ? id.slice(0, 7) : id);
 
+/** The last task notification for each call that started a task, from every step that says one. */
+function noticesOf(
+  document: AtifTrajectoriesDocument,
+): Map<string, TaskNotice> {
+  const notices = new Map<string, TaskNotice>();
+  for (const entry of document.trajectories) {
+    for (const step of entry.steps) {
+      const text = said(step);
+      if (!text.includes("<task-notification>")) continue;
+      for (const segment of segmentsOf(text)) {
+        if (typeof segment === "object" && "toolUseId" in segment) {
+          if (segment.toolUseId) notices.set(segment.toolUseId, segment);
+        }
+      }
+    }
+  }
+  return notices;
+}
+
+/** A Claude Code background launch's receipt: harness text no one should read. */
+const isLaunchReceipt = (output: string) =>
+  /^Async agent launched\b/.test(output.trimStart());
+
+const isBackground = (action: Action) => {
+  const background = action.arguments?.["run_in_background"];
+  return (
+    background === true ||
+    background === "true" ||
+    isLaunchReceipt(outputOf(action))
+  );
+};
+
+/** Where a subagent stands: running in the background until a notification says it finished. */
+function taskStatus(
+  action: Action,
+  notice: TaskNotice | undefined,
+): string | undefined {
+  if (atifActionFailed(action)) return undefined;
+  if (!isBackground(action)) return outputOf(action) ? "done" : undefined;
+  if (!notice) return "running in background";
+  return notice.status === "completed" || !notice.status
+    ? "done"
+    : notice.status;
+}
+
+/** A finished subagent's own words, without the ids and usage its harness adds after them. */
+const resultOf = (output: string) =>
+  output
+    .replace(/<usage>[\s\S]*?<\/usage>/g, "")
+    .replace(/^agentId:.*$/gm, "")
+    .trim();
+
 /** Who a SendMessage call wrote to: the description its agent was started with, else its short id. */
 const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const to = argOf(action, "to", "recipient", "id", "target");
@@ -466,6 +518,8 @@ interface TranscriptContextValue {
   agents: ReadonlyMap<string, string>;
   /** The ids of the run's calls, for a notification to point back at its call. */
   calls: ReadonlyMap<string, readonly string[]>;
+  /** The last task notification for each call that started a task, by the call's id. */
+  notices: ReadonlyMap<string, TaskNotice>;
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -499,6 +553,7 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
+  const notices = useMemo(() => noticesOf(document), [document]);
   // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
   // (outermost first) that hold it, to open before it can be shown.
   const calls = useMemo(() => {
@@ -533,8 +588,8 @@ export function AtifTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, calls, scroller, fallback }),
-    [lineage, agents, calls, scroller, fallback],
+    () => ({ lineage, agents, calls, notices, scroller, fallback }),
+    [lineage, agents, calls, notices, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -1296,6 +1351,9 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   agent: "task",
   spawn_agent: "task",
   wait_agent: "agents",
+  taskstop: "agents",
+  killshell: "agents",
+  listagents: "agents",
   close_agent: "agents",
   resume_agent: "agents",
   tool_search: "search",
@@ -1846,6 +1904,11 @@ function labelOf(
         meta: argOf(action, "subagent_type", "agent_type"),
       };
     case "agents": {
+      if (toolName(action) === "listagents") return { verb: "List agents" };
+      if (toolName(action) === "taskstop" || toolName(action) === "killshell") {
+        const id = argOf(action, "task_id", "shell_id", "id");
+        return { verb: "Stop", subject: id ? agentName(id, agents) : "task" };
+      }
       const ids = args["ids"] ?? args["targets"];
       const named = Array.isArray(ids)
         ? ids.filter((id): id is string => typeof id === "string")
@@ -1931,7 +1994,7 @@ function labelOf(
       if (isSendMessage(action)) {
         const to = recipientOf(action, agents);
         return to
-          ? { verb: "Message to", subject: to }
+          ? { verb: "Message to", subject: to, meta: str(args["summary"]) }
           : {
               verb: str(args["type"]) === "broadcast" ? "Broadcast" : "Message",
             };
@@ -1957,7 +2020,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, agents, fallback } = useTranscript();
+  const { lineage, agents, fallback, notices } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -1970,7 +2033,9 @@ function ToolCall({
     if (
       shellCommandOf(action) !== undefined ||
       isSendMessage(action) ||
-      isToolSearch(action)
+      isToolSearch(action) ||
+      kind === "task" ||
+      kind === "agents"
     )
       return;
     const name = action.name ?? "tool";
@@ -1979,6 +2044,10 @@ function ToolCall({
     fallback({ kind: "output", name, ...at }, () => isJson(outputOf(action)));
   }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
+  if (kind === "task") {
+    const status = taskStatus(action, notices.get(action.action_id));
+    label.meta = [label.meta, status].filter(Boolean).join(" · ") || undefined;
+  }
   const failed = atifActionFailed(action);
   const error = failed
     ? (
@@ -3424,12 +3493,15 @@ function ResponseBody({ response }: { response: Response }) {
   if (isToolSearch(action)) return <ToolSearchResponse action={action} />;
 
   const output = outputOf(action);
+  if (kind === "task") return <TaskResponse action={action} />;
   return (
     <div className="flex flex-col gap-4 p-4">
       <Input action={action} kind={kind} />
       <Section label="Output">
-        {output && kind === "task" ? (
-          <TaskOutput text={output} failed={atifActionFailed(action)} />
+        {output && kind === "agents" ? (
+          <p className="text-foreground/90 text-xs leading-relaxed break-words">
+            {agentsOutputOf(output)}
+          </p>
         ) : output ? (
           <pre
             className={cn(
@@ -3455,6 +3527,58 @@ function ResponseBody({ response }: { response: Response }) {
 }
 
 const SMALL_TEXT = "text-foreground/90 text-xs leading-relaxed";
+
+/** What TaskStop or ListAgents said: its JSON's message, else its text. */
+function agentsOutputOf(output: string): string {
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (typeof parsed === "object" && parsed !== null) {
+      const message = str((parsed as Record<string, unknown>)["message"]);
+      if (message) return message;
+    }
+  } catch {
+    // Text already.
+  }
+  return output;
+}
+
+/**
+ * A subagent call: its prompt as markdown, folded, and what it came back
+ * with: a background launch's result from the notification that it
+ * finished (never the launch receipt), else its own words.
+ */
+function TaskResponse({ action }: { action: Action }) {
+  const { notices } = useTranscript();
+  const notice = notices.get(action.action_id);
+  const output = outputOf(action);
+  const failed = atifActionFailed(action);
+  const result = isBackground(action)
+    ? notice?.result
+    : output
+      ? resultOf(output)
+      : undefined;
+  const status = taskStatus(action, notice);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <Input action={action} kind="task" />
+      <Section label="Result">
+        {failed ? (
+          <TaskOutput text={action.error?.message ?? output} failed />
+        ) : result ? (
+          <Folded text={result} lines={6} />
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {status === "running in background"
+              ? "Running in the background."
+              : status && status !== "done"
+                ? `It ${status}.`
+                : "No result recorded."}
+          </p>
+        )}
+      </Section>
+    </div>
+  );
+}
 
 /**
  * A subagent call's output, mostly its harness's boilerplate ("Async agent
@@ -3691,7 +3815,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={prompt} toggle={false} />
+          <Folded text={prompt} lines={4} />
         </Section>
       </>
     );

@@ -1096,56 +1096,106 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
   });
 
-  it("keeps a subagent's card quiet: the prompt fades, the output shows its first line", async () => {
+  it("shows a background subagent by its description, type and status, never its launch receipt", async () => {
+    // As Claude Code records an Agent call with run_in_background, and the notification that it finished.
+    const launch: Action = {
+      action_id: "toolu_01MZMY3s1BsELbBLoZ92cY8j",
+      name: "Agent",
+      arguments: {
+        description: "Fix the parser",
+        subagent_type: "general-purpose",
+        prompt: Array.from({ length: 20 }, (_, i) => `Step ${i + 1}.`).join(
+          "\n\n",
+        ),
+        run_in_background: "true",
+      },
+      output: [
+        {
+          type: "text",
+          text: "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a096a2e26d02dc57a (internal ID - do not mention to user.)\nThe agent is working in the background.\noutput_file: /private/tmp/claude-501/x/tasks/a096a2e26d02dc57a.output",
+        },
+      ],
+    };
+    const finished: Step = {
+      source: "system",
+      content: [
+        {
+          type: "text",
+          text: '<task-notification>\n<task-id>a096a2e26d02dc57a</task-id>\n<tool-use-id>toolu_01MZMY3s1BsELbBLoZ92cY8j</tool-use-id>\n<status>completed</status>\n<summary>Agent "Fix the parser" finished</summary>\n<result>The parser **handles** empty input now.</result>\n</task-notification>',
+        },
+      ],
+    };
+    const { rerender } = render(
+      <AtifTranscript document={doc([agent([launch])])} />,
+    );
+    const row = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-call"] button',
+      )!;
+    expect(row().textContent).toBe(
+      "Task Fix the parsergeneral-purpose · running in background",
+    );
+    fireEvent.click(row());
+    let dialog = await screen.findByRole("dialog");
+    // The prompt folds, with more on a click.
+    expect(
+      within(dialog).getByRole("button", { name: "Show all" }),
+    ).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
+    expect(dialog.textContent).toContain("Running in the background.");
+    fireEvent.click(row());
+
+    rerender(<AtifTranscript document={doc([agent([launch]), finished])} />);
+    expect(row().textContent).toBe("Task Fix the parsergeneral-purpose · done");
+    fireEvent.click(row());
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("handles").tagName).toBe("STRONG");
+    expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
+  });
+
+  it("names TaskStop and ListAgents calls by what they did", () => {
     render(
       <AtifTranscript
         document={doc([
           agent([
             {
-              action_id: "task",
+              action_id: "start",
               name: "Agent",
-              arguments: {
-                description: "Fix the parser",
-                prompt: Array.from(
-                  { length: 20 },
-                  (_, i) => `Step ${i + 1}.`,
-                ).join("\n\n"),
-              },
+              arguments: { description: "Fix the parser", prompt: "Go." },
               output: [
                 {
                   type: "text",
-                  text: "Async agent launched successfully.\nagentId: a8eb09a5f12a0a93d\noutput_file: /tmp/x.output",
+                  text: "Async agent launched successfully.\nagentId: a096a2e26d02dc57a",
                 },
               ],
             },
+            {
+              action_id: "stop",
+              name: "TaskStop",
+              arguments: { task_id: "a096a2e26d02dc57a" },
+              output: [
+                {
+                  type: "text",
+                  text: '{"message":"Successfully stopped task"}',
+                },
+              ],
+            },
+            { action_id: "list", name: "ListAgents", arguments: {} },
           ]),
         ])}
       />,
     );
-    fireEvent.click(
-      document.querySelector('[data-slot="atif-transcript-call"] button')!,
-    );
-    const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).queryByRole("button", { name: "Show all" }),
-    ).toBeNull();
-    const output = within(dialog).getByText(
-      /^Async agent launched successfully\.$/,
-    );
-    expect(dialog.textContent).not.toContain("agentId");
-    const more = within(dialog).getByRole("button", {
-      name: "Show the rest of the output",
-    });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    // The revealed text is passive: a click on it (the first of a double-click) leaves it open.
-    fireEvent.click(output);
-    expect(output.textContent).toContain("output_file: /tmp/x.output");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Fold the output" }),
-    );
-    expect(output.textContent).not.toContain("agentId");
+      [
+        ...document.querySelectorAll(
+          '[data-slot="atif-transcript-call"] > button',
+        ),
+      ].map((b) => b.textContent),
+    ).toEqual([
+      "Task Fix the parserrunning in background",
+      "Stop Fix the parser",
+      "List agents",
+    ]);
   });
 
   it("renders a heredoc overwriting an existing file as an inline diff when before is recorded", async () => {
@@ -1880,7 +1930,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       '[data-slot="atif-transcript-call"]',
     );
     const row = calls[1]!.querySelector("button")!;
-    expect(row.textContent).toBe("Message to Fix the parser");
+    expect(row.textContent).toBe("Message to Fix the parserAdd a test");
     fireEvent.click(row);
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Message to Fix the parser");
