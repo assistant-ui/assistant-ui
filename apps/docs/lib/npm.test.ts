@@ -83,12 +83,26 @@ describe("npm", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("reads a refused request as no data, and says so", async () => {
+  it("reads a refused request as no data, quietly", async () => {
     respond(null, false, 429);
 
     await expect(range()).resolves.toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("429"));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("says when npm answers with an error", async () => {
+    respond(null, false, 503);
+
+    await expect(range()).resolves.toBeNull();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("503"));
+  });
+
+  it("reads a week npm has no record of as none, quietly", async () => {
+    respond(null, false, 404);
+
+    await expect(getLastWeek("tw-shimmer")).resolves.toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it("reads a package npm has no downloads for as an empty range", async () => {

@@ -30,7 +30,9 @@ function npmAttempt(
 
 // api.npmjs.org allows about forty requests a minute per IP and refuses the rest
 // of the minute, so a refused request is not retried: the data cache keeps the
-// last success and the next render asks again.
+// last success and the next render asks again. A refusal is expected (one page
+// reads some forty packages), so it logs nothing, and neither does a 404, npm's
+// answer for a package it has no download records for.
 async function npmGetJson(
   path: string,
   revalidate: number,
@@ -45,7 +47,8 @@ async function npmGetJson(
     console.error(`npm ${path} could not be read.`, error);
     return null;
   }
-  if (result.status === 404 && notFound !== undefined) return notFound;
+  if (result.status === 404) return notFound ?? null;
+  if (result.status === 429) return null;
   if (!result.ok) {
     console.error(`npm ${path} answered ${result.status}.`);
     return null;
