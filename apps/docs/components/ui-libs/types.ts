@@ -8,6 +8,8 @@ export interface UiLibEntry {
   wide?: boolean;
   /** Gives the demo on its page a taller canvas. */
   tall?: boolean;
+  /** Removes the outer canvas padding so scrollable blocks fill the frame edge to edge. */
+  flush?: boolean;
 }
 
 export interface UiLibSection {
