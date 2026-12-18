@@ -239,7 +239,7 @@ export function ReceivedFiles() {
 
 An `image` item renders as a filled thumbnail button with its name and size over the `swatch`, and a `document` or plain `file` renders as an icon row instead, with the page count appended only when `pages` is set. Both call `onOpen(id)` and neither opens anything on its own; wire `onOpen` to your own lightbox or download flow.
 
-A `swatch` is a CSS `background-image` value. Gradients render as given. A `url(...)` renders when it is relative, `data:image/` or `blob:`, or when its origin is in `imageOrigins`. Any other `url(...)`, a backslash escape, or `image-set()`, `var()`, `env()`, `attr()` or `src()` makes the thumbnail show its plain fill instead.
+A `swatch` is a CSS `background-image` value. Gradients render as given. A `url(...)` renders when it is relative, `data:image/` or `blob:`, or when its origin is in `imageOrigins`. Any other `url(...)`, a backslash escape, a comment, `image-set()`, `var()`, `env()`, `attr()` or `src()`, or a value that reaches past its own declaration (a `;`, brace, bracket or unbalanced parenthesis outside a `url(...)`) makes the thumbnail show its plain fill instead.
 
 ### MessageAttachments
 
