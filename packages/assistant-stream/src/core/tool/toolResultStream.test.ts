@@ -167,6 +167,32 @@ describe("unstable_runPendingTools", () => {
     expect(settled.parts[0]).not.toHaveProperty("messages");
   });
 
+  it("leaves messages that nest themselves off a settled tool", async () => {
+    const messages: unknown[] = [];
+    messages.push({
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc-2", messages }],
+    });
+    const settled = await unstable_runPendingTools(
+      createPendingToolMessage("messages"),
+      {
+        tool: {
+          parameters: { type: "object", properties: {} },
+          execute: () =>
+            new ToolResponse({
+              result: "done",
+              messages: messages as never,
+            }),
+        },
+      },
+      new AbortController().signal,
+      async () => {},
+    );
+
+    expect(settled.parts[0]).toMatchObject({ state: "result", result: "done" });
+    expect(settled.parts[0]).not.toHaveProperty("messages");
+  });
+
   it.each(["constructor", "toString", "__proto__", "executed"])(
     "leaves an unavailable call with ID %s pending",
     async (toolCallId) => {

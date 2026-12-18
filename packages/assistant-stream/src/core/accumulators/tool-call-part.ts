@@ -22,23 +22,36 @@ export const createToolCallPart = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const MESSAGE_ROLES = new Set(["assistant", "user", "system"]);
+
 // The `messages` of a result is untyped JSON, yet consumers of the part iterate
-// it as thread messages, nested tool calls included, and trust that shape.
+// it as thread messages, nested tool calls included, and trust that shape. A
+// direct ToolResponse is not JSON and may nest a list inside itself, so a list
+// seen twice is rejected rather than walked forever.
 export const isNestedMessages = (value: unknown): boolean => {
   const pending = [value];
+  const seen = new Set<unknown>();
   while (pending.length > 0) {
     const messages = pending.pop();
-    if (!Array.isArray(messages)) return false;
+    if (!Array.isArray(messages) || seen.has(messages)) return false;
+    seen.add(messages);
     for (const message of messages) {
       if (
         !isRecord(message) ||
-        typeof message["role"] !== "string" ||
+        !MESSAGE_ROLES.has(message["role"] as string) ||
         (message["status"] != null && !isRecord(message["status"])) ||
+        (message["attachments"] !== undefined &&
+          !Array.isArray(message["attachments"])) ||
         !Array.isArray(message["content"])
       )
         return false;
       for (const part of message["content"]) {
         if (!isRecord(part) || typeof part["type"] !== "string") return false;
+        if (
+          (part["type"] === "text" || part["type"] === "reasoning") &&
+          typeof part["text"] !== "string"
+        )
+          return false;
         if (part["type"] === "tool-call" && part["messages"] !== undefined)
           pending.push(part["messages"]);
       }

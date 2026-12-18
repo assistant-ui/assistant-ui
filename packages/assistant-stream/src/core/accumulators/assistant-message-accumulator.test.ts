@@ -272,6 +272,15 @@ describe("AssistantMessageAccumulator tool argument status", () => {
       "a message with a string status",
       [{ role: "assistant", status: "done", content: [] }],
     ],
+    ["a message with an unknown role", [{ role: "bogus", content: [] }]],
+    [
+      "a message whose attachments is an object",
+      [{ role: "user", content: [], attachments: {} }],
+    ],
+    [
+      "a text part whose text is a number",
+      [{ role: "assistant", content: [{ type: "text", text: 7 }] }],
+    ],
     [
       "a nested tool call whose messages is an object",
       [
