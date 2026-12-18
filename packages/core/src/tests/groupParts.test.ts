@@ -189,6 +189,19 @@ describe("groupPartByType", () => {
     expect(fn(notMcp)).toEqual(["group-tool"]);
   });
 
+  it("does not treat a resource uri that is not a string as an MCP app", () => {
+    const fn = groupPartByType({
+      "tool-call": ["group-tool"],
+      "standalone-tool-call": ["group-standalone"],
+    });
+    const malformed = part({
+      type: "tool-call",
+      toolName: "x",
+      mcp: { app: { resourceUri: 7 } },
+    } as unknown as Partial<PartState>);
+    expect(fn(malformed)).toEqual(["group-tool"]);
+  });
+
   const standaloneContext = (...names: string[]) => ({
     toolUIs: Object.fromEntries(
       names.map((name) => [name, [{ render: () => null, standalone: true }]]),

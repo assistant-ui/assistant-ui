@@ -438,6 +438,39 @@ describe("convertExternalMessages", () => {
       ]);
     });
 
+    it("should accept a tool result whose name differs from its call", () => {
+      const messages = [
+        {
+          id: "msg1",
+          role: "assistant" as const,
+          content: [
+            {
+              type: "tool-call" as const,
+              toolCallId: "call-1",
+              toolName: "search",
+              args: {},
+            },
+          ],
+        },
+        {
+          role: "tool" as const,
+          toolCallId: "call-1",
+          toolName: "other",
+          result: "found",
+        },
+      ];
+
+      const callback: useExternalMessageConverter.Callback<
+        (typeof messages)[number]
+      > = (msg) => msg;
+
+      const result = convertExternalMessages(messages, callback, false, {});
+      expect(result[0]!.content[0]).toMatchObject({
+        toolName: "search",
+        result: "found",
+      });
+    });
+
     it("should ignore orphaned tool results without throwing", () => {
       const messages = [
         {
@@ -721,6 +754,57 @@ describe("convertExternalMessages", () => {
       expect(result).toHaveLength(1);
       const metadata = result[0]!.metadata as any;
       expect(metadata.custom).toEqual({ author: "agent-b", branch: "main" });
+    });
+  });
+
+  describe("message list entries that are not objects", () => {
+    it("drops them and converts the rest of the list", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        type Input = { id: string; role: "user"; content: string };
+        const message: Input = { id: "m1", role: "user", content: "hi" };
+        // the list is whatever the backend sent, not what the type says
+        const messages = [
+          "Good morning",
+          42,
+          true,
+          null,
+          undefined,
+          message,
+        ] as unknown as Input[];
+        const callback = vi.fn<useExternalMessageConverter.Callback<Input>>(
+          (msg) => msg,
+        );
+        const metadata = {};
+
+        for (const cache of [
+          undefined,
+          createExternalMessageConversionCache(),
+        ]) {
+          callback.mockClear();
+          warn.mockClear();
+          const convert = () =>
+            convertExternalMessages(messages, callback, false, metadata, cache);
+          const first = convert();
+          const second = convert();
+
+          for (const result of [first, second]) {
+            expect(result).toHaveLength(1);
+            expect(result[0]!.id).toBe("m1");
+          }
+          expect(callback.mock.calls.map(([input]) => input)).toEqual(
+            cache ? [message] : [message, message],
+          );
+
+          // a single warning for each cache, or for each list when uncached
+          expect(warn).toHaveBeenCalledTimes(1);
+          expect(warn).toHaveBeenCalledWith(
+            'External message converter: dropping a message that is not an object ("Good morning").',
+          );
+        }
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 

@@ -239,15 +239,27 @@ describe("convertLangChainMessages tool result names", () => {
     ]);
   });
 
-  it("rejects a result with a different nonempty tool name", () => {
-    expect(() =>
-      convertExternalMessages(
-        [assistant, { ...tool, name: "other" }],
-        convertLangChainMessagesImpl,
-        false,
-        {},
-      ),
-    ).toThrow(/does not match existing tool call/);
+  it("joins a result with a different nonempty tool name by its call id", () => {
+    const messages = convertExternalMessages(
+      [assistant, { ...tool, name: "other" }],
+      convertLangChainMessagesImpl,
+      false,
+      {},
+    );
+
+    expect(messages).toMatchObject([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "search",
+            result: "found",
+          },
+        ],
+      },
+    ]);
   });
 
   it("skips a tool call without a name and leaves its result unattached", () => {

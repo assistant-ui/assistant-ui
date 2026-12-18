@@ -102,10 +102,10 @@ const parseStoredMessageParts = (
   content: unknown[],
   depth: number,
 ): unknown[] =>
-  content.flatMap((part) => {
-    if (!isStoredMessagePart(part)) return [];
-    if (part.type !== "tool-call" || part.messages === undefined)
-      return [withoutInvalidOptionals(part)];
+  content.flatMap((stored) => {
+    if (!isStoredMessagePart(stored)) return [];
+    const part = withoutInvalidOptionals(stored);
+    if (part.type !== "tool-call" || part.messages === undefined) return [part];
 
     const { messages, ...toolCall } = part;
     if (!Array.isArray(messages)) return [toolCall];
