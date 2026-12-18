@@ -495,14 +495,14 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
 
 export const NOT_A_COMMAND = /^(?:done|fi|esac|\}|\)|else|then|do)\W*$/;
 
+/** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
+const endOf = (line: string) =>
+  line.trimEnd().replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "").length;
+
 /**
- * The commands of the folded command, one a line as cmdfold lays them out:
- * its text without its indentation, an `if`/`do` around it, or the `&&` or
- * `;` after it; a heredoc's command reaches to its closing word. Recorded
- * commands match lines in order, from the top again when a loop goes round;
- * a command line no record matches never ran.
+ * Which lines start inside a quote a line before them opened (`node -e '` and
+ * its script). Heredoc lines (`commandLine` false) are read past.
  */
-/** Which lines start inside a quote a line before them opened; heredoc lines (`commandLine` false) are read past. */
 function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
   let quote = "";
   return lines.map((line, i) => {
@@ -512,17 +512,32 @@ function quotedLines(lines: string[], commandLine: boolean[]): boolean[] {
       const c = line[j]!;
       if (quote === "'") {
         if (c === "'") quote = "";
+      } else if (quote === "$'") {
+        // ANSI-C quoting: a backslash escapes the next character, `\'` included.
+        if (c === "\\") j++;
+        else if (c === "'") quote = "";
       } else if (quote === '"') {
         if (c === "\\") j++;
         else if (c === '"') quote = "";
       } else if (c === "\\") j++;
-      else if (c === "'" || c === '"') quote = c;
-      else if (c === "#" && (j === 0 || /\s/.test(line[j - 1]!))) break;
+      else if (c === "$" && line[j + 1] === "'") {
+        quote = "$'";
+        j++;
+      } else if (c === "'" || c === '"') quote = c;
+      else if (c === "#" && (j === 0 || /[\s;&|()]/.test(line[j - 1]!))) break;
     }
     return inside;
   });
 }
 
+/**
+ * The commands of the folded command, one a line as cmdfold lays them out:
+ * its text without its indentation, an `if`/`do` around it, or the `&&` or
+ * `;` after it; a heredoc's command reaches to its closing word, and one
+ * with a quoted multi-line argument to the line that closes it. Recorded
+ * commands match lines in order, from the top again when a loop goes round;
+ * a command line no record matches never ran.
+ */
 export function statementsOf<C extends RecordedCommand>(
   lines: string[],
   pieces: Piece[],
@@ -595,8 +610,18 @@ export function statementsOf<C extends RecordedCommand>(
       line: i,
       start,
       endLine: last,
-      end: last === i ? end : lines[last]!.length,
-      role: statementRole(line.slice(start, end), hit),
+      end: last === i ? end : endOf(lines[last]!),
+      role: statementRole(
+        // A quoted multi-line argument: the whole command, so what follows its closing quote counts too.
+        quoted[last] && last !== i
+          ? [
+              line.slice(start),
+              ...lines.slice(i + 1, last),
+              lines[last]!.slice(0, endOf(lines[last]!)),
+            ].join(" ")
+          : line.slice(start, end),
+        hit,
+      ),
       ...(pipes && { pipedTo: "" }),
       ran: hit,
     });
