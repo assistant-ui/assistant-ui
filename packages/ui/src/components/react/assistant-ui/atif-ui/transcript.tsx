@@ -2619,20 +2619,32 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
   const [open, setOpen] = useState(false);
   const [first = "", ...rest] = text.split("\n");
   const more = rest.join("\n").trim();
+  // Text, so it can be selected and copied; a click that selects text doesn't fold it.
+  const toggle = () => {
+    if (more && !window.getSelection()?.toString()) setOpen((value) => !value);
+  };
   return (
-    <button
-      type="button"
-      aria-expanded={more ? open : undefined}
-      disabled={!more}
-      onClick={() => setOpen((value) => !value)}
+    <pre
+      {...(more && {
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": open,
+        onClick: toggle,
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setOpen((value) => !value);
+          }
+        },
+      })}
       className={cn(
-        "focus-visible:ring-ring/50 rounded-sm text-start font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2",
+        "focus-visible:ring-ring/50 rounded-sm font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2",
         failed ? STATE_COLOR.failed : "text-foreground/90",
       )}
     >
       {open ? text : first}
       {more && !open ? <span className="text-muted-foreground"> …</span> : null}
-    </button>
+    </pre>
   );
 }
 
