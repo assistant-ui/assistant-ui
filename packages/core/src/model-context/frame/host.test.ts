@@ -600,13 +600,14 @@ describe("AssistantFrameHost", () => {
 
   it("leaves a registry's tool in place when the frame publishes its name", () => {
     const { host } = createHost();
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const execute = vi.fn();
     const registry = new ModelContextRegistry();
     registry.addTool({ toolName: "search", parameters: {}, execute });
     registry.addProvider(host);
 
     expect(registry.getModelContext().tools?.search?.execute).toBe(execute);
+    expect(warn).toHaveBeenCalledTimes(1);
 
     host.dispose();
   });
