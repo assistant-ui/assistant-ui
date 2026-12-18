@@ -1342,10 +1342,12 @@ function collectInstallContext(
   const files = new Set(
     item.files?.map((file) => file.target ?? file.path) ?? [],
   );
-  const packages = new Set([
-    ...(item.dependencies ?? []),
-    ...(item.devDependencies ?? []),
-  ]);
+  // A dependency may name a version (`cmdfold@^0.1.3`), as shadcn installs it.
+  const packages = new Set(
+    [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
+      (dependency) => dependency.replace(/(?<=.)@[^/]*$/, ""),
+    ),
+  );
 
   for (const dependency of item.registryDependencies ?? []) {
     const assistantDependencyName =
