@@ -2020,6 +2020,21 @@ describe("toolResultStream inside a provider step", () => {
     ]);
   });
 
+  it("runs a held call when its step finishes as other", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    const { write, close } = startStream(execute);
+
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      ...toolCallChunks("call_1"),
+      { type: "part-finish", path: [0] },
+      { ...stepFinish, finishReason: "other" },
+    );
+    await close();
+
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it("runs a call still waiting on its step when the stream ends", async () => {
     const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
     const { output, write, close } = startStream(execute);
@@ -2053,10 +2068,10 @@ describe("toolResultStream inside a provider step", () => {
         usage: { inputTokens: 0, outputTokens: 0 },
       },
     })),
-    ...(["error", "other"] as const).map((finishReason) => ({
-      name: `finishes its step as ${finishReason}`,
-      terminal: { ...stepFinish, finishReason },
-    })),
+    {
+      name: "finishes its step as error",
+      terminal: { ...stepFinish, finishReason: "error" },
+    },
   ])(
     "drops a call still waiting on its step when the response $name",
     async ({ terminal }) => {

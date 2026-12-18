@@ -209,16 +209,17 @@ export class ToolExecutionStream extends PipeableTransformStream<
             currentStepExecutions.clear();
           }
           // An error of severity warning or info leaves the message running. A
-          // step or message finishing as `error` or `other` (a server abort)
-          // failed.
+          // message finishing as `other` is a server abort. A step finishing as
+          // `other` is not a failure: decoders report every finish reason they
+          // do not recognize that way.
           const isFailure =
             (chunk.type === "error" &&
               chunk.severity !== "warning" &&
               chunk.severity !== "info") ||
             ((chunk.type === "step-finish" ||
               chunk.type === "message-finish") &&
-              (chunk.finishReason === "error" ||
-                chunk.finishReason === "other"));
+              chunk.finishReason === "error") ||
+            (chunk.type === "message-finish" && chunk.finishReason === "other");
           // Held calls are released only when the last open step finishes: a
           // merged stream's `message-finish` can arrive while a step of another
           // stream is still open. Calls of a step that never finishes are
