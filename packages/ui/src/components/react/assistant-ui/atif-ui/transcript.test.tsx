@@ -80,6 +80,7 @@ describe("AtifTranscript", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(within(two!).getByText("From Ada: lunch?")).toBeTruthy();
+    expect(toggle.className).not.toContain("truncate");
     expect(screen.getByLabelText("Agent").textContent).toContain("On it.");
   });
 

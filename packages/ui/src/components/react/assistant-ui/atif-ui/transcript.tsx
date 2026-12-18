@@ -108,7 +108,7 @@ type Part =
 
 type Turn =
   | { who: "user"; text: string }
-  | { who: "system"; text: string }
+  | { who: "system"; text: string; id: string }
   | { who: "agent"; parts: Part[] };
 
 const said = (step: Step) =>
@@ -130,14 +130,17 @@ function addCall(turn: { parts: Part[] }, action: Action) {
   }
 }
 
-function turnsOf(steps: Step[]): Turn[] {
+function turnsOf(steps: Step[], nested: boolean): Turn[] {
   const turns: Turn[] = [];
-  for (const step of steps) {
-    if (step.source === "user" || step.source === "system") {
+  for (const [i, step] of steps.entries()) {
+    if (step.source === "user") {
       const text = said(step);
-      if (text) {
-        turns.push({ who: step.source === "user" ? "user" : "system", text });
-      }
+      if (text) turns.push({ who: "user", text });
+      continue;
+    }
+    if (step.source === "system") {
+      const text = nested ? "" : said(step);
+      if (text) turns.push({ who: "system", text, id: `${step.step_id ?? i}` });
       continue;
     }
     if (step.source !== "agent") continue;
@@ -344,15 +347,13 @@ function Turns({
 }) {
   const { lineage } = useTranscript();
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
-  const turns = useMemo(() => turnsOf(steps), [steps]);
+  const turns = useMemo(() => turnsOf(steps, nested), [steps, nested]);
   const cwd = atifCwd(entry);
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      nested ? null : (
-        <SystemRow key={i} text={turn.text} />
-      )
+      <SystemRow key={`system-${turn.id}`} text={turn.text} />
     ) : turn.who === "user" ? (
       nested ? null : (
         <li
@@ -409,7 +410,10 @@ function SystemRow({ text }: { text: string }) {
               aria-expanded={open}
               {...(open && { "data-open": "" })}
               onClick={() => setOpen((was) => !was)}
-              className="block w-full min-w-0 truncate text-start text-[12.5px]"
+              className={cn(
+                "block w-full min-w-0 text-start text-[12.5px]",
+                open ? "break-words" : "truncate",
+              )}
             >
               {first}
             </button>
