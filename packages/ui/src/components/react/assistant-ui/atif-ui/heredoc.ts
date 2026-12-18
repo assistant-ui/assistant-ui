@@ -3,41 +3,81 @@ const HEREDOC =
   /(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|()<>'"\\]+))/g;
 /** What ends a command on a line: `;`, `&&`, `||`, `|`, `|&` or `&`, not `>&` or `&>`. */
 const SEPARATOR = /;|&&|\|\||\|&?|(?<![<>])&(?!>)/g;
+/** What a scanner is inside: a command (the line's own, or a `$( )`), a quote, or `(( ))` arithmetic. */
+type Context =
+  | { kind: "command"; depth: number }
+  | { kind: "'" | "$'" | '"' }
+  | { kind: "arithmetic"; depth: number };
+
 /**
- * Where a `<<` can open a heredoc, line after line: not in quotes, nor in
- * `(( ))` arithmetic (`$((1<<2))`, `"$((1<<2))"`, `(( x << 1 ))`), state kept
- * across lines (a quote or arithmetic continued on the next), heredoc bodies
- * left out (bash reads those apart).
+ * Where a `<<` can open a heredoc, line after line: in a command, its own or
+ * a `$( )` (in double quotes too, `"$(cat <<'EOF' …)"`), never in quotes, a
+ * `#` comment or `(( ))` arithmetic (`$((1<<2))`, `(( x << 1 ))`). What it's
+ * inside carries across lines (a quote or arithmetic continued on the next);
+ * heredoc bodies are left out, as bash reads those apart.
  */
 function heredocScanner() {
-  let quote = "";
-  /** Open parentheses of the arithmetic we're in; 0 outside it. */
-  let depth = 0;
+  const stack: Context[] = [{ kind: "command", depth: 0 }];
   return (line: string): boolean[] => {
     const open: boolean[] = [];
     for (let i = 0; i < line.length; i++) {
-      open[i] = !quote && depth === 0;
+      const top = stack[stack.length - 1]!;
+      open[i] = top.kind === "command";
       const c = line[i]!;
-      if (c === "\\" && quote !== "'") {
-        open[++i] = false;
-      } else if (quote === "'") {
-        if (c === "'") quote = "";
-      } else if (
-        depth === 0 &&
-        line.startsWith("((", i) &&
-        (!quote || line[i - 1] === "$")
-      ) {
-        // `((`, or `$((` in double quotes too.
-        depth = 2;
-        open[++i] = false;
-      } else if (depth > 0) {
-        if (c === "(") depth++;
-        else if (c === ")") depth--;
-      } else if (quote === '"') {
-        if (c === '"') quote = "";
-      } else if (c === "'" || c === '"') {
-        quote = c;
+      if (top.kind === "'") {
+        if (c === "'") stack.pop();
+        continue;
       }
+      if (c === "\\" && top.kind !== "arithmetic") {
+        open[++i] = false;
+        continue;
+      }
+      if (top.kind === "$'") {
+        if (c === "'") stack.pop();
+        continue;
+      }
+      if (top.kind === "arithmetic") {
+        if (c === "(") top.depth++;
+        else if (c === ")" && --top.depth === 0) stack.pop();
+        continue;
+      }
+      // A command, or double quotes: both expand `$(( ))` and `$( )`.
+      if (
+        line.startsWith("$((", i) ||
+        (top.kind === "command" && line.startsWith("((", i))
+      ) {
+        const at = line.startsWith("$", i) ? i + 1 : i;
+        for (; i <= at + 1; i++) open[i] = false;
+        i--;
+        stack.push({ kind: "arithmetic", depth: 2 });
+        continue;
+      }
+      if (line.startsWith("$(", i)) {
+        open[++i] = false;
+        stack.push({ kind: "command", depth: 1 });
+        continue;
+      }
+      if (top.kind !== "command") {
+        if (c === '"') stack.pop();
+        continue;
+      }
+      // A command.
+      if (c === "#" && (i === 0 || /[\s;&|()]/.test(line[i - 1]!))) {
+        for (; i < line.length; i++) open[i] = false;
+        break;
+      }
+      if (c === "'" || c === '"') stack.push({ kind: c });
+      else if (c === "$" && line[i + 1] === "'") {
+        open[++i] = false;
+        stack.push({ kind: "$'" });
+      } else if (c === "(") top.depth++;
+      else if (
+        c === ")" &&
+        top.depth > 0 &&
+        --top.depth === 0 &&
+        stack.length > 1
+      )
+        stack.pop();
     }
     return open;
   };

@@ -168,4 +168,20 @@ describe("piecesOf", () => {
     const [, quoted] = piecesOf('echo "((x" && cat <<EOF\nhi\nEOF');
     expect(quoted).toMatchObject({ body: true, text: "hi" });
   });
+
+  it("still opens a heredoc in a quoted $( ), and after a comment or quotes", () => {
+    for (const command of [
+      "git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"",
+      "x=$(cat <<EOF\nmsg\nEOF\n)",
+      "# it's needed\ncat <<'EOF' > c.json\nmsg\nEOF",
+      "echo 'a' \"b\" $'c\\'d' && cat <<EOF\nmsg\nEOF",
+      "echo $((1<<2)) \"$(echo ')')\" && cat <<EOF\nmsg\nEOF",
+      "(cd a && cat <<EOF\nmsg\nEOF\n)",
+    ]) {
+      expect(
+        piecesOf(command).find((piece) => piece.body),
+        command,
+      ).toMatchObject({ text: "msg" });
+    }
+  });
 });
