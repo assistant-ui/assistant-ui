@@ -249,11 +249,13 @@ function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
   return agents;
 }
 
-/** Who a SendMessage call wrote to: the description its agent was started with, else its id. */
+/** Who a SendMessage call wrote to: the description its agent was started with, else its short id. */
 const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   const args = action.arguments ?? {};
   const to = str(args["to"]) ?? str(args["recipient"]);
-  return to === undefined ? undefined : (agents.get(to) ?? to);
+  if (to === undefined) return undefined;
+  // An agent id (Claude Code's are 17 hex digits) as its tools say it: the first 7.
+  return agents.get(to) ?? (/^a?[0-9a-f]{16,}$/.test(to) ? to.slice(0, 7) : to);
 };
 
 /** What became of a sent message, in a few words, and whether it failed. */

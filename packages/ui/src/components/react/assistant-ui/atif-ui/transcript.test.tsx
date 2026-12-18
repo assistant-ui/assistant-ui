@@ -1194,7 +1194,7 @@ describe("AtifTranscript", () => {
             {
               action_id: "pending",
               name: "SendMessage",
-              arguments: { to: "a1", message: "Still going?" },
+              arguments: { to: "a0681fdfebbf4f8f4", message: "Still going?" },
             },
             send("broadcast", '{"success":true}', {
               type: "broadcast",
@@ -1229,6 +1229,9 @@ describe("AtifTranscript", () => {
     const pending = await open(3);
     expect(pending).toContain("No result recorded");
     expect(pending).not.toContain("Sent");
+    expect(calls[3]!.querySelector("button")!.textContent).toBe(
+      "Message to a0681fd",
+    );
     expect(calls[4]!.querySelector("button")!.textContent).toBe("Broadcast");
     const task = await open(5);
     expect(task).toContain("reviewer");
