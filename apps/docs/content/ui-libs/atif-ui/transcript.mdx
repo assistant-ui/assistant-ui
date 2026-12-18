@@ -75,8 +75,8 @@ Every other call is a row: an icon for its kind, a verb, its subject, and a shor
 | Kind | Tools | Row |
 |------|-------|-----|
 | read | `Read`, `read_file` | the path, and the lines read |
-| write | `Write`, `write_file` | the path, its line count, and an inline diff of the written file (collapsed when long) |
-| edit | `Edit`, `MultiEdit`, `replace`, `apply_patch` | the path, the edit count, lines added and removed, and the inline diff under the row (collapsed when long) |
+| write | `Write`, `write_file` | the path, its line count, and the written file inline (all lines added when known to be a new file, plain code otherwise; collapsed when long and omitted when failed) |
+| edit | `Edit`, `MultiEdit`, `replace`, `apply_patch` | the path, the edit count, lines added and removed, and the inline diff under the row (collapsed when long, and omitted when the edit failed) |
 | glob, grep, list | `Glob`, `Grep`, `LS` | the pattern or path, and how many results came back |
 | fetch, search | `WebFetch`, `WebSearch` | the URL or the query |
 | todo | `TodoWrite`, `update_plan` | how many are done, and the list as a checklist under it |

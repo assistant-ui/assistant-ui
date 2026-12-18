@@ -788,49 +788,35 @@ function editsOf(action: Action): Edit[] {
   });
 }
 
-/** An edit as lines: those both sides share at its ends, and what it changed between them. */
-function linesOf(edit: Edit) {
-  const before = edit.old === "" ? [] : edit.old.replace(/\n$/, "").split("\n");
-  const after = edit.new === "" ? [] : edit.new.replace(/\n$/, "").split("\n");
-  let head = 0;
-  while (
-    head < before.length &&
-    head < after.length &&
-    before[head] === after[head]
-  ) {
-    head++;
-  }
-  let tail = 0;
-  while (
-    tail < before.length - head &&
-    tail < after.length - head &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  ) {
-    tail++;
-  }
-  return {
-    head: before.slice(0, head),
-    removed: before.slice(head, before.length - tail),
-    added: after.slice(head, after.length - tail),
-    tail: before.slice(before.length - tail),
-  };
+function patchTextOf(action: Action): string | undefined {
+  const args = action.arguments ?? {};
+  return (
+    action.canonical?.file_write?.diff ??
+    str(args["patch"]) ??
+    str(args["patchText"]) ??
+    (action.name?.toLowerCase() === "apply_patch"
+      ? str(args["input"])
+      : undefined)
+  );
 }
 
 function diffOf(action: Action): string | undefined {
-  const recorded = action.canonical?.file_write?.diff;
+  const recorded = patchTextOf(action);
   if (recorded) return recorded;
   const edits = editsOf(action);
   if (edits.length === 0) return undefined;
   return edits
-    .map((edit) => {
-      const { head, removed, added, tail } = linesOf(edit);
-      return [
-        ...head.map((line) => ` ${line}`),
-        ...removed.map((line) => `-${line}`),
-        ...added.map((line) => `+${line}`),
-        ...tail.map((line) => ` ${line}`),
-      ].join("\n");
-    })
+    .map((edit) =>
+      diffLinesOf(edit.old, edit.new)
+        .map((line) =>
+          line.kind === "add"
+            ? `+${line.text}`
+            : line.kind === "del"
+              ? `-${line.text}`
+              : ` ${line.text}`,
+        )
+        .join("\n"),
+    )
     .join("\n@@\n");
 }
 
@@ -839,16 +825,30 @@ function changeOf(action: Action): { added: number; deleted: number } {
   if (write?.lines_added !== undefined || write?.lines_deleted !== undefined) {
     return { added: write.lines_added ?? 0, deleted: write.lines_deleted ?? 0 };
   }
-  return editsOf(action).reduce(
-    (sum, edit) => {
-      const { removed, added } = linesOf(edit);
-      return {
-        added: sum.added + added.length,
-        deleted: sum.deleted + removed.length,
-      };
-    },
-    { added: 0, deleted: 0 },
-  );
+  const edits = editsOf(action);
+  if (edits.length > 0) {
+    return edits.reduce(
+      (sum, edit) => {
+        for (const line of diffLinesOf(edit.old, edit.new)) {
+          if (line.kind === "add") sum.added++;
+          else if (line.kind === "del") sum.deleted++;
+        }
+        return sum;
+      },
+      { added: 0, deleted: 0 },
+    );
+  }
+  const patch = patchTextOf(action);
+  if (!patch) return { added: 0, deleted: 0 };
+  let added = 0;
+  let deleted = 0;
+  for (const hunk of parseUnifiedDiff(patch)) {
+    for (const line of hunk) {
+      if (line.kind === "add") added++;
+      else if (line.kind === "del") deleted++;
+    }
+  }
+  return { added, deleted };
 }
 
 interface Todo {
@@ -890,13 +890,15 @@ function filePathOf(action: Action): string | undefined {
   );
 }
 
-const DIFF_HEADER =
-  /^(?:diff --git |index |--- |\+\+\+ |\\ No newline|\*\*\* (?:Begin Patch|End Patch|Update File:|Add File:|Delete File:|Move to:))/;
+const FILE_DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/;
+const PATCH_MARKER =
+  /^\*\*\* (?:Begin Patch|End Patch|Update File:|Add File:|Delete File:|Move to:)/;
 
 /** Parses a unified diff or `apply_patch` body into hunks of diff lines. */
 function parseUnifiedDiff(diff: string): DiffLine[][] {
   const hunks: DiffLine[][] = [];
   let current: DiffLine[] = [];
+  let inHunk = false;
   const flush = () => {
     if (current.length > 0) {
       hunks.push(current);
@@ -904,19 +906,31 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
     }
   };
   for (const line of diff.replace(/\n$/, "").split("\n")) {
-    if (DIFF_HEADER.test(line)) {
-      if (line.startsWith("*** ") && !line.startsWith("*** End")) flush();
+    if (line.startsWith("\\ No newline")) continue;
+    if (PATCH_MARKER.test(line)) {
+      flush();
+      inHunk = false;
+      continue;
+    }
+    if (line.startsWith("diff --git ")) {
+      flush();
+      inHunk = false;
       continue;
     }
     if (line.startsWith("@@")) {
       flush();
+      inHunk = true;
       continue;
     }
+    if (!inHunk && FILE_DIFF_HEADER.test(line)) continue;
     if (line.startsWith("+")) {
+      inHunk = true;
       current.push({ kind: "add", text: line.slice(1) });
     } else if (line.startsWith("-")) {
+      inHunk = true;
       current.push({ kind: "del", text: line.slice(1) });
     } else if (line.startsWith(" ")) {
+      inHunk = true;
       current.push({ kind: "context", text: line.slice(1) });
     } else if (line === "" && current.length > 0) {
       current.push({ kind: "context", text: "" });
@@ -930,7 +944,7 @@ function parseUnifiedDiff(diff: string): DiffLine[][] {
 function trimDiffContext(lines: DiffLine[], radius = 3): DiffLine[][] {
   if (lines.length === 0) return [];
   const changed = lines.map((line) => line.kind !== "context");
-  if (!changed.some(Boolean)) return [lines];
+  if (!changed.some(Boolean)) return [];
   const keep = new Array<boolean>(lines.length).fill(false);
   for (let i = 0; i < lines.length; i++) {
     if (!changed[i]) continue;
@@ -967,15 +981,26 @@ function inlineDiffHunksOf(action: Action, kind: ToolKind): DiffLine[][] {
         trimDiffContext(diffLinesOf(edit.old, edit.new)),
       );
     }
-    const raw =
-      action.canonical?.file_write?.diff ?? str(action.arguments?.["patch"]);
+    const raw = patchTextOf(action);
     return raw ? parseUnifiedDiff(raw) : [];
   }
   if (kind === "write") {
     const recorded = action.canonical?.file_write?.diff;
     if (recorded) return parseUnifiedDiff(recorded);
     const content = str(action.arguments?.["content"]);
-    return content ? [diffLinesOf("", content)] : [];
+    if (!content) return [];
+    const op = action.canonical?.file_write?.operation;
+    const isNew =
+      op === "create" ||
+      (op === undefined && /\bcreated\b/i.test(outputOf(action)));
+    return isNew
+      ? [diffLinesOf("", content)]
+      : [
+          content
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((text): DiffLine => ({ kind: "context", text })),
+        ];
   }
   return [];
 }

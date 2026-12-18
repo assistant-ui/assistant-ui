@@ -900,4 +900,88 @@ describe("AtifTranscript", () => {
       { timeout: 5000 },
     );
   });
+
+  it("keeps badge counts aligned with LCS inline diffs, parses Codex apply_patch input with -- lines, and renders unknown Writes as plain context", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "middle-unchanged",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/a.ts",
+                old_string: "a\nb\nc",
+                new_string: "x\nb\ny",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "codex-patch",
+              name: "apply_patch",
+              arguments: {
+                input:
+                  "*** Begin Patch\n*** Update File: src/query.sql\n@@\n--- old comment\n+++ new comment\n SELECT 1;\n*** End Patch",
+              },
+              output: [{ type: "text", text: "Patched." }],
+            },
+            {
+              action_id: "write-overwrite",
+              name: "Write",
+              arguments: {
+                file_path: "/repo/src/existing.ts",
+                content: "export const v = 2;\n",
+              },
+              output: [{ type: "text", text: "The file has been updated." }],
+            },
+            {
+              action_id: "noop-edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/same.ts",
+                old_string: "same",
+                new_string: "same",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    expect(calls[0]!.querySelector("button")!.textContent).toBe(
+      "Edit src/a.ts+2 −2",
+    );
+    expect(calls[1]!.querySelector("button")!.textContent).toContain("+1 −1");
+
+    await waitFor(
+      () => {
+        expect(calls[0]!.querySelectorAll("[data-diff-line]").length).toBe(5);
+        expect(calls[1]!.querySelectorAll("[data-diff-line]").length).toBe(3);
+        expect(calls[2]!.querySelectorAll("[data-diff-line]").length).toBe(1);
+      },
+      { timeout: 5000 },
+    );
+
+    const linesOfCall = (el: HTMLElement) =>
+      [...el.querySelectorAll("[data-diff-line]")].map((line) => [
+        line.getAttribute("data-diff-line"),
+        (line.textContent ?? "").replace(/[\u200B\u2060]/g, ""),
+      ]);
+
+    expect(linesOfCall(calls[1]!)).toEqual([
+      ["del", "-- old comment"],
+      ["add", "++ new comment"],
+      ["context", "SELECT 1;"],
+    ]);
+    expect(linesOfCall(calls[2]!)).toEqual([
+      ["context", "export const v = 2;"],
+    ]);
+    expect(
+      calls[3]!.querySelector('[data-slot="atif-transcript-diff"]'),
+    ).toBeNull();
+  });
 });
