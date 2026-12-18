@@ -38,6 +38,10 @@ interface SplitLinePair {
   right: ParsedLine | null;
 }
 
+// Line diffing costs grow with the square of the changed line count, and the
+// files may come from a model. A slower diff renders as a single replacement.
+const LINE_DIFF_TIMEOUT_MS = 200;
+
 function parsePatch(patch: string): ParsedFile[] {
   let files: ReturnType<typeof parseDiff>;
   try {
@@ -104,7 +108,12 @@ function computeDiff(
   additions: number;
   deletions: number;
 } {
-  const changes = diffLines(oldContent, newContent);
+  const changes =
+    diffLines(oldContent, newContent, { timeout: LINE_DIFF_TIMEOUT_MS }) ??
+    [
+      { value: oldContent, added: false, removed: true },
+      { value: newContent, added: true, removed: false },
+    ].filter((change) => change.value);
   const lines: ParsedLine[] = [];
   let oldLine = 1;
   let newLine = 1;

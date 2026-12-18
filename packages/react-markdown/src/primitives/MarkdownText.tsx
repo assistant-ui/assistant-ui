@@ -70,13 +70,63 @@ const MarkdownPreOverride: FC<
   return <PreOverride {...props} fallbackPre={components.Pre} />;
 };
 
+type MdastNode = {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+  position?: { start: { offset?: number }; end: { offset?: number } };
+};
+
+const MAX_NESTING_DEPTH = 100;
+
+// A list item, a table row and a table cell are only valid directly under
+// their list, table and row, so they are kept and the cut is made on what is
+// inside them.
+const LIST_AND_TABLE_PARTS = new Set(["listItem", "tableRow", "tableCell"]);
+
+// What follows parsing recurses once per nesting level: the tree transforms of
+// remark plugins, the conversions to hast and to React elements, and React's
+// commit. A few kilobytes of `>` nest deeply enough to overflow the stack
+// there, so a node nested past the limit is swapped for its source text. The
+// limit is a parser transform because no other hook runs ahead of the parser
+// transforms that later plugins register, such as remark-gfm's autolinks.
+function remarkLimitDepth(this: { data(): object }, source: string) {
+  const limitDepth = (tree: MdastNode) => {
+    const pending: [node: MdastNode, depth: number][] = [[tree, 0]];
+    for (let entry = pending.pop(); entry; entry = pending.pop()) {
+      const [node, depth] = entry;
+      if (!node.children) continue;
+      if (depth > MAX_NESTING_DEPTH && !LIST_AND_TABLE_PARTS.has(node.type)) {
+        delete node.children;
+        node.type = "text";
+        node.value = source.slice(
+          node.position?.start.offset ?? 0,
+          node.position?.end.offset ?? 0,
+        );
+        continue;
+      }
+      for (const child of node.children) pending.push([child, depth + 1]);
+    }
+  };
+
+  const data: { fromMarkdownExtensions?: unknown[] } = this.data();
+  (data.fromMarkdownExtensions ??= []).push({ transforms: [limitDepth] });
+}
+
 // react-markdown builds a fresh processor and parses the whole accumulated text
 // on every render, so a render that carries text it has already parsed is pure
 // waste. The renderer is memoized to make that bail out, which only holds while
 // its props keep their identity; useStableProps is what keeps a caller's inline
 // plugin array from breaking it.
 const MarkdownRenderer: FC<MarkdownRendererProps> = memo(
-  ({ text, ...options }) => <ReactMarkdown {...options}>{text}</ReactMarkdown>,
+  ({ text, remarkPlugins, ...options }) => (
+    <ReactMarkdown
+      {...options}
+      remarkPlugins={[[remarkLimitDepth, text], ...(remarkPlugins ?? [])]}
+    >
+      {text}
+    </ReactMarkdown>
+  ),
 );
 MarkdownRenderer.displayName = "MarkdownRenderer";
 

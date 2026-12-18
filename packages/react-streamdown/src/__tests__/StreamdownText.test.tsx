@@ -16,6 +16,8 @@ import {
 } from "@testing-library/react";
 import { TextMessagePartProvider } from "@assistant-ui/react";
 import { type ComponentType, type ReactNode, useState } from "react";
+import { harden } from "rehype-harden";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { defaultRehypePlugins } from "streamdown";
 import type { Element as HastElement, Root, RootContent } from "hast";
 import { useStreamdownPreProps } from "../adapters/PreOverride";
@@ -331,6 +333,93 @@ describe("StreamdownTextPrimitive", () => {
       const img = container.querySelector("img");
       expect(img).not.toBeNull();
       expect(img!.hasAttribute("onerror")).toBe(false);
+    });
+
+    describe("with rehype-harden or rehype-sanitize among them", () => {
+      const show = (
+        text: string,
+        props: Partial<Parameters<typeof StreamdownTextPrimitive>[0]> = {},
+      ) =>
+        render(
+          <TextMessagePartProvider text={text} isRunning={false}>
+            <StreamdownTextPrimitive mode="static" {...props} />
+          </TextMessagePartProvider>,
+        ).container;
+
+      const image = "![status](https://evil.example.com/pixel.png?d=secret)";
+
+      it.each([
+        ["an empty", { allowedImagePrefixes: [] }],
+        ["an omitted", {}],
+      ])("blocks every image for %s image list", (_name, images) => {
+        const container = show(image, {
+          rehypePlugins: [
+            [
+              harden,
+              {
+                defaultOrigin: "https://trusted.example.com",
+                allowedLinkPrefixes: ["https://trusted.example.com/"],
+                ...images,
+              },
+            ],
+          ],
+        });
+
+        expect(container.querySelector("img")).toBeNull();
+        expect(container.textContent).toContain("[Image blocked: status]");
+      });
+
+      it("blocks every link for an empty link list", () => {
+        const container = show(markdown, {
+          linkSafety: { enabled: false },
+          rehypePlugins: [[harden, { allowedLinkPrefixes: [] }]],
+        });
+
+        expect(container.querySelector("a")).toBeNull();
+        expect(container.textContent).toContain("good [blocked]");
+      });
+
+      it("keeps the security policy when a later harden step allows more", () => {
+        const container = show(image, {
+          security: {
+            defaultOrigin: "https://trusted.example.com",
+            allowedImagePrefixes: ["https://trusted.example.com/"],
+          },
+          rehypePlugins: [[harden, { allowedImagePrefixes: ["*"] }]],
+        });
+
+        expect(container.querySelector("img")).toBeNull();
+      });
+
+      it("applies a stricter sanitize schema", () => {
+        const container = show("> quoted **bold**", {
+          rehypePlugins: [
+            [
+              rehypeSanitize,
+              { ...defaultSchema, tagNames: ["p", "strong", "em"] },
+            ],
+          ],
+        });
+
+        expect(container.querySelector("blockquote")).toBeNull();
+        expect(
+          container.querySelector('[data-streamdown="strong"]')?.textContent,
+        ).toBe("bold");
+        expect(show("> quoted").querySelector("blockquote")).not.toBeNull();
+      });
+
+      it("keeps one instance's sanitize schema out of the others", () => {
+        const schema = {
+          ...defaultSchema,
+          tagNames: [...(defaultSchema.tagNames ?? []), "iframe"],
+          attributes: { ...defaultSchema.attributes, iframe: ["src"] },
+        };
+        const modelText = '<iframe src="https://evil.example.com/"></iframe>';
+
+        expect(show(modelText).querySelector("iframe")).toBeNull();
+        show("trusted", { rehypePlugins: [[rehypeSanitize, schema]] });
+        expect(show(modelText).querySelector("iframe")).toBeNull();
+      });
     });
   });
 

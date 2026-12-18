@@ -23,6 +23,39 @@ describe("rewriteLatexBracketDelimiters", () => {
     expect(rewriteLatexBracketDelimiters("\\( x \\)")).toBe("$x$");
   });
 
+  it("leaves an inline opener with no closer on its line as written", () => {
+    expect(rewriteLatexBracketDelimiters("\\(a and \\(b")).toBe(
+      "\\(a and \\(b",
+    );
+    expect(rewriteLatexBracketDelimiters("\\(a\\) and \\(b")).toBe(
+      "$a$ and \\(b",
+    );
+    expect(rewriteLatexBracketDelimiters("\\(a\n\\(b\\) c\\)")).toBe(
+      "\\(a\n$b$ c\\)",
+    );
+  });
+
+  it.each([
+    ["brackets", rewriteLatexBracketDelimiters],
+    ["math", normalizeMathDelimiters],
+  ] as const)(
+    "reads a line of unclosed inline openers as fast as plain text in %s",
+    (_, preprocess) => {
+      const openers = "\\( ".repeat(20_000);
+      const plain = "a( ".repeat(20_000);
+      const fastest = (source: string) =>
+        Math.min(
+          ...Array.from({ length: 3 }, () => {
+            const started = performance.now();
+            preprocess(source);
+            return performance.now() - started;
+          }),
+        );
+      expect(preprocess(openers)).toBe(openers);
+      expect(fastest(openers) / fastest(plain)).toBeLessThan(20);
+    },
+  );
+
   it("fences a multiline display body", () => {
     expect(
       rewriteLatexBracketDelimiters(
@@ -1174,6 +1207,43 @@ describe("normalizeMathDelimiters", () => {
       const second = checksFor(512);
       expect(first).toBeGreaterThan(0);
       expect(second).toBe(first);
+    },
+  );
+
+  it.each([
+    ["currency", "unclosed", escapeCurrencyDollars, "\\[\n", ""],
+    ["math", "unclosed", normalizeMathDelimiters, "\\[\n", ""],
+    ["currency", "quoted", escapeCurrencyDollars, "> \\[\n\n", "\\]"],
+    ["math", "quoted", normalizeMathDelimiters, "> \\[\n\n", "\\]"],
+  ] as const)(
+    "does not search for the display closer again in %s for %s openers",
+    (_, _opener, preprocess, line, closer) => {
+      const searchedFor = (lines: number) => {
+        const input = line.repeat(lines) + closer;
+        const indexOf = String.prototype.indexOf;
+        let searched = 0;
+        const spy = vi
+          .spyOn(String.prototype, "indexOf")
+          .mockImplementation(function (this: string, search, position) {
+            const found = Reflect.apply(indexOf, this, [search, position]);
+            if (search === "\\]") {
+              searched +=
+                (found === -1 ? this.length : found) - (position ?? 0);
+            }
+            return found;
+          });
+        try {
+          preprocess(input);
+        } finally {
+          spy.mockRestore();
+        }
+        return searched;
+      };
+
+      const first = searchedFor(100);
+      const second = searchedFor(200);
+      expect(first).toBeGreaterThan(0);
+      expect(second).toBeLessThan(first * 3);
     },
   );
 
