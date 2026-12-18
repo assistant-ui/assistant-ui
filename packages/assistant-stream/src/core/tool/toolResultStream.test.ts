@@ -2053,6 +2053,10 @@ describe("toolResultStream inside a provider step", () => {
         usage: { inputTokens: 0, outputTokens: 0 },
       },
     })),
+    ...(["error", "other"] as const).map((finishReason) => ({
+      name: `finishes its step as ${finishReason}`,
+      terminal: { ...stepFinish, finishReason },
+    })),
   ])(
     "drops a call still waiting on its step when the response $name",
     async ({ terminal }) => {
@@ -2076,6 +2080,32 @@ describe("toolResultStream inside a provider step", () => {
         "part-finish",
         terminal.type,
       ]);
+    },
+  );
+
+  it.each(["error", "other"] as const)(
+    "does not run a call whose args end after the message finishes as %s",
+    async (finishReason) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+      const [start, delta, argsFinish] = toolCallChunks("call_1");
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        start!,
+        delta!,
+        {
+          type: "message-finish",
+          path: [],
+          finishReason,
+          usage: { inputTokens: 0, outputTokens: 0 },
+        },
+        argsFinish!,
+        { type: "part-finish", path: [0] },
+      );
+      await close();
+
+      expect(execute).not.toHaveBeenCalled();
     },
   );
 

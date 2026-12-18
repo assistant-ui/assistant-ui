@@ -216,16 +216,19 @@ export class ToolExecutionStream extends PipeableTransformStream<
           // merged stream's `message-finish` can arrive while a step of another
           // stream is still open. Calls of a step that never finishes are
           // released by `flush`.
+          // A step or message finishing as `error` or `other` (a server abort)
+          // failed: its held calls are dropped, and a call whose args end later
+          // is not run either, until a new step starts.
+          const failedFinish =
+            (chunk.type === "step-finish" || chunk.type === "message-finish") &&
+            (chunk.finishReason === "error" || chunk.finishReason === "other");
           if (chunk.type === "step-finish" && openStepCount > 0) {
             openStepCount -= 1;
-            if (openStepCount === 0) runPendingExecutions(controller);
+            if (openStepCount === 0 && !failedFinish)
+              runPendingExecutions(controller);
           }
-          // A message finishing as `error` or `other` (a server abort) with
-          // calls still held never finished the step those calls are in.
-          if (
-            chunk.type === "message-finish" &&
-            (chunk.finishReason === "error" || chunk.finishReason === "other")
-          ) {
+          if (failedFinish) {
+            hasFailed = true;
             dropPendingExecutions(controller);
           }
 
