@@ -1105,4 +1105,38 @@ describe("AtifTranscript", () => {
     expect(dialog.textContent).toContain("Queued for its next step");
     expect(dialog.querySelector("details")?.open).toBe(false);
   });
+
+  it("runs a pipeline's guide beside its first command's wrapped rows", async () => {
+    const command =
+      'board step add X "a long title" --type user.choose 2>&1 | tail -1';
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "pipe",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const guidesOn = (line: string) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `[data-command-line="${line}"] > .w-px`,
+        ),
+      ]
+        .filter((guide) => guide.style.left === "0ch")
+        .map((guide) => guide.style.top);
+    await waitFor(
+      () => {
+        expect(guidesOn("0")).toEqual(["1lh"]);
+      },
+      { timeout: 4000 },
+    );
+    expect(guidesOn("1")).toEqual(["0px"]);
+  });
 });
