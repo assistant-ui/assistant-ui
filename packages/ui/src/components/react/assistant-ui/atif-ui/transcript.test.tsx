@@ -1237,4 +1237,63 @@ describe("AtifTranscript", () => {
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
+
+  it("shows a task notification as one row: its summary, result and usage", () => {
+    const xml = [
+      "<task-notification>",
+      "<task-id>ab12</task-id>",
+      "<tool-use-id>toolu_agent</tool-use-id>",
+      "<output-file>/tmp/ab12.output</output-file>",
+      "<status>completed</status>",
+      '<summary>Agent "npm invite root fix" finished</summary>',
+      "<note>Read the output file for more.</note>",
+      "<result>Fixed it in **two** files.</result>",
+      "<usage>total_tokens: 12345\ntool_uses: 7\nduration_ms: 65000</usage>",
+      "</task-notification>",
+      "<task-notification>",
+      "<tool-use-id>toolu_gone</tool-use-id>",
+      "<status>failed</status>",
+      '<summary>Background command "pnpm test" failed with exit code 1</summary>',
+      "</task-notification>",
+    ].join("\n");
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "toolu_agent",
+              name: "Agent",
+              arguments: { description: "npm invite root fix", prompt: "Fix." },
+            },
+          ]),
+          {
+            source: "system",
+            content: [{ type: "text", text: xml }],
+          },
+        ])}
+      />,
+    );
+    const rows = screen.getAllByRole("listitem", {
+      name: "Task notification",
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain(
+      'Agent "npm invite root fix" finished',
+    );
+    expect(rows[0]!.querySelector("strong")?.textContent).toBe("two");
+    expect(rows[0]!.textContent).toContain(
+      "1m 05s · 12.3k tokens · 7 tool uses",
+    );
+    expect(rows[0]!.textContent).not.toContain("toolu_agent");
+    expect(rows[0]!.textContent).not.toContain("/tmp/ab12.output");
+    expect(rows[0]!.textContent).not.toContain("Read the output file");
+    expect(
+      within(rows[0]!).getByRole("button", { name: "Show call" }),
+    ).toBeTruthy();
+    expect(rows[1]!.textContent).toContain("failed");
+    expect(
+      within(rows[1]!).queryByRole("button", { name: "Show call" }),
+    ).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "System" })).toBeNull();
+  });
 });
