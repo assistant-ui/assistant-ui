@@ -5,6 +5,7 @@ import {
 } from "./assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../AssistantStreamChunk";
 import type { AssistantMessage } from "../utils/types";
+import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
 
 const collectStream = async (
   chunks: AssistantStreamChunk[],
@@ -661,6 +662,39 @@ describe("AssistantMessageAccumulator timing", () => {
     expect(last.metadata.timing).toBeDefined();
     expect(last.metadata.timing!.totalChunks).toBe(2);
   });
+
+  it.each<AssistantStreamChunk>([
+    {
+      type: "message-finish",
+      path: [],
+      finishReason: "stop",
+      usage: { inputTokens: 0, outputTokens: 0 },
+    },
+    { type: "error", path: [], error: "stream failed" },
+  ])(
+    "computes timing once when $type ends the message and once on flush for later chunks",
+    async (end) => {
+      const messages = await collectStream([
+        end,
+        { type: "part-start", path: [0], part: { type: "text" } },
+        { type: "text-delta", path: [0], textDelta: "12345678" },
+        { type: "data", path: [], data: [] },
+      ]);
+
+      // each chunk emits a message; flush adds one with up-to-date timing
+      expect(messages).toHaveLength(5);
+      expect(messages[0]!.status.type).not.toBe("running");
+      for (const message of messages.slice(0, 4)) {
+        expect(message.metadata.timing).toBe(messages[0]!.metadata.timing);
+      }
+      expect(messages[0]!.metadata.timing).toMatchObject({ totalChunks: 1 });
+      expect(messages[4]).toMatchObject({
+        status: messages[0]!.status,
+        parts: [{ type: "text", text: "12345678" }],
+        metadata: { timing: { totalChunks: 4, tokenCount: 2 } },
+      });
+    },
+  );
 
   it("should estimate tokens from text when no usage provided", async () => {
     const chunks: AssistantStreamChunk[] = [
@@ -1361,6 +1395,49 @@ describe("AssistantMessageAccumulator tool arguments", () => {
     const mutableArgs = part.args as Record<string, unknown>;
     mutableArgs.query = "updated";
     expect(mutableArgs.query).toBe("updated");
+  });
+
+  it("keeps parsing arguments incrementally when other chunks arrive between deltas", async () => {
+    const from = vi.spyOn(IncrementalJsonObjectParser, "from");
+    onTestFinished(() => from.mockRestore());
+    const delta = (textDelta: string) => ({
+      type: "text-delta" as const,
+      path: [0],
+      textDelta,
+    });
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [0],
+        part: { type: "tool-call", toolCallId: "call-1", toolName: "search" },
+      },
+      delta('{"query":"pi'),
+      { type: "tool-call-approval", path: [0], approval: { id: "a1" } },
+      delta('zza","filters"'),
+      {
+        type: "result",
+        path: [0],
+        result: "draft",
+        isError: false,
+        isPreliminary: true,
+      },
+      delta(':{"limit"'),
+      { type: "tool-call-args-text-finish", path: [0] },
+      delta(":2"),
+      { type: "result", path: [0], result: "done", isError: false },
+      delta("}"),
+      { type: "part-finish", path: [0] },
+      delta("}"),
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({
+      type: "tool-call",
+      argsText: '{"query":"pizza","filters":{"limit":2}}',
+      args: { query: "pizza", filters: { limit: 2 } },
+      approval: { id: "a1" },
+      result: "done",
+    });
+    expect(from).toHaveBeenCalledTimes(1);
   });
 });
 

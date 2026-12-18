@@ -51,10 +51,23 @@ type StringToken =
       unicode: string;
     };
 
+type NumberState =
+  | "sign"
+  | "zero"
+  | "integer"
+  | "point"
+  | "fraction"
+  | "exponent"
+  | "exponent-sign"
+  | "exponent-digits";
+
 type NumberToken = {
   kind: "number";
   path: JSONPath;
   value: string;
+  state: NumberState;
+  /** How many leading characters of `value` the last write converted. */
+  written: number;
 };
 
 type LiteralToken = {
@@ -65,9 +78,46 @@ type LiteralToken = {
 
 type Token = StringToken | NumberToken | LiteralToken;
 
-const COMPLETE_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
-const PARTIAL_NUMBER =
-  /^-?$|^-?(?:0|[1-9]\d*)(?:\.\d*)?$|^-?(?:0|[1-9]\d*)(?:\.\d+)?[eE][+-]?\d*$/;
+// For each state, the count of characters at the end of the token that are
+// not yet part of a complete JSON number. Zero means the token is complete.
+const NUMBER_INCOMPLETE_SUFFIX: Record<NumberState, number> = {
+  sign: 1,
+  zero: 0,
+  integer: 0,
+  point: 1,
+  fraction: 0,
+  exponent: 1,
+  "exponent-sign": 2,
+  "exponent-digits": 0,
+};
+
+// A conversion reads the whole token, so a number still streaming past this
+// length is converted again only after it has doubled in length. That keeps
+// the total work linear when a long number arrives in many small deltas.
+const MAX_EAGER_NUMBER_LENGTH = 1024;
+
+type PendingWrite = {
+  previous: PendingWrite | undefined;
+  path: JSONPath;
+  value: ReadonlyJSONValue;
+};
+
+type SnapshotCost = {
+  textLength: number;
+  cost: number;
+};
+
+/**
+ * Publishing a snapshot copies the whole argument tree, so the previous
+ * snapshot stays current until the text has grown by one character for every
+ * SNAPSHOT_COST_PER_CHARACTER units that snapshot cost. Copying is then bounded
+ * per received character, and a small tree still publishes on every delta.
+ */
+const SNAPSHOT_COST_PER_CHARACTER = 256;
+/** Copy costs, measured in units of one array entry. */
+const OBJECT_ENTRY_COST = 8;
+const CONTAINER_COST = 4;
+
 const JSON_WHITESPACE = /^[\t\n\r ]$/;
 const HEX_DIGIT = /^[0-9a-fA-F]$/;
 const SINGLE_ESCAPES: Record<string, string> = {
@@ -79,6 +129,33 @@ const SINGLE_ESCAPES: Record<string, string> = {
   n: "\n",
   r: "\r",
   t: "\t",
+};
+
+const nextNumberState = (
+  state: NumberState,
+  char: string,
+): NumberState | undefined => {
+  const isDigit = char >= "0" && char <= "9";
+  const isExponent = char === "e" || char === "E";
+  switch (state) {
+    case "sign":
+      return char === "0" ? "zero" : isDigit ? "integer" : undefined;
+    case "zero":
+      return char === "." ? "point" : isExponent ? "exponent" : undefined;
+    case "integer":
+      if (isDigit) return "integer";
+      return char === "." ? "point" : isExponent ? "exponent" : undefined;
+    case "point":
+      return isDigit ? "fraction" : undefined;
+    case "fraction":
+      return isDigit ? "fraction" : isExponent ? "exponent" : undefined;
+    case "exponent":
+      if (char === "+" || char === "-") return "exponent-sign";
+      return isDigit ? "exponent-digits" : undefined;
+    case "exponent-sign":
+    case "exponent-digits":
+      return isDigit ? "exponent-digits" : undefined;
+  }
 };
 
 const isContainer = (value: unknown): value is MutableJSONContainer =>
@@ -155,21 +232,25 @@ const createArgsSnapshot = (
   return result;
 };
 
-const materializeArgsSnapshot = (
-  args: ReadonlyJSONObject,
-): ReadonlyJSONObject => {
+/** Replaces every nested container by a copy, in place, and returns what that cost. */
+const materializeArgsSnapshot = (args: ReadonlyJSONObject): number => {
+  let cost = 0;
   const pending: MutableJSONContainer[] = [args];
   while (pending.length > 0) {
     const container = pending.pop()!;
-    for (const key of Object.keys(container)) {
+    const isArray = Array.isArray(container);
+    const keys = isArray ? container.keys() : Object.keys(container);
+    for (const key of keys) {
+      cost += isArray ? 1 : OBJECT_ENTRY_COST;
       const value = container[key as keyof typeof container];
       if (!isContainer(value)) continue;
+      cost += CONTAINER_COST;
       const copy = cloneContainer(value);
       setValue(container, key, copy);
       pending.push(copy);
     }
   }
-  return args;
+  return cost;
 };
 
 export class IncrementalJsonObjectParser {
@@ -177,11 +258,16 @@ export class IncrementalJsonObjectParser {
   private text: TextChunk | undefined;
   private mode: "start" | "parsing" | "complete" | "fallback" = "start";
   private root: MutableJSONObject = {};
+  /** Values parsed after `root` was built, newest first; a snapshot writes them into it. */
+  private pendingWrites: PendingWrite | undefined;
   private frames: Frame[] = [];
   private token: Token | undefined;
+  /** Arguments last published by this parser or by a parser it was appended from. */
   private args: ReadonlyJSONObject;
+  /** Undefined while parsed values are waiting for `currentArgs` to publish them. */
   private publishedArgs: ReadonlyJSONObject | undefined;
-  private ownedContainers: Set<MutableJSONContainer> | undefined;
+  /** Defined once `args` is a snapshot of the parsed values. */
+  private snapshotCost: SnapshotCost | undefined;
 
   private constructor(fallback: ReadonlyJSONObject) {
     this.args = fallback;
@@ -218,10 +304,11 @@ export class IncrementalJsonObjectParser {
         parser.backend = createJsonParserBackend({
           text,
           fallback,
-          createSnapshot: (value, state, partialPath) =>
-            materializeArgsSnapshot(
-              createArgsSnapshot(value, state, [...partialPath]),
-            ),
+          createSnapshot: (value, state, partialPath) => {
+            const args = createArgsSnapshot(value, state, [...partialPath]);
+            materializeArgsSnapshot(args);
+            return args;
+          },
         });
         if (parser.backend) {
           parser.publishedArgs = parser.backend.currentArgs;
@@ -231,11 +318,8 @@ export class IncrementalJsonObjectParser {
         parser.backend = undefined;
       }
     }
-    parser.consumeDelta(text, true);
-    parser.args = parser.snapshot(fallback);
-    if (parser.args !== fallback)
-      parser.publishedArgs =
-        parser.mode === "fallback" ? parser.args : undefined;
+    parser.consumeDelta(text);
+    parser.settle(() => fallback);
     return parser;
   }
 
@@ -244,7 +328,11 @@ export class IncrementalJsonObjectParser {
   }
 
   get currentArgs() {
-    return (this.publishedArgs ??= materializeArgsSnapshot(this.args));
+    if (this.publishedArgs === undefined) {
+      this.args = this.snapshot();
+      this.publishedArgs = this.args;
+    }
+    return this.publishedArgs;
   }
 
   append(delta: string) {
@@ -282,25 +370,21 @@ export class IncrementalJsonObjectParser {
         this.args,
         false,
       );
-      if (parser.args === this.args) parser.publishedArgs = this.currentArgs;
+      if (parser.publishedArgs === this.args) {
+        parser.args = this.currentArgs;
+        parser.publishedArgs = parser.args;
+      }
       return parser;
     }
 
     const parser = this.clone();
-    const fallback = this.args;
     parser.consumeDelta(delta);
     parser.text = {
       length: (this.text?.length ?? 0) + delta.length,
       previous: this.text,
       value: delta,
     };
-    parser.args = parser.snapshot(fallback);
-    parser.publishedArgs =
-      parser.args === fallback
-        ? this.currentArgs
-        : parser.mode === "fallback"
-          ? parser.args
-          : undefined;
+    parser.settle(() => this.currentArgs);
     return parser;
   }
 
@@ -309,6 +393,8 @@ export class IncrementalJsonObjectParser {
     parser.text = this.text;
     parser.mode = this.mode;
     parser.root = this.root;
+    parser.pendingWrites = this.pendingWrites;
+    parser.snapshotCost = this.snapshotCost;
     parser.frames = this.frames.map((frame) => ({
       ...frame,
       path: [...frame.path],
@@ -324,18 +410,63 @@ export class IncrementalJsonObjectParser {
     return parser;
   }
 
-  private snapshot(fallback: ReadonlyJSONObject) {
-    if (this.mode === "fallback") {
-      return parsePartialJsonObject(this.accumulatedText()) ?? fallback;
+  /** Publishes at once what needs no snapshot; parsed values are left for `currentArgs`. */
+  private settle(fallback: () => ReadonlyJSONObject) {
+    if (this.mode === "parsing" || this.mode === "complete") {
+      this.publishedArgs = undefined;
+      return;
+    }
+    this.args =
+      (this.mode === "fallback"
+        ? parsePartialJsonObject(this.accumulatedText())
+        : undefined) ?? fallback();
+    this.publishedArgs = this.args;
+  }
+
+  private snapshot(): ReadonlyJSONObject {
+    const last = this.snapshotCost;
+    if (
+      last &&
+      this.mode !== "complete" &&
+      (this.currentTextLength - last.textLength) * SNAPSHOT_COST_PER_CHARACTER <
+        last.cost
+    )
+      return this.args;
+
+    const writes: PendingWrite[] = [];
+    for (let write = this.pendingWrites; write; write = write.previous) {
+      writes.push(write);
+    }
+    try {
+      const ownedContainers = new Set<MutableJSONContainer>();
+      let root = this.root;
+      for (let index = writes.length - 1; index >= 0; index--) {
+        const { path, value } = writes[index]!;
+        root = writeAtPath(
+          root,
+          path,
+          // Parsers that share this write each fill their own copy of it.
+          isContainer(value) ? cloneContainer(value) : value,
+          ownedContainers,
+        );
+      }
+      this.root = root;
+      this.pendingWrites = undefined;
+    } catch {
+      this.mode = "fallback";
+      return parsePartialJsonObject(this.accumulatedText()) ?? this.args;
     }
 
-    if (this.mode === "start") return fallback;
-
-    return createArgsSnapshot(
+    const args = createArgsSnapshot(
       this.root,
       this.mode === "complete" ? "complete" : "partial",
       this.partialPath(),
     );
+    this.snapshotCost = {
+      textLength: this.currentTextLength,
+      cost: materializeArgsSnapshot(args),
+    };
+    return args;
   }
 
   private accumulatedText() {
@@ -362,12 +493,9 @@ export class IncrementalJsonObjectParser {
     return this.mode === "fallback";
   }
 
-  private consumeDelta(delta: string, ownsRoot = false) {
+  private consumeDelta(delta: string) {
     if (this.isFallback()) return;
 
-    this.ownedContainers = ownsRoot
-      ? new Set<MutableJSONContainer>([this.root])
-      : new Set();
     for (const char of delta) {
       this.consumeCharacter(char);
       if (this.isFallback()) break;
@@ -379,14 +507,9 @@ export class IncrementalJsonObjectParser {
       this.token.role === "value"
     ) {
       this.writeValue(this.token.path, this.token.value);
-    } else if (
-      !this.isFallback() &&
-      this.token?.kind === "number" &&
-      COMPLETE_NUMBER.test(this.token.value)
-    ) {
-      this.writeValue(this.token.path, Number(this.token.value));
+    } else if (!this.isFallback() && this.token?.kind === "number") {
+      this.writeNumber(this.token, true);
     }
-    this.ownedContainers = undefined;
   }
 
   private consumeCharacter(char: string) {
@@ -516,8 +639,13 @@ export class IncrementalJsonObjectParser {
       );
       this.token = { kind: "literal", value, offset: 1 };
     } else if (char === "-" || (char >= "0" && char <= "9")) {
-      this.token = { kind: "number", path, value: char };
-      if (COMPLETE_NUMBER.test(char)) this.writeValue(path, Number(char));
+      this.token = {
+        kind: "number",
+        path,
+        value: char,
+        state: char === "-" ? "sign" : char === "0" ? "zero" : "integer",
+        written: 0,
+      };
     } else {
       this.mode = "fallback";
     }
@@ -617,33 +745,36 @@ export class IncrementalJsonObjectParser {
   }
 
   private consumeNumber(token: NumberToken, char: string): boolean {
-    if (
-      (char >= "0" && char <= "9") ||
-      char === "e" ||
-      char === "E" ||
-      char === "+" ||
-      char === "-" ||
-      char === "."
-    ) {
-      const value = token.value + char;
-      if (!PARTIAL_NUMBER.test(value)) {
-        this.mode = "fallback";
-        return false;
-      }
-      token.value = value;
-      if (COMPLETE_NUMBER.test(token.value)) {
-        this.writeValue(token.path, Number(token.value));
-      }
+    const state = nextNumberState(token.state, char);
+    if (state) {
+      token.value += char;
+      token.state = state;
       return false;
     }
 
-    if (!COMPLETE_NUMBER.test(token.value)) {
+    // A character that cannot follow a complete number is reconsumed by the
+    // enclosing frame, which rejects it.
+    if (NUMBER_INCOMPLETE_SUFFIX[token.state] !== 0) {
       this.mode = "fallback";
       return false;
     }
+    this.writeNumber(token);
     this.token = undefined;
     this.finishValue();
     return true;
+  }
+
+  private writeNumber(token: NumberToken, partial = false) {
+    const length = token.value.length - NUMBER_INCOMPLETE_SUFFIX[token.state];
+    if (length === token.written) return;
+    if (
+      partial &&
+      length > MAX_EAGER_NUMBER_LENGTH &&
+      length < 2 * token.written
+    )
+      return;
+    token.written = length;
+    this.writeValue(token.path, Number(token.value.slice(0, length)));
   }
 
   private consumeLiteral(token: LiteralToken, char: string): boolean {
@@ -678,15 +809,6 @@ export class IncrementalJsonObjectParser {
   }
 
   private writeValue(path: JSONPath, value: ReadonlyJSONValue) {
-    try {
-      this.root = writeAtPath(
-        this.root,
-        path,
-        value,
-        this.ownedContainers ?? new Set(),
-      );
-    } catch {
-      this.mode = "fallback";
-    }
+    this.pendingWrites = { previous: this.pendingWrites, path, value };
   }
 }

@@ -131,11 +131,20 @@ export type ToolCallChunk = AssistantStreamChunk & {
     | "text-delta"
     | "tool-call-args-text-finish"
     | "tool-call-approval"
-    | "result";
+    | "result"
+    | "part-finish";
 };
 
 export const createToolCallUpdater = (warnOnce: WarnOnce) => {
   const parserByPart = new WeakMap<ToolCallPart, IncrementalJsonObjectParser>();
+  // Parsers are looked up by part identity. A replacement part whose argsText
+  // is unchanged takes over the parser of the part it replaces, so that the
+  // next delta appends to it instead of parsing the whole argsText again.
+  const keepParser = (part: ToolCallPart, updatedPart: ToolCallPart) => {
+    const parser = parserByPart.get(part);
+    if (parser) parserByPart.set(updatedPart, parser);
+    return updatedPart;
+  };
   return (part: ToolCallPart, chunk: ToolCallChunk): ToolCallPart => {
     switch (chunk.type) {
       case "text-delta": {
@@ -156,18 +165,25 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
       case "tool-call-args-text-finish":
         if (part.state !== "partial-call") return part;
 
-        return {
+        return keepParser(part, {
           ...part,
           state: "call",
           status:
             part.status.type === "running"
               ? { type: "running", isArgsComplete: true }
               : part.status,
-        };
+        });
       case "tool-call-approval":
-        return { ...part, approval: chunk.approval };
+        return keepParser(part, { ...part, approval: chunk.approval });
       case "result":
-        return applyResult(part, chunk, warnOnce);
+        return keepParser(part, applyResult(part, chunk, warnOnce));
+      case "part-finish":
+        if (part.isPreliminary) return part;
+
+        return keepParser(part, {
+          ...part,
+          status: { type: "complete", reason: "unknown" },
+        });
     }
   };
 };
