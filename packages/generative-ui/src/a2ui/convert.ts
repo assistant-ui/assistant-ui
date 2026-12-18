@@ -1106,7 +1106,7 @@ const convertTemplate = (
     listPointer === undefined
       ? undefined
       : resolvePointer(context.surface.dataModel, listPointer);
-  if (!Array.isArray(list)) {
+  if (listPointer === undefined || !Array.isArray(list)) {
     context.warnings.push(
       `Template on component "${String(node["id"] ?? "")}" did not resolve to a list.`,
     );
