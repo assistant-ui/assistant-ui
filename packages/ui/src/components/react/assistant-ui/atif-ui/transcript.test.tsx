@@ -1192,6 +1192,15 @@ describe("AtifTranscript", () => {
             ),
             send("failed", '{"success":false,"message":"No such agent a1"}'),
             {
+              action_id: "split",
+              name: "SendMessage",
+              arguments: { to: "a1", message: "Hi." },
+              output: [
+                { type: "text", text: '{"success":fa' },
+                { type: "text", text: 'lse,"message":"Agent a1 is gone"}' },
+              ],
+            },
+            {
               action_id: "pending",
               name: "SendMessage",
               arguments: { to: "a0681fdfebbf4f8f4", message: "Still going?" },
@@ -1226,14 +1235,15 @@ describe("AtifTranscript", () => {
     expect(await open(0)).toContain("Delivered");
     expect(await open(1)).toContain("Resumed it with the message");
     expect(await open(2)).toContain("No such agent a1");
-    const pending = await open(3);
+    expect(await open(3)).toContain("Agent a1 is gone");
+    const pending = await open(4);
     expect(pending).toContain("No result recorded");
     expect(pending).not.toContain("Sent");
-    expect(calls[3]!.querySelector("button")!.textContent).toBe(
+    expect(calls[4]!.querySelector("button")!.textContent).toBe(
       "Message to a0681fd",
     );
-    expect(calls[4]!.querySelector("button")!.textContent).toBe("Broadcast");
-    const task = await open(5);
+    expect(calls[5]!.querySelector("button")!.textContent).toBe("Broadcast");
+    const task = await open(6);
     expect(task).toContain("reviewer");
     expect(task).toContain("Review it.");
   });
