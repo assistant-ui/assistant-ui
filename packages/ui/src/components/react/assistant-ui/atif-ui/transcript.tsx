@@ -1411,7 +1411,7 @@ function labelOf(
       };
     }
     case "background": {
-      const verb = argOf(action, "Action", "action") ?? "list";
+      const verb = argOf(action, "Action", "action") || "list";
       const task = argOf(action, "TaskId", "task_id")?.split("/").at(-1);
       return verb === "list"
         ? {
