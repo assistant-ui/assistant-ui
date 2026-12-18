@@ -699,15 +699,15 @@ function segmentsOf(text: string): (TaskNotice | string)[] {
   return segments;
 }
 
-/** A notification's `<usage>` (`total_tokens: 1200`, `tool_uses: 3`, `duration_ms: 4000`) in a few words. */
+/** A notification's `<usage>` (its tokens, tool uses and duration, as tags or `name: value` lines) in a few words. */
 function usageLine(usage: string): string {
-  const facts = new Map(
-    usage.split("\n").flatMap((line) => {
-      const m = /^\s*([\w-]+)\s*:\s*(\d+)\s*$/.exec(line);
-      return m ? [[m[1]!, Number(m[2])] as const] : [];
-    }),
-  );
-  const tokens = facts.get("total_tokens");
+  // Claude Code writes each figure as a tag (`<tool_uses>6</tool_uses>`); some writers as `name: value` lines.
+  const facts = new Map<string, number>();
+  for (const m of usage.matchAll(/<([\w-]+)>\s*(\d+)\s*<\/\1>/g))
+    facts.set(m[1]!, Number(m[2]));
+  for (const m of usage.matchAll(/^\s*([\w-]+)\s*:\s*(\d+)\s*$/gm))
+    facts.set(m[1]!, Number(m[2]));
+  const tokens = facts.get("total_tokens") ?? facts.get("subagent_tokens");
   const tools = facts.get("tool_uses");
   const ms = facts.get("duration_ms");
   const line = [
