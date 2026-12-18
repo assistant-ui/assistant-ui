@@ -7,7 +7,11 @@ offers one action, which closes the palette and sends the query to Ask AI. The
 action is missing on embedded pages, when no Ask AI handler
 is registered, and after an index error.
 
-Opening the palette immediately shows built-in page shortcuts grouped by category.
+The browser normally preloads the palette when idle. With
+`navigator.connection.saveData` enabled, it waits until you hover over or
+focus a search button, click it, or press Cmd+K or Ctrl+K.
+
+The palette shows built-in page shortcuts grouped by category as soon as it opens.
 These links stay available while the full index loads, including if it fails.
 Once loaded, every indexed page is available in its category, with shortcuts
 first and the remaining pages alphabetically. **All** includes every category;
@@ -52,7 +56,7 @@ and changing the query or closing the palette cancels obsolete client work.
 Run the deterministic search, navigation, and rate-limit tests from the root:
 
 ```sh
-pnpm --filter @assistant-ui/docs-site test lib/search hooks/use-search-suggestions.test.tsx components/shared/search-dialog.test.tsx lib/rate-limit.test.ts app/api/search/suggest/route.test.ts
+pnpm --filter @assistant-ui/docs-site test lib/search hooks/use-search-suggestions.test.tsx components/shared/lazy-search-dialog.test.tsx components/shared/search-dialog.test.tsx components/shared/search-provider.test.tsx lib/rate-limit.test.ts app/api/search/suggest/route.test.ts
 ```
 
 The optional live evaluation uses the published docs catalogue and makes paid

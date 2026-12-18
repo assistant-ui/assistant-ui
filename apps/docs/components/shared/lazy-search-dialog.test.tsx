@@ -1,19 +1,59 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { SearchDialog } from "./lazy-search-dialog";
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 const stubSearchDialog = vi.hoisted(() => () => ({
   SearchDialog: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" /> : null,
 }));
 
-vi.mock("./search-dialog", stubSearchDialog);
+const loadSearch = async () => {
+  vi.resetModules();
+  const loadChunk = vi.fn(stubSearchDialog);
+  vi.doMock("./search-dialog", loadChunk);
+  return { loadChunk, ...(await import("./lazy-search-dialog")) };
+};
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.doUnmock("./search-dialog");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  { connection: { saveData: true }, nativeIdle: true, idleLoads: 0 },
+  { connection: { saveData: true }, nativeIdle: false, idleLoads: 0 },
+  { connection: { saveData: false }, nativeIdle: true, idleLoads: 1 },
+  { connection: undefined, nativeIdle: false, idleLoads: 1 },
+])(
+  "preloads on idle unless data saving is enabled ($connection, requestIdleCallback: $nativeIdle)",
+  async ({ connection, nativeIdle, idleLoads }) => {
+    vi.stubGlobal("navigator", { connection });
+    const { SearchDialog, preloadSearchDialog, loadChunk } = await loadSearch();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    if (nativeIdle) {
+      vi.stubGlobal("requestIdleCallback", (run: () => void) =>
+        window.setTimeout(run),
+      );
+      vi.stubGlobal("cancelIdleCallback", window.clearTimeout);
+    }
+    render(<SearchDialog open={false} onOpenChange={() => {}} />);
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+      await vi.dynamicImportSettled();
+    });
+    expect(loadChunk).toHaveBeenCalledTimes(idleLoads);
+
+    preloadSearchDialog();
+    await vi.dynamicImportSettled();
+    expect(loadChunk).toHaveBeenCalledOnce();
+  },
+);
 
 it("keeps an open requested before the chunk loads and shows the dialog once it arrives", async () => {
+  const { SearchDialog } = await loadSearch();
   const { findByRole, queryByRole, rerender } = render(
     <SearchDialog open={false} onOpenChange={() => {}} />,
   );
@@ -26,24 +66,19 @@ it("keeps an open requested before the chunk loads and shows the dialog once it 
   expect(queryByRole("dialog")).toBeNull();
 });
 
-it("retries the dialog chunk after a failed load", async () => {
-  vi.resetModules();
-  let fail = true;
-  vi.doMock("./search-dialog", () => {
-    if (fail) throw new Error("chunk failed");
-    return stubSearchDialog();
+it("retries a failed dialog import on the next open with data saving enabled", async () => {
+  vi.stubGlobal("navigator", { connection: { saveData: true } });
+  const { SearchDialog, loadChunk } = await loadSearch();
+  loadChunk.mockImplementationOnce(() => {
+    throw new Error("chunk failed");
   });
-  onTestFinished(() => {
-    vi.doMock("./search-dialog", stubSearchDialog);
-  });
-  const lazyModule = await import("./lazy-search-dialog");
   const { findByRole, rerender } = render(
-    <lazyModule.SearchDialog open onOpenChange={() => {}} />,
+    <SearchDialog open onOpenChange={() => {}} />,
   );
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  fail = false;
+  await vi.dynamicImportSettled();
+  expect(loadChunk).toHaveBeenCalledOnce();
   vi.resetModules();
-  rerender(<lazyModule.SearchDialog open={false} onOpenChange={() => {}} />);
-  rerender(<lazyModule.SearchDialog open onOpenChange={() => {}} />);
+  rerender(<SearchDialog open={false} onOpenChange={() => {}} />);
+  rerender(<SearchDialog open onOpenChange={() => {}} />);
   expect(await findByRole("dialog")).not.toBeNull();
 });

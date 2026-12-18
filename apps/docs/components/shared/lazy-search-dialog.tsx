@@ -3,10 +3,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 
 // The ⌘K dialog pulls in cmdk, the search index loader and zod (via the
-// suggestion hook). None of it is needed for first paint, so the dialog loads
-// on idle, on hover or focus of a search button, or on the first open,
-// whichever comes first. An open requested before the chunk arrives is kept
-// and the dialog appears as soon as it loads.
+// suggestion hook). None of it is needed for first paint.
 
 type SearchDialogProps = {
   open: boolean;
@@ -69,6 +66,8 @@ export function SearchDialog(props: SearchDialogProps) {
         live = false;
       };
     }
+    const { connection } = navigator as { connection?: { saveData?: boolean } };
+    if (connection?.saveData === true) return;
     const cancel = onIdle(load);
     return () => {
       live = false;
