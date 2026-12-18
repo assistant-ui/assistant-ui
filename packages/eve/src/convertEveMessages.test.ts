@@ -2893,6 +2893,64 @@ describe("toEveInputResponse", () => {
     });
   });
 
+  it.each([
+    ["a select display", { display: "select", allowFreeform: true }],
+    ["a text display", { display: "text" }],
+    ["no display", { allowFreeform: true }],
+  ] satisfies [string, Partial<InputRequest>][])(
+    "submits an answer typed into a question with %s as text, not as its approve option",
+    (_label, overrides) => {
+      const inputRequest = withInputRequest({
+        ...overrides,
+        options: approveCancel,
+      });
+
+      const response = toEveInputResponse(
+        { approvalId: "req_1", approved: true, text: "No, do not deploy" },
+        inputRequest,
+      );
+      expect(response).toEqual({
+        interactionId: "req_1",
+        text: "No, do not deploy",
+      });
+      expect(response).not.toHaveProperty("optionId");
+
+      // Sending nothing picks no option either, so the question stays open.
+      expect(() =>
+        toEveInputResponse(
+          { approvalId: "req_1", approved: true, text: "" },
+          inputRequest,
+        ),
+      ).toThrow(/respond with one of: approve, deny/);
+    },
+  );
+
+  it("keeps the option a decision names when a note is typed alongside it", () => {
+    const inputRequest = withInputRequest({
+      kind: "approval",
+      allowFreeform: true,
+      options: approveCancel,
+    });
+
+    expect(
+      toEveInputResponse(
+        { approvalId: "req_1", approved: true, text: "Ship it" },
+        inputRequest,
+      ),
+    ).toEqual({ interactionId: "req_1", optionId: "approve", text: "Ship it" });
+
+    expect(
+      toEveInputResponse(
+        { approvalId: "req_1", approved: false, text: "Not yet" },
+        withInputRequest({
+          display: "select",
+          allowFreeform: true,
+          options: approveCancel,
+        }),
+      ),
+    ).toEqual({ interactionId: "req_1", optionId: "deny", text: "Not yet" });
+  });
+
   it("answers a tool-approval by kind even when its options are missing", () => {
     const inputRequest = withInputRequest({
       kind: "approval",
@@ -3120,5 +3178,49 @@ describe("collectInterruptedTurnEvents", () => {
     expect(collectInterruptedTurnEvents(events, cache)).toBe(
       cache.interruptions,
     );
+  });
+
+  it.each([
+    ["turn.settled", undefined],
+    ["turn.settled", null],
+    ["turn.settled", "failed"],
+    ["session.ended", undefined],
+    ["session.ended", null],
+    ["session.ended", { outcome: "failed", cause: "turn_1" }],
+  ])("reads a %s fact with data %j without throwing", (type, data) => {
+    const events = [
+      { type, data, meta: eventMeta(1) },
+      failed("turn_2", 2),
+    ] as unknown as SessionStreamEvent[];
+
+    const interruptions = collectInterruptedTurnEvents(events, {
+      lastEvents: [],
+      interruptions: [],
+    });
+    expect(interruptions.at(-1)).toBe(events[1]);
+
+    const messages = convertEveMessages(
+      {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            metadata: { turnId: "turn_1" },
+            parts: [{ type: "text", text: "First" }],
+          },
+          {
+            id: "a2",
+            role: "assistant",
+            metadata: { turnId: "turn_2" },
+            parts: [{ type: "text", text: "Second" }],
+          },
+        ],
+      },
+      { events, isRunning: false },
+    );
+    expect(messages.map((message) => message.status?.type)).toEqual([
+      "complete",
+      "incomplete",
+    ]);
   });
 });

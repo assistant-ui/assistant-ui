@@ -20,6 +20,7 @@ import {
 } from "@assistant-ui/core";
 import {
   httpUrlPattern,
+  isRecord,
   resolveAudioWireSource,
   resolveFileMediaType,
   resolveImageMediaType,
@@ -618,9 +619,12 @@ export type InterruptedTurnEventCache = {
   interruptions: readonly SessionStreamEvent[];
 };
 
+// The event log admits a fact on its `type` alone, so `data` can be absent or
+// a primitive here even though the type says otherwise. Such a fact is skipped.
 const isTurnInterruption = (event: SessionStreamEvent) =>
-  (event.type === "turn.settled" && event.data.outcome !== "completed") ||
-  (event.type === "session.ended" && event.data.outcome === "failed");
+  isRecord(event.data) &&
+  ((event.type === "turn.settled" && event.data.outcome !== "completed") ||
+    (event.type === "session.ended" && event.data.outcome === "failed"));
 
 export const collectInterruptedTurnEvents = (
   events: readonly SessionStreamEvent[],
@@ -654,6 +658,7 @@ const getInterruptedTurns = (
   const interrupted = new Map<string, MessageStatus>();
   const sessionFailures = new Map<string, MessageStatus>();
   for (const event of events ?? []) {
+    if (!isTurnInterruption(event)) continue;
     if (event.type === "turn.settled" && event.data.outcome === "failed") {
       interrupted.set(event.data.turnId, {
         type: "incomplete",
@@ -668,7 +673,7 @@ const getInterruptedTurns = (
     } else if (
       event.type === "session.ended" &&
       event.data.outcome === "failed" &&
-      event.data.cause &&
+      isRecord(event.data.cause) &&
       "turnId" in event.data.cause
     ) {
       sessionFailures.set(event.data.cause.turnId, {
@@ -861,6 +866,12 @@ export const findEveInputRequest = (
  * answer (`display: "text"`, `allowFreeform`, or no options at all, and never
  * `display: "confirmation"`) and the response is not a refusal.
  *
+ * A response `text` to a question that takes a free-form answer is that answer
+ * and is submitted as text alone, never as the `"approve"` option: typing an
+ * answer sets `approved` because an answer is not a refusal, not because the
+ * user picked approve. On a decision the boolean still names the option and
+ * the `text` travels with it as a note.
+ *
  * A response the known request cannot record as the answer it asked for throws
  * instead of being submitted, because Eve resolves an interaction the moment
  * any answer for it arrives, and an empty one is recorded as an answer with no
@@ -899,13 +910,25 @@ export const toEveInputResponse = (
     );
   }
 
+  // Text typed into a question comes with `approved` set only because an
+  // answer is not a refusal; nobody picked the approve option. The boolean
+  // selects no option for it, so a typed "no" is never sent as `approve`, and
+  // an empty answer falls through to the throw at the end.
+  const isTypedAnswer =
+    inputRequest !== undefined &&
+    response.text !== undefined &&
+    response.approved !== false &&
+    toolApprovalDisplay(inputRequest) !== "decision" &&
+    acceptsFreeformAnswer(inputRequest);
+
   const decisionOptionId = response.approved
     ? APPROVE_OPTION_ID
     : DENY_OPTION_ID;
   if (
     !inputRequest ||
-    (inputRequest.kind === "approval" && !options?.length) ||
-    options?.some((option) => option.id === decisionOptionId)
+    (!isTypedAnswer &&
+      ((inputRequest.kind === "approval" && !options?.length) ||
+        options?.some((option) => option.id === decisionOptionId)))
   ) {
     return { interactionId, optionId: decisionOptionId, ...(text && { text }) };
   }

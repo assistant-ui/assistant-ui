@@ -3,8 +3,9 @@ import type {
   RespondToToolApprovalOptions,
   ToolCallMessagePart,
 } from "@assistant-ui/core";
+import { isJSONValueEqual } from "@assistant-ui/core/internal";
 import type { ReadonlyJSONValue } from "assistant-stream/utils";
-import type { AdkMessage } from "./types";
+import type { AdkMessage, AdkToolCall } from "./types";
 
 export type AdkToolApproval = NonNullable<ToolCallMessagePart["approval"]>;
 
@@ -84,10 +85,12 @@ const readConfirmation = (content: unknown): AdkConfirmationRead => {
 const sourceEventOf = (toolMessageId: string): string =>
   toolMessageId.replace(/:\d+$/, "");
 
+type AdkGatedCall = { id: string; name: unknown; args: unknown };
+
 /**
  * ADK builds the confirmation request around the call it gates, carrying that call verbatim in `originalFunctionCall`; `original_function_call` is accepted as well, matching the accumulator.
  */
-const gatedCallIdOf = (args: unknown): string | undefined => {
+const gatedCallOf = (args: unknown): AdkGatedCall | undefined => {
   if (typeof args !== "object" || args === null) return undefined;
   const record = args as {
     originalFunctionCall?: unknown;
@@ -95,9 +98,22 @@ const gatedCallIdOf = (args: unknown): string | undefined => {
   };
   const original = record.originalFunctionCall ?? record.original_function_call;
   if (typeof original !== "object" || original === null) return undefined;
-  const id = (original as { id?: unknown }).id;
-  return typeof id === "string" && id.length > 0 ? id : undefined;
+  const { id, name, args: gatedArgs } = original as Record<string, unknown>;
+  return typeof id === "string" && id.length > 0
+    ? { id, name, args: gatedArgs }
+    : undefined;
 };
+
+/**
+ * Sharing an id is not enough to be the gated call: any agent in the session
+ * can report a call of its own under that id, and same-id calls are drawn as a
+ * single card. ADK resumes the name and arguments the request quotes, so only a
+ * call carrying exactly those may take the request's place.
+ */
+const isGatedCall = (call: AdkToolCall, gated: AdkGatedCall): boolean =>
+  call.name !== ADK_REQUEST_CONFIRMATION &&
+  call.name === gated.name &&
+  isJSONValueEqual(call.args ?? {}, gated.args ?? {});
 
 export type AdkToolApprovalProjection = {
   approvals: ReadonlyMap<string, AdkToolApproval>;
@@ -143,16 +159,14 @@ export const projectAdkToolApprovals = (
     }
   }
 
-  const gatedToolCallIds = new Set<string>();
+  const toolCallsById = new Map<string, AdkToolCall[]>();
   for (const message of messages) {
     if (message.type !== "ai") continue;
     for (const call of message.tool_calls ?? []) {
-      if (
-        typeof call?.name === "string" &&
-        call.name.length > 0 &&
-        call.name !== ADK_REQUEST_CONFIRMATION
-      )
-        gatedToolCallIds.add(call.id);
+      if (typeof call?.name !== "string" || call.name.length === 0) continue;
+      const calls = toolCallsById.get(call.id);
+      if (calls === undefined) toolCallsById.set(call.id, [call]);
+      else calls.push(call);
     }
   }
 
@@ -167,14 +181,17 @@ export const projectAdkToolApprovals = (
         ...(approved !== undefined && { approved }),
       };
       approvals.set(call.id, approval);
-      const gatedId = gatedCallIdOf(call.args);
-      // Keep the synthetic request visible when its original call is absent.
+      const gated = gatedCallOf(call.args);
+      // Keep the synthetic request visible when its original call is absent,
+      // or when any call under that id differs from the one the request quotes.
       if (
-        gatedId !== undefined &&
-        gatedId !== call.id &&
-        gatedToolCallIds.has(gatedId)
+        gated !== undefined &&
+        gated.id !== call.id &&
+        toolCallsById
+          .get(gated.id)
+          ?.every((candidate) => isGatedCall(candidate, gated))
       )
-        approvals.set(gatedId, approval);
+        approvals.set(gated.id, approval);
     }
   }
 

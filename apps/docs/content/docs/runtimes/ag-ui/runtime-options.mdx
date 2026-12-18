@@ -336,9 +336,9 @@ During server cleanup, a tool approval that leaves other gates undecided is reco
 | `SUBAGENT_FINISHED` | Completes the nested message and records `result`; a `suspended` outcome marks it `requires-action`. |
 | `SUBAGENT_ERROR` | Marks the nested message errored with `message`, and records `code` as `errorCode`. |
 | `STATE_SNAPSHOT` | Replaces the agent's external state. |
-| `STATE_DELTA` | Applies a JSON Patch to the agent's state. |
+| `STATE_DELTA` | Applies a JSON Patch to the agent's state. A patch with `copy` operations is ignored once the state, the patch and the values it copies come to more than 1,000,000 characters of JSON; the same check runs against the agent's own `state`, which then skips the patch as well. |
 | `ACTIVITY_SNAPSHOT` | For activity types other than `a2ui-surface` and `mcp-apps` (see above), appended to the in-flight assistant message as an `agui-activity/<activityType>` `data` part keyed by `messageId` (or by `activityType` when absent); a later snapshot for the same `messageId` replaces it unless `replace` is `false`. |
-| `ACTIVITY_DELTA` | Applies a JSON Patch to the activity part that the `ACTIVITY_SNAPSHOT` with the same `messageId` created. A delta with no matching snapshot, or whose patch fails to apply, is ignored. |
+| `ACTIVITY_DELTA` | Applies a JSON Patch to the activity part that the `ACTIVITY_SNAPSHOT` with the same `messageId` created. A delta with no matching snapshot, or whose patch fails to apply or copies past the limit given for `STATE_DELTA`, is ignored. |
 | `STEP_STARTED` / `STEP_FINISHED` | Received and ignored; the runtime has no step boundary to map them onto. |
 | `MESSAGES_SNAPSHOT` | Replaces the full message list (used for thread restore). |
 | `CUSTOM` | Appended to the in-flight assistant message as a `data` part. |
