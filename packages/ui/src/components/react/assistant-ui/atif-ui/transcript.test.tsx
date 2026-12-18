@@ -1139,4 +1139,61 @@ describe("AtifTranscript", () => {
     );
     expect(guidesOn("1")).toEqual(["0px"]);
   });
+
+  it("says what became of each message, and reads a canonical-only prompt", async () => {
+    const send = (
+      action_id: string,
+      text: string,
+      args: Record<string, unknown> = { to: "a1", message: "Hi." },
+    ) => ({
+      action_id,
+      name: "SendMessage",
+      arguments: args,
+      output: [{ type: "text" as const, text }],
+    });
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            send("delivered", '{"success":true,"message":"Sent."}'),
+            send(
+              "resumed",
+              '{"success":true,"message":"Resuming agent a1","resumedAgentId":"a1"}',
+            ),
+            send("failed", '{"success":false,"message":"No such agent a1"}'),
+            send("broadcast", '{"success":true}', {
+              type: "broadcast",
+              message: "All stop.",
+            }),
+            {
+              action_id: "canonical",
+              name: "Task",
+              arguments: {},
+              canonical: {
+                subagent: { agent_name: "reviewer", prompt: "Review **it**." },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const calls = document.querySelectorAll<HTMLElement>(
+      '[data-slot="atif-transcript-call"]',
+    );
+    const open = async (i: number) => {
+      fireEvent.click(calls[i]!.querySelector("button")!);
+      const dialog = await screen.findByRole("dialog");
+      const text = dialog.textContent;
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      return text;
+    };
+    expect(await open(0)).toContain("Delivered");
+    expect(await open(1)).toContain("Resumed it with the message");
+    expect(await open(2)).toContain("No such agent a1");
+    expect(calls[3]!.querySelector("button")!.textContent).toBe("Broadcast");
+    const task = await open(4);
+    expect(task).toContain("reviewer");
+    expect(task).toContain("Review it.");
+  });
 });

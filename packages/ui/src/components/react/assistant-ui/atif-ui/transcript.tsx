@@ -247,8 +247,8 @@ const recipientOf = (action: Action, agents: ReadonlyMap<string, string>) => {
   return to === undefined ? undefined : (agents.get(to) ?? to);
 };
 
-/** What became of a sent message, in a few words. */
-function deliveryOf(action: Action): string {
+/** What became of a sent message, in a few words, and whether it failed. */
+function deliveryOf(action: Action): { text: string; failed: boolean } {
   const output = outputOf(action);
   let result: Record<string, unknown> | undefined;
   try {
@@ -261,16 +261,20 @@ function deliveryOf(action: Action): string {
   }
   const message = str(result?.["message"]) ?? str(result?.["error"]);
   if (atifActionFailed(action) || result?.["success"] === false) {
-    return (
+    const text =
       action.error?.message ??
       message ??
-      (output.split("\n", 1)[0] || "Not delivered")
-    );
+      (output.split("\n", 1)[0] || "Not delivered");
+    return { text, failed: true };
   }
-  if (!result) return output.split("\n", 1)[0] || "Sent";
-  if (str(result["resumedAgentId"])) return "Resumed it with the message";
-  if (message?.startsWith("Message queued")) return "Queued for its next step";
-  return "Delivered";
+  const text = !result
+    ? output.split("\n", 1)[0] || "Sent"
+    : str(result["resumedAgentId"])
+      ? "Resumed it with the message"
+      : message?.startsWith("Message queued")
+        ? "Queued for its next step"
+        : "Delivered";
+  return { text, failed: false };
 }
 
 type CallState = "done" | "failed" | "unknown";
@@ -1108,7 +1112,7 @@ function inlineDiffHunksOf(action: Action, kind: ToolKind): DiffLine[][] {
 function labelOf(
   action: Action,
   cwd: string | undefined,
-  agents: ReadonlyMap<string, string> = new Map(),
+  agents: ReadonlyMap<string, string>,
 ): ToolLabel {
   const args = action.arguments ?? {};
   const canonical = action.canonical;
@@ -1251,7 +1255,12 @@ function labelOf(
     }
     default: {
       if (isSendMessage(action)) {
-        return { verb: "Message to", subject: recipientOf(action, agents) };
+        const to = recipientOf(action, agents);
+        return to
+          ? { verb: "Message to", subject: to }
+          : {
+              verb: str(args["type"]) === "broadcast" ? "Broadcast" : "Message",
+            };
       }
       const summary = atifActionSummary(action);
       return {
@@ -2525,12 +2534,17 @@ function MessageResponse({ action }: { action: Action }) {
   const to = recipientOf(action, agents);
   const summary = str(args["summary"]);
   const message = args["message"] ?? args["content"];
-  const failed =
-    atifActionFailed(action) || /"success"\s*:\s*false/.test(outputOf(action));
+  const delivery = deliveryOf(action);
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex flex-col gap-0.5">
-        <p className="text-sm font-medium">Message{to ? ` to ${to}` : ""}</p>
+        <p className="text-sm font-medium">
+          {to
+            ? `Message to ${to}`
+            : str(args["type"]) === "broadcast"
+              ? "Broadcast"
+              : "Message"}
+        </p>
         {summary ? (
           <p className="text-muted-foreground text-xs">{summary}</p>
         ) : null}
@@ -2548,10 +2562,10 @@ function MessageResponse({ action }: { action: Action }) {
       <p
         className={cn(
           "text-xs",
-          failed ? STATE_COLOR.failed : "text-muted-foreground",
+          delivery.failed ? STATE_COLOR.failed : "text-muted-foreground",
         )}
       >
-        {deliveryOf(action)}
+        {delivery.text}
       </p>
       <details className="group text-xs">
         <summary className="text-muted-foreground hover:text-foreground select-none">
@@ -2615,15 +2629,17 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
       </Section>
     );
   }
-  if (kind === "task" && typeof args["prompt"] === "string") {
-    const description = str(args["description"]);
+  const prompt = str(args["prompt"]) ?? action.canonical?.subagent?.prompt;
+  if (kind === "task" && prompt !== undefined) {
+    const description =
+      str(args["description"]) ?? action.canonical?.subagent?.agent_name;
     return (
       <>
         {description ? (
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={args["prompt"]} />
+          <Folded text={prompt} />
         </Section>
       </>
     );
