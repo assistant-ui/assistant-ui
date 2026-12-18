@@ -10,9 +10,10 @@ export const registry: UiLibRegistry = {
           slug: "transcript",
           title: "Transcript",
           description:
-            "A recorded run as a chat: the prompt, then every word, thought, and tool call of the agent on one timeline.",
+            "Render an ATIF v2.0 coding-agent run as an interactive transcript with inline diffs, shell popovers, and nested subagents.",
           wide: true,
           tall: true,
+          flush: true,
         },
       ],
     },
