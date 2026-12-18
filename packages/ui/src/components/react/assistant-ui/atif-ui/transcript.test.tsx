@@ -59,6 +59,23 @@ const agent = (actions: Action[], text?: string): Step => ({
 });
 
 describe("AtifTranscript", () => {
+  it("reports a raw markup row without a step_id when its step has none", () => {
+    const heard: AtifFallback[] = [];
+    render(
+      <AtifTranscript
+        onFallback={(f) => heard.push(f)}
+        document={doc([
+          {
+            source: "system",
+            content: [{ type: "text", text: "<local-command-stdout>ok" }],
+          },
+        ])}
+      />,
+    );
+
+    expect(heard).toEqual([{ kind: "system", name: "local-command-stdout" }]);
+  });
+
   it("reports each generic view once: an unknown tool, raw JSON output, raw markup", () => {
     const heard: AtifFallback[] = [];
     const call = (action_id: string, name: string, output: string): Action => ({

@@ -149,7 +149,7 @@ type Part =
 
 type Turn =
   | { who: "user"; text: string; via?: MessageVia }
-  | { who: "system"; text: string; id: string }
+  | { who: "system"; text: string; id: string; stepId?: number }
   | { who: "agent"; parts: Part[] };
 
 const said = (step: Step) =>
@@ -182,7 +182,14 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
     }
     if (step.source === "system") {
       const text = nested ? "" : said(step);
-      if (text) turns.push({ who: "system", text, id: `${step.step_id ?? i}` });
+      if (text) {
+        turns.push({
+          who: "system",
+          text,
+          id: `${step.step_id ?? i}`,
+          ...(step.step_id !== undefined && { stepId: step.step_id }),
+        });
+      }
       continue;
     }
     if (step.source !== "agent") continue;
@@ -510,7 +517,11 @@ function Turns({
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      <SystemRow key={`system-${turn.id}`} text={turn.text} id={turn.id} />
+      <SystemRow
+        key={`system-${turn.id}`}
+        text={turn.text}
+        {...(turn.stepId !== undefined && { stepId: turn.stepId })}
+      />
     ) : turn.who === "user" ? (
       nested ? null : turn.via ? (
         <li
@@ -568,19 +579,18 @@ function Turns({
 
 const ICON = "size-3.5 shrink-0";
 
-function SystemRow({ text, id }: { text: string; id: string }) {
+function SystemRow({ text, stepId }: { text: string; stepId?: number }) {
   const [open, setOpen] = useState(false);
   const { fallback } = useTranscript();
   const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(text)?.[1];
   useEffect(() => {
     if (!tag) return;
-    const step = Number(id);
     fallback({
       kind: "system",
       name: tag,
-      ...(Number.isInteger(step) && { step_id: step }),
+      ...(stepId !== undefined && { step_id: stepId }),
     });
-  }, [tag, id, fallback]);
+  }, [tag, stepId, fallback]);
   const [first = "", ...more] = text.split("\n");
   return (
     <li aria-label="System" className="min-w-0">
