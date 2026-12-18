@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
 import {
@@ -1814,21 +1814,22 @@ describe("AtifTranscript", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Show all" }),
     ).toBeNull();
-    const output = within(dialog).getByRole("button", {
-      name: /Async agent launched successfully/,
+    const output = within(dialog).getByText(
+      /^Async agent launched successfully\.$/,
+    );
+    expect(dialog.textContent).not.toContain("agentId");
+    const more = within(dialog).getByRole("button", {
+      name: "Show the rest of the output",
     });
-    expect(output.textContent).not.toContain("agentId");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(output.textContent).toContain("output_file: /tmp/x.output");
+    // The revealed text is passive: a click on it (the first of a double-click) leaves it open.
     fireEvent.click(output);
     expect(output.textContent).toContain("output_file: /tmp/x.output");
-    // A held key toggles once; a click that selected text doesn't toggle.
-    fireEvent.keyDown(output, { key: "Enter" });
-    fireEvent.keyDown(output, { key: "Enter", repeat: true });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Fold the output" }),
+    );
     expect(output.textContent).not.toContain("agentId");
-    const selection = vi
-      .spyOn(window, "getSelection")
-      .mockReturnValue({ toString: () => "Async" } as Selection);
-    fireEvent.click(output);
-    expect(output.textContent).not.toContain("agentId");
-    selection.mockRestore();
   });
 });

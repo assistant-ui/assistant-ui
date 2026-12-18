@@ -3069,33 +3069,29 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
   const [open, setOpen] = useState(false);
   const [first = "", ...rest] = text.split("\n");
   const more = rest.join("\n").trim();
-  // Text, so it can be selected and copied; a click that selects text doesn't fold it.
-  const toggle = () => {
-    if (more && !window.getSelection()?.toString()) setOpen((value) => !value);
-  };
+  // The text stays passive, so it can be selected and copied; a small control beside it folds and unfolds it.
   return (
-    <pre
-      {...(more && {
-        role: "button",
-        tabIndex: 0,
-        "aria-expanded": open,
-        onClick: toggle,
-        onKeyDown: (event: KeyboardEvent) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            // A held key repeats its keydown: one press, one toggle.
-            if (!event.repeat) setOpen((value) => !value);
-          }
-        },
-      })}
-      className={cn(
-        "focus-visible:ring-ring/50 rounded-sm font-mono text-xs leading-relaxed break-words whitespace-pre-wrap outline-none focus-visible:ring-2",
-        failed ? STATE_COLOR.failed : "text-foreground/90",
-      )}
-    >
-      {open ? text : first}
-      {more && !open ? <span className="text-muted-foreground"> …</span> : null}
-    </pre>
+    <div className="flex flex-col items-start gap-0.5">
+      <pre
+        className={cn(
+          "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
+          failed ? STATE_COLOR.failed : "text-foreground/90",
+        )}
+      >
+        {open ? text : first}
+      </pre>
+      {more ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Fold the output" : "Show the rest of the output"}
+          onClick={() => setOpen((value) => !value)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-2"
+        >
+          {open ? "less" : "…"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
