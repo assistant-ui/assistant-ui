@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { isSupersededException } from "./search/superseded";
 
 export function startPostHog(apiKey: string, deploySha: string | undefined) {
   // reset() clears registered properties along with the identity, so a sign-out
@@ -18,6 +19,11 @@ export function startPostHog(apiKey: string, deploySha: string | undefined) {
     autocapture: false,
     capture_exceptions: true,
     mask_personal_data_properties: true,
+    // A search cancelled because a newer one replaced it is not an error.
+    before_send: (event) =>
+      event?.event === "$exception" && isSupersededException(event.properties)
+        ? null
+        : event,
   });
   // opt_out_capturing persists and init honors it on every later load, so an
   // accept that reverses a decline lifts it here, before the start is
