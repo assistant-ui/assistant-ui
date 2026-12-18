@@ -1114,7 +1114,11 @@ const atifUiRegistryItems: RegistryItem[] = [
     title: "Transcript",
     description:
       "An ATIF v2.0 run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals.",
-    files: [atifUiFile("transcript.tsx"), atifUiFile("response-popover.tsx")],
+    files: [
+      atifUiFile("transcript.tsx"),
+      atifUiFile("response-popover.tsx"),
+      atifUiFile("heredoc.ts"),
+    ],
     dependencies: ["cmdfold", "lucide-react", "react-markdown", "remark-gfm"],
     radixDependencies: ["radix-ui"],
     baseDependencies: ["@base-ui/react"],
