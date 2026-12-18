@@ -228,6 +228,10 @@ registry.addTool({
 });
 ```
 
+#### Tool Names
+
+The frame picks the names of the tools it publishes, so a published name can never take over one of the parent's tools. If a frame publishes a name that the parent already uses for a tool of its own, the parent's tool stays as it is and the frame's tool is not registered. If two frames publish the same name, neither tool is registered. A warning is logged in both cases.
+
 ## API Reference
 
 ### AssistantFrameProvider

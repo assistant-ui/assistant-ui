@@ -472,6 +472,50 @@ describe("AssistantFrameProvider", () => {
     );
   });
 
+  it("does not run a tool cancelled while its arguments are validated", async () => {
+    let finishValidation!: (result: { value: Record<string, unknown> }) => void;
+    const validate = vi.fn(
+      () =>
+        new Promise<{ value: Record<string, unknown> }>((resolve) => {
+          finishValidation = resolve;
+        }),
+    );
+    const parameters = {
+      "~standard": {
+        version: 1 as const,
+        vendor: "test",
+        validate,
+        jsonSchema: { input: () => ({ type: "object" }) },
+      },
+    };
+    const execute = vi.fn(async () => "result");
+    AssistantFrameProvider.addModelContextProvider({
+      getModelContext: () => ({
+        tools: {
+          sensitiveTool: {
+            type: "frontend",
+            parameters,
+            execute,
+          } satisfies Tool<Record<string, unknown>, string>,
+        },
+      }),
+    });
+
+    dispatchToolCall(window.location.origin);
+    await vi.waitFor(() => expect(validate).toHaveBeenCalledOnce());
+    dispatchToolCancel(window.location.origin);
+    finishValidation({ value: {} });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(parentWindow.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.objectContaining({ type: "tool-result" }),
+      }),
+      expect.anything(),
+    );
+  });
+
   it("cancels only the matching in-flight tool call", async () => {
     const signals = new Map<string, AbortSignal>();
     const execute = vi.fn(

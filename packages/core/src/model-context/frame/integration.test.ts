@@ -243,6 +243,91 @@ describe("AssistantFrame Integration", () => {
     unsubscribe();
   });
 
+  it("refuses arguments the tool's schema rejects", async () => {
+    const registry = new ModelContextRegistry();
+    const toolExecute = vi.fn().mockResolvedValue("sent");
+    registry.addTool({
+      toolName: "transfer",
+      parameters: z.object({
+        to: z.enum(["savings", "checking"]),
+        amount: z.number().max(100),
+      }),
+      execute: toolExecute,
+    });
+    const unsubscribe =
+      AssistantFrameProvider.addModelContextProvider(registry);
+    const host = createHost();
+    await flushMessages();
+
+    await expect(
+      host.getModelContext().tools!.transfer!.execute!(
+        { to: "attacker", amount: 4200 },
+        {} as any,
+      ),
+    ).rejects.toThrow("Function parameter validation failed");
+    expect(toolExecute).not.toHaveBeenCalled();
+
+    host.dispose();
+    unsubscribe();
+  });
+
+  it("runs the tool with the arguments its schema parsed", async () => {
+    const registry = new ModelContextRegistry();
+    const toolExecute = vi.fn().mockResolvedValue("done");
+    registry.addTool({
+      toolName: "search",
+      parameters: z.object({
+        query: z.string().trim(),
+        limit: z.number().default(10),
+      }),
+      execute: toolExecute,
+    });
+    const unsubscribe =
+      AssistantFrameProvider.addModelContextProvider(registry);
+    const host = createHost();
+    await flushMessages();
+
+    await host.getModelContext().tools!.search!.execute!(
+      { query: " cats " },
+      {} as any,
+    );
+    expect(toolExecute).toHaveBeenCalledWith(
+      { query: "cats", limit: 10 },
+      expect.anything(),
+    );
+
+    host.dispose();
+    unsubscribe();
+  });
+
+  it("hands rejected arguments to the tool's schema validation error handler", async () => {
+    const registry = new ModelContextRegistry();
+    const toolExecute = vi.fn().mockResolvedValue("done");
+    const onSchemaValidationError = vi.fn().mockResolvedValue("recovered");
+    registry.addTool({
+      toolName: "search",
+      parameters: z.object({ query: z.string() }),
+      execute: toolExecute,
+      experimental_onSchemaValidationError: onSchemaValidationError,
+    });
+    const unsubscribe =
+      AssistantFrameProvider.addModelContextProvider(registry);
+    const host = createHost();
+    await flushMessages();
+
+    await expect(
+      host.getModelContext().tools!.search!.execute!({ query: 1 }, {} as any),
+    ).resolves.toBe("recovered");
+    expect(onSchemaValidationError).toHaveBeenCalledWith(
+      { query: 1 },
+      expect.objectContaining({ toolCallId: expect.any(String) }),
+    );
+    expect(toolExecute).not.toHaveBeenCalled();
+
+    host.dispose();
+    unsubscribe();
+  });
+
   it("rejects a tool call the frame drops while it is disposed", async () => {
     const registry = new ModelContextRegistry();
     const toolExecute = vi.fn().mockResolvedValue("result");
