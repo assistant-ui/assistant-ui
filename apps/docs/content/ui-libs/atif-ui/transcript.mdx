@@ -130,8 +130,11 @@ Tool kinds are detected from `action.canonical` first, then by tool name (coveri
 | **Timer** | `schedule` | Its prompt's first line and duration | The prompt (folded when long) + output |
 | **Background tasks** | `manage_task` | "Background tasks" with the result's last line, or the action and task id | Arguments + output |
 | **Question** | `request_user_input`, `request_permissions` | The first question, and how many | Arguments + output |
-| **MCP** | `mcp__<server>__<tool>`, `canonical.mcp`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` | `server · tool` and argument summary | JSON arguments + output |
-| **Fallback** | Any other tool | Tool name and argument summary | JSON arguments + output |
+| **Skill** | `Skill`, `activate_skill`, or `canonical.skill_activate` | The skill's name and its arguments | The skill's description (from `agent.skills`), its arguments, and the instructions it loaded as markdown, folded (Claude Code's message after the call, which no longer shows as its own row); else the call's output |
+| **MCP** | `mcp__<server>__<tool>`, `canonical.mcp`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` | `server · tool` and argument summary | Arguments + output |
+| **Fallback** | Any other tool | Tool name and argument summary | Arguments + output |
+
+In a popover's input, flat arguments (strings, numbers, booleans) read as `name: value` rows; arguments holding an object or a list show as JSON.
 
 ## Per-command shell records (optional)
 

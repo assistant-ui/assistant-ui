@@ -224,6 +224,7 @@ export interface CanonicalAction {
   file_search?: CanonicalSearch;
   search?: CanonicalSearch;
   web_fetch?: CanonicalWebFetch;
+  skill_activate?: { skill_name: string; [field: string]: unknown };
   extensions?: Extensions;
   [variant: string]: unknown;
 }
