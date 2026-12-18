@@ -869,19 +869,6 @@ describe("AtifTranscript", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Show all" }),
     ).toBeNull();
-    const prompt = within(dialog)
-      .getByText("Step 1.")
-      .closest<HTMLElement>("[style]")!;
-    expect(prompt.style.maxHeight).toBe("8lh");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Show the rest" }),
-    );
-    expect(prompt.style.maxHeight).toBe("");
-    expect(
-      within(dialog)
-        .getByRole("button", { name: "Show less" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
     const output = within(dialog).getByText(
       /^Async agent launched successfully\.$/,
     );
@@ -1941,18 +1928,11 @@ describe("AtifTranscript", () => {
     expect(
       within(agentRow!).queryByRole("button", { name: "Show all" }),
     ).toBeNull();
-    const more = within(agentRow!).getByRole("button", {
-      name: "Show the rest",
-    });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    const clamp = () =>
+    expect(
       agentRow!
         .querySelector<HTMLElement>("strong")!
-        .closest<HTMLElement>("[style]")?.style.maxHeight;
-    expect(clamp()).toBe("8lh");
-    fireEvent.click(more);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    expect(clamp() ?? "").toBe("");
+        .closest<HTMLElement>("[style]")?.style.maxHeight,
+    ).toBe("8lh");
     fireEvent.click(
       within(agentRow!).getByRole("button", { name: "Show call" }),
     );

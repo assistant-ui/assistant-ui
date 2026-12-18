@@ -808,7 +808,7 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
         </p>
         {notice.result ? (
           <div className="mt-1">
-            <Folded text={notice.result} quiet />
+            <Folded text={notice.result} toggle={false} />
           </div>
         ) : null}
         {notice.usage ? (
@@ -3171,17 +3171,17 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
 
 /**
  * Markdown at the popover's small size, folded to its first `lines` when long.
- * `quiet`: it fades out at its clamp with a small "…" to unfold it, not "Show
- * all" (a subagent's prompt and result).
+ * `toggle` false: it only fades out at its clamp, with no "Show all" (a
+ * subagent's prompt, a task's result).
  */
 function Folded({
   text,
   lines = 8,
-  quiet = false,
+  toggle = true,
 }: {
   text: string;
   lines?: number;
-  quiet?: boolean;
+  toggle?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const long = countLines(text) > lines || text.length > lines * 75;
@@ -3199,17 +3199,7 @@ function Folded({
       >
         <Markdown text={text} />
       </div>
-      {long && quiet ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? "Show less" : "Show the rest"}
-          onClick={() => setOpen((value) => !value)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm px-0.5 font-mono text-xs leading-4 outline-none focus-visible:ring-2"
-        >
-          {open ? "less" : "…"}
-        </button>
-      ) : long ? (
+      {long && toggle ? (
         <button
           type="button"
           aria-expanded={open}
@@ -3336,7 +3326,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
           <p className="text-sm font-medium">{description}</p>
         ) : null}
         <Section label="Prompt">
-          <Folded text={prompt} quiet />
+          <Folded text={prompt} toggle={false} />
         </Section>
       </>
     );
