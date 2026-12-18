@@ -135,7 +135,9 @@ function turnsOf(steps: Step[]): Turn[] {
   for (const step of steps) {
     if (step.source === "user" || step.source === "system") {
       const text = said(step);
-      if (text) turns.push({ who: step.source, text });
+      if (text) {
+        turns.push({ who: step.source === "user" ? "user" : "system", text });
+      }
       continue;
     }
     if (step.source !== "agent") continue;
