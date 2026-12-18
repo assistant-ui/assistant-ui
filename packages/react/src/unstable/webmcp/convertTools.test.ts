@@ -229,6 +229,31 @@ describe("toWebMcpTool schema validation", () => {
     });
   });
 
+  it("validates arguments against a callable Standard Schema", async () => {
+    const execute = vi.fn(async () => "ok");
+    // ArkType and Effect hand out schemas that are functions with "~standard".
+    const parameters = Object.assign(() => {}, {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: () => ({ issues: [{ message: "invalid" }] }),
+        jsonSchema: {
+          input: () => ({ type: "object" }),
+          output: () => ({ type: "object" }),
+        },
+      },
+    }) as FrontendTool["parameters"];
+
+    const result = await descriptorFor({ execute, parameters }).execute({
+      city: 42,
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringContaining("Function parameter validation failed."),
+    });
+  });
+
   it("hands invalid arguments to experimental_onSchemaValidationError", async () => {
     const execute = vi.fn(async () => "ok");
     const result = await zodTool({

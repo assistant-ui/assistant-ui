@@ -162,6 +162,8 @@ describe("UIMessageStreamDecoder", () => {
         toolCallId: "clock",
         toolName: "clock",
         argsText: "{}",
+        result: "Tool input was not completed.",
+        isError: true,
       }),
     ]);
     expect(messages.at(-1)?.status).toEqual({
@@ -169,6 +171,98 @@ describe("UIMessageStreamDecoder", () => {
       reason: "tool-calls",
     });
     await cancelled.promise;
+  });
+
+  it.each([
+    { name: "parseable input", deltas: ['{"title":"taxes"}', "\n\n"] },
+    { name: "partial input", deltas: ['{"title":'] },
+    { name: "no input", deltas: [] },
+  ])(
+    "does not run a frontend tool whose input the stream never completed ($name)",
+    async ({ deltas }) => {
+      const execute = vi.fn(async () => "frontend result");
+      const messages = await collectChunks(
+        createUIMessageStream([
+          ...[
+            { type: "start", messageId: "msg_1" },
+            { type: "start-step" },
+            {
+              type: "tool-input-start",
+              toolCallId: "call_1",
+              toolName: "delete_note",
+            },
+            ...deltas.map((inputTextDelta) => ({
+              type: "tool-input-delta",
+              toolCallId: "call_1",
+              inputTextDelta,
+            })),
+            { type: "finish-step" },
+            { type: "finish", finishReason: "length" },
+          ].map((frame) => JSON.stringify(frame)),
+          "[DONE]",
+        ])
+          .pipeThrough(new UIMessageStreamDecoder())
+          .pipeThrough(
+            toolResultStream(
+              {
+                delete_note: {
+                  parameters: { type: "object", properties: {} },
+                  execute,
+                },
+              },
+              new AbortController().signal,
+              async () => undefined,
+            ),
+          )
+          .pipeThrough(new AssistantMessageAccumulator()),
+      );
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(messages.at(-1)?.content).toEqual([
+        expect.objectContaining({
+          type: "tool-call",
+          toolCallId: "call_1",
+          toolName: "delete_note",
+          argsText: deltas.join("") || "{}",
+          result: "Tool input was not completed.",
+          isError: true,
+        }),
+      ]);
+    },
+  );
+
+  it("settles an unfinished tool input that only has a preliminary output", async () => {
+    const messages = await collectChunks(
+      createUIMessageStream([
+        ...[
+          { type: "start", messageId: "msg_1" },
+          {
+            type: "tool-input-start",
+            toolCallId: "call_1",
+            toolName: "search",
+          },
+          {
+            type: "tool-output-available",
+            toolCallId: "call_1",
+            output: "draft",
+            preliminary: true,
+          },
+        ].map((frame) => JSON.stringify(frame)),
+        "[DONE]",
+      ])
+        .pipeThrough(new UIMessageStreamDecoder())
+        .pipeThrough(new AssistantMessageAccumulator()),
+    );
+
+    expect(messages.at(-1)?.content).toEqual([
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "call_1",
+        state: "result",
+        result: "Tool input was not completed.",
+        isError: true,
+      }),
+    ]);
   });
 
   it("enforces the configured SSE line limit", async () => {
@@ -1512,9 +1606,7 @@ describe("UIMessageStreamDecoder", () => {
       );
 
       const types = chunks.map((c) => c.type);
-      expect(types.indexOf("tool-call-args-text-finish")).toBeLessThan(
-        types.indexOf("result"),
-      );
+      expect(types.indexOf("text-delta")).toBeLessThan(types.indexOf("result"));
       const results = chunks.filter(
         (c): c is AssistantStreamChunk & { type: "result" } =>
           c.type === "result",
@@ -1530,6 +1622,121 @@ describe("UIMessageStreamDecoder", () => {
         undefined,
       ]);
     });
+
+    const input = {
+      type: "tool-input-available",
+      toolCallId: "call_abc",
+      toolName: "weather",
+      input: { city: "Berlin" },
+    };
+    const inputStart = {
+      type: "tool-input-start",
+      toolCallId: "call_abc",
+      toolName: "weather",
+    };
+    const inputError = {
+      ...input,
+      type: "tool-input-error",
+      errorText: "rejected",
+    };
+    it.each([
+      {
+        label: "a rejected input",
+        frames: [inputError],
+        results: ["rejected"],
+      },
+      {
+        label: "a rejected input after a finished step",
+        frames: [
+          { type: "start", messageId: "msg_123" },
+          { type: "start-step" },
+          { type: "finish-step" },
+          inputError,
+        ],
+        results: ["rejected"],
+      },
+      {
+        label: "a held output",
+        frames: [
+          inputStart,
+          { type: "tool-output-available", toolCallId: "call_abc", output: 1 },
+          input,
+        ],
+        results: [1],
+      },
+      {
+        label: "a held output error",
+        frames: [
+          inputStart,
+          {
+            type: "tool-output-error",
+            toolCallId: "call_abc",
+            errorText: "failed",
+          },
+          input,
+        ],
+        results: ["failed"],
+      },
+      {
+        label: "a held preliminary output",
+        frames: [
+          inputStart,
+          {
+            type: "tool-output-available",
+            toolCallId: "call_abc",
+            output: 0,
+            preliminary: true,
+          },
+          input,
+          { type: "tool-output-available", toolCallId: "call_abc", output: 1 },
+        ],
+        results: [0, 1],
+      },
+    ])(
+      "does not run the frontend tool for $label when no step is open",
+      async ({ frames, results }) => {
+        const execute = vi.fn(async () => "frontend result");
+        const chunks = await collectChunks(
+          createUIMessageStream([
+            ...frames.map((frame) => JSON.stringify(frame)),
+            JSON.stringify({ type: "finish", finishReason: "tool-calls" }),
+            "[DONE]",
+          ])
+            .pipeThrough(new UIMessageStreamDecoder())
+            .pipeThrough(
+              toolResultStream(
+                {
+                  weather: {
+                    parameters: { type: "object", properties: {} },
+                    execute,
+                  },
+                },
+                new AbortController().signal,
+                async () => undefined,
+              ),
+            ),
+        );
+
+        expect(execute).not.toHaveBeenCalled();
+        expect(
+          chunks
+            .filter(
+              (c): c is AssistantStreamChunk & { type: "result" } =>
+                c.type === "result",
+            )
+            .map((c) => c.result),
+        ).toEqual(results);
+        expect(
+          chunks
+            .filter(
+              (c): c is AssistantStreamChunk & { type: "text-delta" } =>
+                c.type === "text-delta",
+            )
+            .map((c) => c.textDelta)
+            .join(""),
+        ).toBe('{"city":"Berlin"}');
+      },
+    );
 
     it("decodes parallel tool input streams independently", async () => {
       const events = [
@@ -1934,6 +2141,50 @@ describe("UIMessageStreamDecoder server abort", () => {
       expect(chunks.some((chunk) => chunk.type === "part-start")).toBe(retry);
     },
   );
+});
+
+describe("UIMessageStreamDecoder unfinished step", () => {
+  // AI SDK 7 `streamText` behind `createUIMessageStream` ends the response
+  // with one of these frames when its `toolApproval` policy throws on the
+  // input of a call: there is no approval request and no `finish-step`.
+  it.each([
+    { type: "error", errorText: "An error occurred." },
+    { type: "abort" },
+  ])("leaves a call unrun when its step ends in $type", async (terminal) => {
+    const execute = vi.fn(async () => "frontend result");
+    const chunks = await collectChunks(
+      createUIMessageStream([
+        ...[
+          { type: "start", messageId: "answer" },
+          { type: "start-step" },
+          {
+            type: "tool-input-available",
+            toolCallId: "call_1",
+            toolName: "transfer",
+            input: { to: "someone", amount: "4200.00" },
+          },
+          terminal,
+        ].map((frame) => JSON.stringify(frame)),
+        "[DONE]",
+      ])
+        .pipeThrough(new UIMessageStreamDecoder())
+        .pipeThrough(
+          toolResultStream(
+            {
+              transfer: {
+                parameters: { type: "object", properties: {} },
+                execute,
+              },
+            },
+            new AbortController().signal,
+            async () => undefined,
+          ),
+        ),
+    );
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(chunks.some((chunk) => chunk.type === "result")).toBe(false);
+  });
 });
 
 describe("UIMessageStreamDecoder tool approvals", () => {

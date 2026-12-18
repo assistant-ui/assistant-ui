@@ -107,7 +107,7 @@ type StandardSchemaLike = Extract<
 >;
 
 const isStandardSchema = (schema: unknown): schema is StandardSchemaLike =>
-  typeof schema === "object" &&
+  (typeof schema === "object" || typeof schema === "function") &&
   schema !== null &&
   "~standard" in schema &&
   (schema as StandardSchemaLike)["~standard"].version === 1;
