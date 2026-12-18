@@ -149,8 +149,8 @@ type Part =
   | { kind: "thought"; text: string }
   | { kind: "calls"; calls: Action[] };
 
-/** A turn of the run; `id` is its first step's, so a turn keeps its row when earlier steps are added above it. */
-type Turn = { id: string } & (
+/** A turn of the run; `id` is its first step's, `steps` all of its steps' ids. */
+type Turn = { id: string; steps: string[] } & (
   | { who: "user"; text: string; via?: MessageVia }
   | { who: "system"; text: string }
   | { who: "agent"; parts: Part[] }
@@ -182,20 +182,22 @@ function turnsOf(steps: Step[], nested: boolean): Turn[] {
     if (step.source === "user") {
       const text = said(step);
       const via = viaOf(step);
-      if (text) turns.push({ id, who: "user", text, ...(via && { via }) });
+      if (text)
+        turns.push({ id, steps: [id], who: "user", text, ...(via && { via }) });
       continue;
     }
     if (step.source === "system") {
       const text = nested ? "" : said(step);
-      if (text) turns.push({ id, who: "system", text });
+      if (text) turns.push({ id, steps: [id], who: "system", text });
       continue;
     }
     if (step.source !== "agent") continue;
     let turn = turns.at(-1);
     if (turn?.who !== "agent") {
-      turn = { id, who: "agent", parts: [] };
+      turn = { id, steps: [], who: "agent", parts: [] };
       turns.push(turn);
     }
+    turn.steps.push(id);
     const actions = new Map(
       (step.actions ?? []).map((action) => [action.action_id, action]),
     );
@@ -478,16 +480,24 @@ function Turns({
   const { lineage } = useTranscript();
   const steps = lineage.ownSteps.get(entry.trajectory_id) ?? entry.steps;
   const turns = useMemo(() => turnsOf(steps, nested), [steps, nested]);
+  // A turn keeps the key its steps had: earlier agent steps that load above join the first turn without remounting it.
+  const keyOf = useRef(new Map<string, string>());
+  const keys = turns.map((turn) => {
+    const key =
+      turn.steps.map((id) => keyOf.current.get(id)).find(Boolean) ?? turn.id;
+    for (const id of turn.steps) keyOf.current.set(id, key);
+    return key;
+  });
   const cwd = atifCwd(entry);
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) =>
     turn.who === "system" ? (
-      <SystemRow key={`system-${turn.id}`} text={turn.text} />
+      <SystemRow key={`system-${keys[i]}`} text={turn.text} />
     ) : turn.who === "user" ? (
       nested ? null : turn.via ? (
         <li
-          key={turn.id}
+          key={keys[i]}
           aria-label="Message"
           className="border-border max-w-[85%] min-w-0 self-end rounded-2xl border px-3.5 py-2.5"
         >
@@ -503,7 +513,7 @@ function Turns({
         </li>
       ) : (
         <li
-          key={turn.id}
+          key={keys[i]}
           aria-label="Prompt"
           className="bg-muted max-w-[85%] min-w-0 self-end rounded-2xl px-3.5 py-2.5"
         >
@@ -512,7 +522,7 @@ function Turns({
       )
     ) : (
       <li
-        key={turn.id}
+        key={keys[i]}
         aria-label="Agent"
         className="flex min-w-0 flex-col gap-1.5"
       >

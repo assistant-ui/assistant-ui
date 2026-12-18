@@ -1357,4 +1357,22 @@ describe("AtifTranscript", () => {
     expect(screen.getByText("Later question").closest("li")).toBe(prompt);
     expect(screen.getByText("Later answer").closest("li")).toBe(answer);
   });
+
+  it("keeps an agent turn's row when earlier agent steps join it", () => {
+    const step = (step_id: number, text: string) =>
+      ({ step_id, source: "agent", content: [{ type: "text", text }] }) as Step;
+    const { rerender } = render(
+      <AtifTranscript document={doc([step(5, "Fifth"), step(6, "Sixth")])} />,
+    );
+    const row = screen.getByText("Sixth").closest('li[aria-label="Agent"]');
+    rerender(
+      <AtifTranscript
+        document={doc([step(4, "Fourth"), step(5, "Fifth"), step(6, "Sixth")])}
+      />,
+    );
+    expect(screen.getByText("Sixth").closest('li[aria-label="Agent"]')).toBe(
+      row,
+    );
+    expect(row!.textContent).toContain("Fourth");
+  });
 });
