@@ -338,9 +338,8 @@ export class ToolCallArgsReaderImpl<
       this.failure = { reason: error };
     } finally {
       this.finished = true;
-      if (!this.failure && this.handles.size > 0) {
-        this.parseCurrentArgs();
-        if (this.parser) this.args = this.parser.finalArgs;
+      if (!this.failure && this.handles.size > 0 && this.parseCurrentArgs()) {
+        this.updateHandles();
       }
       for (const handle of this.handles) {
         this.settleHandle(handle);
@@ -358,30 +357,24 @@ export class ToolCallArgsReaderImpl<
   }
 
   private parseCurrentArgs(delta?: string): boolean {
-    if (this.parser?.currentTextLength === this.accumulatedText.length) {
-      return false;
-    }
-
     const previousArgs = this.args;
-    if (!this.parser) {
-      this.parser = IncrementalJsonObjectParser.from(
-        this.accumulatedText,
-        this.args as ReadonlyJSONObject | undefined,
-      );
-    } else if (
-      delta !== undefined &&
-      this.parser.currentTextLength + delta.length ===
-        this.accumulatedText.length
-    ) {
-      this.parser = this.parser.append(delta);
-    } else {
-      this.parser = IncrementalJsonObjectParser.from(
-        this.accumulatedText,
-        this.args as ReadonlyJSONObject | undefined,
-      );
+    let parser = this.parser;
+    if (parser?.currentTextLength !== this.accumulatedText.length) {
+      parser =
+        parser !== undefined &&
+        delta !== undefined &&
+        parser.currentTextLength + delta.length === this.accumulatedText.length
+          ? parser.append(delta)
+          : IncrementalJsonObjectParser.from(
+              this.accumulatedText,
+              this.args as ReadonlyJSONObject | undefined,
+            );
+      this.parser = parser;
     }
 
-    this.args = this.parser.currentArgs;
+    // Nothing follows a finished stream, so values the snapshot budget held
+    // back are published now.
+    this.args = this.finished ? parser.finalArgs : parser.currentArgs;
     return this.args !== previousArgs;
   }
 
