@@ -226,7 +226,7 @@ function writeAtPointerAt(
   const previous = doc[token];
   const restore = (copy: Record<string, unknown>) => {
     if (had) setOwn(copy, token, previous);
-    else delete copy[token];
+    else if (Object.hasOwn(copy, token)) delete copy[token];
   };
   if (last) {
     if (mode === "remove" || (mode === "replace" && !options.createMissing)) {
