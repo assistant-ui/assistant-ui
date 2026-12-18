@@ -237,6 +237,10 @@ describe("toWebMcpTool schema validation", () => {
         version: 1,
         vendor: "test",
         validate: () => ({ issues: [{ message: "invalid" }] }),
+        jsonSchema: {
+          input: () => ({ type: "object" }),
+          output: () => ({ type: "object" }),
+        },
       },
     }) as FrontendTool["parameters"];
 
