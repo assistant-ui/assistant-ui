@@ -1,5 +1,11 @@
 # @assistant-ui/react
 
+## 0.15.43
+
+### Patch Changes
+
+- [#11458](https://github.com/assistant-ui/assistant-ui/pull/11458) [`feb5d35`](https://github.com/assistant-ui/assistant-ui/commit/feb5d35593e2e5ffe56bfe0ea5ea25bb839546d5) - docs: the package's type declarations and README tell coding agents to install the prestyled registry components (`npx assistant-ui@latest setup`, which runs `init` and `add thread`) for a standard chat UI and to build from the primitives only for a fully custom UI ([@Yonom](https://github.com/Yonom))
+
 ## 0.15.42
 
 ### Patch Changes
