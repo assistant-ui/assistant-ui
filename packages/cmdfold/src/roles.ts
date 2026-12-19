@@ -62,7 +62,37 @@ const READ_VERBS = new Set([
   "uname",
   "whoami",
   "id",
-  "hostname",
+  "groups",
+  "who",
+  "w",
+  "users",
+  "logname",
+  "tty",
+  "arch",
+  "nproc",
+  "getconf",
+  "locale",
+  "uptime",
+  "sw_vers",
+  "vm_stat",
+  "vmstat",
+  "iostat",
+  "free",
+  "lscpu",
+  "lsblk",
+  "ioreg",
+  "kextstat",
+  "system_profiler",
+  "mdfind",
+  "mdls",
+  "netstat",
+  "ss",
+  "nslookup",
+  "dig",
+  "host",
+  "whois",
+  "traceroute",
+  "traceroute6",
   "date",
   "find",
   "fd",
@@ -364,6 +394,18 @@ const PKG_READ = new Set([
   "root",
   "bin",
   "prefix",
+]);
+/** `npm config get registry`, `pnpm config list`. */
+const CONFIG_READS = new Set(["get", "list", "ls"]);
+/** `brew --prefix node`: where Homebrew keeps things. */
+const BREW_PATHS = new Set([
+  "--prefix",
+  "--cellar",
+  "--repository",
+  "--repo",
+  "--cache",
+  "--caskroom",
+  "--env",
 ]);
 const GIT_EDIT = new Set([
   "add",
@@ -1039,6 +1081,12 @@ interface KnownCli {
   /** Words that read in this CLI besides the conventional ones (a RegExp tests a word; a string with spaces is a path the words start with). */
   reads?: (string | RegExp)[];
   takes?: { short: string; long: ReadonlySet<string> };
+  /** Only its first word (or a path) names what it does: a read word later is an argument (`launchctl setenv K print`). */
+  first?: true;
+  /** First words that name a group of commands, not an action (`gcloud run services list`). */
+  groups?: ReadonlySet<string>;
+  /** How many words in a read word may come (default 3). */
+  depth?: number;
 }
 const KNOWN_CLIS: Record<string, KnownCli> = {
   ant: {
@@ -1105,6 +1153,8 @@ const KNOWN_CLIS: Record<string, KnownCli> = {
     takes: { short: "ce", long: new Set(["config", "env", "cwd"]) },
   },
   gcloud: {
+    groups: new Set(["run", "deploy", "builds"]),
+    depth: 4,
     reads: [
       "config get-value",
       "config get",
@@ -1152,6 +1202,120 @@ const KNOWN_CLIS: Record<string, KnownCli> = {
       ]),
     },
   },
+  tailscale: {
+    first: true,
+    reads: [
+      "status",
+      "ip",
+      "version",
+      "whois",
+      "netcheck",
+      "ping",
+      "licenses",
+      "serve status",
+      "funnel status",
+      "dns status",
+      "dns query",
+      "exit-node list",
+      "lock status",
+      "lock log",
+    ],
+    takes: { short: "", long: new Set(["socket"]) },
+  },
+  launchctl: {
+    first: true,
+    reads: [
+      "list",
+      "print",
+      "print-cache",
+      "print-disabled",
+      "blame",
+      "getenv",
+      "managername",
+      "managerpid",
+      "manageruid",
+      "hostinfo",
+    ],
+  },
+  defaults: {
+    first: true,
+    reads: ["read", "read-type", "domains", "find", "help"],
+  },
+  diskutil: {
+    first: true,
+    reads: [
+      "list",
+      "info",
+      "activity",
+      "listFilesystems",
+      "apfs list",
+      "cs list",
+      "ar list",
+    ],
+  },
+  docker: {
+    first: true,
+    reads: [
+      "ps",
+      "images",
+      "inspect",
+      "logs",
+      "top",
+      "port",
+      "history",
+      "stats",
+      "diff",
+      "info",
+      "search",
+      "container ls",
+      "container list",
+      "container ps",
+      "container inspect",
+      "container logs",
+      "container top",
+      "container port",
+      "container stats",
+      "image ls",
+      "image list",
+      "image inspect",
+      "image history",
+      "network ls",
+      "network inspect",
+      "volume ls",
+      "volume inspect",
+      "context ls",
+      "context show",
+      "context inspect",
+      "system df",
+      "system info",
+      "compose ps",
+      "compose ls",
+      "compose logs",
+      "compose images",
+      "compose top",
+      "compose version",
+      "buildx ls",
+      "manifest inspect",
+    ],
+    takes: {
+      short: "Hclfp",
+      long: new Set([
+        "host",
+        "context",
+        "config",
+        "log-level",
+        "file",
+        "project-name",
+        "project-directory",
+        "env-file",
+        "filter",
+        "format",
+      ]),
+    },
+  },
+  brew: {
+    reads: ["outdated", "config", "doctor", "deps", "uses", "leaves", "desc"],
+  },
 };
 const NO_VALUES = { short: "", long: new Set<string>() };
 
@@ -1173,7 +1337,10 @@ function conventionalRole(tokens: string[]): Role | undefined {
   );
   const said = `${words.join(" ")} `;
   if (paths.some((path) => said.startsWith(`${path} `))) return "read";
-  for (const word of words.slice(0, 3)) {
+  for (const [i, word] of words
+    .slice(0, known?.first ? 1 : (known?.depth ?? 3))
+    .entries()) {
+    if (i === 0 && known?.groups?.has(word)) continue;
     if (ACTS.has(word) || ACTS_ON.test(word)) return undefined;
     if (
       CONVENTIONAL_READS.has(word) ||
@@ -1182,6 +1349,169 @@ function conventionalRole(tokens: string[]): Role | undefined {
       )
     )
       return "read";
+  }
+  return undefined;
+}
+/** A short option cluster that holds one of `letters` (`-qc` holds `c`). */
+const hasShort = (args: readonly string[], letters: string) =>
+  args.some(
+    (t) =>
+      /^-[A-Za-z0-9]+$/.test(t) &&
+      [...t.slice(1)].some((c) => letters.includes(c)),
+  );
+
+const SCUTIL_READS = new Set(["--get", "--dns", "--proxy", "-r", "--nwi"]);
+const IFCONFIG_SHOWS = /^-[aludLmrvs]+$/;
+const CODESIGN_LOOKS =
+  /^(?:-[dvR]+|--display|--verify|--verbose(?:=\d+)?|--deep|--strict|--check-notarization)$/;
+const SPCTL_CHANGES =
+  /^--(?:add|remove|enable|disable|master-|global-|reset-default|label)/;
+const PKGUTIL_READS = new Set([
+  "--pkgs",
+  "--packages",
+  "--pkgs-plist",
+  "--files",
+  "--pkg-info",
+  "--pkg-info-plist",
+  "--file-info",
+  "--file-info-plist",
+  "--export-plist",
+  "--payload-files",
+  "--check-signature",
+  "--pkg-groups",
+  "--groups",
+  "--groups-plist",
+  "--group-pkgs",
+]);
+const PKGUTIL_WRITES = new Set([
+  "--forget",
+  "--learn",
+  "--expand",
+  "--expand-full",
+  "--flatten",
+  "--bom",
+]);
+const SECURITY_READS = new Set([
+  "dump-keychain",
+  "show-keychain-info",
+  "dump-trust-settings",
+  "verify-cert",
+]);
+/** These print the keychain list, or set it with `-s`. */
+const SECURITY_KEYCHAINS = new Set([
+  "list-keychains",
+  "default-keychain",
+  "login-keychain",
+]);
+
+/**
+ * System tools judged by their flags and words: a read when they only look
+ * (`ipconfig getifaddr en0`, `sysctl -n hw.ncpu`, `ifconfig en0`), neutral
+ * when they change a setting (`sysctl -w`, `ifconfig en0 down`). Undefined
+ * for other programs.
+ */
+function systemRole(cmd: string, args: string[]): Role | undefined {
+  const words = args.filter((t) => !t.startsWith("-"));
+  const reads = (looks: boolean): Role => (looks ? "read" : "neutral");
+  switch (cmd) {
+    case "hostname":
+      // A name, or `-F file`/`-b`, sets it.
+      return reads(
+        words.length === 0 &&
+          !hasShort(args, "Fb") &&
+          !args.some((t) => t === "--file" || t === "--boot"),
+      );
+    case "ipconfig":
+      return reads(
+        /^get[a-z0-9]*$/.test(words[0] ?? "") || words[0] === "ifcount",
+      );
+    case "scutil":
+      return reads(
+        SCUTIL_READS.has(args[0] ?? "") ||
+          (args[0] === "--nc" &&
+            ["list", "status", "show"].includes(args[1] ?? "")),
+      );
+    case "networksetup":
+      return reads(
+        /^-(?:get|list)/.test(args[0] ?? "") ||
+          ["-printcommands", "-version", "-help"].includes(args[0] ?? ""),
+      );
+    case "ifconfig":
+      // An interface alone shows it; anything after it (`down`, `inet 10.0.0.2`) sets it.
+      return reads(
+        words.length <= 1 &&
+          args.every((t) => !t.startsWith("-") || IFCONFIG_SHOWS.test(t)),
+      );
+    case "sysctl":
+      return reads(
+        !args.some(
+          (t) =>
+            t.includes("=") ||
+            t === "--write" ||
+            t === "--load" ||
+            t === "--system",
+        ) && !hasShort(args, "wpf"),
+      );
+    case "top":
+      // Logging (`-l 1`) or batch mode (`-b -n 1`) prints and exits.
+      return reads(
+        hasShort(args, "l") || (hasShort(args, "b") && hasShort(args, "n")),
+      );
+    case "ping":
+    case "ping6":
+      return reads(hasShort(args, "c"));
+    case "arp":
+      return reads(
+        !hasShort(args, "dsSf") &&
+          !args.some(
+            (t) => t === "--delete" || t === "--set" || t === "--file",
+          ),
+      );
+    case "route":
+      // `-f` flushes the routing table, alone or before a command.
+      return reads(
+        !hasShort(args, "f") &&
+          (words.length === 0 || words[0] === "get" || words[0] === "show"),
+      );
+    case "pmset":
+      return reads(args[0] === "-g");
+    case "codesign":
+      // `-d --entitlements out.plist` writes the entitlements to that file; `-` is stdout.
+      return reads(
+        args.some((t) => /^(?:-[dvR]+|--display|--verify)$/.test(t)) &&
+          args.every(
+            (t, i) =>
+              CODESIGN_LOOKS.test(t) ||
+              !t.startsWith("-") ||
+              t === "-" ||
+              (t.startsWith("--entitlements") &&
+                ["-", ":-"].includes(
+                  t.includes("=") ? t.split("=")[1]! : (args[i + 1] ?? ""),
+                )) ||
+              t === "--xml" ||
+              t === "--der",
+          ),
+      );
+    case "spctl":
+      return reads(
+        args.some((t) => /^(?:-a[v]*|--assess|--status)$/.test(t)) &&
+          !args.some((t) => SPCTL_CHANGES.test(t)),
+      );
+    case "pkgutil":
+      return reads(
+        args.some((t) => PKGUTIL_READS.has(t)) &&
+          !args.some((t) => PKGUTIL_WRITES.has(t)),
+      );
+    case "security": {
+      // `find-generic-password -w` prints a secret, but changes nothing.
+      const sub = words[0] ?? "";
+      return reads(
+        /^find-/.test(sub) ||
+          SECURITY_READS.has(sub) ||
+          (SECURITY_KEYCHAINS.has(sub) && !args.includes("-s")) ||
+          (sub === "authorizationdb" && words[1] === "read"),
+      );
+    }
   }
   return undefined;
 }
@@ -1283,7 +1613,7 @@ function commandRole(words: string[]): Role | undefined {
       : "read";
   }
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
-  const cli = cliRole(cmd, tokens);
+  const cli = cliRole(cmd, tokens) ?? systemRole(cmd, tokens.slice(1));
   if (cli) return cli;
   if (cmd === "git") {
     if (sub === "branch") {
@@ -1316,6 +1646,10 @@ function commandRole(words: string[]): Role | undefined {
         : "neutral";
   }
   if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
+    if (sub === "config") {
+      const words = tokens.slice(1).filter((t) => !t.startsWith("-"));
+      return CONFIG_READS.has(words[1] ?? "") ? "read" : "neutral";
+    }
     return sub && PKG_EDIT.has(sub)
       ? "edit"
       : sub && PKG_READ.has(sub)
@@ -1331,6 +1665,7 @@ function commandRole(words: string[]): Role | undefined {
     cmd === "apt" ||
     cmd === "apt-get"
   ) {
+    if (cmd === "brew" && BREW_PATHS.has(tokens[1] ?? "")) return "read";
     return sub && PKG_EDIT.has(sub)
       ? "edit"
       : (conventionalRole(tokens) ?? "neutral");
