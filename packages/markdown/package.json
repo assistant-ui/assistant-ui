@@ -19,6 +19,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./hast": {
+      "types": "./dist/hast.d.ts",
+      "default": "./dist/hast.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
@@ -55,6 +59,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@types/hast": "^3.0.5",
     "markdown-it": "^15.1.0"
   },
   "peerDependencies": {

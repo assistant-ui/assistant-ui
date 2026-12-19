@@ -10,19 +10,18 @@ import type {
 import { parsePartialJson } from "./partial-json.ts";
 import { proseOf } from "./prose.ts";
 
-/** Markdown to hast for one prose or reasoning node, called with its whole text so far each time. */
-type ProseParser = (markdown: string) => Promise<ProseNode["children"]>;
+/** Markdown to hast for one prose or reasoning node, called with its whole text so far each time, and `final` once the text has ended. */
+type ProseParser = (
+  markdown: string,
+  final: boolean,
+) => Promise<ProseNode["children"]>;
 
 interface Text {
-  markdown: string;
-  parse: ProseParser;
-}
-
-interface Pending {
   message: number;
   index: number;
   markdown: string;
   parse: ProseParser;
+  ended: boolean;
 }
 
 let generated = 0;
@@ -43,8 +42,8 @@ export class ConversationBuilder {
   private readonly content = new Map<string, number>();
   private readonly texts = new Map<string, Text>();
   private readonly argsText = new Map<string, string>();
-  /** Texts appended to since the last parse. */
-  private pending = new Map<string, Pending>();
+  /** Texts appended to or ended since the last parse. */
+  private pending = new Set<Text>();
   private readonly parser: () => ProseParser;
 
   constructor(
@@ -69,6 +68,7 @@ export class ConversationBuilder {
   }
 
   private addMessage(message: MessageNode): void {
+    this.endTexts();
     this.content.clear();
     this.texts.clear();
     this.argsText.clear();
@@ -133,23 +133,44 @@ export class ConversationBuilder {
     if (!this.content.has(id)) this.add(id, { type: kind, children: [] });
     let text = this.texts.get(id);
     if (!text)
-      this.texts.set(id, (text = { markdown: "", parse: this.parser() }));
-    if (delta === "") return;
+      this.texts.set(
+        id,
+        (text = {
+          message: this.tree.children.length - 1,
+          index: this.content.get(id)!,
+          markdown: "",
+          parse: this.parser(),
+          ended: false,
+        }),
+      );
+    if (delta === "" || text.ended) return;
     text.markdown += delta;
-    this.pending.set(id, {
-      message: this.tree.children.length - 1,
-      index: this.content.get(id)!,
-      markdown: text.markdown,
-      parse: text.parse,
-    });
+    this.pending.add(text);
   }
 
-  /** Parses the text appended since the last call into its prose and reasoning nodes. */
+  /** The prose or reasoning `key` is complete: the next `parse` no longer closes syntax left open at its end. */
+  endText(kind: "prose" | "reasoning", key: string): void {
+    const text = this.texts.get(`${kind}:${key}`);
+    if (!text || text.ended) return;
+    text.ended = true;
+    this.pending.add(text);
+  }
+
+  /** Ends every text of the last message, as when its stream ends without saying so. */
+  endTexts(): void {
+    for (const text of this.texts.values()) {
+      if (text.ended) continue;
+      text.ended = true;
+      this.pending.add(text);
+    }
+  }
+
+  /** Parses the texts appended to or ended since the last call into their prose and reasoning nodes. */
   async parse(): Promise<void> {
     const pending = this.pending;
-    this.pending = new Map();
-    for (const { message, index, markdown, parse } of pending.values()) {
-      const children = await parse(markdown);
+    this.pending = new Set();
+    for (const { message, index, markdown, parse, ended } of pending) {
+      const children = await parse(markdown, ended);
       this.updateAt<ProseNode | ReasoningNode>(message, index, (node) => ({
         ...node,
         children,

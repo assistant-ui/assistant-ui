@@ -85,7 +85,7 @@ function Reasoning({ children }: Props) {
       data-slot="chat-tree-reasoning"
       className="group/reasoning text-muted-foreground text-sm"
     >
-      <summary className="hover:text-foreground flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 transition-colors [&::-webkit-details-marker]:hidden">
+      <summary className="hover:text-foreground flex w-fit list-none items-center gap-1.5 py-1 transition-colors [&::-webkit-details-marker]:hidden">
         <SparklesIcon aria-hidden className="size-3.5" />
         Reasoning
         <ChevronRightIcon
@@ -121,7 +121,7 @@ export function ToolCallCard({ node, children }: Props<ToolCallNode>) {
       data-status={node.status}
       className="group/tool border-border/60 bg-background w-full rounded-lg border text-sm"
     >
-      <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-2 px-3 py-2 transition-colors [&::-webkit-details-marker]:hidden">
+      <summary className="text-muted-foreground hover:text-foreground flex list-none items-center gap-2 px-3 py-2 transition-colors [&::-webkit-details-marker]:hidden">
         <Icon
           aria-hidden
           className={cn(

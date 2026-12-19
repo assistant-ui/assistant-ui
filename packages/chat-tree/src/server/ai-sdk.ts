@@ -29,6 +29,9 @@ export const fromUIMessageStream =
             chunk.type === "text-delta" ? chunk.delta : "",
           );
           break;
+        case "text-end":
+          builder.endText("prose", chunk.id);
+          break;
         case "reasoning-start":
         case "reasoning-delta":
           builder.appendText(
@@ -36,6 +39,9 @@ export const fromUIMessageStream =
             chunk.id,
             chunk.type === "reasoning-delta" ? chunk.delta : "",
           );
+          break;
+        case "reasoning-end":
+          builder.endText("reasoning", chunk.id);
           break;
         case "tool-input-start":
           builder.startToolCall(chunk.toolCallId, chunk.toolName);

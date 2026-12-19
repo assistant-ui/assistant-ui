@@ -5668,6 +5668,9 @@ importers:
 
   packages/markdown:
     dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       markdown-it:
         specifier: ^15.1.0
         version: 15.1.0
@@ -6893,6 +6896,9 @@ importers:
         specifier: workspace:^
         version: link:../unist-util-statepatch
     devDependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       '@assistant-ui/trajectory':
         specifier: workspace:*
         version: link:../trajectory

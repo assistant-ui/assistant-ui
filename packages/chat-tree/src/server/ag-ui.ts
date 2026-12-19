@@ -29,11 +29,19 @@ export const fromAgUiEvents =
           if (e["messageId"] === undefined) continue;
           builder.appendText("prose", e["messageId"], e["delta"] ?? "");
           break;
+        case "TEXT_MESSAGE_END":
+          if (e["messageId"] === undefined) continue;
+          builder.endText("prose", e["messageId"]);
+          break;
         case "REASONING_MESSAGE_START":
         case "REASONING_MESSAGE_CONTENT":
         case "REASONING_MESSAGE_CHUNK":
           if (e["messageId"] === undefined) continue;
           builder.appendText("reasoning", e["messageId"], e["delta"] ?? "");
+          break;
+        case "REASONING_MESSAGE_END":
+          if (e["messageId"] === undefined) continue;
+          builder.endText("reasoning", e["messageId"]);
           break;
         case "TOOL_CALL_START":
         case "TOOL_CALL_CHUNK":

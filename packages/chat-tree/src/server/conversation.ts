@@ -102,8 +102,10 @@ export class Conversation {
     void (async () => {
       try {
         await source(this.builder, () => this.changed());
+        this.builder.endTexts();
         this.builder.setStatus("idle");
       } catch (error) {
+        this.builder.endTexts();
         this.builder.setStatus(
           "error",
           error instanceof Error ? error.message : String(error),

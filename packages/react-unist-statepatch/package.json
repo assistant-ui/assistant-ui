@@ -52,6 +52,7 @@
     }
   },
   "devDependencies": {
+    "@assistant-ui/markdown": "workspace:*",
     "@assistant-ui/trajectory": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@testing-library/react": "^16.3.3",

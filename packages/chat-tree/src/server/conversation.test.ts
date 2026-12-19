@@ -3,6 +3,7 @@ import { applyStatepatch } from "unist-util-statepatch";
 import { describe, expect, it } from "vitest";
 import { LONG_ANSWER } from "../__tests__/model.ts";
 import { askWeather, readFrames } from "../__tests__/run.ts";
+import { Conversation } from "./conversation.ts";
 import type { ConversationNode, ProseNode, ToolCallNode } from "../nodes.ts";
 
 const replay = (frames: Parameters<typeof applyStatepatch>[1][]) =>
@@ -131,5 +132,54 @@ describe("Conversation", () => {
     expect(find(prose.children, "code")?.data?.tokens?.length).toBeGreaterThan(
       30,
     );
+  });
+
+  describe("ends a text's markdown when its stream ends, so `**bold` is not closed in the final tree", () => {
+    const bold = [
+      {
+        type: "element",
+        tagName: "p",
+        properties: {},
+        children: [{ type: "text", value: "**bold" }],
+      },
+    ];
+    const strongs = (frames: Parameters<typeof replay>[0]) => {
+      let tree: ConversationNode | undefined;
+      let seen = 0;
+      for (const ops of frames) {
+        tree = applyStatepatch(tree as ConversationNode, ops);
+        const prose = tree.children[1]?.children.at(-1);
+        if (prose?.type === "prose" && find(prose.children, "strong")) seen++;
+      }
+      return seen;
+    };
+
+    it("on text-end", async () => {
+      const { frames, conversation } = await askWeather({
+        markdown: "incremental",
+        answer: "**bold",
+      });
+      expect(strongs(frames)).toBeGreaterThan(0);
+      const tree = replay(frames);
+      expect(tree).toEqual(conversation.tree);
+      expect(tree.children[1]!.children.at(-1)!.children).toEqual(bold);
+    });
+
+    it("when the run ends without a text-end", async () => {
+      const conversation = new Conversation("c2", {
+        flushMs: 0,
+        markdown: "incremental",
+      });
+      const frames = await readFrames(
+        conversation.run("Hi", async (builder, changed) => {
+          builder.appendText("prose", "t", "**bo");
+          await changed();
+          builder.appendText("prose", "t", "ld");
+          await changed();
+        }),
+      );
+      expect(strongs(frames)).toBe(2);
+      expect(replay(frames).children[1]!.children[0]!.children).toEqual(bold);
+    });
   });
 });
