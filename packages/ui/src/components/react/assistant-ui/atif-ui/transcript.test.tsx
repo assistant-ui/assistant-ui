@@ -711,7 +711,8 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       .map(text)
       .join("")
       .replace(/\s+/g, "");
-    expect(muted).toBe("2>/dev/null||");
+    // The plumbing, and the quotes around the Python.
+    expect(muted).toBe('2>/dev/null|""|');
   });
 
   it("draws a multi-line inline script as a block under its command, in its language", async () => {
@@ -751,6 +752,110 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     // A JavaScript keyword and name, not one string color.
     expect(color("const")).toBeDefined();
     expect(color("const")).not.toBe(color("require"));
+  });
+
+  it("draws a script's or heredoc's body one level under its command, its common indentation away", async () => {
+    const script = ["    const a = 1;", "      console.log(a);"].join("\n");
+    const command = `cd /work && node -e '\n${script}\n' && cat <<'EOF' > a.ts\n    x();\n      y();\nEOF`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "dedent",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        for (const at of [
+          '[data-body-from="2"] [data-command-line]',
+          '[data-body-from="6"] [data-command-line]',
+          '[data-command-line="4"]',
+        ])
+          expect(document.querySelector(at)).not.toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    const style = (line: number) => {
+      const { paddingInlineStart, textIndent } =
+        document.querySelector<HTMLElement>(
+          `[data-command-line="${line}"]`,
+        )!.style;
+      return `${paddingInlineStart} ${textIndent}`;
+    };
+    for (const [from, first] of [
+      [2, 2],
+      [6, 6],
+    ] as const) {
+      const body = document.querySelector<HTMLElement>(
+        `[data-body-from="${from}"]`,
+      )!;
+      // One level (2 columns) under its command, a rule on its left.
+      expect(body.style.marginInlineStart).toBe("2ch");
+      expect(body.style.paddingInlineStart).toBe("calc(2ch - 1px)");
+      // Its first line's 4 spaces, common to both, drawn away: the line starts at the block's edge, its next 2 in.
+      expect(style(first)).toBe("4ch -8ch");
+      expect(style(first + 1)).toBe("6ch -10ch");
+    }
+    // The text is still as written.
+    expect(
+      document
+        .querySelector('[data-command-line="2"]')!
+        .textContent!.replace(/\u2060/g, ""),
+    ).toBe("    const a = 1;");
+    // The closing quote's line under the command, aligned with `node`, its quote muted.
+    expect(style(4)).toBe("6ch -4ch");
+    const quote = [
+      ...document.querySelectorAll<HTMLElement>('[data-command-line="4"] span'),
+    ].find((s) => s.textContent === "'");
+    expect(quote?.className).toContain("text-muted-foreground");
+  });
+
+  it("draws a tool row's path short, the whole path on hover", () => {
+    const scratch =
+      "/private/tmp/claude-501/-Users-ada-code/0e9c/scratchpad/att/Screenshot 1.png";
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "read",
+              name: "Read",
+              arguments: { file_path: scratch },
+            },
+            {
+              action_id: "write",
+              name: "Write",
+              arguments: { file_path: "/Users/ada/notes/a.md", content: "x" },
+            },
+            {
+              action_id: "grep",
+              name: "Grep",
+              arguments: {
+                pattern: "todo",
+                path: "/tmp/claude-501/x/y/scratchpad/src",
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const shorts = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="atif-transcript-call"] [data-short]',
+      ),
+    ].map((s) => [s.dataset["short"], s.title]);
+    expect(shorts).toEqual([
+      ["…", scratch],
+      ["~", "/Users/ada/notes/a.md"],
+      ["…", "/tmp/claude-501/x/y/scratchpad/src"],
+    ]);
   });
 
   it("dims each read statement of a command with an empty record", () => {
@@ -1270,10 +1375,11 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
     fireEvent.click(row());
     let dialog = await screen.findByRole("dialog");
-    // The prompt folds, with more on a click.
-    expect(
-      within(dialog).getByRole("button", { name: "Show all" }),
-    ).toBeTruthy();
+    // The prompt folds, and unfolds on a click on it.
+    const prompt = within(dialog)
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-expanded") === "false");
+    expect(prompt?.textContent).toContain("Step 1.");
     expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
     expect(dialog.textContent).toContain("Running in the background.");
     fireEvent.click(row());
@@ -2255,13 +2361,35 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "Message to Review+merge #11385",
     );
     expect(call.textContent).toContain("Line 1.");
-    const more = within(call).getByRole("button", { name: "Show all" });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
+    // No "Show all": the folded text itself unfolds on a click, and folds again, as a thinking summary does.
+    expect(within(call).queryByText("Show all")).toBeNull();
+    const folded = [
+      ...call.querySelectorAll<HTMLElement>('[role="button"]'),
+    ].find((b) => b.textContent!.includes("Line 1."))!;
+    expect(folded.tabIndex).toBe(0);
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
+    expect(folded.style.maxHeight).toBe("3lh");
+    fireEvent.click(folded);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(
-      within(call).getByRole("button", { name: "Show less" }),
-    ).toBeTruthy();
+    expect(folded.getAttribute("aria-expanded")).toBe("true");
+    expect(folded.style.maxHeight).toBe("");
+    fireEvent.keyDown(folded, { key: "Enter" });
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
+    // No rule beside it.
+    expect(folded.parentElement!.className).not.toContain("border-s");
+    // Unfolded, text selected in it (a drag-select ends in a click) keeps it open.
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("true");
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(within(folded).getByText(/Line 1\./));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("true");
+    selection.removeAllRanges();
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("keeps a turn's row when earlier steps are added above it", () => {
@@ -2374,7 +2502,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     ])
       expect(agentRow!.textContent).not.toContain(hidden);
     expect(
-      within(agentRow!).queryByRole("button", { name: "Show all" }),
+      agentRow!.querySelector('[role="button"][aria-expanded]'),
     ).toBeNull();
     expect(
       agentRow!

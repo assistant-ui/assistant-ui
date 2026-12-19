@@ -1185,6 +1185,14 @@ const ClaudeMark = () => (
   </svg>
 );
 
+/** Whether text inside `node` is selected: the click that ends a drag-select is no toggle. */
+function selectingIn(node: Node): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount)
+    return false;
+  return selection.getRangeAt(0).intersectsNode(node);
+}
+
 /**
  * A summary of the agent's thinking: its first two lines, the rest on a
  * click. Only a summary the two lines cut short is a button (measured again
@@ -1213,7 +1221,10 @@ function Thought({ text }: { text: string }) {
         role: "button",
         tabIndex: 0,
         "aria-expanded": open,
-        onClick: toggle,
+        onClick: (event: MouseEvent) => {
+          // Text selected in it (a drag ends in a click) stays selected.
+          if (!selectingIn(event.currentTarget)) toggle();
+        },
         onKeyDown: (event: KeyboardEvent) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -1493,14 +1504,47 @@ const KIND_ICON: Record<ToolKind, LucideIcon> = {
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 const num = (value: unknown) => (typeof value === "number" ? value : undefined);
 
-const relative = (path: string | undefined, cwd: string | undefined) =>
-  path === undefined || !cwd
-    ? path
-    : path === cwd
-      ? "."
-      : path.startsWith(`${cwd}/`)
-        ? path.slice(cwd.length + 1)
-        : path;
+/** macOS's /tmp and /var are /private/tmp and /private/var: one path either way. */
+const unprivate = (path: string) =>
+  path.replace(/^\/private(?=\/(?:tmp|var)(?:\/|$))/, "");
+
+const relative = (path: string | undefined, cwd: string | undefined) => {
+  if (path === undefined || !cwd) return path;
+  const [p, c] = [unprivate(path), unprivate(cwd)];
+  return p === c ? "." : p.startsWith(`${c}/`) ? p.slice(c.length + 1) : path;
+};
+
+/**
+ * A row's path, drawn short as a command's are (a session's scratchpad as
+ * `…`, the home directory as `~`), the whole path on hover and in a copy.
+ */
+function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
+  const out: ReactNode[] = [];
+  let i = 0;
+  for (const found of shortPathsIn(text)) {
+    // One path, spaces and all: it ends with the text.
+    const path =
+      whole && found.at === 0
+        ? { ...found, end: text.length, title: text }
+        : found;
+    if (path.at < i) continue;
+    out.push(text.slice(i, path.at));
+    out.push(
+      <span
+        key={path.at}
+        title={path.title}
+        data-short={path.shown}
+        className="before:content-[attr(data-short)]"
+      >
+        <span style={{ display: "none" }}>{path.hidden}</span>
+        {text.slice(path.at + path.hidden.length, path.end)}
+      </span>,
+    );
+    i = path.end;
+  }
+  out.push(text.slice(i));
+  return <span onCopy={(event) => copyExact(event, text)}>{out}</span>;
+}
 
 const countLines = (text: string) =>
   text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
@@ -1638,6 +1682,8 @@ interface ToolLabel {
   verb: string;
   subject?: string | undefined;
   mono?: boolean;
+  /** The subject is one path, spaces and all. */
+  path?: boolean;
   meta?: ReactNode;
 }
 
@@ -1822,6 +1868,7 @@ function labelOf(
         verb: toolName(action) === "view_image" ? "View" : "Read",
         subject: path,
         mono: true,
+        path: true,
         meta:
           start !== undefined
             ? end !== undefined
@@ -1840,6 +1887,7 @@ function labelOf(
         verb: "Write",
         subject: path,
         mono: true,
+        path: true,
         meta: lines === undefined ? undefined : plural(lines, "line"),
       };
     }
@@ -1854,6 +1902,7 @@ function labelOf(
             ? files.map((file) => relative(file, cwd)).join(", ")
             : path,
         mono: true,
+        path: files.length <= 1,
         meta: (
           <>
             {edits > 1 ? <span>{plural(edits, "edit")} </span> : null}
@@ -1886,14 +1935,20 @@ function labelOf(
         subject:
           str(args["pattern"]) ?? canonical?.file_search?.query ?? undefined,
         mono: true,
-        meta: [
-          where ? `in ${where}` : undefined,
-          outputLines === undefined
-            ? undefined
-            : plural(outputLines, content ? "line" : "file"),
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        meta:
+          where || outputLines !== undefined ? (
+            <>
+              {where ? (
+                <>
+                  in <ShortPaths text={where} whole />
+                </>
+              ) : null}
+              {where && outputLines !== undefined ? " · " : null}
+              {outputLines === undefined
+                ? null
+                : plural(outputLines, content ? "line" : "file")}
+            </>
+          ) : undefined,
       };
     }
     case "list":
@@ -1901,6 +1956,7 @@ function labelOf(
         verb: "List",
         subject: path ?? ".",
         mono: true,
+        path: true,
         meta:
           outputLines === undefined
             ? undefined
@@ -2188,7 +2244,14 @@ function ToolCall({
                   label.mono && "font-mono text-[12.5px] break-all",
                 )}
               >
-                {label.subject}
+                {label.mono ? (
+                  <ShortPaths
+                    text={label.subject}
+                    {...(label.path && { whole: true })}
+                  />
+                ) : (
+                  label.subject
+                )}
               </span>
             </>
           ) : null}
@@ -2216,7 +2279,7 @@ function ToolCall({
       </button>
       {todos.length > 0 ? <Todos todos={todos} /> : null}
       {message !== undefined ? (
-        <div className="border-muted-foreground/20 ms-[26px] mt-0.5 mb-1 border-s-2 ps-2.5">
+        <div className="ms-[26px] mt-0.5 mb-1">
           <Folded text={message} lines={3} />
         </div>
       ) : null}
@@ -3039,6 +3102,14 @@ type Transformer = NonNullable<SyntaxHighlighterProps["transformers"]>[number];
 type HastElement = Parameters<NonNullable<Transformer["line"]>>[0];
 type HastContent = HastElement["children"][number];
 
+/** The spaces every non-blank line starts with. */
+function commonIndent(lines: readonly string[]): number {
+  const indents = lines
+    .filter((line) => line.trim())
+    .map((line) => /^ */.exec(line)![0].length);
+  return indents.length ? Math.min(...indents) : 0;
+}
+
 /**
  * Brackets the code so SyntaxHighlighter's trim keeps a piece's own leading
  * indentation and blank lines; the transformer takes the brackets off again.
@@ -3074,6 +3145,7 @@ function createDiffTransformer(
   diff: DiffLine[],
   indent: number,
   outerGuides: number[] = [],
+  cut = 0,
 ): Transformer {
   return {
     name: "atif-transcript:diff",
@@ -3100,7 +3172,7 @@ function createDiffTransformer(
       }
       node.properties["data-diff-line"] = kind;
       node.properties["style"] =
-        `display:block;position:relative;min-height:1lh;padding-inline-start:${indent + hang}ch;text-indent:-${hang}ch`;
+        `display:block;position:relative;min-height:1lh;padding-inline-start:${Math.max(0, indent + hang - cut)}ch;text-indent:-${hang}ch`;
       const guideColor =
         kind === "add"
           ? "bg-emerald-600 dark:bg-emerald-400"
@@ -3154,6 +3226,13 @@ function CommandPiece({
     [diff, piece.text],
   );
   const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
+  const cut = useMemo(
+    () =>
+      piece.body
+        ? commonIndent(diff ? diff.map((d) => d.text) : piece.text.split("\n"))
+        : 0,
+    [piece, diff],
+  );
   const parts = piece.parts ?? NO_PARTS;
   const languages = useMemo(
     () => [
@@ -3170,7 +3249,12 @@ function CommandPiece({
         .map((guide) => guide.column - outerCol);
       // Two columns for the diff's green and red guide, left of the body's own.
       return [
-        createDiffTransformer(diff, piece.shift - outerCol + 2, outerGuides),
+        createDiffTransformer(
+          diff,
+          piece.shift - outerCol + 2,
+          outerGuides,
+          cut,
+        ),
         NO_TAB_STOP,
       ];
     }
@@ -3184,6 +3268,13 @@ function CommandPiece({
     const plumbing = parts.filter((part) => part.kind === "plumbing");
     const isPlumbing = (at: number) =>
       plumbing.some((part) => at >= part.start && at < part.end);
+    // The quotes around inline code, muted as a heredoc's delimiters are.
+    const quotes = new Set([
+      ...parts.flatMap((part) =>
+        part.kind === "code" ? [part.start - 1, part.end] : [],
+      ),
+      ...(piece.quote === undefined ? [] : [piece.quote]),
+    ]);
     return [
       {
         name: "atif-transcript:command",
@@ -3227,6 +3318,16 @@ function CommandPiece({
               if (rows[at]) rows[at] = spliceTokens(rows[at], from, to, row);
             });
           }
+          // Each quote a token of its own, to be muted alone.
+          for (const at of quotes) {
+            const line = starts.findLastIndex((start) => start <= at);
+            const column = at - (starts[line] ?? 0);
+            const char = lines[line]?.[column];
+            if (!rows[line] || (char !== "'" && char !== '"')) continue;
+            rows[line] = spliceTokens(rows[line], column, column + 1, [
+              { content: char, offset: 0 },
+            ]);
+          }
           return rows;
         },
         code(node) {
@@ -3237,13 +3338,16 @@ function CommandPiece({
         line(node, number) {
           const lineText = lines[number - 1] ?? "";
           const hang = /^ */.exec(lineText)![0].length + 4;
+          // A body's lines start `cut` columns left, into its block's padding: its common indentation, drawn away
+          // but kept in the text.
+          const start = Math.max(0, baseIndent + hang - cut);
           // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the columns here.
           delete node.properties["class"];
           const index = piece.from + number - 1;
           const readIdx = readLines.get(index);
           node.properties["data-command-line"] = String(index);
           node.properties["style"] =
-            `display:block;position:relative;min-height:1lh;padding-inline-start:${baseIndent + hang}ch;text-indent:-${hang}ch` +
+            `display:block;position:relative;min-height:1lh;padding-inline-start:${start}ch;text-indent:-${hang}ch` +
             (skipped.has(index)
               ? ";opacity:0.45"
               : readIdx !== undefined
@@ -3273,6 +3377,7 @@ function CommandPiece({
           const opens = piece.opens;
           if (
             piece.closes ||
+            (/^['"]$/.test(text) && quotes.has(offset)) ||
             (opens &&
               line === lines.length &&
               text.trim() &&
@@ -3330,7 +3435,7 @@ function CommandPiece({
       },
       NO_TAB_STOP,
     ];
-  }, [piece, guides, skipped, readLines, diff, outerCol, parts]);
+  }, [piece, guides, skipped, readLines, diff, outerCol, parts, cut]);
 
   const highlighted = (
     <SyntaxHighlighter
@@ -3350,10 +3455,10 @@ function CommandPiece({
           "data-body-lines": piece.text.split("\n").length,
         })}
         className="border-muted-foreground/20 block border-s"
-        // Under its command, as far in as the command's own wrapped rows, a rule on its left.
+        // One level under its command, a rule on its left.
         style={{
           marginInlineStart: `${outerCol + (piece.under ?? 0)}ch`,
-          paddingInlineStart: "calc(4ch - 1px)",
+          paddingInlineStart: "calc(2ch - 1px)",
         }}
       >
         {highlighted}
@@ -3748,9 +3853,10 @@ function TaskOutput({ text, failed }: { text: string; failed: boolean }) {
 }
 
 /**
- * Markdown at the popover's small size, folded to its first `lines` when long.
- * `toggle` false: it only fades out at its clamp, with no "Show all" (a
- * subagent's prompt, a task's result).
+ * Markdown at the popover's small size, folded to its first `lines` when
+ * long, faded at its clamp. A click on it (or Enter or Space) unfolds it and
+ * folds it again, as a thinking summary does. `toggle` false: it only fades
+ * out at its clamp (a subagent's prompt, a task's result).
  */
 function Folded({
   text,
@@ -3763,30 +3869,43 @@ function Folded({
 }) {
   const [open, setOpen] = useState(false);
   const long = countLines(text) > lines || text.length > lines * 75;
+  const expandable = long && toggle;
+  const flip = () => setOpen((value) => !value);
   return (
-    <div className="flex flex-col items-start gap-1">
-      <div
-        className={cn(
-          SMALL_TEXT,
-          "w-full",
-          long &&
-            !open &&
-            "overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
-        )}
-        style={long && !open ? { maxHeight: `${lines}lh` } : undefined}
-      >
-        <Markdown text={text} />
-      </div>
-      {long && toggle ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm text-xs outline-none focus-visible:ring-1"
-        >
-          {open ? "Show less" : "Show all"}
-        </button>
-      ) : null}
+    <div
+      {...(expandable && {
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": open,
+        onClick: (event: MouseEvent) => {
+          // A link in it opens the link; text selected in it stays selected.
+          if (
+            (event.target as Element).closest("a") ||
+            selectingIn(event.currentTarget)
+          )
+            return;
+          flip();
+        },
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            flip();
+          }
+        },
+      })}
+      className={cn(
+        SMALL_TEXT,
+        "w-full text-start",
+        expandable &&
+          "focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-1",
+        long &&
+          !open &&
+          "overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",
+      )}
+      style={long && !open ? { maxHeight: `${lines}lh` } : undefined}
+    >
+      <Markdown text={text} />
     </div>
   );
 }
