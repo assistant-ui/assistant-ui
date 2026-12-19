@@ -299,6 +299,9 @@ describe("writeStatepatch's paths", () => {
         writeStatepatch(state, "tree", [{ op: "add", path, value: "x" }]),
       ).toThrow("cannot name __proto__");
     }
+    expect(() => writeStatepatch({}, "__proto__", [])).toThrow(
+      "cannot name __proto__",
+    );
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
   });
 });

@@ -79,7 +79,7 @@ export function followTrajectory<N, R>({
 type Draft = Record<string | number, unknown>;
 
 const UNSAFE =
-  "trajectory: a statepatch path cannot name __proto__, constructor or prototype";
+  "trajectory: a statepatch key or path cannot name __proto__, constructor or prototype";
 
 /**
  * Writes `ops` into a statewire host's state draft at `parent[key]`, so its clients receive them as the same
@@ -91,6 +91,8 @@ export function writeStatepatch(
   key: string | number,
   ops: readonly StatepatchOp[],
 ) {
+  if (key === "__proto__" || key === "constructor" || key === "prototype")
+    throw new Error(UNSAFE);
   const holder = parent as Draft;
   const at = (path: readonly (string | number)[]) => {
     let value: unknown = holder[key];
