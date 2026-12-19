@@ -4,6 +4,7 @@ export { surfaceToOperations } from "./a2ui/snapshot";
 export { surfaceToPresentToolCall } from "./a2ui/present";
 export type { A2uiPresentToolCall } from "./a2ui/present";
 export type {
+  A2uiChildTemplate,
   A2uiCreateSurfaceOperation,
   A2uiCreateSurfaceV09Payload,
   A2uiCreateSurfaceV10Payload,
