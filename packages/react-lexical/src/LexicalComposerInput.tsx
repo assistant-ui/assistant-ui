@@ -6,6 +6,7 @@ import {
   type ReactNode,
   forwardRef,
   useEffect,
+  useState,
 } from "react";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -24,6 +25,7 @@ import {
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   KEY_TAB_COMMAND,
+  type AnyLexicalExtensionArgument,
 } from "lexical";
 import { mergeRegister } from "@lexical/utils";
 import { useAui, useAuiState } from "@assistant-ui/store";
@@ -46,18 +48,24 @@ import { DirectivePlugin } from "./plugins/DirectivePlugin";
 import type { DirectivePluginProps } from "./plugins/DirectivePlugin";
 import { $getCollapsedRuntimeOffset } from "./runtimeOffset";
 
-const composerExtension = defineExtension({
-  name: "@assistant-ui/react-lexical",
-  namespace: "aui-lexical-composer",
-  nodes: [DirectiveNode],
-  dependencies: [
-    PlainTextExtension,
-    configExtension(HistoryExtension, { delay: 1000 }),
-  ],
-  onError: (error) => {
-    console.error("[LexicalComposerInput]", error);
-  },
-});
+const createComposerExtension = (
+  extensions?: readonly AnyLexicalExtensionArgument[],
+) =>
+  defineExtension({
+    name: "@assistant-ui/react-lexical",
+    namespace: "aui-lexical-composer",
+    nodes: [DirectiveNode],
+    dependencies: [
+      PlainTextExtension,
+      configExtension(HistoryExtension, { delay: 1000 }),
+      ...(extensions ?? []),
+    ],
+    onError: (error) => {
+      console.error("[LexicalComposerInput]", error);
+    },
+  });
+
+const composerExtension = createComposerExtension();
 
 export type LexicalComposerInputProps = Omit<
   ComponentPropsWithoutRef<"div">,
@@ -77,6 +85,8 @@ export type LexicalComposerInputProps = Omit<
   directiveChip?: FC<DirectiveChipProps> | undefined;
   /** Custom formatter for serializing/parsing directives. `null` disables prop and default parsing; registered trigger formatters still apply. `undefined` uses the default formatter. */
   formatter?: Unstable_DirectiveFormatter | null | undefined;
+  /** Extra Lexical extensions registered with the composer editor, for custom nodes, themes, and extension plugins (for example `AutoLinkExtension` or a `defineExtension({ name, nodes, theme })` for a custom node). Captured on mount only: changing this prop after mount has no effect, so remount with a React `key` to apply different extensions. Inline arrays are safe and do not recreate the editor. */
+  extensions?: readonly AnyLexicalExtensionArgument[] | undefined;
   /** Custom Lexical plugins rendered inside the composer context, after the built-in plugins. */
   children?: ReactNode | undefined;
 };
@@ -272,6 +282,7 @@ export const LexicalComposerInput = forwardRef<
       directivePluginProps,
       directiveChip,
       formatter: formatterProp,
+      extensions,
       "aria-label": ariaLabel,
       "aria-labelledby": ariaLabelledBy,
       "aria-describedby": ariaDescribedBy,
@@ -283,6 +294,11 @@ export const LexicalComposerInput = forwardRef<
   ) => {
     const isDisabled = useAuiState(
       (s) => s.thread.isDisabled || s.composer.dictation?.inputDisabled,
+    );
+    const [extension] = useState(() =>
+      extensions?.length
+        ? createComposerExtension(extensions)
+        : composerExtension,
     );
     const resolvedFormatter =
       formatterProp === undefined
@@ -297,10 +313,7 @@ export const LexicalComposerInput = forwardRef<
     // Decorator portals render from the composer's own React extension, above its children, so the chip context has to wrap the composer.
     return (
       <DirectiveChipProvider value={directiveChip ?? null}>
-        <LexicalExtensionComposer
-          extension={composerExtension}
-          contentEditable={null}
-        >
+        <LexicalExtensionComposer extension={extension} contentEditable={null}>
           <div
             ref={ref}
             className={
