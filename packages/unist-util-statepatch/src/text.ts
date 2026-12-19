@@ -12,7 +12,7 @@ export const codePointLength = (text: string): number => {
 };
 
 /** The UTF-16 index of code point `offset` in `text`, or -1 past its end. */
-export const utf16Index = (text: string, offset: number): number => {
+const utf16Index = (text: string, offset: number): number => {
   let index = 0;
   for (let remaining = offset; remaining > 0; remaining--) {
     if (index >= text.length) return -1;

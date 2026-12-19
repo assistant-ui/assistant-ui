@@ -6,9 +6,9 @@ type Container = Record<string, unknown> | unknown[];
 const isContainer = (value: unknown): value is Container =>
   typeof value === "object" && value !== null;
 
-const invalid = (op: StatepatchOp) =>
+const invalid = (op: { op: string; path: StatepatchPath }) =>
   new Error(
-    `unist-util-statepatch: cannot ${op.op} at ${"path" in op ? JSON.stringify(op.path) : "the root"}`,
+    `unist-util-statepatch: cannot ${op.op} at ${JSON.stringify(op.path)}`,
   );
 
 /**
@@ -33,7 +33,7 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     value: unknown,
     path: StatepatchPath,
     depth: number,
-    op: StatepatchOp,
+    op: { op: string; path: StatepatchPath },
     change: (target: unknown) => unknown,
   ): unknown => {
     if (depth === path.length) return change(value);
