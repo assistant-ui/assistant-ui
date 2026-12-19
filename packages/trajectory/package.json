@@ -1,7 +1,6 @@
 {
   "name": "@assistant-ui/trajectory",
   "version": "0.0.0",
-  "private": true,
   "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree, its React renderer and its statepatch stream",
   "keywords": [
     "trajectory",
@@ -95,7 +94,11 @@
     "statewire": "^0.38.0",
     "vitest": "^5.1.2"
   },
-  "homepage": "https://www.assistant-ui.com/",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/trajectory#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/assistant-ui/assistant-ui.git",
