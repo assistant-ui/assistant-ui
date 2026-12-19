@@ -1,0 +1,63 @@
+{
+  "name": "react-unist-statepatch",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experimental: draw any unist tree with React components keyed by node type, kept current by statepatch frames, redrawing only the nodes each frame changed",
+  "keywords": [
+    "unist",
+    "react",
+    "statepatch",
+    "streaming",
+    "renderer"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./hast": {
+      "types": "./dist/hast.d.ts",
+      "default": "./dist/hast.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "aui-build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/hast": "^3.0.5",
+    "@types/unist": "^3.0.3",
+    "unist-util-statepatch": "workspace:^"
+  },
+  "peerDependencies": {
+    "@types/react": "*",
+    "react": "^18 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@assistant-ui/trajectory": "workspace:*",
+    "@assistant-ui/x-buildutils": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vitest": "^5.1.2"
+  }
+}

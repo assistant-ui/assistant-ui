@@ -1,6 +1,9 @@
 import { createElement, type ReactNode } from "react";
+import type {
+  TreeComponentProps,
+  TreeComponents,
+} from "react-unist-statepatch";
 import { CodeTokens } from "../react/renderer.tsx";
-import type { TreeComponentProps, TreeComponents } from "../react/renderer.tsx";
 
 const TAGS = [
   "p",

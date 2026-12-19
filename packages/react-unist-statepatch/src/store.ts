@@ -4,9 +4,9 @@ import {
   diffTrees,
   fromStatepatchPath,
   nodeAt,
+  type DiffOptions,
   type StatepatchOp,
 } from "unist-util-statepatch";
-import { diffOptions } from "../wire.ts";
 
 type Listener = () => void;
 
@@ -29,6 +29,11 @@ const slot = (): Slot => ({
 export const indexesOf = (path: string): number[] =>
   path === "" ? [] : path.split(".").map(Number);
 
+export interface TreeStoreOptions {
+  /** What tells a list's nodes apart beside their type when a mount is applied as a diff (`diffTrees`'s `key`). */
+  key?: DiffOptions["key"];
+}
+
 /**
  * A tree that statepatch frames keep current, and who to tell about each
  * change. Each operation's path says which node it changed, so only that
@@ -39,9 +44,11 @@ export const indexesOf = (path: string): number[] =>
 export class TreeStore<T extends Node = Node> {
   private tree: T | undefined;
   private readonly root = slot();
+  private readonly diffOptions: DiffOptions;
 
-  constructor(tree?: T) {
+  constructor(tree?: T, { key }: TreeStoreOptions = {}) {
     this.tree = tree;
+    this.diffOptions = key ? { key } : {};
   }
 
   get(): T | undefined {
@@ -79,7 +86,7 @@ export class TreeStore<T extends Node = Node> {
     const first = ops[0];
     if (first?.op === "mount" && this.tree !== undefined) {
       const ops2 = [
-        ...diffTrees(this.tree, first.value, diffOptions),
+        ...diffTrees(this.tree, first.value, this.diffOptions),
         ...ops.slice(1),
       ];
       return this.apply(ops2);

@@ -14,6 +14,7 @@
  * `pnpm --filter @assistant-ui/chat-tree bench`
  */
 import { act, render } from "@testing-library/react";
+import { gzipSync } from "node:zlib";
 import { memo, type ReactNode } from "react";
 import { applyStatepatch } from "unist-util-statepatch";
 import type { Node, Parent } from "unist";
@@ -22,8 +23,8 @@ import { countingComponents } from "../src/__tests__/counting.tsx";
 import { LONG_ANSWER } from "../src/__tests__/model.ts";
 import { askWeather } from "../src/__tests__/run.ts";
 import type { ConversationNode } from "../src/nodes.ts";
-import { TreeRenderer, type TreeComponents } from "../src/react/renderer.tsx";
-import { TreeStore } from "../src/react/store.ts";
+import { TreeStore, type TreeComponents } from "react-unist-statepatch";
+import { ChatTreeRenderer } from "../src/react/renderer.tsx";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -60,11 +61,7 @@ it("renders per frame", async () => {
   const serverMs = performance.now() - started;
   const wire = frames.map((ops) => `data: ${JSON.stringify(ops)}\n\n`).join("");
   const bytes = wire.length;
-  const gzip = (
-    await new Response(
-      new Blob([wire]).stream().pipeThrough(new CompressionStream("gzip")),
-    ).arrayBuffer()
-  ).byteLength;
+  const gzip = gzipSync(wire).byteLength;
   const nodes = (function count(node: Node): number {
     return (
       1 +
@@ -102,7 +99,7 @@ it("renders per frame", async () => {
     const view = render(<div />);
     return (ops) => {
       tree = applyStatepatch(tree as ConversationNode, ops);
-      view.rerender(<TreeRenderer tree={tree} components={components} />);
+      view.rerender(<ChatTreeRenderer tree={tree} components={components} />);
     };
   });
   measure("memo by identity", (components) => {
@@ -116,7 +113,7 @@ it("renders per frame", async () => {
   });
   measure("TreeRenderer (subscriptions)", (components) => {
     const store = new TreeStore<ConversationNode>();
-    render(<TreeRenderer tree={store} components={components} />);
+    render(<ChatTreeRenderer tree={store} components={components} />);
     return (ops) => store.apply(ops);
   });
 

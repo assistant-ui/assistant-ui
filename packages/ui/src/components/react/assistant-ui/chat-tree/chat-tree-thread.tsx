@@ -6,12 +6,7 @@ import type {
   ToolCallNode,
   ToolResultNode,
 } from "@assistant-ui/chat-tree";
-import {
-  TreeRenderer,
-  useTreeNode,
-  type TreeChat,
-  type TreeComponents,
-} from "@assistant-ui/chat-tree/react";
+import { ChatTreeRenderer, type TreeChat } from "@assistant-ui/chat-tree/react";
 import {
   ArrowUpIcon,
   CheckIcon,
@@ -30,6 +25,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useTreeNode, type TreeComponents } from "react-unist-statepatch";
 import { cn } from "@/lib/utils";
 
 type Props<N = unknown> = { node: N; children?: ReactNode } & Record<
@@ -438,7 +434,7 @@ export function ChatTreeThread({
             </p>
           ) : (
             <div className="mb-6">
-              <TreeRenderer
+              <ChatTreeRenderer
                 tree={chat.tree}
                 components={components}
                 deep={DEEP}

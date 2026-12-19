@@ -43,6 +43,7 @@
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-hast": "^13.2.2",
     "micromark-extension-gfm": "^3.0.0",
+    "react-unist-statepatch": "workspace:^",
     "unist-util-statepatch": "workspace:^"
   },
   "peerDependencies": {

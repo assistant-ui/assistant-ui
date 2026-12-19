@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ConversationNode, ConversationStatus } from "../nodes.ts";
-import { decodeFrames } from "../wire.ts";
-import { TreeStore } from "./store.ts";
-import { useTreeNode } from "./use-tree-node.ts";
+import { TreeStore, useTreeNode } from "react-unist-statepatch";
+import { decodeFrames, diffOptions } from "../wire.ts";
 
 export interface TreeChat {
-  /** The conversation's tree, kept current by the server's frames: pass it to `TreeRenderer`. */
+  /** The conversation's tree, kept current by the server's frames: pass it to `ChatTreeRenderer`. */
   tree: TreeStore<ConversationNode>;
   status: ConversationStatus | "connecting";
   /** Sends the user's message; the answer streams into `tree`. */
@@ -40,7 +39,9 @@ export function useTreeChat({
   api: string;
   id: string;
 }): TreeChat {
-  const [tree] = useState(() => new TreeStore<ConversationNode>());
+  const [tree] = useState(
+    () => new TreeStore<ConversationNode>(undefined, diffOptions),
+  );
   const root = useTreeNode<ConversationNode>(tree);
 
   useEffect(() => {
