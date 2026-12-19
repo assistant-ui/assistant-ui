@@ -1,0 +1,466 @@
+import { describe, expect, it } from "vitest";
+import { fold as foldCommand } from "./index.ts";
+import { roleOf, rolesIn, type PlacedCommand } from "./roles.ts";
+
+const fold = (command: string) => foldCommand(command).text;
+
+/** Each non-structure line of a folded command as one command. */
+function placed(lines: string[]): PlacedCommand[] {
+  return lines.flatMap((text, line) =>
+    /^\s*(?:done|fi|esac|\}|\)|else)\W*$/.test(text) || !text.trim()
+      ? []
+      : [{ line, endLine: line, text: text.trim() }],
+  );
+}
+
+describe("roleOf", () => {
+  it("tells reads, edits and the rest apart", () => {
+    expect(roleOf("grep -qiE 'a|b' $f &&")).toBe("read");
+    expect(roleOf("rm -f RELAUNCH-NEXT.md;")).toBe("edit");
+    expect(roleOf("ls > out.txt")).toBe("edit");
+    expect(roleOf("pnpm build")).toBe("neutral");
+  });
+
+  it("reads a loop's header, break and seq", () => {
+    expect(roleOf("for i in $(seq 1 360); do")).toBe("read");
+    expect(roleOf("break;")).toBe("read");
+    expect(roleOf("for f in *.ts; do rm $f; done")).toBe("edit");
+  });
+
+  it("reads git branch as a list unless it names a branch", () => {
+    expect(roleOf("git branch")).toBe("read");
+    expect(roleOf("git branch &&")).toBe("read");
+    expect(roleOf("git branch |")).toBe("read");
+    expect(roleOf("git branch 2>/dev/null")).toBe("read");
+    expect(roleOf("git branch -a 2> /dev/null | head")).toBe("read");
+    expect(roleOf("git branch --show-current;")).toBe("read");
+    expect(roleOf("git branch feature &&")).toBe("edit");
+    expect(roleOf("git branch -D old")).toBe("edit");
+  });
+
+  it("picks a subcommand from the command's own words", () => {
+    expect(roleOf("git status &&")).toBe("read");
+    expect(roleOf("pnpm 2>&1 |")).toBe("neutral");
+    expect(roleOf("ls src > files.txt")).toBe("edit");
+  });
+
+  it("splits commands at unquoted operators, attached or not", () => {
+    expect(roleOf("git branch; head")).toBe("read");
+    expect(roleOf("git branch&")).toBe("read");
+    expect(roleOf("git status&")).toBe("read");
+    expect(roleOf("git branch>/dev/null")).toBe("read");
+    expect(roleOf("git branch <<< names")).toBe("read");
+    expect(roleOf("sed -e 's/a/ && /' -i f")).toBe("edit");
+    expect(roleOf("sed -n 1p f && sed -i s/a/b/ f")).toBe("edit");
+    expect(roleOf("ls src | wc -l")).toBe("read");
+    expect(roleOf("FOO=1 sudo -E git branch &&")).toBe("read");
+    expect(roleOf("if git branch -a; then")).toBe("read");
+    expect(roleOf("ls # && rm old")).toBe("read");
+    expect(roleOf("env")).toBe("read");
+    expect(roleOf("env | sort")).toBe("read");
+  });
+
+  it("classifies --help, standalone -h/--version, and help subcommands as reads unless redirected", () => {
+    expect(roleOf("npx alto-sdk --help 2>&1")).toBe("read");
+    expect(roleOf("npx alto-sdk pack --help 2>&1")).toBe("read");
+    expect(roleOf("npx --yes alto-sdk -h")).toBe("read");
+    expect(roleOf("npx -h")).toBe("read");
+    expect(roleOf("npx --version")).toBe("read");
+    expect(roleOf("git commit --help")).toBe("read");
+    expect(roleOf("git --no-pager help commit")).toBe("read");
+    expect(roleOf("rm --help")).toBe("read");
+    expect(roleOf("rm --version")).toBe("read");
+    expect(roleOf("alto-sdk -h")).toBe("read");
+    expect(roleOf("npx alto-sdk -h")).toBe("read");
+    expect(roleOf("node --version")).toBe("read");
+    expect(roleOf("pnpm -V")).toBe("read");
+    expect(roleOf("git help commit")).toBe("read");
+    expect(roleOf("pnpm help")).toBe("read");
+    expect(roleOf("npx alto-sdk --help > help.txt")).toBe("edit");
+    expect(roleOf('git commit -m "--help"')).toBe("edit");
+    expect(roleOf("git commit -m --help")).toBe("edit");
+    expect(roleOf("git commit -- --help")).toBe("edit");
+    expect(roleOf("chown -h user file")).toBe("edit");
+    expect(roleOf("npx help")).toBe("neutral");
+    expect(roleOf("psql -h prod -c 'DROP TABLE t'")).toBe("neutral");
+  });
+
+  it("reads gh, board, nomos and curl commands that only look", () => {
+    for (const read of [
+      "gh pr view 11385 -R assistant-ui/assistant-ui",
+      "gh pr checks 11385",
+      "gh run list -L 2",
+      "gh api repos/o/r/pulls/1/comments --jq .",
+      "gh status",
+      "board show AUI-1072 --board AUI",
+      "board tasks --board AUI",
+      "nomos harvest list --since 1d",
+      "nomos blueprints show principles",
+      "nomos wiki search atif",
+      "curl -s https://example.com",
+      "curl -sI https://example.com",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    for (const [command, role] of [
+      ["gh pr merge 1 --admin --squash", "edit"],
+      ["gh pr create --title x", "edit"],
+      ["gh api repos/o/r/issues -f title=x", "neutral"],
+      ["gh api -X DELETE repos/o/r", "neutral"],
+      ["board step add AUI-1 x", "neutral"],
+      ["nomos harvest mark --id h_1 --status fixed", "neutral"],
+      ["curl -X POST https://example.com", "neutral"],
+      ["curl -d a=1 https://example.com", "neutral"],
+      ["curl -o out.html https://example.com", "edit"],
+      ["curl -XPOST https://example.com", "neutral"],
+      ["curl --request=POST https://example.com", "neutral"],
+      ["curl -X GET -X DELETE https://example.com", "neutral"],
+      ["curl -d@body.json https://example.com", "neutral"],
+      ["curl -sd '{}' https://example.com", "neutral"],
+      ["curl -fsSLo out.tgz https://example.com", "edit"],
+      ["curl -sO https://example.com/x.tgz", "edit"],
+      ["curl -D headers.txt https://example.com", "edit"],
+      ["curl -c cookies.txt https://example.com", "edit"],
+      ["curl -sD - -o /dev/null https://example.com", "read"],
+      ["gh api -XDELETE repos/o/r", "neutral"],
+      ["gh api -X=PATCH repos/o/r", "neutral"],
+      ["gh api -ftitle=x repos/o/r/issues", "neutral"],
+      ["gh api -X GET repos/o/r", "read"],
+      ["gh -R owner/repo pr view 1", "read"],
+      ["gh -R owner/repo pr merge 1", "edit"],
+      ["gh search prs foo", "read"],
+      ["gh browse 123", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads an assignment as what its substitutions do", () => {
+    for (const [command, role] of [
+      ["x=1", "read"],
+      ["x=1 y=2;", "read"],
+      ["f=$(grep -l x . | head -1)", "read"],
+      ["f=$(rm -v x)", "edit"],
+      ["f=$(pnpm build)", "neutral"],
+      ["export K=$(git rev-parse HEAD)", "read"],
+      ["export PATH=$PATH:/x", "read"],
+      ["local n=$((i + 1))", "read"],
+      ["n=$(( $(wc -l < f) + 1 ))", "read"],
+      ["readonly V=$(node -p 1)", "read"],
+      ["declare -a xs=(a b)", "read"],
+      ["typeset -i n=1", "read"],
+      ["export K=$(curl -o out https://x)", "edit"],
+      ["f=$(", "read"],
+      ["export f=$(", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads commands that change nothing", () => {
+    for (const read of [
+      "sleep 5",
+      "true",
+      "false",
+      ":",
+      "wait",
+      "sleep 2 && wait",
+      "date +%s",
+      "pwd",
+      "env",
+      "printenv HOME",
+      "whoami",
+      "id -u",
+      "uname -a",
+      "hostname",
+      "which node",
+      "type rm",
+      "command -v rm",
+      "command -V node",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    expect(roleOf(": > f")).toBe("edit");
+    expect(roleOf("env FOO=1 rm x")).toBe("edit");
+    expect(roleOf("command rm x")).toBe("edit");
+  });
+
+  it("reads a program given only a version or help flag", () => {
+    for (const read of [
+      "node -v;",
+      "npm -v;",
+      "pnpm -v",
+      "python -V",
+      "python3 --version",
+      "git --version",
+      "bun -v",
+      "deno --version",
+      "cargo -V",
+      "npx -v",
+      "ant -h",
+      "wrangler --help",
+      "rm -v",
+      "npm version",
+      "kubectl version",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    for (const [command, role] of [
+      ["changeset version", "neutral"],
+      ["npm version patch", "neutral"],
+      ["pytest -v", "neutral"],
+      ["python -v", "neutral"],
+      ["python3 -v", "neutral"],
+      ["vitest -v", "neutral"],
+      ["jest -v", "neutral"],
+      ["mocha -v", "neutral"],
+      ["go -v", "neutral"],
+      ["make -v", "neutral"],
+      ["rsync -v", "neutral"],
+      ["tar -v", "neutral"],
+      ["pytest --version", "read"],
+      ["make --version", "read"],
+      ["python -V", "read"],
+      ["pytest -v tests/", "neutral"],
+      ["npx version", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads subcommands that by convention only look, in any CLI", () => {
+    for (const read of [
+      "ant auth status 2>&1 | head",
+      "ant models list",
+      "ant beta:agents retrieve --agent-id agent_1",
+      "ant auth print-credentials --access-token",
+      "ant --profile work auth status",
+      "gh auth status",
+      "gh version",
+      "vercel ls",
+      "vercel whoami",
+      "vercel env ls production",
+      "vercel inspect my-app.vercel.app",
+      "vercel logs my-app.vercel.app",
+      "vercel --scope team project ls",
+      "wrangler whoami",
+      "wrangler deployments list",
+      "wrangler tail",
+      "wrangler kv key get k --binding KV",
+      "wrangler r2 bucket list",
+      "kubectl get pods -n web",
+      "kubectl -n web get deploy",
+      "kubectl describe pod x",
+      "kubectl logs deploy/web",
+      "kubectl config view",
+      "kubectl config get-contexts",
+      "kubectl auth can-i list pods",
+      "gcloud config list",
+      "gcloud compute instances list",
+      "gcloud projects describe p",
+      "gcloud config get-value project",
+      "gcloud --project p logging read q",
+      "gcloud info",
+      "aws sts get-caller-identity",
+      "aws s3 ls s3://bucket",
+      "aws --profile prod --region us-east-1 ec2 describe-instances",
+      "aws configure list",
+      "aws lambda list-functions",
+      "brew info jq",
+      "brew services list",
+      "pip show requests",
+      "uv pip list",
+      "docker ps --help",
+      "docker image ls",
+      "systemctl status nginx",
+      "launchctl list",
+    ])
+      expect([read, roleOf(read)]).toEqual([read, "read"]);
+    for (const command of [
+      "ant messages create --model m",
+      "ant apply agents",
+      "ant beta:sessions delete s",
+      "vercel",
+      "vercel deploy --prod",
+      "vercel env pull",
+      "wrangler deploy",
+      "wrangler r2 object get b/k",
+      "kubectl apply -f x.yaml",
+      "kubectl delete pod list",
+      "kubectl exec -it web -- ls",
+      "kubectl config set-context dev",
+      "gcloud run deploy web",
+      "gcloud compute ssh vm",
+      "aws s3 rm s3://bucket/key",
+      "aws s3api get-object --bucket b --key k out.txt",
+      "aws ec2 terminate-instances --instance-ids i-1",
+      "aws s3 cp a s3://b/a",
+      "docker run ubuntu ls",
+      "cargo run -- list",
+      "uv run app list",
+      "make status",
+      "bash deploy.sh status",
+      "./deploy.sh status",
+      "deploy.sh status",
+      "ssh host ls",
+      "xargs ls",
+      "gh workflow run ci list",
+      "mytool sync now list",
+      "mytool",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "neutral"]);
+  });
+
+  it("reads the commands inside $( ) and ( ) groups", () => {
+    expect(roleOf('k=$(board add "Fix it" --board AUI 2>&1 |')).toBe("neutral");
+    expect(roleOf('k=$(grep -oE "AUI-[0-9]+" f | head -1)')).toBe("read");
+    expect(roleOf("(cd x && ls)")).toBe("read");
+    expect(roleOf("head -1);")).toBe("read");
+    expect(roleOf("x=$(rm -rf build)")).toBe("edit");
+    expect(roleOf("echo $((1 + 2))")).toBe("read");
+    expect(roleOf('echo "$(ls)"')).toBe("read");
+    expect(roleOf("git commit -m --help")).toBe("edit");
+    for (const [command, role] of [
+      ["find $(printf .) -delete", "edit"],
+      ["git branch $(echo feature)", "edit"],
+      ["echo $(ls) result", "read"],
+      ['echo "$(rm -rf x)"', "edit"],
+      ["[[ -f a && ( -f b || -f c ) ]] && ls", "read"],
+      ["[[ x =~ (rm) ]]", "read"],
+      ["files=(rm mv) && echo ok", "read"],
+      ["echo $(( ((1)) + (rm) ))", "read"],
+      ["cd $(git rev-parse --show-toplevel | head -1)", "read"],
+      ["make) &&", "neutral"],
+      ["[[ -n $(rm -rf x) ]]", "edit"],
+      ["[[ -n $(ls) && -f a ]]", "read"],
+      ["files=($(rm -rf x))", "edit"],
+      ["files=(a b) && ls", "read"],
+      ['[[ "it\'s $(rm -rf x)" ]]', "edit"],
+      ["echo $(( $(rm -rf x) + 1 ))", "edit"],
+      ["[[ '$(rm -rf x)' == literal ]]", "read"],
+      ["cat <(rm -rf x)", "edit"],
+      ["diff <(sort a) <(sort b)", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("leaves a line nested past reading as plain text instead of throwing", () => {
+    const deep = (n: number) =>
+      "echo " + "$(".repeat(n) + "rm x" + ")".repeat(n);
+    expect(roleOf(deep(20))).toBe("edit");
+    expect(roleOf(deep(20000))).toBe("neutral");
+    for (const open of ["(", "$(", "<(", "[[ $("])
+      expect(() => roleOf(open.repeat(3500))).not.toThrow();
+    expect(roleOf("(".repeat(20000) + "ls" + ")".repeat(20000))).toBe(
+      "neutral",
+    );
+  });
+
+  it("ends a [[ ]] test at its own ]], not one inside quotes", () => {
+    expect(roleOf('[[ "a]]b" == x ]] && rm -rf y')).toBe("edit");
+    expect(roleOf("[[ 'a]]' == x ]] && ls")).toBe("read");
+    expect(roleOf("[[ $'a\\']]' == x ]] && rm -rf y")).toBe("edit");
+    expect(roleOf("[[ 'a\\' == x ]] && ls")).toBe("read");
+    expect(roleOf(`[[ "$(printf '%s' "it's")" == x ]] && rm x`)).toBe("edit");
+    expect(roleOf("[[ $(echo ']]') == x ]] && rm x")).toBe("edit");
+  });
+
+  it("reads package managers' and awk's subcommands for what they do", () => {
+    for (const [command, role] of [
+      ["pnpm view react", "read"],
+      ["pnpm exec tsc", "neutral"],
+      ["pip install x", "edit"],
+      ["pip list", "read"],
+      ["git frobnicate", "neutral"],
+      ["gh --repo=o/r pr view 1 -- x", "read"],
+      ["gh pr", "neutral"],
+      [`awk '{print}' f`, "read"],
+      [`awk '{system("rm x")}' f`, "neutral"],
+      ["sort -o out f", "edit"],
+      ["npx -y", "neutral"],
+      ["npx --yes ./bin/thing --help", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+});
+
+describe("rolesIn", () => {
+  it("quiets a loop whose every command reads, its done included", () => {
+    const lines = fold(
+      'for i in $(seq 1 360); do grep -qiE "logged in|error" $f && break; sleep 5; done; tail -3 $f;',
+    ).split("\n");
+    const commands = placed(lines);
+    const { roles, quiet } = rolesIn(lines, commands);
+    expect(roles.every((role) => role === "read")).toBe(true);
+    expect(lines[4]).toBe("done;");
+    expect(quiet.get(4)).toBe(0);
+  });
+
+  it("keeps a loop's structure when one of its commands writes", () => {
+    const lines = fold("for f in *.ts; do cat $f; rm $f; done").split("\n");
+    expect(rolesIn(lines, placed(lines)).quiet.size).toBe(0);
+  });
+
+  it("quiets an if and a group that only read", () => {
+    const lines = fold("if [ -f x ]; then cat x; else ls; fi").split("\n");
+    expect([...rolesIn(lines, placed(lines)).quiet.keys()]).toEqual([2, 4]);
+    const group = fold("( cd ~/a && ls -la; ) ; pnpm build").split("\n");
+    const { quiet } = rolesIn(group, placed(group));
+    expect(group[quiet.keys().next().value!]!.trim()).toMatch(/^\)/);
+  });
+
+  it("keeps a cd that a write runs after, and reads one only reads follow", () => {
+    const lines = fold(
+      "cd ~/.nomos/coordinator; rm -f RELAUNCH-NEXT.md;",
+    ).split("\n");
+    expect(rolesIn(lines, placed(lines)).roles).toEqual(["neutral", "edit"]);
+    const reads = fold("cd ~/a && ls; cat b").split("\n");
+    expect(rolesIn(reads, placed(reads)).roles).toEqual([
+      "read",
+      "read",
+      "read",
+    ]);
+  });
+
+  it("ends a cd's reach at the end of its subshell", () => {
+    const lines = fold("( cd ~/a && ls ); rm x").split("\n");
+    const { roles } = rolesIn(lines, placed(lines));
+    expect(roles[0]).toBe("read");
+    expect(roles.at(-1)).toBe("edit");
+    const inside = fold("( cd ~/a && pnpm build )").split("\n");
+    expect(rolesIn(inside, placed(inside)).roles[0]).toBe("neutral");
+  });
+});
+
+describe("stream filters", () => {
+  it("reads a filter in a pipeline unless it writes a file", () => {
+    expect(
+      roleOf(
+        'gh api repos/assistant-ui/alto/contents/.github/workflows/npm-publish.yml --jq .content | base64 -d | grep -nE "environment|id-token" | head',
+      ),
+    ).toBe("read");
+    expect(roleOf("base64 -i in.bin -o out.txt")).toBe("edit");
+    expect(roleOf("gunzip -c logs.gz | tail -5")).toBe("read");
+    expect(roleOf("gunzip logs.gz")).toBe("edit");
+    expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");
+    expect(roleOf("timeout 5 tail -f log")).toBe("read");
+    expect(roleOf("timeout 120 rm -rf x")).toBe("edit");
+  });
+});
+
+describe("package runners", () => {
+  it("judges the program a runner runs, past its options, a version and env assignments", () => {
+    for (const command of [
+      "CLOUDFLARE_ACCOUNT_ID=abc npx --no-install wrangler deployments list --name alto-sandbox 2>&1 | tail -4",
+      "npx --yes wrangler@4 deployments list --name $w",
+      "npx -y -p wrangler wrangler versions list",
+      "pnpm exec wrangler whoami",
+      "pnpm dlx wrangler versions view 1",
+      "yarn dlx wrangler tail sandbox",
+      "bunx wrangler kv key list --namespace-id x",
+      "bun x wrangler deployments status",
+      "npm exec -- wrangler kv key get k --namespace-id x",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "read"]);
+    expect(roleOf("npx --yes wrangler@4 deploy")).toBe("neutral");
+    expect(roleOf("pnpm exec rm -rf dist")).toBe("edit");
+    // A write left as it was, d1 included.
+    expect(roleOf("wrangler d1 execute db --command 'SELECT 1'")).toBe(
+      "neutral",
+    );
+  });
+});

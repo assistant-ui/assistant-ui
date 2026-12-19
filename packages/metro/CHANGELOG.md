@@ -1,5 +1,11 @@
 # @assistant-ui/metro
 
+## 0.0.19
+
+### Patch Changes
+
+- [#11427](https://github.com/assistant-ui/assistant-ui/pull/11427) [`10c1c4e`](https://github.com/assistant-ui/assistant-ui/commit/10c1c4e9541f680f19eb9ced5141904590664dfa) - fix: the client build of a `"use generative"` file keeps only what the client reaches. Backend, human, and provider tools lose `toModelOutput` and `experimental_onSchemaValidationError` there; a helper that only a TypeScript type, its own body, or other dropped helpers still mention is dropped with its imports; a top-level statement such as `db.on("error", ...)` goes with a binding that only stripped server code used; and the client source map no longer embeds the uncompiled file. ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.18
 
 ### Patch Changes

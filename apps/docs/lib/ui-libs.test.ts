@@ -42,6 +42,6 @@ describe.each(UI_LIBS.map((lib) => [lib.id, lib] as const))("%s", (id, lib) => {
 });
 
 it("finds a library by id", () => {
-  expect(getUiLib("atif-ui")?.registryPrefix).toBe("atif-ui-");
+  expect(getUiLib("trajectory-ui")?.registryPrefix).toBe("trajectory-ui-");
   expect(getUiLib("elements")).toBeUndefined();
 });

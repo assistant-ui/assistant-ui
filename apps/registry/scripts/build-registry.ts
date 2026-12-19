@@ -8,7 +8,12 @@ import {
   type CssDeclarationBlock,
   type CssMediaBlock,
 } from "@assistant-ui/ui/lib/generative-ui-vocabulary-css.ts";
-import { nativeRegistry, registry, vueRegistry } from "../src/registry";
+import {
+  nativeRegistry,
+  registry,
+  registryAliases,
+  vueRegistry,
+} from "../src/registry";
 import { registrySchema, type RegistryItem } from "../src/schema";
 
 const REGISTRY_PATH = path.join(process.cwd(), "dist");
@@ -1342,10 +1347,12 @@ function collectInstallContext(
   const files = new Set(
     item.files?.map((file) => file.target ?? file.path) ?? [],
   );
-  const packages = new Set([
-    ...(item.dependencies ?? []),
-    ...(item.devDependencies ?? []),
-  ]);
+  // A dependency may name a version (`cmdfold@^0.2.0`), as shadcn installs it.
+  const packages = new Set(
+    [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
+      (dependency) => dependency.replace(/(?<=.)@[^/]*$/, ""),
+    ),
+  );
 
   for (const dependency of item.registryDependencies ?? []) {
     const assistantDependencyName =
@@ -1782,5 +1789,9 @@ if (
   entrypoint &&
   import.meta.url === pathToFileURL(path.resolve(entrypoint)).href
 ) {
-  await buildRegistry(registry, vueRegistry, nativeRegistry);
+  await buildRegistry(
+    [...registry, ...registryAliases],
+    vueRegistry,
+    nativeRegistry,
+  );
 }

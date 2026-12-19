@@ -1,0 +1,58 @@
+# `@assistant-ui/trajectory`
+
+> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
+
+The trajectory format: what a coding agent did in a run, as sessions, trajectories and their steps, with a parser and converters from agents' own logs.
+
+The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull/4134), the Agent Trajectory Interchange Format of the Harbor framework, and shares its document shape.
+
+## Reading a document
+
+```ts
+import { parseTrajectory, readAtif } from "@assistant-ui/trajectory";
+
+const document = parseTrajectory(text);
+```
+
+`parseTrajectory` reads a `"trajectories"` document written as JSON lines: a `meta` row first, then session, trajectory, step and extension rows. It accepts schema version `trajectory-v1`, and ATIF v2 (`ATIF-v2.x`). Steps may arrive interleaved, unknown fields and row types are kept or skipped, and a last line cut short mid-write is dropped.
+
+`readAtif` reads an ATIF v2 file from another tool and returns it as a `trajectory-v1` document.
+
+## Converting an agent's logs
+
+```ts
+import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
+
+const document = claudeCode.convert(files);
+```
+
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity), and `codex` and `fromTracehub` (a TraceHub upload) are exported beside them.
+
+Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+## The transcript tree
+
+```ts
+import { highlight, toHast, toTree } from "@assistant-ui/trajectory/tree";
+
+const tree = await highlight(toTree(document));
+```
+
+`toTree` turns a document into the tree a transcript draws: a small [unist](https://github.com/syntax-tree/unist) tree of five node types (`trajectory`, `subagent`, `step`, `call`, `result`) holding the run's structure and relations as fields (a call's status, timing and result; a subagent's notifications folded onto the call that started it; each subagent after the step whose call started it), with everything people read inside as [hast](https://github.com/syntax-tree/hast): prose, thinking and skill instructions from markdown, code, diffs and command output.
+
+Code is a hast `<code>` element with a `language-xx` class. `highlight` adds its colors as `data.tokens`: numbers read three at a time as `[gap, length, class]`, `class` an index into `TOKEN_CLASSES`. Anything that doesn't read `data.tokens` sees plain code. A shell command's folded structure (its pieces, statements and what only connects) is on its call, its script and heredoc bodies code elements of their own.
+
+A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
+
+`toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
+
+## The transcript in React
+
+```tsx
+import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
+
+<TrajectoryTranscript tree={tree} />;
+<TrajectoryTranscript document={document} />;
+```
+
+`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.

@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { fold } from "./index.ts";
+import { fold as foldCommand } from "./index.ts";
+
+const fold = (command: string) => foldCommand(command).text;
 
 const lines = (...l: string[]) => l.join("\n");
 
@@ -248,6 +250,24 @@ const LAYOUTS: [name: string, command: string, folded: string][] = [
     "echo a\\ \necho b",
     lines("echo a\\ ", "echo b"),
   ],
+  [
+    "background jobs in subshells",
+    "(npx tsx server.ts > /tmp/api.log 2>&1 &); (npx vite --port 5173 > /tmp/web.log 2>&1 &);",
+    lines(
+      "(npx tsx server.ts > /tmp/api.log 2>&1 &);",
+      "(npx vite --port 5173 > /tmp/web.log 2>&1 &);",
+    ),
+  ],
+  [
+    "a background job last in a subshell of several",
+    "(cd web && pnpm dev & ) ; ls",
+    lines("(cd web &&", "  pnpm dev & ) ;", "ls"),
+  ],
+  [
+    "a background job in a { } group",
+    "{ sleep 1 & }; echo hi",
+    lines("{", "  sleep 1 &", "};", "echo hi"),
+  ],
   ["blank input", "  \n\t\n", ""],
 ];
 
@@ -342,6 +362,233 @@ describe("fold", () => {
     const start = performance.now();
     fold(command);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("reads a case by its arms, and gives a block's opener and structure lines the role of all it runs", () => {
+    // The wait loop: every command reads, the case's arms only break and echo, so it all reads, `done` too.
+    const loop = foldCommand(
+      `for i in $(seq 1 40); do s=$(gh run view 1 --json status -q .status); case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac; sleep 20; done; echo end`,
+    );
+    expect(loop.text).toBe(
+      [
+        "for i in $(seq 1 40); do",
+        "  s=$(gh run view 1 --json status -q .status);",
+        '  case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac;',
+        "  sleep 20;",
+        "done;",
+        "echo end",
+      ].join("\n"),
+    );
+    expect(loop.commands.map((c) => c.role)).toEqual([
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+    ]);
+    expect(loop.commands[0]).toMatchObject({ structure: [4], quiet: [4] });
+    // An edit inside an `if`: its opener and `fi` are edits too, not reads beside it.
+    const edit = foldCommand("if grep -q x f; then rm f; fi");
+    expect(edit.text).toBe("if grep -q x f; then\n  rm f;\nfi");
+    expect(edit.commands[0]).toMatchObject({
+      role: "edit",
+      structure: [2],
+      quiet: [],
+    });
+    // Nested loops: the inner one's role counts in the outer one's.
+    const nested = foldCommand(
+      "for a in 1 2; do for b in 3 4; do echo $a$b; done; done; for c in 5; do pnpm build; done",
+    );
+    expect(nested.text).toBe(
+      [
+        "for a in 1 2; do",
+        "  for b in 3 4; do",
+        "    echo $a$b;",
+        "  done;",
+        "done;",
+        "for c in 5; do",
+        "  pnpm build;",
+        "done",
+      ].join("\n"),
+    );
+    expect(
+      nested.commands.map((c) => [c.line, c.role, c.structure, c.quiet]),
+    ).toEqual([
+      [0, "read", [4], [4]],
+      [1, "read", [3], [3]],
+      [2, "read", [], []],
+      [5, "neutral", [7], []],
+      [6, "neutral", [], []],
+    ]);
+    // A case laid over lines: each arm by what it runs, the case by all its arms.
+    const arms = foldCommand(
+      'case "$s" in\n  completed*) echo done; break;;\n  *) rm x;;\nesac',
+    );
+    expect(arms.commands.map((c) => [c.line, c.role, c.structure])).toEqual([
+      [0, "edit", [3]],
+      [1, "read", []],
+      [2, "edit", []],
+    ]);
+  });
+
+  it("tells each command's lines and role, in context", () => {
+    const folded = foldCommand(
+      "cd app && rm -f out; for f in *.md; do wc -l $f; done",
+    );
+    expect(folded.text).toBe(
+      lines(
+        "cd app &&",
+        "  rm -f out;",
+        "for f in *.md; do",
+        "  wc -l $f;",
+        "done",
+      ),
+    );
+    expect(folded.role).toBe("edit");
+    expect(folded.commands).toEqual([
+      // The rm depends on the cd: not a read.
+      { line: 0, endLine: 0, role: "neutral", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "edit", structure: [], quiet: [] },
+      // A loop that only reads: its `done` reads with it.
+      { line: 2, endLine: 2, role: "read", structure: [4], quiet: [4] },
+      { line: 3, endLine: 3, role: "read", structure: [], quiet: [] },
+    ]);
+    expect(foldCommand("ls | wc -l").role).toBe("read");
+    expect(foldCommand("pnpm build").role).toBe("neutral");
+    expect(foldCommand("").role).toBe("neutral");
+  });
+
+  it("keeps an inline script as written, its quotes' lines in its command", () => {
+    const script = [
+      'const fs = require("fs");',
+      "for (const f of files) {",
+      "  console.log(f);",
+      "}",
+    ].join("\n");
+    const command = `cd /work/alto && node -e '\n${script}\n' && ls`;
+    const folded = foldCommand(command);
+    expect(folded.text).toBe(
+      `cd /work/alto &&\n  node -e '\n${script}\n' &&\n  ls`,
+    );
+    expect(folded.commands.map((c) => [c.line, c.endLine, c.role])).toEqual([
+      [0, 0, "read"],
+      [1, 6, "read"],
+      [7, 7, "read"],
+    ]);
+    const [code] = folded.parts.filter((p) => p.kind === "code");
+    expect(code).toMatchObject({ language: "javascript" });
+    expect(folded.text.slice(code!.start, code!.end)).toBe(`\n${script}\n`);
+  });
+
+  it("reads a command over its continuations, quoted lines and heredoc bodies", () => {
+    const folded = foldCommand(
+      "node -e '\nconsole.log(1)' > out.txt && cat <<'EOF' | tee a.md\n# hi\nEOF\nls",
+    );
+    expect(folded.commands.map((c) => [c.line, c.endLine, c.role])).toEqual([
+      [0, 1, "edit"],
+      [2, 4, "edit"],
+      [5, 5, "read"],
+    ]);
+  });
+
+  it("reads each row of a substitution laid over several rows as a command", () => {
+    const folded = foldCommand(
+      lines(
+        "k=$(",
+        "  ls 2>&1 | # it's a comment",
+        "    rm -f x",
+        ");",
+        "echo $k",
+      ),
+    );
+    // `k=$(` takes the role of all it runs, an edit here.
+    expect(folded.commands.map((c) => [c.line, c.role])).toEqual([
+      [0, "edit"],
+      [1, "read"],
+      [2, "edit"],
+      [4, "read"],
+    ]);
+  });
+
+  it("gives an assignment the role of its substitutions, its lines quiet with them", () => {
+    const folded = foldCommand(
+      'cd /work/node_modules/@assistant-ui/core/dist && f=$(grep -rl "ThreadPrimitiveMessages" --include=*.d.ts . | grep -i ThreadMessages | head -1); echo $f;',
+    );
+    expect(folded.text).toBe(
+      lines(
+        "cd /work/node_modules/@assistant-ui/core/dist &&",
+        "  f=$(",
+        '    grep -rl "ThreadPrimitiveMessages" --include=*.d.ts . |',
+        "      grep -i ThreadMessages |",
+        "      head -1",
+        "  );",
+        "echo $f;",
+      ),
+    );
+    expect(folded.role).toBe("read");
+    expect(folded.commands).toEqual([
+      { line: 0, endLine: 0, role: "read", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "read", structure: [5], quiet: [5] },
+      { line: 2, endLine: 2, role: "read", structure: [], quiet: [] },
+      { line: 3, endLine: 3, role: "read", structure: [], quiet: [] },
+      { line: 4, endLine: 4, role: "read", structure: [], quiet: [] },
+      { line: 6, endLine: 6, role: "read", structure: [], quiet: [] },
+    ]);
+    // One that runs a build is neutral, opening line and all, and its `)` isn't quiet.
+    const build = foldCommand("v=$(pnpm build | tail -1); echo $v");
+    expect(build.commands.map((c) => [c.line, c.role, c.quiet])).toEqual([
+      [0, "neutral", []],
+      [1, "neutral", []],
+      [2, "read", []],
+      [4, "read", []],
+    ]);
+    // An outer substitution counts an inner one's.
+    const nested = foldCommand("x=$(a=$(ls | head -1 && wc -l f) && rm $a)");
+    expect(nested.commands.map((c) => c.role)).toEqual([
+      "edit",
+      "read",
+      "read",
+      "read",
+      "read",
+      "edit",
+    ]);
+  });
+
+  it("finds the plumbing and the code in other languages, heredoc bodies too", () => {
+    const folded = foldCommand(
+      `gh api x 2>/dev/null | python3 -c "print(1)" && python3 - <<'EOF'\nimport os\nEOF`,
+    );
+    expect(
+      folded.parts.map((part) => [
+        part.kind === "code" ? part.language : part.kind,
+        folded.text.slice(part.start, part.end),
+      ]),
+    ).toEqual([
+      ["plumbing", "2>/dev/null"],
+      ["plumbing", "|"],
+      ["python", "print(1)"],
+      ["plumbing", "&&"],
+      ["python", "import os"],
+    ]);
+  });
+
+  it("keeps a background job's subshell as written, its role and plumbing", () => {
+    const command =
+      "(npx tsx server.ts > /tmp/api.log 2>&1 &); (npx vite --port 5173 > /tmp/web.log 2>&1 &);";
+    const folded = foldCommand(command);
+    expect(folded.text.replace(/\n/g, " ")).toBe(command);
+    // Each writes its log.
+    expect(folded.commands.map((c) => [c.line, c.role])).toEqual([
+      [0, "edit"],
+      [1, "edit"],
+    ]);
+    expect(
+      folded.parts.map((part) => folded.text.slice(part.start, part.end)),
+    ).toEqual(["2>&1", ";", "2>&1", ";"]);
+    expect(foldCommand("(pnpm dev &) && ls").commands).toEqual([
+      { line: 0, endLine: 0, role: "neutral", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "read", structure: [], quiet: [] },
+    ]);
   });
 
   it.each(commands)("folds its own output to itself: %j", (command) => {

@@ -1,5 +1,11 @@
 # @assistant-ui/agent-launcher
 
+## 0.1.19
+
+### Patch Changes
+
+- [#11418](https://github.com/assistant-ui/assistant-ui/pull/11418) [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af) - `launch` passes the message to `claude` after `--plugin-dir` and `--`, so a prompt that starts with `-` or equals a `claude` subcommand name is sent as the first message instead of being read as an option or command. ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.18
 
 ### Patch Changes

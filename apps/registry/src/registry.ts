@@ -1090,46 +1090,77 @@ const elementsRegistryItems: RegistryItem[] = [
   }),
 ];
 
-// atif-ui: a UI library of its own, with its own gallery at /ui/atif-ui. Its
-// items share the `atif-ui-` prefix and build on the elements family.
-const atifUiFile = (file: string) => ({
+// trajectory-ui: a UI library of its own, with its own gallery at
+// /ui/trajectory-ui. Its items share the `trajectory-ui-` prefix and build on
+// the elements family.
+const trajectoryUiFile = (file: string) => ({
   type: "registry:component" as const,
-  path: `components/assistant-ui/atif-ui/${file}`,
-  sourcePath: `../../packages/ui/src/components/react/assistant-ui/atif-ui/${file}`,
+  path: `components/assistant-ui/trajectory-ui/${file}`,
+  sourcePath: `../../packages/ui/src/components/react/assistant-ui/trajectory-ui/${file}`,
 });
 
-const atifUiRegistryItems: RegistryItem[] = [
+const trajectoryUiRegistryItems: RegistryItem[] = [
   {
-    name: "atif-ui-core",
+    name: "trajectory-ui-core",
     type: "registry:component",
-    title: "atif-ui core",
+    title: "trajectory-ui core",
     description:
-      "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries Transcript reads.",
-    files: [atifUiFile("atif.ts")],
+      "Coding-agent trajectories as types, a reader for trajectories JSONL documents, and the lineage, totals, and summaries Transcript reads.",
+    files: [trajectoryUiFile("trajectory.ts")],
     registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
   },
   {
-    name: "atif-ui-transcript",
+    name: "trajectory-ui-transcript",
     type: "registry:component",
     title: "Transcript",
     description:
-      "An ATIF v2.0 run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals.",
+      "A coding-agent run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals.",
     files: [
-      atifUiFile("transcript.tsx"),
-      atifUiFile("response-popover.tsx"),
-      atifUiFile("heredoc.ts"),
-      atifUiFile("statements.ts"),
+      trajectoryUiFile("transcript.tsx"),
+      trajectoryUiFile("response-popover.tsx"),
+      trajectoryUiFile("heredoc.ts"),
+      trajectoryUiFile("statements.ts"),
+      trajectoryUiFile("command-text.ts"),
     ],
-    dependencies: ["cmdfold", "lucide-react", "react-markdown", "remark-gfm"],
+    dependencies: [
+      "cmdfold@^0.2.0",
+      "lucide-react",
+      "react-markdown",
+      "remark-gfm",
+    ],
     radixDependencies: ["radix-ui"],
     baseDependencies: ["@base-ui/react"],
     registryDependencies: [
       "https://r.assistant-ui.com/elements-shiki-highlighter.json",
       "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
+      "https://r.assistant-ui.com/trajectory-ui-core.json",
     ],
   },
 ];
+
+/**
+ * trajectory-ui's items under the names they first shipped with, so an
+ * install command naming one still resolves. Each only installs its
+ * successor; the build emits them, and the docs list only the successors.
+ */
+export const registryAliases: RegistryItem[] = (
+  [
+    ["atif-ui-core", "trajectory-ui-core"],
+    ["atif-ui-transcript", "trajectory-ui-transcript"],
+  ] as const
+).map(([name, target]) => {
+  const url = `https://r.assistant-ui.com/${target}.json`;
+  return {
+    name,
+    type: "registry:component",
+    title: target,
+    description: `Installs ${target}, this item's new name.`,
+    registryDependencies: [url],
+    registryDependencyUsageExemptions: {
+      [url]: `Installs ${target} under its former name.`,
+    },
+  };
+});
 
 export const registry: RegistryItem[] = [
   {
@@ -1149,7 +1180,7 @@ export const registry: RegistryItem[] = [
     dependencies: ["cn"],
   },
   ...elementsRegistryItems,
-  ...atifUiRegistryItems,
+  ...trajectoryUiRegistryItems,
   {
     name: "shimmer-style",
     type: "registry:style",

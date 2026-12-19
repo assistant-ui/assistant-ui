@@ -4867,10 +4867,10 @@ importers:
         specifier: ^2.15.0
         version: 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -4932,7 +4932,7 @@ importers:
         specifier: ^4.0.201
         version: 4.0.201(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -4944,7 +4944,7 @@ importers:
         specifier: workspace:^
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/x-buildutils':
@@ -5152,7 +5152,7 @@ importers:
         specifier: ^0.3.3
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
       nanoid:
         specifier: ^6.0.2
@@ -5308,7 +5308,7 @@ importers:
   packages/eve:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -5461,7 +5461,7 @@ importers:
         specifier: ^7.0.15
         version: 7.0.15
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -5665,7 +5665,7 @@ importers:
   packages/react:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -5677,7 +5677,7 @@ importers:
         specifier: ^0.3.3
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
       radix-ui:
         specifier: ^1.8.4
@@ -5735,16 +5735,16 @@ importers:
   packages/react-a2a:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.15
+        specifier: ^0.0.16
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -5784,16 +5784,16 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.15
+        specifier: ^0.0.16
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
       fast-json-patch:
         specifier: ^3.1.3
@@ -5842,7 +5842,7 @@ importers:
   packages/react-ai-sdk:
     dependencies:
       '@assistant-ui/ai-sdk':
-        specifier: ^0.0.22
+        specifier: ^0.0.23
         version: link:../ai-sdk
       ai:
         specifier: ^7.0.101
@@ -5986,7 +5986,7 @@ importers:
   packages/react-generative-ui:
     dependencies:
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.15
+        specifier: ^0.0.16
         version: link:../generative-ui
     devDependencies:
       '@assistant-ui/react':
@@ -6020,7 +6020,7 @@ importers:
   packages/react-google-adk:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6032,7 +6032,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6109,7 +6109,7 @@ importers:
   packages/react-ink:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -6121,7 +6121,7 @@ importers:
         specifier: workspace:^
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
       diff:
         specifier: ^9.0.0
@@ -6167,7 +6167,7 @@ importers:
   packages/react-ink-markdown:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6210,7 +6210,7 @@ importers:
   packages/react-langchain:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6219,7 +6219,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6256,10 +6256,10 @@ importers:
   packages/react-langgraph:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/react-langchain':
-        specifier: ^0.1.0
+        specifier: ^0.1.1
         version: link:../react-langchain
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6268,7 +6268,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6537,7 +6537,7 @@ importers:
   packages/react-opencode:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6598,7 +6598,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.61
+        specifier: ^0.3.62
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -6641,7 +6641,7 @@ importers:
   packages/react-streamdown:
     dependencies:
       '@assistant-ui/react-markdown':
-        specifier: ^0.14.28
+        specifier: ^0.14.29
         version: link:../react-markdown
       '@types/hast':
         specifier: ^3.0.5
@@ -7025,7 +7025,7 @@ importers:
   packages/solid:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7092,7 +7092,7 @@ importers:
   packages/svelte:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.42
+        specifier: ^0.3.43
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7152,6 +7152,58 @@ importers:
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.5.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/trajectory:
+    dependencies:
+      '@base-ui/react':
+        specifier: ^1.9.0
+        version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      cmdfold:
+        specifier: workspace:^
+        version: link:../cmdfold
+      lucide-react:
+        specifier: ^1.91.0
+        version: 1.91.0(@types/react@19.3.4)(react@19.3.1)
+      mdast-util-from-markdown:
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@11.0.0)
+      mdast-util-gfm:
+        specifier: ^3.1.0
+        version: 3.1.0(supports-color@11.0.0)
+      mdast-util-to-hast:
+        specifier: ^13.2.2
+        version: 13.2.2
+      micromark-extension-gfm:
+        specifier: ^3.0.0
+        version: 3.0.0
+      shiki:
+        specifier: ^4.6.1
+        version: 4.6.1
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      hast-util-to-html:
+        specifier: ^9.0.5
+        version: 9.0.7
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -7372,6 +7424,22 @@ importers:
       vue-tsc:
         specifier: ^3.4.1
         version: 3.4.1(@typescript/typescript6@6.0.2)
+
+  packages/unist-util-statepatch:
+    dependencies:
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      statewire:
+        specifier: ^0.38.0
+        version: 0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/variants:
     devDependencies:
@@ -22735,6 +22803,18 @@ packages:
       ws:
         optional: true
 
+  statewire@0.38.0:
+    resolution: {integrity: sha512-rTlhN50tN4tQMvJ55LPwEsr6IzF4ovcKc9I6bHc+he0dlIZpdSAMeF6eLQKU79z39uOke6frQ42Qouf3otLOXg==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      react: ^18 || ^19
+      ws: ^8.22.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
+      ws:
+        optional: true
+
   statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz:
     resolution: {integrity: sha512-obRxoAHjUOie+ZJ82LefDtlyLHJ7B4q17b5fOtb38hiijP4LiuPcL4MBwvpbzA8gEqx56Mxey0EFNhBaOFm13Q==, tarball: file:templates/cloud-harness/vendor/statewire-0.19.3.tgz}
     version: 0.19.3
@@ -23102,6 +23182,16 @@ packages:
     resolution: {integrity: sha512-mXoUYdROkNy8I+bN7lq+FOke05w3YMOPUbW8e5Q5EM5g2zEieo/QUW1jdZD1ImbbmTPGnH9t3t2vY4AmNSwASw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
+
+  toolport@0.4.4:
+    resolution: {integrity: sha512-+dqOFh3veZSHf8/hUyT2nNmbFBUdK5jN3JAdqlUihXb0P3LXksxHEiYTS8xOatA7T9oHhwdgr0bMdCXmh+5fzw==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      tsx: ^4.20.6
+    peerDependenciesMeta:
+      tsx:
+        optional: true
 
   toqr@0.1.1:
     resolution: {integrity: sha512-FWAPzCIHZHnrE/5/w9MPk0kK25hSQSH2IKhYh9PyjS3SG/+IEMvlwIHbhz+oF7xl54I+ueZlVnMjyzdSwLmAwA==}
@@ -42941,6 +43031,19 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
+  statewire@0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2):
+    dependencies:
+      '@assistant-ui/passport': 0.1.6
+      '@assistant-ui/tap': 0.9.28(@types/react@19.3.4)(react@19.3.1)
+      react: 19.3.1
+      toolport: 0.4.4(tsx@4.23.16)
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.5.0
+      ws: 8.23.2
+    transitivePeerDependencies:
+      - '@types/react'
+      - tsx
+
   statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1):
     dependencies:
       '@assistant-ui/tap': link:packages/tap
@@ -43334,6 +43437,12 @@ snapshots:
   toolport@0.3.2:
     dependencies:
       '@modelcontextprotocol/client': 2.5.0
+      tsx: 4.23.16
+
+  toolport@0.4.4(tsx@4.23.16):
+    dependencies:
+      '@modelcontextprotocol/client': 2.5.0
+    optionalDependencies:
       tsx: 4.23.16
 
   toqr@0.1.1: {}
