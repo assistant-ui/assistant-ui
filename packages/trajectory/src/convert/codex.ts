@@ -147,7 +147,7 @@ function commandOf(v: unknown): string | undefined {
   return v.join(" ");
 }
 
-/** A call's canonical overlay , for Codex's shell tools and its web search. */
+/** A call's canonical overlay, for Codex's shell tools and its web search. */
 function canonicalOf(name: string, args: Json): CanonicalAction | undefined {
   if (
     name === "shell" ||
