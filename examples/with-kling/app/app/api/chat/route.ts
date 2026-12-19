@@ -1,6 +1,13 @@
 import { openai } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { convertToModelMessages, streamText } from "ai";
+import { z } from "zod";
+
+const chatRequestSchema = z.object({
+  messages: z.array(z.any()),
+  system: z.string().optional(),
+  tools: z.record(z.string(), z.any()).optional(),
+});
 
 // Refuses cross-origin browser requests so another origin cannot spend this app's model key or drive its tools. This is not authentication: add your own before you deploy the app publicly.
 function isAllowedRequestContext(req: Request) {
@@ -29,7 +36,22 @@ export async function POST(req: Request) {
     );
   }
 
-  const { messages, system, tools } = await req.json();
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  const parsed = chatRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return Response.json(
+      { error: "Invalid chat request payload." },
+      { status: 400 },
+    );
+  }
+
+  const { messages, system, tools } = parsed.data;
   const aiSDKTools = { ...frontendTools(tools ?? {}) };
   const result = streamText({
     abortSignal: req.signal,

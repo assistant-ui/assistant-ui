@@ -1,6 +1,6 @@
 # with-kling
 
-Connects `assistant-ui` (`@assistant-ui/react-mcp`) directly to the official **Kling AI Remote MCP** servers using Streamable HTTP and OAuth 2.1 (PKCE + Dynamic Client Registration), with zero manual API key setup.
+Connects `assistant-ui` (`@assistant-ui/react-mcp`) directly to the official **Kling AI Remote MCP** servers using Streamable HTTP and OAuth 2.1 (PKCE + Dynamic Client Registration), without a Kling API key; running the chat app still requires `OPENAI_API_KEY`.
 
 ## Endpoints
 
