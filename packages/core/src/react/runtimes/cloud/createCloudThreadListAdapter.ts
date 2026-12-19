@@ -47,6 +47,7 @@ export type CloudThreadListAdapterOptions = {
 
   /** Returns the external id for a new cloud thread, which is created once this resolves; `threadId` is the `id` of the thread list item being saved. */
   create?: ((threadId: string) => Promise<ThreadData>) | undefined;
+  /** Receives the cloud thread id with cloud, or the external id returned by create for an in-memory thread. */
   delete?: ((threadId: string) => Promise<void>) | undefined;
   /**
    * Milliseconds a running reply may go without a heartbeat before it shows
@@ -198,6 +199,15 @@ export const createCloudThreadListAdapter = (
     inMemory.initialize = async (threadId, options) => {
       const result = await getOptions().create?.(threadId);
       return inMemory.register(threadId, result?.externalId, options?.custom);
+    };
+    const forget = inMemory.delete.bind(inMemory);
+    inMemory.delete = async (remoteId?: string) => {
+      if (remoteId === undefined) return;
+      const thread = await inMemory.fetch(remoteId).catch(() => undefined);
+      if (thread?.externalId !== undefined) {
+        await getOptions().delete?.(thread.externalId);
+      }
+      return forget(remoteId);
     };
     return Object.assign(inMemory, { __internal_scopeId: scopeId });
   }
