@@ -1848,6 +1848,44 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(bodies[1]!.querySelectorAll("[data-diff-line]").length).toBe(0);
   });
 
+  it("draws an Edit hunk's indent guides on its code, its shared indentation and all", async () => {
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "indented",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/a.ts",
+                old_string: "    if (a) {\n      b();\n    }",
+                new_string: "    if (a) {\n      c();\n    }",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+    const lines = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="atif-transcript-diff"] [data-diff-line]',
+      ),
+    ];
+    await waitFor(() => expect(lines().length).toBe(4), { timeout: 4000 });
+    // Each line's own guide (the diff's colour) at 0; the `if` block's code guide under its `if`: the text from
+    // column 2, the hunk's 4 shared spaces, then column 0 of the code.
+    const guides = (line: HTMLElement) =>
+      [...line.querySelectorAll<HTMLElement>(".w-px")]
+        .map((g) => g.style.left)
+        .filter((left) => left !== "0px");
+    const [first, removed, added, last] = lines();
+    expect(guides(first!)).toEqual([]);
+    expect(guides(removed!)).toEqual(["6ch"]);
+    expect(guides(added!)).toEqual(["6ch"]);
+    expect(guides(last!)).toEqual([]);
+  });
+
   it("renders inline diffs for Edit, MultiEdit, Write, and apply_patch, and omits them for failed edits", async () => {
     render(
       <AtifTranscript

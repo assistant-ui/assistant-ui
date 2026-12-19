@@ -3132,13 +3132,25 @@ const element = (className: string, style: string): HastElement => ({
   children: [],
 });
 
+/**
+ * A diff's lines (a heredoc overwrite's, an Edit's or Write's hunk), each
+ * coloured by its kind with its green or red guide at column 0 and its text
+ * from `indent`. `cut` is the indentation drawn away from every line (a
+ * heredoc body's shared indentation; 0 for a hunk, drawn as written), and
+ * `outerGuides` are the command's guides, at columns from the line's start.
+ * The code's own indent guides are placed on the text as it is drawn: after
+ * the cut, at the lines' shared indentation.
+ */
 function createDiffTransformer(
   diff: DiffLine[],
   indent: number,
   outerGuides: number[] = [],
   cut = 0,
 ): Transformer {
-  const inner = codeGuidesOf(diff.map((d) => d.text));
+  const texts = diff.map((d) => d.text);
+  const inner = codeGuidesOf(texts);
+  // codeGuidesOf counts its columns from the lines' shared indentation; the cut takes that much away, or none of it.
+  const shared = indent - cut + commonIndent(texts);
   return {
     name: "atif-transcript:diff",
     preprocess: (code) =>
@@ -3173,7 +3185,7 @@ function createDiffTransformer(
             : "bg-muted-foreground/20";
       for (const offset of [
         ...outerGuides,
-        ...(inner[number - 1] ?? []).map((column) => indent + column),
+        ...(inner[number - 1] ?? []).map((column) => shared + column),
       ]) {
         node.children.push(
           element(
