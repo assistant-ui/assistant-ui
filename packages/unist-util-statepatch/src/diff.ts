@@ -6,17 +6,18 @@ type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const keyOf = (value: unknown): unknown =>
-  isObject(value) && isObject(value.data) ? value.data.key : undefined;
+/** `node.data.key`: the key nodes are matched by unless `DiffOptions.key` says otherwise. */
+const dataKey = (node: Json): unknown =>
+  isObject(node.data) ? node.data.key : undefined;
 
-/** Whether two list items are the same node, so it is diffed in place rather than replaced. */
-const sameItem = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b))
-    return Array.isArray(a) && Array.isArray(b);
-  if (!isObject(a) || !isObject(b)) return false;
-  return a.type === b.type && keyOf(a) === keyOf(b);
-};
+export interface DiffOptions {
+  /**
+   * The key that tells a list's nodes apart, beside their `type`: two nodes
+   * with different keys are never diffed into each other. Defaults to
+   * `node.data.key`.
+   */
+  key?: (node: Json) => unknown;
+}
 
 /**
  * The size of `value` as JSON when it is at most `limit`, otherwise any
@@ -56,7 +57,7 @@ const jsonSizeAtMost = (value: unknown, limit: number): number => {
  * - text that grows at its end is one `add` at the end of the string;
  * - a list that grows at its end (children, `data.tokens`) gets one `add` per
  *   new item at the end;
- * - nodes are matched by `type` and `data.key`, so an inserted or removed
+ * - nodes are matched by `type` and `data.key` (or `options.key`), so an inserted or removed
  *   child shifts its siblings instead of rewriting them;
  * - a changed node is diffed field by field, unless replacing it whole is
  *   smaller; a node that only grows at its ends is never replaced.
@@ -66,7 +67,20 @@ const jsonSizeAtMost = (value: unknown, limit: number): number => {
  * changed part. `applyStatepatch(from, diffTrees(from, to))` deeply
  * equals `to`.
  */
-export function diffTrees(from: unknown, to: unknown): StatepatchOp[] {
+export function diffTrees(
+  from: unknown,
+  to: unknown,
+  { key: keyOf = dataKey }: DiffOptions = {},
+): StatepatchOp[] {
+  /** Whether two list items are the same node, so it is diffed in place rather than replaced. */
+  const sameItem = (a: unknown, b: unknown): boolean => {
+    if (a === b) return true;
+    if (Array.isArray(a) || Array.isArray(b))
+      return Array.isArray(a) && Array.isArray(b);
+    if (!isObject(a) || !isObject(b)) return false;
+    return a.type === b.type && keyOf(a) === keyOf(b);
+  };
+
   const ops: StatepatchOp[] = [];
   // Operations other than appends so far: a branch whose changes are all
   // appends is never replaced whole.

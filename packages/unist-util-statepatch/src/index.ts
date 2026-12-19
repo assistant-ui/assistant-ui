@@ -1,5 +1,5 @@
 export { applyStatepatch } from "./apply.ts";
-export { diffTrees } from "./diff.ts";
+export { diffTrees, type DiffOptions } from "./diff.ts";
 export {
   fromStatepatchPath,
   indexPath,
