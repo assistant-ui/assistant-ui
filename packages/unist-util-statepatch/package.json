@@ -41,11 +41,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@types/unist": "^3.0.3",
-    "statewire": "^0.38.0"
+    "@types/unist": "^3.0.3"
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
+    "statewire": "^0.38.0",
     "vitest": "^5.1.2"
   },
   "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/unist-util-statepatch#readme",

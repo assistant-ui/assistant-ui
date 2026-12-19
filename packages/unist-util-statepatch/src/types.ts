@@ -1,5 +1,3 @@
-import type { Statewire } from "statewire";
-
 /** Where an operation applies: object keys and list (or code point) indexes from the tree's root. */
 export type StatepatchPath = readonly (string | number)[];
 
@@ -19,4 +17,8 @@ export type MountOp = { op: "mount"; value: unknown };
  * - `replace`: sets the object key or list item at `path` to `value`.
  * - `remove`: deletes the object key, or removes the list item, at `path`.
  */
-export type StatepatchOp = MountOp | Statewire.Op;
+export type StatepatchOp =
+  | MountOp
+  | { op: "add"; path: StatepatchPath; value: unknown }
+  | { op: "replace"; path: StatepatchPath; value: unknown }
+  | { op: "remove"; path: StatepatchPath };

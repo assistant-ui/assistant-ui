@@ -429,7 +429,7 @@ export interface TrajectoryWithSteps {
 }
 
 /** The RFC's in-memory form of a `"trajectories"` document. */
-export interface AtifTrajectoriesDocument {
+export interface TrajectoryDocument {
   meta: DocumentMeta;
   sessions?: SessionRecord[];
   trajectories: TrajectoryWithSteps[];
@@ -526,7 +526,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * arrive interleaved, and an unparseable last line (a write cut short) is
  * dropped. An `"events"` stream has to be consolidated first.
  */
-export function parseAtif(text: string): AtifTrajectoriesDocument {
+export function parseTrajectory(text: string): TrajectoryDocument {
   const lines = text.split("\n").filter((line) => line.trim() !== "");
   const rows: unknown[] = [];
   for (const [index, line] of lines.entries()) {
@@ -554,7 +554,7 @@ export function parseAtif(text: string): AtifTrajectoriesDocument {
     );
   }
 
-  const document: AtifTrajectoriesDocument = {
+  const document: TrajectoryDocument = {
     meta: meta as unknown as DocumentMeta,
     trajectories: [],
   };
@@ -613,19 +613,21 @@ export function parseAtif(text: string): AtifTrajectoriesDocument {
 }
 
 /** Milliseconds since the epoch for an RFC 3339 timestamp, if it parses. */
-export function atifTime(value: Timestamp | undefined): number | undefined {
+export function trajectoryTime(
+  value: Timestamp | undefined,
+): number | undefined {
   if (value === undefined) return undefined;
   const ms = Date.parse(value);
   return Number.isNaN(ms) ? undefined : ms;
 }
 
 /** Milliseconds from `start` to `end`, when both are known. */
-export function atifDuration(
+export function trajectoryDuration(
   start: Timestamp | undefined,
   end: Timestamp | undefined,
 ): number | undefined {
-  const from = atifTime(start);
-  const to = atifTime(end);
+  const from = trajectoryTime(start);
+  const to = trajectoryTime(end);
   return from === undefined || to === undefined ? undefined : to - from;
 }
 
@@ -647,7 +649,7 @@ const callsLlm = (step: Step) =>
  * reported one. A document carrying a single session with `final_metrics`
  * keeps the producer's numbers.
  */
-export function atifTotals(document: AtifTrajectoriesDocument): FinalMetrics {
+export function trajectoryTotals(document: TrajectoryDocument): FinalMetrics {
   const [only, ...others] = document.sessions ?? [];
   if (only?.session.final_metrics && others.length === 0) {
     return only.session.final_metrics;
@@ -665,12 +667,14 @@ export function atifTotals(document: AtifTrajectoriesDocument): FinalMetrics {
     ),
   ];
   const starts = document.trajectories.flatMap((entry) => [
-    atifTime(entry.trajectory.start_time),
-    ...entry.steps.map((step) => atifTime(step.start_time)),
+    trajectoryTime(entry.trajectory.start_time),
+    ...entry.steps.map((step) => trajectoryTime(step.start_time)),
   ]);
   const ends = document.trajectories.flatMap((entry) => [
-    atifTime(entry.trajectory.end_time),
-    ...entry.steps.map((step) => atifTime(step.end_time ?? step.start_time)),
+    trajectoryTime(entry.trajectory.end_time),
+    ...entry.steps.map((step) =>
+      trajectoryTime(step.end_time ?? step.start_time),
+    ),
   ]);
   const known = (values: (number | undefined)[]) =>
     values.filter((value) => value !== undefined);
@@ -702,7 +706,7 @@ export function atifTotals(document: AtifTrajectoriesDocument): FinalMetrics {
 }
 
 /** Every model a document names, in the order it first names them. */
-export function atifModels(document: AtifTrajectoriesDocument): string[] {
+export function trajectoryModels(document: TrajectoryDocument): string[] {
   const names = document.trajectories.flatMap((entry) => [
     entry.trajectory.agent?.model?.name,
     ...entry.steps.map((step) => step.model?.name),
@@ -714,9 +718,9 @@ export function atifModels(document: AtifTrajectoriesDocument): string[] {
 }
 
 /** Where each trajectory sits in the tree its lineage pointers describe. */
-export interface AtifLineage {
+export interface TrajectoryLineage {
   roots: TrajectoryWithSteps[];
-  /** Children spawned by an action, keyed by `atifActionKey`. */
+  /** Children spawned by an action, keyed by `trajectoryActionKey`. */
   byAction: Map<string, TrajectoryWithSteps[]>;
   /** Every other child, keyed by its parent's `trajectory_id`. */
   byTrajectory: Map<string, TrajectoryWithSteps[]>;
@@ -729,7 +733,7 @@ export interface AtifLineage {
   ownSteps: Map<string, Step[]>;
 }
 
-export const atifActionKey = (trajectoryId: string, actionId: string) =>
+export const trajectoryActionKey = (trajectoryId: string, actionId: string) =>
   JSON.stringify([trajectoryId, actionId]);
 
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
@@ -745,14 +749,16 @@ const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
  * trajectory itself is dropped, so every trajectory stays reachable and the
  * tree stays finite.
  */
-export function atifLineage(document: AtifTrajectoriesDocument): AtifLineage {
+export function trajectoryLineage(
+  document: TrajectoryDocument,
+): TrajectoryLineage {
   const ids = new Set(document.trajectories.map((t) => t.trajectory_id));
   const actions = new Map<string, string>();
   const spawned = new Map<string, string>();
   for (const entry of document.trajectories) {
     for (const step of entry.steps) {
       for (const action of step.actions ?? []) {
-        const key = atifActionKey(entry.trajectory_id, action.action_id);
+        const key = trajectoryActionKey(entry.trajectory_id, action.action_id);
         actions.set(key, entry.trajectory_id);
         const child = action.canonical?.subagent?.trajectory_id;
         if (child !== undefined && !spawned.has(child)) spawned.set(child, key);
@@ -766,7 +772,7 @@ export function atifLineage(document: AtifTrajectoriesDocument): AtifLineage {
     const viaAction =
       spawned.get(entry.trajectory_id) ??
       (parent !== undefined && parent_action_id !== undefined
-        ? atifActionKey(parent, parent_action_id)
+        ? trajectoryActionKey(parent, parent_action_id)
         : undefined);
     const owner = viaAction === undefined ? undefined : actions.get(viaAction);
     if (owner !== undefined && viaAction !== undefined) {
@@ -788,7 +794,7 @@ export function atifLineage(document: AtifTrajectoriesDocument): AtifLineage {
     }
   }
 
-  const lineage: AtifLineage = {
+  const lineage: TrajectoryLineage = {
     roots: [],
     byAction: new Map(),
     byTrajectory: new Map(),
@@ -815,20 +821,20 @@ export function atifLineage(document: AtifTrajectoriesDocument): AtifLineage {
 }
 
 /** A step that ended in an error, a refusal, a timeout or the token limit. */
-export const atifStepFailed = (step: Step) =>
+export const trajectoryStepFailed = (step: Step) =>
   step.error !== undefined ||
   ["errored", "refused", "timed_out", "max_tokens"].includes(
     step.stop_reason ?? "",
   );
 
 /** An action that errored or whose shell command exited non-zero. */
-export const atifActionFailed = (action: Action) =>
+export const trajectoryActionFailed = (action: Action) =>
   action.errored === true ||
   action.error !== undefined ||
   (action.canonical?.shell_command?.exit_code ?? 0) !== 0;
 
 /** How each lineage reason reads as a label. */
-export const ATIF_REASON_LABEL: Record<string, string> = {
+export const TRAJECTORY_REASON_LABEL: Record<string, string> = {
   subagent: "Subagent",
   fork: "Fork",
   rewind: "Rewind",
@@ -839,7 +845,7 @@ export const ATIF_REASON_LABEL: Record<string, string> = {
 };
 
 /** The name a trajectory goes by: its title, its agent's role, or its agent. */
-export const atifTrajectoryName = (entry: TrajectoryWithSteps) =>
+export const trajectoryName = (entry: TrajectoryWithSteps) =>
   entry.trajectory.title ??
   entry.trajectory.agent?.role ??
   entry.trajectory.agent?.name ??
@@ -857,7 +863,7 @@ const FIRST_STRING_ARGUMENTS = [
 ];
 
 /** One line naming what an action did: its command, path, query or URL. */
-export function atifActionSummary(action: Action): string | undefined {
+export function trajectoryActionSummary(action: Action): string | undefined {
   const canonical = action.canonical;
   const known =
     canonical?.shell_command?.command ??
@@ -880,8 +886,8 @@ export function atifActionSummary(action: Action): string | undefined {
     | undefined;
 }
 
-/** What an action did, as a reader names it: see `atifActionLabel`. */
-export interface AtifActionLabel {
+/** What an action did, as a reader names it: see `trajectoryActionLabel`. */
+export interface TrajectoryActionLabel {
   /** The tool's name. */
   name: string;
   /** The agent's own words for the call, when it gave them. */
@@ -898,8 +904,11 @@ export interface AtifActionLabel {
  * have; the subject is what it ran or touched, with a path under `cwd`
  * written from there.
  */
-export function atifActionLabel(action: Action, cwd?: string): AtifActionLabel {
-  const summary = atifActionSummary(action);
+export function trajectoryActionLabel(
+  action: Action,
+  cwd?: string,
+): TrajectoryActionLabel {
+  const summary = trajectoryActionSummary(action);
   const subject =
     summary !== undefined && cwd && summary.startsWith(`${cwd}/`)
       ? summary.slice(cwd.length + 1)
@@ -923,12 +932,12 @@ export function atifActionLabel(action: Action, cwd?: string): AtifActionLabel {
 }
 
 /** An action's label on one line: its description, else its tool and subject. */
-export const atifActionTitle = ({
+export const trajectoryActionTitle = ({
   name,
   description,
   subject,
   change,
-}: AtifActionLabel) =>
+}: TrajectoryActionLabel) =>
   [
     description ?? [name, subject?.split("\n", 1)[0]].filter(Boolean).join(" "),
     change,
@@ -937,12 +946,12 @@ export const atifActionTitle = ({
     .join(" ");
 
 /** The working directory a trajectory ran in, when it says. */
-export const atifCwd = (entry: TrajectoryWithSteps) =>
+export const trajectoryCwd = (entry: TrajectoryWithSteps) =>
   entry.trajectory.environments?.find((env) => env.cwd !== undefined)?.cwd;
 
 /** A cost in US dollars as the elements print it: `$1.50`, or `<$0.01`. */
 /** Tokens in and out as the blocks print them, leaving out a side the trace does not report. */
-export function atifTokenSides(
+export function trajectoryTokenSides(
   input: number | undefined,
   output: number | undefined,
 ): string | undefined {

@@ -117,20 +117,45 @@ function changed(before = "", after = ""): [added: number, deleted: number] {
   return [add, del];
 }
 
-/** A tool call's canonical overlay , for the tools Claude Code ships. */
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/** An MCP tool's name, `mcp__<server>__<tool>`: the server up to the first `__` after it, the tool the rest. */
+function mcpTool(
+  name: string,
+): { server_name: string; tool_name: string } | undefined {
+  if (!name.startsWith("mcp__") || LINE_BREAK.test(name)) return undefined;
+  const rest = name.slice("mcp__".length);
+  const cut = rest.indexOf("__", 1);
+  return cut < 0 || cut + 2 >= rest.length
+    ? undefined
+    : { server_name: rest.slice(0, cut), tool_name: rest.slice(cut + 2) };
+}
+
+/** Text without its `<agent-message …>` and `</agent-message>` tags. */
+function withoutAgentTags(text: string): string {
+  const tag = /<\/?agent-message/g;
+  let out = "";
+  let last = 0;
+  for (let m = tag.exec(text); m; m = tag.exec(text)) {
+    const close = text.indexOf(">", tag.lastIndex);
+    if (close < 0) break;
+    out += text.slice(last, m.index);
+    last = tag.lastIndex = close + 1;
+  }
+  return out + text.slice(last);
+}
+
+/** A tool call's canonical overlay, for the tools Claude Code ships. */
 function canonicalOf(
   name: string,
   input: Json,
   cwd: string | undefined,
 ): { canonical?: CanonicalAction; executor: Action["executor"] } {
   const s = (k: string) => str(input[k]);
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
+  const mcp = mcpTool(name);
   if (mcp)
     return {
-      canonical: {
-        type: "mcp_tool",
-        mcp: { server_name: mcp[1]!, tool_name: mcp[2]! },
-      },
+      canonical: { type: "mcp_tool", mcp },
       executor: "external",
     };
   switch (name) {
@@ -370,8 +395,7 @@ function asUser(o: Json): Json {
     return { ...meta, message: { role: "user", content: text } };
   if (kind === "peer") {
     const from = str(origin?.name) ?? str(origin?.from) ?? "agent";
-    const body =
-      str(origin?.body) ?? text.replace(/<\/?agent-message[^>]*>/g, "").trim();
+    const body = str(origin?.body) ?? withoutAgentTags(text).trim();
     return { ...meta, message: { role: "user", content: `${from}: ${body}` } };
   }
   return { ...meta, message: { role: "user", content: prompt } };
@@ -384,6 +408,19 @@ const endAt = (step: Step, at: string | undefined) => {
   const end = later(step.end_time, at);
   if (end) step.end_time = end;
 };
+
+/**
+ * The session's folder from a log's path: the path before its `/subagents/` (the first one with no line break after it),
+ * without `.jsonl`.
+ */
+function sessionDir(path: string): string {
+  let lastBreak = -1;
+  for (let i = 0; i < path.length; i++)
+    if (LINE_BREAK.test(path[i]!)) lastBreak = i;
+  const sub = path.indexOf("/subagents/", lastBreak + 1);
+  const dir = sub < 0 ? path : path.slice(0, sub);
+  return dir.endsWith(".jsonl") ? dir.slice(0, -".jsonl".length) : dir;
+}
 
 /** What a fold reads besides the log's lines. */
 export interface ClaudeCodeFoldOptions {
@@ -437,7 +474,7 @@ export type ClaudeCodeFold = LogFold;
 
 export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
   const { path, session, sub } = options;
-  const dir = path.replace(/\/subagents\/.*$/, "").replace(/\.jsonl$/, "");
+  const dir = sessionDir(path);
 
   // The path: every line with a uuid, the chain from the root to the tip, and the step lines that are on.
   const nodes: Node[] = [];

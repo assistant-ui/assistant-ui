@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { claudeCode } from "./claude-code.ts";
+import {
+  emptySummary,
+  finish,
+  interrupted,
+  isoTime,
+  stretchTimes,
+  traceFiles,
+} from "./shared.ts";
 import { fromTracehub } from "./tracehub.ts";
 
 describe("a converter's document", () => {
@@ -33,5 +41,97 @@ describe("a converter's document", () => {
         "com.assistant-ui.tracelake": { converter: "claude-code@2" },
       },
     });
+  });
+});
+
+describe("finish", () => {
+  const trajectory = (steps: object[]) =>
+    finish({
+      type: "trajectory",
+      trajectory_id: "t",
+      trajectory: {},
+      steps: steps as never,
+    });
+
+  it("numbers the steps, spans their times and sums their metrics", () => {
+    const t = trajectory([
+      { source: "user", start_time: "2026-12-18T10:00:00Z" },
+      {
+        source: "agent",
+        end_time: "2026-12-18T10:00:05Z",
+        stop_reason: "completed",
+        metrics: { input_tokens: 10, output_tokens: 2 },
+        actions: [{ action_id: "a", end_time: "2026-12-18T10:00:09Z" }],
+      },
+      { source: "system", start_time: "not a time" },
+    ]);
+
+    expect(t.steps.map((s) => s.step_id)).toEqual([1, 2, 3]);
+    expect(t.trajectory).toMatchObject({
+      start_time: "2026-12-18T10:00:00Z",
+      end_time: "2026-12-18T10:00:09Z",
+      status: "completed",
+      final_metrics: {
+        total_steps: 3,
+        total_input_tokens: 10,
+        total_output_tokens: 2,
+        total_duration_ms: 9000,
+      },
+    });
+  });
+
+  it("reads the status from the last agent step", () => {
+    const status = (step: object) => trajectory([step]).trajectory.status;
+    expect(status({ source: "agent", stop_reason: "max_tokens" })).toBe(
+      "failed",
+    );
+    expect(
+      status({ source: "agent", stop_reason: "completed", error: {} }),
+    ).toBe("failed");
+    expect(status({ source: "agent", stop_reason: "context_limit" })).toBe(
+      "context_limit",
+    );
+    expect(status({ source: "agent", stop_reason: "tools" })).toBe("running");
+    expect(status({ source: "user" })).toBe("running");
+  });
+
+  it("reads an old running trajectory as interrupted", () => {
+    const old = trajectory([
+      { source: "user", start_time: "2020-01-01T00:00:00Z" },
+    ]);
+    const recent = trajectory([
+      { source: "user", start_time: new Date().toISOString() },
+    ]);
+    expect(interrupted(old).trajectory.status).toBe("interrupted");
+    expect(interrupted(recent).trajectory.status).toBe("running");
+  });
+});
+
+describe("summaries and traces", () => {
+  it("keeps a summary's first and last times as instants", () => {
+    const s = emptySummary();
+    stretchTimes(s, "2026-12-18T18:00:00+01:00");
+    stretchTimes(s, "2026-12-18T17:01:00Z");
+    stretchTimes(s, "not a time");
+    expect([s.first, s.last]).toEqual([
+      "2026-12-18T17:00:00.000Z",
+      "2026-12-18T17:01:00.000Z",
+    ]);
+    expect(isoTime(undefined)).toBeUndefined();
+  });
+
+  it("puts a trace's pieces back together by path", () => {
+    expect(
+      traceFiles([
+        { path: "a", text: "1" },
+        { path: "b", text: "x" },
+        { path: "a", text: "2" },
+      ]),
+    ).toEqual(
+      new Map([
+        ["a", "12"],
+        ["b", "x"],
+      ]),
+    );
   });
 });

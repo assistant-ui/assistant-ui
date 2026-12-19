@@ -7164,6 +7164,36 @@ importers:
 
   packages/trajectory:
     dependencies:
+      '@base-ui/react':
+        specifier: ^1.9.0
+        version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      cmdfold:
+        specifier: workspace:^
+        version: link:../cmdfold
+      lucide-react:
+        specifier: ^1.91.0
+        version: 1.91.0(@types/react@19.3.4)(react@19.3.1)
+      mdast-util-from-markdown:
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@11.0.0)
+      mdast-util-gfm:
+        specifier: ^3.1.0
+        version: 3.1.0(supports-color@11.0.0)
+      mdast-util-to-hast:
+        specifier: ^13.2.2
+        version: 13.2.2
+      micromark-extension-gfm:
+        specifier: ^3.0.0
+        version: 3.0.0
+      shiki:
+        specifier: ^4.6.1
+        version: 4.6.1
       unist-util-statepatch:
         specifier: workspace:^
         version: link:../unist-util-statepatch
@@ -7177,9 +7207,15 @@ importers:
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
+      hast-util-to-html:
+        specifier: ^9.0.5
+        version: 9.0.7
       react:
         specifier: ^19.3.1
         version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       statewire:
         specifier: ^0.38.0
         version: 0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2)
@@ -7403,13 +7439,13 @@ importers:
       '@types/unist':
         specifier: ^3.0.3
         version: 3.0.3
-      statewire:
-        specifier: ^0.38.0
-        version: 0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2)
     devDependencies:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../x-buildutils
+      statewire:
+        specifier: ^0.38.0
+        version: 0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
