@@ -1,0 +1,70 @@
+{
+  "name": "@assistant-ui/tree-transport",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experimental: a chat run streamed as a unist tree over statepatch, with AI SDK and AG-UI adapters on both ends",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk.d.ts",
+      "default": "./dist/ai-sdk.js"
+    },
+    "./ag-ui": {
+      "types": "./dist/ag-ui.d.ts",
+      "default": "./dist/ag-ui.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/__tests__"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "aui-build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/unist": "^3.0.3",
+    "unist-util-statepatch": "workspace:^"
+  },
+  "peerDependencies": {
+    "@ag-ui/client": "^1.0.5",
+    "@ag-ui/core": "^1.0.5",
+    "ai": "^7.1.5",
+    "rxjs": "^7.8.1"
+  },
+  "peerDependenciesMeta": {
+    "@ag-ui/client": {
+      "optional": true
+    },
+    "@ag-ui/core": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ag-ui/client": "^1.0.5",
+    "@ag-ui/core": "^1.0.5",
+    "@assistant-ui/x-buildutils": "workspace:*",
+    "ai": "^7.1.5",
+    "assistant-stream": "workspace:*",
+    "rxjs": "^7.8.1",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}
