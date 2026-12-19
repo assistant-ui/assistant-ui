@@ -197,8 +197,9 @@ JavaScript, Rust and any other statewire client.
 ## Types
 
 This package is fully typed with [TypeScript][]. It exports the types
-`StatepatchOp`, `MountOp` and `StatepatchPath`. `StatepatchOp` is statewire's
-`Statewire.Op` and `MountOp`.
+`StatepatchOp`, `MountOp` and `StatepatchPath`. Without `MountOp`,
+`StatepatchOp` is the same type as statewire's `Statewire.Op`; this package
+declares it itself, so it installs no part of statewire.
 
 ## Related
 
