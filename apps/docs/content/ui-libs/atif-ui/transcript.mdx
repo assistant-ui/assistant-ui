@@ -3,7 +3,7 @@ title: "Transcript"
 description: "Render an ATIF v2.0 coding-agent run as an interactive transcript with inline diffs, shell popovers, and nested subagents."
 ---
 
-`AtifTranscript` renders a coding-agent run recorded in [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134) (the Agent Trajectory Interchange Format draft from Harbor; the types in `atif.ts` follow the December 5, 2026 revision, commit `67d6cac`). It needs no assistant-ui runtime and installs `atif-ui-core`, a typed `.atif.jsonl` parser with query helpers, as a dependency.
+`AtifTranscript` renders a coding-agent run recorded in [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134) (the Agent Trajectory Interchange Format draft from Harbor; the types in `atif.ts` follow the December 5, 2026 revision, commit `67d6cac`). It needs no assistant-ui runtime and installs `atif-ui-core`, a typed `.atif.jsonl` parser with query helpers, and `atif-ui-atast`, which turns a document into what the transcript draws, as dependencies.
 
 ## Quick start
 
@@ -96,6 +96,33 @@ export function MinimalTrace() {
   </Step>
 </Steps>
 
+## Render on a server: atast
+
+`AtifTranscript` converts the document in the browser: on first use it loads the converter (cmdfold, a markdown parser and Shiki) and draws the transcript, then colors its code once the highlighter has read it. Call `preloadAtifTranscript()` to load it ahead of time.
+
+A server can do that work instead and send the result. `fromAtif(document)` (`from-atif.ts`) makes **atast**, the transcript's own tree: a [unist](https://github.com/syntax-tree/unist) tree like mdast, with every row decided (labels, shell commands folded, statements and roles, diffs, folding) and markdown parsed to mdast. `highlightAtast(tree)` (`highlight.ts`) then colors its code as token classes: each code block carries its text and `data.spans`, numbers read three at a time as `[gap, length, class]`, where `class` indexes the 21 classes in `atast.ts` (`class | 32` is muted). The page draws it with `AtastTranscript`, which loads no parser, folding or highlighter:
+
+```tsx title="server.ts"
+import { fromAtif } from "@/components/assistant-ui/atif-ui/from-atif";
+import { highlightAtast } from "@/components/assistant-ui/atif-ui/highlight";
+
+const view = await highlightAtast(fromAtif(document));
+// send `view` (JSON) to the page
+```
+
+```tsx title="components/trace-view.tsx"
+"use client";
+
+import type { AtastRoot } from "@/components/assistant-ui/atif-ui/atast";
+import { AtastTranscript } from "@/components/assistant-ui/atif-ui/atast-transcript";
+
+export function TraceView({ view }: { view: AtastRoot }) {
+  return <AtastTranscript view={view} className="h-dvh" />;
+}
+```
+
+Code is drawn in github-light and github-dark-dimmed's colors; set `--aui-tok-<class>` (for example `--aui-tok-keyword`) to a color to draw a class in another. For a live run, convert step by step: `atastContext(document)` reads what the rows need from the whole document, `fromAtifStep(step, index, entry, context)` converts one step, and `bindingKeyOf(action, entry, context)` changes when a later step says something new about a call (a task's notification, a skill's instructions), which is when its step needs converting again.
+
 ## What it handles out of the box
 
 - **Edit-first visual hierarchy:** File edits and mutating shell commands stay at full contrast, while reads, searches, reasoning summaries, agent prose, and closing totals dim until hovered so actual changes stand out immediately.
@@ -187,6 +214,10 @@ When present, `AtifTranscript` enables:
 | `onFallback` | `(fallback: AtifFallback) => void` | | Hears each step drawn with the generic view, once per kind and name while the transcript stays mounted (a live document's updates count as one run; give it a new `key` for another run). `AtifFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
 
 All other `<div>` attributes are forwarded to the root element.
+
+### `AtastTranscript`
+
+Takes `view: AtastRoot` (from `fromAtif`, highlighted or not) in place of `document`, and the same `className`, `onFallback` and `<div>` attributes as `AtifTranscript`.
 
 ### Core helpers (`atif.ts`)
 

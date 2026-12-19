@@ -1,5 +1,3 @@
-import { blankQuotes } from "./heredoc";
-
 /** Invisible wrap hints in a command's text: word joiners, and zero-width spaces. */
 export const HINTS = /[\u200B\u2060]/g;
 export const plain = (text: string) => text.replace(HINTS, "");
@@ -108,5 +106,32 @@ export function shortRuns(
     i = path.end;
   }
   if (i < text.length) out.push({ at: i, text: text.slice(i) });
+  return out;
+}
+
+/** A line with what its quotes hold replaced by spaces, columns kept. */
+export function blankQuotes(line: string): string {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote) {
+      if (c === "\\" && quote === '"') {
+        out += "  ";
+        i++;
+        continue;
+      }
+      if (c === quote) quote = "";
+      out += c === quote || !quote ? c : " ";
+      continue;
+    }
+    if (c === "\\") {
+      out += c + (line[i + 1] ?? "");
+      i++;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    out += c;
+  }
   return out;
 }

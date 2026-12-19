@@ -1109,30 +1109,49 @@ const atifUiRegistryItems: RegistryItem[] = [
     registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
   },
   {
-    name: "atif-ui-transcript",
+    name: "atif-ui-atast",
     type: "registry:component",
-    title: "Transcript",
+    title: "atast",
     description:
-      "An ATIF v2.0 run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals.",
+      "atast, the transcript's own tree: fromAtif turns an ATIF v2.0 document into it (rows decided, shell commands folded, markdown parsed), and highlightAtast colors its code as token classes, on a server or in the browser.",
     files: [
-      atifUiFile("transcript.tsx"),
-      atifUiFile("response-popover.tsx"),
+      atifUiFile("atast.ts"),
+      atifUiFile("from-atif.ts"),
+      atifUiFile("highlight.ts"),
       atifUiFile("heredoc.ts"),
       atifUiFile("statements.ts"),
       atifUiFile("command-text.ts"),
     ],
     dependencies: [
       "cmdfold@^0.2.0",
-      "lucide-react",
-      "react-markdown",
-      "remark-gfm",
+      "mdast-util-from-markdown",
+      "mdast-util-gfm",
+      "micromark-extension-gfm",
+      "shiki",
     ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/elements-duration.json",
+      "https://r.assistant-ui.com/atif-ui-core.json",
+    ],
+  },
+  {
+    name: "atif-ui-transcript",
+    type: "registry:component",
+    title: "Transcript",
+    description:
+      "An ATIF v2.0 run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals. AtastTranscript draws atast a server sent; AtifTranscript converts a document in the browser first.",
+    files: [
+      atifUiFile("transcript.tsx"),
+      atifUiFile("atast-transcript.tsx"),
+      atifUiFile("response-popover.tsx"),
+    ],
+    dependencies: ["lucide-react"],
     radixDependencies: ["radix-ui"],
     baseDependencies: ["@base-ui/react"],
     registryDependencies: [
-      "https://r.assistant-ui.com/elements-shiki-highlighter.json",
       "https://r.assistant-ui.com/elements-duration.json",
       "https://r.assistant-ui.com/atif-ui-core.json",
+      "https://r.assistant-ui.com/atif-ui-atast.json",
     ],
   },
 ];

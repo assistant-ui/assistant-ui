@@ -13,11 +13,13 @@ import {
   AtifTranscript,
   BAKEOFF_NAMESPACE,
   MESSAGE_NAMESPACE,
-  segmentsOf,
+  preloadAtifTranscript,
 } from "./transcript";
+import { segmentsOf } from "./from-atif";
 import type { AtifFallback } from "./transcript";
 
-beforeAll(() => {
+beforeAll(async () => {
+  await preloadAtifTranscript();
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -811,10 +813,14 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     ).toBe("    const a = 1;");
     // The closing quote's line under the command, aligned with `node`, its quote muted.
     expect(style(4)).toBe("6ch -4ch");
-    const quote = [
-      ...document.querySelectorAll<HTMLElement>('[data-command-line="4"] span'),
-    ].find((s) => s.textContent === "'");
-    expect(quote?.className).toContain("text-muted-foreground");
+    await waitFor(() => {
+      const quote = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-command-line="4"] span',
+        ),
+      ].find((s) => s.textContent?.startsWith("'"));
+      expect(quote?.className).toContain("text-muted-foreground");
+    });
   });
 
   it("runs the command's guide through a script's body to its closing quote, with the code's own guides inside", async () => {
@@ -1063,7 +1069,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const command = document.querySelector(
       '[data-slot="atif-transcript-command"]',
     )!;
-    expect(command.textContent).toContain("git status");
+    expect(command.textContent?.replace(/\u2060/g, "")).toContain("git status");
     expect(
       screen.getByRole("button", { name: "Check the tree: show the response" }),
     ).toBeTruthy();
@@ -1148,21 +1154,23 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         ])}
       />,
     );
+    const variables = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-slot="atif-transcript-command"] span[style]',
+        ),
+      ].filter((v) => v.style.color.includes("--aui-tok-variable"));
     await waitFor(
       () => {
-        expect(document.querySelectorAll("[data-var]").length).toBeGreaterThan(
-          0,
-        );
+        expect(variables().length).toBeGreaterThan(0);
       },
       { timeout: 4000 },
     );
     expect(
-      [...document.querySelectorAll("[data-var]")].map((v) =>
-        v.textContent?.replace(/\u2060/g, ""),
-      ),
+      variables().map((v) => v.textContent?.replace(/\u2060/g, "")),
     ).toEqual(["$k", "$k"]);
-    for (const v of document.querySelectorAll<HTMLElement>("[data-var]"))
-      expect(v.getAttribute("style")).toContain("light-dark(rgb(227, 98, 9)");
+    for (const v of variables())
+      expect(v.style.color).toContain("light-dark(#E36209, #F69D50)");
   });
 
   it("leaves no tab stop inside a command row: its highlighted code takes no focus of its own", async () => {

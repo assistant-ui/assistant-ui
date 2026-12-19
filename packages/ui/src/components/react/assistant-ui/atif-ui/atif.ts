@@ -955,3 +955,51 @@ export function atifTokenSides(
 
 export const formatCostUsd = (usd: number) =>
   usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`;
+
+/**
+ * The namespace of the per-command record a Bakeoff run puts on a shell
+ * call: `extensions["com.assistant-ui.bakeoff"].commands`, one entry per
+ * simple command bash ran, in the order they started.
+ */
+export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
+
+/**
+ * A message's extension: on a user step, where it came from when it wasn't
+ * typed to the agent directly (`via`); on a SendMessage call, the name of the
+ * agent it went to (`to_name`).
+ */
+export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
+
+export interface MessageVia {
+  /** Who sent it and where, as people read it: `Simon · LIFE-12`. */
+  label: string;
+  /** What carried it: `board` draws a board, anything else a tray. */
+  channel?: string;
+}
+
+export interface BakeoffCommand {
+  text: string;
+  exit_code?: number;
+  /** What it wrote to stdout and to stderr, where the record tells them apart. */
+  stdout?: string;
+  stderr?: string;
+  /** Both together, in the order written: all an older record has. */
+  output?: string;
+  /** What it sent to /dev/null (`2>/dev/null`), by the stream it went to. */
+  discarded?: { stdout?: string; stderr?: string; truncated?: true };
+  /**
+   * Where else it wrote through a redirection (`> out.txt`, `>> .gitignore`,
+   * `2> errors.txt`): the file, whether it was written over or appended to,
+   * which stream it was, and how many bytes the command added to it.
+   */
+  redirects?: {
+    path: string;
+    mode: "write" | "append";
+    fd: "stdout" | "stderr";
+    bytes?: number;
+    before?: string;
+  }[];
+  truncated?: true;
+  start_time?: string;
+  end_time?: string;
+}
