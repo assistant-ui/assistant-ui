@@ -856,7 +856,7 @@ describe("A2AClient", () => {
       });
     });
 
-    it("keeps a server message without exposing malformed error fields", async () => {
+    it("keeps a server message and wraps non-array details", async () => {
       fetchMock.mockResolvedValueOnce(
         Response.json(
           {
@@ -875,9 +875,27 @@ describe("A2AClient", () => {
         code: 429,
         status: "Too Many Requests",
         message: "Try again later",
-        details: undefined,
+        details: [{ reason: "overloaded" }],
       });
     });
+
+    it.each(["3.5", "1e400"])(
+      "uses HTTP fallbacks for invalid error code %s and message",
+      async (code) => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(`{"error":{"code":${code},"message":false}}`, {
+            status: 503,
+            statusText: "Unavailable",
+          }),
+        );
+
+        await expect(client.getTask("t1")).rejects.toMatchObject({
+          code: 503,
+          status: "Unavailable",
+          message: "A2A request failed: 503 Unavailable",
+        });
+      },
+    );
 
     it("throws A2AError with generic error when no body", async () => {
       fetchMock.mockResolvedValue({
