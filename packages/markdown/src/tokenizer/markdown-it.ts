@@ -385,7 +385,7 @@ const convertBlock = (
     case "table_open":
       return convertTable(tokens, open, close);
     case "footnote_reference_open": {
-      const label = String(token.meta.label).toLowerCase();
+      const label = (token.meta as { label: string }).label.toLowerCase();
       if (!context.footnotes.has(label))
         context.footnotes.set(label, {
           type: "footnoteDefinition",

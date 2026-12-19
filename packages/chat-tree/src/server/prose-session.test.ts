@@ -12,7 +12,7 @@ async function stream(text: string, size: number) {
   return parse(text, true);
 }
 
-it("streams the long answer into the same hast a full parse makes, keeping each settled block's object", async () => {
+it("streams the long answer into the same hast a whole parse makes, keeping each settled block's object", async () => {
   const parse = proseSession();
   let text = "";
   let hast: Awaited<ReturnType<typeof parse>> = [];
@@ -47,7 +47,7 @@ it("closes syntax left open at the end only until the text ends", async () => {
   expect(await parse("**bold", true)).toEqual(await proseOf("**bold"));
 });
 
-/** Texts whose content the incremental path keeps as the full parse does: the same hast once the text ends. */
+/** Texts streamed in deltas give the same hast as parsing the whole text once it ends. */
 const SAME = {
   "a code fence opened and closed across deltas":
     "Before\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n~~~py\nx = 1\n~~~\n\nAfter",
@@ -79,11 +79,11 @@ const SAME = {
     "[ok](https://a.example) [frag](#top) <https://b.example> www.example.org me@example.org",
 };
 
-describe("content preserved: the same hast as the full parse once the text ends", () => {
+describe("streamed, the same hast as a whole parse once the text ends", () => {
   it.each(Object.entries(SAME))("%s", async (_, text) => {
-    const full = await proseOf(text);
+    const whole = await proseOf(text);
     for (const size of [1, 2, 3, 7])
-      expect(await stream(text, size)).toEqual(full);
+      expect(await stream(text, size)).toEqual(whole);
   });
 
   it("a delta that splits a character in two", async () => {
@@ -123,11 +123,14 @@ describe("content preserved: the same hast as the full parse once the text ends"
     expect(await parse(text, true)).toEqual(await proseOf(text));
   });
 
-  it("CRLF and lone CR: line endings become \n before either parse", async () => {
+  it("CRLF and lone CR: line endings become \n before the parse", async () => {
     const text =
       "# H\r\n\r\npara one\r\nline two\r\rafter\r\n\r\n- a\r\n- b\r\n";
     const lf = await proseOf(text.replace(/\r\n?/g, "\n"));
-    for (const parser of [proseSession, () => proseOf])
+    for (const parser of [
+      proseSession,
+      (id: string) => (markdown: string) => proseOf(markdown, id),
+    ])
       // Size 1 includes a delta that ends between \r and \n.
       for (const size of [1, 2, 3]) {
         const builder = new ConversationBuilder(emptyConversation("c"), {
@@ -144,8 +147,7 @@ describe("content preserved: the same hast as the full parse once the text ends"
   });
 });
 
-/** Each intentional difference from the full parse, as listed in the PR. */
-describe("differs from the full parse, intentionally", () => {
+describe("draws", () => {
   const p = (...children: unknown[]) => ({
     type: "element",
     tagName: "p",
@@ -162,46 +164,68 @@ describe("differs from the full parse, intentionally", () => {
     children: [t(value)],
   });
 
-  it("math written \\(…\\) or \\[…\\] is math; the full parse reads the backslashes as escapes", async () => {
+  it("math written \\(…\\) or \\[…\\] as math", async () => {
     const text = "\\(x\\) and \\[y\\]";
     expect(await stream(text, 2)).toEqual([
       p(math("x"), t(" and "), math("y")),
     ]);
-    expect(await proseOf(text)).toEqual([p(t("(x) and [y]"))]);
   });
 
-  it("dollar amounts stay text; the full parse makes `$5 to $` math", async () => {
+  it("dollar amounts as text", async () => {
     const text = "costs $5 to $10 today";
     expect(await stream(text, 2)).toEqual([p(t(text))]);
-    expect(await proseOf(text)).toEqual([
-      p(t("costs "), math("5 to "), t("10 today")),
-    ]);
   });
 
-  it("a reference definition to an unsafe URL stays text, as markdown-it leaves it; the full parse drops it", async () => {
+  it("a reference definition to an unsafe URL as text, as written", async () => {
     const text = "[x][r] text\n\n[r]: /relative";
     expect(await stream(text, 2)).toEqual([
       p(t("[x][r] text")),
       p(t("[r]: /relative")),
     ]);
-    expect(await proseOf(text)).toEqual([p(t("[x][r] text"))]);
   });
 
   it("a bare www. address links only with a known top-level domain (linkify-it)", async () => {
     const text = "see www.c.example";
     expect(await stream(text, 2)).toEqual([p(t(text))]);
-    expect(await proseOf(text)).toMatchObject([
-      { children: [t("see "), { tagName: "a" }] },
-    ]);
   });
 
-  it("a soft break between inline elements in a tight list item is kept; the full parse's tidy step drops it", async () => {
+  it("a soft break between inline elements in a tight list item", async () => {
     const tight = "- *a*\n  *b*";
     const [li] = ((await stream(tight, 2))[0] as { children: unknown[] })
       .children as { children: unknown[] }[];
-    const [fullLi] = ((await proseOf(tight))[0] as { children: unknown[] })
-      .children as { children: unknown[] }[];
     expect(li!.children).toHaveLength(3);
-    expect(fullLi!.children).toHaveLength(2);
   });
+});
+
+it("scopes footnote ids per text, so two messages' [^1] each link to their own note", async () => {
+  const builder = new ConversationBuilder(emptyConversation("c"));
+  for (const id of ["a", "b"]) {
+    builder.startAssistant(id);
+    builder.appendText("prose", "t", "Claim[^1].\n\n[^1]: note");
+    builder.endTexts();
+    builder.addUserMessage("next");
+  }
+  await builder.parse();
+  const ids = (node: unknown): string[] => {
+    const { properties, children = [] } = node as {
+      properties?: { id?: string; href?: string };
+      children?: unknown[];
+    };
+    return [
+      ...(properties?.id ? [properties.id] : []),
+      ...(properties?.href ? [properties.href] : []),
+      ...children.flatMap(ids),
+    ];
+  };
+  const [first, second] = [0, 2].map((m) =>
+    ids(builder.tree.children[m]!.children[0]),
+  );
+  expect(first).toEqual([
+    "user-content-0-0-fnref-1",
+    "#user-content-0-0-fn-1",
+    "user-content-0-0-footnote-label",
+    "user-content-0-0-fn-1",
+    "#user-content-0-0-fnref-1",
+  ]);
+  expect(second).toEqual(first!.map((id) => id.replace("0-0", "2-0")));
 });

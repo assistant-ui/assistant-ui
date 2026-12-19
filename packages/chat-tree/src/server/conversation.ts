@@ -2,8 +2,6 @@ import { diffTrees } from "unist-util-statepatch";
 import type { ConversationNode } from "../nodes.ts";
 import { diffOptions, encodeFrame, TREE_STREAM_HEADERS } from "../wire.ts";
 import { ConversationBuilder, emptyConversation } from "./builder.ts";
-import { proseOf } from "./prose.ts";
-import { proseSession } from "./prose-session.ts";
 
 export interface ConversationOptions {
   /**
@@ -12,12 +10,6 @@ export interface ConversationOptions {
    * Defaults to 50; 0 parses and sends a frame per change.
    */
   flushMs?: number;
-  /**
-   * How a text's markdown is parsed on each frame: `full` parses all of it
-   * again; `incremental` parses again only the blocks that can still change.
-   * Defaults to `incremental`.
-   */
-  markdown?: "full" | "incremental";
 }
 
 /**
@@ -37,9 +29,7 @@ export class Conversation {
   private readonly flushMs: number;
 
   constructor(id: string, options: ConversationOptions = {}) {
-    this.builder = new ConversationBuilder(emptyConversation(id), {
-      parser: options.markdown === "full" ? () => proseOf : proseSession,
-    });
+    this.builder = new ConversationBuilder(emptyConversation(id));
     this.sent = this.builder.tree;
     this.flushMs = options.flushMs ?? 50;
   }

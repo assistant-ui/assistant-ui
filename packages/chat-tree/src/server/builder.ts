@@ -44,11 +44,12 @@ export class ConversationBuilder {
   private readonly argsText = new Map<string, string>();
   /** Texts appended to or ended since the last parse. */
   private pending = new Set<Text>();
-  private readonly parser: () => ProseParser;
+  /** A parser for the text at `id`, its path in the tree (`message-index`), which scopes its footnote ids. */
+  private readonly parser: (id: string) => ProseParser;
 
   constructor(
     tree: ConversationNode,
-    { parser = proseSession }: { parser?: () => ProseParser } = {},
+    { parser = proseSession }: { parser?: (id: string) => ProseParser } = {},
   ) {
     this.tree = tree;
     this.parser = parser;
@@ -132,17 +133,20 @@ export class ConversationBuilder {
     const id = `${kind}:${key}`;
     if (!this.content.has(id)) this.add(id, { type: kind, children: [] });
     let text = this.texts.get(id);
-    if (!text)
+    if (!text) {
+      const message = this.tree.children.length - 1;
+      const index = this.content.get(id)!;
       this.texts.set(
         id,
         (text = {
-          message: this.tree.children.length - 1,
-          index: this.content.get(id)!,
+          message,
+          index,
           markdown: "",
-          parse: this.parser(),
+          parse: this.parser(`${message}-${index}`),
           ended: false,
         }),
       );
+    }
     if (delta === "" || text.ended) return;
     text.markdown += delta;
     this.pending.add(text);

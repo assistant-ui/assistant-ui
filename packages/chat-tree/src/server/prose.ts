@@ -1,98 +1,10 @@
-import type { Element, ElementContent, Root, RootContent, Text } from "hast";
+import { markdownToHast } from "@assistant-ui/markdown/hast";
+import type { Element, ElementContent, RootContent } from "hast";
 import { highlight, textOf } from "@assistant-ui/trajectory/tree";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { mathFromMarkdown } from "mdast-util-math";
-import { toHast } from "mdast-util-to-hast";
-import { gfm } from "micromark-extension-gfm";
-import { math } from "micromark-extension-math";
-
-const MICROMARK = [gfm({ singleTilde: false }), math()];
-const MDAST = [gfmFromMarkdown(), mathFromMarkdown()];
 
 /** Only absolute http(s), mailto and same-page links: a model's text is not the app's. */
 export const isSafeUrl = (url: unknown): boolean =>
   typeof url === "string" && /^(?:https?:|mailto:|#)/i.test(url.trim());
-
-/** Elements whose children mdast-util-to-hast separates with a newline, which draws nothing between blocks. */
-const BLOCKS = new Set([
-  "blockquote",
-  "li",
-  "ol",
-  "ul",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "section",
-]);
-
-/** A link or image as its markdown was written, keeping a link's parsed label, as markdown-it leaves a link it refuses. */
-function asWritten(element: Element, markdown: string): ElementContent[] {
-  const start = element.position?.start.offset ?? 0;
-  const end = element.position?.end.offset ?? start;
-  const label = element.children.at(-1)?.position?.end.offset;
-  if (
-    element.tagName === "img" ||
-    markdown[start] !== "[" ||
-    label === undefined
-  )
-    return [{ type: "text", value: markdown.slice(start, end) }];
-  return [
-    { type: "text", value: "[" },
-    ...element.children,
-    { type: "text", value: markdown.slice(label, end) },
-  ];
-}
-
-const isUnsafe = (node: RootContent | ElementContent): node is Element =>
-  node.type === "element" &&
-  ((node.tagName === "a" && !isSafeUrl(node.properties["href"])) ||
-    (node.tagName === "img" && !isSafeUrl(node.properties["src"])));
-
-const isBreak = (node: RootContent | ElementContent | undefined) =>
-  node?.type === "element" && node.tagName === "br";
-
-/** Drops positions, the newlines between blocks and a code block's last newline; a link or image to an unsafe URL draws as written. */
-function tidy(node: Root | Element, markdown: string): void {
-  const between = node.type === "root" || BLOCKS.has(node.tagName);
-  const children: (RootContent | ElementContent)[] = [];
-  const queue = [...node.children];
-  // Text drawn as written joins the text beside it, as markdown-it's text does.
-  const written = new Set<Text>();
-  for (let child = queue.shift(); child; child = queue.shift()) {
-    if (isUnsafe(child)) {
-      const parts = asWritten(child, markdown);
-      for (const part of parts) if (part.type === "text") written.add(part);
-      queue.unshift(...parts);
-      continue;
-    }
-    delete child.position;
-    if (between && child.type === "text" && child.value === "\n") continue;
-    const previous = children.at(-1);
-    if (
-      child.type === "text" &&
-      previous?.type === "text" &&
-      (written.has(child) || written.has(previous)) &&
-      !isBreak(children.at(-2))
-    ) {
-      previous.value += child.value;
-      written.add(previous);
-      continue;
-    }
-    if (child.type === "element") {
-      if (child.tagName === "code") {
-        const last = child.children.at(-1);
-        if (last?.type === "text") {
-          delete last.position;
-          last.value = last.value.replace(/\n$/, "");
-        }
-      } else tidy(child, markdown);
-    }
-    children.push(child);
-  }
-  node.children = children as typeof node.children;
-}
 
 const languageOf = (code: Element): string | undefined => {
   const className = code.properties["className"];
@@ -136,14 +48,18 @@ export async function highlightCodes(
   }
 }
 
-/** Markdown as hast, its code highlighted: what a prose or reasoning node holds. */
-export async function proseOf(markdown: string): Promise<ElementContent[]> {
-  const mdast = fromMarkdown(markdown, {
-    extensions: MICROMARK,
-    mdastExtensions: MDAST,
+/** Starts the footnote ids of the text at `id` (its path in the tree), so two texts on a page never share one. */
+export const idPrefixOf = (id: string) => `user-content-${id}-`;
+
+/** A whole text's markdown as hast, its code highlighted: what a prose or reasoning node holds. `id` scopes its footnote ids. */
+export async function proseOf(
+  markdown: string,
+  id = "",
+): Promise<ElementContent[]> {
+  const hast = markdownToHast(markdown, {
+    allowUrl: isSafeUrl,
+    ...(id && { idPrefix: idPrefixOf(id) }),
   });
-  const hast = toHast(mdast) as Root;
-  tidy(hast, markdown);
-  await highlightCodes(hast.children);
-  return hast.children as ElementContent[];
+  await highlightCodes(hast);
+  return hast;
 }

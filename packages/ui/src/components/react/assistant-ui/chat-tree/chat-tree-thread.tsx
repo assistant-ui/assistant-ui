@@ -246,8 +246,10 @@ const HAST: TreeComponents = {
         "text-primary hover:text-primary/80 underline underline-offset-2",
         className as string,
       )}
-      target="_blank"
-      rel="noopener noreferrer"
+      {...(!String(props["href"] ?? "").startsWith("#") && {
+        target: "_blank",
+        rel: "noopener noreferrer",
+      })}
       {...props}
     />
   ),

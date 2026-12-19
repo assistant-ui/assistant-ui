@@ -41,12 +41,6 @@
     "@assistant-ui/trajectory": "workspace:^",
     "@types/hast": "^3.0.5",
     "@types/unist": "^3.0.3",
-    "mdast-util-from-markdown": "^2.1.0",
-    "mdast-util-gfm": "^3.1.0",
-    "mdast-util-math": "^3.0.0",
-    "mdast-util-to-hast": "^13.2.2",
-    "micromark-extension-gfm": "^3.0.0",
-    "micromark-extension-math": "^3.1.0",
     "react-unist-statepatch": "workspace:^",
     "unist-util-statepatch": "workspace:^"
   },

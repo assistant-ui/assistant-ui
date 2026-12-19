@@ -27,11 +27,7 @@ const stats = (xs: number[]) => {
 };
 
 /** Runs the answer through a fresh builder (and fresh highlight cache), sending a frame each time `window` says. */
-async function measure(
-  markdown: "full" | "incremental",
-  frameOf: (delta: number) => number,
-  deltas: string[],
-) {
+async function measure(frameOf: (delta: number) => number, deltas: string[]) {
   vi.resetModules();
   const { ConversationBuilder, emptyConversation } =
     await import("../src/server/builder.ts");
@@ -40,7 +36,7 @@ async function measure(
   // Shiki loads its grammars once per process; load them before timing.
   await proseOf("```ts\nconst a = 1;\n```\n\n```bash\necho a\n```");
   const builder = new ConversationBuilder(emptyConversation("c"), {
-    parser: markdown === "incremental" ? proseSession : () => proseOf,
+    parser: proseSession,
   });
   builder.startAssistant("a");
   let sent = builder.tree;
@@ -68,7 +64,6 @@ it("server CPU per frame", async () => {
     ["50 ms frames, 150 deltas/s", (i) => Math.floor((i * 1000) / 150 / 50)],
   ];
   const runs = [
-    ["full", ANSWER],
     ["incremental", ANSWER],
     ["incremental, a footnote first", NOTED],
   ] as const;
@@ -78,11 +73,7 @@ it("server CPU per frame", async () => {
       rows.push([
         `${label}, ${name}`,
         frameOf(deltas.length - 1) + 1,
-        await measure(
-          label === "full" ? "full" : "incremental",
-          frameOf,
-          deltas,
-        ),
+        await measure(frameOf, deltas),
       ]);
     }
   const f = (n: number) => (n >= 100 ? n.toFixed(0) : n.toFixed(2));

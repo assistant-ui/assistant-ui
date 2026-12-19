@@ -15,6 +15,8 @@ import type { Tokenizer } from "./tokenizer/types";
 export type MarkdownHastOptions = {
   /** Whether a link or image may point at `url`, after the parser's own URL check; one it may not draws as plain text, as written. */
   allowUrl?: (url: string) => boolean;
+  /** Starts the ids footnotes link between; give each text drawn on one page its own, or their `[^1]`s link to the first. Defaults to `user-content-`. */
+  idPrefix?: string;
 };
 
 export type MarkdownHastUpdate = {
@@ -61,7 +63,10 @@ const tokenizerOf = ({ allowUrl }: MarkdownHastOptions): Tokenizer => {
   return tokenizer;
 };
 
-const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
+const inline = (
+  nodes: readonly InlineNode[],
+  prefix: string,
+): ElementContent[] => {
   const out: ElementContent[] = [];
   // Adjacent text, a soft break's newline included, is one text node, as in mdast; a hard break's newline and raw HTML end one.
   let split = true;
@@ -87,13 +92,13 @@ const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
         split = true;
         break;
       case "emphasis":
-        out.push(h("em", {}, inline(node.children)));
+        out.push(h("em", {}, inline(node.children, prefix)));
         break;
       case "strong":
-        out.push(h("strong", {}, inline(node.children)));
+        out.push(h("strong", {}, inline(node.children, prefix)));
         break;
       case "strikethrough":
-        out.push(h("del", {}, inline(node.children)));
+        out.push(h("del", {}, inline(node.children, prefix)));
         break;
       case "codeSpan":
         out.push(h("code", {}, [text(node.value)]));
@@ -113,10 +118,10 @@ const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
               h(
                 "a",
                 {
-                  href: node.url,
-                  id: `user-content-fnref-${id}${occurrence > 1 ? `-${occurrence}` : ""}`,
+                  href: `#${prefix}fn-${id}`,
+                  id: `${prefix}fnref-${id}${occurrence > 1 ? `-${occurrence}` : ""}`,
                   dataFootnoteRef: true,
-                  ariaDescribedBy: ["footnote-label"],
+                  ariaDescribedBy: [`${prefix}footnote-label`],
                 },
                 [text(String(number))],
               ),
@@ -131,7 +136,7 @@ const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
               href: node.url,
               ...(node.title !== undefined && { title: node.title }),
             },
-            inline(node.children),
+            inline(node.children, prefix),
           ),
         );
         break;
@@ -149,8 +154,8 @@ const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
   return out;
 };
 
-const item = (node: ListItemNode, tight: boolean): Element => {
-  const children = node.children.flatMap(block);
+const item = (node: ListItemNode, tight: boolean, prefix: string): Element => {
+  const children = node.children.flatMap((child) => block(child, prefix));
   if (node.checked !== undefined) {
     let paragraph = children[0];
     if (paragraph?.type !== "element" || paragraph.tagName !== "p")
@@ -173,7 +178,7 @@ const item = (node: ListItemNode, tight: boolean): Element => {
   );
 };
 
-const list = (node: ListNode): Element => {
+const list = (node: ListNode, prefix: string): Element => {
   const properties: Properties = {};
   if (node.start !== undefined && node.start !== 1)
     properties["start"] = node.start;
@@ -182,11 +187,11 @@ const list = (node: ListNode): Element => {
   return h(
     node.ordered ? "ol" : "ul",
     properties,
-    node.children.map((child) => item(child, node.tight)),
+    node.children.map((child) => item(child, node.tight, prefix)),
   );
 };
 
-const table = (node: TableNode): Element => {
+const table = (node: TableNode, prefix: string): Element => {
   const row = (cells: TableNode["children"][number], tag: "th" | "td") =>
     h(
       "tr",
@@ -195,7 +200,7 @@ const table = (node: TableNode): Element => {
         h(
           tag,
           align ? { align } : {},
-          inline(cells.children[i]?.children ?? []),
+          inline(cells.children[i]?.children ?? [], prefix),
         ),
       ),
     );
@@ -215,18 +220,24 @@ const table = (node: TableNode): Element => {
 };
 
 /** The shape mdast-util-to-hast gives, without the newlines it puts between blocks, and with raw HTML left out. */
-const block = (node: BlockNode): ElementContent[] => {
+const block = (node: BlockNode, prefix: string): ElementContent[] => {
   switch (node.type) {
     case "paragraph":
-      return [h("p", {}, inline(node.children))];
+      return [h("p", {}, inline(node.children, prefix))];
     case "heading":
-      return [h(`h${node.depth}`, {}, inline(node.children))];
+      return [h(`h${node.depth}`, {}, inline(node.children, prefix))];
     case "thematicBreak":
       return [h("hr")];
     case "blockquote":
-      return [h("blockquote", {}, node.children.flatMap(block))];
+      return [
+        h(
+          "blockquote",
+          {},
+          node.children.flatMap((child) => block(child, prefix)),
+        ),
+      ];
     case "list":
-      return [list(node)];
+      return [list(node, prefix)];
     case "codeBlock": {
       const code = h(
         "code",
@@ -247,21 +258,24 @@ const block = (node: BlockNode): ElementContent[] => {
     case "htmlBlock":
       return [];
     case "table":
-      return [table(node)];
+      return [table(node, prefix)];
   }
 };
 
 /** GFM's footnote section, as mdast-util-to-hast draws it: each note, then links back to its references. */
-const footnoteSection = (notes: FootnoteDefinitionNode[]): Element =>
+const footnoteSection = (
+  notes: FootnoteDefinitionNode[],
+  prefix: string,
+): Element =>
   h("section", { dataFootnotes: true, className: ["footnotes"] }, [
-    h("h2", { className: ["sr-only"], id: "footnote-label" }, [
+    h("h2", { className: ["sr-only"], id: `${prefix}footnote-label` }, [
       text("Footnotes"),
     ]),
     h(
       "ol",
       {},
       notes.map((note, index) => {
-        const children = note.children.flatMap(block);
+        const children = note.children.flatMap((child) => block(child, prefix));
         const backReferences: ElementContent[] = [];
         for (let n = 1; n <= note.references; n++) {
           const suffix = n > 1 ? `-${n}` : "";
@@ -270,7 +284,7 @@ const footnoteSection = (notes: FootnoteDefinitionNode[]): Element =>
             h(
               "a",
               {
-                href: `#user-content-fnref-${note.id}${suffix}`,
+                href: `#${prefix}fnref-${note.id}${suffix}`,
                 dataFootnoteBackref: "",
                 ariaLabel: `Back to reference ${index + 1}${suffix}`,
                 className: ["data-footnote-backref"],
@@ -286,7 +300,7 @@ const footnoteSection = (notes: FootnoteDefinitionNode[]): Element =>
           else last.children.push(text(" "));
           last.children.push(...backReferences);
         } else children.push(...backReferences);
-        return h("li", { id: `user-content-fn-${note.id}` }, children);
+        return h("li", { id: `${prefix}fn-${note.id}` }, children);
       }),
     ),
   ]);
@@ -296,10 +310,11 @@ export const markdownToHast = (
   text: string,
   options: MarkdownHastOptions = {},
 ): ElementContent[] => {
+  const prefix = options.idPrefix ?? "user-content-";
   const { blocks, footnotes } = tokenizerOf(options).parse(text);
   return [
-    ...blocks.flatMap(block),
-    ...(footnotes ? [footnoteSection(footnotes)] : []),
+    ...blocks.flatMap((node) => block(node, prefix)),
+    ...(footnotes ? [footnoteSection(footnotes, prefix)] : []),
   ];
 };
 
@@ -311,6 +326,7 @@ export const markdownToHast = (
 export const createMarkdownHastSession = (
   options: MarkdownHastOptions = {},
 ): MarkdownHastSession => {
+  const prefix = options.idPrefix ?? "user-content-";
   const session = createSession(tokenizerOf(options));
   const made = new WeakMap<BlockNode, ElementContent[]>();
   let notes: { of: RootNode["footnotes"]; hast: Element } | undefined;
@@ -321,7 +337,7 @@ export const createMarkdownHastSession = (
       const children = root.children.flatMap((node) => {
         let hast = made.get(node);
         if (!hast) {
-          made.set(node, (hast = block(node)));
+          made.set(node, (hast = block(node, prefix)));
           fresh.push(...hast);
         }
         return hast;
@@ -330,7 +346,7 @@ export const createMarkdownHastSession = (
         if (notes?.of !== root.footnotes) {
           notes = {
             of: root.footnotes,
-            hast: footnoteSection(root.footnotes),
+            hast: footnoteSection(root.footnotes, prefix),
           };
           fresh.push(notes.hast);
         }

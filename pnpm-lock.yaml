@@ -5096,24 +5096,6 @@ importers:
       '@types/unist':
         specifier: ^3.0.3
         version: 3.0.3
-      mdast-util-from-markdown:
-        specifier: ^2.1.0
-        version: 2.1.0(supports-color@11.0.0)
-      mdast-util-gfm:
-        specifier: ^3.1.0
-        version: 3.1.0(supports-color@11.0.0)
-      mdast-util-math:
-        specifier: ^3.0.0
-        version: 3.0.0(supports-color@11.0.0)
-      mdast-util-to-hast:
-        specifier: ^13.2.2
-        version: 13.2.2
-      micromark-extension-gfm:
-        specifier: ^3.0.0
-        version: 3.0.0
-      micromark-extension-math:
-        specifier: ^3.1.0
-        version: 3.1.0
       react-unist-statepatch:
         specifier: workspace:^
         version: link:../react-unist-statepatch

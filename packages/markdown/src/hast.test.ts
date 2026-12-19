@@ -184,6 +184,41 @@ describe("markdownToHast", () => {
   });
 });
 
+describe("idPrefix", () => {
+  it("starts every footnote id and link with it, in one parse and in a session", () => {
+    const text = "A[^1]\n\n[^1]: note";
+    const ids = (nodes: unknown[]): string[] =>
+      nodes.flatMap((node) => {
+        const { properties = {}, children = [] } = node as {
+          properties?: Record<string, unknown>;
+          children?: unknown[];
+        };
+        return [
+          ...["id", "href", "ariaDescribedBy"].flatMap((key) =>
+            properties[key] === undefined ? [] : [String(properties[key])],
+          ),
+          ...ids(children),
+        ];
+      });
+    const expected = [
+      "m1-fnref-1",
+      "#m1-fn-1",
+      "m1-footnote-label",
+      "m1-footnote-label",
+      "m1-fn-1",
+      "#m1-fnref-1",
+    ];
+    expect(ids(markdownToHast(text, { idPrefix: "m1-" }))).toEqual(expected);
+    expect(
+      ids(
+        createMarkdownHastSession({ idPrefix: "m1-" }).update(text, {
+          final: true,
+        }).children,
+      ),
+    ).toEqual(expected);
+  });
+});
+
 describe("createMarkdownHastSession", () => {
   it("converts each settled block once and closes open syntax until final", () => {
     const session = createMarkdownHastSession();

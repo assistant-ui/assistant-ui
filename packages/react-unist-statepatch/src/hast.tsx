@@ -16,17 +16,19 @@ import type { TreeComponentProps, TreeComponents } from "./renderer.tsx";
 export const hastNameOf = (node: Node): string =>
   node.type === "element" ? (node as Element).tagName : node.type;
 
-/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes. */
+/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). */
 export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
   if (node.type !== "element") return undefined;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries((node as Element).properties)) {
     if (value === undefined || value === null || value === false) continue;
-    const name = /^(?:data|aria)[A-Z]/.test(key)
+    const name = /^data[A-Z]/.test(key)
       ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
-      : key === "align"
-        ? "data-align"
-        : key;
+      : /^aria[A-Z]/.test(key)
+        ? `aria-${key.slice(4).toLowerCase()}`
+        : key === "align"
+          ? "data-align"
+          : key;
     out[name] = Array.isArray(value) ? value.join(" ") : value;
   }
   return out;
@@ -66,6 +68,12 @@ const TAGS = [
   "img",
 ];
 
+/** A link within the page, such as a footnote's, which stays in this tab. */
+const isFragment = (href: unknown): boolean =>
+  typeof href === "string" && href.startsWith("#");
+
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
+
 const tag = (name: string) =>
   function HastTag({ node: _, children, ...props }: TreeComponentProps) {
     return createElement(name, props, children as ReactNode);
@@ -74,7 +82,7 @@ const tag = (name: string) =>
 export const hastComponents: TreeComponents = {
   ...Object.fromEntries(TAGS.map((name) => [name, tag(name)])),
   a: ({ node: _, children, ...props }: TreeComponentProps) => (
-    <a {...props} target="_blank" rel="noopener noreferrer">
+    <a {...props} {...(!isFragment(props["href"]) && NEW_TAB)}>
       {children as ReactNode}
     </a>
   ),

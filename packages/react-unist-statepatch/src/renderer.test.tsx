@@ -165,4 +165,33 @@ describe("TreeRenderer", () => {
       '<p class="x y" data-line="1">a</p><p>b</p><p>c!</p>',
     );
   });
+
+  it("spells aria properties as their attributes, and opens only links off the page in a new tab", () => {
+    const a = (href: string, properties = {}) => ({
+      type: "element",
+      tagName: "a",
+      properties: { href, ...properties },
+      children: [{ type: "text", value: "x" }],
+    });
+    const view = render(
+      <TreeRenderer
+        tree={
+          new TreeStore({
+            type: "root",
+            children: [
+              a("#fn-1", { ariaDescribedBy: ["label"], dataFootnoteRef: true }),
+              a("https://a.example"),
+            ],
+          })
+        }
+        nameOf={hastNameOf}
+        propsOf={hastPropsOf}
+        components={hastComponents}
+      />,
+    );
+    expect(view.container.innerHTML).toBe(
+      '<a href="#fn-1" aria-describedby="label" data-footnote-ref="true">x</a>' +
+        '<a href="https://a.example" target="_blank" rel="noopener noreferrer">x</a>',
+    );
+  });
 });
