@@ -93,6 +93,57 @@ export function commonIndent(lines: readonly string[]): number {
   return indents.length ? Math.min(...indents) : 0;
 }
 
+/** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
+const TAB_SIZE = 8;
+
+/** How many columns a line's leading spaces and tabs take. */
+function widthOf(line: string): number {
+  let width = 0;
+  for (const c of line) {
+    if (c === " ") width++;
+    else if (c === "\t") width += TAB_SIZE - (width % TAB_SIZE);
+    else break;
+  }
+  return width;
+}
+
+/**
+ * A code body's indent guides, as VS Code draws them: for each line, the
+ * columns (counted from the indentation every line shares, commonIndent's)
+ * of each indent step it sits in. The step is the body's own: a tab, else 4
+ * or 2 spaces when every line's indentation is a multiple of it, else its
+ * smallest indentation. A blank line takes the shallower of the lines around
+ * it, so a guide runs through it. A one-line body has none.
+ */
+export function codeGuidesOf(lines: readonly string[]): number[][] {
+  const none = lines.map((): number[] => []);
+  if (lines.length < 2) return none;
+  const cut = commonIndent(lines);
+  const depths = lines.map((line) =>
+    line.trim() ? Math.max(0, widthOf(line) - cut) : undefined,
+  );
+  const stepped = depths.filter((d): d is number => d !== undefined && d > 0);
+  if (!stepped.length) return none;
+  const step = lines.some((line) => line.startsWith("\t"))
+    ? TAB_SIZE
+    : stepped.every((d) => d % 4 === 0)
+      ? 4
+      : stepped.every((d) => d % 2 === 0)
+        ? 2
+        : Math.min(...stepped);
+  const near = (i: number, by: number) => {
+    for (let j = i + by; j >= 0 && j < depths.length; j += by)
+      if (depths[j] !== undefined) return depths[j]!;
+    return 0;
+  };
+  return depths.map((depth, i) => {
+    const d = depth ?? Math.min(near(i, -1), near(i, 1));
+    const columns: number[] = [];
+    for (let column = 0; column < d; column += step) columns.push(column);
+    return columns;
+  });
+}
+
 /** A line with what its quotes hold replaced by spaces, columns kept. */
 export function blankQuotes(line: string): string {
   let out = "";
