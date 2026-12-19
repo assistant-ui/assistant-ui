@@ -280,25 +280,17 @@ export const createMergeStream = () => {
     chunk: AssistantStreamChunk,
     partIndex?: PartIndexReservation,
   ) => {
-    // Part starts and message-level boundaries wait for earlier writes; later chunks wait for them.
-    const waitForPartWrites =
-      chunk.type === "part-start" ||
-      chunk.type === "step-start" ||
-      chunk.type === "step-finish" ||
-      chunk.type === "step-reset" ||
-      chunk.type === "message-finish" ||
-      chunk.type === "error";
-    // Active child reads split raw batches to preserve microtask ordering.
-    if (list.size > 0 || waitForPartWrites) {
-      rawChunkBatch = undefined;
-    }
+    // Every raw chunk waits for part chunks written before it, and part chunks
+    // written after it wait for it, so the merged order is the write order
+    // however the producer's writes are spread across microtasks.
+    if (list.size > 0) rawChunkBatch = undefined;
 
     if (!rawChunkBatch) {
       const batch: RawChunkBatchItem[] = [];
       rawChunkBatch = batch;
       pendingRawBatches++;
       const previous = rawBarrier;
-      const partBarrier = waitForPartWrites && countedItems > 0;
+      const partBarrier = countedItems > 0;
       const flushed =
         previous || partBarrier ? promiseWithResolvers<void>() : undefined;
       const reached: Promise<void>[] = [];
@@ -353,7 +345,6 @@ export const createMergeStream = () => {
     }
 
     rawChunkBatch.push({ chunk, partIndex });
-    if (waitForPartWrites) rawChunkBatch = undefined;
   };
 
   const addStream = (
