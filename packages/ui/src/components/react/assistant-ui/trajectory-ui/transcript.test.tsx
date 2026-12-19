@@ -937,6 +937,71 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
   });
 
+  it("dims a loop whose commands only read, its case and done too, and none of an if that edits", () => {
+    const command = `for i in $(seq 1 40); do s=$(gh run view 1 --json status -q .status); case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac; sleep 20; done; if grep -q x f; then rm f; fi; ls`;
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "loop",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: number) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        // for … do, s=$(…), case … esac, sleep, done; then if … then, rm, fi at full colour; ls dimmed.
+        expect(Array.from({ length: 9 }, (_, i) => dimmed(i))).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("never breaks a line between its indentation and its first word", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    const command = `cd /work && CLOUDFLARE_ACCOUNT_ID=${id} npx --no-install wrangler deployments list --name alto-sandbox`;
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "env",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const line = () =>
+      document.querySelector<HTMLElement>('[data-command-line="1"]');
+    await waitFor(() => expect(line()).not.toBeNull(), { timeout: 4000 });
+    // A word joiner holds the first word to its indentation, so a long `X=…` doesn't wrap below an empty row.
+    expect(line()!.textContent!.replace(/\u200B/g, "")).toMatch(
+      /^ {2}\u2060C\u2060L/,
+    );
+  });
+
   it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
     const command = 'python -c \'f = open("out", "w")\nls\n\' && rm -rf build';
     render(
