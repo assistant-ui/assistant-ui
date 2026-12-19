@@ -29,8 +29,62 @@ export interface ChannelMemo {
   owner?: string;
 }
 
-const BLOCK = /<channel source="([^"]*)"([^>]*)>([\s\S]*?)<\/channel>/g;
-const ATTR = /([\w.-]+)="([^"]*)"/g;
+const OPEN = '<channel source="';
+const CLOSE = "</channel>";
+
+/**
+ * Each `<channel source="…" …>body</channel>` block in `text`, in order, and the text outside them: the first `"` ends
+ * the source, the first `>` after it the attributes, and the first `</channel>` after that the body. A start whose block
+ * doesn't close means no later one closes either, so the scan stops there.
+ */
+function blocksOf(text: string) {
+  const blocks: { source: string; attrs: string; raw: string }[] = [];
+  let rest = "";
+  let at = 0;
+  for (
+    let start = text.indexOf(OPEN);
+    start >= 0;
+    start = text.indexOf(OPEN, at)
+  ) {
+    const quote = text.indexOf('"', start + OPEN.length);
+    const gt = quote < 0 ? -1 : text.indexOf(">", quote + 1);
+    const end = gt < 0 ? -1 : text.indexOf(CLOSE, gt + 1);
+    if (end < 0) break;
+    blocks.push({
+      source: text.slice(start + OPEN.length, quote),
+      attrs: text.slice(quote + 1, gt),
+      raw: text.slice(gt + 1, end),
+    });
+    rest += text.slice(at, start);
+    at = end + CLOSE.length;
+  }
+  return { blocks, rest: rest + text.slice(at) };
+}
+
+const isNameChar = (c: string) => /[\w.-]/.test(c);
+
+/** A block's `name="value"` attributes, read left to right: a run of name characters right before `="`, then its value up to the next `"`. */
+function attributesOf(attrs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let i = 0;
+  while (i < attrs.length) {
+    if (!isNameChar(attrs[i]!)) {
+      i++;
+      continue;
+    }
+    let e = i;
+    while (e < attrs.length && isNameChar(attrs[e]!)) e++;
+    if (!attrs.startsWith('="', e)) {
+      i = e + 1;
+      continue;
+    }
+    const quote = attrs.indexOf('"', e + 2);
+    if (quote < 0) break;
+    out[attrs.slice(i, e)] = unescape(attrs.slice(e + 2, quote));
+    i = quote + 1;
+  }
+  return out;
+}
 const ENTITY: Record<string, string> = {
   "&amp;": "&",
   "&lt;": "<",
@@ -45,7 +99,16 @@ const OWNER = /^Your owner(?: [^:\n]+?)?(?: on [A-Z][A-Z0-9]*-\d+)?: /;
 /** The owner's name in that prefix. */
 const OWNER_NAME = /^Your owner ([^:\n]+?) on [A-Z][A-Z0-9]*-\d+: /;
 /** A board's note on a message it delivers again: "Delivered on this machine before (first at …): … again. ". */
-const AGAIN = /^Delivered on this machine before \(.*?\): .*?again\. /;
+const AGAIN = "Delivered on this machine before (";
+
+/** A message without the board's note that it delivers it again, which ends at the first "again. " after the first "): " on its first line. */
+function withoutAgain(said: string): string {
+  if (!said.startsWith(AGAIN)) return said;
+  const line = said.slice(0, said.search(/[\n\r\u2028\u2029]|$/));
+  const close = line.indexOf("): ", AGAIN.length);
+  const again = close < 0 ? -1 : line.indexOf("again. ", close + 3);
+  return again < 0 ? said : said.slice(again + "again. ".length);
+}
 
 /** The steps a user line's text makes when it's made of channel blocks only; undefined for any other text. */
 export function channelSteps(
@@ -54,14 +117,9 @@ export function channelSteps(
 ): ChannelStep[] | undefined {
   if (!text.includes("<channel ")) return undefined;
   const steps: ChannelStep[] = [];
-  let rest = text;
-  for (const [whole, source = "", attrs = "", raw = ""] of text.matchAll(
-    BLOCK,
-  )) {
-    rest = rest.replace(whole, "");
-    const attributes: Record<string, string> = {};
-    for (const [, name, value] of attrs.matchAll(ATTR))
-      attributes[name!] = unescape(value!);
+  const { blocks, rest } = blocksOf(text);
+  for (const { source, attrs, raw } of blocks) {
+    const attributes = attributesOf(attrs);
     const body = raw.trim();
     const step = stepOf(
       source
@@ -133,7 +191,7 @@ function stepOf(
     type === "session.message" ||
     (type === "message" && a.from && a.from !== "board")
   ) {
-    const said = body.replace(AGAIN, "");
+    const said = withoutAgain(body);
     const owner = OWNER_NAME.exec(said)?.[1];
     if (owner) memo.owner = owner;
     const sender = type === "message" ? a.from! : (memo.owner ?? "Owner");

@@ -140,12 +140,25 @@ function close(s: FileSummary, [, u, model]: [string, Usage, string?]) {
   if (model) s.models[model] = (s.models[model] ?? 0) + u.output;
 }
 
+/** The id in a sub-agent's log's name, agent-<id>.jsonl: from the first `agent-` in the path's last part. */
+function subagentId(path: string): string | undefined {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  if (!name.endsWith(".jsonl")) return undefined;
+  const start = name.indexOf("agent-");
+  const end = name.length - ".jsonl".length;
+  return start < 0 || start + "agent-".length >= end
+    ? undefined
+    : name.slice(start + "agent-".length, end);
+}
+
 /** A sub-agent's log: its id (agent-<id>.jsonl) and its agent-<id>.meta.json, when `meta` holds it. */
 export function subagentOf(
   path: string,
   metaText: string | undefined,
 ): { id: string; meta?: Json } {
-  const id = /agent-([^/]+)\.jsonl$/.exec(path)![1]!;
+  const id = subagentId(path);
+  if (id === undefined)
+    throw new Error("Not a sub-agent's log: its name isn't agent-<id>.jsonl");
   if (metaText === undefined) return { id };
   try {
     const m: unknown = JSON.parse(metaText);
