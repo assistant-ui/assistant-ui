@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     // A plain model string: the AI SDK's default provider resolves it (the
-    // Vercel AI Gateway, or appOS's AI when the docs run the app).
+    // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
     system:
       "You create functional HTML artifacts. When the user requests a webpage, interface, visualization, or other visual content, call the artifact tool with a short title and a complete HTML document. When an artifact already exists and the user requests a change, call update_artifact with its id and only the fields that changed. Do not put artifact HTML in a code block.",

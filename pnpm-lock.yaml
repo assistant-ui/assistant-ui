@@ -445,15 +445,15 @@ importers:
       '@ai-sdk/react':
         specifier: ^4.0.201
         version: 4.0.201(react@19.3.1)(zod@4.6.7)
+      '@alto-os/host':
+        specifier: ^0.0.2
+        version: 0.0.2(react@19.3.1)
+      '@alto-os/sdk':
+        specifier: ^0.0.2
+        version: 0.0.2(statewire@0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
-      '@assistant-ui/appos':
-        specifier: ^0.0.40
-        version: 0.0.40(statewire@0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
-      '@assistant-ui/appos-host':
-        specifier: ^0.0.50
-        version: 0.0.50(react@19.3.1)
       '@assistant-ui/docs-theme':
         specifier: workspace:*
         version: link:../../packages/docs-theme
@@ -8711,6 +8711,32 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
+    peerDependencies:
+      react: ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+
+  '@alto-os/host@0.0.2':
+    resolution: {integrity: sha512-6/2/ehW7GJxrN0EBSk0TBVBMOEE/AoGQZeEdomnuelhO7USpG4BqJhWOd0gwT9dre7NE5/1FkXAa7kuVT2VqYQ==}
+    peerDependencies:
+      react: ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+
+  '@alto-os/sdk@0.0.2':
+    resolution: {integrity: sha512-OqqRc+HwTQQpoFETrSL9GxQiHGsBbokKjXhZgUsQ6Qd7y1tgXZklkx6kN1fMyEZXGfy43AM8i9eYUmytrmh1Lw==}
+    hasBin: true
+    peerDependencies:
+      statewire: ^0.38.0
+      vite: ^8.0.0
+    peerDependenciesMeta:
+      statewire:
+        optional: true
+      vite:
+        optional: true
+
   '@ampproject/remapping@2.3.0':
     resolution: {integrity: sha512-30iZtAPgz+LTIYoeivqYo853f02jBYSd5uGnGpkFV0M3xOt9aN73erkgYAmZU43x4VfqcnLxW9Kpg3R5LC4YYw==}
     engines: {node: '>=6.0.0'}
@@ -8734,28 +8760,6 @@ packages:
       zod: ^4.6.6
     peerDependenciesMeta:
       zod:
-        optional: true
-
-  '@assistant-ui/appos-host@0.0.50':
-    resolution: {integrity: sha512-5LTM1P7O34ohUO9NKHrRpL+BA/LR3kXraAV1L0FiCwOOj7EwRQUndco0r7IvAlJb7+EMJkTOMUGpZFZrg9fJpA==}
-    deprecated: 'Renamed to @alto-os/host: npm i @alto-os/host'
-    peerDependencies:
-      react: ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
-
-  '@assistant-ui/appos@0.0.40':
-    resolution: {integrity: sha512-OsmUvpcPckkm/OGaZHC90tjxEvsm+1lgWmFQayTKX7JOeVwAOJe8tPCaMiawznFzymRWQFS6g6YIw3pT7l0KsQ==}
-    deprecated: 'Renamed to @alto-os/sdk: npm i @alto-os/sdk, then import { alto } from "@alto-os/sdk"'
-    hasBin: true
-    peerDependencies:
-      statewire: ^0.38.0
-      vite: ^8.0.0
-    peerDependenciesMeta:
-      statewire:
-        optional: true
-      vite:
         optional: true
 
   '@assistant-ui/passport@0.1.6':
@@ -16710,10 +16714,6 @@ packages:
   caniuse-lite@1.0.30001833:
     resolution: {integrity: sha512-XJcnnYFV24XmwtjzSWuL0kXxIzVT7o7V3FQevoF/jfMn4AYLhr3FGXAzUwyS82mXyVW6X9i9rb4SgB/jUPPYFA==}
 
-  cborg@1.10.2:
-    resolution: {integrity: sha512-b3tFPA9pUr2zCUiCfRd2+wok2/LBSNUMKOuRRok+WlvvAgEt/PlbgPTsZUcwCOs53IJvLgTp0eotwtosE6njug==}
-    hasBin: true
-
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
 
@@ -16983,10 +16983,6 @@ packages:
 
   commander@2.20.3:
     resolution: {integrity: sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==}
-
-  commander@4.1.1:
-    resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
-    engines: {node: '>= 6'}
 
   commander@6.2.1:
     resolution: {integrity: sha512-U7VdrJFnJgo4xjrHpTzu0yrHPGImdsmD95ZlgYSEajAn2JKzDhDTPG9kBTefmObL2w/ngeZnilk+OV9CG3d7UA==}
@@ -20526,11 +20522,6 @@ packages:
   mime@1.6.0:
     resolution: {integrity: sha512-x0Vn8spI+wuJ1O6S7gnbaQg8Pxh4NNHb7KSINmEWKiPE4RKOplvijn+NkmYmmRgP68mc70j2EbeTFRsrswaQeg==}
     engines: {node: '>=4'}
-    hasBin: true
-
-  mime@2.6.0:
-    resolution: {integrity: sha512-USPkMeET31rOMiarsBNIHZKLGgvKc/LrjofAnBlOttf5ajRvqiRA8QsenbcooctK6d6Ts6aqZXBA+XbkKthiQg==}
-    engines: {node: '>=4.0.0'}
     hasBin: true
 
   mime@4.1.2:
@@ -24092,11 +24083,6 @@ packages:
   warn-once@0.1.1:
     resolution: {integrity: sha512-VkQZJbO8zVImzYFteBXvBOZEl1qL175WH8VmZcxF2fZAoudNhNDvHi+doCaAEdU2l2vtcIwa2zn0QK5+I1HQ3Q==}
 
-  wbn@0.0.10:
-    resolution: {integrity: sha512-CveWTUFIIm2DRTPt2Q2XSUcBL+v/tYKdzfLDhPQtwE/vH8jqQCa9CvEwHsfFELks5Nurni2rN2DmR/fp3GccRg==}
-    engines: {node: '>= 20.0.0'}
-    hasBin: true
-
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
 
@@ -24597,6 +24583,17 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
+  '@alto-os/host@0.0.2(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
+
+  '@alto-os/sdk@0.0.2(statewire@0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
+    dependencies:
+      esbuild-wasm: 0.28.2
+    optionalDependencies:
+      statewire: 0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2)
+      vite: 8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
+
   '@ampproject/remapping@2.3.0':
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
@@ -24621,18 +24618,6 @@ snapshots:
       standardwebhooks: 1.3.0
     optionalDependencies:
       zod: 4.6.7
-
-  '@assistant-ui/appos-host@0.0.50(react@19.3.1)':
-    optionalDependencies:
-      react: 19.3.1
-
-  '@assistant-ui/appos@0.0.40(statewire@0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
-    dependencies:
-      esbuild-wasm: 0.28.2
-      wbn: 0.0.10
-    optionalDependencies:
-      statewire: 0.33.1(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.2)
-      vite: 8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
 
   '@assistant-ui/passport@0.1.6':
     dependencies:
@@ -34667,8 +34652,6 @@ snapshots:
 
   caniuse-lite@1.0.30001833: {}
 
-  cborg@1.10.2: {}
-
   ccount@2.0.1: {}
 
   chai@6.3.0: {}
@@ -34913,8 +34896,6 @@ snapshots:
   commander@15.1.0: {}
 
   commander@2.20.3: {}
-
-  commander@4.1.1: {}
 
   commander@6.2.1: {}
 
@@ -39653,8 +39634,6 @@ snapshots:
       mime-db: 1.54.0
 
   mime@1.6.0: {}
-
-  mime@2.6.0: {}
 
   mime@4.1.2: {}
 
@@ -44399,12 +44378,6 @@ snapshots:
   walk-up-path@4.0.0: {}
 
   warn-once@0.1.1: {}
-
-  wbn@0.0.10:
-    dependencies:
-      cborg: 1.10.2
-      commander: 4.1.1
-      mime: 2.6.0
 
   wcwidth@1.0.1:
     dependencies:

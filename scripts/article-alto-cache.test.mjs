@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
-// The docs build makes the appOS bundles of the examples it embeds
-// (apps/docs/scripts/build-appos-examples.mjs) and keeps them in its own
+// The docs build makes the Alto bundles of the examples it embeds
+// (apps/docs/scripts/build-alto-examples.mjs) and keeps them in its own
 // outputs. Each such example is a workspace devDependency of the docs, so a
 // cached docs build must miss when one of them changes, and what the example
 // imports must build first. The docs build runs its own `next build` in the
@@ -27,10 +27,10 @@ const name = "with-article-assistant";
 const lib = "packages/lib";
 const libName = "@assistant-ui/fixture-lib";
 const docsName = "@assistant-ui/docs-site";
-const bundle = "public/appos/with-article-assistant.0123456789ab.wbn";
+const bundle = "public/alto/with-article-assistant.0123456789ab.wbn";
 
-test("the docs tasks follow the appOS examples without building them", (t) => {
-  const fixture = mkdtempSync(join(tmpdir(), "aui-appos-cache-"));
+test("the docs tasks follow the Alto examples without building them", (t) => {
+  const fixture = mkdtempSync(join(tmpdir(), "aui-alto-cache-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const write = (file, contents) => {
     const target = join(fixture, file);
@@ -75,7 +75,7 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
     private: true,
     scripts: {
       ...scripts,
-      "build:appos-examples": "node ./scripts/build-appos-examples.mjs",
+      "build:alto-examples": "node ./scripts/build-alto-examples.mjs",
       build: "node build.mjs",
     },
     devDependencies: { [name]: "workspace:*" },
@@ -93,12 +93,12 @@ test("the docs tasks follow the appOS examples without building them", (t) => {
   });
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
   write(
-    `${docs}/scripts/build-appos-examples.mjs`,
+    `${docs}/scripts/build-alto-examples.mjs`,
     `import {mkdirSync, writeFileSync} from "node:fs";
-mkdirSync("public/appos", {recursive: true});
+mkdirSync("public/alto", {recursive: true});
 mkdirSync("generated", {recursive: true});
 writeFileSync("${bundle}", "built");
-writeFileSync("generated/appos-examples.json", "{}");`,
+writeFileSync("generated/alto-examples.json", "{}");`,
   );
   write(`${docs}/build.mjs`, `process.exit(0);`);
 
@@ -139,7 +139,7 @@ writeFileSync("generated/appos-examples.json", "{}");`,
   }
 
   assert.ok(
-    plan().outputs.includes("public/appos/**"),
+    plan().outputs.includes("public/alto/**"),
     "the docs build caches the bundles it writes",
   );
 
@@ -156,7 +156,7 @@ writeFileSync("generated/appos-examples.json", "{}");`,
   );
 
   const cached = plan();
-  const cachedAppos = plan("build:appos-examples");
+  const cachedAlto = plan("build:alto-examples");
 
   write(`${docs}/app/layout.tsx`, "export default function Layout() {}\n");
   const afterDocsEdit = plan();
@@ -166,9 +166,9 @@ writeFileSync("generated/appos-examples.json", "{}");`,
     "a docs edit misses docs#build",
   );
   assert.equal(
-    plan("build:appos-examples").hash,
-    cachedAppos.hash,
-    "an unrelated docs edit keeps build:appos-examples cached",
+    plan("build:alto-examples").hash,
+    cachedAlto.hash,
+    "an unrelated docs edit keeps build:alto-examples cached",
   );
 
   write(
@@ -181,9 +181,9 @@ writeFileSync("generated/appos-examples.json", "{}");`,
     "an example edit misses docs#build",
   );
   assert.notEqual(
-    plan("build:appos-examples").hash,
-    cachedAppos.hash,
-    "an example edit misses build:appos-examples",
+    plan("build:alto-examples").hash,
+    cachedAlto.hash,
+    "an example edit misses build:alto-examples",
   );
   write(`${app}/app/page.tsx`, "export default function Page() {}\n");
   assert.equal(
@@ -192,22 +192,22 @@ writeFileSync("generated/appos-examples.json", "{}");`,
     "reverting the example hits docs#build again",
   );
   assert.equal(
-    plan("build:appos-examples").hash,
-    cachedAppos.hash,
-    "reverting the example hits build:appos-examples again",
+    plan("build:alto-examples").hash,
+    cachedAlto.hash,
+    "reverting the example hits build:alto-examples again",
   );
 
   write(
-    `${docs}/scripts/build-appos-examples.mjs`,
+    `${docs}/scripts/build-alto-examples.mjs`,
     `// changed\nimport {mkdirSync, writeFileSync} from "node:fs";
-mkdirSync("public/appos", {recursive: true});
+mkdirSync("public/alto", {recursive: true});
 mkdirSync("generated", {recursive: true});
 writeFileSync("${bundle}", "built");
-writeFileSync("generated/appos-examples.json", "{}");`,
+writeFileSync("generated/alto-examples.json", "{}");`,
   );
   assert.notEqual(
-    plan("build:appos-examples").hash,
-    cachedAppos.hash,
-    "a direct build:appos-examples script edit misses its cache",
+    plan("build:alto-examples").hash,
+    cachedAlto.hash,
+    "a direct build:alto-examples script edit misses its cache",
   );
 });

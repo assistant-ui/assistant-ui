@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-/** An example's bundle in public/appos/ and a hash of what it was built from. */
-export type AppOSExampleBuild = { src: string; hash: string };
+/** An example's bundle in public/alto/ and a hash of what it was built from. */
+export type AltoExampleBuild = { src: string; hash: string };
 
 async function turbo(repo: string, args: string[]): Promise<string> {
   const { stdout } = await promisify(execFile)(
@@ -57,7 +57,7 @@ export async function turboHashes(
  *   match its package's sources. A full build (no `ifMissing`) that Turbo
  *   runs skips this: `env.TURBO_HASH` is set, and docs#build runs after
  *   Turbo has built them.
- * - The version of @assistant-ui/appos, whose adapter and pack make the bundle.
+ * - The version of @alto-os/sdk, whose adapter and pack make the bundle.
  * - A hash of `builder`, the script that runs them, and of this file.
  */
 export async function buildHashes(
@@ -79,10 +79,7 @@ export async function buildHashes(
   }
   const hashes = await turboHashes(repo, names);
   const { version } = JSON.parse(
-    await readFile(
-      findPackageJSON("@assistant-ui/appos", import.meta.url)!,
-      "utf8",
-    ),
+    await readFile(findPackageJSON("@alto-os/sdk", import.meta.url)!, "utf8"),
   ) as { version: string };
   const scripts = hash(
     "sha256",
@@ -95,13 +92,13 @@ export async function buildHashes(
   return Object.fromEntries(
     names.map((name) => [
       name,
-      `${hashes[name]} appos@${version} scripts@${scripts}`,
+      `${hashes[name]} alto@${version} scripts@${scripts}`,
     ]),
   );
 }
 
 /**
- * The public/appos/ file of a bundle built before from `hash`, if it is still
+ * The public/alto/ file of a bundle built before from `hash`, if it is still
  * there. `previous` is the example's entry in the last manifest, whatever its
  * shape.
  */
@@ -111,7 +108,7 @@ export function builtFrom(
   files: string[],
 ): string | undefined {
   const { src, hash: builtHash } = (previous ??
-    {}) as Partial<AppOSExampleBuild>;
+    {}) as Partial<AltoExampleBuild>;
   if (builtHash !== hash) return undefined;
-  return files.find((file) => src === `/appos/${file}`);
+  return files.find((file) => src === `/alto/${file}`);
 }

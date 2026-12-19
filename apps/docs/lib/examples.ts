@@ -8,10 +8,10 @@ export type ExampleItem = {
   /** The hosted app, for an example whose page frames a deployment. */
   liveUrl?: string;
   /**
-   * The example's folder under examples/, when its page runs it as an appOS
-   * app. scripts/build-appos-examples.mjs builds it; the page embeds it.
+   * The example's folder under examples/, when its page runs it as an Alto
+   * app. scripts/build-alto-examples.mjs builds it; the page embeds it.
    */
-  appos?: string;
+  alto?: string;
 };
 
 const INTERNAL_EXAMPLES: ExampleItem[] = [
@@ -37,7 +37,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/form-demo",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-react-hook-form/app/page.tsx",
-    appos: "with-react-hook-form",
+    alto: "with-react-hook-form",
   },
   {
     title: "ChatGPT Clone",
@@ -111,7 +111,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/artifacts",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-artifacts",
-    appos: "with-artifacts",
+    alto: "with-artifacts",
   },
   {
     title: "Expo (React Native)",
@@ -139,7 +139,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/article-assistant",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-article-assistant",
-    appos: "with-article-assistant",
+    alto: "with-article-assistant",
   },
   {
     title: "Interactables",
@@ -149,7 +149,7 @@ const INTERNAL_EXAMPLES: ExampleItem[] = [
     link: "/examples/interactables",
     githubLink:
       "https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-interactables",
-    appos: "with-interactables",
+    alto: "with-interactables",
   },
 ];
 
@@ -212,7 +212,7 @@ export function getExampleNeighbors(slug: string): {
   };
 }
 
-/** The examples/ folders of the examples whose pages run them as appOS apps. */
-export function getAppOSExamples(): string[] {
-  return INTERNAL_EXAMPLES.flatMap((item) => (item.appos ? [item.appos] : []));
+/** The examples/ folders of the examples whose pages run them as Alto apps. */
+export function getAltoExamples(): string[] {
+  return INTERNAL_EXAMPLES.flatMap((item) => (item.alto ? [item.alto] : []));
 }

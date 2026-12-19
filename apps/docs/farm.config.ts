@@ -112,7 +112,7 @@ const csp = (frameAncestors: string) =>
 // Next inlined these at build time in server and client code alike.
 const PUBLIC_ENV = [
   "NEXT_PUBLIC_APP_URL",
-  "NEXT_PUBLIC_APPOS_SANDBOX",
+  "NEXT_PUBLIC_ALTO_SANDBOX",
   "NEXT_PUBLIC_ASSISTANT_BASE_URL",
   "NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED",
   "NEXT_PUBLIC_AUTH_URL",

@@ -38,7 +38,7 @@ test("detects app build inputs", () => {
     "apps/future-app/src/index.ts",
     "examples/with-ai-sdk-v7/app/page.tsx",
     "examples/with-article-assistant/next.config.ts",
-    "examples/with-article-assistant/scripts/pack-appos.mjs",
+    "examples/with-article-assistant/scripts/pack-alto.mjs",
     "examples/with-article-assistant/.gitignore",
     "apps/registry/src/registry.test.ts",
     "examples/with-ai-sdk-v7/app/page.test.tsx",
@@ -53,7 +53,7 @@ test("detects app build inputs", () => {
     "scripts/app-build-inputs.test.mjs",
     "scripts/ci-has-tasks.mjs",
     "scripts/ci-has-tasks.test.mjs",
-    "scripts/article-appos-cache.test.mjs",
+    "scripts/article-alto-cache.test.mjs",
     "apps/docs/components/pages/docs/fumadocs/install/packaged-file-url.ts",
     "apps/docs/content/docs/index.mdx",
     "scripts/lib/script-options.mjs",
@@ -171,7 +171,7 @@ test("the detector watches its own implementation", () => {
     "scripts/app-build-inputs.test.mjs",
     "scripts/ci-has-tasks.mjs",
     "scripts/ci-has-tasks.test.mjs",
-    "scripts/article-appos-cache.test.mjs",
+    "scripts/article-alto-cache.test.mjs",
   ]) {
     assert.ok(APP_BUILD_INPUTS.includes(file), file);
     assert.equal(workflow.split(`      - "${file}"`).length - 1, 1, file);
@@ -205,7 +205,7 @@ test("the workflow gates dependency-backed app build steps", () => {
 
   for (const name of [
     "Install dependencies",
-    "Test article appOS cache",
+    "Test article Alto cache",
     "Build apps",
   ]) {
     assert.match(

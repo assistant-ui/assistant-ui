@@ -10,15 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
-import { getAppOSExamples } from "../lib/examples";
-import {
-  buildHashes,
-  builtFrom,
-  turboHashes,
-} from "./appos-example-hashes.mts";
+import { getAltoExamples } from "../lib/examples";
+import { buildHashes, builtFrom, turboHashes } from "./alto-example-hashes.mts";
 
 const repo = resolve(import.meta.dirname, "../../..");
-const built = { src: "/appos/app.0123456789ab.wbn", hash: "aaaa" };
+const built = { src: "/alto/app.0123456789ab.wbn", hash: "aaaa" };
 const files = ["app.0123456789ab.wbn"];
 
 it("keeps a bundle built from the same hash", () => {
@@ -34,8 +30,8 @@ it.each([
   expect(builtFrom(previous, hash, existing)).toBeUndefined();
 });
 
-it("reads Turbo's build hash of each appOS example", async () => {
-  const names = getAppOSExamples();
+it("reads Turbo's build hash of each Alto example", async () => {
+  const names = getAltoExamples();
   const hashes = await turboHashes(repo, names);
   expect(Object.keys(hashes)).toEqual(names);
   for (const name of names)
@@ -54,7 +50,7 @@ async function withRepo(
     lib: string;
   }) => Promise<void>,
 ) {
-  const dir = await mkdtemp(join(tmpdir(), "appos-example-hashes-"));
+  const dir = await mkdtemp(join(tmpdir(), "alto-example-hashes-"));
   try {
     const fixture = join(dir, "repo");
     const lib = join(fixture, "packages/lib");
@@ -145,7 +141,7 @@ const inTurbo = { ifMissing: false, env: turboTask };
 it("changes when the builder script changes", async () => {
   await withRepo(async ({ fixture, builder }) => {
     const before = await buildHashes(fixture, ["app"], builder, inTurbo);
-    expect(before.app).toMatch(/^[0-9a-f]{16} appos@\S+ scripts@[0-9a-f]{16}$/);
+    expect(before.app).toMatch(/^[0-9a-f]{16} alto@\S+ scripts@[0-9a-f]{16}$/);
     expect(await buildHashes(fixture, ["app"], builder, inTurbo)).toEqual(
       before,
     );
