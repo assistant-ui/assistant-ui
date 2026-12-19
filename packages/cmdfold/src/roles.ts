@@ -329,13 +329,14 @@ function cliRole(cmd: string, tokens: string[]): Role | undefined {
       const method = lastOf(options, ["X", "method"]);
       if (method && method !== "GET") return "neutral";
       const fields = options.filter(([name]) => GH_SENDS.has(name));
-      // With `-X GET` its fields are the query string; a GraphQL query (not a mutation) given inline only looks.
+      // With `-X GET` its fields are the query string; a GraphQL query (not a mutation) written out inline only looks.
       if (method === "GET" || fields.length === 0) return "read";
       return words[1] === "graphql" &&
         fields.every(
           ([name, value]) =>
             name !== "input" &&
             !/^[^=]*=@/.test(value ?? "") &&
+            !UNSEEN.test(value ?? "") &&
             !/\bmutation\b/.test(value ?? ""),
         )
         ? "read"
@@ -487,6 +488,19 @@ const GIT_GLOBAL_TAKES = new Set([
   "--config-env",
   "--super-prefix",
 ]);
+/** Text whose value only the shell knows: a variable or a substitution (`$Q`, `` `cmd` ``). */
+const UNSEEN = /[$`]/;
+/** git settings whose value is a program git runs (`core.pager`, `alias.x`, `diff.x.textconv`). */
+const GIT_RUNS = (setting: string) =>
+  /^(?:alias\.|pager\.|filter\.|credential\.|gpg\.|core\.(?:pager|editor|sshcommand|fsmonitor|hookspath|askpass|gitproxy)=|sequence\.editor=|diff\.(?:external=|[^=]*\.(?:textconv|command)=)|merge\.[^=]*\.driver=|interactive\.difffilter=|uploadpack\.packobjectshook=|include)/i.test(
+    setting,
+  );
+/** `-c` given a program git runs, except a pager that only prints (`core.pager=cat`). */
+const runsProgram = (setting: string) =>
+  GIT_RUNS(setting) &&
+  !/^(?:core\.pager|pager\.[\w-]+)=["']?(?:cat|less(?: -[A-Za-z]+)*|more)?["']?$/i.test(
+    setting,
+  );
 /** `git diff --output=f` writes the diff to that file. */
 const GIT_WRITES_OUTPUT = /^--output(?:=|$)/;
 /** Subcommands that only look when their first word is one of these (`git stash list`); `""` is none. */
@@ -502,7 +516,7 @@ const GIT_WORD_TAKES = new Set(["--ref"]);
 const GIT_REFLOG_EDITS = new Set(["expire", "delete", "drop", "write"]);
 /** `git branch`/`git tag` options that list (or verify a tag), so a word after them is a commit or pattern, not a new name. */
 const GIT_LISTS =
-  /^(?:-[lar]|-n\d*|--(?:list|all|remotes|show-current|(?:no-)?contains|(?:no-)?merged|points-at)(?:=|$))/;
+  /^(?:-[lar]+$|-n\d*$|--(?:list|all|remotes|show-current|(?:no-)?contains|(?:no-)?merged|points-at)(?:=|$))/;
 const GIT_TAG_VERIFIES = /^(?:-v|--verify)$/;
 /** Their options that take the next word. */
 const GIT_LIST_TAKES = new Set(["--points-at", "--sort", "--format"]);
@@ -577,6 +591,19 @@ function wordsOf(
 function gitRole(args: string[]): Role {
   let i = 0;
   while (i < args.length && args[i]!.startsWith("-")) {
+    const option = args[i]!.split("=", 1)[0]!;
+    const inline = args[i]!.includes("=");
+    if (option === "-c" || option === "--config-env") {
+      const setting = inline
+        ? args[i]!.slice(option.length + 1)
+        : (args[i + 1] ?? "");
+      // A setting that runs a program can make any subcommand act; one from a variable or the environment can't be seen.
+      if (
+        UNSEEN.test(setting) ||
+        (option === "--config-env" ? GIT_RUNS : runsProgram)(setting)
+      )
+        return "neutral";
+    }
     i += GIT_GLOBAL_TAKES.has(args[i]!) ? 2 : 1;
   }
   const sub = args[i];
@@ -604,7 +631,8 @@ function gitRole(args: string[]): Role {
     case "tag": {
       const edits =
         sub === "branch"
-          ? rest.some(
+          ? hasShort(rest, "dDmMcCu") ||
+            rest.some(
               (t) =>
                 GIT_BRANCH_EDIT_FLAGS.has(t) ||
                 t.startsWith("--set-upstream-to="),
