@@ -3554,7 +3554,7 @@ function CommandPiece({
             ]);
           }
           // Each sed option and script a token of its own, to be drawn alone.
-          rows.forEach((row, at) => {
+          rows.forEach((_, at) => {
             for (const span of sedAt(at) ?? []) {
               rows[at] = spliceTokens(rows[at]!, span.start, span.end, [
                 {
