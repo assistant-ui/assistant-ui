@@ -1155,7 +1155,7 @@ const chatTreeRegistryItems: RegistryItem[] = [
           "../../packages/ui/src/components/react/assistant-ui/chat-tree/chat-tree-thread.tsx",
       },
     ],
-    dependencies: ["@assistant-ui/chat-tree@^0.0.0", "lucide-react"],
+    dependencies: ["@assistant-ui/chat-tree", "lucide-react"],
   },
 ];
 
