@@ -2,7 +2,7 @@
   "name": "@assistant-ui/trajectory",
   "version": "0.0.0",
   "private": true,
-  "description": "Agent trajectories: the format, its parser, and converters from coding agents' own logs",
+  "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, and the transcript tree",
   "keywords": [
     "trajectory",
     "agent",
@@ -23,6 +23,10 @@
     "./convert": {
       "types": "./dist/convert.d.ts",
       "default": "./dist/convert.js"
+    },
+    "./tree": {
+      "types": "./dist/tree.d.ts",
+      "default": "./dist/tree.js"
     }
   },
   "main": "./dist/index.js",
@@ -40,8 +44,19 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@types/hast": "^3.0.5",
+    "@types/unist": "^3.0.3",
+    "cmdfold": "workspace:^",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-gfm": "^3.1.0",
+    "mdast-util-to-hast": "^13.2.2",
+    "micromark-extension-gfm": "^3.0.0",
+    "shiki": "^4.6.1"
+  },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
+    "hast-util-to-html": "^9.0.5",
     "vitest": "^5.1.2"
   },
   "homepage": "https://www.assistant-ui.com/",
