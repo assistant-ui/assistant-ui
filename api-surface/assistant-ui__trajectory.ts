@@ -1,0 +1,1115 @@
+import { Element, Root } from "hast";
+
+import { ComponentProps } from "react";
+
+import { Data, Node, Parent } from "unist";
+
+interface Action {
+  action_id: string;
+  event_ids?: string[];
+  type?: Open<"internal" | "policy" | "system" | "tool" | "user_interaction">;
+  parent_action_id?: string;
+  executor?: Open<"client" | "environment" | "external" | "provider">;
+  environment_name?: string;
+  task_id?: string;
+  task_detached?: boolean;
+  errored?: boolean;
+  error?: ErrorInfo;
+  name?: string;
+  uri?: string;
+  arguments?: Record<string, unknown>;
+  approval?: ApprovalInfo;
+  output?: OutputContentPart[];
+  canonical?: CanonicalAction;
+  model?: ModelMetadata;
+  metrics?: StepMetrics;
+  start_time?: Timestamp;
+  end_time?: Timestamp;
+  truncated_fields?: Record<string, TruncationInfo>;
+  extensions?: Extensions;
+}
+
+interface AgentFiles {
+  agent: string;
+  roleOf(path: string): FileRole | undefined;
+  summarize(summary: FileSummary, line: string): void;
+}
+
+interface AgentMetadata {
+  name: string;
+  version?: string;
+  role?: string;
+  identifier?: string;
+  model?: ModelMetadata;
+  system_instructions?: string;
+  skills?: {
+    name: string;
+    description?: string;
+    [field: string]: unknown;
+  }[];
+  mcp_servers?: {
+    name: string;
+    [field: string]: unknown;
+  }[];
+  subagents?: {
+    name: string;
+    description?: string;
+    [field: string]: unknown;
+  }[];
+  tools?: ToolDefinition[];
+  truncated_fields?: Record<string, TruncationInfo>;
+  extensions?: Extensions;
+}
+
+interface AntigravityFoldOptions {
+  path: string;
+  session: string;
+  persisted?: (name: string) => string | undefined;
+}
+
+interface ApprovalInfo {
+  decision: Open<"approved" | "rejected" | "timeout">;
+  authority: Open<"agent" | "policy" | "user">;
+  reason?: string;
+  reviewer?: string;
+  decision_time?: Timestamp;
+  extensions?: Extensions;
+}
+
+declare const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
+
+interface BakeoffCommand {
+  text: string;
+  exit_code?: number;
+  stdout?: string;
+  stderr?: string;
+  output?: string;
+  discarded?: {
+    stdout?: string;
+    stderr?: string;
+    truncated?: true;
+  };
+  redirects?: {
+    path: string;
+    mode: "append" | "write";
+    fd: "stderr" | "stdout";
+    bytes?: number;
+    before?: string;
+  }[];
+  truncated?: true;
+  start_time: string;
+  end_time?: string;
+}
+
+interface BlobReference {
+  digest?: string;
+  uri?: string;
+  media_type: string;
+  size_bytes?: number;
+  filename?: string;
+}
+
+interface CallNode extends Parent {
+  type: "call";
+  id: string;
+  tool: string;
+  kind: ToolKind;
+  status: CallStatus;
+  start?: number;
+  end?: number;
+  read?: true;
+  error?: string;
+  fallback?: {
+    tool?: true;
+    output?: true;
+  };
+  label: Label;
+  shell?: Shell;
+  diff?: Diff;
+  todos?: {
+    status: string;
+    text: string;
+  }[];
+  message?: Prose;
+  task?: Task;
+  notices?: Notice[];
+  instructions?: Prose;
+  progress?: Prose;
+  children: [
+    ResultNode
+  ];
+}
+
+type CallStatus = "done" | "failed" | "unknown";
+
+interface CanonicalAction {
+  type?: string;
+  reason?: string;
+  mcp?: {
+    server_name: string;
+    server_identifier?: string;
+    tool_name: string;
+  };
+  shell_command?: CanonicalShellCommand;
+  subagent?: CanonicalSubagent;
+  file_read?: CanonicalFileRead;
+  file_write?: CanonicalFileWrite;
+  file_delete?: {
+    scope?: string;
+    path: string;
+  };
+  file_search?: CanonicalSearch;
+  search?: CanonicalSearch;
+  web_fetch?: CanonicalWebFetch;
+  skill_activate?: {
+    skill_name: string;
+    [field: string]: unknown;
+  };
+  extensions?: Extensions;
+  [variant: string]: unknown;
+}
+
+interface CanonicalFileRead {
+  scope?: string;
+  path: string;
+  line_start?: number;
+  line_end?: number;
+  digest?: string;
+}
+
+interface CanonicalFileWrite {
+  scope?: string;
+  path: string;
+  operation?: Open<"append" | "create" | "edit">;
+  diff?: string;
+  lines_added?: number;
+  lines_deleted?: number;
+  before_digest?: string;
+  after_digest?: string;
+}
+
+interface CanonicalSearch {
+  query: string;
+  [field: string]: unknown;
+}
+
+interface CanonicalShellCommand {
+  task_id?: string;
+  cwd?: string;
+  command: string;
+  exit_code?: number;
+  timeout_sec?: number;
+}
+
+interface CanonicalSubagent {
+  trajectory_id?: string;
+  uri?: string;
+  agent_name?: string;
+  agent_identifier?: string;
+  prompt?: string;
+  usage?: FinalMetrics;
+}
+
+interface CanonicalWebFetch {
+  url: string;
+  [field: string]: unknown;
+}
+
+interface Citation {
+  uri?: string;
+  title?: string;
+  cited_text?: string;
+  extensions?: Extensions;
+}
+
+type ClaudeCodeFold = LogFold;
+
+interface ClaudeCodeFoldOptions {
+  path: string;
+  session: string;
+  sub?: {
+    id: string;
+    meta?: Json$1;
+    parent: string;
+  };
+  persisted?: (name: string) => string | undefined;
+}
+
+interface Code extends Element {
+  tagName: "code";
+}
+
+interface CodexFoldOptions {
+  path: string;
+  session: string;
+}
+
+interface CompactionInfo {
+  trigger?: Open<"agent" | "injection" | "limit" | "manual" | "pruning" | "subagent_handoff">;
+  boundary?: Open<"append" | "replace" | "truncate">;
+  event_id_start?: string;
+  event_id_end?: string;
+  step_id_start?: number;
+  step_id_end?: number;
+  summary?: string;
+  tokens_before?: number;
+  tokens_after?: number;
+  compaction_trajectory_id?: string;
+  extensions?: Extensions;
+}
+
+interface ContentPart extends OutputContentPart {
+  type?: Open<OutputContentPartType | "action">;
+  action_id?: string;
+}
+
+interface Converter extends AgentFiles {
+  convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
+}
+
+declare const DIFF_COLLAPSE_AT = 16;
+
+declare const DIFF_PREVIEW_LINES = 8;
+
+interface Diff {
+  hunks: Hunk[];
+}
+
+interface DiffOptions {
+  key?: (node: Json) => unknown;
+}
+
+interface DocumentMeta {
+  schema_version: string;
+  document_type: Open<"events" | "trajectories">;
+  create_time?: Timestamp;
+  manifest?: Record<string, unknown>;
+  extensions?: Extensions;
+}
+
+interface EnvironmentDefinition {
+  name?: string;
+  os?: string;
+  os_version?: string;
+  arch?: string;
+  cwd?: string;
+  shell?: string;
+  identifier?: string;
+  sandbox?: Record<string, unknown>;
+  vcs?: {
+    system?: string;
+    repo_uri?: string;
+    root_dir?: string;
+    branch?: string;
+    commit?: string;
+    dirty?: boolean;
+    [field: string]: unknown;
+  };
+  extensions?: Extensions;
+}
+
+interface ErrorInfo {
+  code?: string;
+  message?: string;
+  extensions?: Extensions;
+}
+
+interface ExtensionRecord {
+  type: "extension";
+  session_id?: string;
+  trajectory_id?: string;
+  extension: {
+    namespace: string;
+    data: Record<string, unknown>;
+  };
+}
+
+type Extensions = Record<string, Record<string, unknown>>;
+
+interface FileRole {
+  session: string;
+  role: "main" | "part";
+  log: boolean;
+}
+
+interface FileSummary {
+  title?: string;
+  titleFrom?: string;
+  cwd?: string;
+  first?: string;
+  last?: string;
+  usage: Usage;
+  models: Record<string, number>;
+  open: [
+    string,
+    Usage,
+    string?
+  ][];
+  lines: number;
+}
+
+interface FinalMetrics {
+  total_input_tokens?: number;
+  total_output_tokens?: number;
+  total_cache_read_tokens?: number;
+  total_cache_write_tokens?: number;
+  total_reasoning_tokens?: number;
+  total_cost_usd?: number;
+  cost_source?: Open<"estimated" | "reported">;
+  total_steps?: number;
+  total_llm_calls?: number;
+  total_duration_ms?: number;
+  granular?: GranularTokenUsage[];
+  extensions?: Extensions;
+}
+
+interface FollowOptions<N, R> {
+  source: StepSource;
+  step: (step: Step, index: number) => N;
+  root: (children: N[]) => R;
+  key?: DiffOptions["key"];
+}
+
+interface GranularTokenUsage {
+  model_name?: string;
+  modality?: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  reasoning_tokens?: number;
+  cost_usd?: number;
+}
+
+interface Hunk {
+  code: Code;
+  kinds: string;
+  lines: Line[];
+  preview?: Line[];
+}
+
+type Input = {
+  change: Code;
+} | {
+  content: Code;
+} | {
+  prompt: Prose;
+  description?: string;
+} | {
+  fields: [
+    string,
+    string
+  ][];
+} | {
+  json: Code;
+};
+
+type Json = Record<string, unknown>;
+
+type Json$1 = Record<string, any>;
+
+interface Label {
+  verb: string;
+  subject?: string;
+  mono?: true;
+  whole?: true;
+  meta?: Meta[];
+}
+
+type Line = [
+  start: number,
+  hang: number,
+  guides: [
+    column: number,
+    wraps?: 1
+  ][]
+];
+
+interface LogFold {
+  line(text: string, n: number): void;
+  readonly replay: {
+    upTo: number;
+  } | undefined;
+  replayLine(text: string, n: number): void;
+  toolResult(name: string, text: string): void;
+  readonly steps: readonly Step[];
+  takeChanges(): {
+    changed: Set<Step>;
+    removed: boolean;
+  };
+  trajectory(): TrajectoryWithSteps;
+  readonly title: string | undefined;
+  readonly cost: number | undefined;
+}
+
+interface MediaSource extends BlobReference {
+  duration_sec?: number;
+}
+
+type Meta = string | {
+  path: string;
+} | {
+  added: number;
+  deleted: number;
+};
+
+interface Model {
+  name: string;
+  claude: boolean;
+  effort?: string;
+}
+
+interface ModelMetadata {
+  name?: string;
+  provider?: string;
+  version?: string;
+  reasoning_effort?: string;
+  reasoning_budget?: number;
+  context_window_tokens?: number;
+  supported_modalities?: string[];
+  parameters?: Record<string, unknown>;
+  identifier?: string;
+  extensions?: Extensions;
+}
+
+type MountOp = {
+  op: "mount";
+  value: unknown;
+};
+
+declare const NAMESPACE = "com.assistant-ui.tracelake";
+
+interface Notice {
+  at?: number;
+  status?: string;
+  summary?: string;
+  ms?: number;
+  tokens?: number;
+  toolUses?: number;
+  usage?: string;
+  result?: Prose;
+}
+
+interface NoticePart extends Data {
+  part: "notice";
+  lines: number;
+  chars: number;
+  toolUseId?: string;
+  status?: string;
+  summary?: string;
+  failed: boolean;
+  ms?: number;
+  tokens?: number;
+  toolUses?: number;
+  usage?: string;
+  linked?: string[];
+}
+
+type Open<T extends string> = T | (string & {});
+
+interface OutputContentPart {
+  type?: OutputContentPartType;
+  text?: string;
+  reasoning?: ReasoningContent;
+  data?: Record<string, unknown>;
+  source?: MediaSource;
+  truncated_fields?: Record<string, TruncationInfo>;
+  extensions?: Extensions;
+}
+
+type OutputContentPartType = Open<"audio" | "data" | "document" | "image" | "reasoning" | "text" | "video">;
+
+type Part = (Prose & {
+  data: {
+    part: "prompt" | "text" | "thought";
+  };
+}) | (Prose & {
+  data: {
+    part: "message";
+    via: Via;
+  };
+}) | (Plain & {
+  data: {
+    part: "system";
+    tag?: string;
+  };
+}) | (Plain & {
+  data: {
+    part: "reminder";
+  };
+}) | (Prose & {
+  data: NoticePart;
+});
+
+interface Piece {
+  code: Code;
+  from: number;
+  count: number;
+  block?: {
+    at: number;
+    body: boolean;
+  };
+  kinds?: string;
+  lines: Line[];
+  muted?: number[];
+}
+
+interface Plain extends Root {
+  data?: Data;
+}
+
+interface Principal {
+  identifier?: string;
+  extensions?: Extensions;
+}
+
+interface Prose extends Root {
+  data: Data & {
+    lines: number;
+    chars: number;
+  };
+}
+
+interface ReasoningContent {
+  text?: string;
+  summarized?: boolean;
+  signature?: string;
+}
+
+interface Redirect {
+  path: string;
+  mode: "append" | "write";
+  fd: "stderr" | "stdout";
+  bytes?: number;
+}
+
+type ResultNode = Node & {
+  type: "result";
+} & ({
+  kind: "terminal";
+  terminals: Terminal[];
+} | {
+  kind: "message";
+  to?: string;
+  broadcast: boolean;
+  summary?: string;
+  message?: Prose | Code;
+  delivery: {
+    text: string;
+    failed: boolean;
+  };
+  args: Code;
+  output: string;
+} | {
+  kind: "toolSearch";
+  query?: string;
+  loaded?: string[];
+  said: string;
+  error?: string;
+} | {
+  kind: "skill";
+  name: string;
+  description?: string;
+  args?: string;
+  failure?: string;
+  output: string;
+} | {
+  kind: "task";
+} | {
+  kind: "output";
+  input?: Input;
+  output?: Code;
+  agents?: true;
+  error?: string;
+});
+
+interface Session {
+  title?: string;
+  principal?: Principal;
+  start_time?: Timestamp;
+  end_time?: Timestamp;
+  final_metrics?: FinalMetrics;
+  tags?: string[];
+  extensions?: Extensions;
+}
+
+interface SessionRecord {
+  type: "session";
+  session_id: string;
+  session: Session;
+}
+
+interface Shell {
+  command: string;
+  description?: string;
+  role: "edit" | "neutral" | "read";
+  statements?: Statement[];
+  quiet: [
+    line: number,
+    statement: number
+  ][];
+  skipped: number[];
+  pieces: Piece[];
+}
+
+interface Statement {
+  line: number;
+  start: number;
+  endLine: number;
+  end: number;
+  state: "done" | "failed" | "skipped" | "unknown";
+  noExit?: true;
+}
+
+type StatepatchOp = MountOp | {
+  op: "add";
+  path: StatepatchPath;
+  value: unknown;
+} | {
+  op: "replace";
+  path: StatepatchPath;
+  value: unknown;
+} | {
+  op: "remove";
+  path: StatepatchPath;
+};
+
+type StatepatchPath = readonly (string | number)[];
+
+interface Step {
+  step_id?: number;
+  event_ids?: string[];
+  original_trajectory_id?: string;
+  original_trajectory_reason?: TrajectoryLineageReason;
+  source: Open<"agent" | "system" | "user">;
+  agent_name?: string;
+  start_time?: Timestamp;
+  end_time?: Timestamp;
+  model?: ModelMetadata;
+  compaction?: CompactionInfo;
+  content?: ContentPart[];
+  actions?: Action[];
+  citations?: Citation[];
+  error?: ErrorInfo;
+  stop_reason?: StopReason;
+  metrics?: StepMetrics;
+  truncated_fields?: Record<string, TruncationInfo>;
+  extensions?: Extensions;
+}
+
+interface StepMetrics {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  reasoning_tokens?: number;
+  cost_usd?: number;
+  cost_source?: Open<"estimated" | "reported">;
+  retry_count?: number;
+  time_to_first_token_ms?: number;
+  duration_ms?: number;
+  response_id?: string;
+  prompt_token_ids?: number[];
+  completion_token_ids?: number[];
+  logprobs?: number[];
+  granular?: GranularTokenUsage[];
+  extensions?: Extensions;
+}
+
+interface StepNode extends Parent {
+  type: "step";
+  id: string;
+  source: string;
+  stepId?: number;
+  start?: number;
+  end?: number;
+  tokens?: {
+    input?: number;
+    output?: number;
+  };
+  hiddenBy?: string;
+  children: (Part | CallNode)[];
+}
+
+type StepSource = Pick<LogFold, "steps" | "takeChanges">;
+
+type StopReason = Open<"cancelled" | "completed" | "context_limit" | "errored" | "max_tokens" | "refused" | "timed_out" | "tools">;
+
+interface SubagentNode extends Parent {
+  type: "subagent";
+  id: string;
+  call: string;
+  model?: Model;
+  status?: string;
+  children: (StepNode | SubagentNode)[];
+}
+
+declare const TOKEN_CLASSES: readonly (readonly [
+  name: string,
+  light: string,
+  dark: string,
+  fontStyle: number
+])[];
+
+declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
+
+declare const TREE_VERSION = 1;
+
+interface Task {
+  background: boolean;
+  output: boolean;
+  title?: string;
+  brief?: Prose;
+  result?: Prose;
+  failure?: string;
+}
+
+interface TaskNotice {
+  at?: number;
+  toolUseId?: string | undefined;
+  status?: string | undefined;
+  summary?: string | undefined;
+  result?: string | undefined;
+  usage?: string | undefined;
+}
+
+interface TaskState {
+  state: "done" | "failed" | "running";
+  word?: string;
+  ms?: number;
+  since?: number;
+}
+
+interface Terminal {
+  command?: Code;
+  text?: string;
+  stdout?: Code;
+  stderr?: Code;
+  exit?: number;
+  truncated?: true;
+  discarded?: {
+    stdout?: string;
+    stderr?: string;
+    truncated?: true;
+  };
+  redirects?: Redirect[];
+  pipedTo?: string;
+}
+
+type Timestamp = string;
+
+interface ToTreeOptions {
+  step?: (step: Step, index: number, entry: TrajectoryWithSteps, context: TreeContext) => StepNode;
+}
+
+interface ToolDefinition {
+  name: string;
+  title?: string;
+  description?: string;
+  input_schema?: Record<string, unknown>;
+  output_schema?: Record<string, unknown>;
+  annotations?: Record<string, unknown>;
+  executor?: string;
+  mcp_server?: string;
+  identifier?: string;
+  extensions?: Extensions;
+}
+
+type ToolKind = "agents" | "ask" | "background" | "edit" | "fetch" | "glob" | "grep" | "list" | "mcp" | "other" | "read" | "search" | "shell" | "skill" | "stdin" | "task" | "timer" | "todo" | "write";
+
+interface Totals {
+  durationMs?: number;
+  steps?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+}
+
+interface TracehubMessage {
+  role: "agent" | "system" | "user";
+  at: string;
+  text: string;
+  withheld?: true;
+  translation?: {
+    from: string;
+    text: string;
+  };
+}
+
+interface TracehubSession {
+  id: string;
+  agent: string;
+  title?: string;
+  model?: string;
+  committedAt: string;
+  turns: TracehubTurn[];
+}
+
+interface TracehubTurn {
+  at: string;
+  messages: TracehubMessage[];
+  changes: {
+    path: string;
+    added: number;
+    removed: number;
+  }[];
+  runs: {
+    label: string;
+    agent?: string;
+    turns: TracehubTurn[];
+  }[];
+}
+
+interface Trajectory {
+  parent_trajectory_id?: string;
+  parent_reason?: TrajectoryLineageReason;
+  parent_event_id?: string;
+  parent_action_id?: string;
+  parent_step_id?: number;
+  parent_steps_excluded?: boolean;
+  ancestor_trajectory_ids?: string[];
+  child_trajectory_ids?: string[];
+  trajectory_depth?: number;
+  version?: string;
+  title?: string;
+  principal?: Principal;
+  status?: TrajectoryStatus;
+  error?: ErrorInfo;
+  start_time?: Timestamp;
+  end_time?: Timestamp;
+  agent?: AgentMetadata;
+  environments?: EnvironmentDefinition[];
+  step_count?: number;
+  first_step_id?: number;
+  final_metrics?: FinalMetrics;
+  tags?: string[];
+  notes?: string;
+  truncated_fields?: Record<string, TruncationInfo>;
+  extensions?: Extensions;
+}
+
+interface TrajectoryDocument {
+  meta: DocumentMeta;
+  sessions?: SessionRecord[];
+  trajectories: TrajectoryWithSteps[];
+  extensions?: ExtensionRecord[];
+}
+
+interface TrajectoryFallback {
+  kind: "output" | "system" | "tool";
+  name: string;
+  action_id?: string;
+  step_id?: number;
+}
+
+interface TrajectoryFollower<R> {
+  readonly tree: R | undefined;
+  update(): StatepatchOp[];
+}
+
+interface TrajectoryLineage {
+  roots: TrajectoryWithSteps[];
+  byAction: Map<string, TrajectoryWithSteps[]>;
+  byTrajectory: Map<string, TrajectoryWithSteps[]>;
+  ownSteps: Map<string, Step[]>;
+}
+
+type TrajectoryLineageReason = Open<"candidate" | "compaction" | "continuation" | "fork" | "other" | "retry" | "rewind" | "subagent">;
+
+interface TrajectoryNode extends Parent {
+  type: "trajectory";
+  id: string;
+  model?: Model;
+  status?: string;
+  totals?: Totals;
+  children: (StepNode | SubagentNode)[];
+}
+
+type TrajectoryStatus = Open<"cancelled" | "completed" | "context_limit" | "failed" | "interrupted" | "max_steps" | "running">;
+
+declare function TrajectoryTranscript(props: TranscriptProps): import("react").JSX.Element;
+
+interface TrajectoryWithSteps {
+  type: "trajectory";
+  session_id?: string;
+  trajectory_id: string;
+  trajectory: Trajectory;
+  steps: Step[];
+}
+
+type TranscriptProps = Omit<ComponentProps<"div">, "children"> & {
+  onFallback?: (fallback: TrajectoryFallback) => void;
+} & ({
+  tree: TrajectoryNode | undefined;
+  document?: never;
+} | {
+  document: TrajectoryDocument;
+  tree?: never;
+});
+
+interface TreeContext {
+  lineage: TrajectoryLineage;
+  agents: Map<string, string>;
+  calls: Map<string, string[]>;
+  skills: Map<string, {
+    description?: string;
+    instructions?: string;
+  }>;
+  hidden: Map<Step, string>;
+  notices: Map<string, TaskNotice[]>;
+  started: Map<string, number>;
+}
+
+interface TruncationInfo {
+  original_bytes?: number;
+  strategy?: Open<"head" | "head_tail" | "tail">;
+  blob?: BlobReference;
+}
+
+interface Usage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+interface Via {
+  label: string;
+  channel?: string;
+}
+
+declare const agentFiles: Record<string, AgentFiles>;
+
+declare const antigravity: Converter;
+
+declare function antigravityFold(_param0: AntigravityFoldOptions): LogFold;
+
+declare const antigravitySessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
+
+declare function callOf(action: Action, entry: TrajectoryWithSteps, context: TreeContext): CallNode;
+
+declare const claudeCode: Converter;
+
+declare function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold;
+
+declare const codex: {
+  agent: string;
+  roleOf: typeof roleOf;
+  convert: typeof convert;
+};
+
+declare function codexFold(_param1: CodexFoldOptions): LogFold;
+
+declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
+
+declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
+
+declare namespace entry_convert_exports {
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldText, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+}
+
+declare const converters: Record<string, Converter>;
+
+declare function documentMeta(converter: string): DocumentMeta;
+
+declare const emptySummary: () => FileSummary;
+
+declare function finish(t: TrajectoryWithSteps, reported?: FinalMetrics): TrajectoryWithSteps;
+
+declare function foldKeyOf(action: Action, entry: TrajectoryWithSteps, context: TreeContext): string;
+
+declare function foldText<F extends LogFold>(fold: F, text: string): F;
+
+declare function followTrajectory<N, R>(_param2: FollowOptions<N, R>): TrajectoryFollower<R>;
+
+declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
+
+declare module "hast" {
+  interface ElementData {
+    tokens?: number[];
+  }
+}
+
+declare function headerOf(entry: TrajectoryWithSteps, call?: string): TrajectoryNode | SubagentNode;
+
+declare function highlight<T>(tree: T): Promise<T>;
+
+declare namespace entry_root_exports {
+  export { Action, AgentMetadata, ApprovalInfo, BlobReference, CanonicalAction, CanonicalFileRead, CanonicalFileWrite, CanonicalSearch, CanonicalShellCommand, CanonicalSubagent, CanonicalWebFetch, Citation, CompactionInfo, ContentPart, DocumentMeta, EnvironmentDefinition, ErrorInfo, ExtensionRecord, Extensions, FinalMetrics, GranularTokenUsage, MediaSource, ModelMetadata, OutputContentPart, OutputContentPartType, Principal, ReasoningContent, Session, SessionRecord, Step, StepMetrics, StopReason, TRAJECTORY_SCHEMA_VERSION, Timestamp, ToolDefinition, Trajectory, TrajectoryDocument, TrajectoryLineageReason, TrajectoryStatus, TrajectoryWithSteps, TruncationInfo, parseTrajectory, readAtif };
+}
+
+declare function interrupted(t: TrajectoryWithSteps): TrajectoryWithSteps;
+
+declare function isoTime(at: string | undefined): string | undefined;
+
+declare function link(doc: TrajectoryDocument): TrajectoryDocument;
+
+declare function modelsOf(s: FileSummary): Record<string, number>;
+
+declare function oneLogDocument(converter: string, trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
+
+declare const parseTrajectory: (text: string) => TrajectoryDocument;
+
+declare function preloadTrajectoryTranscript(): Promise<void>;
+
+declare namespace entry_react_exports {
+  export { TrajectoryFallback, TrajectoryTranscript, preloadTrajectoryTranscript };
+}
+
+declare function readAtif(text: string): TrajectoryDocument;
+
+declare function roleOf(path: string): FileRole | undefined;
+
+declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title: string | undefined, cost: number | undefined): TrajectoryDocument;
+
+declare function sessionOf(session_id: string, title: string | undefined, trajectories: TrajectoryWithSteps[], reported?: FinalMetrics): SessionRecord;
+
+declare function stepToTree(step: Step, index: number, entry: TrajectoryWithSteps, context: TreeContext, original?: Step): StepNode;
+
+declare namespace entry_stream_exports {
+  export { FollowOptions, StatepatchOp, StepSource, TrajectoryFollower, followTrajectory, writeStatepatch };
+}
+
+declare function stretchTimes(s: FileSummary, at: string | undefined): void;
+
+declare function subagentOf(path: string, metaText: string | undefined): {
+  id: string;
+  meta?: Json$1;
+};
+
+declare function taskState(call: Pick<CallNode, "end" | "notices" | "start" | "status"> & {
+  task: Task;
+}): TaskState;
+
+declare function textOf(node: Element | Root): string;
+
+declare function toHast(tree: TrajectoryNode): Root;
+
+declare function toTree(document: TrajectoryDocument, options?: ToTreeOptions): TrajectoryNode | undefined;
+
+declare function tokenRuns(tokens: readonly number[] | undefined, stride?: number): [
+  number,
+  number,
+  number
+][];
+
+declare function totalsLine(t: Totals | undefined): string[];
+
+declare function totalsOf(document: TrajectoryDocument): Totals;
+
+declare function traceFiles(chunks: readonly {
+  path: string;
+  text: string;
+}[]): Map<string, string>;
+
+declare function treeContext(document: TrajectoryDocument): TreeContext;
+
+declare namespace entry_tree_exports {
+  export { CallNode, CallStatus, Code, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part, Piece, Plain, Prose, Redirect, ResultNode, Shell, Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, callOf, foldKeyOf, headerOf, highlight, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext };
+}
+
+declare function usageOf(s: FileSummary): Usage;
+
+declare function writeStatepatch(parent: object, key: string | number, ops: readonly StatepatchOp[]): void;
+
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_tree_exports as entry_tree };

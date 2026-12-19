@@ -1,10 +1,16 @@
 # `@assistant-ui/trajectory`
 
-> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
-
 The trajectory format: what a coding agent did in a run, as sessions, trajectories and their steps, with a parser and converters from agents' own logs.
 
 The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull/4134), the Agent Trajectory Interchange Format of the Harbor framework, and shares its document shape.
+
+## Install
+
+```sh
+npm install @assistant-ui/trajectory
+```
+
+`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `writeStatepatch` in `/stream` needs.
 
 ## Reading a document
 

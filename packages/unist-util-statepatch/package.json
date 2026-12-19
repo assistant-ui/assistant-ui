@@ -1,7 +1,6 @@
 {
   "name": "unist-util-statepatch",
   "version": "0.0.0",
-  "private": true,
   "description": "unist utility to stream a tree as statepatch operations: apply them with structural sharing, and diff two trees into them",
   "keywords": [
     "unist",
@@ -47,6 +46,10 @@
     "@assistant-ui/x-buildutils": "workspace:*",
     "statewire": "^0.38.0",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/unist-util-statepatch#readme",
   "repository": {
