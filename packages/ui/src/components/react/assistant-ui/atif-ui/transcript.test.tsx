@@ -2641,6 +2641,68 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(within(dialog).getByText("tests").tagName).toBe("STRONG");
   });
 
+  it("keeps a task running while its latest notification is an interim one, its earlier updates folded", async () => {
+    const notice = (summary: string, result: string) =>
+      `<task-notification>\n<tool-use-id>toolu_flue</tool-use-id>\n<status>completed</status>\n<summary>${summary}</summary>\n<result>${result}</result>\n</task-notification>`;
+    const step = (text: string): Step => ({
+      source: "system",
+      content: [{ type: "text", text }],
+    });
+    const launch: Action = {
+      action_id: "toolu_flue",
+      name: "Agent",
+      arguments: {
+        description: "with-flue model update (AUI-1126)",
+        prompt: "Update the model.",
+        run_in_background: true,
+      },
+      output: [{ type: "text", text: "Async agent launched successfully." }],
+    };
+    const waiting = step(
+      notice(
+        'Agent "with-flue model update (AUI-1126)" is waiting on its own background work',
+        "The first check watcher is **still** running.",
+      ),
+    );
+    const finished = step(
+      notice(
+        'Agent "with-flue model update (AUI-1126)" finished',
+        "Updated the model; the checks **passed**.",
+      ),
+    );
+    const { rerender } = render(
+      <AtifTranscript document={doc([agent([launch]), waiting])} />,
+    );
+    const chip = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-task-state"]',
+      )!;
+    // Interim: still running, its words the latest update.
+    expect(chip().dataset["state"]).toBe("running");
+    const row = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-call"] button',
+      )!;
+    fireEvent.click(row());
+    let dialog = await screen.findByRole("dialog");
+    const headings = () =>
+      [...dialog.querySelectorAll("h3")].map((h) => h.textContent);
+    expect(headings()).toEqual(["Latest update", "Brief"]);
+    expect(within(dialog).getByText("still").tagName).toBe("STRONG");
+    fireEvent.click(row());
+
+    rerender(
+      <AtifTranscript document={doc([agent([launch]), waiting, finished])} />,
+    );
+    // Finished: done, the final result first, the interim one folded under "Earlier updates".
+    expect(chip().dataset["state"]).toBe("done");
+    fireEvent.click(row());
+    dialog = await screen.findByRole("dialog");
+    expect(headings()).toEqual(["Result", "Earlier updates", "Brief"]);
+    expect(within(dialog).getByText("passed").tagName).toBe("STRONG");
+    expect(within(dialog).getByText("still").tagName).toBe("STRONG");
+  });
+
   it("shows a notification's result and usage when the trace doesn't hold its call", () => {
     const result = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}.`).join(
       "\n\n",
