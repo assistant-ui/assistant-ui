@@ -3,22 +3,68 @@ title: "Transcript"
 description: "Render a coding-agent trajectory as an interactive transcript with inline diffs, shell popovers, and nested subagents."
 ---
 
-`TrajectoryTranscript` renders a coding-agent run recorded as a trajectory. It needs no assistant-ui runtime and installs `trajectory-ui-core`, a typed trajectory parser with query helpers, as a dependency.
+`TrajectoryTranscript` renders a coding-agent run recorded as a trajectory. It needs no assistant-ui runtime. It ships in the [`@assistant-ui/trajectory`](https://www.npmjs.com/package/@assistant-ui/trajectory) npm package with the format's parser, converters from agents' own logs, the transcript tree, and its stream: the registry items only re-export it, so `trajectory-ui-transcript` installs the package and adds a one-line `transcript.tsx` (`trajectory-ui-core` does the same for the parser and types), and a fix reaches you as a package update.
 
-The trajectory format is inspired by [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134), the Agent Trajectory Interchange Format draft from Harbor: the types in `trajectory.ts` follow its December 5, 2026 revision (commit `67d6cac`), and `parseTrajectory` reads its `.atif.jsonl` files.
+The trajectory format is inspired by [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134), the Agent Trajectory Interchange Format draft from Harbor, and shares its document shape: `parseTrajectory` reads its `.atif.jsonl` files as well as the package's own `trajectory-v1` documents.
 
 ## Quick start
 
 <Steps>
   <Step>
 
-### Parse a trajectory and render it
+### Install the package
+
+The Installation command above adds `@assistant-ui/trajectory` and the re-export. To use the package without the registry:
+
+```sh
+npm install @assistant-ui/trajectory
+```
+
+The transcript is styled with Tailwind classes and your shadcn theme's colors. Tailwind does not scan `node_modules`, so add the package to the stylesheet that imports Tailwind (the path is relative to that file):
+
+```css title="app/globals.css"
+@source "../node_modules/@assistant-ui/trajectory/dist";
+```
+
+  </Step>
+  <Step>
+
+### Convert on the server, render on the client
+
+Turn a trajectory into the transcript's tree where the file is, and pass the tree to `TrajectoryTranscript`:
+
+```tsx title="app/runs/page.tsx"
+import { readFile } from "node:fs/promises";
+import { parseTrajectory } from "@assistant-ui/trajectory";
+import { highlight, toTree } from "@assistant-ui/trajectory/tree";
+import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
+
+export default async function RunPage() {
+  const document = parseTrajectory(await readFile("run.jsonl", "utf8"));
+  const tree = toTree(document);
+  return (
+    <TrajectoryTranscript
+      tree={tree && (await highlight(tree))}
+      className="h-dvh"
+    />
+  );
+}
+```
+
+`toTree` gives a small [unist](https://github.com/syntax-tree/unist) tree: the run's trajectories, steps, calls, results and subagents, with everything people read inside as [hast](https://github.com/syntax-tree/hast). `highlight` colors its code with Shiki as `data.tokens`. The tree is plain JSON, so it crosses from a server component (or an API response) as is, and the browser loads no parser or highlighter. The demo above renders this way: its kitchen-sink trajectory is converted and highlighted on the server.
+
+  </Step>
+  <Step>
+
+### Or pass a document in the browser
+
+Without a server, pass the document itself. The transcript loads the converter and Shiki on first use (`preloadTrajectoryTranscript()` starts that early), draws the converted tree, then its code once highlighted:
 
 ```tsx title="components/trace-viewer.tsx"
 "use client";
 
 import { useMemo } from "react";
-import { parseTrajectory } from "@/components/assistant-ui/trajectory-ui/trajectory";
+import { parseTrajectory } from "@assistant-ui/trajectory";
 import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
 
 export function TraceViewer({ jsonl }: { jsonl: string }) {
@@ -41,7 +87,7 @@ Give `TrajectoryTranscript` a bounded height (such as `h-dvh` or `h-[640px]`) so
 If you are converting your own agent logs into a trajectory in memory, pass a `TrajectoryDocument` object directly:
 
 ```tsx title="components/minimal-trace.tsx"
-import type { TrajectoryDocument } from "@/components/assistant-ui/trajectory-ui/trajectory";
+import type { TrajectoryDocument } from "@assistant-ui/trajectory";
 import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
 
 const trace: TrajectoryDocument = {
@@ -98,6 +144,81 @@ export function MinimalTrace() {
   </Step>
 </Steps>
 
+## Converting an agent's logs
+
+`@assistant-ui/trajectory/convert` reads agents' own session files into a trajectory document. A converter takes a session's files, by their path in the agent's store, and their text:
+
+```ts
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { claudeCode } from "@assistant-ui/trajectory/convert";
+
+// A Claude Code session: ~/.claude/projects/<project>/<session id>.jsonl
+const path = `${project}/${sessionId}.jsonl`;
+const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
+const document = claudeCode.convert(new Map([[path, text]]));
+```
+
+Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity); `codex` and `fromTracehub` are exported beside them.
+
+## Streaming a run as it grows
+
+A run that is still going streams as [statepatch](https://www.npmjs.com/package/unist-util-statepatch) operations on its tree: the server converts only the steps that changed, and the browser applies the operations to the tree it holds.
+
+On the server, follow the log with its converter's fold. `followTrajectory` returns the operations since its last update: the first mounts the whole tree, later ones append a running step's text, add new calls, and replace only a finished call's status and output.
+
+```ts title="server"
+import { claudeCodeFold, documentMeta } from "@assistant-ui/trajectory/convert";
+import { followTrajectory } from "@assistant-ui/trajectory/stream";
+import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
+
+const fold = claudeCodeFold({ path, session: sessionId });
+const documentOf = () => ({
+  meta: documentMeta("claude-code"),
+  trajectories: [fold.trajectory()],
+});
+let context = treeContext(documentOf());
+const follower = followTrajectory({
+  source: fold,
+  step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
+  root: (children) => ({ ...headerOf(fold.trajectory()), children }),
+});
+
+let lineNumber = 0;
+export function onNewLines(lines: string[], send: (data: string) => void) {
+  for (const line of lines) fold.line(line, ++lineNumber);
+  context = treeContext(documentOf());
+  send(JSON.stringify(follower.update()));
+}
+```
+
+In the browser, apply each batch with `applyStatepatch` from `unist-util-statepatch` (`npm install unist-util-statepatch`). Every node the operations didn't touch keeps its identity, so the transcript redraws only the running step:
+
+```tsx title="components/live-run.tsx"
+"use client";
+
+import { useEffect, useState } from "react";
+import type { TrajectoryNode } from "@assistant-ui/trajectory/tree";
+import { applyStatepatch, type StatepatchOp } from "unist-util-statepatch";
+import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
+
+export function LiveRun({ url }: { url: string }) {
+  const [tree, setTree] = useState<TrajectoryNode>();
+  useEffect(() => {
+    const events = new EventSource(url);
+    events.onmessage = (event) => {
+      const ops = JSON.parse(event.data) as StatepatchOp[];
+      setTree((tree) => applyStatepatch(tree, ops));
+    };
+    return () => events.close();
+  }, [url]);
+  return <TrajectoryTranscript tree={tree} className="h-dvh" />;
+}
+```
+
+A [statewire](https://www.npmjs.com/package/statewire) host writes the same operations into its state with `writeStatepatch(state, "tree", follower.update())`, and its clients' state then holds the tree. `@assistant-ui/trajectory/stream` 0.1.0 loads `statewire` when it is imported, so install `statewire` beside it even when you send the operations yourself.
+
 ## What it handles out of the box
 
 - **Edit-first visual hierarchy:** File edits and mutating shell commands stay at full contrast, while reads, searches, reasoning summaries, agent prose, and closing totals dim until hovered so actual changes stand out immediately.
@@ -147,13 +268,19 @@ Standard agent logs only capture one combined output per shell call. If your run
 import {
   BAKEOFF_NAMESPACE,
   type BakeoffCommand,
-} from "@/components/assistant-ui/trajectory-ui/transcript";
+} from "@assistant-ui/trajectory/convert";
 
 const commands: BakeoffCommand[] = [
-  { text: "ls -la", exit_code: 0, stdout: "package.json\nsrc/\n" },
+  {
+    text: "ls -la",
+    exit_code: 0,
+    stdout: "package.json\nsrc/\n",
+    start_time: "2026-12-16T18:04:00Z",
+  },
   {
     text: "cat > src/config.ts <<'EOF'\nexport const port = 3000;\nEOF",
     exit_code: 0,
+    start_time: "2026-12-16T18:04:01Z",
     redirects: [
       {
         path: "src/config.ts",
@@ -164,8 +291,13 @@ const commands: BakeoffCommand[] = [
       },
     ],
   },
-  { text: "pnpm build 2>&1", exit_code: 0 },
-  { text: "tail -20", exit_code: 0, stdout: "Built in 420ms\n" },
+  { text: "pnpm build 2>&1", exit_code: 0, start_time: "2026-12-16T18:04:02Z" },
+  {
+    text: "tail -20",
+    exit_code: 0,
+    stdout: "Built in 420ms\n",
+    start_time: "2026-12-16T18:04:02Z",
+  },
 ];
 
 // Attach to a Bash Action:
@@ -184,25 +316,23 @@ When present, `TrajectoryTranscript` enables:
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `document` | `TrajectoryDocument` | required | Parsed trajectories document. |
+| `tree` | `TrajectoryNode \| undefined` | | A tree from `toTree` in `@assistant-ui/trajectory/tree`, highlighted where it was made. `undefined` draws nothing. |
+| `document` | `TrajectoryDocument` | | A trajectories document, converted in the browser instead; give `tree` or `document`. |
 | `className` | `string` | | Merged onto the scrolling root `<div>`. |
 | `onFallback` | `(fallback: TrajectoryFallback) => void` | | Hears each step drawn with the generic view, once per kind and name while the transcript stays mounted (a live document's updates count as one run; give it a new `key` for another run). `TrajectoryFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
 
 All other `<div>` attributes are forwarded to the root element.
 
-### Core helpers (`trajectory.ts`)
+### `@assistant-ui/trajectory`
 
-| Export | Description |
+| Entry point | Exports |
 |---|---|
-| `parseTrajectory(text)` | Parses a trajectories JSONL string into a `TrajectoryDocument`. |
-| `trajectoryLineage(doc)` | Groups root trajectories, subagent children by parent action, and non-subagent branches. |
-| `trajectoryTotals(doc)` | Computes aggregate duration, steps, tokens, and cost from session metrics or steps. |
-| `trajectoryModels(doc)` | Returns the deduplicated list of model IDs used across the document. |
-| `trajectoryActionLabel(action, cwd?)` | Returns a structured label (`name`, `description`, `subject` relative to `cwd`, and `change`) for any action. |
-| `trajectoryActionSummary(action)` | Returns a one-line argument summary for an action. |
-| `trajectoryActionFailed(action)` / `trajectoryStepFailed(step)` | Checks error flags, error objects, and non-zero exit codes. |
-| `trajectoryCwd(entry)` / `trajectoryName(entry)` | Reads the working directory and display name of a trajectory. |
-| `trajectoryTime(ts)` / `trajectoryDuration(start, end)` / `formatCostUsd(usd)` | Timestamp parsing, duration math, and USD formatting helpers. |
+| `@assistant-ui/trajectory` | `parseTrajectory(text)` (a trajectories JSONL document, `trajectory-v1` or ATIF v2), `readAtif`, and the format's types (`TrajectoryDocument`, `Step`, `Action`…). `trajectory-ui-core` re-exports this entry. |
+| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex` and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
+| `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), and per-step conversion for a cache or a stream: `treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`. |
+| `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows) and `writeStatepatch` (into a statewire host's state). |
+| `@assistant-ui/trajectory/react` | `TrajectoryTranscript` and `preloadTrajectoryTranscript`. `trajectory-ui-transcript` re-exports this entry. |
+| `unist-util-statepatch` | `applyStatepatch(tree, ops)` for the client, and `diffTrees` for a tree you build yourself. |
 
 ### Styling hooks (`data-slot`)
 
