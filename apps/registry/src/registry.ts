@@ -1120,6 +1120,7 @@ const trajectoryUiRegistryItems: RegistryItem[] = [
       trajectoryUiFile("response-popover.tsx"),
       trajectoryUiFile("heredoc.ts"),
       trajectoryUiFile("statements.ts"),
+      trajectoryUiFile("sed.ts"),
       trajectoryUiFile("command-text.ts"),
     ],
     dependencies: [

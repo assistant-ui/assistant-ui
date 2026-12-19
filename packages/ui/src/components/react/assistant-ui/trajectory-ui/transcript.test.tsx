@@ -670,6 +670,113 @@ describe("TrajectoryTranscript", () => {
     );
   });
 
+  it("draws sed -i's script as find → replace and copies the command exactly", async () => {
+    const command =
+      "sed -i '' -e 's/a\\/b/c/g' -e 's|old||' src/x.ts && sed -n 1p src/x.ts";
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "sed",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-sed]")).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    const scripts = [...document.querySelectorAll<HTMLElement>("[data-sed]")];
+    expect(
+      scripts.map((script) => [
+        script.title,
+        [...script.children].map((c) =>
+          (c as HTMLElement).dataset["text"]!.replace(/\u2060/g, ""),
+        ),
+      ]),
+    ).toEqual([
+      ["'s/a\\/b/c/g'", ["a/b", "→", "c", "g"]],
+      // A deletion: its find alone.
+      ["'s|old||'", ["old"]],
+    ]);
+    // The find struck in red, the replacement highlighted in green.
+    const [find, , replace] = [...scripts[0]!.children];
+    expect(find!.className).toMatch(/\bline-through\b/);
+    expect(find!.className).toMatch(/\btext-red-700\b/);
+    expect(replace!.className).toMatch(/\btext-emerald-700\b/);
+    const lineText = (n: number) =>
+      document
+        .querySelector(`[data-command-line="${n}"]`)!
+        .textContent!.replace(/\u2060/g, "");
+    // The read-only sed after it draws as written.
+    expect(lineText(1)).toContain("sed -n 1p src/x.ts");
+
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="trajectory-transcript-command"] > span:nth-child(2)',
+    )!;
+    let copied = "";
+    window.getSelection()!.selectAllChildren(box);
+    fireEvent.copy(box, {
+      clipboardData: {
+        setData: (_: string, text: string) => (copied = text),
+      },
+    });
+    expect(copied).toBe(command);
+    // The script stays in the line's text, so a part of it copies as written.
+    expect(lineText(0)).toContain("-e 's/a\\/b/c/g' -e 's|old||' src/x.ts");
+  });
+
+  it("draws a sed that failed or never ran as written", async () => {
+    const recorded = "sed -i '' 's/a/b/' f; echo next";
+    const unrecorded = "sed -i '' 's/c/d/' g";
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "recorded",
+              name: "Bash",
+              arguments: { command: recorded },
+              canonical: { shell_command: { command: recorded, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    { text: "sed -i '' 's/a/b/' f", exit_code: 1 },
+                    { text: "echo next", exit_code: 0 },
+                  ],
+                },
+              },
+            },
+            {
+              action_id: "unrecorded",
+              name: "Bash",
+              arguments: { command: unrecorded },
+              canonical: {
+                shell_command: { command: unrecorded, exit_code: 1 },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(
+          document.querySelectorAll('[data-command-line="0"]'),
+        ).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    expect(document.querySelectorAll("[data-sed]")).toHaveLength(0);
+  });
+
   it("highlights inline Python in its language and mutes the plumbing", async () => {
     const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
 for b in d['boards']: print(b['key'])" | tail -8`;
