@@ -129,6 +129,9 @@ describe("sedSpansIn", () => {
       'sed -i "s/$(cat x)/y/" f',
       "sed -i s/a*/b/ f",
       "sed -i 's/a/b/'",
+      "sed -i s/{a,b}/x/ f",
+      "sed -i s/a/{1..1}/ f",
+      "commands=(sed -i 's/a/b/' f)",
     ])
       expect(read(line), line).toEqual([]);
   });
@@ -138,6 +141,17 @@ describe("substitutionsOf", () => {
   it("reads a script over several lines as unknown", () => {
     expect(substitutionsOf("s/a/b/\ns/c/d/")).toBeUndefined();
     expect(substitutionsOf("s/a/b\\\nc/")).toBeUndefined();
+  });
+
+  it("reads a [ delimiter as the delimiter", () => {
+    expect(substitutionsOf("s[a[b[")).toEqual([s("a", "b")]);
+  });
+
+  it("keeps quoted braces literal", () => {
+    expect(read("sed -i 's/{a,b}/x/' f")).toEqual([
+      "-i",
+      ["'s/{a,b}/x/'", [s("{a,b}", "x")]],
+    ]);
   });
 
   it("reads occurrence numbers and case flags", () => {

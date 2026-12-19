@@ -3001,7 +3001,11 @@ const STATEMENT = {
  * indent guides, its statements (with a record of what ran), the row's role,
  * and which lines dim (by the statement they belong to).
  */
-function shellLayout(command: string, recorded: BakeoffCommand[] | undefined) {
+function shellLayout(
+  command: string,
+  recorded: BakeoffCommand[] | undefined,
+  failed: boolean,
+) {
   const folded = fold(command);
   const lines = folded.text.split("\n");
   const rawPieces = piecesOf(folded.text, folded.parts);
@@ -3036,9 +3040,14 @@ function shellLayout(command: string, recorded: BakeoffCommand[] | undefined) {
     if (idx < 0 || readLines.get(opener.line) !== idx) continue;
     for (const line of opener.quiet) readLines.set(line, idx);
   }
-  // A sed editing files in place, on the line its command starts: its scripts drawn as find → replace.
+  // A sed editing files in place, on the line its command starts: its scripts drawn as find → replace, unless it
+  // failed or never ran (`sed -i ''` fails on GNU sed), as far as the record or the row's own status tells.
   const seds = new Map<number, SedSpan[]>();
   for (const { line } of folded.commands) {
+    const statement = statements?.find((s) => s.line === line);
+    const ran = statement ? statementState(statement) : "unknown";
+    if (ran === "skipped" || ran === "failed" || (ran === "unknown" && failed))
+      continue;
     const spans = sedSpansIn(lines[line]!);
     if (spans.length) seds.set(line, spans);
   }
@@ -3064,7 +3073,10 @@ function ShellCommand({
   const command = shellCommandOf(action)!;
   const recorded = recordedCommands(action);
   const { lines, pieces, guides, statements, rowRole, readLines, seds } =
-    useMemo(() => shellLayout(command, recorded), [command, recorded]);
+    useMemo(
+      () => shellLayout(command, recorded, state === "failed"),
+      [command, recorded, state],
+    );
   const skipped = useMemo(
     () =>
       new Set(
@@ -3398,7 +3410,7 @@ function substitutionNodes(
       children: substitutions.flatMap((sub, k) => [
         ...(k > 0 ? [drawn(";", "text-muted-foreground pe-1")] : []),
         drawn(
-          sub.find,
+          glued(sub.find),
           "rounded-[3px] bg-red-600/[0.10] px-0.5 text-red-700 line-through decoration-red-700/50 dark:bg-red-400/[0.12] dark:text-red-400 dark:decoration-red-400/50",
         ),
         ...(sub.replace === ""
@@ -3406,7 +3418,7 @@ function substitutionNodes(
           : [
               drawn("→", "text-muted-foreground px-1"),
               drawn(
-                sub.replace,
+                glued(sub.replace),
                 "rounded-[3px] bg-emerald-600/[0.14] px-0.5 text-emerald-700 dark:bg-emerald-400/[0.16] dark:text-emerald-400",
               ),
             ]),

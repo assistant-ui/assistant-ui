@@ -697,13 +697,20 @@ describe("TrajectoryTranscript", () => {
     expect(
       scripts.map((script) => [
         script.title,
-        [...script.children].map((c) => (c as HTMLElement).dataset["text"]),
+        [...script.children].map((c) =>
+          (c as HTMLElement).dataset["text"]!.replace(/\u2060/g, ""),
+        ),
       ]),
     ).toEqual([
       ["'s/a\\/b/c/g'", ["a/b", "→", "c", "g"]],
       // A deletion: its find alone.
       ["'s|old||'", ["old"]],
     ]);
+    // The find struck in red, the replacement highlighted in green.
+    const [find, , replace] = [...scripts[0]!.children];
+    expect(find!.className).toMatch(/\bline-through\b/);
+    expect(find!.className).toMatch(/\btext-red-700\b/);
+    expect(replace!.className).toMatch(/\btext-emerald-700\b/);
     const lineText = (n: number) =>
       document
         .querySelector(`[data-command-line="${n}"]`)!
@@ -724,6 +731,50 @@ describe("TrajectoryTranscript", () => {
     expect(copied).toBe(command);
     // The script stays in the line's text, so a part of it copies as written.
     expect(lineText(0)).toContain("-e 's/a\\/b/c/g' -e 's|old||' src/x.ts");
+  });
+
+  it("draws a sed that failed or never ran as written", async () => {
+    const recorded = "sed -i '' 's/a/b/' f; echo next";
+    const unrecorded = "sed -i '' 's/c/d/' g";
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "recorded",
+              name: "Bash",
+              arguments: { command: recorded },
+              canonical: { shell_command: { command: recorded, exit_code: 0 } },
+              extensions: {
+                [BAKEOFF_NAMESPACE]: {
+                  commands: [
+                    { text: "sed -i '' 's/a/b/' f", exit_code: 1 },
+                    { text: "echo next", exit_code: 0 },
+                  ],
+                },
+              },
+            },
+            {
+              action_id: "unrecorded",
+              name: "Bash",
+              arguments: { command: unrecorded },
+              canonical: {
+                shell_command: { command: unrecorded, exit_code: 1 },
+              },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(
+          document.querySelectorAll('[data-command-line="0"]'),
+        ).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    expect(document.querySelectorAll("[data-sed]")).toHaveLength(0);
   });
 
   it("highlights inline Python in its language and mutes the plumbing", async () => {

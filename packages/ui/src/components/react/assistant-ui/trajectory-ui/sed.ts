@@ -92,7 +92,8 @@ function wordAt(
       value = undefined;
       i++;
     } else {
-      if (/[*?[]/.test(c)) value = undefined;
+      // A glob or a brace expansion (`{a,b}`, `{1..3}`) makes bash pass other words.
+      if (/[*?[{]/.test(c)) value = undefined;
       add(c);
       i++;
     }
@@ -116,6 +117,8 @@ function partOf(
       if (n === undefined || n === "\n") return undefined;
       text += n === delimiter ? n : c + n;
       i += 2;
+    } else if (c === delimiter) {
+      return { text, end: i + 1 };
     } else if (regex && c === "[") {
       // A bracket expression holds the delimiter as itself: `s/[/]/x/`.
       let j = i + 1;
@@ -132,8 +135,6 @@ function partOf(
       if (j >= script.length) return undefined;
       text += script.slice(i, j + 1);
       i = j + 1;
-    } else if (c === delimiter) {
-      return { text, end: i + 1 };
     } else {
       text += c;
       i++;
@@ -224,6 +225,8 @@ export function sedSpansIn(line: string): SedSpan[] {
       )
         continue;
       const raw = line.slice(word.start, word.end);
+      // An array assignment, `a=(sed -i …)`, holds words and runs none of them.
+      if (/^[A-Za-z_]\w*\+?=$/.test(raw) && line[i] === "(") return out;
       if (atStart && (KEYWORD.test(raw) || ASSIGNMENT.test(raw))) continue;
       atStart = false;
       words.push(word);
