@@ -196,20 +196,21 @@ export default withDocs(
         destination: "/components",
         permanent: true,
       },
-      // atif-ui's removed blocks; Transcript took their place.
+      // trajectory-ui's removed blocks; Transcript took their place.
+      ...["trace", "trace-header", "waterfall"].map((block) => ({
+        source: `/ui/atif-ui/${block}`,
+        destination: "/ui/trajectory-ui/transcript",
+        permanent: true,
+      })),
+      // trajectory-ui's name before the rename.
       {
-        source: "/ui/atif-ui/trace",
-        destination: "/ui/atif-ui/transcript",
+        source: "/ui/atif-ui",
+        destination: "/ui/trajectory-ui",
         permanent: true,
       },
       {
-        source: "/ui/atif-ui/trace-header",
-        destination: "/ui/atif-ui/transcript",
-        permanent: true,
-      },
-      {
-        source: "/ui/atif-ui/waterfall",
-        destination: "/ui/atif-ui/transcript",
+        source: "/ui/atif-ui/:path*",
+        destination: "/ui/trajectory-ui/:path*",
         permanent: true,
       },
       {

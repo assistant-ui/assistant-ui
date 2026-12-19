@@ -63,7 +63,7 @@ export function ResponsePopover({
         >
           <Popover.Popup
             aria-label={label}
-            data-slot="atif-transcript-response"
+            data-slot="trajectory-transcript-response"
             finalFocus={trigger}
             className={cn(
               RESPONSE_POPOVER,

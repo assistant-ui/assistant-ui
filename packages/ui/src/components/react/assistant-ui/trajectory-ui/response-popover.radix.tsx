@@ -42,7 +42,7 @@ export function ResponsePopover({
       <Popover.Portal>
         <Popover.Content
           aria-label={label}
-          data-slot="atif-transcript-response"
+          data-slot="trajectory-transcript-response"
           side="bottom"
           align="start"
           sideOffset={6}
