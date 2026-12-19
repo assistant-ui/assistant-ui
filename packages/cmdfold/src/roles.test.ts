@@ -305,6 +305,284 @@ describe("roleOf", () => {
       expect([command, roleOf(command)]).toEqual([command, "neutral"]);
   });
 
+  it("reads system tools by their subcommand and flags", () => {
+    const families: Record<string, { reads: string[]; others: string[] }> = {
+      ipconfig: {
+        reads: [
+          "ipconfig getifaddr en0",
+          "ipconfig getoption en0 router",
+          "ipconfig getpacket en0",
+          "ipconfig getsummary en0",
+          "ipconfig ifcount",
+        ],
+        others: ["ipconfig set en0 DHCP", "ipconfig waitall"],
+      },
+      tailscale: {
+        reads: [
+          "tailscale status --json",
+          "tailscale ip -4",
+          "tailscale version",
+          "tailscale whois 100.64.0.1",
+          "tailscale netcheck",
+          "tailscale ping mini",
+          "tailscale serve status",
+          "tailscale funnel status",
+          "tailscale dns status",
+          "tailscale exit-node list",
+          "tailscale --socket /tmp/ts.sock status",
+        ],
+        others: [
+          "tailscale up",
+          "tailscale serve --bg 3000",
+          "tailscale serve reset",
+          "tailscale funnel 443 on",
+          "tailscale set --exit-node=status",
+          "tailscale cert mini.ts.net",
+        ],
+      },
+      hostname: {
+        reads: ["hostname", "hostname -s", "hostname -f"],
+        others: ["hostname mini", "hostname -F /etc/hostname"],
+      },
+      scutil: {
+        reads: [
+          "scutil --get ComputerName",
+          "scutil --dns",
+          "scutil --proxy",
+          "scutil -r github.com",
+          "scutil --nc list",
+        ],
+        others: [
+          "scutil --set HostName mini",
+          "scutil --nc start VPN",
+          "scutil",
+        ],
+      },
+      networksetup: {
+        reads: [
+          "networksetup -getinfo Wi-Fi",
+          "networksetup -getdnsservers Wi-Fi",
+          "networksetup -listallnetworkservices",
+          "networksetup -listallhardwareports",
+        ],
+        others: [
+          "networksetup -setdnsservers Wi-Fi 1.1.1.1",
+          "networksetup -setairportpower en0 off",
+        ],
+      },
+      ifconfig: {
+        reads: ["ifconfig", "ifconfig -a", "ifconfig en0", "ifconfig -l"],
+        others: [
+          "ifconfig en0 down",
+          "ifconfig en0 inet 10.0.0.2 netmask 255.0.0.0",
+        ],
+      },
+      sysctl: {
+        reads: [
+          "sw_vers",
+          "uname -a",
+          "sysctl -n hw.ncpu",
+          "sysctl -a",
+          "sysctl kern.ostype",
+        ],
+        others: [
+          "sysctl -w kern.maxfiles=1",
+          "sysctl kern.maxfiles=1",
+          "sysctl -p",
+        ],
+      },
+      processes: {
+        reads: [
+          "lsof -i :3000",
+          "netstat -an",
+          "ps aux",
+          "pgrep -f node",
+          "top -l 1",
+          "vm_stat",
+          "df -h",
+          "du -sh .",
+          "uptime",
+          "whoami",
+          "id -u",
+          "groups",
+        ],
+        others: ["top"],
+      },
+      network: {
+        reads: [
+          "arp -a",
+          "route get default",
+          "route -n get 1.1.1.1",
+          "nslookup example.com",
+          "dig +short example.com",
+          "host example.com",
+          "ping -c 3 example.com",
+          "ping -qc1 example.com",
+          "traceroute example.com",
+        ],
+        others: [
+          "arp -d 10.0.0.1",
+          "arp -s 10.0.0.1 aa:bb:cc:dd:ee:ff",
+          "route add default 10.0.0.1",
+          "route -n delete default",
+          "ping example.com",
+        ],
+      },
+      launchctl: {
+        reads: [
+          "launchctl list",
+          "launchctl print gui/501/com.x",
+          "launchctl blame gui/501/com.x",
+          "launchctl print-disabled gui/501",
+        ],
+        others: [
+          "launchctl kickstart -k gui/501/com.x",
+          "launchctl bootout gui/501/com.x",
+          "launchctl setenv KEY print",
+          "launchctl load ~/Library/LaunchAgents/list.plist",
+        ],
+      },
+      defaults: {
+        reads: [
+          "defaults read com.apple.dock",
+          "defaults -currentHost read com.apple.dock",
+          "defaults read-type com.apple.dock tilesize",
+          "defaults domains",
+          "defaults find autohide",
+        ],
+        others: [
+          "defaults write com.apple.dock autohide -bool true",
+          "defaults delete com.apple.dock",
+          "defaults import com.apple.dock read.plist",
+        ],
+      },
+      security: {
+        reads: [
+          "security find-generic-password -s svc -w",
+          "security find-identity -v -p codesigning",
+          "security find-certificate -a -p",
+          "security list-keychains",
+          "security dump-keychain",
+        ],
+        others: [
+          "security delete-generic-password -s svc",
+          "security add-generic-password -s svc -w x",
+          "security list-keychains -s login.keychain",
+          "security unlock-keychain",
+        ],
+      },
+      macos: {
+        reads: [
+          "pmset -g",
+          "pmset -g batt",
+          "system_profiler SPHardwareDataType",
+          "diskutil list",
+          "diskutil info disk0",
+          "diskutil apfs list",
+          "mdfind -name foo",
+          "mdls file.pdf",
+          "codesign -dv App.app",
+          "codesign -dvvv --entitlements - App.app",
+          "codesign --verify --deep --strict App.app",
+          "spctl -a -vv App.app",
+          "spctl --assess --type execute App.app",
+          "pkgutil --pkgs",
+          "pkgutil --files com.x.pkg",
+          "pkgutil --pkg-info com.x.pkg",
+        ],
+        others: [
+          "pmset -a sleep 0",
+          "diskutil eraseDisk APFS x disk2",
+          "diskutil eraseVolume JHFS+ list disk2",
+          "codesign -s - App.app",
+          "codesign --force --sign Dev App.app",
+          "codesign -d --entitlements ent.plist App.app",
+          "spctl --master-disable",
+          "spctl --add --label x App.app",
+          "pkgutil --forget com.x.pkg",
+          "pkgutil --expand x.pkg out",
+        ],
+      },
+      packages: {
+        reads: [
+          "brew list",
+          "brew info node",
+          "brew outdated",
+          "brew --prefix",
+          "brew --prefix node",
+          "brew config",
+          "brew doctor",
+          "npm view react version",
+          "npm ls",
+          "npm outdated",
+          "npm whoami",
+          "npm config get registry",
+          "pnpm ls --depth 0",
+          "pnpm why react",
+          "pnpm outdated",
+        ],
+        others: [
+          "brew upgrade",
+          "brew cleanup",
+          "npm config set registry x",
+          "pnpm config delete x",
+        ],
+      },
+      clouds: {
+        reads: [
+          "docker ps -a",
+          "docker images",
+          "docker inspect -f '{{.State}}' web",
+          "docker logs -f web",
+          "docker --context prod ps",
+          "docker compose -f a.yml ps",
+          "docker container ls",
+          "kubectl get pods",
+          "kubectl describe pod web",
+          "kubectl logs web",
+          "kubectl top pods",
+          "aws ec2 describe-instances",
+          "aws s3api list-buckets",
+          "aws ssm get-parameter --name x",
+          "gcloud compute instances list",
+          "gcloud run services describe web",
+          "gcloud run services list --project p",
+          "gcloud deploy releases list",
+        ],
+        others: [
+          "docker run ubuntu ps",
+          "docker rmi images",
+          "docker compose up",
+          "kubectl delete pod web",
+          "gcloud run deploy web",
+          "gcloud run deploy web --image list",
+          "gcloud run jobs execute nightly",
+        ],
+      },
+    };
+    for (const [family, { reads, others }] of Object.entries(families)) {
+      for (const read of reads)
+        expect([family, read, roleOf(read)]).toEqual([family, read, "read"]);
+      for (const other of others)
+        expect([family, other, roleOf(other)]).not.toEqual([
+          family,
+          other,
+          "read",
+        ]);
+    }
+  });
+
+  it("reads a lookup that ends in || true", () => {
+    expect(roleOf("ipconfig getifaddr en0 2>/dev/null || true")).toBe("read");
+    const folded = foldCommand("ipconfig getifaddr en0 2>/dev/null || true");
+    expect(folded.role).toBe("read");
+    expect(folded.commands.map((command) => command.role)).toEqual([
+      "read",
+      "read",
+    ]);
+    expect(roleOf("tailscale up 2>/dev/null || true")).toBe("neutral");
+  });
+
   it("reads the commands inside $( ) and ( ) groups", () => {
     expect(roleOf('k=$(board add "Fix it" --board AUI 2>&1 |')).toBe("neutral");
     expect(roleOf('k=$(grep -oE "AUI-[0-9]+" f | head -1)')).toBe("read");
