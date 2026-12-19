@@ -75,3 +75,38 @@ export function shortPathsIn(
   }
   return out.sort((a, b) => a.at - b.at);
 }
+
+/** A run of a text cut at its short paths: plain text, or a path drawn short. */
+export type ShortRun =
+  | { at: number; text: string }
+  | { at: number; path: ShortPath; rest: string };
+
+/**
+ * A text cut at the paths shortPathsIn finds, each path with what follows its
+ * hidden prefix. `whole`: the text is one path, spaces and all.
+ */
+export function shortRuns(
+  text: string,
+  line: string = text,
+  column = 0,
+  whole = false,
+): ShortRun[] {
+  const out: ShortRun[] = [];
+  let i = 0;
+  for (const found of shortPathsIn(text, line, column)) {
+    const path =
+      whole && found.at === 0
+        ? { ...found, end: text.length, title: text }
+        : found;
+    if (path.at < i) continue;
+    if (path.at > i) out.push({ at: i, text: text.slice(i, path.at) });
+    out.push({
+      at: path.at,
+      path,
+      rest: text.slice(path.at + path.hidden.length, path.end),
+    });
+    i = path.end;
+  }
+  if (i < text.length) out.push({ at: i, text: text.slice(i) });
+  return out;
+}

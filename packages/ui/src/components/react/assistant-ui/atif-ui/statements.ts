@@ -32,6 +32,14 @@ export function bare(text: string): string {
 
 export type { Role } from "cmdfold";
 
+/** Commands' roles as one: an edit when any edits, a read when every one reads, else neutral. */
+export const roleOfAll = (roles: readonly Role[]): Role =>
+  roles.includes("edit")
+    ? "edit"
+    : roles.length > 0 && roles.every((role) => role === "read")
+      ? "read"
+      : "neutral";
+
 /** A command of the folded command: where its text is, its role, and what the record says of its run. */
 export interface Statement<C extends RecordedCommand = RecordedCommand> {
   line: number;
