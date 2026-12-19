@@ -27,7 +27,7 @@ const UNITS = [
 ] as const;
 
 /** A token count to one decimal in the first unit that keeps it under a thousand: `950`, `48.2k`, `1M`. */
-function formatTokenCount(tokens: number): string {
+export function formatTokenCount(tokens: number): string {
   if (!(tokens >= 1_000)) return `${tokens}`;
   let label = "";
   for (const { size, suffix } of UNITS) {

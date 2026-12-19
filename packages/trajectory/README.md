@@ -46,3 +46,13 @@ A server converts step by step and caches: `treeContext(document)` once, then `s
 
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
 
+## The transcript in React
+
+```tsx
+import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
+
+<TrajectoryTranscript tree={tree} />;
+<TrajectoryTranscript document={document} />;
+```
+
+`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
