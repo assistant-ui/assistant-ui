@@ -75,7 +75,7 @@ import {
 } from "@assistant-ui/chat-tree/server";
 import { streamText, type ModelMessage } from "ai";
 
-const conversations = new ConversationStore({ flushMs: 16 });
+const conversations = new ConversationStore(); // a frame per 50 ms
 const histories = new Map<string, ModelMessage[]>();
 
 /** The conversation so far, and the rest of a run that is going. */
@@ -99,11 +99,12 @@ export async function POST(req: Request) {
 
 For an AG-UI agent, pass its events instead: `conversation.run(text, fromAgUiEvents(events))`.
 
-What happens on each chunk:
+What happens on each chunk, and on each frame:
 
-1. The builder updates the tree without changing the one it gave out: each change copies only the path to it, so the trees before and after share every other node.
-2. A text delta is added to that part's markdown, which is parsed again into hast (raw HTML dropped, unsafe link URLs emptied) and its code highlighted. A tool call's args are parsed as far as they go.
-3. `diffTrees` from `unist-util-statepatch` turns the change into operations, and the conversation sends them as one server-sent event per frame (or per `flushMs` window).
+1. The builder updates the tree without changing the one it gave out: each change copies only the path to it, so the trees before and after share every other node. A tool call's args are parsed as far as they go.
+2. A text delta is added to that part's markdown and waits for the frame. The conversation sends a frame `flushMs` (50 by default) after the first change since the last one; 0 sends one per change.
+3. On the frame, each text that grew is parsed into hast (raw HTML dropped, unsafe link URLs emptied) and its code highlighted, once for all the deltas it got. With `markdown: "incremental"`, only the blocks that can still change are parsed again (`@assistant-ui/markdown`'s session), and a block that settled keeps its hast.
+4. `diffTrees` from `unist-util-statepatch` turns the change into operations, sent as one server-sent event.
 
 A frame is a JSON list of operations. Text that grows is one `add` at the end of its string:
 
@@ -115,17 +116,17 @@ Every stream starts with a `mount` of the tree so far, so a client that reconnec
 
 ## The renderer
 
-`useTreeChat` keeps a `TreeStore` current from the server's frames and sends the user's messages. `TreeRenderer` draws the store's tree.
+`useTreeChat` keeps a `TreeStore` current from the server's frames and sends the user's messages. `ChatTreeRenderer` draws the store's tree. It is `TreeRenderer` from `react-unist-statepatch`, which draws any unist tree and knows nothing of chat, set up for hast and colored code.
 
 ```tsx title="app/page.tsx"
 "use client";
 
-import { TreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
+import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
 
 export default function Chat({ id }: { id: string }) {
   const chat = useTreeChat({ api: "/api/chat", id }); // { tree, status, send }
   return (
-    <TreeRenderer
+    <ChatTreeRenderer
       tree={chat.tree}
       components={{
         message: ({ node, children }) => <div data-role={node.role}>{children}</div>,
@@ -144,6 +145,9 @@ Components are listed by hast tag name (`p`, `h2`, `pre`, `code`) or, for every 
 | `tree` | `TreeStore \| Node` | A store that frames keep current, or a plain tree to draw as it is. |
 | `components` | `Record<string, ComponentType>` | By tag name or node type. |
 | `deep` | `string[]` | Names whose components read their whole subtree from `node`. Default `["code"]`. |
+| `path` | `string` | The node to draw, as child indexes joined by dots. Default the root. |
+
+`TreeRenderer` itself takes the same props, picks a component by node `type` (or by what its `nameOf` prop says), and draws a node with no component as its children, or as its `value`. `react-unist-statepatch/hast` has the pieces `ChatTreeRenderer` adds: `hastNameOf`, `hastPropsOf` and `hastComponents`.
 
 ### What redraws
 
@@ -162,7 +166,7 @@ On a long answer (5,700 characters with headings, lists, a table and two code bl
 | --- | --- |
 | The whole tree each frame | 191 / 345 / 354 |
 | Memo by node identity | 5.6 / 8 / 14 |
-| `TreeRenderer` | 1.3 / 3 / 11 |
+| `ChatTreeRenderer` | 1.3 / 3 / 11 |
 
 ## Styling with the template
 

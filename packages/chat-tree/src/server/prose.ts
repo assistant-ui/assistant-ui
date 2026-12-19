@@ -9,7 +9,7 @@ const MICROMARK = [gfm({ singleTilde: false })];
 const MDAST = [gfmFromMarkdown()];
 
 /** Only absolute http(s) and mailto links: a model's text is not the app's. */
-const safeUrl = (url: unknown) =>
+export const safeUrl = (url: unknown) =>
   typeof url === "string" && /^(?:https?:|mailto:)/i.test(url.trim())
     ? url
     : "";
@@ -76,7 +76,7 @@ function codesOf(nodes: readonly (RootContent | ElementContent)[]): Element[] {
 }
 
 /** Colors the code blocks in `nodes`: `data.tokens` on each code element with a language. */
-async function highlightCodes(
+export async function highlightCodes(
   nodes: readonly (RootContent | ElementContent)[],
 ): Promise<void> {
   const fresh: { code: Element; key: string }[] = [];

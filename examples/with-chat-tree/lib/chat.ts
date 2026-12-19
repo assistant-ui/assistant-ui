@@ -5,7 +5,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { z } from "zod";
 
 /** Conversations by id, in memory; the model's history beside each tree. */
-export const conversations = new ConversationStore({ flushMs: 16 });
+export const conversations = new ConversationStore();
 export const histories = new Map<string, ModelMessage[]>();
 
 export const tools = {

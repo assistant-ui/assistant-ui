@@ -14,7 +14,6 @@
  * `pnpm --filter @assistant-ui/chat-tree bench`
  */
 import { act, render } from "@testing-library/react";
-import { gzipSync } from "node:zlib";
 import { memo, type ReactNode } from "react";
 import { applyStatepatch } from "unist-util-statepatch";
 import type { Node, Parent } from "unist";
@@ -61,7 +60,11 @@ it("renders per frame", async () => {
   const serverMs = performance.now() - started;
   const wire = frames.map((ops) => `data: ${JSON.stringify(ops)}\n\n`).join("");
   const bytes = wire.length;
-  const gzip = gzipSync(wire).byteLength;
+  const gzip = (
+    await new Response(
+      new Response(wire).body!.pipeThrough(new CompressionStream("gzip")),
+    ).arrayBuffer()
+  ).byteLength;
   const nodes = (function count(node: Node): number {
     return (
       1 +

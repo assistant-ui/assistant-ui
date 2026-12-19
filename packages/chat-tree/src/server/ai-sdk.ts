@@ -8,7 +8,10 @@ import type { ConversationBuilder } from "./builder.ts";
  */
 export const fromUIMessageStream =
   (stream: ReadableStream<UIMessageChunk>) =>
-  async (builder: ConversationBuilder, changed: () => void): Promise<void> => {
+  async (
+    builder: ConversationBuilder,
+    changed: () => void | Promise<void>,
+  ): Promise<void> => {
     let error: string | undefined;
     const reader = stream.getReader();
     for (;;) {
@@ -20,7 +23,7 @@ export const fromUIMessageStream =
           break;
         case "text-start":
         case "text-delta":
-          await builder.appendText(
+          builder.appendText(
             "prose",
             chunk.id,
             chunk.type === "text-delta" ? chunk.delta : "",
@@ -28,7 +31,7 @@ export const fromUIMessageStream =
           break;
         case "reasoning-start":
         case "reasoning-delta":
-          await builder.appendText(
+          builder.appendText(
             "reasoning",
             chunk.id,
             chunk.type === "reasoning-delta" ? chunk.delta : "",
@@ -62,7 +65,7 @@ export const fromUIMessageStream =
         default:
           continue;
       }
-      changed();
+      await changed();
     }
     if (error !== undefined) throw new Error(error);
   };

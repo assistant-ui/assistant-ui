@@ -17,16 +17,17 @@ export const tools = {
   }),
 };
 
-/** Asks a conversation about the weather and returns it, with the frames its answer streamed as. */
+/** Asks a conversation about the weather and returns it, with the frames its answer streamed as: a frame per chunk unless `flushMs` says otherwise. */
 export async function askWeather(
-  options: ConversationOptions & { answer?: string } = {},
+  options: ConversationOptions & { answer?: string; delayMs?: number } = {},
 ) {
-  const conversation = new Conversation("c1", options);
+  const conversation = new Conversation("c1", { flushMs: 0, ...options });
   const text = "What's the weather in Paris?";
   const result = streamText({
-    model: weatherModel(
-      options.answer === undefined ? {} : { answer: options.answer },
-    ),
+    model: weatherModel({
+      ...(options.answer !== undefined && { answer: options.answer }),
+      ...(options.delayMs !== undefined && { delayMs: options.delayMs }),
+    }),
     prompt: text,
     tools,
     stopWhen: stepCountIs(3),

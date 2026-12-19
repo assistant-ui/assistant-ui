@@ -10,6 +10,21 @@ import type {
 import { parsePartialJson } from "./partial-json.ts";
 import { proseOf } from "./prose.ts";
 
+/** Markdown to hast for one prose or reasoning node, called with its whole text so far each time. */
+type ProseParser = (markdown: string) => Promise<ProseNode["children"]>;
+
+interface Text {
+  markdown: string;
+  parse: ProseParser;
+}
+
+interface Pending {
+  message: number;
+  index: number;
+  markdown: string;
+  parse: ProseParser;
+}
+
 let generated = 0;
 export const nextId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${(generated++).toString(36)}`;
@@ -19,17 +34,25 @@ export const nextId = (prefix: string) =>
  * tree it gave out: each change copies only the path to it, so the trees
  * before and after share every other node and diffing them costs about the
  * change. Text arrives as markdown and is kept here; the tree holds it as
- * hast, parsed again on each delta.
+ * hast once `parse` runs, which a conversation calls once per frame, so the
+ * deltas of a frame are parsed together.
  */
 export class ConversationBuilder {
   tree: ConversationNode;
   /** Content by the stream's key for it (a text id, a tool call id), in the last message. */
   private readonly content = new Map<string, number>();
-  private readonly markdown = new Map<string, string>();
+  private readonly texts = new Map<string, Text>();
   private readonly argsText = new Map<string, string>();
+  /** Texts appended to since the last parse. */
+  private pending = new Map<string, Pending>();
+  private readonly parser: () => ProseParser;
 
-  constructor(tree: ConversationNode) {
+  constructor(
+    tree: ConversationNode,
+    { parser = () => proseOf }: { parser?: () => ProseParser } = {},
+  ) {
     this.tree = tree;
+    this.parser = parser;
   }
 
   private get message(): MessageNode | undefined {
@@ -47,7 +70,7 @@ export class ConversationBuilder {
 
   private addMessage(message: MessageNode): void {
     this.content.clear();
-    this.markdown.clear();
+    this.texts.clear();
     this.argsText.clear();
     this.tree = { ...this.tree, children: [...this.tree.children, message] };
   }
@@ -84,32 +107,54 @@ export class ConversationBuilder {
   private update<T extends ContentNode>(
     key: string,
     change: (node: T) => T,
-  ): boolean {
+  ): void {
     const index = this.content.get(key);
-    const message = this.message;
-    if (index === undefined || message === undefined) return false;
-    const children = message.children.slice();
-    children[index] = change(children[index] as T);
-    this.setMessage({ ...message, children });
-    return true;
+    if (index !== undefined)
+      this.updateAt(this.tree.children.length - 1, index, change);
   }
 
-  /** Appends markdown to the prose or reasoning `key`, starting it if new. */
-  async appendText(
-    kind: "prose" | "reasoning",
-    key: string,
-    delta: string,
-  ): Promise<void> {
+  private updateAt<T extends ContentNode>(
+    at: number,
+    index: number,
+    change: (node: T) => T,
+  ): void {
+    const message = this.tree.children[at];
+    if (message === undefined) return;
+    const children = message.children.slice();
+    children[index] = change(children[index] as T);
+    const messages = this.tree.children.slice();
+    messages[at] = { ...message, children };
+    this.tree = { ...this.tree, children: messages };
+  }
+
+  /** Appends markdown to the prose or reasoning `key`, starting it if new. The tree shows it after the next `parse`. */
+  appendText(kind: "prose" | "reasoning", key: string, delta: string): void {
     const id = `${kind}:${key}`;
     if (!this.content.has(id)) this.add(id, { type: kind, children: [] });
-    const markdown = (this.markdown.get(id) ?? "") + delta;
-    this.markdown.set(id, markdown);
+    let text = this.texts.get(id);
+    if (!text)
+      this.texts.set(id, (text = { markdown: "", parse: this.parser() }));
     if (delta === "") return;
-    const children = await proseOf(markdown);
-    this.update<ProseNode | ReasoningNode>(id, (node) => ({
-      ...node,
-      children,
-    }));
+    text.markdown += delta;
+    this.pending.set(id, {
+      message: this.tree.children.length - 1,
+      index: this.content.get(id)!,
+      markdown: text.markdown,
+      parse: text.parse,
+    });
+  }
+
+  /** Parses the text appended since the last call into its prose and reasoning nodes. */
+  async parse(): Promise<void> {
+    const pending = this.pending;
+    this.pending = new Map();
+    for (const { message, index, markdown, parse } of pending.values()) {
+      const children = await parse(markdown);
+      this.updateAt<ProseNode | ReasoningNode>(message, index, (node) => ({
+        ...node,
+        children,
+      }));
+    }
   }
 
   startToolCall(id: string, name: string): void {

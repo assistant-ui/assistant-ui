@@ -11,7 +11,10 @@ type Event = BaseEvent & Record<string, any>;
  */
 export const fromAgUiEvents =
   (events: AsyncIterable<BaseEvent>) =>
-  async (builder: ConversationBuilder, changed: () => void): Promise<void> => {
+  async (
+    builder: ConversationBuilder,
+    changed: () => void | Promise<void>,
+  ): Promise<void> => {
     const names = new Map<string, string>();
     for await (const base of events) {
       const e = base as Event;
@@ -24,17 +27,13 @@ export const fromAgUiEvents =
         case "TEXT_MESSAGE_CHUNK":
           if (e["role"] !== undefined && e["role"] !== "assistant") continue;
           if (e["messageId"] === undefined) continue;
-          await builder.appendText("prose", e["messageId"], e["delta"] ?? "");
+          builder.appendText("prose", e["messageId"], e["delta"] ?? "");
           break;
         case "REASONING_MESSAGE_START":
         case "REASONING_MESSAGE_CONTENT":
         case "REASONING_MESSAGE_CHUNK":
           if (e["messageId"] === undefined) continue;
-          await builder.appendText(
-            "reasoning",
-            e["messageId"],
-            e["delta"] ?? "",
-          );
+          builder.appendText("reasoning", e["messageId"], e["delta"] ?? "");
           break;
         case "TOOL_CALL_START":
         case "TOOL_CALL_CHUNK":
@@ -61,6 +60,6 @@ export const fromAgUiEvents =
         default:
           continue;
       }
-      changed();
+      await changed();
     }
   };

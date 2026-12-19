@@ -2,14 +2,22 @@ import { diffTrees } from "unist-util-statepatch";
 import type { ConversationNode } from "../nodes.ts";
 import { diffOptions, encodeFrame, TREE_STREAM_HEADERS } from "../wire.ts";
 import { ConversationBuilder, emptyConversation } from "./builder.ts";
+import { proseOf } from "./prose.ts";
+import { proseSession } from "./prose-session.ts";
 
 export interface ConversationOptions {
   /**
    * Waits this many milliseconds after a change before sending it, so the
-   * changes in between go as one frame. 0, the default, sends a frame per
-   * change.
+   * changes in between go as one frame and their text is parsed once.
+   * Defaults to 50; 0 parses and sends a frame per change.
    */
   flushMs?: number;
+  /**
+   * How a text's markdown is parsed on each frame: `full` parses all of it
+   * again; `incremental` parses again only the blocks that can still change.
+   * Defaults to `full`.
+   */
+  markdown?: "full" | "incremental";
 }
 
 /**
@@ -25,12 +33,15 @@ export class Conversation {
     ReadableStreamDefaultController<Uint8Array>
   >();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private flushing: Promise<void> = Promise.resolve();
   private readonly flushMs: number;
 
   constructor(id: string, options: ConversationOptions = {}) {
-    this.builder = new ConversationBuilder(emptyConversation(id));
+    this.builder = new ConversationBuilder(emptyConversation(id), {
+      parser: options.markdown === "incremental" ? proseSession : () => proseOf,
+    });
     this.sent = this.builder.tree;
-    this.flushMs = options.flushMs ?? 0;
+    this.flushMs = options.flushMs ?? 50;
   }
 
   get tree(): ConversationNode {
@@ -41,15 +52,27 @@ export class Conversation {
     return this.tree.status === "running";
   }
 
-  /** Sends what changed: now, or after `flushMs`. */
-  changed(): void {
-    if (this.flushMs === 0) this.flush();
-    else this.timer ??= setTimeout(() => this.flush(), this.flushMs);
+  /** Sends what changed: now (the promise settles once it is sent), or after `flushMs`. */
+  changed(): Promise<void> | undefined {
+    if (this.flushMs === 0) return this.flush();
+    this.timer ??= setTimeout(
+      () => void this.flush().catch(() => {}),
+      this.flushMs,
+    );
+    return undefined;
   }
 
-  flush(): void {
+  /** Parses the text that came since the last frame and sends what changed, after any frame still being made. */
+  flush(): Promise<void> {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
+    const sent = this.flushing.then(() => this.send());
+    this.flushing = sent.catch(() => {});
+    return sent;
+  }
+
+  private async send(): Promise<void> {
+    await this.builder.parse();
     const tree = this.builder.tree;
     if (tree === this.sent) return;
     const ops = diffTrees(this.sent, tree, diffOptions);
@@ -68,13 +91,13 @@ export class Conversation {
     text: string,
     source: (
       builder: ConversationBuilder,
-      changed: () => void,
+      changed: () => Promise<void> | undefined,
     ) => Promise<void>,
   ): Response {
     if (this.running) return new Response("a run is going", { status: 409 });
     this.builder.addUserMessage(text);
     this.builder.setStatus("running");
-    this.flush();
+    void this.flush().catch(() => {});
     const response = this.response();
     void (async () => {
       try {
@@ -86,7 +109,7 @@ export class Conversation {
           error instanceof Error ? error.message : String(error),
         );
       } finally {
-        this.flush();
+        await this.flush().catch(() => {});
         for (const follower of this.followers) follower.close();
         this.followers.clear();
       }

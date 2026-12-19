@@ -5084,6 +5084,9 @@ importers:
 
   packages/chat-tree:
     dependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:^
+        version: link:../markdown
       '@assistant-ui/trajectory':
         specifier: workspace:^
         version: link:../trajectory

@@ -82,7 +82,7 @@ const components = (renders: { count: number }): TreeComponents => {
     };
   const out: TreeComponents = {};
   for (const [name, Component] of Object.entries(hastComponents))
-    out[name] = counted((props) => <Component {...props} />);
+    if (Component) out[name] = counted((props) => <Component {...props} />);
   return {
     ...out,
     text: counted(({ node }) => (node as { value: string }).value),

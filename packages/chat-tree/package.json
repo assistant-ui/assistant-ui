@@ -36,6 +36,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@assistant-ui/markdown": "workspace:^",
     "@assistant-ui/trajectory": "workspace:^",
     "@types/hast": "^3.0.5",
     "@types/unist": "^3.0.3",

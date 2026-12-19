@@ -1,6 +1,7 @@
 import type { Element } from "hast";
 import { applyStatepatch } from "unist-util-statepatch";
 import { describe, expect, it } from "vitest";
+import { LONG_ANSWER } from "../__tests__/model.ts";
 import { askWeather, readFrames } from "../__tests__/run.ts";
 import type { ConversationNode, ProseNode, ToolCallNode } from "../nodes.ts";
 
@@ -98,5 +99,37 @@ describe("Conversation", () => {
     const strip = (tree: ConversationNode) =>
       JSON.parse(JSON.stringify(tree, (k, v) => (k === "id" ? undefined : v)));
     expect(strip(replay(b.frames))).toEqual(strip(replay(a.frames)));
+  });
+
+  it("parses a frame's deltas once, after the frame's wait", async () => {
+    const { frames, conversation } = await askWeather({
+      flushMs: 20,
+      delayMs: 1,
+    });
+    const deltas = Math.ceil(LONG_ANSWER.length / 4);
+    expect(frames.length).toBeLessThan(deltas / 2);
+    expect(replay(frames)).toEqual(conversation.tree);
+  });
+
+  it("parses incrementally: a settled block is never sent again", async () => {
+    const { frames, conversation } = await askWeather({
+      markdown: "incremental",
+    });
+    let tree: ConversationNode | undefined;
+    let heading: unknown;
+    for (const ops of frames) {
+      tree = applyStatepatch(tree as ConversationNode, ops);
+      const prose = tree.children[1]?.children[2] as ProseNode | undefined;
+      if (heading === undefined && (prose?.children.length ?? 0) > 2)
+        heading = prose!.children[0];
+    }
+    const prose = tree!.children[1]!.children[2] as ProseNode;
+    expect(prose.children[0]).toBe(heading);
+    expect(tree).toEqual(conversation.tree);
+    expect(find(prose.children, "h2")).toBeDefined();
+    expect(find(prose.children, "table")).toBeDefined();
+    expect(find(prose.children, "code")?.data?.tokens?.length).toBeGreaterThan(
+      30,
+    );
   });
 });
