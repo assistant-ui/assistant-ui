@@ -35,6 +35,8 @@ Only the selected template loads a live preview. Cards use a lazy image or their
 
 With AI enabled, the UI Builder loads when you first select its tab, and with AI disabled it renders with the page.
 
+The desktop preview split loads `react-resizable-panels` when a desktop preview opens and falls back to a static horizontal split if its chunk fails. The course workspace (`LearnCanvas`) loads only on `/learn`, keeping Learn chat usable while it loads or if its chunk fails.
+
 Chat loads Markdown when the first assistant text arrives. Chat code blocks, the builder and the file browser load Shiki only when they need syntax highlighting.
 
 The UI shows streaming plain text while Markdown loads and unhighlighted code while Shiki loads. It uses the same fallbacks if an import fails. In production, Farm.js 0.2.12 can reload the page when a `modulepreload` request fails, so the fallback may not stay visible.
