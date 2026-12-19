@@ -1380,7 +1380,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
   });
 
-  it("shows a background subagent by its description, type and status, never its launch receipt", async () => {
+  it("shows a background subagent by its description, type and a status chip, its result first, never its launch receipt", async () => {
     // As Claude Code records an Agent call with run_in_background, and the notification that it finished.
     const launch: Action = {
       action_id: "toolu_01MZMY3s1BsELbBLoZ92cY8j",
@@ -1393,6 +1393,8 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         ),
         run_in_background: "true",
       },
+      // Started 65 seconds ago.
+      start_time: new Date(Date.now() - 65_000).toISOString(),
       output: [
         {
           type: "text",
@@ -1402,6 +1404,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     };
     const finished: Step = {
       source: "system",
+      start_time: new Date(Date.now() + 120_000).toISOString(),
       content: [
         {
           type: "text",
@@ -1416,26 +1419,47 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       document.querySelector<HTMLElement>(
         '[data-slot="atif-transcript-call"] button',
       )!;
-    expect(row().textContent).toBe(
-      "Task Fix the parsergeneral-purpose · running in background",
+    const chip = () =>
+      row().querySelector<HTMLElement>(
+        '[data-slot="atif-transcript-task-state"]',
+      )!;
+    // Its title and type, then a chip: running, for how long so far.
+    expect(row().textContent).toMatch(
+      /^Task Fix the parsergeneral-purposerunning · 1m 0[56]s$/,
     );
+    expect(chip().dataset["state"]).toBe("running");
     fireEvent.click(row());
     let dialog = await screen.findByRole("dialog");
-    // The prompt folds, and unfolds on a click on it.
+    // The result leads (none yet), then the brief, folded, unfolding on a click on it.
+    const headings = () =>
+      [...dialog.querySelectorAll("h3")].map((h) => h.textContent);
+    expect(headings()).toEqual(["Result", "Brief"]);
+    expect(dialog.textContent).toContain("Still running");
     const prompt = within(dialog)
       .getAllByRole("button")
       .find((b) => b.getAttribute("aria-expanded") === "false");
     expect(prompt?.textContent).toContain("Step 1.");
     expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
-    expect(dialog.textContent).toContain("Running in the background.");
     fireEvent.click(row());
 
     rerender(<AtifTranscript document={doc([agent([launch]), finished])} />);
-    expect(row().textContent).toBe("Task Fix the parsergeneral-purpose · done");
+    // Done, after the time from its start to the notification.
+    expect(row().textContent).toBe(
+      "Task Fix the parsergeneral-purposedone · 3m 05s",
+    );
+    expect(chip().dataset["state"]).toBe("done");
     fireEvent.click(row());
     dialog = await screen.findByRole("dialog");
+    expect(headings()).toEqual(["Result", "Brief"]);
     expect(within(dialog).getByText("handles").tagName).toBe("STRONG");
     expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
+    // The notification points back at the call, its result not shown again.
+    const notice = screen.getByRole("listitem", { name: "Task notification" });
+    expect(notice.textContent).toContain('Agent "Fix the parser" finished');
+    expect(
+      within(notice).getByRole("button", { name: "Show call" }),
+    ).toBeTruthy();
+    expect(notice.textContent).not.toContain("handles");
   });
 
   it("names TaskStop and ListAgents calls by what they did", () => {
@@ -1477,7 +1501,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         ),
       ].map((b) => b.textContent),
     ).toEqual([
-      "Task Fix the parserrunning in background",
+      "Task Fix the parserrunning",
       "Stop Fix the parser",
       "List agents",
     ]);
@@ -2544,24 +2568,20 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     ]);
     const [, agentRow, , shellRow] = items;
     expect(agentRow!.textContent).toContain('Agent "R&D fix" finished');
-    expect(agentRow!.querySelector("strong")?.textContent).toBe("two");
-    expect(agentRow!.textContent).toContain(
-      "1m 05s · 12.3k tokens · 7 tool uses",
-    );
+    // Its call is in the trace: the notice points back at it, the result and usage shown with the call instead.
     for (const hidden of [
       "toolu_agent",
       "/tmp/ab12.output",
       "Read the output file",
+      "Fixed it in",
+      "tool uses",
     ])
       expect(agentRow!.textContent).not.toContain(hidden);
     expect(
-      agentRow!.querySelector('[role="button"][aria-expanded]'),
-    ).toBeNull();
-    expect(
-      agentRow!
-        .querySelector<HTMLElement>("strong")!
-        .closest<HTMLElement>("[style]")?.style.maxHeight,
-    ).toBe("8lh");
+      document
+        .querySelector('[data-action-id="toolu_agent"]')!
+        .querySelector('[data-slot="atif-transcript-task-state"]')!.textContent,
+    ).toBe("done · 1m 05s");
     fireEvent.click(
       within(agentRow!).getByRole("button", { name: "Show call" }),
     );
@@ -2579,6 +2599,77 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(document.activeElement?.getAttribute("data-action-id")).toBe(
       "toolu_shell",
     );
+  });
+
+  it("shows a running task's last words from its own steps, which open as a nested transcript", async () => {
+    const child = {
+      type: "trajectory" as const,
+      trajectory_id: "child",
+      trajectory: { agent: { name: "claude-code" } },
+      steps: [
+        { source: "user", content: [{ type: "text", text: "Fix." }] },
+        agent([], "Reading the parser first."),
+        agent([], "Now the **tests**."),
+      ] as Step[],
+    };
+    const trace = doc([
+      agent([
+        {
+          action_id: "task",
+          name: "Agent",
+          arguments: {
+            description: "Fix the parser",
+            prompt: "Fix.",
+            run_in_background: true,
+          },
+          canonical: { subagent: { trajectory_id: "child" } },
+        },
+      ]),
+    ]);
+    trace.trajectories.push(child);
+    render(<AtifTranscript document={trace} />);
+    const row = screen.getByRole("button", { name: /Fix the parser/ });
+    // Its steps open under it.
+    expect(row.textContent).toContain("Show steps");
+    fireEvent.click(row);
+    expect(screen.getByText("Reading the parser first.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "What the task returned" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    // Still running: the last thing it said, as markdown.
+    expect(within(dialog).getByText("tests").tagName).toBe("STRONG");
+  });
+
+  it("shows a notification's result and usage when the trace doesn't hold its call", () => {
+    const result = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}.`).join(
+      "\n\n",
+    );
+    const xml = [
+      "<task-notification>",
+      "<tool-use-id>toolu_elsewhere</tool-use-id>",
+      "<status>completed</status>",
+      '<summary>Agent "R&amp;D fix" finished</summary>',
+      `<result>Fixed it in **two** files.\n\n${result}</result>`,
+      "<usage>total_tokens: 12345\ntool_uses: 7\nduration_ms: 65000</usage>",
+      "</task-notification>",
+    ].join("\n");
+    render(
+      <AtifTranscript
+        document={doc([
+          { source: "system", content: [{ type: "text", text: xml }] },
+        ])}
+      />,
+    );
+    const row = screen.getByRole("listitem", { name: "Task notification" });
+    expect(row.querySelector("strong")?.textContent).toBe("two");
+    expect(row.textContent).toContain("1m 05s · 12.3k tokens · 7 tool uses");
+    expect(row.querySelector('[role="button"][aria-expanded]')).toBeNull();
+    expect(
+      row.querySelector<HTMLElement>("strong")!.closest<HTMLElement>("[style]")
+        ?.style.maxHeight,
+    ).toBe("8lh");
+    expect(within(row).queryByRole("button", { name: "Show call" })).toBeNull();
   });
 
   it("links a notification to a subagent's call, not to another run's, and keeps a malformed reference", async () => {
