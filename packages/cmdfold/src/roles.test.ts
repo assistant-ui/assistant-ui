@@ -859,6 +859,44 @@ describe("git", () => {
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
 
+  it("skips an option's value that looks like a flag", () => {
+    for (const [command, role] of [
+      ["git branch --sort -committerdate", "read"],
+      ["git branch --sort=-committerdate", "read"],
+      ["git branch --format '%(refname) -d'", "read"],
+      ["git branch --format -d", "read"],
+      ["git branch -d x", "edit"],
+      ["git tag --sort -version:refname", "read"],
+      ["git tag -l --sort=-version:refname", "read"],
+      ["git config --default -e --get core.editor", "read"],
+      ["git log --grep --output", "read"],
+      ["git log --grep=--output", "read"],
+      ["git log --output out.txt", "edit"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("judges a quoted word as the unquoted one", () => {
+    for (const [command, role] of [
+      ["git -c 'core.pager=sh -c x' log", "neutral"],
+      ["git -c core.pager='sh -c x' log", "neutral"],
+      ['git -c "core.pager=sh -c x" log', "neutral"],
+      ["git -c 'core.pager=cat' log", "read"],
+      ["git -c core.pager='less -R' log", "read"],
+      ["git --config-env 'core.pager=P' log", "neutral"],
+      ["git -C '~/my repo' grep x", "read"],
+      ["git '-C' ~/x status", "read"],
+      ["git branch '-d' x", "edit"],
+      ['git branch "-rd" origin/x', "edit"],
+      ["git diff '--output=x.patch'", "edit"],
+      ["git config '--get' user.name", "read"],
+      ["git stash 'list'", "read"],
+      ["git reflog 'expire' --all", "edit"],
+      ["git 'grep' -n x", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
   it("keeps the forms it already judged", () => {
     for (const [command, role] of [
       ["git --no-pager log", "read"],
@@ -906,6 +944,21 @@ describe("jj and gh api", () => {
       ['gh api graphql -f query="$(cat q.graphql)"', "neutral"],
       ["gh api graphql -f query=`cat q`", "neutral"],
       ["gh api graphql -f query='{ viewer { login } }'", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("judges gh api's and jj's quoted words as unquoted ones", () => {
+    for (const [command, role] of [
+      ['gh api -X "GET" search/issues -f q=x', "read"],
+      ["gh api --method 'GET' search/issues -f q=x", "read"],
+      ["gh api -X 'POST' repos/o/r/issues", "neutral"],
+      ["gh api graphql -F 'query=@q.graphql'", "neutral"],
+      ["gh api graphql -F query='@q.graphql'", "neutral"],
+      ['gh api graphql -f "query=$Q"', "neutral"],
+      ["gh api graphql -f 'query=mutation { x }'", "neutral"],
+      ["jj 'log'", "read"],
+      ["jj 'describe' -m x", "neutral"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
