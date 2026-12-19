@@ -114,7 +114,7 @@ new. An operation whose path does not resolve throws, as it does in statewire.
 
 The new tree.
 
-### `diffTrees(from, to)`
+### `diffTrees(from, to[, options])`
 
 The operations that turn `from` into `to`, as few and as small as it finds:
 
@@ -123,6 +123,8 @@ The operations that turn `from` into `to`, as few and as small as it finds:
   `data.tokens`) gets one `add` per new item at its end;
 - list items are matched by `type` and `data.key`, so a child inserted or
   removed in the middle is one `add` or `remove`, and its siblings stay;
+  `options.key` (`(node) => unknown`) matches them by another key instead,
+  such as an `id` field;
 - other changes to a node are made field by field, unless replacing the node
   whole is smaller. A node that only grows at its ends is never replaced.
 

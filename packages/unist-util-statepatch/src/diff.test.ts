@@ -75,6 +75,16 @@ describe("diffTrees", () => {
     ]);
   });
 
+  it("matches nodes by another key when asked", () => {
+    const step = (id: string) => ({ type: "step", id, children: [] });
+    const ops = diffTrees(
+      root(step("1") as N, step("2") as N, step("3") as N),
+      root(step("1") as N, step("3") as N),
+      { key: (node) => node.id },
+    );
+    expect(ops).toEqual([{ op: "remove", path: ["children", 1] }]);
+  });
+
   it("replaces a node whose type or key changed", () => {
     expect(
       roundTrip(root(keyed("a", text("A"))), root(keyed("b", text("A")))),
