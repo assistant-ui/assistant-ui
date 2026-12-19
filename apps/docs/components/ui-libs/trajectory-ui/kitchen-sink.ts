@@ -11,7 +11,7 @@ import type {
   TrajectoryDocument,
   ContentPart,
   Step,
-} from "@/components/assistant-ui/trajectory-ui/trajectory";
+} from "@assistant-ui/trajectory";
 
 const CWD = "/workspace/acme-api";
 const BAKEOFF = "com.assistant-ui.bakeoff";

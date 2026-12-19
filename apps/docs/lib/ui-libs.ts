@@ -25,7 +25,7 @@ export const UI_LIBS = [
     description:
       "React components and a typed parser for rendering coding-agent trajectories.",
     registryPrefix: "trajectory-ui-",
-    path: "packages/ui/src/components/react/assistant-ui/trajectory-ui",
+    path: "packages/trajectory",
     registry: trajectoryUiRegistry,
   },
 ] as const satisfies readonly UiLib[];

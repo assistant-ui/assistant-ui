@@ -4,7 +4,7 @@ export const registry: UiLibRegistry = {
   sections: [
     {
       label: "Blocks",
-      description: "Installs with the shared trajectory reader.",
+      description: "Installs @assistant-ui/trajectory from npm.",
       elements: [
         {
           slug: "transcript",

@@ -499,6 +499,9 @@ importers:
       '@assistant-ui/store':
         specifier: workspace:*
         version: link:../../packages/store
+      '@assistant-ui/trajectory':
+        specifier: workspace:*
+        version: link:../../packages/trajectory
       '@assistant-ui/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -622,9 +625,6 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
-      cmdfold:
-        specifier: workspace:*
-        version: link:../../packages/cmdfold
       cmdk:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7261,9 +7261,6 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
-      cmdfold:
-        specifier: workspace:*
-        version: link:../cmdfold
       cmdk:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7340,6 +7337,9 @@ importers:
       '@assistant-ui/tap':
         specifier: workspace:*
         version: link:../tap
+      '@assistant-ui/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
       '@assistant-ui/vue':
         specifier: workspace:*
         version: link:../vue
@@ -8710,11 +8710,6 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
-    peerDependencies:
-      react: ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
 
   '@alto-os/host@0.0.2':
     resolution: {integrity: sha512-6/2/ehW7GJxrN0EBSk0TBVBMOEE/AoGQZeEdomnuelhO7USpG4BqJhWOd0gwT9dre7NE5/1FkXAa7kuVT2VqYQ==}
