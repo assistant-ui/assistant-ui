@@ -78,6 +78,9 @@ export function followTrajectory<N, R>({
 
 type Draft = Record<string | number, unknown>;
 
+const UNSAFE =
+  "trajectory: a statepatch path cannot name __proto__, constructor or prototype";
+
 /**
  * Writes `ops` into a statewire host's state draft at `parent[key]`, so its clients receive them as the same
  * operations: text added at a string's end goes through statewire's `append` (one `add`, not a `replace` of the
@@ -91,7 +94,11 @@ export function writeStatepatch(
   const holder = parent as Draft;
   const at = (path: readonly (string | number)[]) => {
     let value: unknown = holder[key];
-    for (const seg of path) value = (value as Draft)[seg];
+    for (const seg of path) {
+      if (seg === "__proto__" || seg === "constructor" || seg === "prototype")
+        throw new Error(UNSAFE);
+      value = (value as Draft)[seg];
+    }
     return value as Draft;
   };
   for (const op of ops) {
@@ -102,9 +109,17 @@ export function writeStatepatch(
       continue;
     }
     const last = op.path[op.path.length - 1]!;
+    if (last === "__proto__" || last === "constructor" || last === "prototype")
+      throw new Error(UNSAFE);
     if (op.op === "add") {
       const owner = op.path.length === 1 ? holder : at(op.path.slice(0, -2));
       const field = op.path.length === 1 ? key : op.path[op.path.length - 2]!;
+      if (
+        field === "__proto__" ||
+        field === "constructor" ||
+        field === "prototype"
+      )
+        throw new Error(UNSAFE);
       const target = owner[field];
       if (typeof target === "string") {
         if (last === [...target].length)

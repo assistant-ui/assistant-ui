@@ -283,3 +283,22 @@ describe("writeStatepatch", () => {
     }
   });
 });
+
+describe("writeStatepatch's paths", () => {
+  it("refuses a path through __proto__, constructor or prototype", () => {
+    for (const path of [
+      ["__proto__", "polluted"],
+      ["children", "constructor", "prototype", "polluted"],
+      ["__proto__"],
+    ]) {
+      const state: { tree: unknown } = { tree: { children: [] } };
+      expect(() =>
+        writeStatepatch(state, "tree", [{ op: "replace", path, value: 1 }]),
+      ).toThrow("cannot name __proto__");
+      expect(() =>
+        writeStatepatch(state, "tree", [{ op: "add", path, value: "x" }]),
+      ).toThrow("cannot name __proto__");
+    }
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+  });
+});
