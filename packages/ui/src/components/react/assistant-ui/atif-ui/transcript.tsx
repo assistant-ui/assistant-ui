@@ -80,6 +80,7 @@ import { formatTokenCount } from "../utils/tokens";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover";
 import {
   attachBefore,
+  codeGuidesOf,
   commonIndent,
   indentOf,
   languageOf,
@@ -2494,9 +2495,10 @@ function guidesOf(pieces: Piece[], total: number): Guide[][] {
   const indents: (number | undefined)[] = Array.from({ length: total });
   for (const piece of pieces) {
     piece.text.split("\n").forEach((line, i) => {
-      // A heredoc's or inline script's body, and the line that closes it, sit under their command: no guide runs
-      // through them, nor from their own indentation.
-      if (piece.body || piece.under !== undefined) indents[piece.from + i] = 0;
+      // A heredoc's or inline script's body, and the line that closes it, belong to their command: its guides run
+      // through them, and none start from their own indentation (the body draws its own).
+      if (piece.body || piece.under !== undefined)
+        indents[piece.from + i] = piece.under ?? 0;
       else if (line.trim() !== "")
         indents[piece.from + i] = piece.shift + indentOf(line);
     });
@@ -3136,6 +3138,7 @@ function createDiffTransformer(
   outerGuides: number[] = [],
   cut = 0,
 ): Transformer {
+  const inner = codeGuidesOf(diff.map((d) => d.text));
   return {
     name: "atif-transcript:diff",
     preprocess: (code) =>
@@ -3168,7 +3171,10 @@ function createDiffTransformer(
           : kind === "del"
             ? "bg-red-600 dark:bg-red-400"
             : "bg-muted-foreground/20";
-      for (const offset of outerGuides) {
+      for (const offset of [
+        ...outerGuides,
+        ...(inner[number - 1] ?? []).map((column) => indent + column),
+      ]) {
         node.children.push(
           element(
             "pointer-events-none absolute w-px bg-muted-foreground/20",
@@ -3215,6 +3221,8 @@ function CommandPiece({
     [diff, piece.text],
   );
   const outerCol = piece.body ? Math.max(0, piece.shift - 2) : 0;
+  /** How far in a body's block draws its lines: its command's indentation and the block's padding. */
+  const inBlock = piece.body || piece.quote ? (piece.under ?? 0) + 2 : 0;
   const cut = useMemo(
     () =>
       piece.body
@@ -3234,8 +3242,8 @@ function CommandPiece({
   const transformers = useMemo<Transformer[]>(() => {
     if (diff) {
       const outerGuides = (guides[piece.from] ?? [])
-        .filter((guide) => guide.column < outerCol && !guide.wraps)
-        .map((guide) => guide.column - outerCol);
+        .filter((guide) => !guide.wraps)
+        .map((guide) => guide.column - outerCol - inBlock);
       // Two columns for the diff's green and red guide, left of the body's own.
       return [
         createDiffTransformer(
@@ -3248,6 +3256,7 @@ function CommandPiece({
       ];
     }
     const lines = piece.text.split("\n");
+    const inner = piece.body ? codeGuidesOf(lines) : [];
     const baseIndent = piece.body
       ? piece.shift - outerCol
       : piece.shift + (piece.quote ? 0 : (piece.under ?? 0));
@@ -3346,7 +3355,14 @@ function CommandPiece({
             ...(guides[index] ?? []).map((guide) =>
               element(
                 "pointer-events-none absolute w-px bg-muted-foreground/20",
-                `left:${guide.column - outerCol}ch;top:${guide.wraps ? "1lh" : "0"};bottom:0`,
+                `left:${guide.column - outerCol - inBlock}ch;top:${guide.wraps ? "1lh" : "0"};bottom:0`,
+              ),
+            ),
+            // The code's own indent guides, one at each indent step.
+            ...(inner[number - 1] ?? []).map((column) =>
+              element(
+                "pointer-events-none absolute w-px bg-muted-foreground/20",
+                `left:${baseIndent + column}ch;top:0;bottom:0`,
               ),
             ),
           );
@@ -3424,7 +3440,7 @@ function CommandPiece({
       },
       NO_TAB_STOP,
     ];
-  }, [piece, guides, skipped, readLines, diff, outerCol, parts, cut]);
+  }, [piece, guides, skipped, readLines, diff, outerCol, inBlock, parts, cut]);
 
   const highlighted = (
     <SyntaxHighlighter

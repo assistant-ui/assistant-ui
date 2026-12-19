@@ -817,6 +817,52 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(quote?.className).toContain("text-muted-foreground");
   });
 
+  it("runs the command's guide through a script's body to its closing quote, with the code's own guides inside", async () => {
+    const script = [
+      'import("./a.ts").then(({ parse }) => {',
+      "  const fs = 1;",
+      "",
+      "  parse(fs);",
+      "});",
+    ].join("\n");
+    const command = `cd /work && node -e '\n${script}\n'`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "guides",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const line = (n: number) =>
+      document.querySelector<HTMLElement>(`[data-command-line="${n}"]`);
+    await waitFor(() => expect(line(7)).not.toBeNull(), { timeout: 4000 });
+    const lefts = (n: number) =>
+      [...line(n)!.querySelectorAll<HTMLElement>(".w-px")].map(
+        (guide) => guide.style.left,
+      );
+    // `node` at column 2 under `cd`: the chain's guide at 0, 4 left of the body's lines (2 in, 2 of padding).
+    expect(lefts(1)).toEqual(["0ch"]);
+    // The callback's body has its guide, through its blank line.
+    expect(lefts(2)).toEqual(["-4ch"]);
+    expect(lefts(3)).toEqual(["-4ch", "0ch"]);
+    expect(lefts(4)).toEqual(["-4ch", "0ch"]);
+    expect(lefts(5)).toEqual(["-4ch", "0ch"]);
+    expect(lefts(6)).toEqual(["-4ch"]);
+    // The closing quote's line is still the command's.
+    expect(lefts(7)).toEqual(["0ch"]);
+    // The guides hold no text: the lines read as written.
+    expect(line(3)!.textContent!.replace(/[\u200B\u2060]/g, "")).toBe(
+      "  const fs = 1;",
+    );
+  });
+
   it("draws a tool row's path short, the whole path on hover", () => {
     const scratch =
       "/private/tmp/claude-501/-Users-ada-code/0e9c/scratchpad/att/Screenshot 1.png";
@@ -2233,12 +2279,19 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const line = (n: number) =>
       document.querySelector<HTMLElement>(`[data-command-line="${n}"]`);
     await waitFor(() => expect(line(4)).not.toBeNull(), { timeout: 4000 });
-    // The python3 line sits in the `&&` chain's guide; the body and EOF don't.
-    expect(line(1)!.querySelectorAll(".w-px").length).toBe(1);
-    for (const n of [2, 3, 4]) {
-      expect(line(n)!.querySelectorAll(".w-px").length).toBe(0);
+    // The `&&` chain's guide runs from the python3 line through its body to EOF: at the command's column 0, which
+    // inside the body's block (2 in, 2 of padding) is 4 columns left of its lines. The loop's body, 2 in, has its
+    // own guide at the loop's column.
+    const lefts = (n: number) =>
+      [...line(n)!.querySelectorAll<HTMLElement>(".w-px")].map(
+        (guide) => guide.style.left,
+      );
+    expect(lefts(1)).toEqual(["0ch"]);
+    expect(lefts(2)).toEqual(["-4ch"]);
+    expect(lefts(3)).toEqual(["-4ch", "0ch"]);
+    expect(lefts(4)).toEqual(["0ch"]);
+    for (const n of [2, 3, 4])
       expect(line(n)!.style.paddingInlineStart).toMatch(/^\d+ch$/);
-    }
     expect(line(3)!.textContent!.replace(/[\u200B\u2060]/g, "")).toBe(
       "  print(a); print(b)",
     );

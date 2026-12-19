@@ -1,6 +1,6 @@
 import { fold } from "cmdfold";
 import { describe, expect, it } from "vitest";
-import { piecesOf } from "./heredoc";
+import { codeGuidesOf, piecesOf } from "./heredoc";
 import { statementsOf } from "./statements";
 
 const shape = (command: string) =>
@@ -243,5 +243,44 @@ describe("piecesOf", () => {
         command,
       ).toMatchObject({ text: "msg" });
     }
+  });
+});
+
+describe("codeGuidesOf", () => {
+  it("draws a guide at each indent step a line sits in, the step the body's own", () => {
+    // Two spaces, its shared 4 left out.
+    expect(
+      codeGuidesOf([
+        '    import("./a.ts").then(({ parse }) => {',
+        "      const fs = 1;",
+        "      if (fs) {",
+        "        go();",
+        "      }",
+        "    });",
+      ]),
+    ).toEqual([[], [0], [0], [0, 2], [0], []]);
+    // Four spaces.
+    expect(
+      codeGuidesOf(["def f():", "    if x:", "        y()", "    return"]),
+    ).toEqual([[], [0], [0, 4], [0]]);
+    // A tab, as wide as the `<pre>` draws it.
+    expect(codeGuidesOf(["{", "\tx;", "\t\ty;", "}"])).toEqual([
+      [],
+      [0],
+      [0, 8],
+      [],
+    ]);
+  });
+
+  it("runs a guide through a blank line, and draws none for one line or flat code", () => {
+    expect(codeGuidesOf(["f() {", "  a();", "", "  b();", "}"])).toEqual([
+      [],
+      [0],
+      [0],
+      [0],
+      [],
+    ]);
+    expect(codeGuidesOf(["  x();"])).toEqual([[]]);
+    expect(codeGuidesOf(["a();", "b();"])).toEqual([[], []]);
   });
 });
