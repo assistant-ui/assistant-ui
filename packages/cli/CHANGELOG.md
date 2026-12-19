@@ -1,5 +1,11 @@
 # assistant-ui
 
+## 0.0.141
+
+### Patch Changes
+
+- [#11460](https://github.com/assistant-ui/assistant-ui/pull/11460) [`16ba368`](https://github.com/assistant-ui/assistant-ui/commit/16ba368bbf6f23869da0d5747552a94209491407) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@a448c3f ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.140
 
 ### Patch Changes
