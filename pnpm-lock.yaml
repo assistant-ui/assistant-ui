@@ -7252,9 +7252,6 @@ importers:
       '@assistant-ui/store':
         specifier: workspace:*
         version: link:../store
-      '@assistant-ui/trajectory':
-        specifier: workspace:*
-        version: link:../trajectory
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7340,6 +7337,9 @@ importers:
       '@assistant-ui/tap':
         specifier: workspace:*
         version: link:../tap
+      '@assistant-ui/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
       '@assistant-ui/vue':
         specifier: workspace:*
         version: link:../vue

@@ -13,7 +13,6 @@ on:
       - packages/ai-sdk/**
       - packages/assistant-stream/**
       - packages/cloud/**
-      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**
@@ -47,7 +46,6 @@ on:
       - packages/ai-sdk/**
       - packages/assistant-stream/**
       - packages/cloud/**
-      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**
