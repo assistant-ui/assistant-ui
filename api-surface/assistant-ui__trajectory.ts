@@ -1144,10 +1144,14 @@ declare const statementState: (statement: Statement) => "done" | "failed" | "ski
 
 declare function statementsOf<C extends RecordedCommand>(lines: string[], pieces: Piece[], recorded: C[], commands?: readonly Command[]): Statement<C>[];
 
+declare namespace entry_stream_statewire_exports {
+  export { writeStatepatch };
+}
+
 declare function stepToTree(step: Step, index: number, entry: TrajectoryWithSteps, context: TreeContext, original?: Step): StepNode;
 
 declare namespace entry_stream_exports {
-  export { FollowOptions, StatepatchOp, StepSource, TrajectoryFollower, followTrajectory, writeStatepatch };
+  export { FollowOptions, StatepatchOp, StepSource, TrajectoryFollower, followTrajectory };
 }
 
 declare function stretchTimes(s: FileSummary, at: string | undefined): void;
@@ -1194,4 +1198,4 @@ declare function writeStatepatch(parent: object, key: string | number, ops: read
 
 declare const writtenText: (piece: Piece) => string;
 
-export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_tree_exports as entry_tree };
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };

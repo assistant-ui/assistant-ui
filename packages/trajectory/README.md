@@ -10,7 +10,7 @@ The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull
 npm install @assistant-ui/trajectory
 ```
 
-`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `writeStatepatch` in `/stream` needs.
+`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `/stream/statewire` needs.
 
 ## Reading a document
 
@@ -68,7 +68,8 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 ## Streaming a run as it grows
 
 ```ts
-import { followTrajectory, writeStatepatch } from "@assistant-ui/trajectory/stream";
+import { followTrajectory } from "@assistant-ui/trajectory/stream";
+import { writeStatepatch } from "@assistant-ui/trajectory/stream/statewire";
 import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
 
 let context = treeContext(document);
@@ -87,4 +88,4 @@ writeStatepatch(state, "tree", follower.update());
 
 `writeStatepatch` writes those operations into a statewire host's state draft at `state[key]`, so clients receive them as the same operations (text appends go through statewire's `append`). A statewire client's state then holds the tree, sharing every node that didn't change, so a renderer that compares by identity redraws only the running step. A client on another transport keeps the tree with `applyStatepatch` from `unist-util-statepatch`.
 
-`statewire` is an optional peer: only `writeStatepatch` needs it.
+`statewire` is an optional peer: only `/stream/statewire` imports it, so `/stream` loads without it.
