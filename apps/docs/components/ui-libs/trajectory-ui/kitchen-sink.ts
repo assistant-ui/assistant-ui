@@ -1,5 +1,5 @@
 /**
- * A hand-written ATIF v2.0 run that calls every common coding-agent tool
+ * A hand-written trajectory that calls every common coding-agent tool
  * once or more: shell commands (some with Bakeoff's per-command record: each
  * command's streams, what it discarded, and the files it redirected to), file
  * reads, writes and edits, searches, the web, a todo list, a subagent, an MCP
@@ -8,10 +8,10 @@
 
 import type {
   Action,
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   ContentPart,
   Step,
-} from "@/components/assistant-ui/atif-ui/atif";
+} from "@/components/assistant-ui/trajectory-ui/trajectory";
 
 const CWD = "/workspace/acme-api";
 const BAKEOFF = "com.assistant-ui.bakeoff";
@@ -754,7 +754,7 @@ const reviewSteps: Step[] = [
   ),
 ];
 
-export const KITCHEN_SINK: AtifTrajectoriesDocument = {
+export const KITCHEN_SINK: TrajectoryDocument = {
   meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
   sessions: [
     {

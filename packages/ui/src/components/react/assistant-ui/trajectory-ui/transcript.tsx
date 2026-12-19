@@ -61,21 +61,21 @@ import {
   type SyntaxHighlighterProps,
 } from "../elements/shiki-highlighter";
 import {
-  atifActionFailed,
-  atifActionKey,
-  atifActionSummary,
-  atifCwd,
-  atifLineage,
-  atifTime,
-  atifTokenSides,
-  atifTotals,
+  trajectoryActionFailed,
+  trajectoryActionKey,
+  trajectoryActionSummary,
+  trajectoryCwd,
+  trajectoryLineage,
+  trajectoryTime,
+  trajectoryTokenSides,
+  trajectoryTotals,
   formatCostUsd,
   type Action,
-  type AtifLineage,
-  type AtifTrajectoriesDocument,
+  type TrajectoryLineage,
+  type TrajectoryDocument,
   type Step,
   type TrajectoryWithSteps,
-} from "./atif";
+} from "./trajectory";
 import { formatDuration } from "../utils/duration";
 import { formatTokenCount } from "../utils/tokens";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover";
@@ -363,7 +363,7 @@ const agentIdOf = (action: Action) =>
     ?.slice(1)
     .find(Boolean);
 
-function agentsOf(document: AtifTrajectoriesDocument): Map<string, string> {
+function agentsOf(document: TrajectoryDocument): Map<string, string> {
   const agents = new Map<string, string>();
   for (const entry of document.trajectories) {
     for (const step of entry.steps) {
@@ -390,7 +390,7 @@ const agentName = (id: string, agents: ReadonlyMap<string, string>) =>
  * The last task notification for each call that started a task, from every
  * step that says one, with when it came; and when each call started.
  */
-function noticesOf(document: AtifTrajectoriesDocument): {
+function noticesOf(document: TrajectoryDocument): {
   notices: Map<string, TaskNotice[]>;
   started: Map<string, number>;
 } {
@@ -399,12 +399,12 @@ function noticesOf(document: AtifTrajectoriesDocument): {
   for (const entry of document.trajectories) {
     for (const step of entry.steps) {
       for (const action of step.actions ?? []) {
-        const at = atifTime(action.start_time ?? step.start_time);
+        const at = trajectoryTime(action.start_time ?? step.start_time);
         if (at !== undefined) started.set(action.action_id, at);
       }
       const text = said(step);
       if (!text.includes("<task-notification>")) continue;
-      const at = atifTime(step.start_time);
+      const at = trajectoryTime(step.start_time);
       for (const segment of segmentsOf(text)) {
         if (typeof segment === "object" && "toolUseId" in segment) {
           if (segment.toolUseId)
@@ -433,7 +433,7 @@ interface SkillLoad {
 const SKILL_BASE = /^Base directory for this skill: [^\n]*\n*/;
 
 /** What each skill call loaded, by the call's id, and the steps that carried the instructions, drawn with their call instead. */
-function skillsOf(document: AtifTrajectoriesDocument) {
+function skillsOf(document: TrajectoryDocument) {
   const loads = new Map<string, SkillLoad>();
   const steps = new Set<Step>();
   for (const entry of document.trajectories) {
@@ -508,12 +508,16 @@ function taskStateOf(
     since !== undefined && end !== undefined && end >= since
       ? { ms: end - since }
       : {};
-  if (atifActionFailed(action))
-    return { state: "failed", ...at, ...ended(atifTime(action.end_time)) };
+  if (trajectoryActionFailed(action))
+    return {
+      state: "failed",
+      ...at,
+      ...ended(trajectoryTime(action.end_time)),
+    };
   if (!notice || isInterim(notice)) {
     if (notice || isBackground(action) || !outputOf(action))
       return { state: "running", ...at };
-    return { state: "done", ...at, ...ended(atifTime(action.end_time)) };
+    return { state: "done", ...at, ...ended(trajectoryTime(action.end_time)) };
   }
   const usage = notice.usage
     ? /<duration_ms>\s*(\d+)|duration_ms\s*:\s*(\d+)/.exec(notice.usage)
@@ -558,7 +562,7 @@ function TaskChip({ task }: { task: TaskState }) {
       : task.ms;
   return (
     <span
-      data-slot="atif-transcript-task-state"
+      data-slot="trajectory-transcript-task-state"
       data-state={task.state}
       className={cn(
         "ms-2 inline-flex items-center gap-1 rounded-full border px-1.5 align-[1px] text-[11px] leading-4 whitespace-nowrap",
@@ -615,7 +619,7 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
     // Not JSON: say its first line.
   }
   const message = str(result?.["message"]) ?? str(result?.["error"]);
-  if (atifActionFailed(action) || result?.["success"] === false) {
+  if (trajectoryActionFailed(action) || result?.["success"] === false) {
     const text =
       action.error?.message ??
       message ??
@@ -637,7 +641,7 @@ function deliveryOf(action: Action): { text: string; failed: boolean } {
 type CallState = "done" | "failed" | "unknown";
 
 const stateOf = (action: Action): CallState =>
-  atifActionFailed(action)
+  trajectoryActionFailed(action)
     ? "failed"
     : action.output || action.end_time
       ? "done"
@@ -662,7 +666,7 @@ interface Response {
  * shows as raw JSON (`output`), or a system row that is raw markup (`system`,
  * named by its tag). Each kind and name is reported once per transcript.
  */
-export interface AtifFallback {
+export interface TrajectoryFallback {
   kind: "tool" | "output" | "system";
   name: string;
   action_id?: string;
@@ -670,9 +674,9 @@ export interface AtifFallback {
 }
 
 interface TranscriptContextValue {
-  lineage: AtifLineage;
-  /** Says a generic view drew something (AtifFallback), once per kind and name per transcript; `when` is asked only if it would be told. */
-  fallback: (fallback: AtifFallback, when?: () => boolean) => void;
+  lineage: TrajectoryLineage;
+  /** Says a generic view drew something (TrajectoryFallback), once per kind and name per transcript; `when` is asked only if it would be told. */
+  fallback: (fallback: TrajectoryFallback, when?: () => boolean) => void;
   /** Each subagent the run started, by its id: the description it was started with. */
   agents: ReadonlyMap<string, string>;
   /** The ids of the run's calls, for a notification to point back at its call. */
@@ -682,7 +686,10 @@ interface TranscriptContextValue {
   /** When each call started (ms since the epoch), by its id, where the trace says. */
   started: ReadonlyMap<string, number>;
   /** What each skill call loaded, by the call's id, and the steps that carried it. */
-  skills: { loads: ReadonlyMap<string, SkillLoad>; steps: ReadonlySet<Step> };
+  skills: {
+    loads: ReadonlyMap<string, SkillLoad>;
+    steps: ReadonlySet<Step>;
+  };
   /** The element that scrolls: a response stays inside it. */
   scroller: HTMLDivElement | null;
 }
@@ -692,7 +699,9 @@ const TranscriptContext = createContext<TranscriptContextValue | null>(null);
 const useTranscript = () => {
   const value = useContext(TranscriptContext);
   if (!value) {
-    throw new Error("AtifTranscript parts render inside AtifTranscript");
+    throw new Error(
+      "TrajectoryTranscript parts render inside TrajectoryTranscript",
+    );
   }
   return value;
 };
@@ -703,17 +712,17 @@ const useTranscript = () => {
  * and each tool call), closed by the run's totals. A click on a call opens
  * what came back in a popover under it.
  */
-export function AtifTranscript({
+export function TrajectoryTranscript({
   document,
   className,
   onFallback,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
-  document: AtifTrajectoriesDocument;
-  /** Hears each step drawn with a generic view (AtifFallback), once per kind and name per transcript. */
-  onFallback?: (fallback: AtifFallback) => void;
+  document: TrajectoryDocument;
+  /** Hears each step drawn with a generic view (TrajectoryFallback), once per kind and name per transcript. */
+  onFallback?: (fallback: TrajectoryFallback) => void;
 }) {
-  const lineage = useMemo(() => atifLineage(document), [document]);
+  const lineage = useMemo(() => trajectoryLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
   const { notices, started } = useMemo(() => noticesOf(document), [document]);
@@ -728,7 +737,7 @@ export function AtifTranscript({
         for (const action of step.actions ?? []) {
           within.set(action.action_id, outer);
           const children = lineage.byAction.get(
-            atifActionKey(entry.trajectory_id, action.action_id),
+            trajectoryActionKey(entry.trajectory_id, action.action_id),
           );
           children?.forEach((child) =>
             walk(child, [...outer, action.action_id]),
@@ -744,13 +753,16 @@ export function AtifTranscript({
     heard.current = onFallback;
   }, [onFallback]);
   const reported = useRef(new Set<string>());
-  const fallback = useCallback((f: AtifFallback, when?: () => boolean) => {
-    const key = `${f.kind}\0${f.name}`;
-    if (!heard.current || reported.current.has(key)) return;
-    if (when && !when()) return;
-    reported.current.add(key);
-    heard.current(f);
-  }, []);
+  const fallback = useCallback(
+    (f: TrajectoryFallback, when?: () => boolean) => {
+      const key = `${f.kind}\0${f.name}`;
+      if (!heard.current || reported.current.has(key)) return;
+      if (when && !when()) return;
+      reported.current.add(key);
+      heard.current(f);
+    },
+    [],
+  );
   const context = useMemo<TranscriptContextValue>(
     () => ({
       lineage,
@@ -768,7 +780,7 @@ export function AtifTranscript({
   const model =
     root?.trajectory.agent?.model ??
     root?.steps.find((step) => step.model)?.model;
-  const totals = useMemo(() => atifTotals(document), [document]);
+  const totals = useMemo(() => trajectoryTotals(document), [document]);
   const status = root?.trajectory.status;
   useEdgeFades(scroller);
 
@@ -776,7 +788,7 @@ export function AtifTranscript({
     <TranscriptContext.Provider value={context}>
       <div
         ref={setScroller}
-        data-slot="atif-transcript"
+        data-slot="trajectory-transcript"
         className={cn(
           "@container min-h-0 overflow-x-hidden overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-above),black_calc(100%-var(--fade-below)),transparent)] [--fade-above:0px] [--fade-below:0px] data-[above]:[--fade-above:40px] data-[below]:[--fade-below:40px]",
           className,
@@ -858,7 +870,7 @@ function Turns({
     for (const id of turn.steps) keyOf.current.set(id, key);
     return key;
   });
-  const cwd = atifCwd(entry);
+  const cwd = trajectoryCwd(entry);
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) =>
@@ -1061,7 +1073,7 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
           {notice.summary ?? `Task ${notice.status ?? "finished"}`}
           {failed ? (
             <span
-              data-slot="atif-transcript-notice-status"
+              data-slot="trajectory-transcript-notice-status"
               className={cn("ms-1.5", STATE_COLOR.failed)}
             >
               {notice.status}
@@ -1248,7 +1260,7 @@ function Totals({
   totals,
   status,
 }: {
-  totals: ReturnType<typeof atifTotals>;
+  totals: ReturnType<typeof trajectoryTotals>;
   status: string | undefined;
 }) {
   const line = [
@@ -1258,7 +1270,7 @@ function Totals({
     totals.total_steps === undefined
       ? undefined
       : `${totals.total_steps} ${totals.total_steps === 1 ? "step" : "steps"}`,
-    atifTokenSides(totals.total_input_tokens, totals.total_output_tokens),
+    trajectoryTokenSides(totals.total_input_tokens, totals.total_output_tokens),
     totals.total_cost_usd === undefined
       ? undefined
       : formatCostUsd(totals.total_cost_usd),
@@ -2239,7 +2251,7 @@ function labelOf(
     case "mcp": {
       const [, server = str(args["server"]), tool = action.name] =
         /^mcp__(.+?)__(.+)$/.exec(action.name ?? "") ?? [];
-      const summary = atifActionSummary(action);
+      const summary = trajectoryActionSummary(action);
       return {
         verb: `${canonical?.mcp?.server_name ?? server ?? "MCP"} · ${canonical?.mcp?.tool_name ?? tool ?? action.name ?? "tool"}`,
         subject: summary?.split("\n", 1)[0],
@@ -2254,7 +2266,7 @@ function labelOf(
               verb: str(args["type"]) === "broadcast" ? "Broadcast" : "Message",
             };
       }
-      const summary = atifActionSummary(action);
+      const summary = trajectoryActionSummary(action);
       return {
         verb: action.name ?? "Tool",
         subject: relative(summary, cwd)?.split("\n", 1)[0],
@@ -2307,7 +2319,7 @@ function ToolCall({
           started.get(action.action_id),
         )
       : undefined;
-  const failed = atifActionFailed(action);
+  const failed = trajectoryActionFailed(action);
   const error = failed
     ? (
         action.error?.message ??
@@ -2316,7 +2328,7 @@ function ToolCall({
     : undefined;
   const children =
     lineage.byAction.get(
-      atifActionKey(entry.trajectory_id, action.action_id),
+      trajectoryActionKey(entry.trajectory_id, action.action_id),
     ) ?? [];
   const todos = kind === "todo" ? todosOf(action) : [];
   const message = isSendMessage(action) ? messageOf(action) : undefined;
@@ -2336,7 +2348,7 @@ function ToolCall({
 
   return (
     <div
-      data-slot="atif-transcript-call"
+      data-slot="trajectory-transcript-call"
       data-action-id={action.action_id}
       data-tool={kind}
       data-status={stateOf(action)}
@@ -2522,7 +2534,7 @@ function InlineDiff({
 
   return (
     <div
-      data-slot="atif-transcript-diff"
+      data-slot="trajectory-transcript-diff"
       className="ms-[26px] mt-0.5 mb-1 min-w-0"
     >
       {shownHunks.map((hunk, index) => (
@@ -3104,7 +3116,7 @@ function ShellCommand({
       <button
         ref={row}
         type="button"
-        data-slot="atif-transcript-command"
+        data-slot="trajectory-transcript-command"
         data-action-id={action.action_id}
         data-status={state}
         aria-haspopup="dialog"
@@ -3235,7 +3247,7 @@ const KEEP = "\u2063";
 
 /** Wrapped code never scrolls, so its `<pre>` needs no tab stop of its own (inside a row it would take the row's click focus). */
 const NO_TAB_STOP: Transformer = {
-  name: "atif-transcript:no-tab-stop",
+  name: "trajectory-transcript:no-tab-stop",
   pre(node) {
     delete node.properties["tabindex"];
   },
@@ -3275,7 +3287,7 @@ function createDiffTransformer(
   // codeGuidesOf counts its columns from the lines' shared indentation; the cut takes that much away, or none of it.
   const shared = indent - cut + commonIndent(texts);
   return {
-    name: "atif-transcript:diff",
+    name: "trajectory-transcript:diff",
     preprocess: (code) =>
       code.startsWith(KEEP) && code.endsWith(KEEP) ? code.slice(1, -1) : code,
     code(node) {
@@ -3410,7 +3422,7 @@ function CommandPiece({
     ]);
     return [
       {
-        name: "atif-transcript:command",
+        name: "trajectory-transcript:command",
         preprocess: (code) =>
           code.startsWith(KEEP) && code.endsWith(KEEP)
             ? code.slice(1, -1)
@@ -3697,7 +3709,7 @@ function TerminalResponse({
     const lines = folded.split("\n");
     return [
       {
-        name: "atif-transcript:glue",
+        name: "trajectory-transcript:glue",
         span(node, line, column) {
           glueSpan(node, lines[line - 1] ?? "", column);
         },
@@ -3721,7 +3733,7 @@ function TerminalResponse({
     "w-full font-mono text-xs leading-relaxed break-words whitespace-pre-wrap";
   return (
     <div
-      data-slot="atif-transcript-terminal"
+      data-slot="trajectory-transcript-terminal"
       className="flex flex-col items-start gap-1.5 p-4"
     >
       <div className="grid w-full grid-cols-[2ch_minmax(0,1fr)] font-mono">
@@ -3771,7 +3783,7 @@ function TerminalResponse({
       ) : null}
       {gone ? (
         <div
-          data-slot="atif-transcript-discarded"
+          data-slot="trajectory-transcript-discarded"
           className="flex w-full flex-col gap-1.5"
         >
           <p className="text-muted-foreground flex items-center gap-2 text-[11px] after:flex-1 after:border-t after:border-dashed after:border-current after:opacity-40">
@@ -3845,7 +3857,7 @@ function ResponseBody({ response }: { response: Response }) {
           <pre
             className={cn(
               "font-mono text-xs leading-relaxed break-words whitespace-pre-wrap",
-              atifActionFailed(action)
+              trajectoryActionFailed(action)
                 ? STATE_COLOR.failed
                 : "text-foreground/90",
             )}
@@ -3873,7 +3885,7 @@ function SkillResponse({ action }: { action: Action }) {
   const load = skills.loads.get(action.action_id);
   const args = argOf(action, "args");
   const output = outputOf(action);
-  const failed = atifActionFailed(action);
+  const failed = trajectoryActionFailed(action);
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex flex-col gap-0.5">
