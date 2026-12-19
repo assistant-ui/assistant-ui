@@ -13,6 +13,12 @@ export interface ResponseAnchor {
 const RESPONSE_POPOVER =
   "bg-popover text-popover-foreground ring-foreground/10 z-50 flex w-[min(560px,calc(100vw-32px))] flex-col overflow-y-auto overscroll-contain rounded-[10px] shadow-lg ring-1 outline-none";
 
+/** What a popover focuses as it opens: its first control, else itself (a code block's own tab stop is no control). */
+const firstControl = (popup: HTMLElement | null) =>
+  popup?.querySelector<HTMLElement>(
+    'a[href], button:not([disabled]), summary, input:not([disabled]), [tabindex]:not([tabindex="-1"]):not(pre)',
+  ) ?? popup;
+
 /**
  * What came back from a call, under what was clicked (over it when there is
  * no room below). Esc or a press outside closes it; a press on `trigger`
@@ -35,7 +41,6 @@ export function ResponsePopover({
   label: string;
   children: ReactNode;
 }) {
-  // Focus goes to the popover itself, not the first code block in it, so the keys scroll it.
   const popup = useRef<HTMLDivElement>(null);
   return (
     <Popover.Root
@@ -65,7 +70,7 @@ export function ResponsePopover({
         >
           <Popover.Popup
             ref={popup}
-            initialFocus={popup}
+            initialFocus={() => firstControl(popup.current)}
             aria-label={label}
             data-slot="trajectory-transcript-response"
             finalFocus={trigger}
