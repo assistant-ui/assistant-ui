@@ -16,6 +16,14 @@ import { ZodType } from "zod";
 
 import "zustand";
 
+type A2uiChildTemplate = {
+  readonly componentId: string;
+  readonly path: string;
+} | {
+  readonly componentId: string;
+  readonly "@path": string;
+};
+
 type A2uiCreateSurfaceOperation = {
   readonly version: "v0.9";
   readonly createSurface: A2uiCreateSurfaceV09Payload;
@@ -90,10 +98,7 @@ type A2uiSurfaceState = {
 };
 
 interface A2uiTemplateChildren {
-  readonly template: {
-    readonly componentId: string;
-    readonly path: string;
-  };
+  readonly template: A2uiChildTemplate;
 }
 
 interface A2uiUpdateComponentsOperation {
@@ -348,10 +353,7 @@ type ComponentDefinition = {
 interface ComponentNode extends Record<string, unknown> {
   readonly id: string;
   readonly component: string;
-  readonly children?: readonly string[] | {
-    readonly componentId: string;
-    readonly path: string;
-  } | A2uiTemplateChildren;
+  readonly children?: readonly string[] | A2uiChildTemplate | A2uiTemplateChildren;
 }
 
 type Condition$1 = boolean | readonly Condition$1[] | {
@@ -1754,7 +1756,7 @@ type WithRender<T, TArgs extends Record<string, unknown>, TResult> = T extends {
 };
 
 declare namespace entry_a2ui_exports {
-  export { A2uiCreateSurfaceOperation, A2uiCreateSurfaceV09Payload, A2uiCreateSurfaceV10Payload, A2uiDeleteSurfaceOperation, A2uiDeleteSurfacePayload, A2uiOperation, A2uiOperationResult, A2uiPresentToolCall, A2uiState, A2uiSurfaceSnapshotOperation, A2uiSurfaceState, A2uiTemplateChildren, A2uiUpdateComponentsOperation, A2uiUpdateComponentsPayload, A2uiUpdateDataModelOperation, A2uiUpdateDataModelPayload, A2uiVersion, ComponentNode, applyA2uiOperations, convertSurfaceToUISpec, surfaceToOperations, surfaceToPresentToolCall };
+  export { A2uiChildTemplate, A2uiCreateSurfaceOperation, A2uiCreateSurfaceV09Payload, A2uiCreateSurfaceV10Payload, A2uiDeleteSurfaceOperation, A2uiDeleteSurfacePayload, A2uiOperation, A2uiOperationResult, A2uiPresentToolCall, A2uiState, A2uiSurfaceSnapshotOperation, A2uiSurfaceState, A2uiTemplateChildren, A2uiUpdateComponentsOperation, A2uiUpdateComponentsPayload, A2uiUpdateDataModelOperation, A2uiUpdateDataModelPayload, A2uiVersion, ComponentNode, applyA2uiOperations, convertSurfaceToUISpec, surfaceToOperations, surfaceToPresentToolCall };
 }
 
 declare function applyA2uiOperations(state: A2uiState, operations: unknown): A2uiOperationResult;

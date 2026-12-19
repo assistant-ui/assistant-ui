@@ -346,16 +346,12 @@ describe("convertSurfaceToUISpec", () => {
       children: [
         {
           children: {
-            children: [
-              { $action: { context: { sku: "A-1", region: "EU" } } },
-            ],
+            children: [{ $action: { context: { sku: "A-1", region: "EU" } } }],
           },
         },
         {
           children: {
-            children: [
-              { $action: { context: { sku: "B-2", region: "EU" } } },
-            ],
+            children: [{ $action: { context: { sku: "B-2", region: "EU" } } }],
           },
         },
       ],
