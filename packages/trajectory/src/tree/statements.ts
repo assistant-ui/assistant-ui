@@ -1,5 +1,5 @@
 import { fold, type Command, type Role } from "cmdfold";
-import type { Piece } from "./heredoc";
+import type { Piece } from "./heredoc.ts";
 
 /**
  * A command bash ran as statementsOf reads it (transcript.tsx's
@@ -17,7 +17,7 @@ export interface RecordedCommand {
  * what bash ran: no `if`/`then`/`do` around it, no `&&` or `;` after it,
  * bash's `1>&2` as `>&2`, and no spaces.
  */
-export function bare(text: string): string {
+function bare(text: string): string {
   let t = text.split("\n", 1)[0]!.trim();
   for (let was = ""; was !== t;) {
     was = t;
@@ -53,7 +53,7 @@ export interface Statement<C extends RecordedCommand = RecordedCommand> {
 }
 
 /** A line that is only structure: a closing keyword or bracket, or the `k=$(` that opens a command substitution. */
-export const NOT_A_COMMAND =
+const NOT_A_COMMAND =
   /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
 
 /** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */

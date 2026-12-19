@@ -1,7 +1,7 @@
 import { fold } from "cmdfold";
 import { describe, expect, it } from "vitest";
-import { codeGuidesOf, piecesOf } from "./heredoc";
-import { statementsOf } from "./statements";
+import { codeGuidesOf, piecesOf } from "./heredoc.ts";
+import { statementsOf } from "./statements.ts";
 
 const shape = (command: string) =>
   piecesOf(command).map(

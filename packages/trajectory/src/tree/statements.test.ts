@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { statementsOf } from "./statements";
-import { piecesOf } from "./heredoc";
+import { statementsOf } from "./statements.ts";
+import { piecesOf } from "./heredoc.ts";
 
 describe("statementsOf", () => {
   it("joins a line to the next only at a backslash that ends it", () => {
