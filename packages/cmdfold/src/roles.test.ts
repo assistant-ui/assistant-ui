@@ -757,7 +757,7 @@ describe("git", () => {
       ["git -c core.pager=cat log -1", "read"],
       ["git --git-dir .git --work-tree . diff", "read"],
       ["git --namespace ns for-each-ref", "read"],
-      ["git --config-env core.editor=E status", "read"],
+      ["git --config-env user.name=E status", "read"],
       ["git -P --no-optional-locks -C ~/x log", "read"],
       ["git --exec-path -C ~/x show", "read"],
       ["git -C ~/x commit -m x", "edit"],
@@ -832,6 +832,33 @@ describe("git", () => {
       expect([command, roleOf(command)]).toEqual([command, "edit"]);
   });
 
+  it("edits with a short delete, move, copy or upstream flag in a branch cluster", () => {
+    for (const [command, role] of [
+      ["git branch -rd origin/x", "edit"],
+      ["git branch -aD x", "edit"],
+      ["git branch -rm a b", "edit"],
+      ["git branch -ra", "read"],
+      ["git branch -vv", "read"],
+      ["git branch -ra --contains abc", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("leaves neutral a setting that runs a program or can't be seen", () => {
+    for (const [command, role] of [
+      ['git -c "$X" log', "neutral"],
+      ["git -c core.pager=$P log", "neutral"],
+      ["git -c core.pager='rm -rf x' log", "neutral"],
+      ["git -c alias.st=!rm status", "neutral"],
+      ["git -c diff.x.textconv=sh diff", "neutral"],
+      ["git --config-env core.pager=PAGER log", "neutral"],
+      ["git -c core.pager=less log", "read"],
+      ["git -c pager.log=cat log", "read"],
+      ["git -c color.ui=never status", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
   it("keeps the forms it already judged", () => {
     for (const [command, role] of [
       ["git --no-pager log", "read"],
@@ -868,6 +895,16 @@ describe("jj and gh api", () => {
     for (const [command, role] of [
       ["gh api -X GET search/issues -f q=repo:o/r", "read"],
       ["gh api --method GET repos/o/r/commits -F per_page=100", "read"],
+      ["gh api graphql -f query='{ viewer { login } }'", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("leaves neutral a GraphQL field whose value only the shell knows", () => {
+    for (const [command, role] of [
+      ['gh api graphql -f query="$Q"', "neutral"],
+      ['gh api graphql -f query="$(cat q.graphql)"', "neutral"],
+      ["gh api graphql -f query=`cat q`", "neutral"],
       ["gh api graphql -f query='{ viewer { login } }'", "read"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
