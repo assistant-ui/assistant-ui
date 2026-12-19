@@ -34,7 +34,7 @@
     "@ai-sdk/openai": "^4.0.134",
     "@ai-sdk/otel": "^1.0.196",
     "@ai-sdk/react": "^4.0.201",
-    "@alto-os/host": "^0.0.4",
+    "@alto-os/host": "^0.0.2",
     "@alto-os/sdk": "^0.0.2",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/docs-theme": "workspace:*",
