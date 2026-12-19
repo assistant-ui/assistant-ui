@@ -117,7 +117,7 @@ function changed(before = "", after = ""): [added: number, deleted: number] {
   return [add, del];
 }
 
-/** A tool call's canonical overlay , for the tools Claude Code ships. */
+/** A tool call's canonical overlay, for the tools Claude Code ships. */
 function canonicalOf(
   name: string,
   input: Json,
