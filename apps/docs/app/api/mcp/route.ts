@@ -737,6 +737,7 @@ function buildMcpServer(request: Request) {
     {
       description: listPagesTool.description,
       inputSchema: listPagesInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ path }) =>
       toolResult(request, listPagesTool.name, { path }, async () => {
@@ -750,6 +751,7 @@ function buildMcpServer(request: Request) {
     {
       description: getNavigationTool.description,
       inputSchema: getNavigationInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () =>
       toolResult(request, getNavigationTool.name, {}, async () => {
@@ -763,6 +765,7 @@ function buildMcpServer(request: Request) {
     {
       description: searchDocsTool.description,
       inputSchema: searchDocsInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ query }) =>
       toolResult(request, searchDocsTool.name, { query }, async () => {
@@ -776,6 +779,7 @@ function buildMcpServer(request: Request) {
     {
       description: readPageTool.description,
       inputSchema: readPageInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ path }) =>
       toolResult(request, readPageTool.name, { path }, async () => {
@@ -789,6 +793,7 @@ function buildMcpServer(request: Request) {
     {
       description: listTemplatesTool.description,
       inputSchema: listTemplatesInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     () =>
       toolResult(request, listTemplatesTool.name, {}, async () => {
@@ -802,6 +807,7 @@ function buildMcpServer(request: Request) {
     {
       description: readTemplateTool.description,
       inputSchema: readTemplateInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     (input) =>
       toolResult(request, readTemplateTool.name, {}, async () => {
@@ -815,6 +821,7 @@ function buildMcpServer(request: Request) {
     {
       description: previewTemplateTool.description,
       inputSchema: previewTemplateInputSchema,
+      annotations: { readOnlyHint: false, openWorldHint: true },
     },
     (input) =>
       toolResult(request, previewTemplateTool.name, {}, async () => {
