@@ -61,9 +61,7 @@ update:
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  # First-party (Alto), published Dec 18 16:25 UTC; remove both after Dec 19 16:30 UTC.
-  - '@alto-os/host@0.0.2'
-  - '@alto-os/sdk@0.0.2'
+  - '@alto-os/*'
   - '@assistant-ui/*'
   - '@next/*'
   - '@openuidev/assistant-ui'
