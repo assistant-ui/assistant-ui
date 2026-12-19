@@ -77,10 +77,13 @@ const isFunctionCall = (
   (value["args"] === undefined || isPlainObject(value["args"])) &&
   Object.keys(value).every((key) => FUNCTION_CALL_KEYS.has(key));
 
-const isBinding = (value: unknown): value is { readonly path: string } =>
-  isPlainObject(value) &&
-  Object.keys(value).length === 1 &&
-  typeof value["path"] === "string";
+const bindingPath = (value: unknown): string | undefined => {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1) {
+    return undefined;
+  }
+  const path = value["path"] ?? value["@path"];
+  return typeof path === "string" ? path : undefined;
+};
 
 type ChildTemplate = { readonly componentId: string; readonly path: string };
 
@@ -91,16 +94,14 @@ const childTemplateOf = (children: unknown): ChildTemplate | undefined => {
     isPlainObject(children["template"])
       ? children["template"]
       : children;
-  return isPlainObject(template) &&
-    Object.keys(template).length === 2 &&
-    typeof template["componentId"] === "string" &&
-    typeof template["path"] === "string"
-    ? { componentId: template["componentId"], path: template["path"] }
+  if (!isPlainObject(template) || Object.keys(template).length !== 2) {
+    return undefined;
+  }
+  const path = template["path"] ?? template["@path"];
+  return typeof template["componentId"] === "string" && typeof path === "string"
+    ? { componentId: template["componentId"], path }
     : undefined;
 };
-
-const bindingPath = (value: unknown): string | undefined =>
-  isBinding(value) ? value.path : undefined;
 
 type Scope = {
   readonly data: unknown;
@@ -309,10 +310,11 @@ function materialize(
 ): unknown {
   // Every value visited is paid for, including those of properties the component never reads.
   if (!spendContent(context, 1)) return undefined;
-  if (isBinding(value)) {
+  const boundPath = bindingPath(value);
+  if (boundPath !== undefined) {
     const pointer = pointerIn(
       { data: source, path: context.scopePath },
-      value.path,
+      boundPath,
       context,
     );
     if (pointer === undefined) return undefined;
@@ -543,8 +545,9 @@ const recordBindings = (
   const functionCall = action.type === "a2ui:functionCall";
   const event = isRecord(raw["event"]) ? raw["event"] : raw;
   const userMessage = event["userMessage"];
-  if (!functionCall && isBinding(userMessage)) {
-    const pointer = pointerIn(scope, userMessage.path, context);
+  const userMessagePath = bindingPath(userMessage);
+  if (!functionCall && userMessagePath !== undefined) {
+    const pointer = pointerIn(scope, userMessagePath, context);
     if (pointer !== undefined) {
       context.boundUserMessages.push({ action, pointer });
     }
@@ -564,8 +567,9 @@ const recordBindings = (
     depth: number,
   ) => {
     if (depth >= DEPTH_CAP) return;
-    if (isBinding(entry)) {
-      const pointer = pointerIn(scope, entry.path, context);
+    const entryPath = bindingPath(entry);
+    if (entryPath !== undefined) {
+      const pointer = pointerIn(scope, entryPath, context);
       if (pointer !== undefined) {
         context.boundActionEntries.push({ target, key, path, pointer });
       }
