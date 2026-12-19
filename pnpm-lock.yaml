@@ -4870,7 +4870,7 @@ importers:
         specifier: ^0.3.43
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.63
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -8710,11 +8710,6 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
-    peerDependencies:
-      react: ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
 
   '@alto-os/host@0.0.2':
     resolution: {integrity: sha512-6/2/ehW7GJxrN0EBSk0TBVBMOEE/AoGQZeEdomnuelhO7USpG4BqJhWOd0gwT9dre7NE5/1FkXAa7kuVT2VqYQ==}

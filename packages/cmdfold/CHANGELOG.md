@@ -1,5 +1,17 @@
 # cmdfold
 
+## 0.2.1
+
+### Patch Changes
+
+- [#11486](https://github.com/assistant-ui/assistant-ui/pull/11486) [`c6f2554`](https://github.com/assistant-ui/assistant-ui/commit/c6f2554c7af880c307ba3bb963287980f07f1e1a) - fix: judge git's subcommand past its own options and their values (`git -C ~/x grep`, `git -c core.pager=cat log`, `--git-dir`, `--work-tree`, `--namespace`), and read `git grep`, `ls-remote`, `rev-list`, `show-ref`, `merge-base`, `name-rev`, `count-objects`, `var`, `check-attr`, `cherry`, `range-diff`, `whatchanged`, `verify-commit`/`verify-tag`, `fsck`, `stash list`/`show`, `worktree list`, `submodule status`, `notes list`/`show`, `config --get`/`--list`/`get`, and `branch`/`tag` listing forms (`--contains`, `--merged`, `--points-at`, `tag -l`); `remote add`/`set-url`, `reflog expire`/`delete`, `config k v` and `diff --output` edit ([@Yonom](https://github.com/Yonom))
+  
+  fix: read `jj log`/`diff`/`op log`/`bookmark list` (not `jj describe`), and `gh api` with `-X GET` fields or an inline GraphQL query
+
+- [#11489](https://github.com/assistant-ui/assistant-ui/pull/11489) [`2f820e8`](https://github.com/assistant-ui/assistant-ui/commit/2f820e83ad52f6d0740dd72bbb24d5a76c77e252) - fix: `git branch -rd`/`-aD` and other short clusters holding a delete, move, copy or upstream flag edit; `git -c`/`--config-env` setting a program git runs (`core.pager`, `alias.*`, `diff.*.textconv`) or a value from a variable stays neutral; `gh api graphql` with a field from a variable or substitution stays neutral ([@Yonom](https://github.com/Yonom))
+
+- [#11490](https://github.com/assistant-ui/assistant-ui/pull/11490) [`4d93430`](https://github.com/assistant-ui/assistant-ui/commit/4d93430197e23774607467338fd778818fc8e085) - fix: git and gh words are judged with their quotes taken off (`git -c 'core.pager=sh -c x' log` stays neutral, `gh api -X "GET"` reads), and an option's value that looks like a flag is skipped (`git branch --sort -committerdate` and `git tag --sort -version:refname` read, `git log --grep --output` reads) ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.0
 
 ### Minor Changes
