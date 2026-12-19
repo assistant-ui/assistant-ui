@@ -31,9 +31,11 @@ const singleDollarEnd = (src: string, start: number, max: number) => {
   if (isSpace(src.charCodeAt(start + 1))) return -1;
   for (let end = start + 2; end < max; end++) {
     if (src.charCodeAt(end) !== DOLLAR) continue;
-    const before = src.charCodeAt(end - 1);
-    if (before === BACKSLASH || isSpace(before)) continue;
+    if (isSpace(src.charCodeAt(end - 1))) continue;
     if (isDigit(src.charCodeAt(end + 1))) continue;
+    let backslashes = 0;
+    while (src.charCodeAt(end - 1 - backslashes) === BACKSLASH) backslashes++;
+    if (backslashes % 2 !== 0) continue;
     return end;
   }
   return -1;
