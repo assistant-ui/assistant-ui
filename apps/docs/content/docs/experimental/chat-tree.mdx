@@ -74,6 +74,7 @@ import {
   fromUIMessageStream,
 } from "@assistant-ui/chat-tree/server";
 import { streamText, type ModelMessage } from "ai";
+import { model, tools } from "@/lib/ai";
 
 const conversations = new ConversationStore(); // a frame per 50 ms
 const histories = new Map<string, ModelMessage[]>();
@@ -122,6 +123,7 @@ Every stream starts with a `mount` of the tree so far, so a client that reconnec
 "use client";
 
 import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
+import { MyToolUI } from "@/components/my-tool-ui";
 
 export default function Chat({ id }: { id: string }) {
   const chat = useTreeChat({ api: "/api/chat", id }); // { tree, status, send }
@@ -177,6 +179,7 @@ The `chat-tree-thread` registry item draws the tree in assistant-ui's styles: us
 
 import { ChatTreeThread } from "@/components/assistant-ui/chat-tree/chat-tree-thread";
 import { useTreeChat } from "@assistant-ui/chat-tree/react";
+import { WeatherCard } from "@/components/weather-card";
 
 export default function Home({ id }: { id: string }) {
   const chat = useTreeChat({ api: "/api/chat", id });
@@ -196,7 +199,9 @@ export default function Home({ id }: { id: string }) {
 A tool UI reads its args while they stream and its result once it has one:
 
 ```tsx
-function WeatherCard({ node }: { node: ToolCallNode }) {
+import type { ToolCallNode } from "@assistant-ui/chat-tree";
+
+export function WeatherCard({ node }: { node: ToolCallNode }) {
   const { city } = node.args as { city?: string };
   const result = node.children[0]?.value as { temperature: number } | undefined;
   return <div>{city}: {result ? `${result.temperature} °C` : "…"}</div>;

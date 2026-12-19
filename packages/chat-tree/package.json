@@ -32,6 +32,7 @@
   "scripts": {
     "build": "aui-build",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
     "bench": "vitest run --config vitest.bench.config.ts",
     "typecheck": "tsc --noEmit"
   },

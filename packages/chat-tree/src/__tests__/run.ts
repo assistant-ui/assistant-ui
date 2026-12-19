@@ -9,7 +9,7 @@ import type { StatepatchOp } from "../wire.ts";
 import { decodeFrames } from "../wire.ts";
 import { weatherModel } from "./model.ts";
 
-export const tools = {
+const tools = {
   get_weather: tool({
     description: "The weather in a city",
     inputSchema: zodSchema(z.object({ city: z.string(), unit: z.string() })),

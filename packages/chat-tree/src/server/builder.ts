@@ -26,7 +26,7 @@ interface Pending {
 }
 
 let generated = 0;
-export const nextId = (prefix: string) =>
+const nextId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${(generated++).toString(36)}`;
 
 /**
