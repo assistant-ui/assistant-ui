@@ -169,8 +169,16 @@ export interface Piece {
   from: number;
   /** A bash piece's plumbing and inline code, by offsets into `text`. */
   parts?: Part[];
-  /** A heredoc's body or closing word: the indentation of the command that opens it. */
+  /**
+   * A heredoc's body or closing word, or an inline script's body or the line
+   * its quote closes on: the indentation of the command that opens it.
+   */
   under?: number;
+  /**
+   * The line an inline script's quote closes on: where its quote is. With
+   * code before the quote, the line is drawn in its body's block.
+   */
+  quote?: number;
 }
 
 const LANGUAGES: Record<string, string> = {
@@ -339,23 +347,86 @@ export function piecesOf(
   if (bash.length) {
     out.push({ text: bash.join("\n"), language: "bash", shift: 0, from });
   }
-  for (const piece of out) {
+  const pieces = out.flatMap((piece) =>
+    piece.body || piece.closes
+      ? [piece]
+      : inlineBodies(piece, lines, starts, parts),
+  );
+  for (const piece of pieces) {
     if (piece.language !== "bash" || piece.body || piece.closes) continue;
     const start = starts[piece.from]!;
     const end = start + piece.text.length;
+    // A script whose body is a piece of its own leaves its first and last lines' code here, cut to them.
     const inside = parts
-      .filter((part) => part.start >= start && part.end <= end)
+      .filter(
+        (part) => part.start < end && part.end > start && part.end > part.start,
+      )
       .map((part) => ({
         ...part,
-        start: part.start - start,
-        end: part.end - start,
-      }));
+        start: Math.max(part.start, start) - start,
+        end: Math.min(part.end, end) - start,
+      }))
+      .filter((part) => part.end > part.start);
     if (inside.length) piece.parts = inside;
   }
-  return out.filter(
+  return pieces.filter(
     (piece) =>
       piece.language !== "bash" || piece.text !== "" || out.length === 1,
   );
+}
+
+/**
+ * A bash piece with each multi-line inline script (`node -e '…'`) it holds
+ * drawn as a heredoc's body is: the lines wholly inside its quotes a body in
+ * the script's language under its command, and the line its quote closes on
+ * after it, in the body's block when code comes before the quote. The first
+ * line keeps its command and any code after the quote.
+ */
+function inlineBodies(
+  piece: Piece,
+  lines: readonly string[],
+  starts: readonly number[],
+  parts: readonly Part[],
+): Piece[] {
+  const last = piece.from + piece.text.split("\n").length - 1;
+  const lineOf = (at: number) => starts.findLastIndex((start) => start <= at);
+  const out: Piece[] = [];
+  let from = piece.from;
+  const bash = (to: number, extra?: Partial<Piece>) => {
+    if (to < from) return;
+    out.push({
+      text: lines.slice(from, to + 1).join("\n"),
+      language: "bash",
+      shift: piece.shift,
+      from,
+      ...extra,
+      ...(to === last && piece.opens && { opens: piece.opens }),
+    });
+    from = to + 1;
+  };
+  for (const part of parts) {
+    if (part.kind !== "code") continue;
+    const open = lineOf(part.start);
+    const close = lineOf(part.end);
+    if (open < from || close > last || close === open) continue;
+    const under = /^ */.exec(lines[open]!)![0].length;
+    bash(open);
+    if (close > open + 1) {
+      out.push({
+        text: lines.slice(open + 1, close).join("\n"),
+        language: part.language,
+        shift: 0,
+        body: true,
+        under,
+        from: open + 1,
+      });
+      from = close;
+    }
+    bash(close, { under, quote: part.end - starts[close]! });
+  }
+  if (!out.length) return [piece];
+  bash(last);
+  return out;
 }
 
 /**

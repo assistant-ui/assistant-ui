@@ -391,6 +391,28 @@ describe("fold", () => {
     expect(foldCommand("").role).toBe("neutral");
   });
 
+  it("keeps an inline script as written, its quotes' lines in its command", () => {
+    const script = [
+      'const fs = require("fs");',
+      "for (const f of files) {",
+      "  console.log(f);",
+      "}",
+    ].join("\n");
+    const command = `cd /work/alto && node -e '\n${script}\n' && ls`;
+    const folded = foldCommand(command);
+    expect(folded.text).toBe(
+      `cd /work/alto &&\n  node -e '\n${script}\n' &&\n  ls`,
+    );
+    expect(folded.commands.map((c) => [c.line, c.endLine, c.role])).toEqual([
+      [0, 0, "read"],
+      [1, 6, "read"],
+      [7, 7, "read"],
+    ]);
+    const [code] = folded.parts.filter((p) => p.kind === "code");
+    expect(code).toMatchObject({ language: "javascript" });
+    expect(folded.text.slice(code!.start, code!.end)).toBe(`\n${script}\n`);
+  });
+
   it("reads a command over its continuations, quoted lines and heredoc bodies", () => {
     const folded = foldCommand(
       "node -e '\nconsole.log(1)' > out.txt && cat <<'EOF' | tee a.md\n# hi\nEOF\nls",

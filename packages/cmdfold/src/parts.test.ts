@@ -136,13 +136,52 @@ describe("inline code's role", () => {
         `board tasks --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin); print(len(d))" | tail -8`,
       ),
     ).toBe("read");
-    expect(roleOf(`python3 -c "open('x','w').write('1')"`)).toBe("neutral");
-    expect(roleOf(`node -e "require('fs').writeFileSync('x', '1')"`)).toBe(
-      "neutral",
+    expect(roleOf(`node -e 'console.log(\`\${1}\`)'`)).toBe("read");
+    expect(roleOf(`python3 -c "import sys; sys.stdout.write('1')"`)).toBe(
+      "read",
     );
     expect(roleOf(`sh -c 'ls | wc -l'`)).toBe("read");
     expect(roleOf(`sh -c 'rm x'`)).toBe("edit");
     expect(roleOf(`sqlite3 app.db "select * from t"`)).toBe("read");
     expect(roleOf(`sqlite3 app.db "delete from t"`)).toBe("neutral");
+  });
+
+  it("edits when the code writes files, and is neutral when it runs what it can't follow", () => {
+    expect(roleOf(`python3 -c "open('x','w').write('1')"`)).toBe("edit");
+    expect(roleOf(`node -e "require('fs').writeFileSync('x', '1')"`)).toBe(
+      "edit",
+    );
+    expect(roleOf(`ruby -e 'File.write("x", 1)'`)).toBe("edit");
+    expect(roleOf(`perl -e 'unlink "x"'`)).toBe("edit");
+    expect(roleOf(`bun -e 'await Bun.write("x", "1")'`)).toBe("edit");
+    expect(roleOf(`perl -pi -e 's/a/b/' f.txt`)).toBe("edit");
+    expect(roleOf(`perl -lne 'print if /a/' f.txt`)).toBe("read");
+    expect(
+      roleOf(`python3 -c "import subprocess; subprocess.run(['ls'])"`),
+    ).toBe("neutral");
+    expect(roleOf(`node -e "require('./scripts/build.js')"`)).toBe("neutral");
+    expect(
+      roleOf(`tsx -e 'import { main } from "./src/main.ts"; main()'`),
+    ).toBe("neutral");
+    expect(roleOf("ruby -e 'puts `ls`'")).toBe("neutral");
+  });
+});
+
+describe("inline scripts", () => {
+  it("finds each program's script, clustered switches too", () => {
+    for (const [command, language, code] of [
+      ["node --eval 'a()'", "javascript", "a()"],
+      ["node -pe 'a()'", "javascript", "a()"],
+      ["python -c 'a()'", "python", "a()"],
+      ["python3 -c 'a()'", "python", "a()"],
+      ["bash -c 'a'", "bash", "a"],
+      ["sh -c 'a'", "bash", "a"],
+      ["ruby -ne 'a'", "ruby", "a"],
+      ["perl -lne 'a'", "perl", "a"],
+      ["deno eval 'a()'", "typescript", "a()"],
+      ["bun -e 'a()'", "javascript", "a()"],
+      ["tsx -e 'a()'", "typescript", "a()"],
+    ] as const)
+      expect([command, shown(command)]).toEqual([command, [[language, code]]]);
   });
 });
