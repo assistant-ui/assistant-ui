@@ -56,3 +56,27 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 ```
 
 `TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
+
+## Streaming a run as it grows
+
+```ts
+import { followTrajectory, writeStatepatch } from "@assistant-ui/trajectory/stream";
+import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
+
+let context = treeContext(document);
+const follower = followTrajectory({
+  source: fold,
+  step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
+  root: (children) => ({ ...headerOf(fold.trajectory()), children }),
+});
+
+// In a statewire host, after the fold read new lines:
+context = treeContext(document);
+writeStatepatch(state, "tree", follower.update());
+```
+
+`followTrajectory` follows a fold: on each `update` it converts only the steps the fold says changed, builds the tree over them (every other step keeps its node), and returns the [statepatch](../unist-util-statepatch/README.md) operations from the tree it sent last. The first update mounts the whole tree; after that, a running step's growing text is an append at the string's end, a new call an append at the end of its children, and a finished call's status and output replace only those fields, never the whole step again. Nodes are told apart by their `id`.
+
+`writeStatepatch` writes those operations into a statewire host's state draft at `state[key]`, so clients receive them as the same operations (text appends go through statewire's `append`). A statewire client's state then holds the tree, sharing every node that didn't change, so a renderer that compares by identity redraws only the running step. A client on another transport keeps the tree with `applyStatepatch` from `unist-util-statepatch`.
+
+`statewire` is an optional peer: only `writeStatepatch` needs it.

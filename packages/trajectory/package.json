@@ -2,7 +2,7 @@
   "name": "@assistant-ui/trajectory",
   "version": "0.0.0",
   "private": true,
-  "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree and its React renderer",
+  "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree, its React renderer and its statepatch stream",
   "keywords": [
     "trajectory",
     "agent",
@@ -31,6 +31,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
+    },
+    "./stream": {
+      "types": "./dist/stream.d.ts",
+      "default": "./dist/stream.js"
     }
   },
   "main": "./dist/index.js",
@@ -58,12 +62,14 @@
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-hast": "^13.2.2",
     "micromark-extension-gfm": "^3.0.0",
-    "shiki": "^4.6.1"
+    "shiki": "^4.6.1",
+    "unist-util-statepatch": "workspace:^"
   },
   "peerDependencies": {
     "@types/react": "*",
     "react": "^18 || ^19",
-    "react-dom": "^18 || ^19"
+    "react-dom": "^18 || ^19",
+    "statewire": "^0.38.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
@@ -74,14 +80,19 @@
     },
     "react-dom": {
       "optional": true
+    },
+    "statewire": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@assistant-ui/tap": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@types/react": "^19.3.4",
     "hast-util-to-html": "^9.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "statewire": "^0.38.0",
     "vitest": "^5.1.2"
   },
   "homepage": "https://www.assistant-ui.com/",
