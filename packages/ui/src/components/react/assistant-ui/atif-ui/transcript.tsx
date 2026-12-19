@@ -80,16 +80,18 @@ import { formatTokenCount } from "../utils/tokens";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover";
 import {
   attachBefore,
+  commonIndent,
+  indentOf,
   languageOf,
   piecesOf,
   writtenText,
   type Piece,
 } from "./heredoc";
-import { glued, HINTS, plain, shortPathsIn } from "./command-text";
+import { glued, HINTS, plain, shortRuns } from "./command-text";
 import {
+  roleOfAll,
   statementsOf,
   statementState,
-  type Role,
   type Statement,
 } from "./statements";
 
@@ -1194,6 +1196,36 @@ function selectingIn(node: Node): boolean {
 }
 
 /**
+ * What makes folded text unfold, and fold again, on a click on it, or Enter
+ * or Space while it has focus: a thinking summary, long folded markdown. A
+ * click on a link in it opens the link, and the click that ends a
+ * drag-select in it leaves it as it is.
+ */
+const unfolds = (open: boolean, setOpen: (open: boolean) => void) => ({
+  role: "button",
+  tabIndex: 0,
+  "aria-expanded": open,
+  onClick: (event: MouseEvent) => {
+    // Text selected in it (a drag-select ends in a click) stays selected.
+    if (
+      (event.target as Element).closest("a") ||
+      selectingIn(event.currentTarget)
+    )
+      return;
+    setOpen(!open);
+  },
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setOpen(!open);
+    }
+  },
+});
+/** Folded text's focus ring: keyboard focus only. */
+const UNFOLDS = "focus-visible:ring-ring outline-none focus-visible:ring-1";
+
+/**
  * A summary of the agent's thinking: its first two lines, the rest on a
  * click. Only a summary the two lines cut short is a button (measured again
  * when the column's width changes); one that fits is text.
@@ -1212,30 +1244,14 @@ function Thought({ text }: { text: string }) {
     return () => observer.disconnect();
   }, [open, text]);
   const expandable = cut || open;
-  const toggle = () => setOpen((value) => !value);
   return (
     <div
       ref={ref}
       data-open={open || undefined}
-      {...(expandable && {
-        role: "button",
-        tabIndex: 0,
-        "aria-expanded": open,
-        onClick: (event: MouseEvent) => {
-          // Text selected in it (a drag ends in a click) stays selected.
-          if (!selectingIn(event.currentTarget)) toggle();
-        },
-        onKeyDown: (event: KeyboardEvent) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            toggle();
-          }
-        },
-      })}
+      {...(expandable && unfolds(open, setOpen))}
       className={cn(
         "text-foreground w-full rounded-sm text-start text-[0.92em] whitespace-pre-wrap italic",
-        expandable &&
-          "focus-visible:ring-ring outline-none focus-visible:ring-1",
+        expandable && UNFOLDS,
         !open && "line-clamp-2",
       )}
     >
@@ -1519,31 +1535,25 @@ const relative = (path: string | undefined, cwd: string | undefined) => {
  * `…`, the home directory as `~`), the whole path on hover and in a copy.
  */
 function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
-  const out: ReactNode[] = [];
-  let i = 0;
-  for (const found of shortPathsIn(text)) {
-    // One path, spaces and all: it ends with the text.
-    const path =
-      whole && found.at === 0
-        ? { ...found, end: text.length, title: text }
-        : found;
-    if (path.at < i) continue;
-    out.push(text.slice(i, path.at));
-    out.push(
-      <span
-        key={path.at}
-        title={path.title}
-        data-short={path.shown}
-        className="before:content-[attr(data-short)]"
-      >
-        <span style={{ display: "none" }}>{path.hidden}</span>
-        {text.slice(path.at + path.hidden.length, path.end)}
-      </span>,
-    );
-    i = path.end;
-  }
-  out.push(text.slice(i));
-  return <span onCopy={(event) => copyExact(event, text)}>{out}</span>;
+  return (
+    <span onCopy={(event) => copyExact(event, text)}>
+      {shortRuns(text, text, 0, whole).map((run) =>
+        "path" in run ? (
+          <span
+            key={run.at}
+            title={run.path.title}
+            data-short={run.path.shown}
+            className="before:content-[attr(data-short)]"
+          >
+            <span style={{ display: "none" }}>{run.path.hidden}</span>
+            {run.rest}
+          </span>
+        ) : (
+          run.text
+        ),
+      )}
+    </span>
+  );
 }
 
 const countLines = (text: string) =>
@@ -2488,7 +2498,7 @@ function guidesOf(pieces: Piece[], total: number): Guide[][] {
       // through them, nor from their own indentation.
       if (piece.body || piece.under !== undefined) indents[piece.from + i] = 0;
       else if (line.trim() !== "")
-        indents[piece.from + i] = piece.shift + /^ */.exec(line)![0].length;
+        indents[piece.from + i] = piece.shift + indentOf(line);
     });
   }
   const guides: Guide[][] = indents.map(() => []);
@@ -2594,23 +2604,17 @@ function tidy(node: HastElement, line: string, column: number, short: boolean) {
       const from = at;
       at += text.length;
       const before = (i: number) => line[from + i - 1] ?? " ";
-      const out: HastContent[] = [];
-      let i = 0;
-      for (const path of short ? shortPathsIn(text, line, from) : []) {
-        if (path.at < i) continue;
-        if (path.at > i) {
-          out.push({
-            type: "text",
-            value: glued(text.slice(i, path.at), before(i)),
-          });
-        }
-        const rest = path.at + path.hidden.length;
-        out.push({
+      if (!short) return [{ type: "text", value: glued(text, before(0)) }];
+      return shortRuns(text, line, from).map((run): HastContent => {
+        if (!("path" in run))
+          return { type: "text", value: glued(run.text, before(run.at)) };
+        const rest = run.at + run.path.hidden.length;
+        return {
           type: "element",
           tagName: "span",
           properties: {
-            title: path.title,
-            "data-short": path.shown,
+            title: run.path.title,
+            "data-short": run.path.shown,
             class: "before:content-[attr(data-short)]",
           },
           children: [
@@ -2618,20 +2622,12 @@ function tidy(node: HastElement, line: string, column: number, short: boolean) {
               type: "element",
               tagName: "span",
               properties: { style: "display:none" },
-              children: [{ type: "text", value: path.hidden }],
+              children: [{ type: "text", value: run.path.hidden }],
             },
-            {
-              type: "text",
-              value: glued(text.slice(rest, path.end), before(rest)),
-            },
+            { type: "text", value: glued(run.rest, before(rest)) },
           ],
-        });
-        i = path.end;
-      }
-      if (i < text.length) {
-        out.push({ type: "text", value: glued(text.slice(i), before(i)) });
-      }
-      return out;
+        };
+      });
     });
   };
   visit(node);
@@ -2847,6 +2843,56 @@ const STATEMENT = {
   failedHover: "bg-red-600/[0.14] dark:bg-red-400/20",
 };
 
+/**
+ * A shell command as its row draws it: its folded lines and pieces, their
+ * indent guides, its statements (with a record of what ran), the row's role,
+ * and which lines dim (by the statement they belong to).
+ */
+function shellLayout(command: string, recorded: BakeoffCommand[] | undefined) {
+  const folded = fold(command);
+  const lines = folded.text.split("\n");
+  const rawPieces = piecesOf(folded.text, folded.parts);
+  // An empty record (`commands: []`) says nothing of what ran: read it as no record.
+  const statements = recorded?.length
+    ? statementsOf(lines, rawPieces, recorded, folded.commands)
+    : undefined;
+  const pieces = attachBefore(rawPieces, statements);
+  // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
+  // argument or heredoc kept in its command.
+  const shapes = statements?.length
+    ? statements
+    : statementsOf(lines, rawPieces, [], folded.commands);
+  const rowRole = roleOfAll(shapes.map((s) => s.role));
+  const readLines = new Map<number, number>();
+  statements?.forEach((s, idx) => {
+    if (s.ran !== "skipped" && s.role === "read") {
+      for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
+    }
+  });
+  // Without a record, each read statement dims, unless every one is a read and the whole row dims.
+  if (!statements && rowRole !== "read") {
+    shapes.forEach((s, idx) => {
+      if (s.role === "read") {
+        for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
+      }
+    });
+  }
+  // A loop, if or group whose dimmed commands are all it runs dims its `done`, `fi` and `)` with them.
+  for (const opener of folded.commands) {
+    const idx = shapes.findIndex((s) => s.line === opener.line);
+    if (idx < 0 || readLines.get(opener.line) !== idx) continue;
+    for (const line of opener.quiet) readLines.set(line, idx);
+  }
+  return {
+    lines,
+    pieces,
+    guides: guidesOf(pieces, lines.length),
+    statements,
+    rowRole,
+    readLines,
+  };
+}
+
 function ShellCommand({
   action,
   cwd,
@@ -2857,56 +2903,10 @@ function ShellCommand({
   const state = stateOf(action);
   const command = shellCommandOf(action)!;
   const recorded = recordedCommands(action);
-  const { lines, pieces, guides, statements, rowRole, readLines } =
-    useMemo(() => {
-      const folded = fold(command);
-      const lines = folded.text.split("\n");
-      const rawPieces = piecesOf(folded.text, folded.parts);
-      // An empty record (`commands: []`) says nothing of what ran: read it as no record.
-      const statements = recorded?.length
-        ? statementsOf(lines, rawPieces, recorded, folded.commands)
-        : undefined;
-      const pieces = attachBefore(rawPieces, statements);
-      // No record of what ran (a Claude Code trace): the statements as the command reads, a quoted multi-line
-      // argument or heredoc kept in its command.
-      const shapes = statements?.length
-        ? statements
-        : statementsOf(lines, rawPieces, [], folded.commands);
-      const roles: Role[] = shapes.map((s) => s.role);
-      const rowRole: Role = roles.includes("edit")
-        ? "edit"
-        : roles.length > 0 && roles.every((r) => r === "read")
-          ? "read"
-          : "neutral";
-      const readLines = new Map<number, number>();
-      statements?.forEach((s, idx) => {
-        if (s.ran !== "skipped" && s.role === "read") {
-          for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
-        }
-      });
-      // Without a record, each read statement dims, unless every one is a read and the whole row dims.
-      if (!statements && rowRole !== "read") {
-        shapes.forEach((s, idx) => {
-          if (s.role === "read") {
-            for (let g = s.line; g <= s.endLine; g++) readLines.set(g, idx);
-          }
-        });
-      }
-      // A loop, if or group whose dimmed commands are all it runs dims its `done`, `fi` and `)` with them.
-      for (const opener of folded.commands) {
-        const idx = shapes.findIndex((s) => s.line === opener.line);
-        if (idx < 0 || readLines.get(opener.line) !== idx) continue;
-        for (const line of opener.quiet) readLines.set(line, idx);
-      }
-      return {
-        lines,
-        pieces,
-        guides: guidesOf(pieces, lines.length),
-        statements,
-        rowRole,
-        readLines,
-      };
-    }, [command, recorded]);
+  const { lines, pieces, guides, statements, rowRole, readLines } = useMemo(
+    () => shellLayout(command, recorded),
+    [command, recorded],
+  );
   const skipped = useMemo(
     () =>
       new Set(
@@ -3102,14 +3102,6 @@ type Transformer = NonNullable<SyntaxHighlighterProps["transformers"]>[number];
 type HastElement = Parameters<NonNullable<Transformer["line"]>>[0];
 type HastContent = HastElement["children"][number];
 
-/** The spaces every non-blank line starts with. */
-function commonIndent(lines: readonly string[]): number {
-  const indents = lines
-    .filter((line) => line.trim())
-    .map((line) => /^ */.exec(line)![0].length);
-  return indents.length ? Math.min(...indents) : 0;
-}
-
 /**
  * Brackets the code so SyntaxHighlighter's trim keeps a piece's own leading
  * indentation and blank lines; the transformer takes the brackets off again.
@@ -3127,9 +3119,6 @@ const NO_PARTS: readonly CommandPart[] = [];
 
 const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
-
-/** A heredoc's body: its lines as written, each wrapping at its spaces. */
-const BODY_CODE = COMMAND_CODE;
 
 const STRUCK =
   "text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 60%,transparent)";
@@ -3160,7 +3149,7 @@ function createDiffTransformer(
       const entry = diff[number - 1];
       const lineText = entry?.text ?? "";
       const kind = entry?.kind ?? "context";
-      const hang = /^ */.exec(lineText)![0].length + 4;
+      const hang = indentOf(lineText) + 4;
       delete node.properties["class"];
       if (kind === "add") {
         this.addClassToHast(
@@ -3337,7 +3326,7 @@ function CommandPiece({
         },
         line(node, number) {
           const lineText = lines[number - 1] ?? "";
-          const hang = /^ */.exec(lineText)![0].length + 4;
+          const hang = indentOf(lineText) + 4;
           // A body's lines start `cut` columns left, into its block's padding: its common indentation, drawn away
           // but kept in the text.
           const start = Math.max(0, baseIndent + hang - cut);
@@ -3389,7 +3378,7 @@ function CommandPiece({
           ) {
             this.addClassToHast(node, "text-muted-foreground!");
           }
-          const indent = /^ */.exec(lines[line - 1] ?? "")![0].length;
+          const indent = indentOf(lines[line - 1] ?? "");
           if (
             skipped.has(piece.from + line - 1) &&
             column + text.length > indent
@@ -3444,7 +3433,7 @@ function CommandPiece({
       theme={THEME}
       transformers={transformers}
       {...(languages.length && { preloadLanguages: languages })}
-      className={piece.body ? BODY_CODE : COMMAND_CODE}
+      className={COMMAND_CODE}
     />
   );
   if (piece.body || piece.quote) {
@@ -3870,35 +3859,13 @@ function Folded({
   const [open, setOpen] = useState(false);
   const long = countLines(text) > lines || text.length > lines * 75;
   const expandable = long && toggle;
-  const flip = () => setOpen((value) => !value);
   return (
     <div
-      {...(expandable && {
-        role: "button",
-        tabIndex: 0,
-        "aria-expanded": open,
-        onClick: (event: MouseEvent) => {
-          // A link in it opens the link; text selected in it stays selected.
-          if (
-            (event.target as Element).closest("a") ||
-            selectingIn(event.currentTarget)
-          )
-            return;
-          flip();
-        },
-        onKeyDown: (event: KeyboardEvent) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            flip();
-          }
-        },
-      })}
+      {...(expandable && unfolds(open, setOpen))}
       className={cn(
         SMALL_TEXT,
         "w-full text-start",
-        expandable &&
-          "focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-1",
+        expandable && cn("rounded-sm", UNFOLDS),
         long &&
           !open &&
           "overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]",

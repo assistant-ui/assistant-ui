@@ -84,6 +84,15 @@ function heredocScanner() {
   };
 }
 
+/** How many spaces a line starts with. */
+export const indentOf = (line: string) => /^ */.exec(line)![0].length;
+
+/** The spaces every non-blank line starts with. */
+export function commonIndent(lines: readonly string[]): number {
+  const indents = lines.filter((line) => line.trim()).map(indentOf);
+  return indents.length ? Math.min(...indents) : 0;
+}
+
 /** A line with what its quotes hold replaced by spaces, columns kept. */
 export function blankQuotes(line: string): string {
   let out = "";
@@ -327,7 +336,7 @@ export function piecesOf(
           body: true,
           ...(target && { target }),
           openLine: i,
-          under: /^ */.exec(line)![0].length,
+          under: indentOf(line),
           quoted: open[5] === undefined || open[4] === "\\",
           stripTabs,
           from: body,
@@ -339,7 +348,7 @@ export function piecesOf(
         shift: 0,
         closes: true,
         from: end,
-        under: /^ */.exec(line)![0].length,
+        under: indentOf(line),
       });
     });
     i = next - 1;
@@ -409,7 +418,7 @@ function inlineBodies(
     const open = lineOf(part.start);
     const close = lineOf(part.end);
     if (open < from || close > last || close === open) continue;
-    const under = /^ */.exec(lines[open]!)![0].length;
+    const under = indentOf(lines[open]!);
     bash(open);
     if (close > open + 1) {
       out.push({
