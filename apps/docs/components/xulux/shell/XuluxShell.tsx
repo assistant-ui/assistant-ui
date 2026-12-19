@@ -2,28 +2,74 @@
 
 import { MAIN_CONTENT_PROPS } from "@/components/shared/skip-link";
 import {
+  Suspense,
+  startTransition,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
-import { Group, Panel, Separator } from "react-resizable-panels";
+import { ChunkFailed } from "@/components/shared/chunk-failed";
+import { lazyComponent } from "@/lib/lazy-component";
 
 const SM_BREAKPOINT = 640;
 
+function subscribeSmallScreen(cb: () => void) {
+  const mql = window.matchMedia(`(max-width: ${SM_BREAKPOINT - 1}px)`);
+  mql.addEventListener("change", cb);
+  return () => mql.removeEventListener("change", cb);
+}
+
 function useIsSmallScreen(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const mql = window.matchMedia(`(max-width: ${SM_BREAKPOINT - 1}px)`);
-      mql.addEventListener("change", cb);
-      return () => mql.removeEventListener("change", cb);
-    },
+  const isSmallScreen = useSyncExternalStore(
+    subscribeSmallScreen,
     () => window.innerWidth < SM_BREAKPOINT,
     () => false,
   );
+  return useDeferredValue(isSmallScreen);
 }
+
+function StaticDesktopPreviewLayout({
+  chat,
+  canvas,
+}: {
+  chat: ReactNode;
+  canvas: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex h-full w-[30%] max-w-[55%] min-w-[20%] shrink-0 flex-col overflow-hidden border-r">
+        {chat}
+      </div>
+      <div className="bg-border w-1 shrink-0" aria-hidden="true" />
+      <div className="h-full min-w-0 flex-1 overflow-hidden">{canvas}</div>
+    </div>
+  );
+}
+
+const DesktopPreviewLayout = lazyComponent(
+  () =>
+    import("./XuluxDesktopPreviewLayout").then(
+      (mod) => mod.XuluxDesktopPreviewLayout,
+    ),
+  (props) => <StaticDesktopPreviewLayout {...props} />,
+);
+
+const LearnCanvas = lazyComponent(
+  () => import("../learn/LearnCanvas").then((mod) => mod.LearnCanvas),
+  () => (
+    <section
+      className="bg-background flex h-full min-h-0 flex-col"
+      aria-label="Course workspace"
+    >
+      <ChunkFailed label="Course workspace" />
+    </section>
+  ),
+);
 import { useAui, useAuiState, type ThreadMessage } from "@assistant-ui/react";
 import { useAssistantPanel } from "@/components/pages/docs/assistant/context";
 import { Button } from "@/components/ui/button";
@@ -61,7 +107,6 @@ import {
   toCanvasSnapshot,
   type XuluxCanvasState,
 } from "../runtime/canvas-snapshot";
-import { LearnCanvas } from "../learn/LearnCanvas";
 import {
   LearnCourseObserver,
   LearnModeProvider,
@@ -329,26 +374,35 @@ export function XuluxShell({
       const context = toSelectedTemplateContext(template);
       void aui.threads.switchToNewThread();
       const previewContext = toTemplateModalPreviewContext(template);
-      setSelectedTemplate(template);
-      setSelectedTemplateContext(context);
-      setActivePreviewContext(previewContext);
-      onSetSelectedTemplateContext(context);
-      onSetActivePreviewContext(previewContext);
-      setCanvas({
-        status: template.previewUrl ? "ready" : "empty",
-        url: template.previewUrl ?? null,
-        source: template.previewUrl ? "template" : null,
-        error: null,
-        ...(template.downloadUrl ? { downloadUrl: template.downloadUrl } : {}),
-        ...(template.previewFrame
-          ? { previewFrame: template.previewFrame }
-          : {}),
-        templateId: getXuluxTemplateAnalyticsId(template),
-        ...(template.versionId ? { versionId: template.versionId } : {}),
-        title: template.title,
-      });
       setTemplatesOpen(false);
-      setViewMode(template.previewUrl ? "preview" : "chat");
+      const applySelection = () => {
+        setSelectedTemplate(template);
+        setSelectedTemplateContext(context);
+        setActivePreviewContext(previewContext);
+        onSetSelectedTemplateContext(context);
+        onSetActivePreviewContext(previewContext);
+        setCanvas({
+          status: template.previewUrl ? "ready" : "empty",
+          url: template.previewUrl ?? null,
+          source: template.previewUrl ? "template" : null,
+          error: null,
+          ...(template.downloadUrl
+            ? { downloadUrl: template.downloadUrl }
+            : {}),
+          ...(template.previewFrame
+            ? { previewFrame: template.previewFrame }
+            : {}),
+          templateId: getXuluxTemplateAnalyticsId(template),
+          ...(template.versionId ? { versionId: template.versionId } : {}),
+          title: template.title,
+        });
+        setViewMode(template.previewUrl ? "preview" : "chat");
+      };
+      if (template.previewUrl) {
+        startTransition(applySelection);
+      } else {
+        applySelection();
+      }
     },
     [aui, onSetActivePreviewContext, onSetSelectedTemplateContext],
   );
@@ -372,16 +426,23 @@ export function XuluxShell({
     (thread: XuluxStoredThread) => {
       const restoredTemplate = thread.custom.selectedTemplate ?? null;
       const restoredPreviewContext = thread.custom.activePreviewContext ?? null;
-      onSetSessionId(thread.custom.sessionId);
-      setSelectedTemplate(null);
-      setSelectedTemplateContext(restoredTemplate);
-      setActivePreviewContext(restoredPreviewContext);
-      onSetSelectedTemplateContext(restoredTemplate);
-      onSetActivePreviewContext(restoredPreviewContext);
       const restoredCanvas = fromCanvasSnapshot(thread.custom.canvas);
-      setCanvas(restoredCanvas);
       setTemplatesOpen(false);
-      setViewMode(restoredCanvas.url ? "preview" : "chat");
+      const applyRestore = () => {
+        onSetSessionId(thread.custom.sessionId);
+        setSelectedTemplate(null);
+        setSelectedTemplateContext(restoredTemplate);
+        setActivePreviewContext(restoredPreviewContext);
+        onSetSelectedTemplateContext(restoredTemplate);
+        onSetActivePreviewContext(restoredPreviewContext);
+        setCanvas(restoredCanvas);
+        setViewMode(restoredCanvas.url ? "preview" : "chat");
+      };
+      if (restoredCanvas.url) {
+        startTransition(applyRestore);
+      } else {
+        applyRestore();
+      }
     },
     [onSetActivePreviewContext, onSetSelectedTemplateContext, onSetSessionId],
   );
@@ -523,9 +584,20 @@ export function XuluxShell({
                   }}
                 />
               </section>
-              <LearnCanvas
-                onStartCourse={() => handleStartCourse("curriculum")}
-              />
+              <Suspense
+                fallback={
+                  <section
+                    className="bg-background text-muted-foreground flex h-full min-h-0 items-center justify-center text-sm"
+                    aria-label="Course workspace"
+                  >
+                    Loading course workspace…
+                  </section>
+                }
+              >
+                <LearnCanvas
+                  onStartCourse={() => handleStartCourse("curriculum")}
+                />
+              </Suspense>
             </main>
           </LearnStageSourceProvider>
         </LearnModeProvider>
@@ -538,31 +610,35 @@ export function XuluxShell({
       <div className="bg-background text-foreground flex h-full min-h-0 flex-col overflow-hidden">
         <XuluxTemplatePreviewObserver
           onTemplatePreviewReady={(preview) => {
-            setCanvas({
-              status: "ready",
-              url: preview.previewUrl,
-              source: "agent_template",
-              error: null,
-              ...(preview.downloadUrl
-                ? { downloadUrl: preview.downloadUrl }
-                : {}),
-              ...(preview.previewFrame
-                ? { previewFrame: preview.previewFrame }
-                : {}),
-              templateId: preview.templateId,
-              ...(preview.versionId !== undefined
-                ? { versionId: preview.versionId }
-                : {}),
-              title: preview.title,
+            startTransition(() => {
+              setCanvas({
+                status: "ready",
+                url: preview.previewUrl,
+                source: "agent_template",
+                error: null,
+                ...(preview.downloadUrl
+                  ? { downloadUrl: preview.downloadUrl }
+                  : {}),
+                ...(preview.previewFrame
+                  ? { previewFrame: preview.previewFrame }
+                  : {}),
+                templateId: preview.templateId,
+                ...(preview.versionId !== undefined
+                  ? { versionId: preview.versionId }
+                  : {}),
+                title: preview.title,
+              });
+              const previewContext = toAgentPreviewContext(preview);
+              setActivePreviewContext(previewContext);
+              onSetActivePreviewContext(previewContext);
+              setViewMode("preview");
             });
-            const previewContext = toAgentPreviewContext(preview);
-            setActivePreviewContext(previewContext);
-            onSetActivePreviewContext(previewContext);
-            setViewMode("preview");
           }}
           onCanvasError={(error) => {
-            setCanvas({ status: "error", url: null, source: null, error });
-            setViewMode("preview");
+            startTransition(() => {
+              setCanvas({ status: "error", url: null, source: null, error });
+              setViewMode("preview");
+            });
           }}
         />
 
@@ -574,55 +650,93 @@ export function XuluxShell({
           onRestoreThread={handleRestoreThread}
         />
 
-        {viewMode === "landing" ? (
-          <XuluxLandingPage
-            onStartChat={handleStartChat}
-            onSelectTemplate={handleSelectTemplate}
-          />
-        ) : viewMode === "preview" ? (
-          isSmallScreen ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <XuluxCanvas
-                  status={canvas.status}
-                  previewUrl={canvas.url}
-                  source={canvas.source}
-                  error={canvas.error}
-                  {...(canvas.templateId
-                    ? { templateId: canvas.templateId }
-                    : {})}
-                  {...(canvas.downloadUrl
-                    ? { downloadUrl: canvas.downloadUrl }
-                    : {})}
-                  {...(canvas.versionId ? { versionId: canvas.versionId } : {})}
-                  {...(canvas.previewFrame
-                    ? { previewFrame: canvas.previewFrame }
-                    : {})}
-                  {...(sourceUrl ? { sourceUrl } : {})}
-                  {...(canvasTitle ? { title: canvasTitle } : {})}
-                />
-              </div>
-              <div className="flex h-[45%] min-h-[180px] flex-col overflow-hidden border-t">
-                {isInterrupted && (
-                  <InterruptedRunBanner
-                    lastUserMessage={interruptedUserMessage}
-                    onRetry={handleRetryInterrupted}
-                  />
-                )}
-                <XuluxThread onNewThread={handleNewChat} />
-              </div>
+        <Suspense
+          fallback={
+            <div className="text-muted-foreground flex min-h-0 flex-1 items-center justify-center text-sm">
+              Loading preview…
             </div>
+          }
+        >
+          {viewMode === "landing" ? (
+            <XuluxLandingPage
+              onStartChat={handleStartChat}
+              onSelectTemplate={handleSelectTemplate}
+            />
+          ) : viewMode === "preview" ? (
+            isSmallScreen ? (
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <XuluxCanvas
+                    status={canvas.status}
+                    previewUrl={canvas.url}
+                    source={canvas.source}
+                    error={canvas.error}
+                    {...(canvas.templateId
+                      ? { templateId: canvas.templateId }
+                      : {})}
+                    {...(canvas.downloadUrl
+                      ? { downloadUrl: canvas.downloadUrl }
+                      : {})}
+                    {...(canvas.versionId
+                      ? { versionId: canvas.versionId }
+                      : {})}
+                    {...(canvas.previewFrame
+                      ? { previewFrame: canvas.previewFrame }
+                      : {})}
+                    {...(sourceUrl ? { sourceUrl } : {})}
+                    {...(canvasTitle ? { title: canvasTitle } : {})}
+                  />
+                </div>
+                <div className="flex h-[45%] min-h-[180px] flex-col overflow-hidden border-t">
+                  {isInterrupted && (
+                    <InterruptedRunBanner
+                      lastUserMessage={interruptedUserMessage}
+                      onRetry={handleRetryInterrupted}
+                    />
+                  )}
+                  <XuluxThread onNewThread={handleNewChat} />
+                </div>
+              </div>
+            ) : (
+              <DesktopPreviewLayout
+                chat={
+                  <>
+                    {isInterrupted && (
+                      <InterruptedRunBanner
+                        lastUserMessage={interruptedUserMessage}
+                        onRetry={handleRetryInterrupted}
+                      />
+                    )}
+                    <XuluxThread onNewThread={handleNewChat} />
+                  </>
+                }
+                canvas={
+                  <XuluxCanvas
+                    status={canvas.status}
+                    previewUrl={canvas.url}
+                    source={canvas.source}
+                    error={canvas.error}
+                    {...(canvas.templateId
+                      ? { templateId: canvas.templateId }
+                      : {})}
+                    {...(canvas.downloadUrl
+                      ? { downloadUrl: canvas.downloadUrl }
+                      : {})}
+                    {...(canvas.versionId
+                      ? { versionId: canvas.versionId }
+                      : {})}
+                    {...(canvas.previewFrame
+                      ? { previewFrame: canvas.previewFrame }
+                      : {})}
+                    {...(sourceUrl ? { sourceUrl } : {})}
+                    {...(canvasTitle ? { title: canvasTitle } : {})}
+                  />
+                }
+              />
+            )
           ) : (
-            <Group
-              orientation="horizontal"
-              className="min-h-0 flex-1 overflow-hidden"
-            >
-              <Panel
-                defaultSize="30%"
-                minSize="20%"
-                maxSize="55%"
-                className="flex h-full flex-col overflow-hidden border-r"
-              >
+            <div className="flex min-h-0 flex-1 justify-center overflow-hidden">
+              <section className="flex w-full max-w-3xl flex-col">
                 {isInterrupted && (
                   <InterruptedRunBanner
                     lastUserMessage={interruptedUserMessage}
@@ -630,43 +744,10 @@ export function XuluxShell({
                   />
                 )}
                 <XuluxThread onNewThread={handleNewChat} />
-              </Panel>
-              <Separator className="bg-border hover:bg-primary/30 w-1 cursor-col-resize transition-colors" />
-              <Panel className="h-full overflow-hidden">
-                <XuluxCanvas
-                  status={canvas.status}
-                  previewUrl={canvas.url}
-                  source={canvas.source}
-                  error={canvas.error}
-                  {...(canvas.templateId
-                    ? { templateId: canvas.templateId }
-                    : {})}
-                  {...(canvas.downloadUrl
-                    ? { downloadUrl: canvas.downloadUrl }
-                    : {})}
-                  {...(canvas.versionId ? { versionId: canvas.versionId } : {})}
-                  {...(canvas.previewFrame
-                    ? { previewFrame: canvas.previewFrame }
-                    : {})}
-                  {...(sourceUrl ? { sourceUrl } : {})}
-                  {...(canvasTitle ? { title: canvasTitle } : {})}
-                />
-              </Panel>
-            </Group>
-          )
-        ) : (
-          <div className="flex min-h-0 flex-1 justify-center overflow-hidden">
-            <section className="flex w-full max-w-3xl flex-col">
-              {isInterrupted && (
-                <InterruptedRunBanner
-                  lastUserMessage={interruptedUserMessage}
-                  onRetry={handleRetryInterrupted}
-                />
-              )}
-              <XuluxThread onNewThread={handleNewChat} />
-            </section>
-          </div>
-        )}
+              </section>
+            </div>
+          )}
+        </Suspense>
 
         <TemplatesModal
           open={templatesOpen}

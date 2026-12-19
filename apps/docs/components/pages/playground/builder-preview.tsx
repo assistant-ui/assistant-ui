@@ -61,7 +61,7 @@ import {
   type SyntaxHighlighterProps,
 } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
-import ShikiHighlighter from "react-shiki";
+import { DeferredHighlight } from "@/components/shared/deferred-highlight";
 
 import {
   SHIKI_THEME_MAP,
@@ -940,9 +940,8 @@ const createSyntaxHighlighter = (
     code,
     language,
   }) => (
-    <ShikiHighlighter
+    <DeferredHighlight
       language={language ?? "text"}
-      engine="javascript"
       theme={SHIKI_THEME_MAP[theme]}
       addDefaultStyles={false}
       showLanguage={false}
@@ -950,7 +949,7 @@ const createSyntaxHighlighter = (
       className="not-fumadocs-codeblock border-border/50 bg-muted/30 overflow-x-auto rounded-t-none rounded-b-lg border border-t-0 p-3 text-xs leading-relaxed [&_.line:last-child:empty]:hidden"
     >
       {code}
-    </ShikiHighlighter>
+    </DeferredHighlight>
   );
   return SyntaxHighlighter;
 };

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import ShikiHighlighter from "react-shiki";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
+import { DeferredHighlight } from "@/components/shared/deferred-highlight";
 import type { BuilderConfig } from "./types";
 import { generateRegistryJson } from "@/lib/playground-registry";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -101,16 +101,15 @@ export function BuilderCodeOutput({ config }: BuilderCodeOutputProps) {
           keepMounted
           className="min-h-0 flex-1 overflow-auto px-3 pb-3 text-xs leading-relaxed [&_pre]:m-0! [&_pre]:bg-transparent! [&_pre]:p-0!"
         >
-          <ShikiHighlighter
+          <DeferredHighlight
             language={source.language}
-            engine="javascript"
             theme={{ dark: "vitesse-dark", light: "vitesse-light" }}
             addDefaultStyles={false}
             showLanguage={false}
             defaultColor="light-dark()"
           >
             {source.content}
-          </ShikiHighlighter>
+          </DeferredHighlight>
         </TabsContent>
       ))}
     </Tabs>

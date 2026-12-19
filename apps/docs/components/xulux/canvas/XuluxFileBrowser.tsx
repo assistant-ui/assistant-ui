@@ -8,7 +8,7 @@ import {
   Folder,
   FolderOpen,
 } from "lucide-react";
-import ShikiHighlighter from "react-shiki";
+import { DeferredHighlight } from "@/components/shared/deferred-highlight";
 import { cn } from "@/lib/utils";
 import type { FileTreeNode, VirtualArchive } from "@/lib/xulux/virtual-archive";
 
@@ -200,9 +200,8 @@ export function XuluxSourceCode({
   const language = langFromPath(path);
   return language ? (
     <div className="[&_code]:!text-xs [&_pre]:!bg-transparent [&_pre]:!p-4 [&_pre]:!text-xs [&_pre]:!leading-relaxed">
-      <ShikiHighlighter
+      <DeferredHighlight
         language={language}
-        engine="javascript"
         theme={{
           dark: "github-dark-default",
           light: "github-light-default",
@@ -212,7 +211,7 @@ export function XuluxSourceCode({
         defaultColor={false}
       >
         {content}
-      </ShikiHighlighter>
+      </DeferredHighlight>
     </div>
   ) : (
     <pre className="p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">

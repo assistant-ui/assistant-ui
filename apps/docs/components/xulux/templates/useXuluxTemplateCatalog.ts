@@ -1,27 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { XuluxTemplateCatalog } from "./types";
 
-export function useXuluxTemplateCatalog(): XuluxTemplateCatalog & {
-  isLoading: boolean;
-  error: string | null;
-} {
-  const [catalog, setCatalog] = useState<XuluxTemplateCatalog>({
-    categories: [],
-    templates: [],
-  });
-  const [isLoading, setIsLoading] = useState(true);
+const EMPTY_CATALOG: XuluxTemplateCatalog = { categories: [], templates: [] };
+
+export const XuluxTemplateCatalogContext = createContext<ReturnType<
+  typeof useXuluxTemplateCatalogState
+> | null>(null);
+
+export function useXuluxTemplateCatalogState() {
+  const [catalog, setCatalog] = useState<XuluxTemplateCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
+
+  const load = useCallback(() => {
+    setRequested(true);
+    setError(null);
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!requested) return;
+    const controller = new AbortController();
 
     async function loadCatalog() {
-      setIsLoading(true);
-      setError(null);
       try {
-        const templatesResponse = await fetch("/api/xulux/templates");
+        const templatesResponse = await fetch("/api/xulux/templates", {
+          signal: controller.signal,
+        });
         if (!templatesResponse.ok) {
           throw new Error(
             `Templates API failed with ${templatesResponse.status}`,
@@ -31,27 +44,35 @@ export function useXuluxTemplateCatalog(): XuluxTemplateCatalog & {
         const templatesCatalog =
           (await templatesResponse.json()) as XuluxTemplateCatalog;
 
-        if (!cancelled) {
-          setCatalog(templatesCatalog);
-        }
+        if (!controller.signal.aborted) setCatalog(templatesCatalog);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setRequested(false);
       }
     }
 
     void loadCatalog();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [requested]);
 
-  return {
-    ...catalog,
-    isLoading,
-    error,
-  };
+  return useMemo(
+    () => ({
+      ...(catalog ?? EMPTY_CATALOG),
+      isLoading: catalog === null && error === null,
+      error,
+      load,
+    }),
+    [catalog, error, load],
+  );
+}
+
+export function useXuluxTemplateCatalog() {
+  const catalog = useContext(XuluxTemplateCatalogContext);
+  if (!catalog) {
+    throw new Error("useXuluxTemplateCatalog requires XuluxTemplateProvider");
+  }
+  const { load } = catalog;
+  useEffect(load, [load]);
+  return catalog;
 }
