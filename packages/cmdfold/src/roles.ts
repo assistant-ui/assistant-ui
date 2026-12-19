@@ -326,9 +326,20 @@ function cliRole(cmd: string, tokens: string[]): Role | undefined {
   if (cmd === "gh") {
     const { options, words } = optionsOf(args, GH_TAKES);
     if (words[0] === "api") {
-      const sends = options.some(([name]) => GH_SENDS.has(name));
       const method = lastOf(options, ["X", "method"]);
-      return sends || (method && method !== "GET") ? "neutral" : "read";
+      if (method && method !== "GET") return "neutral";
+      const fields = options.filter(([name]) => GH_SENDS.has(name));
+      // With `-X GET` its fields are the query string; a GraphQL query (not a mutation) given inline only looks.
+      if (method === "GET" || fields.length === 0) return "read";
+      return words[1] === "graphql" &&
+        fields.every(
+          ([name, value]) =>
+            name !== "input" &&
+            !/^[^=]*=@/.test(value ?? "") &&
+            !/\bmutation\b/.test(value ?? ""),
+        )
+        ? "read"
+        : "neutral";
     }
     if (words[0] === "status" || words[0] === "search" || words[0] === "browse")
       return "read";
@@ -423,8 +434,6 @@ const GIT_EDIT = new Set([
   "merge",
   "rebase",
   "cherry-pick",
-  "stash",
-  "tag",
   "push",
   "pull",
   "fetch",
@@ -433,21 +442,87 @@ const GIT_EDIT = new Set([
 const GIT_READ = new Set([
   "status",
   "diff",
+  "diff-tree",
+  "diff-index",
+  "diff-files",
   "log",
   "show",
-  "branch",
+  "show-branch",
+  "grep",
   "rev-parse",
+  "rev-list",
   "ls-files",
   "ls-tree",
-  "describe",
-  "remote",
-  "blame",
-  "shortlog",
-  "reflog",
+  "ls-remote",
   "cat-file",
-  "check-ignore",
+  "show-ref",
   "for-each-ref",
+  "describe",
+  "blame",
+  "annotate",
+  "shortlog",
+  "merge-base",
+  "name-rev",
+  "count-objects",
+  "var",
+  "check-ignore",
+  "check-attr",
+  "check-mailmap",
+  "check-ref-format",
+  "cherry",
+  "range-diff",
+  "whatchanged",
+  "verify-commit",
+  "verify-tag",
+  "help",
+  "version",
 ]);
+/** git's options before its subcommand that take the next word (`git -C ~/x status`). */
+const GIT_GLOBAL_TAKES = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--config-env",
+  "--super-prefix",
+]);
+/** `git diff --output=f` writes the diff to that file. */
+const GIT_WRITES_OUTPUT = /^--output(?:=|$)/;
+/** Subcommands that only look when their first word is one of these (`git stash list`); `""` is none. */
+const GIT_READ_WORDS: Record<string, ReadonlySet<string>> = {
+  stash: new Set(["list", "show"]),
+  worktree: new Set(["list"]),
+  submodule: new Set(["", "status", "summary"]),
+  notes: new Set(["", "list", "show"]),
+  remote: new Set(["", "show", "get-url"]),
+};
+/** Their options before that word that take the next one (`git notes --ref x show`). */
+const GIT_WORD_TAKES = new Set(["--ref"]);
+const GIT_REFLOG_EDITS = new Set(["expire", "delete", "drop", "write"]);
+/** `git branch`/`git tag` options that list (or verify a tag), so a word after them is a commit or pattern, not a new name. */
+const GIT_LISTS =
+  /^(?:-[lar]|-n\d*|--(?:list|all|remotes|show-current|(?:no-)?contains|(?:no-)?merged|points-at)(?:=|$))/;
+const GIT_TAG_VERIFIES = /^(?:-v|--verify)$/;
+/** Their options that take the next word. */
+const GIT_LIST_TAKES = new Set(["--points-at", "--sort", "--format"]);
+const GIT_TAG_EDIT_FLAGS =
+  /^(?:-[a-zA-Z]*[asufdmFe][a-zA-Z]*|--(?:annotate|sign|local-user|force|delete|message|file|edit|cleanup|create-reflog|trailer)(?:=|$))/;
+/** `git config` options that take the next word. */
+const GIT_CONFIG_TAKES = new Set([
+  "-f",
+  "--file",
+  "--blob",
+  "--type",
+  "--default",
+  "--comment",
+  "--value",
+  "--url",
+]);
+const GIT_CONFIG_READS =
+  /^(?:-l|--list|--get(?:-all|-regexp|-urlmatch|-color|-colorbool)?)$/;
+const GIT_CONFIG_EDITS =
+  /^(?:-e|--edit|--add|--unset(?:-all)?|--replace-all|--rename-section|--remove-section)$/;
 
 const FIND_EDIT_FLAGS = new Set([
   "-delete",
@@ -475,6 +550,88 @@ const GIT_BRANCH_EDIT_FLAGS = new Set([
   "--unset-upstream",
   "--edit-description",
 ]);
+
+/** The words of `args` that aren't options, skipping the values of options in `takes`. */
+function wordsOf(
+  args: readonly string[],
+  takes: ReadonlySet<string>,
+): string[] {
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    if (t === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
+    if (takes.has(t)) i++;
+    else if (!t.startsWith("-")) words.push(t);
+  }
+  return words;
+}
+
+/**
+ * A git command's role, judged by its subcommand past git's own options
+ * (`git -C ~/x grep`, `git -c core.pager=cat log`): an edit when it writes
+ * the repository or its files, a read when it only looks.
+ */
+function gitRole(args: string[]): Role {
+  let i = 0;
+  while (i < args.length && args[i]!.startsWith("-")) {
+    i += GIT_GLOBAL_TAKES.has(args[i]!) ? 2 : 1;
+  }
+  const sub = args[i];
+  const rest = args.slice(i + 1);
+  // `git --version`, `git --exec-path`: git's own options alone only print.
+  if (sub === undefined) return "read";
+  if (GIT_EDIT.has(sub)) return "edit";
+  if (GIT_READ.has(sub))
+    return rest.some((t) => GIT_WRITES_OUTPUT.test(t)) ? "edit" : "read";
+  const looks = GIT_READ_WORDS[sub];
+  if (looks) {
+    const words = wordsOf(rest, GIT_WORD_TAKES);
+    // `git submodule foreach` runs a command of its own.
+    if (sub === "submodule" && words[0] === "foreach") return "neutral";
+    return looks.has(words[0] ?? "") ? "read" : "edit";
+  }
+  switch (sub) {
+    case "reflog":
+      return GIT_REFLOG_EDITS.has(rest.find((t) => !t.startsWith("-")) ?? "")
+        ? "edit"
+        : "read";
+    case "fsck":
+      return rest.includes("--lost-found") ? "edit" : "read";
+    case "branch":
+    case "tag": {
+      const edits =
+        sub === "branch"
+          ? rest.some(
+              (t) =>
+                GIT_BRANCH_EDIT_FLAGS.has(t) ||
+                t.startsWith("--set-upstream-to="),
+            )
+          : rest.some((t) => GIT_TAG_EDIT_FLAGS.test(t));
+      if (edits) return "edit";
+      const lists = rest.some(
+        (t) => GIT_LISTS.test(t) || (sub === "tag" && GIT_TAG_VERIFIES.test(t)),
+      );
+      return lists || wordsOf(rest, GIT_LIST_TAKES).length === 0
+        ? "read"
+        : "edit";
+    }
+    case "config": {
+      if (rest.some((t) => GIT_CONFIG_EDITS.test(t))) return "edit";
+      if (rest.some((t) => GIT_CONFIG_READS.test(t))) return "read";
+      const words = wordsOf(rest, GIT_CONFIG_TAKES);
+      // `git config get|list` (git 2.46), or `git config key` reads it; a value sets it.
+      if (words[0] === "get" || words[0] === "list") return "read";
+      return words.length === 1 &&
+        !/^(?:set|unset|edit|rename-section|remove-section)$/.test(words[0]!)
+        ? "read"
+        : "edit";
+    }
+  }
+  return "neutral";
+}
 
 /**
  * What one command does: `"edit"` when it writes files (an output redirection,
@@ -1078,6 +1235,8 @@ const RUNS_OTHERS = new Set([
 ]);
 
 interface KnownCli {
+  /** Words that act in this CLI though other CLIs read with them (`jj describe` sets a description). */
+  acts?: ReadonlySet<string>;
   /** Words that read in this CLI besides the conventional ones (a RegExp tests a word; a string with spaces is a path the words start with). */
   reads?: (string | RegExp)[];
   takes?: { short: string; long: ReadonlySet<string> };
@@ -1313,6 +1472,46 @@ const KNOWN_CLIS: Record<string, KnownCli> = {
       ]),
     },
   },
+  jj: {
+    first: true,
+    acts: new Set(["describe", "desc"]),
+    reads: [
+      "log",
+      "diff",
+      "st",
+      "evolog",
+      "obslog",
+      "interdiff",
+      "root",
+      "op log",
+      "op show",
+      "operation log",
+      "operation show",
+      "bookmark list",
+      "branch list",
+      "tag list",
+      "file list",
+      "file show",
+      "file annotate",
+      "config get",
+      "config list",
+      "workspace list",
+      "workspace root",
+      "git remote list",
+    ],
+    takes: {
+      short: "R",
+      long: new Set([
+        "repository",
+        "at-operation",
+        "at-op",
+        "color",
+        "config",
+        "config-toml",
+        "config-file",
+      ]),
+    },
+  },
   brew: {
     reads: ["outdated", "config", "doctor", "deps", "uses", "leaves", "desc"],
   },
@@ -1341,7 +1540,8 @@ function conventionalRole(tokens: string[]): Role | undefined {
     .slice(0, known?.first ? 1 : (known?.depth ?? 3))
     .entries()) {
     if (i === 0 && known?.groups?.has(word)) continue;
-    if (ACTS.has(word) || ACTS_ON.test(word)) return undefined;
+    if (ACTS.has(word) || ACTS_ON.test(word) || known?.acts?.has(word))
+      return undefined;
     if (
       CONVENTIONAL_READS.has(word) ||
       known?.reads?.some((read) =>
@@ -1615,36 +1815,7 @@ function commandRole(words: string[]): Role | undefined {
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
   const cli = cliRole(cmd, tokens) ?? systemRole(cmd, tokens.slice(1));
   if (cli) return cli;
-  if (cmd === "git") {
-    if (sub === "branch") {
-      const restArgs = tokens.slice(tokens.indexOf(sub) + 1);
-      if (
-        restArgs.some(
-          (t) =>
-            GIT_BRANCH_EDIT_FLAGS.has(t) || t.startsWith("--set-upstream-to="),
-        )
-      ) {
-        return "edit";
-      }
-      const listOnly = restArgs.some(
-        (t) =>
-          t === "-l" ||
-          t === "--list" ||
-          t === "-a" ||
-          t === "--all" ||
-          t === "-r" ||
-          t === "--remotes" ||
-          t === "--show-current",
-      );
-      const hasPositional = restArgs.some((t) => !t.startsWith("-"));
-      return !listOnly && hasPositional ? "edit" : "read";
-    }
-    return sub && GIT_EDIT.has(sub)
-      ? "edit"
-      : sub && GIT_READ.has(sub)
-        ? "read"
-        : "neutral";
-  }
+  if (cmd === "git") return gitRole(tokens.slice(1));
   if (cmd === "pnpm" || cmd === "npm" || cmd === "yarn" || cmd === "bun") {
     if (sub === "config") {
       const words = tokens.slice(1).filter((t) => !t.startsWith("-"));

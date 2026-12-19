@@ -745,3 +745,145 @@ describe("package runners", () => {
     );
   });
 });
+
+describe("git", () => {
+  it("judges the subcommand past git's own options and their values", () => {
+    for (const [command, role] of [
+      [
+        'git -C ~/code/alto grep -nE "ed25519|sign" apps/mint/ workers/cloud/mint*',
+        "read",
+      ],
+      ["git -C ~/x status", "read"],
+      ["git -c core.pager=cat log -1", "read"],
+      ["git --git-dir .git --work-tree . diff", "read"],
+      ["git --namespace ns for-each-ref", "read"],
+      ["git --config-env core.editor=E status", "read"],
+      ["git -P --no-optional-locks -C ~/x log", "read"],
+      ["git --exec-path -C ~/x show", "read"],
+      ["git -C ~/x commit -m x", "edit"],
+      ["git -c user.name=x commit -m y", "edit"],
+      ["git --exec-path", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads git's subcommands that only look", () => {
+    for (const command of [
+      "git grep -n x a/",
+      "git ls-remote origin",
+      "git rev-list --count HEAD",
+      "git show-ref --heads",
+      "git merge-base HEAD origin/main",
+      "git name-rev HEAD",
+      "git count-objects -v",
+      "git var GIT_EDITOR",
+      "git check-attr -a f",
+      "git cherry -v origin/main",
+      "git range-diff a...b",
+      "git whatchanged -1",
+      "git verify-commit HEAD",
+      "git verify-tag v1",
+      "git fsck --no-dangling",
+      "git diff-tree --name-only -r HEAD",
+      "git stash list",
+      "git stash show -p stash@{0}",
+      "git branch --contains abc123",
+      "git branch --merged main",
+      "git tag",
+      "git tag -l 'v1*'",
+      "git tag --points-at HEAD",
+      "git tag -n5 --sort=-v:refname",
+      "git tag --contains abc123",
+      "git tag -v v1",
+      "git config --get user.name",
+      "git config --global --list",
+      "git config -l --show-origin",
+      "git config user.email",
+      "git config get user.email",
+      "git config --file .gitmodules --get-regexp path",
+      "git worktree list",
+      "git submodule",
+      "git submodule status",
+      "git notes",
+      "git notes show HEAD",
+      "git notes --ref review list",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "read"]);
+  });
+
+  it("edits with the writing forms of git's looking subcommands", () => {
+    for (const command of [
+      "git diff --output=out.patch",
+      "git log -p --output out.txt",
+      "git reflog expire --expire=now --all",
+      "git reflog delete HEAD@{1}",
+      "git remote add up https://x",
+      "git remote set-url origin https://x",
+      "git branch --sort -committerdate new-branch",
+      "git config user.email a@b",
+      "git config --unset user.email",
+      "git config set user.email a@b",
+      "git worktree add ../x",
+      "git worktree remove ../x",
+      "git submodule update --init",
+      "git notes add -m x",
+      "git fsck --lost-found",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "edit"]);
+  });
+
+  it("keeps the forms it already judged", () => {
+    for (const [command, role] of [
+      ["git --no-pager log", "read"],
+      ["git reflog show main", "read"],
+      ["git remote -v", "read"],
+      ["git remote show origin", "read"],
+      ["git stash", "edit"],
+      ["git stash pop", "edit"],
+      ["git tag v1", "edit"],
+      ["git tag -a v1 -m x", "edit"],
+      ["git tag -d v1", "edit"],
+      ["git -C ~/x frobnicate", "neutral"],
+      ["git branch -v", "read"],
+      ["git branch -v new-branch", "edit"],
+      ["git submodule foreach git pull", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+});
+
+describe("jj and gh api", () => {
+  it("reads jj's looks, not its describe", () => {
+    for (const [command, role] of [
+      ["jj log -r @", "read"],
+      ["jj diff --git", "read"],
+      ["jj op log", "read"],
+      ["jj evolog", "read"],
+      ["jj describe -m x", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads a GET's query fields and GraphQL queries", () => {
+    for (const [command, role] of [
+      ["gh api -X GET search/issues -f q=repo:o/r", "read"],
+      ["gh api --method GET repos/o/r/commits -F per_page=100", "read"],
+      ["gh api graphql -f query='{ viewer { login } }'", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("keeps jj's and gh api's other forms", () => {
+    for (const [command, role] of [
+      ["jj -R ~/x status", "read"],
+      ["jj bookmark list", "read"],
+      ["jj new", "neutral"],
+      ["gh api repos/o/r/pulls", "read"],
+      ["gh api graphql -f query='mutation { addStar }'", "neutral"],
+      ["gh api graphql -F query=@q.graphql", "neutral"],
+      ["gh api repos/o/r/issues -f title=x", "neutral"],
+      ["gh api -X DELETE repos/o/r/git/refs/heads/x", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+});
