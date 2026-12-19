@@ -869,4 +869,70 @@ describe("claudeCode", () => {
     expect(usageOf(s).output).toBe(30 + 5 + 2 + 3 + 7 + 1 + 20);
     expect(modelsOf(s)).toEqual({ "claude-opus-5": 68 });
   });
+
+  describe("reads long adversarial names and text in linear time", () => {
+    const N = 50_000;
+    const fast = <T>(f: () => T): T => {
+      const start = performance.now();
+      const out = f();
+      expect(performance.now() - start).toBeLessThan(200);
+      return out;
+    };
+    const folded = (path: string, line: object) =>
+      fast(() => {
+        const fold = claudeCodeFold({ path, session: SESSION });
+        fold.line(JSON.stringify(line), 1);
+        return fold.trajectory();
+      });
+
+    it("an MCP tool's name with no tool after its server", () => {
+      const t = folded(MAIN, {
+        type: "assistant",
+        uuid: "a",
+        message: {
+          id: "m",
+          content: [tool("t", `mcp__${"_".repeat(N)}\n`, {})],
+        },
+      });
+      expect(t.steps[0]!.actions![0]!.canonical).toBeUndefined();
+      expect(t.steps[0]!.actions![0]!.executor).toBe("environment");
+    });
+
+    it("agent-message tags that never close", () => {
+      const prompt = "<agent-message".repeat(N);
+      const t = folded(MAIN, {
+        type: "attachment",
+        uuid: "q",
+        attachment: {
+          type: "queued_command",
+          prompt,
+          origin: { kind: "peer", name: "p" },
+        },
+      });
+      expect(t.steps[0]!.content).toEqual([
+        { type: "text", text: `p: ${prompt}` },
+      ]);
+    });
+
+    it("a log path of many subagents folders", () => {
+      const path = `${"/subagents/".repeat(N)}\n`;
+      const t = folded(path, {
+        type: "user",
+        uuid: "u",
+        message: { content: "hi" },
+      });
+      expect(t.trajectory.extensions?.["com.assistant-ui.tracelake"]).toEqual({
+        raw: path,
+      });
+    });
+
+    it("a log name of many agent- prefixes", () => {
+      expect(
+        fast(() => subagentOf(`a/${"agent-".repeat(N)}x.jsonl`, undefined).id),
+      ).toBe(`${"agent-".repeat(N - 1)}x`);
+      expect(() =>
+        fast(() => subagentOf(`${"agent-".repeat(N)}.jsonlx`, undefined)),
+      ).toThrow("Not a sub-agent's log");
+    });
+  });
 });

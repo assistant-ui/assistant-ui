@@ -23,7 +23,7 @@ function bare(text: string): string {
     was = t;
     t = t
       .replace(/^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/, "")
-      .replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "")
+      .replace(/(?:&&|\|\||\|&|\||;|&)$/, "")
       .replace(/;\s*(?:then|do)$/, "")
       .trim();
   }

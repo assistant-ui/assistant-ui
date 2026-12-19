@@ -159,4 +159,37 @@ describe("channelSteps", () => {
       ["system", "channel · event: [1]", undefined],
     ]);
   });
+
+  describe("reads long adversarial text in linear time", () => {
+    const N = 50_000;
+    const fast = <T>(f: () => T): T => {
+      const start = performance.now();
+      const out = f();
+      expect(performance.now() - start).toBeLessThan(200);
+      return out;
+    };
+
+    it("blocks that never close", () => {
+      expect(
+        fast(() => channelSteps('<channel source="x">'.repeat(N))),
+      ).toBeUndefined();
+    });
+
+    it("a run of name characters with no value", () => {
+      const steps = fast(() =>
+        channelSteps(`<channel source="x" ${"a".repeat(N)} b="c">d</channel>`),
+      );
+      expect(steps?.[0]?.channel.attributes).toEqual({ b: "c" });
+    });
+
+    it("a redelivery note that never says again", () => {
+      const body = `Delivered on this machine before (${"): ".repeat(N)}`;
+      const steps = fast(() =>
+        channelSteps(
+          `<channel source="b" type="session.message">${body}</channel>`,
+        ),
+      );
+      expect(steps?.[0]?.text).toBe(body.trim());
+    });
+  });
 });

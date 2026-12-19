@@ -48,6 +48,7 @@ import {
   shellOf,
   type DiffLine,
 } from "./shell.ts";
+import { joinLines, mcpNameOf, noticeBlocks, withoutUsage } from "./scan.ts";
 
 const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 const num = (value: unknown) => (typeof value === "number" ? value : undefined);
@@ -196,8 +197,7 @@ const isBackground = (action: Action) => {
 
 /** A finished subagent's own words, without the ids and usage its harness adds after them. */
 const resultOf = (output: string) =>
-  output
-    .replace(/<usage>[\s\S]*?<\/usage>/g, "")
+  withoutUsage(output)
     .replace(/^agentId:.*$/gm, "")
     .trim();
 
@@ -906,8 +906,9 @@ function labelOf(
         meta: meta(argOf(action, "args")),
       };
     case "mcp": {
-      const [, server = str(args["server"]), tool = action.name] =
-        /^mcp__(.+?)__(.+)$/.exec(action.name ?? "") ?? [];
+      const { server = str(args["server"]), tool = action.name } = mcpNameOf(
+        action.name,
+      );
       const summary = trajectoryActionSummary(action);
       return {
         verb: `${canonical?.mcp?.server_name ?? server ?? "MCP"} · ${canonical?.mcp?.tool_name ?? tool ?? action.name ?? "tool"}`,
@@ -937,8 +938,6 @@ function labelOf(
 }
 
 // ---------------------------------------------------------------- system text
-
-const NOTICE = /<(task-notification|system-reminder)>([\s\S]*?)<\/\1>/g;
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -983,13 +982,13 @@ function segmentsOf(
 ): (TaskNotice | { reminder: string } | string)[] {
   const segments: (TaskNotice | { reminder: string } | string)[] = [];
   let from = 0;
-  for (const match of text.matchAll(NOTICE)) {
-    const before = text.slice(from, match.index).trim();
+  for (const block of noticeBlocks(text)) {
+    const before = text.slice(from, block.start).trim();
     if (before) segments.push(before);
-    const xml = match[2]!;
-    if (match[1] === "system-reminder") {
+    const xml = block.body;
+    if (block.tag === "system-reminder") {
       segments.push({ reminder: xml.trim() });
-      from = match.index + match[0].length;
+      from = block.end;
       continue;
     }
     segments.push({
@@ -999,7 +998,7 @@ function segmentsOf(
       result: tagOf(xml, "result"),
       usage: tagOf(xml, "usage"),
     });
-    from = match.index + match[0].length;
+    from = block.end;
   }
   const after = text.slice(from).trim();
   if (after) segments.push(after);
@@ -1014,13 +1013,15 @@ function usageOf(
   const facts = new Map<string, number>();
   for (const m of usage.matchAll(/<([\w-]+)>\s*(\d+)\s*<\/\1>/g))
     facts.set(m[1]!, Number(m[2]));
-  for (const m of usage.matchAll(/^\s*([\w-]+)\s*:\s*(\d+)\s*$/gm))
-    facts.set(m[1]!, Number(m[2]));
+  for (const line of usage.split(/\r\n|[\n\r\u2028\u2029]/)) {
+    const m = /^([\w-]+)\s*:\s*(\d+)$/.exec(line.trim());
+    if (m) facts.set(m[1]!, Number(m[2]));
+  }
   const tokens = facts.get("total_tokens") ?? facts.get("subagent_tokens");
   const toolUses = facts.get("tool_uses");
   const ms = facts.get("duration_ms");
   if (tokens === undefined && toolUses === undefined && ms === undefined)
-    return { usage: usage.replace(/\s*\n\s*/g, " · ") };
+    return { usage: joinLines(usage) };
   return {
     ...(ms !== undefined && { ms }),
     ...(tokens !== undefined && { tokens }),

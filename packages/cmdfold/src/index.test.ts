@@ -364,6 +364,73 @@ describe("fold", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("reads a case by its arms, and gives a block's opener and structure lines the role of all it runs", () => {
+    // The wait loop: every command reads, the case's arms only break and echo, so it all reads, `done` too.
+    const loop = foldCommand(
+      `for i in $(seq 1 40); do s=$(gh run view 1 --json status -q .status); case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac; sleep 20; done; echo end`,
+    );
+    expect(loop.text).toBe(
+      [
+        "for i in $(seq 1 40); do",
+        "  s=$(gh run view 1 --json status -q .status);",
+        '  case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac;',
+        "  sleep 20;",
+        "done;",
+        "echo end",
+      ].join("\n"),
+    );
+    expect(loop.commands.map((c) => c.role)).toEqual([
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+    ]);
+    expect(loop.commands[0]).toMatchObject({ structure: [4], quiet: [4] });
+    // An edit inside an `if`: its opener and `fi` are edits too, not reads beside it.
+    const edit = foldCommand("if grep -q x f; then rm f; fi");
+    expect(edit.text).toBe("if grep -q x f; then\n  rm f;\nfi");
+    expect(edit.commands[0]).toMatchObject({
+      role: "edit",
+      structure: [2],
+      quiet: [],
+    });
+    // Nested loops: the inner one's role counts in the outer one's.
+    const nested = foldCommand(
+      "for a in 1 2; do for b in 3 4; do echo $a$b; done; done; for c in 5; do pnpm build; done",
+    );
+    expect(nested.text).toBe(
+      [
+        "for a in 1 2; do",
+        "  for b in 3 4; do",
+        "    echo $a$b;",
+        "  done;",
+        "done;",
+        "for c in 5; do",
+        "  pnpm build;",
+        "done",
+      ].join("\n"),
+    );
+    expect(
+      nested.commands.map((c) => [c.line, c.role, c.structure, c.quiet]),
+    ).toEqual([
+      [0, "read", [4], [4]],
+      [1, "read", [3], [3]],
+      [2, "read", [], []],
+      [5, "neutral", [7], []],
+      [6, "neutral", [], []],
+    ]);
+    // A case laid over lines: each arm by what it runs, the case by all its arms.
+    const arms = foldCommand(
+      'case "$s" in\n  completed*) echo done; break;;\n  *) rm x;;\nesac',
+    );
+    expect(arms.commands.map((c) => [c.line, c.role, c.structure])).toEqual([
+      [0, "edit", [3]],
+      [1, "read", []],
+      [2, "edit", []],
+    ]);
+  });
+
   it("tells each command's lines and role, in context", () => {
     const folded = foldCommand(
       "cd app && rm -f out; for f in *.md; do wc -l $f; done",
@@ -380,11 +447,11 @@ describe("fold", () => {
     expect(folded.role).toBe("edit");
     expect(folded.commands).toEqual([
       // The rm depends on the cd: not a read.
-      { line: 0, endLine: 0, role: "neutral", quiet: [] },
-      { line: 1, endLine: 1, role: "edit", quiet: [] },
+      { line: 0, endLine: 0, role: "neutral", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "edit", structure: [], quiet: [] },
       // A loop that only reads: its `done` reads with it.
-      { line: 2, endLine: 2, role: "read", quiet: [4] },
-      { line: 3, endLine: 3, role: "read", quiet: [] },
+      { line: 2, endLine: 2, role: "read", structure: [4], quiet: [4] },
+      { line: 3, endLine: 3, role: "read", structure: [], quiet: [] },
     ]);
     expect(foldCommand("ls | wc -l").role).toBe("read");
     expect(foldCommand("pnpm build").role).toBe("neutral");
@@ -460,12 +527,12 @@ describe("fold", () => {
     );
     expect(folded.role).toBe("read");
     expect(folded.commands).toEqual([
-      { line: 0, endLine: 0, role: "read", quiet: [] },
-      { line: 1, endLine: 1, role: "read", quiet: [5] },
-      { line: 2, endLine: 2, role: "read", quiet: [] },
-      { line: 3, endLine: 3, role: "read", quiet: [] },
-      { line: 4, endLine: 4, role: "read", quiet: [] },
-      { line: 6, endLine: 6, role: "read", quiet: [] },
+      { line: 0, endLine: 0, role: "read", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "read", structure: [5], quiet: [5] },
+      { line: 2, endLine: 2, role: "read", structure: [], quiet: [] },
+      { line: 3, endLine: 3, role: "read", structure: [], quiet: [] },
+      { line: 4, endLine: 4, role: "read", structure: [], quiet: [] },
+      { line: 6, endLine: 6, role: "read", structure: [], quiet: [] },
     ]);
     // One that runs a build is neutral, opening line and all, and its `)` isn't quiet.
     const build = foldCommand("v=$(pnpm build | tail -1); echo $v");
@@ -519,8 +586,8 @@ describe("fold", () => {
       folded.parts.map((part) => folded.text.slice(part.start, part.end)),
     ).toEqual(["2>&1", ";", "2>&1", ";"]);
     expect(foldCommand("(pnpm dev &) && ls").commands).toEqual([
-      { line: 0, endLine: 0, role: "neutral", quiet: [] },
-      { line: 1, endLine: 1, role: "read", quiet: [] },
+      { line: 0, endLine: 0, role: "neutral", structure: [], quiet: [] },
+      { line: 1, endLine: 1, role: "read", structure: [], quiet: [] },
     ]);
   });
 

@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
-  atifActionLabel,
-  atifActionTitle,
-  atifModels,
-  atifTotals,
-  parseAtif,
-} from "./atif";
+  trajectoryActionLabel,
+  trajectoryActionTitle,
+  trajectoryModels,
+  trajectoryTotals,
+  parseTrajectory,
+} from "./trajectory";
 
 const ndjson = (...rows: unknown[]) =>
   rows.map((row) => JSON.stringify(row)).join("\n");
@@ -16,9 +16,9 @@ const meta = {
   meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
 };
 
-describe("parseAtif", () => {
+describe("parseTrajectory", () => {
   it("groups steps under their trajectory in step order, even interleaved", () => {
-    const document = parseAtif(
+    const document = parseTrajectory(
       ndjson(
         meta,
         { type: "trajectory", trajectory_id: "root", trajectory: {} },
@@ -53,7 +53,7 @@ describe("parseAtif", () => {
   });
 
   it("keeps unknown fields and extensions, and skips unknown row types", () => {
-    const document = parseAtif(
+    const document = parseTrajectory(
       ndjson(
         {
           ...meta,
@@ -88,7 +88,7 @@ describe("parseAtif", () => {
   });
 
   it("reads integers a Proto3 encoder wrote as decimal strings", () => {
-    const document = parseAtif(
+    const document = parseTrajectory(
       ndjson(meta, {
         type: "step",
         trajectory_id: "root",
@@ -133,24 +133,24 @@ describe("parseAtif", () => {
     });
 
     expect(
-      parseAtif(`${rows}\n{"type":"step","traj`).trajectories,
+      parseTrajectory(`${rows}\n{"type":"step","traj`).trajectories,
     ).toHaveLength(1);
     expect(() =>
-      parseAtif(`${rows}\n{"type":"step","traj\n${JSON.stringify(meta)}`),
+      parseTrajectory(`${rows}\n{"type":"step","traj\n${JSON.stringify(meta)}`),
     ).toThrow("ATIF line 3 is not JSON");
   });
 
   it("refuses what it cannot read as a v2 trajectories document", () => {
-    expect(() => parseAtif(ndjson({ type: "trajectory" }))).toThrow(
+    expect(() => parseTrajectory(ndjson({ type: "trajectory" }))).toThrow(
       "no meta row",
     );
     expect(() =>
-      parseAtif(
+      parseTrajectory(
         ndjson({ type: "meta", meta: { schema_version: "ATIF-v1.8" } }),
       ),
     ).toThrow("Unsupported ATIF version ATIF-v1.8");
     expect(() =>
-      parseAtif(
+      parseTrajectory(
         ndjson({
           type: "meta",
           meta: { schema_version: "ATIF-v2.0", document_type: "events" },
@@ -160,10 +160,10 @@ describe("parseAtif", () => {
   });
 });
 
-describe("atifTotals", () => {
+describe("trajectoryTotals", () => {
   it("rolls up native steps across trajectories, leaving copied steps out", () => {
-    const totals = atifTotals(
-      parseAtif(
+    const totals = trajectoryTotals(
+      parseTrajectory(
         ndjson(
           meta,
           {
@@ -226,8 +226,8 @@ describe("atifTotals", () => {
   });
 
   it("leaves the cost out when any model call did not report one", () => {
-    const totals = atifTotals(
-      parseAtif(
+    const totals = trajectoryTotals(
+      parseTrajectory(
         ndjson(
           meta,
           {
@@ -256,8 +256,8 @@ describe("atifTotals", () => {
     const final_metrics = { total_input_tokens: 9, total_cost_usd: 1 };
 
     expect(
-      atifTotals(
-        parseAtif(
+      trajectoryTotals(
+        parseTrajectory(
           ndjson(meta, {
             type: "session",
             session_id: "s",
@@ -269,11 +269,11 @@ describe("atifTotals", () => {
   });
 });
 
-describe("atifModels", () => {
+describe("trajectoryModels", () => {
   it("lists each model once, in the order the document names it", () => {
     expect(
-      atifModels(
-        parseAtif(
+      trajectoryModels(
+        parseTrajectory(
           ndjson(
             meta,
             {
@@ -298,9 +298,9 @@ describe("atifModels", () => {
   });
 });
 
-describe("atifActionLabel", () => {
+describe("trajectoryActionLabel", () => {
   it("names a call by the agent's words for it, else its tool and subject, a path from the working directory", () => {
-    const bash = atifActionLabel({
+    const bash = trajectoryActionLabel({
       action_id: "a",
       name: "Bash",
       arguments: { command: "pnpm i", description: "Install deps" },
@@ -311,9 +311,9 @@ describe("atifActionLabel", () => {
       description: "Install deps",
       subject: "pnpm i",
     });
-    expect(atifActionTitle(bash)).toBe("Install deps");
+    expect(trajectoryActionTitle(bash)).toBe("Install deps");
 
-    const write = atifActionLabel(
+    const write = trajectoryActionLabel(
       {
         action_id: "b",
         name: "Write",
@@ -323,11 +323,11 @@ describe("atifActionLabel", () => {
       },
       "/repo",
     );
-    expect(atifActionTitle(write)).toBe("Write src/a.ts +4");
+    expect(trajectoryActionTitle(write)).toBe("Write src/a.ts +4");
 
     // A description that is also the call's only text is said once.
     expect(
-      atifActionLabel({
+      trajectoryActionLabel({
         action_id: "c",
         name: "Task",
         arguments: { description: "Look around" },

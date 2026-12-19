@@ -1,48 +1,50 @@
 ---
 title: "Transcript"
-description: "Render an ATIF v2.0 coding-agent run as an interactive transcript with inline diffs, shell popovers, and nested subagents."
+description: "Render a coding-agent trajectory as an interactive transcript with inline diffs, shell popovers, and nested subagents."
 ---
 
-`AtifTranscript` renders a coding-agent run recorded in [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134) (the Agent Trajectory Interchange Format draft from Harbor; the types in `atif.ts` follow the December 5, 2026 revision, commit `67d6cac`). It needs no assistant-ui runtime and installs `atif-ui-core`, a typed `.atif.jsonl` parser with query helpers, as a dependency.
+`TrajectoryTranscript` renders a coding-agent run recorded as a trajectory. It needs no assistant-ui runtime and installs `trajectory-ui-core`, a typed trajectory parser with query helpers, as a dependency.
+
+The trajectory format is inspired by [ATIF v2.0](https://github.com/harbor-framework/harbor/pull/4134), the Agent Trajectory Interchange Format draft from Harbor: the types in `trajectory.ts` follow its December 5, 2026 revision (commit `67d6cac`), and `parseTrajectory` reads its `.atif.jsonl` files.
 
 ## Quick start
 
 <Steps>
   <Step>
 
-### Parse a `.atif.jsonl` trace and render it
+### Parse a trajectory and render it
 
 ```tsx title="components/trace-viewer.tsx"
 "use client";
 
 import { useMemo } from "react";
-import { parseAtif } from "@/components/assistant-ui/atif-ui/atif";
-import { AtifTranscript } from "@/components/assistant-ui/atif-ui/transcript";
+import { parseTrajectory } from "@/components/assistant-ui/trajectory-ui/trajectory";
+import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
 
 export function TraceViewer({ jsonl }: { jsonl: string }) {
-  const document = useMemo(() => parseAtif(jsonl), [jsonl]);
-  return <AtifTranscript document={document} className="h-dvh" />;
+  const document = useMemo(() => parseTrajectory(jsonl), [jsonl]);
+  return <TrajectoryTranscript document={document} className="h-dvh" />;
 }
 ```
 
-- **Compressed files:** decompress `.gz` or `.zst` traces before passing the UTF-8 text to `parseAtif`.
-- **Pre-parsed JSON:** if your server already holds an `AtifTrajectoriesDocument`, pass it straight to `document` without calling `parseAtif`.
-- **Event streams:** `parseAtif` expects a consolidated `"trajectories"` document (`.atif.jsonl`) and throws on raw `"events"` streams (`.atif-e.jsonl`).
+- **Compressed files:** decompress `.gz` or `.zst` traces before passing the UTF-8 text to `parseTrajectory`.
+- **Pre-parsed JSON:** if your server already holds a `TrajectoryDocument`, pass it straight to `document` without calling `parseTrajectory`.
+- **Event streams:** `parseTrajectory` expects a consolidated `"trajectories"` document and throws on raw `"events"` streams.
 
-Give `AtifTranscript` a bounded height (such as `h-dvh` or `h-[640px]`) so it scrolls internally with top and bottom edge fades.
+Give `TrajectoryTranscript` a bounded height (such as `h-dvh` or `h-[640px]`) so it scrolls internally with top and bottom edge fades.
 
   </Step>
   <Step>
 
 ### Or build a document directly in TypeScript
 
-If you are converting your own agent logs into ATIF in memory, pass an `AtifTrajectoriesDocument` object directly:
+If you are converting your own agent logs into a trajectory in memory, pass a `TrajectoryDocument` object directly:
 
 ```tsx title="components/minimal-trace.tsx"
-import type { AtifTrajectoriesDocument } from "@/components/assistant-ui/atif-ui/atif";
-import { AtifTranscript } from "@/components/assistant-ui/atif-ui/transcript";
+import type { TrajectoryDocument } from "@/components/assistant-ui/trajectory-ui/trajectory";
+import { TrajectoryTranscript } from "@/components/assistant-ui/trajectory-ui/transcript";
 
-const trace: AtifTrajectoriesDocument = {
+const trace: TrajectoryDocument = {
   meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
   trajectories: [
     {
@@ -89,7 +91,7 @@ const trace: AtifTrajectoriesDocument = {
 };
 
 export function MinimalTrace() {
-  return <AtifTranscript document={trace} className="h-[500px]" />;
+  return <TrajectoryTranscript document={trace} className="h-[500px]" />;
 }
 ```
 
@@ -102,7 +104,7 @@ export function MinimalTrace() {
 - **Inline file diffs:** `Edit`, `MultiEdit`, `Write`, and `apply_patch` (`patch`, `patchText`, or Codex `input`) render frameless, syntax-highlighted diffs directly under the row. Diffs longer than 16 lines auto-collapse to an 8-line preview with a toggle; failed or no-op edits omit inline diffs.
 - **Shell formatting and popovers:** Multi-line commands are folded with `cmdfold`, syntax-highlighted as bash (with heredoc bodies highlighted in the target file's language, or in the language of the program reading them, as in `python3 - <<'EOF'`), and open a terminal popover showing stdout, stderr, and exit code on click. Inline code (`python3 -c "…"`, `node -e '…'`, `sh -c '…'`, `psql -c`, `awk '…'` and the other programs cmdfold knows) is highlighted in its own language inside its quotes; a script over several lines is drawn as a block one level under its command, as a heredoc body is, with the indentation its lines share drawn away and its quotes muted. Indent guides follow the code as in VS Code: the command's own run on through its script or heredoc body to the line that closes it, and inside a body (and an inline diff) a guide marks each indent step of the code itself (its tab, 4 or 2 spaces), through blank lines. A long line wraps only at its spaces, never inside a path or a flag, and a Claude Code scratchpad path (under `/tmp` or `/private/tmp`) or the home directory is drawn short (`…/scratchpad/x.log`, `~/code`) with the whole path on hover, in a command and in the path a file tool's row names (`Read`, `Write`, `Edit`, `List`, `Grep`'s folder); copying gives it exactly as it ran.
 - **Folded text:** Long markdown (a message's text, a prompt, a skill's instructions, a result) shows its first lines, faded out; a click on it, or Enter or Space when it has focus, unfolds it and folds it again, as a thinking summary does.
-- **Only the part that acts is highlighted:** In Simon's words, "only the command part that actually does something is highlighted". Full colour goes only to the parts that act: commands that write, and redirects to real files. Everything else is dimmed: read-only commands, plumbing (pipes, `2>&1`, `/dev/null`, `;`, `&&`, `||`), a `cd` whose effect is only reads, and whole loops and groups that only read. Inline code keeps its language's colours, dims with its command when it only reads (a `python3 -c` that parses JSON in a pipeline), and stays in full colour when it writes files.
+- **Only the part that acts is highlighted:** In Simon's words, "only the command part that actually does something is highlighted". Full colour goes only to the parts that act: commands that write, and redirects to real files. Everything else is dimmed: read-only commands, plumbing (pipes, `2>&1`, `/dev/null`, `;`, `&&`, `||`), a `cd` whose effect is only reads, and whole loops, `if`s, `case`s and groups that only read. A block reads as one: its opening line and its `done`, `fi` or `esac` take the role of all it runs, so a loop that only reads dims whole, and an `if` around an edit stays in full colour. Inline code keeps its language's colours, dims with its command when it only reads (a `python3 -c` that parses JSON in a pipeline), and stays in full colour when it writes files.
 - **Missing views reported:** `onFallback` hears each step the transcript draws with its generic view, once per kind and name per transcript: an unknown tool (`tool`), a tool output shown as raw JSON (`output`), or a system row of raw markup (`system`, by its tag), so a host can notice what still needs a view.
 - **Delivered messages:** A `user` step whose `extensions[MESSAGE_NAMESPACE]` (`"com.assistant-ui.message"`) has `via: { label, channel? }` shows as an outlined message headed by its sender and source (`Simon · LIFE-12`, with a board icon for `channel: "board"`), apart from prompts typed to the agent.
 - **System steps:** A `system` step (a notification, an injected event) shows as a dimmed one-line row; a multi-line one expands to its remaining lines on click. A Claude Code `<task-notification>` in one shows as its own row instead: the summary (`Agent "…" finished`), a status when it didn't complete, the result as markdown folded to its first lines, the usage as one muted line, and a "Show call" link to the call that started the task. A Claude Code `<system-reminder>` shows as one dimmed "System reminder" row that expands to its text.
@@ -145,7 +147,7 @@ Standard agent logs only capture one combined output per shell call. If your run
 import {
   BAKEOFF_NAMESPACE,
   type BakeoffCommand,
-} from "@/components/assistant-ui/atif-ui/transcript";
+} from "@/components/assistant-ui/trajectory-ui/transcript";
 
 const commands: BakeoffCommand[] = [
   { text: "ls -la", exit_code: 0, stdout: "package.json\nsrc/\n" },
@@ -170,7 +172,7 @@ const commands: BakeoffCommand[] = [
 // action.extensions = { [BAKEOFF_NAMESPACE]: { commands } };
 ```
 
-When present, `AtifTranscript` enables:
+When present, `TrajectoryTranscript` enables:
 
 - **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command.
 - **Inline heredoc diffs:** Redirects with `before` render the heredoc body as a diff: `before: ""` marks every line added for confirmed new files, `before: "<old>"` diffs against the previous contents, and omitting `before` renders plain syntax-highlighted code.
@@ -178,36 +180,36 @@ When present, `AtifTranscript` enables:
 
 ## API reference
 
-### `AtifTranscript`
+### `TrajectoryTranscript`
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `document` | `AtifTrajectoriesDocument` | required | Parsed ATIF v2.0 trajectories document. |
+| `document` | `TrajectoryDocument` | required | Parsed trajectories document. |
 | `className` | `string` | | Merged onto the scrolling root `<div>`. |
-| `onFallback` | `(fallback: AtifFallback) => void` | | Hears each step drawn with the generic view, once per kind and name while the transcript stays mounted (a live document's updates count as one run; give it a new `key` for another run). `AtifFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
+| `onFallback` | `(fallback: TrajectoryFallback) => void` | | Hears each step drawn with the generic view, once per kind and name while the transcript stays mounted (a live document's updates count as one run; give it a new `key` for another run). `TrajectoryFallback` is `{ kind: "tool" \| "output" \| "system"; name: string; action_id?: string; step_id?: number }`: an unknown tool, a tool output shown as raw JSON, or a system row of raw markup (named by its tag). |
 
 All other `<div>` attributes are forwarded to the root element.
 
-### Core helpers (`atif.ts`)
+### Core helpers (`trajectory.ts`)
 
 | Export | Description |
 |---|---|
-| `parseAtif(text)` | Parses an ATIF v2.x `.atif.jsonl` string into an `AtifTrajectoriesDocument`. |
-| `atifLineage(doc)` | Groups root trajectories, subagent children by parent action, and non-subagent branches. |
-| `atifTotals(doc)` | Computes aggregate duration, steps, tokens, and cost from session metrics or steps. |
-| `atifModels(doc)` | Returns the deduplicated list of model IDs used across the document. |
-| `atifActionLabel(action, cwd?)` | Returns a structured label (`name`, `description`, `subject` relative to `cwd`, and `change`) for any action. |
-| `atifActionSummary(action)` | Returns a one-line argument summary for an action. |
-| `atifActionFailed(action)` / `atifStepFailed(step)` | Checks error flags, error objects, and non-zero exit codes. |
-| `atifCwd(entry)` / `atifTrajectoryName(entry)` | Reads the working directory and display name of a trajectory. |
-| `atifTime(ts)` / `atifDuration(start, end)` / `formatCostUsd(usd)` | Timestamp parsing, duration math, and USD formatting helpers. |
+| `parseTrajectory(text)` | Parses a trajectories JSONL string into a `TrajectoryDocument`. |
+| `trajectoryLineage(doc)` | Groups root trajectories, subagent children by parent action, and non-subagent branches. |
+| `trajectoryTotals(doc)` | Computes aggregate duration, steps, tokens, and cost from session metrics or steps. |
+| `trajectoryModels(doc)` | Returns the deduplicated list of model IDs used across the document. |
+| `trajectoryActionLabel(action, cwd?)` | Returns a structured label (`name`, `description`, `subject` relative to `cwd`, and `change`) for any action. |
+| `trajectoryActionSummary(action)` | Returns a one-line argument summary for an action. |
+| `trajectoryActionFailed(action)` / `trajectoryStepFailed(step)` | Checks error flags, error objects, and non-zero exit codes. |
+| `trajectoryCwd(entry)` / `trajectoryName(entry)` | Reads the working directory and display name of a trajectory. |
+| `trajectoryTime(ts)` / `trajectoryDuration(start, end)` / `formatCostUsd(usd)` | Timestamp parsing, duration math, and USD formatting helpers. |
 
 ### Styling hooks (`data-slot`)
 
 | Slot | Element |
 |---|---|
-| `atif-transcript` | Scrolling root container (`data-above` / `data-below` set when scrollable). |
-| `atif-transcript-command` | Shell command button (`data-status="done \| failed \| unknown"`). |
-| `atif-transcript-call` | Non-shell tool row container (`data-tool`, `data-status`). |
-| `atif-transcript-diff` | Inline diff block beneath `Edit` / `Write` rows. |
-| `atif-transcript-terminal` | Terminal output body inside a shell response popover. |
+| `trajectory-transcript` | Scrolling root container (`data-above` / `data-below` set when scrollable). |
+| `trajectory-transcript-command` | Shell command button (`data-status="done \| failed \| unknown"`). |
+| `trajectory-transcript-call` | Non-shell tool row container (`data-tool`, `data-status`). |
+| `trajectory-transcript-diff` | Inline diff block beneath `Edit` / `Write` rows. |
+| `trajectory-transcript-terminal` | Terminal output body inside a shell response popover. |

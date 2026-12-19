@@ -93,3 +93,12 @@ describe("statementsOf", () => {
     expect(() => statementsOf([deep], piecesOf(deep), [])).not.toThrow();
   });
 });
+
+describe("statementsOf on long runs of spaces", () => {
+  it("matches a recorded command in linear time", () => {
+    const text = `a${" ".repeat(50_000)}b`;
+    const start = performance.now();
+    statementsOf(["ls"], piecesOf("ls"), [{ text, exit_code: 0 }]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});

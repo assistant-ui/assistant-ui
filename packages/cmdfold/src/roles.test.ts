@@ -441,3 +441,26 @@ describe("stream filters", () => {
     expect(roleOf("timeout 120 rm -rf x")).toBe("edit");
   });
 });
+
+describe("package runners", () => {
+  it("judges the program a runner runs, past its options, a version and env assignments", () => {
+    for (const command of [
+      "CLOUDFLARE_ACCOUNT_ID=abc npx --no-install wrangler deployments list --name alto-sandbox 2>&1 | tail -4",
+      "npx --yes wrangler@4 deployments list --name $w",
+      "npx -y -p wrangler wrangler versions list",
+      "pnpm exec wrangler whoami",
+      "pnpm dlx wrangler versions view 1",
+      "yarn dlx wrangler tail sandbox",
+      "bunx wrangler kv key list --namespace-id x",
+      "bun x wrangler deployments status",
+      "npm exec -- wrangler kv key get k --namespace-id x",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "read"]);
+    expect(roleOf("npx --yes wrangler@4 deploy")).toBe("neutral");
+    expect(roleOf("pnpm exec rm -rf dist")).toBe("edit");
+    // A write left as it was, d1 included.
+    expect(roleOf("wrangler d1 execute db --command 'SELECT 1'")).toBe(
+      "neutral",
+    );
+  });
+});

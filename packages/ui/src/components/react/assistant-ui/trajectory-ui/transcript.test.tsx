@@ -8,14 +8,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import type { Action, AtifTrajectoriesDocument, Step } from "./atif";
+import type { Action, TrajectoryDocument, Step } from "./trajectory";
 import {
-  AtifTranscript,
+  TrajectoryTranscript,
   BAKEOFF_NAMESPACE,
   MESSAGE_NAMESPACE,
   segmentsOf,
 } from "./transcript";
-import type { AtifFallback } from "./transcript";
+import type { TrajectoryFallback } from "./transcript";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -29,8 +29,8 @@ afterEach(cleanup);
 
 const doc = (
   steps: Step[],
-  more: Partial<AtifTrajectoriesDocument> = {},
-): AtifTrajectoriesDocument => ({
+  more: Partial<TrajectoryDocument> = {},
+): TrajectoryDocument => ({
   meta: { schema_version: "ATIF-v2.0", document_type: "trajectories" },
   trajectories: [
     {
@@ -59,11 +59,11 @@ const agent = (actions: Action[], text?: string): Step => ({
   actions,
 });
 
-describe("AtifTranscript", () => {
+describe("TrajectoryTranscript", () => {
   it("reports a raw markup row without a step_id when its step has none", () => {
-    const heard: AtifFallback[] = [];
+    const heard: TrajectoryFallback[] = [];
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         onFallback={(f) => heard.push(f)}
         document={doc([
           {
@@ -80,7 +80,7 @@ describe("AtifTranscript", () => {
   });
 
   it("reports each generic view once: an unknown tool, raw JSON output, raw markup", () => {
-    const heard: AtifFallback[] = [];
+    const heard: TrajectoryFallback[] = [];
     const call = (action_id: string, name: string, output: string): Action => ({
       action_id,
       name,
@@ -88,7 +88,7 @@ describe("AtifTranscript", () => {
       output: [{ type: "text", text: output }],
     });
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         onFallback={(f) => heard.push(f)}
         document={doc([
           {
@@ -115,7 +115,7 @@ describe("AtifTranscript", () => {
 
   it("shows a message that came through a channel apart from a prompt, with where it came from", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           { source: "user", content: [{ type: "text", text: "Typed here" }] },
           {
@@ -140,7 +140,7 @@ describe("AtifTranscript", () => {
 
   it("draws a tray for a message from any other channel", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           {
             source: "user",
@@ -162,7 +162,7 @@ describe("AtifTranscript", () => {
 
   it("shows a system step as a quiet row, its later lines on demand", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           {
             source: "system",
@@ -191,9 +191,9 @@ describe("AtifTranscript", () => {
   });
 
   it("folds a system reminder into a quiet row and does not report it as raw markup", () => {
-    const heard: AtifFallback[] = [];
+    const heard: TrajectoryFallback[] = [];
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         onFallback={(f) => heard.push(f)}
         document={doc([
           {
@@ -223,14 +223,14 @@ describe("AtifTranscript", () => {
   });
 
   it("shows a ToolSearch call as the tools it asked for and loaded", async () => {
-    const heard: AtifFallback[] = [];
+    const heard: TrajectoryFallback[] = [];
     const loaded = (...names: string[]) =>
       names.map((tool_name) => ({
         type: "data",
         data: { type: "tool_reference", tool_name },
       }));
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         onFallback={(f) => heard.push(f)}
         document={doc([
           agent([
@@ -266,7 +266,7 @@ describe("AtifTranscript", () => {
     );
 
     const calls = [
-      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+      ...document.querySelectorAll('[data-slot="trajectory-transcript-call"]'),
     ];
     expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
       "search",
@@ -297,7 +297,7 @@ describe("AtifTranscript", () => {
 
   it("reads the run as a chat headed by the model, closed by its totals", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc(
           [
             {
@@ -355,7 +355,7 @@ describe("AtifTranscript", () => {
 
   it("names each tool call by what it did, and marks a failed one", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -396,7 +396,7 @@ describe("AtifTranscript", () => {
     );
 
     const calls = document.querySelectorAll(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     );
     expect([...calls].map((call) => call.getAttribute("data-tool"))).toEqual([
       "edit",
@@ -424,7 +424,7 @@ describe("AtifTranscript", () => {
 
   it("names Antigravity's and Codex's own tools by what they did", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -500,7 +500,7 @@ describe("AtifTranscript", () => {
     );
 
     const calls = [
-      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+      ...document.querySelectorAll('[data-slot="trajectory-transcript-call"]'),
     ];
     expect(calls.map((call) => call.getAttribute("data-tool"))).toEqual([
       "todo",
@@ -532,7 +532,7 @@ describe("AtifTranscript", () => {
   it("dims each read statement of a command with no record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -565,7 +565,7 @@ describe("AtifTranscript", () => {
     const command =
       'for i in $(seq 1 360); do grep -qiE "logged in|error" $f && break; sleep 5; done; tail -3 $f; cd ~/.nomos/coordinator; rm -f RELAUNCH-NEXT.md;';
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -604,7 +604,7 @@ describe("AtifTranscript", () => {
     const command =
       "( cd /Users/yonom/code/nomos && pnpm ship --app > /private/tmp/claude-501/-Users-yonom--nomos-coordinator/11a77779-d707-493d-8d64-6a36c5449997/scratchpad/aui-login.log 2>&1 & ) ;";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -646,7 +646,7 @@ describe("AtifTranscript", () => {
     ]);
 
     const box = document.querySelector<HTMLElement>(
-      '[data-slot="atif-transcript-command"] > span:nth-child(2)',
+      '[data-slot="trajectory-transcript-command"] > span:nth-child(2)',
     )!;
     const copy = () => {
       let copied = "";
@@ -674,7 +674,7 @@ describe("AtifTranscript", () => {
     const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
 for b in d['boards']: print(b['key'])" | tail -8`;
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -718,7 +718,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("draws a multi-line inline script as a block under its command, in its language", async () => {
     const command = `cd /work && node -e '\nconst fs = require("fs");\nconsole.log(fs.readdirSync("."));\n'`;
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -758,7 +758,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const script = ["    const a = 1;", "      console.log(a);"].join("\n");
     const command = `cd /work && node -e '\n${script}\n' && cat <<'EOF' > a.ts\n    x();\n      y();\nEOF`;
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -827,7 +827,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     ].join("\n");
     const command = `cd /work && node -e '\n${script}\n'`;
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -867,7 +867,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const scratch =
       "/private/tmp/claude-501/-Users-ada-code/0e9c/scratchpad/att/Screenshot 1.png";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -894,7 +894,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
     const shorts = [
       ...document.querySelectorAll<HTMLElement>(
-        '[data-slot="atif-transcript-call"] [data-short]',
+        '[data-slot="trajectory-transcript-call"] [data-short]',
       ),
     ].map((s) => [s.dataset["short"], s.title]);
     expect(shorts).toEqual([
@@ -907,7 +907,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -937,10 +937,75 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
   });
 
+  it("dims a loop whose commands only read, its case and done too, and none of an if that edits", () => {
+    const command = `for i in $(seq 1 40); do s=$(gh run view 1 --json status -q .status); case "$s" in completed*) break;; waiting*) echo "WAITING approval"; break;; esac; sleep 20; done; if grep -q x f; then rm f; fi; ls`;
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "loop",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const dimmed = (line: number) =>
+      document
+        .querySelector<HTMLElement>(`[data-command-line="${line}"]`)
+        ?.style.opacity.includes("0.48");
+    return waitFor(
+      () => {
+        // for … do, s=$(…), case … esac, sleep, done; then if … then, rm, fi at full colour; ls dimmed.
+        expect(Array.from({ length: 9 }, (_, i) => dimmed(i))).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          true,
+        ]);
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it("never breaks a line between its indentation and its first word", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    const command = `cd /work && CLOUDFLARE_ACCOUNT_ID=${id} npx --no-install wrangler deployments list --name alto-sandbox`;
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "env",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const line = () =>
+      document.querySelector<HTMLElement>('[data-command-line="1"]');
+    await waitFor(() => expect(line()).not.toBeNull(), { timeout: 4000 });
+    // A word joiner holds the first word to its indentation, so a long `X=…` doesn't wrap below an empty row.
+    expect(line()!.textContent!.replace(/\u200B/g, "")).toMatch(
+      /^ {2}\u2060C\u2060L/,
+    );
+  });
+
   it("keeps a quoted multi-line argument in its statement when it dims reads", () => {
     const command = 'python -c \'f = open("out", "w")\nls\n\' && rm -rf build';
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -973,7 +1038,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const command =
       "curl -s https://example.com/api \\\n  -d '{\"a\":1}' && ls";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1004,7 +1069,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("names a Codex agent by what it was asked when a message goes to it", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1029,7 +1094,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const rows = [
-      ...document.querySelectorAll('[data-slot="atif-transcript-call"]'),
+      ...document.querySelectorAll('[data-slot="trajectory-transcript-call"]'),
     ].map((call) => call.querySelector("button")!.textContent);
     expect(rows.slice(1)).toEqual([
       "Message to Audit the sidebar colors",
@@ -1039,7 +1104,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("runs Antigravity's run_command through the shell view and reads write_file's Content", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1061,7 +1126,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const command = document.querySelector(
-      '[data-slot="atif-transcript-command"]',
+      '[data-slot="trajectory-transcript-command"]',
     )!;
     expect(command.textContent).toContain("git status");
     expect(
@@ -1073,7 +1138,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("opens a call's response in a popover, and closes it on a second click", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1125,7 +1190,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         },
       ],
     });
-    render(<AtifTranscript document={document} />);
+    render(<TrajectoryTranscript document={document} />);
 
     expect(screen.queryByText("Nothing sensitive.")).toBeNull();
     fireEvent.click(screen.getByText("Review the route"));
@@ -1135,7 +1200,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("colors shell variables, in double quotes too", async () => {
     const command = `k=$(ls | head -1); echo $k "$k" '$k'`;
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1168,7 +1233,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("leaves no tab stop inside a command row: its highlighted code takes no focus of its own", async () => {
     const command = "ls -la";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1209,7 +1274,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     run.trajectories[0]!.trajectory.agent!.skills = [
       { name: "api", description: "How the API is laid out." },
     ];
-    render(<AtifTranscript document={run} />);
+    render(<TrajectoryTranscript document={run} />);
 
     expect(screen.queryByText(/Base directory for this skill/)).toBeNull();
     fireEvent.click(screen.getByText("Skill"));
@@ -1224,7 +1289,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("shows flat arguments as name: value rows, and nested ones as JSON", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1262,7 +1327,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("strikes through a recorded command that never ran, and opens the call as a terminal", async () => {
     const command = "pnpm build && pnpm test && echo ok";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1291,7 +1356,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const row = document.querySelector(
-      '[data-slot="atif-transcript-command"]',
+      '[data-slot="trajectory-transcript-command"]',
     )!;
     expect(row.getAttribute("data-status")).toBe("failed");
     const lines = await screen.findAllByText(
@@ -1315,7 +1380,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     fireEvent.click(row);
     const dialog = await screen.findByRole("dialog");
     const terminal = dialog.querySelector(
-      '[data-slot="atif-transcript-terminal"]',
+      '[data-slot="trajectory-transcript-terminal"]',
     )!;
     expect(dialog.getAttribute("aria-label")).toBe(`Response: ${command}`);
     expect(terminal.textContent).toContain("$");
@@ -1325,7 +1390,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("opens a run's links in a new tab, and drops other schemes and raw HTML", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent(
             [],
@@ -1347,7 +1412,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("shows a run's images as links, never loading them", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([], "![pixel](https://example.com/p.png) ![local](./a.png)"),
         ])}
@@ -1362,7 +1427,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("shows an image inside a link as text, not a second link", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent(
             [],
@@ -1413,15 +1478,15 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       ],
     };
     const { rerender } = render(
-      <AtifTranscript document={doc([agent([launch])])} />,
+      <TrajectoryTranscript document={doc([agent([launch])])} />,
     );
     const row = () =>
       document.querySelector<HTMLElement>(
-        '[data-slot="atif-transcript-call"] button',
+        '[data-slot="trajectory-transcript-call"] button',
       )!;
     const chip = () =>
       row().querySelector<HTMLElement>(
-        '[data-slot="atif-transcript-task-state"]',
+        '[data-slot="trajectory-transcript-task-state"]',
       )!;
     // Its title and type, then a chip: running, for how long so far.
     expect(row().textContent).toMatch(
@@ -1442,7 +1507,9 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(dialog.textContent).not.toMatch(/Async agent|agentId|output_file/);
     fireEvent.click(row());
 
-    rerender(<AtifTranscript document={doc([agent([launch]), finished])} />);
+    rerender(
+      <TrajectoryTranscript document={doc([agent([launch]), finished])} />,
+    );
     // Done, after the time from its start to the notification.
     expect(row().textContent).toBe(
       "Task Fix the parsergeneral-purposedone · 3m 05s",
@@ -1464,7 +1531,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("names TaskStop and ListAgents calls by what they did", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1497,7 +1564,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(
       [
         ...document.querySelectorAll(
-          '[data-slot="atif-transcript-call"] > button',
+          '[data-slot="trajectory-transcript-call"] > button',
         ),
       ].map((b) => b.textContent),
     ).toEqual([
@@ -1511,7 +1578,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const command =
       'cat > vite.config.ts <<\'EOF\'\nimport { appos } from "@assistant-ui/appos/vite";\nimport react from "@vitejs/plugin-react";\nexport default { plugins: [react(), appos()] };\nEOF';
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1566,7 +1633,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("fades read-only commands per statement and illuminates all on terminal icon hover", async () => {
     const command = "ls -a && pnpm add zod 2>&1 | tail -20";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1601,7 +1668,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
     // Hovering the terminal icon illuminates all statements in the call (--st-all: 1).
     const row = document.querySelector(
-      '[data-slot="atif-transcript-command"]',
+      '[data-slot="trajectory-transcript-command"]',
     )!;
     const icon = row.querySelector("span")!;
     fireEvent.mouseEnter(icon);
@@ -1625,7 +1692,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     };
     try {
       render(
-        <AtifTranscript
+        <TrajectoryTranscript
           document={doc([
             agent([
               {
@@ -1653,7 +1720,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         { timeout: 5000 },
       );
       const row = document.querySelector<HTMLElement>(
-        '[data-slot="atif-transcript-command"]',
+        '[data-slot="trajectory-transcript-command"]',
       )!;
       await waitFor(() => {
         expect(row.querySelectorAll("[data-statement]").length).toBeGreaterThan(
@@ -1670,7 +1737,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("keeps mutating flags and unspaced redirects at full brightness, and avoids double-fading unrecorded read icons", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1712,7 +1779,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const rows = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-command"]',
+      '[data-slot="trajectory-transcript-command"]',
     );
     // Unrecorded read row fades on the button only, not a second time on its icon.
     expect(rows[0]!.className).toContain("opacity-[0.48]");
@@ -1728,7 +1795,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
   it("skips inline diff for unquoted heredocs with shell expansion, and illuminates recorded read lines on focus", async () => {
     const command = "cat > out.txt <<EOF\nhello $USER\nEOF";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1779,7 +1846,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(document.querySelectorAll("[data-diff-line]").length).toBe(0);
 
     const rows = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-command"]',
+      '[data-slot="trajectory-transcript-command"]',
     );
     const readRow = rows[1]!;
     const wrapper = readRow.querySelectorAll("span")[1] as HTMLElement;
@@ -1794,7 +1861,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "cat > new.ts <<'EOF'\nexport const a = 1;\nexport const b = 2;\nEOF";
     const plainCmd = "cat > unknown.ts <<'EOF'\nexport const c = 3;\nEOF";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1874,7 +1941,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("draws an Edit hunk's indent guides on its code, its shared indentation and all", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1893,7 +1960,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
     const lines = () => [
       ...document.querySelectorAll<HTMLElement>(
-        '[data-slot="atif-transcript-diff"] [data-diff-line]',
+        '[data-slot="trajectory-transcript-diff"] [data-diff-line]',
       ),
     ];
     await waitFor(() => expect(lines().length).toBe(4), { timeout: 4000 });
@@ -1912,7 +1979,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("renders inline diffs for Edit, MultiEdit, Write, and apply_patch, and omits them for failed edits", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -1976,7 +2043,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const calls = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     );
     await waitFor(
       () => {
@@ -2023,7 +2090,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       ["context", "keep();"],
     ]);
     expect(
-      calls[4]!.querySelector('[data-slot="atif-transcript-diff"]'),
+      calls[4]!.querySelector('[data-slot="trajectory-transcript-diff"]'),
     ).toBeNull();
   });
 
@@ -2033,7 +2100,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       (_, i) => `export const line${i + 1} = ${i + 1};`,
     ).join("\n");
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2084,7 +2151,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("keeps badge counts aligned with LCS inline diffs, parses Codex apply_patch input with -- lines, and renders unknown Writes as plain context", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2131,7 +2198,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     );
 
     const calls = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     );
     expect(calls[0]!.querySelector("button")!.textContent).toBe(
       "Edit src/a.ts+2 −2",
@@ -2162,7 +2229,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       ["context", "export const v = 2;"],
     ]);
     expect(
-      calls[3]!.querySelector('[data-slot="atif-transcript-diff"]'),
+      calls[3]!.querySelector('[data-slot="trajectory-transcript-diff"]'),
     ).toBeNull();
   });
 
@@ -2181,7 +2248,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "+d();",
     ].join("\n");
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2194,7 +2261,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       />,
     );
     const call = document.querySelector<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     )!;
     expect(call.querySelector("button")!.textContent).toContain("+2");
     expect(call.querySelector("button")!.textContent).toContain("−1");
@@ -2219,7 +2286,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("strikes through only double tildes", () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent(
             [],
@@ -2236,7 +2303,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("shows a SendMessage call as a message to the agent it started", async () => {
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2274,7 +2341,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       />,
     );
     const calls = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     );
     const row = calls[1]!.querySelector("button")!;
     expect(row.textContent).toBe("Message to Fix the parserAdd a test");
@@ -2291,7 +2358,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const command =
       'board step add X "a long title" --type user.choose 2>&1 | tail -1';
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2325,7 +2392,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const command =
       "cd /w && python3 - <<'EOF'\nfor a in b:\n  print(a); print(b)\nEOF\nls";
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2383,7 +2450,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       output: [{ type: "text" as const, text }],
     });
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             send("delivered", '{"success":true,"message":"Sent."}'),
@@ -2423,7 +2490,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       />,
     );
     const calls = document.querySelectorAll<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     );
     const open = async (i: number) => {
       fireEvent.click(calls[i]!.querySelector("button")!);
@@ -2454,7 +2521,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "\n\n",
     );
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2470,7 +2537,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       />,
     );
     const call = document.querySelector<HTMLElement>(
-      '[data-slot="atif-transcript-call"]',
+      '[data-slot="trajectory-transcript-call"]',
     )!;
     expect(call.querySelector("button")!.textContent).toBe(
       "Message to Review+merge #11385",
@@ -2509,16 +2576,20 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("keeps a turn's row when earlier steps are added above it", () => {
     const step = (step_id: number, source: "user" | "agent", text: string) =>
-      ({ step_id, source, content: [{ type: "text", text }] }) as Step;
+      ({
+        step_id,
+        source,
+        content: [{ type: "text", text }],
+      }) as Step;
     const later = [
       step(5, "user", "Later question"),
       step(6, "agent", "Later answer"),
     ];
-    const { rerender } = render(<AtifTranscript document={doc(later)} />);
+    const { rerender } = render(<TrajectoryTranscript document={doc(later)} />);
     const prompt = screen.getByText("Later question").closest("li");
     const answer = screen.getByText("Later answer").closest("li");
     rerender(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           step(3, "user", "Earlier question"),
           step(4, "agent", "Earlier answer"),
@@ -2532,13 +2603,19 @@ for b in d['boards']: print(b['key'])" | tail -8`;
 
   it("keeps an agent turn's row when earlier agent steps join it", () => {
     const step = (step_id: number, text: string) =>
-      ({ step_id, source: "agent", content: [{ type: "text", text }] }) as Step;
+      ({
+        step_id,
+        source: "agent",
+        content: [{ type: "text", text }],
+      }) as Step;
     const { rerender } = render(
-      <AtifTranscript document={doc([step(5, "Fifth"), step(6, "Sixth")])} />,
+      <TrajectoryTranscript
+        document={doc([step(5, "Fifth"), step(6, "Sixth")])}
+      />,
     );
     const row = screen.getByText("Sixth").closest('li[aria-label="Agent"]');
     rerender(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([step(4, "Fourth"), step(5, "Fifth"), step(6, "Sixth")])}
       />,
     );
@@ -2572,7 +2649,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "</task-notification>",
     ].join("\n");
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           agent([
             {
@@ -2618,7 +2695,8 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(
       document
         .querySelector('[data-action-id="toolu_agent"]')!
-        .querySelector('[data-slot="atif-transcript-task-state"]')!.textContent,
+        .querySelector('[data-slot="trajectory-transcript-task-state"]')!
+        .textContent,
     ).toBe("done · 1m 05s");
     fireEvent.click(
       within(agentRow!).getByRole("button", { name: "Show call" }),
@@ -2627,7 +2705,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       document.activeElement?.closest('[data-action-id="toolu_agent"]'),
     ).toBeTruthy();
     const status = shellRow!.querySelector(
-      '[data-slot="atif-transcript-notice-status"]',
+      '[data-slot="trajectory-transcript-notice-status"]',
     );
     expect(status?.textContent).toBe("failed");
     expect(status?.className).toContain("text-red");
@@ -2665,7 +2743,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       ]),
     ]);
     trace.trajectories.push(child);
-    render(<AtifTranscript document={trace} />);
+    render(<TrajectoryTranscript document={trace} />);
     const row = screen.getByRole("button", { name: /Fix the parser/ });
     // Its steps open under it.
     expect(row.textContent).toContain("Show steps");
@@ -2709,17 +2787,17 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       ),
     );
     const { rerender } = render(
-      <AtifTranscript document={doc([agent([launch]), waiting])} />,
+      <TrajectoryTranscript document={doc([agent([launch]), waiting])} />,
     );
     const chip = () =>
       document.querySelector<HTMLElement>(
-        '[data-slot="atif-transcript-task-state"]',
+        '[data-slot="trajectory-transcript-task-state"]',
       )!;
     // Interim: still running, its words the latest update.
     expect(chip().dataset["state"]).toBe("running");
     const row = () =>
       document.querySelector<HTMLElement>(
-        '[data-slot="atif-transcript-call"] button',
+        '[data-slot="trajectory-transcript-call"] button',
       )!;
     fireEvent.click(row());
     let dialog = await screen.findByRole("dialog");
@@ -2730,7 +2808,9 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     fireEvent.click(row());
 
     rerender(
-      <AtifTranscript document={doc([agent([launch]), waiting, finished])} />,
+      <TrajectoryTranscript
+        document={doc([agent([launch]), waiting, finished])}
+      />,
     );
     // Finished: done, the final result first, the interim one folded under "Earlier updates".
     expect(chip().dataset["state"]).toBe("done");
@@ -2755,7 +2835,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
       "</task-notification>",
     ].join("\n");
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           { source: "system", content: [{ type: "text", text: xml }] },
         ])}
@@ -2829,7 +2909,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
         ],
       },
     );
-    render(<AtifTranscript document={document} />);
+    render(<TrajectoryTranscript document={document} />);
     const [inner, other] = screen.getAllByRole("listitem", {
       name: "Task notification",
     });
@@ -2854,7 +2934,7 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     const xml =
       '<task-notification><tool-use-id>t</tool-use-id><status>completed</status><summary>Agent "x" finished</summary><usage><subagent_tokens>424480</subagent_tokens>\n<tool_uses>6</tool_uses>\n<duration_ms>205680</duration_ms></usage></task-notification>';
     render(
-      <AtifTranscript
+      <TrajectoryTranscript
         document={doc([
           { source: "system", content: [{ type: "text", text: xml }] },
         ])}
