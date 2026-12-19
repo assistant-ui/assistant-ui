@@ -14,7 +14,7 @@ pnpm --filter with-flue dev
 
 Open [http://localhost:5173](http://localhost:5173), then send a message, attach an image, or select a suggestion. The conversation id is stored in the browser, so a reload reconnects to the same durable history. Use **New conversation** to generate a fresh id.
 
-The default model is `openai/gpt-4o-mini`. Set `MODEL_SPECIFIER` in `.env.local` to use another model supported by Flue, together with that provider's server-side environment variable.
+The default model is `openai/gpt-6-luna`. Set `MODEL_SPECIFIER` in `.env.local` to use another model supported by Flue, together with that provider's server-side environment variable.
 
 ## Client setup
 
@@ -69,7 +69,7 @@ The Flue agent selects the model. Flue reads `OPENAI_API_KEY` from the server en
 import { useModel } from "@flue/runtime";
 
 export function ChatAgent() {
-  useModel(process.env.MODEL_SPECIFIER ?? "openai/gpt-4o-mini");
+  useModel(process.env.MODEL_SPECIFIER ?? "openai/gpt-6-luna");
   return "You are a helpful assistant.";
 }
 ```
