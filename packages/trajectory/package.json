@@ -2,7 +2,7 @@
   "name": "@assistant-ui/trajectory",
   "version": "0.0.0",
   "private": true,
-  "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, and the transcript tree",
+  "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree and its React renderer",
   "keywords": [
     "trajectory",
     "agent",
@@ -27,6 +27,10 @@
     "./tree": {
       "types": "./dist/tree.d.ts",
       "default": "./dist/tree.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
     }
   },
   "main": "./dist/index.js",
@@ -45,18 +49,39 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@types/hast": "^3.0.5",
     "@types/unist": "^3.0.3",
     "cmdfold": "workspace:^",
+    "lucide-react": "^1.91.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-hast": "^13.2.2",
     "micromark-extension-gfm": "^3.0.0",
     "shiki": "^4.6.1"
   },
+  "peerDependencies": {
+    "@types/react": "*",
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
+    "@types/react": "^19.3.4",
     "hast-util-to-html": "^9.0.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "vitest": "^5.1.2"
   },
   "homepage": "https://www.assistant-ui.com/",
