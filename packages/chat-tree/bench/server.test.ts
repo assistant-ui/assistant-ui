@@ -67,6 +67,8 @@ it("server CPU per frame", async () => {
     ["incremental", ANSWER],
     ["incremental, a footnote first", NOTED],
   ] as const;
+  // One untimed run first, so the first row is not the one that pays for JIT warm-up.
+  await measure((i) => i, pieces(ANSWER));
   for (const [label, text] of runs)
     for (const [name, frameOf] of cases) {
       const deltas = pieces(text);
