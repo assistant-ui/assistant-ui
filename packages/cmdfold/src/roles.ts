@@ -324,7 +324,8 @@ const GH_SENDS = new Set(["f", "F", "field", "raw-field", "input"]);
 function cliRole(cmd: string, tokens: string[]): Role | undefined {
   const args = tokens.slice(1);
   if (cmd === "gh") {
-    const { options, words } = optionsOf(args, GH_TAKES);
+    const said = args.map(shellWord);
+    const { options, words } = optionsOf(said, GH_TAKES);
     if (words[0] === "api") {
       const method = lastOf(options, ["X", "method"]);
       if (method && method !== "GET") return "neutral";
@@ -503,6 +504,20 @@ const runsProgram = (setting: string) =>
   );
 /** `git diff --output=f` writes the diff to that file. */
 const GIT_WRITES_OUTPUT = /^--output(?:=|$)/;
+/** Options of git's looking subcommands that take the next word (`git log --grep --output`). */
+const GIT_READ_TAKES = new Set([
+  "-e",
+  "-S",
+  "-G",
+  "-L",
+  "--grep",
+  "--author",
+  "--committer",
+  "--max-count",
+  "--skip",
+  "--format",
+  "--output",
+]);
 /** Subcommands that only look when their first word is one of these (`git stash list`); `""` is none. */
 const GIT_READ_WORDS: Record<string, ReadonlySet<string>> = {
   stash: new Set(["list", "show"]),
@@ -565,6 +580,43 @@ const GIT_BRANCH_EDIT_FLAGS = new Set([
   "--edit-description",
 ]);
 
+/** A word as the program gets it, its quotes taken off (`'a b'`, `"x"y`); a `$` or backtick stays, for `UNSEEN`. */
+function shellWord(word: string): string {
+  let out = "";
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i]!;
+    if (c === "'") {
+      const end = word.indexOf("'", i + 1);
+      if (end < 0) return out + word.slice(i);
+      out += word.slice(i + 1, end);
+      i = end;
+    } else if (c === '"') {
+      for (i++; i < word.length && word[i] !== '"'; i++) {
+        if (word[i] === "\\" && /["\\$`]/.test(word[i + 1] ?? "")) i++;
+        out += word[i];
+      }
+    } else if (c === "\\" && i + 1 < word.length) out += word[++i];
+    else out += c;
+  }
+  return out;
+}
+
+/** The options of `args`, without the values of options in `takes` (`--sort -committerdate` is one option). */
+function optionsIn(
+  args: readonly string[],
+  takes: ReadonlySet<string>,
+): string[] {
+  const options: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    if (t === "--") break;
+    if (!t.startsWith("-")) continue;
+    options.push(t);
+    if (takes.has(t)) i++;
+  }
+  return options;
+}
+
 /** The words of `args` that aren't options, skipping the values of options in `takes`. */
 function wordsOf(
   args: readonly string[],
@@ -588,7 +640,8 @@ function wordsOf(
  * (`git -C ~/x grep`, `git -c core.pager=cat log`): an edit when it writes
  * the repository or its files, a read when it only looks.
  */
-function gitRole(args: string[]): Role {
+function gitRole(words: string[]): Role {
+  const args = words.map(shellWord);
   let i = 0;
   while (i < args.length && args[i]!.startsWith("-")) {
     const option = args[i]!.split("=", 1)[0]!;
@@ -612,7 +665,11 @@ function gitRole(args: string[]): Role {
   if (sub === undefined) return "read";
   if (GIT_EDIT.has(sub)) return "edit";
   if (GIT_READ.has(sub))
-    return rest.some((t) => GIT_WRITES_OUTPUT.test(t)) ? "edit" : "read";
+    return optionsIn(rest, GIT_READ_TAKES).some((t) =>
+      GIT_WRITES_OUTPUT.test(t),
+    )
+      ? "edit"
+      : "read";
   const looks = GIT_READ_WORDS[sub];
   if (looks) {
     const words = wordsOf(rest, GIT_WORD_TAKES);
@@ -622,24 +679,25 @@ function gitRole(args: string[]): Role {
   }
   switch (sub) {
     case "reflog":
-      return GIT_REFLOG_EDITS.has(rest.find((t) => !t.startsWith("-")) ?? "")
+      return GIT_REFLOG_EDITS.has(wordsOf(rest, GIT_READ_TAKES)[0] ?? "")
         ? "edit"
         : "read";
     case "fsck":
       return rest.includes("--lost-found") ? "edit" : "read";
     case "branch":
     case "tag": {
+      const options = optionsIn(rest, GIT_LIST_TAKES);
       const edits =
         sub === "branch"
-          ? hasShort(rest, "dDmMcCu") ||
-            rest.some(
+          ? hasShort(options, "dDmMcCu") ||
+            options.some(
               (t) =>
                 GIT_BRANCH_EDIT_FLAGS.has(t) ||
                 t.startsWith("--set-upstream-to="),
             )
-          : rest.some((t) => GIT_TAG_EDIT_FLAGS.test(t));
+          : options.some((t) => GIT_TAG_EDIT_FLAGS.test(t));
       if (edits) return "edit";
-      const lists = rest.some(
+      const lists = options.some(
         (t) => GIT_LISTS.test(t) || (sub === "tag" && GIT_TAG_VERIFIES.test(t)),
       );
       return lists || wordsOf(rest, GIT_LIST_TAKES).length === 0
@@ -647,8 +705,9 @@ function gitRole(args: string[]): Role {
         : "edit";
     }
     case "config": {
-      if (rest.some((t) => GIT_CONFIG_EDITS.test(t))) return "edit";
-      if (rest.some((t) => GIT_CONFIG_READS.test(t))) return "read";
+      const options = optionsIn(rest, GIT_CONFIG_TAKES);
+      if (options.some((t) => GIT_CONFIG_EDITS.test(t))) return "edit";
+      if (options.some((t) => GIT_CONFIG_READS.test(t))) return "read";
       const words = wordsOf(rest, GIT_CONFIG_TAKES);
       // `git config get|list` (git 2.46), or `git config key` reads it; a value sets it.
       if (words[0] === "get" || words[0] === "list") return "read";
@@ -1558,7 +1617,10 @@ function conventionalRole(tokens: string[]): Role | undefined {
   if (program.includes("/") || cmd.includes(".") || RUNS_OTHERS.has(cmd))
     return undefined;
   const known = KNOWN_CLIS[cmd];
-  const { words } = optionsOf(tokens.slice(1), known?.takes ?? NO_VALUES);
+  const { words } = optionsOf(
+    tokens.slice(1).map(shellWord),
+    known?.takes ?? NO_VALUES,
+  );
   const paths = (known?.reads ?? []).filter(
     (read): read is string => typeof read === "string" && read.includes(" "),
   );
