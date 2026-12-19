@@ -2192,6 +2192,70 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  examples/with-chat-tree:
+    dependencies:
+      '@ag-ui/core':
+        specifier: ^1.0.5
+        version: 1.0.5(zod@4.6.7)
+      '@ai-sdk/openai':
+        specifier: ^4.0.134
+        version: 4.0.134(zod@4.6.7)
+      '@assistant-ui/chat-tree':
+        specifier: workspace:*
+        version: link:../../packages/chat-tree
+      '@assistant-ui/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      ai:
+        specifier: ^7.1.5
+        version: 7.1.5(zod@4.6.7)
+      lucide-react:
+        specifier: ^1.91.0
+        version: 1.91.0(@types/react@19.3.4)(react@19.3.1)
+      next:
+        specifier: ^16.5.2
+        version: 16.5.2(@babel/core@8.1.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-unist-statepatch:
+        specifier: workspace:*
+        version: link:../../packages/react-unist-statepatch
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../../packages/x-buildutils
+      '@tailwindcss/postcss':
+        specifier: ^4.3.5
+        version: 4.3.5
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      postcss:
+        specifier: ^8.5.35
+        version: 8.5.35
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      tw-animate-css:
+        specifier: ^1.4.0
+        version: 1.4.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   examples/with-cloud:
     dependencies:
       '@ai-sdk/openai':
@@ -5018,6 +5082,58 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/chat-tree:
+    dependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:^
+        version: link:../markdown
+      '@assistant-ui/trajectory':
+        specifier: workspace:^
+        version: link:../trajectory
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      react-unist-statepatch:
+        specifier: workspace:^
+        version: link:../react-unist-statepatch
+      unist-util-statepatch:
+        specifier: workspace:^
+        version: link:../unist-util-statepatch
+    devDependencies:
+      '@ag-ui/core':
+        specifier: ^1.0.5
+        version: 1.0.5(zod@4.6.7)
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      ai:
+        specifier: ^7.1.5
+        version: 7.1.5(zod@4.6.7)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1(@noble/hashes@2.5.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/cli:
     dependencies:
       '@assistant-ui/agent-launcher':
@@ -5540,9 +5656,15 @@ importers:
 
   packages/markdown:
     dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       markdown-it:
         specifier: ^15.1.0
         version: 15.1.0
+      markdown-it-footnote:
+        specifier: ^4.0.0
+        version: 4.0.0
     devDependencies:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
@@ -6753,6 +6875,46 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/react-unist-statepatch:
+    dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      unist-util-statepatch:
+        specifier: workspace:^
+        version: link:../unist-util-statepatch
+    devDependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:*
+        version: link:../markdown
+      '@assistant-ui/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1(@noble/hashes@2.5.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/remote-components-cli:
     dependencies:
       '@assistant-ui/remote-components-react':
@@ -7234,6 +7396,9 @@ importers:
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../ai-sdk
+      '@assistant-ui/chat-tree':
+        specifier: workspace:*
+        version: link:../chat-tree
       '@assistant-ui/generative-ui':
         specifier: workspace:*
         version: link:../generative-ui
@@ -7312,6 +7477,9 @@ importers:
       react-syntax-highlighter:
         specifier: ^16.1.2
         version: 16.1.2(react@19.3.1)
+      react-unist-statepatch:
+        specifier: workspace:*
+        version: link:../react-unist-statepatch
       recharts:
         specifier: ^3.11.3
         version: 3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
@@ -8710,11 +8878,6 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
-    peerDependencies:
-      react: ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
 
   '@alto-os/host@0.0.2':
     resolution: {integrity: sha512-6/2/ehW7GJxrN0EBSk0TBVBMOEE/AoGQZeEdomnuelhO7USpG4BqJhWOd0gwT9dre7NE5/1FkXAa7kuVT2VqYQ==}
@@ -20058,6 +20221,9 @@ packages:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
     engines: {node: '>=16'}
 
+  markdown-it-footnote@4.0.0:
+    resolution: {integrity: sha512-WYJ7urf+khJYl3DqofQpYfEYkZKbmXmwxQV8c8mO/hGIhgZ1wOe7R4HLFNwqx7TjILbnC98fuyeSsin19JdFcQ==}
+
   markdown-it@15.1.0:
     resolution: {integrity: sha512-E6taz2PK9J4gjjLUWLEbUO3l6wnlxUMY4rD221N9SQgusthhVyumVewMFdH+qSnIvD6y4Gq5pcEpIhUCeVnsCQ==}
     hasBin: true
@@ -23321,6 +23487,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   tweetnacl@0.14.5:
     resolution: {integrity: sha512-KXXFFdAbFXY4geFIwoyNK+f5Z1b7swfXABfL7HXCmoIWMKU3dmS26672A4EeQtDzLKy7SXmfBu51JolvEKwtGA==}
@@ -38639,6 +38806,8 @@ snapshots:
       supports-hyperlinks: 5.0.0
 
   markdown-extensions@2.0.0: {}
+
+  markdown-it-footnote@4.0.0: {}
 
   markdown-it@15.1.0:
     dependencies:

@@ -1,0 +1,92 @@
+import type { Element } from "hast";
+import { createElement, type ReactNode } from "react";
+import type { Node } from "unist";
+import type { TreeComponentProps, TreeComponents } from "./renderer.tsx";
+
+/**
+ * hast for `TreeRenderer`: elements named by tag (`p`, `code`), every other
+ * node by type, their properties as React props, and components that draw
+ * the safe tags as themselves. Pass all three:
+ *
+ * ```tsx
+ * <TreeRenderer tree={store} nameOf={hastNameOf} propsOf={hastPropsOf}
+ *   components={{ ...hastComponents, h2: MyHeading }} />
+ * ```
+ */
+export const hastNameOf = (node: Node): string =>
+  node.type === "element" ? (node as Element).tagName : node.type;
+
+/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). */
+export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
+  if (node.type !== "element") return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries((node as Element).properties)) {
+    if (value === undefined || value === null || value === false) continue;
+    const name = /^data[A-Z]/.test(key)
+      ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
+      : /^aria[A-Z]/.test(key)
+        ? `aria-${key.slice(4).toLowerCase()}`
+        : key === "align"
+          ? "data-align"
+          : key;
+    out[name] = Array.isArray(value) ? value.join(" ") : value;
+  }
+  return out;
+}
+
+/** Tags drawn as themselves; an element with any other tag draws its children. */
+const TAGS = [
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "br",
+  "blockquote",
+  "ol",
+  "ul",
+  "li",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "pre",
+  "code",
+  "em",
+  "strong",
+  "del",
+  "sup",
+  "sub",
+  "section",
+  "span",
+  "div",
+  "img",
+];
+
+/** A link within the page, such as a footnote's, which stays in this tab. */
+const isFragment = (href: unknown): boolean =>
+  typeof href === "string" && href.startsWith("#");
+
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+const tag = (name: string) =>
+  function HastTag({ node: _, children, ...props }: TreeComponentProps) {
+    return createElement(name, props, children as ReactNode);
+  };
+
+export const hastComponents: TreeComponents = {
+  ...Object.fromEntries(TAGS.map((name) => [name, tag(name)])),
+  a: ({ node: _, children, ...props }: TreeComponentProps) => (
+    <a {...props} {...(!isFragment(props["href"]) && NEW_TAB)}>
+      {children as ReactNode}
+    </a>
+  ),
+  input: ({ node: _, children: __, ...props }: TreeComponentProps) => (
+    <input {...props} readOnly />
+  ),
+};

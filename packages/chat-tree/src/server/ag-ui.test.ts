@@ -1,0 +1,116 @@
+import { EventType, type BaseEvent } from "@ag-ui/core";
+import { describe, expect, it } from "vitest";
+import { readFrames } from "../__tests__/run.ts";
+import { fromAgUiEvents } from "./ag-ui.ts";
+import { Conversation } from "./conversation.ts";
+
+async function* events(): AsyncGenerator<BaseEvent> {
+  const e = (type: EventType, fields: object) =>
+    ({ type, ...fields }) as BaseEvent;
+  yield e(EventType.RUN_STARTED, { threadId: "t", runId: "r" });
+  yield e(EventType.REASONING_MESSAGE_START, {
+    messageId: "think",
+    role: "reasoning",
+  });
+  yield e(EventType.REASONING_MESSAGE_CONTENT, {
+    messageId: "think",
+    delta: "Look it *up*.",
+  });
+  yield e(EventType.TOOL_CALL_START, {
+    toolCallId: "c",
+    toolCallName: "get_weather",
+  });
+  yield e(EventType.TOOL_CALL_ARGS, { toolCallId: "c", delta: '{"city":"Pa' });
+  yield e(EventType.TOOL_CALL_ARGS, { toolCallId: "c", delta: 'ris"}' });
+  yield e(EventType.TOOL_CALL_END, { toolCallId: "c" });
+  yield e(EventType.TOOL_CALL_RESULT, {
+    messageId: "m2",
+    toolCallId: "c",
+    content: "sunny",
+  });
+  yield e(EventType.TEXT_MESSAGE_START, { messageId: "m", role: "assistant" });
+  yield e(EventType.TEXT_MESSAGE_CONTENT, {
+    messageId: "m",
+    delta: "# Sunny\n\nIt's ",
+  });
+  yield e(EventType.TEXT_MESSAGE_CONTENT, {
+    messageId: "m",
+    delta: "**warm**.",
+  });
+  yield e(EventType.TEXT_MESSAGE_END, { messageId: "m" });
+  yield e(EventType.RUN_FINISHED, { threadId: "t", runId: "r" });
+}
+
+describe("fromAgUiEvents", () => {
+  it("writes AG-UI events into the same tree as the AI SDK's", async () => {
+    const conversation = new Conversation("c");
+    await readFrames(conversation.run("Weather?", fromAgUiEvents(events())));
+    const assistant = conversation.tree.children[1]!;
+    expect(assistant.children).toEqual([
+      {
+        type: "reasoning",
+        children: [
+          {
+            type: "element",
+            tagName: "p",
+            properties: {},
+            children: [
+              { type: "text", value: "Look it " },
+              {
+                type: "element",
+                tagName: "em",
+                properties: {},
+                children: [{ type: "text", value: "up" }],
+              },
+              { type: "text", value: "." },
+            ],
+          },
+        ],
+      },
+      {
+        type: "tool-call",
+        id: "c",
+        name: "get_weather",
+        args: { city: "Paris" },
+        status: "done",
+        children: [{ type: "tool-result", value: "sunny" }],
+      },
+      {
+        type: "prose",
+        children: [
+          {
+            type: "element",
+            tagName: "h1",
+            properties: {},
+            children: [{ type: "text", value: "Sunny" }],
+          },
+          {
+            type: "element",
+            tagName: "p",
+            properties: {},
+            children: [
+              { type: "text", value: "It's " },
+              {
+                type: "element",
+                tagName: "strong",
+                properties: {},
+                children: [{ type: "text", value: "warm" }],
+              },
+              { type: "text", value: "." },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(conversation.tree.status).toBe("idle");
+  });
+
+  it("ends the run in error on RUN_ERROR", async () => {
+    async function* failing(): AsyncGenerator<BaseEvent> {
+      yield { type: EventType.RUN_ERROR, message: "boom" } as BaseEvent;
+    }
+    const conversation = new Conversation("c");
+    await readFrames(conversation.run("Hi", fromAgUiEvents(failing())));
+    expect(conversation.tree).toMatchObject({ status: "error", error: "boom" });
+  });
+});

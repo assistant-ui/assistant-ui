@@ -1,4 +1,9 @@
-import type { BlockNode, LineRange, RootNode } from "./ast";
+import type {
+  BlockNode,
+  FootnoteDefinitionNode,
+  LineRange,
+  RootNode,
+} from "./ast";
 import { closeOpenBlock } from "./complete";
 import { markdownTokenizer } from "./parse";
 import type { Tokenizer } from "./tokenizer/types";
@@ -18,7 +23,7 @@ type SessionState = {
   lineStarts: number[];
   settled: BlockNode[];
   open: BlockNode[];
-  /** Reference definitions resolve across blocks, so every update reparses the whole text. */
+  /** Reference and footnote definitions resolve across blocks, so every update reparses the whole text. */
   wholeText: boolean;
   root: RootNode;
 };
@@ -63,6 +68,7 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
     settled: BlockNode[],
     blocks: BlockNode[],
     wholeText: boolean,
+    footnotes?: FootnoteDefinitionNode[],
   ): RootNode => {
     const children = [...settled, ...blocks];
     // A block starting on the unfinished final line can still become a continuation of the block before it (`*` into `**`), so that block stays open too.
@@ -78,7 +84,7 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
       settled: children.slice(0, split),
       open: children.slice(split),
       wholeText,
-      root: { type: "root", children },
+      root: { type: "root", children, ...(footnotes && { footnotes }) },
     };
     return state.root;
   };
@@ -91,6 +97,7 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
       [],
       result.blocks,
       result.hasReferenceDefinitions,
+      result.footnotes,
     );
   };
 
@@ -154,7 +161,7 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
     const root: RootNode =
       closed === last
         ? raw
-        : { type: "root", children: [...raw.children.slice(0, -1), closed!] };
+        : { ...raw, children: [...raw.children.slice(0, -1), closed!] };
     projected = { raw, root };
     return root;
   };
