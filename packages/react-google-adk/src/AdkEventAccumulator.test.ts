@@ -857,6 +857,10 @@ describe("AdkEventAccumulator - finish reasons", () => {
     acc.processEvent(makeTextEvent("lo", true));
     const messages = acc.processEvent(makeEvent({ turnComplete: true }));
 
+    expect(acc.getMessageMetadata().get(messages[0]!.id)).toMatchObject({
+      usageMetadata: { promptTokenCount: 10 },
+    });
+
     expect(messages).toMatchObject([
       {
         content: [{ type: "text", text: "Hello" }],
