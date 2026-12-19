@@ -48,6 +48,8 @@ const tree = await highlight(toTree(document));
 
 Code is a hast `<code>` element with a `language-xx` class. `highlight` adds its colors as `data.tokens`: numbers read three at a time as `[gap, length, class]`, `class` an index into `TOKEN_CLASSES`. Anything that doesn't read `data.tokens` sees plain code. A shell command's folded structure (its pieces, statements and what only connects) is on its call, its script and heredoc bodies code elements of their own.
 
+A page that draws commands its own way reads them with the same helpers the tree is made with: `piecesOf` cuts a folded command (cmdfold's) into its bash and heredoc pieces, `statementsOf` matches the commands a run recorded to its lines, and `attachBefore` and `writtenText` give a heredoc that overwrites a file as a change.
+
 A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
 
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
