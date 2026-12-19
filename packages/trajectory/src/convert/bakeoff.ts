@@ -1,12 +1,12 @@
 // Bakeoff's record of each shell command a Claude Code run ran (apps/bakeoff/runner/commands.bash), onto the Bash calls
-// of an ATIF document. Claude Code keeps a call's overall result and output only; Bakeoff's run has, beside its session
+// of a trajectory document. Claude Code keeps a call's overall result and output only; Bakeoff's run has, beside its session
 // files, bakeoff/commands.jsonl (a line per simple command as it starts, with the status as it stands then) and
 // bakeoff/out/<call>.txt (the call's output, stdout and stderr together, as the shell wrote it). Each Bash action they
 // match gets an extension:
 //
 //   action.extensions["com.assistant-ui.bakeoff"] = { commands: [{ text, exit_code?, output?, truncated?, start_time, end_time? }] }
 //
-// The extension's namespace is Bakeoff's (ATIF keeps a producer's own fields under `extensions`, by namespace); the
+// The extension's namespace is Bakeoff's (a trajectory keeps a producer's own fields under `extensions`, by namespace); the
 // action's core fields stay Claude Code's. One entry per simple command bash ran, in the order they started: a loop's
 // body each time round, a subshell's and a $( )'s too (not a shell function's insides: its call is the command).
 // `text` is bash's own text of it (its words as written, bash's spacing around redirections, `>&2` as `1>&2`; a
@@ -19,7 +19,7 @@
 // byte that isn't UTF-8). `stdout` and `stderr` are that output told apart (io.c gives stderr an offset of its own).
 // `discarded` is what the command sent to /dev/null, which io.c keeps (bakeoff/null/). A call is matched by its
 // command's text, which the record keeps.
-import type { Action, AtifTrajectoriesDocument } from "atif-ui/atif";
+import type { Action, TrajectoryDocument } from "../types.ts";
 
 export const BAKEOFF_NAMESPACE = "com.assistant-ui.bakeoff";
 const LOG = "bakeoff/commands.jsonl";
@@ -399,7 +399,7 @@ function commandsOf(
  * they hold the record; a document without one is left as it was.
  */
 export function addBakeoffCommands(
-  doc: AtifTrajectoriesDocument,
+  doc: TrajectoryDocument,
   files: ReadonlyMap<string, string>,
 ): void {
   const log = files.get(LOG);

@@ -1,10 +1,6 @@
-// What packages/atif's converters share: the ATIF v2.0 draft revision their documents follow, and the steps every
-// converter takes to finish a document. ATIF is the Agent Trajectory Interchange Format of the Harbor framework
-// (Apache-2.0), drafted as RFC 0004 (https://github.com/harbor-framework/harbor/pull/4134). Its types are atif-ui's
-// (packages/atif-ui, copied from assistant-ui), at the revision below: the one copy of them in Alto, so a document a
-// converter writes is the document atif-ui draws.
+// What the converters share: the meta their documents carry, and the steps every converter takes to finish a document.
 import type {
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   DocumentMeta,
   FinalMetrics,
   Session,
@@ -12,26 +8,18 @@ import type {
   Step,
   StepMetrics,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
-
-/** The draft this package follows: RFC 0004 at this commit of its pull request (Dec 5, 2026), the one atif-ui's types
- * follow. packages/atif-ui/sync.mjs doesn't touch this file: when a sync moves atif-ui to another revision, a person
- * moves this one by hand. */
-export const RFC = {
-  rfc: "0004",
-  url: "https://github.com/harbor-framework/harbor/pull/4134",
-  revision: "67d6cacab343b5c376222409a9466fa01ed6cf53",
-} as const;
+} from "../types.ts";
+import { TRAJECTORY_SCHEMA_VERSION } from "../parse.ts";
 
 /** The extension namespace this package writes its own fields under (where a step came from in the raw file). */
 export const NAMESPACE = "com.assistant-ui.tracelake";
 
-/** What every converter's document says about itself: the draft revision it follows and the converter that wrote it. */
+/** What every converter's document says about itself: its schema version and the converter that wrote it. */
 export function documentMeta(converter: string): DocumentMeta {
   return {
-    schema_version: "ATIF-v2.0",
+    schema_version: TRAJECTORY_SCHEMA_VERSION,
     document_type: "trajectories",
-    extensions: { [NAMESPACE]: { converter, atif_rfc: { ...RFC } } },
+    extensions: { [NAMESPACE]: { converter } },
   };
 }
 
@@ -39,7 +27,7 @@ export function documentMeta(converter: string): DocumentMeta {
 const INTERRUPTED_MS = 6 * 3600_000;
 
 /**
- * Phase 3 of the draft's consolidation for one trajectory whose steps are final: step ids 1..N, start and end time,
+ * The consolidation of one trajectory whose steps are final: step ids 1..N, start and end time,
  * the rollup of the steps' metrics, and a status from the last step when none was set. It doesn't depend on when it
  * runs: a converter whose readers want an old "running" one to read "interrupted" applies interrupted after.
  */
@@ -119,11 +107,11 @@ export function interrupted(t: TrajectoryWithSteps): TrajectoryWithSteps {
 }
 
 /**
- * The step of a trajectory's parent that started it (the step holding parent_action_id): the one piece of the draft's
- * lineage a reader can't work out from parent_trajectory_id alone (atif-ui's atifLineage derives ancestors, depth and
- * children itself).
+ * The step of a trajectory's parent that started it (the step holding parent_action_id): the one piece of the
+ * lineage a reader can't work out from parent_trajectory_id alone (a reader derives ancestors, depth and children
+ * itself).
  */
-export function link(doc: AtifTrajectoriesDocument): AtifTrajectoriesDocument {
+export function link(doc: TrajectoryDocument): TrajectoryDocument {
   const byId = new Map(doc.trajectories.map((t) => [t.trajectory_id, t]));
   for (const t of doc.trajectories) {
     const parent = t.trajectory.parent_trajectory_id
@@ -142,7 +130,7 @@ export function link(doc: AtifTrajectoriesDocument): AtifTrajectoriesDocument {
   return doc;
 }
 
-/** A session's rollup over its trajectories' steps (the draft's Session.final_metrics: native steps only). */
+/** A session's rollup over its trajectories' steps (Session.final_metrics: native steps only). */
 export function sessionOf(
   session_id: string,
   title: string | undefined,
@@ -270,7 +258,7 @@ export interface FileRole {
  * a log. Apart from Converter so a program that only sorts and indexes files (Tracelake's CLI) carries no converter.
  */
 export interface AgentFiles {
-  /** The agent's name in ATIF (agent.name) and in Tracelake. */
+  /** The agent's name in a trajectory (agent.name) and in Tracelake. */
   agent: string;
   /** The file at this path of the agent's store (relative, "/"-separated), or undefined when it isn't a session's. */
   roleOf(path: string): FileRole | undefined;
@@ -278,10 +266,10 @@ export interface AgentFiles {
   summarize(summary: FileSummary, line: string): void;
 }
 
-/** An agent's converter: its files (AgentFiles), and a session's ATIF document. */
+/** An agent's converter: its files (AgentFiles), and a session's document. */
 export interface Converter extends AgentFiles {
   /** A session's files (path in the store, their bytes as text), in any number: the document of what's there. */
-  convert(files: ReadonlyMap<string, string>): AtifTrajectoriesDocument;
+  convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 }
 
 /**
@@ -298,8 +286,8 @@ export function traceFiles(
 }
 
 /**
- * One agent log to one ATIF trajectory, a line at a time: what a converter runs over a whole log (foldText) and a live
- * reader (packages/atif-tail) runs as the log grows, so a log read in chunks cut anywhere gives the trajectory the log
+ * One agent log to one trajectory, a line at a time: what a converter runs over a whole log (foldText) and a live
+ * reader runs as the log grows, so a log read in chunks cut anywhere gives the trajectory the log
  * read whole gives. Claude Code's (claude-code-fold.ts), Antigravity's (antigravity.ts) and Codex's (codex.ts).
  */
 export interface LogFold {
@@ -340,8 +328,8 @@ export function oneLogDocument(
   trajectories: TrajectoryWithSteps[],
   session: string | undefined,
   title?: string,
-): AtifTrajectoriesDocument {
-  const doc: AtifTrajectoriesDocument = {
+): TrajectoryDocument {
+  const doc: TrajectoryDocument = {
     meta: documentMeta(converter),
     trajectories,
   };

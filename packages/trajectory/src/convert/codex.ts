@@ -1,4 +1,4 @@
-// Codex's (OpenAI's codex CLI's) threads to ATIF v2.0 (atif.ts), a line at a time.
+// Codex's (OpenAI's codex CLI's) threads to trajectories, a line at a time.
 //
 // Where Codex keeps a thread, relative to its home ($CODEX_HOME, else ~/.codex; harness-launcher gives each account one
 // of its own):
@@ -28,12 +28,12 @@
 // content items) this follows. A sub-agent's thread is a rollout of its own; this reads one thread.
 import type {
   Action,
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   CanonicalAction,
   OutputContentPart,
   Step,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
+} from "../types.ts";
 import {
   NAMESPACE,
   finish,
@@ -42,14 +42,14 @@ import {
   oneLogDocument,
   type FileRole,
   type LogFold,
-} from "./atif.ts";
+} from "./shared.ts";
 
 const CONVERTER = "codex@1";
 const ROLLOUT =
   /^rollout-.+-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
 
 /** A rollout by its path in a Codex home: the thread it is. */
-export function roleOf(path: string): FileRole | undefined {
+function roleOf(path: string): FileRole | undefined {
   const parts = path.split("/");
   if (parts.some((p) => !p || p === "." || p === "..")) return undefined;
   const dated =
@@ -146,7 +146,7 @@ function commandOf(v: unknown): string | undefined {
   return v.join(" ");
 }
 
-/** A call's canonical overlay (the draft's Supplemental 0004-A), for Codex's shell tools and its web search. */
+/** A call's canonical overlay , for Codex's shell tools and its web search. */
 function canonicalOf(name: string, args: Json): CanonicalAction | undefined {
   if (
     name === "shell" ||
@@ -177,7 +177,7 @@ export interface CodexFoldOptions {
   session: string;
 }
 
-/** A rollout to one trajectory, a line at a time (atif.ts's LogFold). Codex only appends, so it never asks for a replay. */
+/** A rollout to one trajectory, a line at a time (shared.ts's LogFold). Codex only appends, so it never asks for a replay. */
 export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   const steps: Step[] = [];
   const calls = new Map<string, { action: Action; step: Step }>();
@@ -503,9 +503,7 @@ export const codexSessionDocument = (
 ) => oneLogDocument(CONVERTER, trajectories, session);
 
 /** A thread's document from its rollout (path in the Codex home → text). */
-export function convert(
-  files: ReadonlyMap<string, string>,
-): AtifTrajectoriesDocument {
+function convert(files: ReadonlyMap<string, string>): TrajectoryDocument {
   const trajectories: TrajectoryWithSteps[] = [];
   for (const [path, text] of files) {
     const role = roleOf(path);
@@ -522,5 +520,5 @@ export function convert(
   return codexSessionDocument(trajectories, trajectories[0]?.session_id);
 }
 
-/** Codex's files and converter. Not in index.ts's `converters`: Tracelake doesn't collect Codex's homes. */
+/** Codex's files and converter. Not in convert.ts's `converters`: Tracelake doesn't collect Codex's homes. */
 export const codex = { agent: "codex", roleOf, convert };

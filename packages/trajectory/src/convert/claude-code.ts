@@ -1,4 +1,4 @@
-// Claude Code's session files to ATIF v2.0 (atif.ts), and the summary Tracelake lists them by.
+// Claude Code's session files to trajectories, and the summary Tracelake lists them by.
 //
 // Where Claude Code keeps them, relative to ~/.claude/projects (or $CLAUDE_CONFIG_DIR/projects):
 //
@@ -14,11 +14,11 @@
 // A log is a tree through uuid/parentUuid. What the converter reads of it, by line type:
 //
 //   assistant   one Anthropic API message, written as several lines, one per content block, each repeating the same
-//               message.id and the usage so far: they fold into one agent step (the draft's R7), whose metrics are the
+//               message.id and the usage so far: they fold into one agent step, whose metrics are the
 //               last line's (snapshot-replaced, never summed). thinking keeps its signature; tool_use opens an action.
 //   user        a prompt (a user step; isMeta lines and promptSource "system" ones, which Claude Code writes itself, such
 //               as a background task's <task-notification>, a system step), or tool_result
-//               blocks: each one's output, error and end time go onto the action it answers (R2), with a persisted
+//               blocks: each one's output, error and end time go onto the action it answers, with a persisted
 //               output's whole text from tool-results/ when the bundle has it. A sub-agent's result names its agent,
 //               which becomes the action's canonical.subagent.trajectory_id.
 //   system      compact_boundary: a system step with compaction (tokens before and after; the isCompactSummary user
@@ -42,10 +42,10 @@
 // The steps are built by claudeCodeFold (claude-code-fold.ts), a line at a time, so a live reader that folds a log as
 // it grows gets the document convert gives for the same lines.
 import type {
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   FinalMetrics,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
+} from "../types.ts";
 import { addBakeoffCommands } from "./bakeoff.ts";
 import {
   documentMeta,
@@ -59,7 +59,7 @@ import {
   type FileSummary,
   type Usage,
   stretchTimes,
-} from "./atif.ts";
+} from "./shared.ts";
 import {
   claudeCodeFold,
   isObj,
@@ -164,7 +164,7 @@ export function sessionDocument(
   session: string | undefined,
   title: string | undefined,
   cost: number | undefined,
-): AtifTrajectoriesDocument {
+): TrajectoryDocument {
   const owner = new Map<string, string>();
   for (const t of trajectories)
     for (const s of t.steps)
@@ -175,7 +175,7 @@ export function sessionDocument(
       : undefined;
     if (by && by !== t.trajectory_id) t.trajectory.parent_trajectory_id = by;
   }
-  const doc: AtifTrajectoriesDocument = {
+  const doc: TrajectoryDocument = {
     meta: documentMeta(CONVERTER),
     trajectories,
   };
@@ -194,9 +194,7 @@ export function sessionDocument(
  * and one per sub-agent log given. A sub-agent whose log isn't given still shows as its parent's action, naming it. A
  * trajectory that reads as running with nothing new for hours reads "interrupted".
  */
-export function convert(
-  files: ReadonlyMap<string, string>,
-): AtifTrajectoriesDocument {
+function convert(files: ReadonlyMap<string, string>): TrajectoryDocument {
   const trajectories: TrajectoryWithSteps[] = [];
   let title: string | undefined;
   let cost: number | undefined;

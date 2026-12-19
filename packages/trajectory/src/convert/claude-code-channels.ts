@@ -4,7 +4,7 @@
 //
 //   - a person's message relayed by the channel (a board's `message` from a person other than the board, or a
 //     `session.message`; a JSON body with `text` and `from`) is a user step: their words, with where they came from
-//     in atif-ui's message extension (MESSAGE_NAMESPACE `via`: `Simon · LIFE-12`, `Simon · session`), so it reads as
+//     in the transcript's message extension (MESSAGE_NAMESPACE `via`: `Simon · LIFE-12`, `Simon · session`), so it reads as
 //     a message that came through the channel, not one typed to the agent. A session message doesn't name its sender;
 //     it's the board's owner, by the name the board's own messages gave them earlier in the log (`memo`);
 //   - anything else is a system step whose first line says what came (`board · step.outcome: …`,
@@ -13,7 +13,7 @@
 // The block's source, attributes and whole body (a JSON event as it came) go in the step's extensions (`channel`), so
 // nothing of it is lost: the step's text is only what a transcript shows of it.
 
-/** atif-ui's extension for a user step that came through a channel (its transcript's MESSAGE_NAMESPACE). */
+/** The transcript's extension for a user step that came through a channel (its transcript's MESSAGE_NAMESPACE). */
 export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
 export interface ChannelStep {

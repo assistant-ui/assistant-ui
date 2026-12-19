@@ -1,4 +1,4 @@
-// Antigravity CLI's (agy's) conversations to ATIF v2.0 (atif.ts), and the summary Tracelake lists them by.
+// Antigravity CLI's (agy's) conversations to trajectories, and the summary Tracelake lists them by.
 //
 // Where agy keeps a conversation, relative to ~/.gemini/antigravity-cli:
 //
@@ -28,14 +28,14 @@
 // src/harbor/agents/installed/antigravity_cli.py at 88861296) reads agy 1.1.x transcripts, whose records differ; only
 // its mapping of run_command to a shell action carries over.
 //
-// agy only appends to the transcript, so it is read a line at a time (antigravityFold, atif.ts's LogFold): convert runs
-// the fold over the whole file, and a live reader (packages/atif-tail) runs it as the file grows, for the same document.
+// agy only appends to the transcript, so it is read a line at a time (antigravityFold, shared.ts's LogFold): convert runs
+// the fold over the whole file, and a live reader runs it as the file grows, for the same document.
 import type {
   Action,
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   Step,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
+} from "../types.ts";
 import { channelSteps } from "./claude-code-channels.ts";
 import {
   NAMESPACE,
@@ -49,7 +49,7 @@ import {
   type FileSummary,
   type LogFold,
   stretchTimes,
-} from "./atif.ts";
+} from "./shared.ts";
 
 /** agy names a model with its effort level: "gemini-4-neon-medium" is gemini-4-neon at medium effort. */
 function modelOf(id: string): {
@@ -143,7 +143,7 @@ export interface AntigravityFoldOptions {
 }
 
 /**
- * agy's transcript to one trajectory, a line at a time (atif.ts's LogFold). agy only appends to it, a step per line, so
+ * agy's transcript to one trajectory, a line at a time (shared.ts's LogFold). agy only appends to it, a step per line, so
  * a line changes nothing before it but the action whose run it is: the fold never asks for a replay.
  */
 export function antigravityFold({
@@ -387,9 +387,7 @@ export const antigravitySessionDocument = (
   session: string | undefined,
 ) => oneLogDocument(CONVERTER, trajectories, session);
 
-export function convert(
-  files: ReadonlyMap<string, string>,
-): AtifTrajectoriesDocument {
+function convert(files: ReadonlyMap<string, string>): TrajectoryDocument {
   const trajectories: TrajectoryWithSteps[] = [];
   for (const [path, text] of files) {
     const role = roleOf(path);

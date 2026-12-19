@@ -1,18 +1,18 @@
-// The converters to ATIF v2.0 (whose types are atif-ui's), by agent name: what an app that holds agents' raw trace files (Tracelake)
+// The converters to trajectories, by agent name: what an app that holds agents' raw trace files (Tracelake)
 // reads them with. Each converter knows its agent's files: which session a file belongs to, the summary of a log, and
 // a session's document.
-import { antigravity, antigravityFiles } from "./antigravity.ts";
-import type { AgentFiles, Converter } from "./atif.ts";
-import { claudeCode, claudeCodeFiles } from "./claude-code.ts";
-import { fromTracehub } from "./tracehub.ts";
+import { antigravity, antigravityFiles } from "./convert/antigravity.ts";
+import type { AgentFiles, Converter } from "./convert/shared.ts";
+import { claudeCode, claudeCodeFiles } from "./convert/claude-code.ts";
+import { fromTracehub } from "./convert/tracehub.ts";
 
-export * from "./atif.ts";
-export { BAKEOFF_NAMESPACE, type BakeoffCommand } from "./bakeoff.ts";
+export * from "./convert/shared.ts";
+export { BAKEOFF_NAMESPACE, type BakeoffCommand } from "./convert/bakeoff.ts";
 export type {
   TracehubMessage,
   TracehubSession,
   TracehubTurn,
-} from "./tracehub.ts";
+} from "./convert/tracehub.ts";
 export { antigravity, claudeCode, fromTracehub };
 
 // Keyed by the AgentFiles' names: reading claudeCode.agent here would keep each converter in a bundle that uses none.
@@ -28,20 +28,20 @@ export const agentFiles: Record<string, AgentFiles> = {
 export {
   sessionDocument as claudeCodeSessionDocument,
   subagentOf as claudeCodeSubagentOf,
-} from "./claude-code.ts";
+} from "./convert/claude-code.ts";
 export {
   claudeCodeFold,
   type ClaudeCodeFold,
   type ClaudeCodeFoldOptions,
-} from "./claude-code-fold.ts";
+} from "./convert/claude-code-fold.ts";
 export {
   antigravityFold,
   antigravitySessionDocument,
   type AntigravityFoldOptions,
-} from "./antigravity.ts";
+} from "./convert/antigravity.ts";
 export {
   codex,
   codexFold,
   codexSessionDocument,
   type CodexFoldOptions,
-} from "./codex.ts";
+} from "./convert/codex.ts";

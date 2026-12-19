@@ -1,16 +1,16 @@
 // A TraceHub session (what the tracehub CLI uploads for one agent session at one commit, assistant-ui/tracehub's
-// src/protocol/trace.ts) as an ATIF document, so TraceHub's page draws it with atif-ui as Tracelake does. TraceHub keeps
+// src/protocol/trace.ts) as a trajectory document, so TraceHub's page draws it as Tracelake does. TraceHub keeps
 // less than an agent's own files: each turn's messages (the person's, the agent's replies, the harness's), the lines
 // its edits added and removed per file, and the sub-agents it started, each with its own turns. So a step here is one
 // message, a turn's file changes are file_write actions on its last reply, and each sub-agent is a trajectory of its
 // own, started by a subagent action on that reply. There are no tool calls, token counts or costs to show.
 import type {
   Action,
-  AtifTrajectoriesDocument,
+  TrajectoryDocument,
   ContentPart,
   Step,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
+} from "../types.ts";
 import {
   documentMeta,
   finish,
@@ -18,7 +18,7 @@ import {
   link,
   NAMESPACE,
   sessionOf,
-} from "./atif.ts";
+} from "./shared.ts";
 
 /** TraceHub's shapes, as much of them as this reads (its protocol/trace.ts). */
 export interface TracehubMessage {
@@ -60,10 +60,8 @@ function content(m: TracehubMessage): ContentPart[] {
   return parts;
 }
 
-/** The session's ATIF document: one finished trajectory for the session and one for each sub-agent under it, all in one ATIF session. */
-export function fromTracehub(
-  session: TracehubSession,
-): AtifTrajectoriesDocument {
+/** The session's document: one finished trajectory for the session and one for each sub-agent under it, all in one session. */
+export function fromTracehub(session: TracehubSession): TrajectoryDocument {
   const trajectories: TrajectoryWithSteps[] = [];
 
   /** One trajectory from its turns; `path` is its place in the session ("" for the session, "3.0" for a sub-agent). */
@@ -161,7 +159,7 @@ export function fromTracehub(
   };
 
   walk(session.id, session.turns, "", session.agent);
-  const doc: AtifTrajectoriesDocument = {
+  const doc: TrajectoryDocument = {
     meta: documentMeta("tracehub"),
     sessions: [sessionOf(session.id, session.title, trajectories)],
     trajectories,

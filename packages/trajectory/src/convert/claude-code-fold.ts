@@ -1,5 +1,5 @@
-// Claude Code's log to one ATIF trajectory, a line at a time: the fold that convert (claude-code.ts) runs over a whole
-// log, and that a live reader (packages/atif-tail) runs as the log grows, so a log read in chunks cut anywhere gives
+// Claude Code's log to one trajectory, a line at a time: the fold that convert (claude-code.ts) runs over a whole
+// log, and that a live reader runs as the log grows, so a log read in chunks cut anywhere gives
 // the same trajectory as the log read whole.
 //
 // The winning path (claude-code.ts says which lines it is) is kept as the log grows: every line with a uuid is a node
@@ -18,7 +18,7 @@
 // The document doesn't depend on when it was made: a trajectory still running reads as running (convert marks an
 // old one "interrupted" for the pages that read it whole). Every step keeps its own model; the trajectory's model is
 // the one most output came from.
-import { lineCounts } from "alto-ui/diff-counts";
+import { lineCounts } from "./line-counts.ts";
 import type {
   Action,
   CanonicalAction,
@@ -28,8 +28,8 @@ import type {
   Step,
   StepMetrics,
   TrajectoryWithSteps,
-} from "atif-ui/atif";
-import { NAMESPACE, finish, type LogFold, type Usage } from "./atif.ts";
+} from "../types.ts";
+import { NAMESPACE, finish, type LogFold, type Usage } from "./shared.ts";
 import {
   MESSAGE_NAMESPACE,
   channelSteps,
@@ -41,10 +41,10 @@ export const isObj = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const str = (v: unknown): string | undefined =>
   typeof v === "string" ? v : undefined;
-export const num = (v: unknown): number | undefined =>
+const num = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
-/** An Anthropic usage as the draft counts it: input inclusive of the cache reads and writes. */
+/** An Anthropic usage as a trajectory counts it: input inclusive of the cache reads and writes. */
 export function usageFrom(u: unknown): Usage | undefined {
   if (!isObj(u)) return undefined;
   const input = num(u.input_tokens) ?? 0;
@@ -111,13 +111,13 @@ const STOP: Record<string, string> = {
   model_context_window_exceeded: "context_limit",
 };
 
-/** The lines an edit adds and deletes, counted as Alto counts a file's (alto-ui's lineCounts). */
+/** The lines an edit adds and deletes, counted as a diff view counts a file's (lineCounts). */
 function changed(before = "", after = ""): [added: number, deleted: number] {
   const { add, del } = lineCounts(before, after);
   return [add, del];
 }
 
-/** A tool call's canonical overlay (the draft's Supplemental 0004-A), for the tools Claude Code ships. */
+/** A tool call's canonical overlay , for the tools Claude Code ships. */
 function canonicalOf(
   name: string,
   input: Json,
@@ -310,7 +310,7 @@ const STEP_TYPES = new Set(["user", "assistant", "system"]);
  *
  *   human (or none)        the person's words: a user step
  *   channel                a channel's notification (claude-code-channels.ts): meta, as Claude Code marks its own
- *   task-notification      a background task's end: a system row, the `<task-notification>` as it came (atif-ui reads
+ *   task-notification      a background task's end: a system row, the `<task-notification>` as it came (the transcript reads
  *                          its call's id, status, summary and result from it)
  *   peer                   another agent's message: a system row, `<agent>: <message>`
  *   anything else          a system row with the prompt as it came; never the person's words
@@ -423,7 +423,7 @@ interface Pending {
 }
 
 /** The fold of one log. Read `steps` for the trajectory's steps so far, `changed` for those that changed. */
-/** Claude Code's fold: a LogFold (atif.ts) with its title and reported cost. */
+/** Claude Code's fold: a LogFold (shared.ts) with its title and reported cost. */
 export type ClaudeCodeFold = LogFold;
 
 export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
