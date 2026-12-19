@@ -2,6 +2,7 @@ interface Command {
   line: number;
   endLine: number;
   role: Role;
+  structure: number[];
   quiet: number[];
 }
 

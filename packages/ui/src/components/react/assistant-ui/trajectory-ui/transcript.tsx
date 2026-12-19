@@ -2730,6 +2730,9 @@ const recordedCommands = (action: Action) => {
  */
 function tidy(node: HastElement, line: string, column: number, short: boolean) {
   let at = column;
+  // Where the line's text starts after its indentation: no row may break there, or a long first word (an
+  // `X=…` assignment) wraps to a row of its own below an empty one.
+  const start = line.length - line.trimStart().length;
   const visit = (parent: HastElement) => {
     parent.children = parent.children.flatMap((child): HastContent[] => {
       if (child.type === "element") {
@@ -2740,31 +2743,43 @@ function tidy(node: HastElement, line: string, column: number, short: boolean) {
       const text = child.value;
       const from = at;
       at += text.length;
-      const before = (i: number) => line[from + i - 1] ?? " ";
-      if (!short) return [{ type: "text", value: glued(text, before(0)) }];
-      return shortRuns(text, line, from).map((run): HastContent => {
-        if (!("path" in run))
-          return { type: "text", value: glued(run.text, before(run.at)) };
-        const rest = run.at + run.path.hidden.length;
-        return {
-          type: "element",
-          tagName: "span",
-          properties: {
-            title: run.path.title,
-            "data-short": run.path.shown,
-            class: "before:content-[attr(data-short)]",
+      const k = start - from;
+      if (start > 0 && k >= 0 && k < text.length) {
+        const [head, tail] = [text.slice(0, k), text.slice(k)];
+        return [
+          ...(head ? runsOf(head, from) : []),
+          { type: "text", value: "\u2060" },
+          ...runsOf(tail, from + k),
+        ];
+      }
+      return runsOf(text, from);
+    });
+  };
+  const runsOf = (text: string, from: number): HastContent[] => {
+    const before = (i: number) => line[from + i - 1] ?? " ";
+    if (!short) return [{ type: "text", value: glued(text, before(0)) }];
+    return shortRuns(text, line, from).map((run): HastContent => {
+      if (!("path" in run))
+        return { type: "text", value: glued(run.text, before(run.at)) };
+      const rest = run.at + run.path.hidden.length;
+      return {
+        type: "element",
+        tagName: "span",
+        properties: {
+          title: run.path.title,
+          "data-short": run.path.shown,
+          class: "before:content-[attr(data-short)]",
+        },
+        children: [
+          {
+            type: "element",
+            tagName: "span",
+            properties: { style: "display:none" },
+            children: [{ type: "text", value: run.path.hidden }],
           },
-          children: [
-            {
-              type: "element",
-              tagName: "span",
-              properties: { style: "display:none" },
-              children: [{ type: "text", value: run.path.hidden }],
-            },
-            { type: "text", value: glued(run.rest, before(rest)) },
-          ],
-        };
-      });
+          { type: "text", value: glued(run.rest, before(rest)) },
+        ],
+      };
     });
   };
   visit(node);

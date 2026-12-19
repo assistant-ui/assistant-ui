@@ -597,6 +597,11 @@ function commandsOf(line: string, depth = 0): string[][] {
   };
   const atCommandStart = () =>
     word === "" && commands[commands.length - 1]!.length === 0;
+  /** Past a case arm's pattern (`completed*)`, `a|b)`, `(x)`) that starts at `i`, or `i`: a pattern runs nothing. */
+  const pastPattern = (i: number): number => {
+    const m = CASE_PATTERN.exec(line.slice(i));
+    return m ? i + m[0].length : i;
+  };
   /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
   const substitution = (i: number): number => {
     const end = closeOf(line, i + 2);
@@ -639,6 +644,12 @@ function commandsOf(line: string, depth = 0): string[][] {
     if (/\s/.test(c)) {
       push();
       i++;
+      // `case WORD in`: the first arm's pattern follows.
+      const current = commands[commands.length - 1]!;
+      if (current[0] === "case" && current.at(-1) === "in") {
+        commands.push([]);
+        i = pastPattern(i);
+      }
       continue;
     }
     // A comment runs to the end of the line.
@@ -727,6 +738,8 @@ function commandsOf(line: string, depth = 0): string[][] {
       target = false;
       commands.push([]);
       i += control[0].length;
+      // `;;` ends a case arm: the next arm's pattern follows.
+      if (control[0] === ";;") i = pastPattern(i + (line[i] === "&" ? 1 : 0));
       continue;
     }
     word += c;
@@ -736,8 +749,48 @@ function commandsOf(line: string, depth = 0): string[][] {
   return [...commands, ...inner].filter((words) => words.length > 0);
 }
 
+/** A case arm's pattern and its `)`, blanks before it: words joined by `|`, optionally opened by `(`. */
+const CASE_PATTERN = /^\s*\(?\s*[^\s()|;&<>]+(?:\s*\|\s*[^\s()|;&<>]+)*\s*\)/;
+
+/** A case arm's line (`completed*) break;;`) without its pattern: what the arm runs. */
+export const armOf = (line: string) => line.replace(CASE_PATTERN, "");
+
 const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
 const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
+/** Package managers' subcommands that run a package's program: `pnpm exec`, `yarn dlx`, `bun x`. */
+const RUNNER_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  pnpm: new Set(["exec", "dlx"]),
+  yarn: new Set(["exec", "dlx"]),
+  npm: new Set(["exec"]),
+  bun: new Set(["x"]),
+};
+/** A runner's options that take the next word: the package to install (`npx -p wrangler wrangler …`). */
+const RUNNER_TAKES = new Set(["-p", "--package", "-c", "--call"]);
+
+/**
+ * The program a package runner runs, and its words (`npx --no-install
+ * wrangler@4 deployments list` → `wrangler deployments list`), or none when
+ * the words aren't a runner's.
+ */
+function programOf(tokens: readonly string[]): string[] | undefined {
+  const [first = "", second = ""] = tokens;
+  const name = first.split("/").pop()!;
+  let i: number;
+  if (RUNNER_VERBS.has(name)) i = 1;
+  else if (RUNNER_SUBCOMMANDS[name]?.has(second)) i = 2;
+  else return undefined;
+  while (i < tokens.length && tokens[i]!.startsWith("-")) {
+    if (tokens[i] === "--") {
+      i++;
+      break;
+    }
+    i += RUNNER_TAKES.has(tokens[i]!) ? 2 : 1;
+  }
+  const program = tokens[i];
+  if (!program) return undefined;
+  // A package spec's version (`wrangler@4`, `@scope/cli@1.2`) isn't the program's name.
+  return [program.replace(/(?<=.)@[^/]*$/, ""), ...tokens.slice(i + 1)];
+}
 const RUNNER_BOOL_FLAGS = new Set([
   "-y",
   "--yes",
@@ -1037,7 +1090,18 @@ const KNOWN_CLIS: Record<string, KnownCli> = {
     },
   },
   wrangler: {
-    reads: ["tail", "kv key get", "kv:key get"],
+    reads: [
+      "tail",
+      "whoami",
+      "kv key get",
+      "kv:key get",
+      "kv key list",
+      "kv:key list",
+      "deployments list",
+      "deployments status",
+      "versions list",
+      "versions view",
+    ],
     takes: { short: "ce", long: new Set(["config", "env", "cwd"]) },
   },
   gcloud: {
@@ -1164,6 +1228,9 @@ function commandRole(words: string[]): Role | undefined {
       while (tokens[0]?.startsWith("-")) tokens.shift();
       tokens.shift();
     }
+    // `npx --yes wrangler@4 …`, `pnpm exec tsc`: the program a package runner runs.
+    const ran = programOf(tokens);
+    if (ran) tokens.splice(0, tokens.length, ...ran);
   }
   const cmd = tokens[0]?.split("/").pop();
   // Only assignments (`x=1`, `f=$(…)`): a read, its substitutions commands of their own.
@@ -1171,6 +1238,8 @@ function commandRole(words: string[]): Role | undefined {
   if (DECLARES.has(cmd)) return "read";
   // A loop's header only names its words; a substitution in them is a command of its own.
   if (cmd === "for" || cmd === "select") return "read";
+  // `case WORD in`: matching changes no file; its arms (and a substitution in its word) are commands of their own.
+  if (cmd === "case") return "read";
   if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
   // `perl -pi -e '…' f`, `ruby -i -pe`: in place, whatever the code.
   if (
@@ -1338,15 +1407,21 @@ function closerOf(lines: readonly string[], opener: PlacedCommand): number {
  * - A `cd`, `pushd` or `popd` reads only when every command after it in its
  *   group reads too; one that a write or a build runs after is `"neutral"`,
  *   since that command depends on it.
- * - `quiet` holds the structure lines (`done`, `fi`, `else`, a group's `)`)
- *   of each loop, `if` or group laid over several lines whose commands all
- *   read, each with the index of the command on its opening line, so the
- *   whole compound reads as quiet as its commands.
+ * - A loop, `if`, case or group laid over several lines takes the role of
+ *   all it runs on its opening command: an edit when any edits, a read when
+ *   every one reads, else neutral.
+ * - `structure` holds its structure lines (`done`, `fi`, `else`, `esac`, a
+ *   group's `)`), each with the index of the command on its opening line,
+ *   whose role they share; `quiet`, those of the ones that read.
  */
 export function rolesIn(
   lines: readonly string[],
   commands: readonly PlacedCommand[],
-): { roles: Role[]; quiet: Map<number, number> } {
+): {
+  roles: Role[];
+  quiet: Map<number, number>;
+  structure: Map<number, number>;
+} {
   const own = commands.map((command) => command.role ?? roleOf(command.text));
   const roles = own.map((role, i) => {
     const command = commands[i]!;
@@ -1375,22 +1450,38 @@ export function rolesIn(
         ? "read"
         : "neutral";
   }
-  const quiet = new Map<number, number>();
-  commands.forEach((opener, index) => {
+  // A loop, `if`, case or group laid over several lines reads as one: its opening command and its structure lines
+  // (`done`, `fi`, `else`, `esac`, a group's `)`) take the role of all it runs, so it never shows split colours.
+  const base = [...roles];
+  const structure = new Map<number, number>();
+  // Innermost first, so a nested block's `done` is its own, not the outer one's.
+  for (let index = commands.length - 1; index >= 0; index--) {
+    const opener = commands[index]!;
     const end = closerOf(lines, opener);
-    if (end < 0) return;
+    if (end < 0) continue;
     const inside = commands
       .map((command, i) => ({ command, i }))
       .filter(
         ({ command }) => command.line >= opener.line && command.line <= end,
       );
-    if (!inside.every(({ i }) => roles[i] === "read")) return;
+    roles[index] = roleOfAll(inside.map(({ i }) => base[i]!));
     const covered = new Set<number>();
     for (const { command } of inside)
       for (let g = command.line; g <= command.endLine; g++) covered.add(g);
     for (let g = opener.line; g <= end; g++)
-      if (!covered.has(g) && lines[g]!.trim() && !quiet.has(g))
-        quiet.set(g, index);
-  });
-  return { roles, quiet };
+      if (!covered.has(g) && lines[g]!.trim() && !structure.has(g))
+        structure.set(g, index);
+  }
+  const quiet = new Map(
+    [...structure].filter(([, index]) => roles[index] === "read"),
+  );
+  return { roles, quiet, structure };
 }
+
+/** Roles as one: an edit when any edits, a read when every one reads, else neutral. */
+const roleOfAll = (roles: readonly Role[]): Role =>
+  roles.includes("edit")
+    ? "edit"
+    : roles.length > 0 && roles.every((role) => role === "read")
+      ? "read"
+      : "neutral";
