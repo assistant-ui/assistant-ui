@@ -492,6 +492,34 @@ describe("toAdaptiveCard", () => {
       expect(caption("")).toBeUndefined();
     });
 
+    it("clamps Diagram source without leaving half of a surrogate pair at the cap", () => {
+      const prefix = "x".repeat(2999);
+      const { card, warnings } = toAdaptiveCard({
+        $type: "Diagram",
+        code: `${prefix}😀tail`,
+      });
+      expect(card.body).toEqual([
+        {
+          type: "Container",
+          items: [
+            {
+              type: "TextBlock",
+              text: prefix,
+              wrap: true,
+              fontType: "Monospace",
+            },
+          ],
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Diagram",
+          detail: "code was clamped to 3000 characters.",
+        },
+      ]);
+    });
+
     it("renders a Diagram without a title and clamps oversized source", () => {
       const { card, warnings } = toAdaptiveCard({
         $type: "Diagram",
