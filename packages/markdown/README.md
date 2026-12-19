@@ -89,11 +89,11 @@ const session = createMarkdownHastSession();
 const { children, fresh } = session.update(text, { final: done });
 ```
 
-`markdownToHast` gives the tree as [hast](https://github.com/syntax-tree/hast) elements, for a server or a static page: the shape `mdast-util-to-hast` gives, without the newline text nodes between blocks, and with raw HTML left out. Math is a `code` element with the `language-math` class and `math-inline` or `math-display`.
+`markdownToHast` gives the tree as [hast](https://github.com/syntax-tree/hast) elements, for a server or a static page: the shape `mdast-util-to-hast` gives, without the newline text nodes between blocks, and with raw HTML left out. Math is a `code` element with the `language-math` class, and `math-inline` in a line or `math-display` in a block, as `mdast-util-math` gives it. GFM footnotes (`[^1]` and `[^1]: note`) are parsed here only, in the shape `mdast-util-to-hast` gives them: a numbered `sup` link per reference, and a `section` of the referenced notes at the end.
 
 `createMarkdownHastSession` does the same for a message that streams. Each `update` takes the full text so far and converts only the blocks the session parsed again, so a settled block keeps its hast objects, and a diff of two updates skips it. `fresh` lists the blocks made by this update, for work done once per block, such as highlighting code. Pass `final` once the message is complete, as with `Markdown`.
 
-`url` rewrites each link `href` and image `src` after the parser's own check, for a stricter policy.
+`allowUrl` adds a stricter policy to the parser's own URL check: a link or image it refuses stays its literal text, as below.
 
 ## URLs and HTML
 

@@ -15,7 +15,7 @@ export interface ConversationOptions {
   /**
    * How a text's markdown is parsed on each frame: `full` parses all of it
    * again; `incremental` parses again only the blocks that can still change.
-   * Defaults to `full`.
+   * Defaults to `incremental`.
    */
   markdown?: "full" | "incremental";
 }
@@ -38,7 +38,7 @@ export class Conversation {
 
   constructor(id: string, options: ConversationOptions = {}) {
     this.builder = new ConversationBuilder(emptyConversation(id), {
-      parser: options.markdown === "incremental" ? proseSession : () => proseOf,
+      parser: options.markdown === "full" ? () => proseOf : proseSession,
     });
     this.sent = this.builder.tree;
     this.flushMs = options.flushMs ?? 50;

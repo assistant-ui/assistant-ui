@@ -1,20 +1,20 @@
 import type { Element, ElementContent, Properties } from "hast";
 import type {
   BlockNode,
+  FootnoteDefinitionNode,
   InlineNode,
   ListItemNode,
   ListNode,
+  RootNode,
   TableNode,
 } from "./ast";
-import { parseMarkdown } from "./parse";
-import {
-  createMarkdownSession,
-  type MarkdownSessionUpdateOptions,
-} from "./session";
+import { createSession, type MarkdownSessionUpdateOptions } from "./session";
+import { createMarkdownItTokenizer } from "./tokenizer/markdown-it";
+import type { Tokenizer } from "./tokenizer/types";
 
 export type MarkdownHastOptions = {
-  /** Rewrites each link `href` and image `src`, after the parser's own URL check. */
-  url?: (url: string) => string;
+  /** Whether a link or image may point at `url`, after the parser's own URL check; one it may not draws as plain text, as written. */
+  allowUrl?: (url: string) => boolean;
 };
 
 export type MarkdownHastUpdate = {
@@ -40,194 +40,268 @@ const h = (
 
 const text = (value: string): ElementContent => ({ type: "text", value });
 
-/** The shape mdast-util-to-hast gives, without the newlines it puts between blocks, and with raw HTML left out. */
-const converter = ({ url = (u) => u }: MarkdownHastOptions) => {
-  const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
-    const out: ElementContent[] = [];
-    // Adjacent text, a soft break's newline included, is one text node, as in mdast; a hard break's newline and raw HTML end one.
-    let split = true;
-    const push = (value: string) => {
-      const last = out.at(-1);
-      if (!split && last?.type === "text") last.value += value;
-      else out.push(text(value));
-      split = false;
-    };
-    for (const node of nodes) {
-      switch (node.type) {
-        case "text":
-          push(node.value);
-          break;
-        case "softBreak":
-          push("\n");
-          break;
-        case "hardBreak":
-          out.push(h("br"), text("\n"));
-          split = true;
-          break;
-        case "htmlInline":
-          split = true;
-          break;
-        case "emphasis":
-          out.push(h("em", {}, inline(node.children)));
-          break;
-        case "strong":
-          out.push(h("strong", {}, inline(node.children)));
-          break;
-        case "strikethrough":
-          out.push(h("del", {}, inline(node.children)));
-          break;
-        case "codeSpan":
-          out.push(h("code", {}, [text(node.value)]));
-          break;
-        case "mathInline":
+const tokenizers = new WeakMap<(url: string) => boolean, Tokenizer>();
+const markdownTokenizer = createMarkdownItTokenizer({
+  extensions: true,
+  footnotes: true,
+});
+
+const tokenizerOf = ({ allowUrl }: MarkdownHastOptions): Tokenizer => {
+  if (!allowUrl) return markdownTokenizer;
+  let tokenizer = tokenizers.get(allowUrl);
+  if (!tokenizer)
+    tokenizers.set(
+      allowUrl,
+      (tokenizer = createMarkdownItTokenizer({
+        extensions: true,
+        footnotes: true,
+        allowUrl,
+      })),
+    );
+  return tokenizer;
+};
+
+const inline = (nodes: readonly InlineNode[]): ElementContent[] => {
+  const out: ElementContent[] = [];
+  // Adjacent text, a soft break's newline included, is one text node, as in mdast; a hard break's newline and raw HTML end one.
+  let split = true;
+  const push = (value: string) => {
+    const last = out.at(-1);
+    if (!split && last?.type === "text") last.value += value;
+    else out.push(text(value));
+    split = false;
+  };
+  for (const node of nodes) {
+    switch (node.type) {
+      case "text":
+        push(node.value);
+        break;
+      case "softBreak":
+        push("\n");
+        break;
+      case "hardBreak":
+        out.push(h("br"), text("\n"));
+        split = true;
+        break;
+      case "htmlInline":
+        split = true;
+        break;
+      case "emphasis":
+        out.push(h("em", {}, inline(node.children)));
+        break;
+      case "strong":
+        out.push(h("strong", {}, inline(node.children)));
+        break;
+      case "strikethrough":
+        out.push(h("del", {}, inline(node.children)));
+        break;
+      case "codeSpan":
+        out.push(h("code", {}, [text(node.value)]));
+        break;
+      case "mathInline":
+        out.push(
+          h("code", { className: ["language-math", "math-inline"] }, [
+            text(node.value),
+          ]),
+        );
+        break;
+      case "link":
+        if (node.footnote) {
+          const { id, number, occurrence } = node.footnote;
           out.push(
-            h(
-              "code",
-              {
-                className: [
-                  "language-math",
-                  node.display ? "math-display" : "math-inline",
-                ],
-              },
-              [text(node.value)],
-            ),
+            h("sup", {}, [
+              h(
+                "a",
+                {
+                  href: node.url,
+                  id: `user-content-fnref-${id}${occurrence > 1 ? `-${occurrence}` : ""}`,
+                  dataFootnoteRef: true,
+                  ariaDescribedBy: ["footnote-label"],
+                },
+                [text(String(number))],
+              ),
+            ]),
           );
           break;
-        case "link":
-          out.push(
+        }
+        out.push(
+          h(
+            "a",
+            {
+              href: node.url,
+              ...(node.title !== undefined && { title: node.title }),
+            },
+            inline(node.children),
+          ),
+        );
+        break;
+      case "image":
+        out.push(
+          h("img", {
+            src: node.url,
+            alt: node.alt,
+            ...(node.title !== undefined && { title: node.title }),
+          }),
+        );
+        break;
+    }
+  }
+  return out;
+};
+
+const item = (node: ListItemNode, tight: boolean): Element => {
+  const children = node.children.flatMap(block);
+  if (node.checked !== undefined) {
+    let paragraph = children[0];
+    if (paragraph?.type !== "element" || paragraph.tagName !== "p")
+      children.unshift((paragraph = h("p")));
+    if (paragraph.children.length) paragraph.children.unshift(text(" "));
+    paragraph.children.unshift(
+      h("input", { type: "checkbox", checked: node.checked, disabled: true }),
+    );
+  }
+  return h(
+    "li",
+    node.checked === undefined ? {} : { className: ["task-list-item"] },
+    tight
+      ? children.flatMap((child) =>
+          child.type === "element" && child.tagName === "p"
+            ? child.children
+            : [child],
+        )
+      : children,
+  );
+};
+
+const list = (node: ListNode): Element => {
+  const properties: Properties = {};
+  if (node.start !== undefined && node.start !== 1)
+    properties["start"] = node.start;
+  if (node.children.some((child) => child.checked !== undefined))
+    properties["className"] = ["contains-task-list"];
+  return h(
+    node.ordered ? "ol" : "ul",
+    properties,
+    node.children.map((child) => item(child, node.tight)),
+  );
+};
+
+const table = (node: TableNode): Element => {
+  const row = (cells: TableNode["children"][number], tag: "th" | "td") =>
+    h(
+      "tr",
+      {},
+      node.align.map((align, i) =>
+        h(
+          tag,
+          align ? { align } : {},
+          inline(cells.children[i]?.children ?? []),
+        ),
+      ),
+    );
+  const [head, ...body] = node.children;
+  return h("table", {}, [
+    ...(head ? [h("thead", {}, [row(head, "th")])] : []),
+    ...(body.length
+      ? [
+          h(
+            "tbody",
+            {},
+            body.map((r) => row(r, "td")),
+          ),
+        ]
+      : []),
+  ]);
+};
+
+/** The shape mdast-util-to-hast gives, without the newlines it puts between blocks, and with raw HTML left out. */
+const block = (node: BlockNode): ElementContent[] => {
+  switch (node.type) {
+    case "paragraph":
+      return [h("p", {}, inline(node.children))];
+    case "heading":
+      return [h(`h${node.depth}`, {}, inline(node.children))];
+    case "thematicBreak":
+      return [h("hr")];
+    case "blockquote":
+      return [h("blockquote", {}, node.children.flatMap(block))];
+    case "list":
+      return [list(node)];
+    case "codeBlock": {
+      const code = h(
+        "code",
+        node.lang ? { className: [`language-${node.lang}`] } : {},
+        [text(node.value.replace(/\n$/, ""))],
+      );
+      if (node.meta) code.data = { meta: node.meta };
+      return [h("pre", {}, [code])];
+    }
+    case "mathBlock":
+      return [
+        h("pre", {}, [
+          h("code", { className: ["language-math", "math-display"] }, [
+            text(node.value.replace(/\n$/, "")),
+          ]),
+        ]),
+      ];
+    case "htmlBlock":
+      return [];
+    case "table":
+      return [table(node)];
+  }
+};
+
+/** GFM's footnote section, as mdast-util-to-hast draws it: each note, then links back to its references. */
+const footnoteSection = (notes: FootnoteDefinitionNode[]): Element =>
+  h("section", { dataFootnotes: true, className: ["footnotes"] }, [
+    h("h2", { className: ["sr-only"], id: "footnote-label" }, [
+      text("Footnotes"),
+    ]),
+    h(
+      "ol",
+      {},
+      notes.map((note, index) => {
+        const children = note.children.flatMap(block);
+        const backReferences: ElementContent[] = [];
+        for (let n = 1; n <= note.references; n++) {
+          const suffix = n > 1 ? `-${n}` : "";
+          if (n > 1) backReferences.push(text(" "));
+          backReferences.push(
             h(
               "a",
               {
-                href: url(node.url),
-                ...(node.title !== undefined && { title: node.title }),
+                href: `#user-content-fnref-${note.id}${suffix}`,
+                dataFootnoteBackref: "",
+                ariaLabel: `Back to reference ${index + 1}${suffix}`,
+                className: ["data-footnote-backref"],
               },
-              inline(node.children),
+              [text("↩"), ...(n > 1 ? [h("sup", {}, [text(String(n))])] : [])],
             ),
           );
-          break;
-        case "image":
-          out.push(
-            h("img", {
-              src: url(node.url),
-              alt: node.alt,
-              ...(node.title !== undefined && { title: node.title }),
-            }),
-          );
-          break;
-      }
-    }
-    return out;
-  };
-
-  const item = (node: ListItemNode, tight: boolean): Element => {
-    const children = node.children.flatMap(block);
-    if (node.checked !== undefined) {
-      let paragraph = children[0];
-      if (paragraph?.type !== "element" || paragraph.tagName !== "p")
-        children.unshift((paragraph = h("p")));
-      if (paragraph.children.length) paragraph.children.unshift(text(" "));
-      paragraph.children.unshift(
-        h("input", { type: "checkbox", checked: node.checked, disabled: true }),
-      );
-    }
-    return h(
-      "li",
-      node.checked === undefined ? {} : { className: ["task-list-item"] },
-      tight
-        ? children.flatMap((child) =>
-            child.type === "element" && child.tagName === "p"
-              ? child.children
-              : [child],
-          )
-        : children,
-    );
-  };
-
-  const list = (node: ListNode): Element => {
-    const properties: Properties = {};
-    if (node.start !== undefined && node.start !== 1)
-      properties["start"] = node.start;
-    if (node.children.some((child) => child.checked !== undefined))
-      properties["className"] = ["contains-task-list"];
-    return h(
-      node.ordered ? "ol" : "ul",
-      properties,
-      node.children.map((child) => item(child, node.tight)),
-    );
-  };
-
-  const table = (node: TableNode): Element => {
-    const row = (cells: TableNode["children"][number], tag: "th" | "td") =>
-      h(
-        "tr",
-        {},
-        node.align.map((align, i) =>
-          h(
-            tag,
-            align ? { align } : {},
-            inline(cells.children[i]?.children ?? []),
-          ),
-        ),
-      );
-    const [head, ...body] = node.children;
-    return h("table", {}, [
-      ...(head ? [h("thead", {}, [row(head, "th")])] : []),
-      ...(body.length
-        ? [
-            h(
-              "tbody",
-              {},
-              body.map((r) => row(r, "td")),
-            ),
-          ]
-        : []),
-    ]);
-  };
-
-  const block = (node: BlockNode): ElementContent[] => {
-    switch (node.type) {
-      case "paragraph":
-        return [h("p", {}, inline(node.children))];
-      case "heading":
-        return [h(`h${node.depth}`, {}, inline(node.children))];
-      case "thematicBreak":
-        return [h("hr")];
-      case "blockquote":
-        return [h("blockquote", {}, node.children.flatMap(block))];
-      case "list":
-        return [list(node)];
-      case "codeBlock": {
-        const code = h(
-          "code",
-          node.lang ? { className: [`language-${node.lang}`] } : {},
-          [text(node.value.replace(/\n$/, ""))],
-        );
-        if (node.meta) code.data = { meta: node.meta };
-        return [h("pre", {}, [code])];
-      }
-      case "mathBlock":
-        return [
-          h("pre", {}, [
-            h("code", { className: ["language-math", "math-display"] }, [
-              text(node.value.replace(/\n$/, "")),
-            ]),
-          ]),
-        ];
-      case "htmlBlock":
-        return [];
-      case "table":
-        return [table(node)];
-    }
-  };
-
-  return block;
-};
+        }
+        const last = children.at(-1);
+        if (last?.type === "element" && last.tagName === "p") {
+          const tail = last.children.at(-1);
+          if (tail?.type === "text") tail.value += " ";
+          else last.children.push(text(" "));
+          last.children.push(...backReferences);
+        } else children.push(...backReferences);
+        return h("li", { id: `user-content-fn-${note.id}` }, children);
+      }),
+    ),
+  ]);
 
 /** Markdown as hast elements, in the shape mdast-util-to-hast gives without the newlines between blocks. Raw HTML is left out. */
 export const markdownToHast = (
   text: string,
   options: MarkdownHastOptions = {},
-): ElementContent[] => parseMarkdown(text).children.flatMap(converter(options));
+): ElementContent[] => {
+  const { blocks, footnotes } = tokenizerOf(options).parse(text);
+  return [
+    ...blocks.flatMap(block),
+    ...(footnotes ? [footnoteSection(footnotes)] : []),
+  ];
+};
 
 /**
  * A streaming message as hast: each update parses with a `MarkdownSession`
@@ -237,22 +311,31 @@ export const markdownToHast = (
 export const createMarkdownHastSession = (
   options: MarkdownHastOptions = {},
 ): MarkdownHastSession => {
-  const session = createMarkdownSession();
-  const toHast = converter(options);
+  const session = createSession(tokenizerOf(options));
   const made = new WeakMap<BlockNode, ElementContent[]>();
+  let notes: { of: RootNode["footnotes"]; hast: Element } | undefined;
   return {
     update(markdown, updateOptions) {
+      const root = session.update(markdown, updateOptions);
       const fresh: ElementContent[] = [];
-      const children = session
-        .update(markdown, updateOptions)
-        .children.flatMap((node) => {
-          let hast = made.get(node);
-          if (!hast) {
-            made.set(node, (hast = toHast(node)));
-            fresh.push(...hast);
-          }
-          return hast;
-        });
+      const children = root.children.flatMap((node) => {
+        let hast = made.get(node);
+        if (!hast) {
+          made.set(node, (hast = block(node)));
+          fresh.push(...hast);
+        }
+        return hast;
+      });
+      if (root.footnotes) {
+        if (notes?.of !== root.footnotes) {
+          notes = {
+            of: root.footnotes,
+            hast: footnoteSection(root.footnotes),
+          };
+          fresh.push(notes.hast);
+        }
+        children.push(notes.hast);
+      }
       return { children, fresh };
     },
   };

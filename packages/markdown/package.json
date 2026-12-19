@@ -60,7 +60,8 @@
   },
   "dependencies": {
     "@types/hast": "^3.0.5",
-    "markdown-it": "^15.1.0"
+    "markdown-it": "^15.1.0",
+    "markdown-it-footnote": "^4.0.0"
   },
   "peerDependencies": {
     "@types/react": "*",

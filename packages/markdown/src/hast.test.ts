@@ -100,18 +100,87 @@ describe("markdownToHast", () => {
     ]);
   });
 
-  it("rewrites link and image URLs with `url`", () => {
+  it("draws a link or image `allowUrl` refuses as plain text, as written", () => {
     expect(
-      markdownToHast("[a](/x) ![b](/y)", { url: (u) => `https://h${u}` }),
-    ).toMatchObject([
-      {
-        children: [
-          { tagName: "a", properties: { href: "https://h/x" } },
-          t(" "),
-          { tagName: "img", properties: { src: "https://h/y", alt: "b" } },
-        ],
-      },
+      markdownToHast("[a](/x) ![b](/y) [c](https://c.example)", {
+        allowUrl: (url) => url.startsWith("https:"),
+      }),
+    ).toEqual([
+      p(t("[a](/x) ![b](/y) "), {
+        type: "element",
+        tagName: "a",
+        properties: { href: "https://c.example" },
+        children: [t("c")],
+      }),
     ]);
+  });
+
+  it("numbers footnotes by first reference and draws the referenced ones in a section", () => {
+    const [paragraph, section] = markdownToHast(
+      "A[^b] B[^a] C[^b]\n\n[^a]: note a\n[^b]: note b\n[^unused]: x",
+    );
+    expect(paragraph).toMatchObject({
+      children: [
+        t("A"),
+        {
+          tagName: "sup",
+          children: [
+            {
+              properties: {
+                href: "#user-content-fn-b",
+                id: "user-content-fnref-b",
+              },
+              children: [t("1")],
+            },
+          ],
+        },
+        t(" B"),
+        {
+          tagName: "sup",
+          children: [
+            { properties: { id: "user-content-fnref-a" }, children: [t("2")] },
+          ],
+        },
+        t(" C"),
+        {
+          tagName: "sup",
+          children: [
+            {
+              properties: { id: "user-content-fnref-b-2" },
+              children: [t("1")],
+            },
+          ],
+        },
+      ],
+    });
+    expect(section).toMatchObject({
+      tagName: "section",
+      children: [
+        { tagName: "h2" },
+        {
+          tagName: "ol",
+          children: [
+            {
+              properties: { id: "user-content-fn-b" },
+              children: [
+                {
+                  children: [
+                    t("note b "),
+                    { tagName: "a" },
+                    t(" "),
+                    { tagName: "a", children: [t("↩"), { tagName: "sup" }] },
+                  ],
+                },
+              ],
+            },
+            {
+              properties: { id: "user-content-fn-a" },
+              children: [{ children: [t("note a "), { tagName: "a" }] }],
+            },
+          ],
+        },
+      ],
+    });
   });
 });
 
@@ -132,5 +201,23 @@ describe("createMarkdownHastSession", () => {
     expect(final.children[0]).toBe(first.children[0]);
     expect(final.children[1]).toEqual(p(t("some **bo")));
     expect(final.children).toEqual(markdownToHast("# A\n\nsome **bo\n\nmore"));
+  });
+});
+
+describe("createMarkdownHastSession footnotes", () => {
+  it("draws a reference once a later delta defines its note, and keeps the section until the notes change", () => {
+    const session = createMarkdownHastSession();
+    expect(session.update("Claim[^1].\n\n").children).toEqual([
+      p(t("Claim[^1].")),
+    ]);
+    const defined = session.update("Claim[^1].\n\n[^1]: Wiki");
+    expect(defined.children).toHaveLength(2);
+    expect(defined.fresh).toContain(defined.children[1]);
+    expect(session.update("Claim[^1].\n\n[^1]: Wiki").children[1]).toBe(
+      defined.children[1],
+    );
+    expect(
+      session.update("Claim[^1].\n\n[^1]: Wikipedia", { final: true }).children,
+    ).toEqual(markdownToHast("Claim[^1].\n\n[^1]: Wikipedia"));
   });
 });

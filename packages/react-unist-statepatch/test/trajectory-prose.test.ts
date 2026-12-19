@@ -9,15 +9,14 @@ import { toTree, type Prose } from "@assistant-ui/trajectory/tree";
 import type { ElementContent } from "hast";
 import { expect, it } from "vitest";
 
-const safeUrl = (url: string) =>
-  /^(?:https?:|mailto:)/i.test(url.trim()) ? url : "";
+const isSafeUrl = (url: string) => /^(?:https?:|mailto:)/i.test(url.trim());
 
 const countLines = (text: string) =>
   text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
 
 /** What trajectory's `proseOf` would become: the session per streaming text, `data` as it is. */
 const proseSession = () => {
-  const session = createMarkdownHastSession({ url: safeUrl });
+  const session = createMarkdownHastSession({ allowUrl: isSafeUrl });
   return (text: string, final: boolean) => ({
     type: "root" as const,
     children: session.update(text, { final }).children,

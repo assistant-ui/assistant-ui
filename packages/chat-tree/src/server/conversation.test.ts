@@ -112,10 +112,8 @@ describe("Conversation", () => {
     expect(replay(frames)).toEqual(conversation.tree);
   });
 
-  it("parses incrementally: a settled block is never sent again", async () => {
-    const { frames, conversation } = await askWeather({
-      markdown: "incremental",
-    });
+  it("parses incrementally by default: a settled block is never sent again", async () => {
+    const { frames, conversation } = await askWeather();
     let tree: ConversationNode | undefined;
     let heading: unknown;
     for (const ops of frames) {
@@ -155,10 +153,7 @@ describe("Conversation", () => {
     };
 
     it("on text-end", async () => {
-      const { frames, conversation } = await askWeather({
-        markdown: "incremental",
-        answer: "**bold",
-      });
+      const { frames, conversation } = await askWeather({ answer: "**bold" });
       expect(strongs(frames)).toBeGreaterThan(0);
       const tree = replay(frames);
       expect(tree).toEqual(conversation.tree);
@@ -166,10 +161,7 @@ describe("Conversation", () => {
     });
 
     it("when the run ends without a text-end", async () => {
-      const conversation = new Conversation("c2", {
-        flushMs: 0,
-        markdown: "incremental",
-      });
+      const conversation = new Conversation("c2", { flushMs: 0 });
       const frames = await readFrames(
         conversation.run("Hi", async (builder, changed) => {
           builder.appendText("prose", "t", "**bo");

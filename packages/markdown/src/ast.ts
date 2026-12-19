@@ -7,6 +7,18 @@ export type LineRange = {
 export type RootNode = {
   type: "root";
   children: BlockNode[];
+  /** The footnotes the text references, in the order of their numbers; parsed only by a tokenizer with footnotes on. */
+  footnotes?: FootnoteDefinitionNode[];
+};
+
+/** A GFM footnote (`[^1]: note`), drawn apart from the blocks around it. */
+export type FootnoteDefinitionNode = {
+  type: "footnoteDefinition";
+  /** The label, lowercased and URL-encoded, as GFM names the note's element ids. */
+  id: string;
+  /** How many references point at it. */
+  references: number;
+  children: BlockNode[];
 };
 
 export type ParagraphNode = {
@@ -134,6 +146,13 @@ export type LinkNode = {
   type: "link";
   url: string;
   title?: string;
+  /** Present on a footnote reference (`[^1]`), which links to its note and shows the note's number. */
+  footnote?: {
+    id: string;
+    number: number;
+    /** Which reference to the note this is, from 1. */
+    occurrence: number;
+  };
   children: InlineNode[];
 };
 

@@ -1,6 +1,6 @@
 import { createMarkdownHastSession } from "@assistant-ui/markdown/hast";
 import type { ElementContent } from "hast";
-import { highlightCodes, safeUrl } from "./prose.ts";
+import { highlightCodes, isSafeUrl } from "./prose.ts";
 
 /**
  * One text's markdown as hast, through `@assistant-ui/markdown`'s hast
@@ -13,7 +13,7 @@ export function proseSession(): (
   markdown: string,
   final: boolean,
 ) => Promise<ElementContent[]> {
-  const session = createMarkdownHastSession({ url: safeUrl });
+  const session = createMarkdownHastSession({ allowUrl: isSafeUrl });
   return async (markdown, final) => {
     const { children, fresh } = session.update(markdown, { final });
     await highlightCodes(fresh);

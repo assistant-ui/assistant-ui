@@ -8,9 +8,9 @@ import type {
   ToolResultNode,
 } from "../nodes.ts";
 import { parsePartialJson } from "./partial-json.ts";
-import { proseOf } from "./prose.ts";
+import { proseSession } from "./prose-session.ts";
 
-/** Markdown to hast for one prose or reasoning node, called with its whole text so far each time, and `final` once the text has ended. */
+/** Markdown to hast for one prose or reasoning node, called with its whole text so far each time (line endings as `\n`), and `final` once the text has ended. */
 type ProseParser = (
   markdown: string,
   final: boolean,
@@ -48,7 +48,7 @@ export class ConversationBuilder {
 
   constructor(
     tree: ConversationNode,
-    { parser = () => proseOf }: { parser?: () => ProseParser } = {},
+    { parser = proseSession }: { parser?: () => ProseParser } = {},
   ) {
     this.tree = tree;
     this.parser = parser;
@@ -170,7 +170,10 @@ export class ConversationBuilder {
     const pending = this.pending;
     this.pending = new Set();
     for (const { message, index, markdown, parse, ended } of pending) {
-      const children = await parse(markdown, ended);
+      const children = await parse(
+        markdown.includes("\r") ? markdown.replace(/\r\n?/g, "\n") : markdown,
+        ended,
+      );
       this.updateAt<ProseNode | ReasoningNode>(message, index, (node) => ({
         ...node,
         children,

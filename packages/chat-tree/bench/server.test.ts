@@ -12,7 +12,8 @@ import { LONG_ANSWER, pieces } from "../src/__tests__/model.ts";
 import { diffOptions, encodeFrame } from "../src/wire.ts";
 
 const ANSWER = Array.from({ length: 4 }, () => LONG_ANSWER).join("\n");
-const DELTAS = pieces(ANSWER);
+/** A footnote defined at the start: every frame after it parses the whole text again, the worst case. */
+const NOTED = `Claim[^1].\n\n[^1]: A note.\n\n${ANSWER}`;
 
 const stats = (xs: number[]) => {
   const sorted = xs.slice().sort((a, b) => a - b);
@@ -29,6 +30,7 @@ const stats = (xs: number[]) => {
 async function measure(
   markdown: "full" | "incremental",
   frameOf: (delta: number) => number,
+  deltas: string[],
 ) {
   vi.resetModules();
   const { ConversationBuilder, emptyConversation } =
@@ -50,9 +52,9 @@ async function measure(
     sent = builder.tree;
     times.push(performance.now() - t);
   };
-  for (let i = 0; i < DELTAS.length; i++) {
-    builder.appendText("prose", "t", DELTAS[i]!);
-    const last = i === DELTAS.length - 1;
+  for (let i = 0; i < deltas.length; i++) {
+    builder.appendText("prose", "t", deltas[i]!);
+    const last = i === deltas.length - 1;
     if (last || frameOf(i) !== frameOf(i + 1)) await send();
   }
   return stats(times);
@@ -65,19 +67,28 @@ it("server CPU per frame", async () => {
     ["50 ms frames, 60 deltas/s", (i) => Math.floor((i * 1000) / 60 / 50)],
     ["50 ms frames, 150 deltas/s", (i) => Math.floor((i * 1000) / 150 / 50)],
   ];
-  for (const markdown of ["full", "incremental"] as const)
+  const runs = [
+    ["full", ANSWER],
+    ["incremental", ANSWER],
+    ["incremental, a footnote first", NOTED],
+  ] as const;
+  for (const [label, text] of runs)
     for (const [name, frameOf] of cases) {
-      const frames = frameOf(DELTAS.length - 1) + 1;
+      const deltas = pieces(text);
       rows.push([
-        `${markdown}, ${name}`,
-        frames,
-        await measure(markdown, frameOf),
+        `${label}, ${name}`,
+        frameOf(deltas.length - 1) + 1,
+        await measure(
+          label === "full" ? "full" : "incremental",
+          frameOf,
+          deltas,
+        ),
       ]);
     }
   const f = (n: number) => (n >= 100 ? n.toFixed(0) : n.toFixed(2));
   console.log(
     [
-      `answer: ${ANSWER.length} chars in ${DELTAS.length} deltas`,
+      `answer: ${ANSWER.length} chars in ${pieces(ANSWER).length} deltas`,
       "",
       "| parse, frames | frames | ms per frame: mean / p95 / max | ms for the answer |",
       "|---|---|---|---|",

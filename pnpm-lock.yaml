@@ -5102,12 +5102,18 @@ importers:
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@11.0.0)
+      mdast-util-math:
+        specifier: ^3.0.0
+        version: 3.0.0(supports-color@11.0.0)
       mdast-util-to-hast:
         specifier: ^13.2.2
         version: 13.2.2
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
+      micromark-extension-math:
+        specifier: ^3.1.0
+        version: 3.1.0
       react-unist-statepatch:
         specifier: workspace:^
         version: link:../react-unist-statepatch
@@ -5674,6 +5680,9 @@ importers:
       markdown-it:
         specifier: ^15.1.0
         version: 15.1.0
+      markdown-it-footnote:
+        specifier: ^4.0.0
+        version: 4.0.0
     devDependencies:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
@@ -20229,6 +20238,9 @@ packages:
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
     engines: {node: '>=16'}
+
+  markdown-it-footnote@4.0.0:
+    resolution: {integrity: sha512-WYJ7urf+khJYl3DqofQpYfEYkZKbmXmwxQV8c8mO/hGIhgZ1wOe7R4HLFNwqx7TjILbnC98fuyeSsin19JdFcQ==}
 
   markdown-it@15.1.0:
     resolution: {integrity: sha512-E6taz2PK9J4gjjLUWLEbUO3l6wnlxUMY4rD221N9SQgusthhVyumVewMFdH+qSnIvD6y4Gq5pcEpIhUCeVnsCQ==}
@@ -38812,6 +38824,8 @@ snapshots:
       supports-hyperlinks: 5.0.0
 
   markdown-extensions@2.0.0: {}
+
+  markdown-it-footnote@4.0.0: {}
 
   markdown-it@15.1.0:
     dependencies:
