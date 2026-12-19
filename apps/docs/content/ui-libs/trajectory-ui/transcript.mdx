@@ -155,7 +155,8 @@ import { join } from "node:path";
 import { claudeCode } from "@assistant-ui/trajectory/convert";
 
 // A Claude Code session: ~/.claude/projects/<project>/<session id>.jsonl
-const path = `${project}/${sessionId}.jsonl`;
+const sessionId = "0bc1a0a5-b703-477f-a807-add7d2e4a1c2";
+const path = `-Users-me-code-app/${sessionId}.jsonl`;
 const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
 const document = claudeCode.convert(new Map([[path, text]]));
 ```
@@ -173,23 +174,31 @@ import { claudeCodeFold, documentMeta } from "@assistant-ui/trajectory/convert";
 import { followTrajectory } from "@assistant-ui/trajectory/stream";
 import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
 
-const fold = claudeCodeFold({ path, session: sessionId });
-const documentOf = () => ({
-  meta: documentMeta("claude-code"),
-  trajectories: [fold.trajectory()],
-});
-let context = treeContext(documentOf());
-const follower = followTrajectory({
-  source: fold,
-  step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
-  root: (children) => ({ ...headerOf(fold.trajectory()), children }),
-});
+// Follows one Claude Code log (its path in ~/.claude/projects) and sends each batch of operations.
+export function followClaudeCode(
+  path: string,
+  sessionId: string,
+  send: (data: string) => void,
+) {
+  const fold = claudeCodeFold({ path, session: sessionId });
+  const documentOf = () => ({
+    meta: documentMeta("claude-code"),
+    trajectories: [fold.trajectory()],
+  });
+  let context = treeContext(documentOf());
+  const follower = followTrajectory({
+    source: fold,
+    step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
+    root: (children) => ({ ...headerOf(fold.trajectory()), children }),
+  });
 
-let lineNumber = 0;
-export function onNewLines(lines: string[], send: (data: string) => void) {
-  for (const line of lines) fold.line(line, ++lineNumber);
-  context = treeContext(documentOf());
-  send(JSON.stringify(follower.update()));
+  let lineNumber = 0;
+  // Call with the lines appended to the log since the last call.
+  return (lines: string[]) => {
+    for (const line of lines) fold.line(line, ++lineNumber);
+    context = treeContext(documentOf());
+    send(JSON.stringify(follower.update()));
+  };
 }
 ```
 
