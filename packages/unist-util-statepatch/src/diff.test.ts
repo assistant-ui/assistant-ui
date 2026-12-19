@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+import { applyStatepatch } from "./apply.ts";
+import { diffTrees } from "./diff.ts";
+
+type N = {
+  type: string;
+  value?: string;
+  data?: { key?: string; tokens?: number[] };
+  children?: N[];
+};
+
+const text = (value: string): N => ({ type: "text", value });
+const para = (...children: N[]): N => ({ type: "paragraph", children });
+const keyed = (key: string, ...children: N[]): N => ({
+  type: "step",
+  data: { key },
+  children,
+});
+const root = (...children: N[]): N => ({ type: "root", children });
+
+const roundTrip = (from: unknown, to: unknown) => {
+  const ops = diffTrees(from, to);
+  expect(applyStatepatch(from, ops)).toEqual(to);
+  return ops;
+};
+
+describe("diffTrees", () => {
+  it("returns no operations for the same tree", () => {
+    const tree = root(para(text("a")));
+    expect(diffTrees(tree, tree)).toEqual([]);
+    expect(diffTrees(tree, structuredClone(tree))).toEqual([]);
+  });
+
+  it("streams growing text as one add at the string's end", () => {
+    const ops = roundTrip(
+      root(para(text("Hello 😀"))),
+      root(para(text("Hello 😀, world"))),
+    );
+    expect(ops).toEqual([
+      {
+        op: "add",
+        path: ["children", 0, "children", 0, "value", 7],
+        value: ", world",
+      },
+    ]);
+  });
+
+  it("streams new children and tokens as adds at the list's end", () => {
+    const code = (tokens: number[]): N => ({
+      type: "code",
+      value: "x",
+      data: { tokens },
+    });
+    const ops = roundTrip(
+      root(para(text("a")), code([0, 1, 3])),
+      root(para(text("a")), code([0, 1, 3, 1, 2, 5]), para(text("b"))),
+    );
+    expect(ops).toEqual([
+      { op: "add", path: ["children", 1, "data", "tokens", 3], value: 1 },
+      { op: "add", path: ["children", 1, "data", "tokens", 4], value: 2 },
+      { op: "add", path: ["children", 1, "data", "tokens", 5], value: 5 },
+      { op: "add", path: ["children", 2], value: para(text("b")) },
+    ]);
+  });
+
+  it("inserts and removes keyed children without rewriting their siblings", () => {
+    const a = keyed("a", text("A"));
+    const b = keyed("b", text("B"));
+    const c = keyed("c", text("C"));
+    expect(roundTrip(root(a, c), root(a, b, c))).toEqual([
+      { op: "add", path: ["children", 1], value: b },
+    ]);
+    expect(roundTrip(root(a, b, c), root(a, c))).toEqual([
+      { op: "remove", path: ["children", 1] },
+    ]);
+  });
+
+  it("replaces a node whose type or key changed", () => {
+    expect(
+      roundTrip(root(keyed("a", text("A"))), root(keyed("b", text("A")))),
+    ).toEqual([
+      { op: "replace", path: ["children", 0], value: keyed("b", text("A")) },
+    ]);
+    expect(roundTrip(root(text("a")), root(para()))).toEqual([
+      { op: "replace", path: ["children", 0], value: para() },
+    ]);
+  });
+
+  it("replaces text that changed other than at its end", () => {
+    expect(roundTrip(text("abc"), text("abd"))).toEqual([
+      { op: "replace", path: ["value"], value: "abd" },
+    ]);
+  });
+
+  it("sets and removes fields", () => {
+    expect(
+      roundTrip(
+        { type: "code", value: "x", lang: "js" },
+        { type: "code", value: "x", meta: "title" },
+      ),
+    ).toEqual([
+      { op: "remove", path: ["lang"] },
+      { op: "replace", path: ["meta"], value: "title" },
+    ]);
+  });
+
+  it("replaces a small node whole when that is smaller than its field changes", () => {
+    const from = root({
+      type: "x",
+      data: { a: 1, b: 2, c: 3, d: 4 },
+    } as N);
+    const to = root({ type: "x", data: { a: 5, b: 6, c: 7, d: 8 } } as N);
+    expect(roundTrip(from, to)).toEqual([
+      {
+        op: "replace",
+        path: ["children", 0, "data"],
+        value: to.children![0]!.data,
+      },
+    ]);
+  });
+
+  it("replaces the root when it changes kind", () => {
+    expect(roundTrip(root(), [1])).toEqual([
+      { op: "replace", path: [], value: [1] },
+    ]);
+    expect(roundTrip("ab", "abc")).toEqual([
+      { op: "add", path: [2], value: "c" },
+    ]);
+  });
+
+  it("reads little of the subtrees two snapshots share", () => {
+    let reads = 0;
+    const count = <T extends object>(value: T): T =>
+      new Proxy(value, {
+        get: (target, key, receiver) => {
+          reads++;
+          const v = Reflect.get(target, key, receiver);
+          return typeof v === "object" && v !== null ? count(v) : v;
+        },
+      });
+    const shared = count(
+      root(
+        ...Array.from({ length: 1000 }, (_, i) =>
+          keyed(`s${i}`, text("x".repeat(100))),
+        ),
+      ),
+    );
+    const from = root(shared, keyed("tail", text("a")));
+    const grown = diffTrees(from, root(shared, keyed("tail", text("ab"))));
+    expect(grown).toEqual([
+      {
+        op: "add",
+        path: ["children", 1, "children", 0, "value", 1],
+        value: "b",
+      },
+    ]);
+    expect(reads).toBe(0);
+    diffTrees(from, root(shared, keyed("tail", { type: "code", value: "a" })));
+    expect(reads).toBeLessThan(50);
+  });
+});
+
+/** A small seeded generator, so a failing case can be replayed. */
+const random = (seed: number) => () => {
+  seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+  return seed / 2_147_483_648;
+};
+
+const WORDS = ["", "a", "bc", "😀", "é", "long text"];
+const TYPES = ["text", "paragraph", "step", "call"];
+
+const randomNode = (next: () => number, depth: number): N => {
+  const pick = <T>(list: readonly T[]) =>
+    list[Math.floor(next() * list.length)]!;
+  const node: N = { type: pick(TYPES) };
+  if (next() < 0.4) node.value = pick(WORDS);
+  if (next() < 0.4) node.data = { key: pick(["a", "b", "c"]) };
+  if (next() < 0.3)
+    (node.data ??= {}).tokens = [1, 2, 3].slice(0, pick([0, 1, 2, 3]));
+  if (depth > 0 && next() < 0.7) {
+    node.children = [];
+    const count = Math.floor(next() * 4);
+    for (let i = 0; i < count; i++)
+      node.children.push(randomNode(next, depth - 1));
+  }
+  return node;
+};
+
+/** `tree` after a few random edits, sharing the nodes they don't reach. */
+const mutate = (tree: N, next: () => number): N => {
+  const copy: N = { ...tree };
+  const r = next();
+  if (r < 0.2 && copy.value !== undefined)
+    copy.value += WORDS[Math.floor(next() * WORDS.length)];
+  else if (r < 0.3) copy.value = WORDS[Math.floor(next() * WORDS.length)]!;
+  else if (r < 0.35) delete copy.value;
+  else if (r < 0.45 && copy.data?.tokens)
+    copy.data = { ...copy.data, tokens: [...copy.data.tokens, 9] };
+  else if (r < 0.5) copy.type = TYPES[Math.floor(next() * TYPES.length)]!;
+  if (copy.children) {
+    const children = [...copy.children];
+    const op = next();
+    if (op < 0.25) children.push(randomNode(next, 2));
+    else if (op < 0.4 && children.length)
+      children.splice(Math.floor(next() * children.length), 1);
+    else if (op < 0.5)
+      children.splice(
+        Math.floor(next() * (children.length + 1)),
+        0,
+        randomNode(next, 1),
+      );
+    copy.children = children.map((child) =>
+      next() < 0.4 ? mutate(child, next) : child,
+    );
+  }
+  return copy;
+};
+
+describe("diffTrees round trip", () => {
+  it("turns any tree into any edit of it", () => {
+    for (let seed = 1; seed <= 2000; seed++) {
+      const next = random(seed);
+      const from = randomNode(next, 3);
+      const to = mutate(from, next);
+      const fromBefore = structuredClone(from);
+      const ops = diffTrees(from, to);
+      expect(applyStatepatch(from, ops), `seed ${seed}`).toEqual(to);
+      expect(from, `seed ${seed} changed its input`).toEqual(fromBefore);
+      expect(
+        applyStatepatch(structuredClone(from), JSON.parse(JSON.stringify(ops))),
+        `seed ${seed} over JSON`,
+      ).toEqual(to);
+    }
+  });
+
+  it("turns any tree into any other tree", () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const next = random(seed);
+      const from = randomNode(next, 3);
+      const to = randomNode(next, 3);
+      expect(
+        applyStatepatch(from, diffTrees(from, to)),
+        `seed ${seed}`,
+      ).toEqual(to);
+    }
+  });
+
+  it("sends a growing text as appends only, however it is cut", () => {
+    const full = "The quick 😀 brown fox jumps over the lazy dog. Ünïcödé.";
+    let tree = root(para(text("")));
+    const next = random(7);
+    let at = 0;
+    while (at < full.length) {
+      at = Math.min(full.length, at + 1 + Math.floor(next() * 6));
+      if (/[\uD800-\uDBFF]/.test(full[at - 1]!)) at++;
+      const grown = root(para(text(full.slice(0, at))));
+      const ops = diffTrees(tree, grown);
+      expect(ops).toHaveLength(1);
+      expect(ops[0]!.op).toBe("add");
+      tree = applyStatepatch(tree, ops);
+    }
+    expect(tree).toEqual(root(para(text(full))));
+  });
+});
