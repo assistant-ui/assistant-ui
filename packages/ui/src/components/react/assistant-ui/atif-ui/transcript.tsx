@@ -1185,6 +1185,14 @@ const ClaudeMark = () => (
   </svg>
 );
 
+/** Whether text inside `node` is selected: the click that ends a drag-select is no toggle. */
+function selectingIn(node: Node): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount)
+    return false;
+  return selection.getRangeAt(0).intersectsNode(node);
+}
+
 /**
  * A summary of the agent's thinking: its first two lines, the rest on a
  * click. Only a summary the two lines cut short is a button (measured again
@@ -1213,7 +1221,10 @@ function Thought({ text }: { text: string }) {
         role: "button",
         tabIndex: 0,
         "aria-expanded": open,
-        onClick: toggle,
+        onClick: (event: MouseEvent) => {
+          // Text selected in it (a drag ends in a click) stays selected.
+          if (!selectingIn(event.currentTarget)) toggle();
+        },
         onKeyDown: (event: KeyboardEvent) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -3867,8 +3878,12 @@ function Folded({
         tabIndex: 0,
         "aria-expanded": open,
         onClick: (event: MouseEvent) => {
-          // A link in it opens the link.
-          if ((event.target as Element).closest("a")) return;
+          // A link in it opens the link; text selected in it stays selected.
+          if (
+            (event.target as Element).closest("a") ||
+            selectingIn(event.currentTarget)
+          )
+            return;
           flip();
         },
         onKeyDown: (event: KeyboardEvent) => {

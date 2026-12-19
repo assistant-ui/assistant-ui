@@ -2377,6 +2377,19 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(folded.getAttribute("aria-expanded")).toBe("false");
     // No rule beside it.
     expect(folded.parentElement!.className).not.toContain("border-s");
+    // Unfolded, text selected in it (a drag-select ends in a click) keeps it open.
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("true");
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(within(folded).getByText(/Line 1\./));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("true");
+    selection.removeAllRanges();
+    fireEvent.click(folded);
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("keeps a turn's row when earlier steps are added above it", () => {
