@@ -1468,8 +1468,10 @@ function systemRole(cmd: string, args: string[]): Role | undefined {
           ),
       );
     case "route":
+      // `-f` flushes the routing table, alone or before a command.
       return reads(
-        words.length === 0 || words[0] === "get" || words[0] === "show",
+        !hasShort(args, "f") &&
+          (words.length === 0 || words[0] === "get" || words[0] === "show"),
       );
     case "pmset":
       return reads(args[0] === "-g");
