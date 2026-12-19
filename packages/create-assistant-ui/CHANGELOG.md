@@ -1,5 +1,12 @@
 # create-assistant-ui
 
+## 0.0.104
+
+### Patch Changes
+
+- Updated dependencies [[`16ba368`](https://github.com/assistant-ui/assistant-ui/commit/16ba368bbf6f23869da0d5747552a94209491407)]:
+  - assistant-ui@0.0.141
+
 ## 0.0.103
 
 ### Patch Changes
