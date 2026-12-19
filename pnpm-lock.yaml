@@ -7410,6 +7410,22 @@ importers:
         specifier: ^3.4.1
         version: 3.4.1(@typescript/typescript6@6.0.2)
 
+  packages/unist-util-statepatch:
+    dependencies:
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      statewire:
+        specifier: ^0.38.0
+        version: 0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/variants:
     devDependencies:
       '@assistant-ui/x-buildutils':
@@ -22787,6 +22803,18 @@ packages:
       ws:
         optional: true
 
+  statewire@0.38.0:
+    resolution: {integrity: sha512-rTlhN50tN4tQMvJ55LPwEsr6IzF4ovcKc9I6bHc+he0dlIZpdSAMeF6eLQKU79z39uOke6frQ42Qouf3otLOXg==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      react: ^18 || ^19
+      ws: ^8.22.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
+      ws:
+        optional: true
+
   statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz:
     resolution: {integrity: sha512-obRxoAHjUOie+ZJ82LefDtlyLHJ7B4q17b5fOtb38hiijP4LiuPcL4MBwvpbzA8gEqx56Mxey0EFNhBaOFm13Q==, tarball: file:templates/cloud-harness/vendor/statewire-0.19.3.tgz}
     version: 0.19.3
@@ -23154,6 +23182,16 @@ packages:
     resolution: {integrity: sha512-mXoUYdROkNy8I+bN7lq+FOke05w3YMOPUbW8e5Q5EM5g2zEieo/QUW1jdZD1ImbbmTPGnH9t3t2vY4AmNSwASw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
+
+  toolport@0.4.4:
+    resolution: {integrity: sha512-+dqOFh3veZSHf8/hUyT2nNmbFBUdK5jN3JAdqlUihXb0P3LXksxHEiYTS8xOatA7T9oHhwdgr0bMdCXmh+5fzw==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      tsx: ^4.20.6
+    peerDependenciesMeta:
+      tsx:
+        optional: true
 
   toqr@0.1.1:
     resolution: {integrity: sha512-FWAPzCIHZHnrE/5/w9MPk0kK25hSQSH2IKhYh9PyjS3SG/+IEMvlwIHbhz+oF7xl54I+ueZlVnMjyzdSwLmAwA==}
@@ -43005,6 +43043,19 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
+  statewire@0.38.0(@modelcontextprotocol/server@2.5.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.2):
+    dependencies:
+      '@assistant-ui/passport': 0.1.6
+      '@assistant-ui/tap': 0.9.28(@types/react@19.3.4)(react@19.3.1)
+      react: 19.3.1
+      toolport: 0.4.4(tsx@4.23.16)
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.5.0
+      ws: 8.23.2
+    transitivePeerDependencies:
+      - '@types/react'
+      - tsx
+
   statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1):
     dependencies:
       '@assistant-ui/tap': link:packages/tap
@@ -43398,6 +43449,12 @@ snapshots:
   toolport@0.3.2:
     dependencies:
       '@modelcontextprotocol/client': 2.5.0
+      tsx: 4.23.16
+
+  toolport@0.4.4(tsx@4.23.16):
+    dependencies:
+      '@modelcontextprotocol/client': 2.5.0
+    optionalDependencies:
       tsx: 4.23.16
 
   toqr@0.1.1: {}

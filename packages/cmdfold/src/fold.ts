@@ -1,6 +1,12 @@
 import { headOf, linesOf } from "./layout.ts";
 import { heredocLanguage, partsOf, type Part } from "./parts.ts";
-import { roleOf, rolesIn, type PlacedCommand, type Role } from "./roles.ts";
+import {
+  armOf,
+  roleOf,
+  rolesIn,
+  type PlacedCommand,
+  type Role,
+} from "./roles.ts";
 
 export type { Part, Role };
 
@@ -12,14 +18,17 @@ export interface Command {
   endLine: number;
   /**
    * What it does to files, in context: a `cd` that a write or a build after
-   * it depends on is `"neutral"`, not `"read"`.
+   * it depends on is `"neutral"`, not `"read"`. A loop, `if`, case or group
+   * it opens over several lines: the role of all that runs in it.
    */
   role: Role;
   /**
-   * The lines of the loop, `if` or group it opens that hold no command
-   * (`do`, `else`, `done`, `fi`, a group's `)`), when every command in it
-   * reads: they read as quiet as it does.
+   * The lines of the loop, `if`, case or group it opens that hold no command
+   * (`do`, `else`, `done`, `fi`, `esac`, a group's `)`): they take its role,
+   * so the construct reads as one.
    */
+  structure: number[];
+  /** Its `structure` lines when it reads: they read as quiet as it does. */
   quiet: number[];
 }
 
@@ -78,8 +87,17 @@ export function fold(command: string): Folded {
   const parts: Part[] = [];
   const placed: PlacedCommand[] = [];
   let offset = 0;
+  /** The indentation of each case laid over several lines that is open, its arms a level in. */
+  const cases: number[] = [];
   for (const unit of linesOf(command)) {
     const head = headOf(command, unit);
+    const opening = head.split("\n", 1)[0]!;
+    const indent = opening.length - opening.trimStart().length;
+    // A case arm's line starts with its pattern (`completed*) break;;`), which runs nothing.
+    const arm = cases.length > 0 && indent === cases.at(-1)! + 2;
+    if (/^esac\b/.test(opening.trimStart()) && indent === cases.at(-1))
+      cases.pop();
+    if (/^case\s.*\sin$/.test(opening.trim())) cases.push(indent);
     const text = head + unit.bodies;
     const line = lines.length;
     for (const part of partsOf(head))
@@ -112,7 +130,12 @@ export function fold(command: string): Folded {
           role: roleOf(
             rows
               .slice(from, row + 1)
-              .map((piece) => piece.replace(/(?<!\\)\\$/, ""))
+              .map((piece, k) =>
+                (arm && from === 0 && k === 0 ? armOf(piece) : piece).replace(
+                  /(?<!\\)\\$/,
+                  "",
+                ),
+              )
               .join(" "),
           ),
         });
@@ -122,13 +145,16 @@ export function fold(command: string): Folded {
     lines.push(...text.split("\n"));
     offset += text.length + 1;
   }
-  const { roles, quiet } = rolesIn(lines, placed);
+  const { roles, quiet, structure } = rolesIn(lines, placed);
   const commands = placed.map(({ line, endLine }, i): Command => ({
     line,
     endLine,
     role: roles[i]!,
+    structure: [],
     quiet: [],
   }));
+  for (const [line, opener] of structure)
+    commands[opener]!.structure.push(line);
   for (const [line, opener] of quiet) commands[opener]!.quiet.push(line);
   return {
     text: lines.join("\n"),
