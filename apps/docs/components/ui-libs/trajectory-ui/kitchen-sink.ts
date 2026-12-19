@@ -411,6 +411,10 @@ const steps: Step[] = [
       output:
         "File created successfully at: /workspace/acme-api/src/health/route.test.ts",
     },
+    bash(
+      `sed -i '' -e 's/uptime:/uptimeSeconds:/' -e 's|"uptime"|"uptimeSeconds"|g' src/health/route.ts src/health/fixture.json && grep -n uptime src/health/fixture.json`,
+      '3:  "uptimeSeconds": 42,',
+    ),
   ),
   agent(
     bash(

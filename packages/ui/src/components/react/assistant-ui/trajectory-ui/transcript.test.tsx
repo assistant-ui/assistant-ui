@@ -670,6 +670,62 @@ describe("TrajectoryTranscript", () => {
     );
   });
 
+  it("draws sed -i's script as find → replace and copies the command exactly", async () => {
+    const command =
+      "sed -i '' -e 's/a\\/b/c/g' -e 's|old||' src/x.ts && sed -n 1p src/x.ts";
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "sed",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(document.querySelectorAll("[data-sed]")).toHaveLength(2);
+      },
+      { timeout: 4000 },
+    );
+    const scripts = [...document.querySelectorAll<HTMLElement>("[data-sed]")];
+    expect(
+      scripts.map((script) => [
+        script.title,
+        [...script.children].map((c) => (c as HTMLElement).dataset["text"]),
+      ]),
+    ).toEqual([
+      ["'s/a\\/b/c/g'", ["a/b", "→", "c", "g"]],
+      // A deletion: its find alone.
+      ["'s|old||'", ["old"]],
+    ]);
+    const lineText = (n: number) =>
+      document
+        .querySelector(`[data-command-line="${n}"]`)!
+        .textContent!.replace(/\u2060/g, "");
+    // The read-only sed after it draws as written.
+    expect(lineText(1)).toContain("sed -n 1p src/x.ts");
+
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="trajectory-transcript-command"] > span:nth-child(2)',
+    )!;
+    let copied = "";
+    window.getSelection()!.selectAllChildren(box);
+    fireEvent.copy(box, {
+      clipboardData: {
+        setData: (_: string, text: string) => (copied = text),
+      },
+    });
+    expect(copied).toBe(command);
+    // The script stays in the line's text, so a part of it copies as written.
+    expect(lineText(0)).toContain("-e 's/a\\/b/c/g' -e 's|old||' src/x.ts");
+  });
+
   it("highlights inline Python in its language and mutes the plumbing", async () => {
     const command = `board tasks --all --board AUI --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)
 for b in d['boards']: print(b['key'])" | tail -8`;
