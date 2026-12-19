@@ -112,7 +112,8 @@ function summarize(s: FileSummary, line: string): void {
     return;
   }
   stretchTimes(s, str(o.timestamp));
-  if (!s.cwd) s.cwd = str(o.cwd);
+  const cwd = str(o.cwd);
+  if (!s.cwd && cwd) s.cwd = cwd;
   if (o.type === "custom-title" && str(o.customTitle))
     Object.assign(s, { title: o.customTitle, titleFrom: "custom" });
   if (o.type === "ai-title" && str(o.aiTitle) && s.titleFrom !== "custom")

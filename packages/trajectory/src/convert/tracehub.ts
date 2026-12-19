@@ -84,7 +84,9 @@ export function fromTracehub(session: TracehubSession): TrajectoryDocument {
               parent_action_id: parent.action,
               parent_reason: "subagent",
             }
-          : { title: session.title }),
+          : session.title !== undefined
+            ? { title: session.title }
+            : {}),
         // A trace is of a commit already made: its sessions are over.
         status: "completed",
         // The upload names the session's model only: a sub-agent's is unknown.

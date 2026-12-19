@@ -141,8 +141,9 @@ function commandOf(v: unknown): string | undefined {
   if (typeof v === "string") return v || undefined;
   if (!Array.isArray(v) || !v.every((w) => typeof w === "string") || !v.length)
     return undefined;
-  if (v.length === 3 && /(^|\/)(ba|z)?sh$/.test(v[0]) && /^-l?c$/.test(v[1]))
-    return v[2];
+  const [shell = "", flag = "", script] = v;
+  if (v.length === 3 && /(^|\/)(ba|z)?sh$/.test(shell) && /^-l?c$/.test(flag))
+    return script;
   return v.join(" ");
 }
 

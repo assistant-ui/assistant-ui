@@ -125,7 +125,7 @@ export function link(doc: TrajectoryDocument): TrajectoryDocument {
             ),
           )
         : undefined;
-    if (at) t.trajectory.parent_step_id = at.step_id;
+    if (at?.step_id !== undefined) t.trajectory.parent_step_id = at.step_id;
   }
   return doc;
 }

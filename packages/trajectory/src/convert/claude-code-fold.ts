@@ -228,17 +228,20 @@ function canonicalOf(
       };
     }
     case "Task":
-    case "Agent":
+    case "Agent": {
+      const agentName = s("subagent_type");
+      const prompt = s("prompt");
       return {
         canonical: {
           type: "subagent",
           subagent: {
-            ...(s("subagent_type") && { agent_name: s("subagent_type") }),
-            ...(s("prompt") && { prompt: s("prompt") }),
+            ...(agentName && { agent_name: agentName }),
+            ...(prompt && { prompt }),
           },
         },
         executor: "client",
       };
+    }
     case "WebFetch":
       if (s("url"))
         return {
@@ -375,6 +378,12 @@ function asUser(o: Json): Json {
 }
 const later = (a: string | undefined, b: string | undefined) =>
   !a ? b : !b ? a : Date.parse(b) > Date.parse(a) ? b : a;
+
+/** Moves a step's end_time to `at` when that is later. */
+const endAt = (step: Step, at: string | undefined) => {
+  const end = later(step.end_time, at);
+  if (end) step.end_time = end;
+};
 
 /** What a fold reads besides the log's lines. */
 export interface ClaudeCodeFoldOptions {
@@ -513,7 +522,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
     setters = [];
     custom = ai = cost = undefined;
     removed = true;
-    for (const node of nodes) node.touched = undefined;
+    for (const node of nodes) delete node.touched;
   };
 
   const touch = (s: Step, line: number) => {
@@ -679,6 +688,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       // A step line without a uuid is on only as a side line, judged now.
       if (!isStep) return undefined;
       const answers = answersOf(o);
+      const message = messageOf(o);
       const probe: Node = {
         uuid: "",
         logical: false,
@@ -687,7 +697,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         step: true,
         n,
         type: o.type,
-        ...(messageOf(o) && { message: messageOf(o) }),
+        ...(message && { message }),
         ...(answers && { answers }),
         ...(str(o.parentUuid) &&
           o.type === "system" && { under: o.parentUuid }),
@@ -705,7 +715,8 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       // event, built where it was first written, under the parent it names last. The path takes it in with the next
       // step line: walked again from it, and from the lines that name it as a logical parent.
       const node = nodes[known]!;
-      node.parentUuid = parentUuid;
+      if (parentUuid === undefined) delete node.parentUuid;
+      else node.parentUuid = parentUuid;
       node.logical = logical;
       node.latest = n;
       dirty(known);
@@ -774,13 +785,12 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       const id = str(m.id) ?? `line-${n}`;
       let step = byResponse.get(id);
       if (!step) {
-        const started = str(o.requestRef)
-          ? requests.get(o.requestRef)
-          : undefined;
+        const started =
+          (str(o.requestRef) ? requests.get(o.requestRef) : undefined) ?? at;
         step = {
           step_id: 0,
           source: "agent",
-          ...((started ?? at) && { start_time: started ?? at }),
+          ...(started && { start_time: started }),
           content: [],
         };
         if (str(m.model) && m.model !== "<synthetic>")
@@ -792,7 +802,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       lines(step, n);
       // The effort the model call ran at (Claude Code writes it on a message's lines, not on every one).
       if (step.model && str(o.effort)) step.model.reasoning_effort = o.effort;
-      step.end_time = later(step.end_time, at);
+      endAt(step, at);
       for (const c of Array.isArray(m.content) ? m.content : []) {
         if (!isObj(c)) continue;
         if (c.type === "text" && typeof c.text === "string")
@@ -838,7 +848,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           const action: Action = {
             action_id: c.id,
             type: "tool",
-            executor,
+            ...(executor && { executor }),
             name,
             arguments: { ...input },
             ...(at && { start_time: at }),
@@ -945,7 +955,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
             action.canonical?.subagent?.agent_name);
         if (agentId && started) agentNames.set(agentId, started);
         if (owner) {
-          owner.end_time = later(owner.end_time, at);
+          endAt(owner, at);
           lines(owner, n);
           touch(owner, line);
         }
@@ -1145,6 +1155,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
             build(o, n, index);
           else if (index === undefined && !uuid) {
             const answers = answersOf(o);
+            const message = messageOf(o);
             const probe: Node = {
               uuid: "",
               logical: false,
@@ -1153,7 +1164,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
               step: true,
               n,
               type: o.type,
-              ...(messageOf(o) && { message: messageOf(o) }),
+              ...(message && { message }),
               ...(answers && { answers }),
               on: false,
               dropped: false,

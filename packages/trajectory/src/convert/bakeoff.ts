@@ -187,7 +187,7 @@ function commandsOf(
         );
       else if (child) settle(child.group, undefined, undefined, r.t);
       if (child) child.group = [];
-      st.child = undefined;
+      delete st.child;
     }
     settle(st.group, r.s, r.ps, r.t, st.spoiled);
     st.group = [];
@@ -263,7 +263,11 @@ function commandsOf(
   for (const e of io) {
     if (e.null === undefined) continue;
     if (e.fd !== undefined) keeper(e.null).fds.add(e.fd);
-    else keeper(e.null).cmd = byId.get(`${e.sp}/${e.n}`);
+    else {
+      const cmd = byId.get(`${e.sp}/${e.n}`);
+      if (cmd) keeper(e.null).cmd = cmd;
+      else delete keeper(e.null).cmd;
+    }
   }
   for (const [id, { cmd, fds }] of keepers) {
     const text = files.get(`bakeoff/null/${id}.txt`);
@@ -375,9 +379,10 @@ function commandsOf(
         const out2 = next.o2 > o2;
         const text = (from: number, to: number) =>
           to > from ? decoder.decode(output.subarray(from, to)) : undefined;
-        if (out1 !== out2)
-          c.out[out1 ? "stdout" : "stderr"] = text(start, stop);
-        else if (out1) {
+        if (out1 !== out2) {
+          const all = text(start, stop);
+          if (all !== undefined) c.out[out1 ? "stdout" : "stderr"] = all;
+        } else if (out1) {
           const cut = char(Math.max(start, Math.min(stop, next.o1, next.o2)));
           const [first, second] =
             next.o1 <= next.o2
@@ -460,8 +465,9 @@ export function addBakeoffCommands(
         head!.t >= after &&
         (same(head!.call!) || unquote(head!.call!) === command),
     );
-    if (i < 0) continue;
-    const [{ k, recs }] = unmatched.splice(i, 1);
+    const [hit] = i < 0 ? [] : unmatched.splice(i, 1);
+    if (!hit) continue;
+    const { k, recs } = hit;
     const out = files.get(`bakeoff/out/${k}.txt`);
     const commands = commandsOf(
       recs,

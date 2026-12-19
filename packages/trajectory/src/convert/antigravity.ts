@@ -276,12 +276,9 @@ export function antigravityFold({
         owners.set(action, step);
         pending.push(action);
       });
-      step.stop_reason = calls.length
-        ? "tools"
-        : o.status === "DONE"
-          ? "completed"
-          : undefined;
-      if (!step.stop_reason) delete step.stop_reason;
+      if (calls.length) step.stop_reason = "tools";
+      else if (o.status === "DONE") step.stop_reason = "completed";
+      else delete step.stop_reason;
       push(step);
       return;
     }
