@@ -226,6 +226,52 @@ const mutate = (tree: N, next: () => number): N => {
   return copy;
 };
 
+describe("diffTrees on values JSON leaves out", () => {
+  it("treats undefined fields as absent and undefined list items as null", () => {
+    expect(
+      diffTrees({ a: undefined, b: 1 }, { a: undefined, b: 1, c: undefined }),
+    ).toEqual([]);
+    expect(
+      roundTrip({ list: [1, 2] }, { list: [undefined, 2, undefined] }),
+    ).toHaveLength(1);
+    const ops = diffTrees({ list: [1, 2] }, { list: [3, 2, undefined] });
+    expect(
+      applyStatepatch({ list: [1, 2] }, JSON.parse(JSON.stringify(ops))),
+    ).toEqual({ list: [3, 2, null] });
+    expect(diffTrees({ a: 1 }, undefined)).toEqual([
+      { op: "replace", path: [], value: null },
+    ]);
+  });
+
+  it("sizes nested lists and objects with holes when choosing to replace", () => {
+    const big = {
+      type: "x",
+      data: { a: [1, undefined, "s"], b: { c: undefined, d: "e" }, n: 1 },
+    };
+    const next = {
+      type: "x",
+      data: { a: [2, undefined, "t"], b: { c: undefined, d: "f" }, n: 2 },
+    };
+    roundTrip(root(big as N), root(next as N));
+  });
+
+  it("diffs lists of lists and of plain values", () => {
+    expect(roundTrip([[1], 2, "a"], [[1, 3], 4, "ab", [5]])).toEqual([
+      { op: "add", path: [0, 1], value: 3 },
+      { op: "replace", path: [1], value: 4 },
+      { op: "replace", path: [2], value: "ab" },
+      { op: "add", path: [3], value: [5] },
+    ]);
+    roundTrip([[1], { type: "a" }], [{ type: "a" }, [1]]);
+  });
+
+  it("counts a lone surrogate as one code point", () => {
+    expect(diffTrees("a\uD800", "a\uD800b")).toEqual([
+      { op: "add", path: [2], value: "b" },
+    ]);
+  });
+});
+
 describe("diffTrees round trip", () => {
   it("turns any tree into any edit of it", () => {
     for (let seed = 1; seed <= 2000; seed++) {

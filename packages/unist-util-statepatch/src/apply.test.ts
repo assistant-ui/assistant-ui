@@ -116,6 +116,14 @@ describe("applyStatepatch", () => {
     ).toBe(before);
   });
 
+  it("stores an undefined list value as null, as statewire does", () => {
+    const next = applyStatepatch({ list: [1, 2] }, [
+      { op: "add", path: ["list", 2], value: undefined },
+      { op: "replace", path: ["list", 0], value: undefined },
+    ]);
+    expect(next).toEqual({ list: [null, 2, null] });
+  });
+
   it.each([
     [{ op: "add", path: [], value: 1 }],
     [{ op: "remove", path: [] }],
@@ -128,6 +136,10 @@ describe("applyStatepatch", () => {
     [{ op: "replace", path: ["type", "deeper"], value: 1 }],
     [{ op: "remove", path: ["missing"] }],
     [{ op: "remove", path: ["children", "0"] }],
+    [{ op: "replace", path: ["type", "x", "y"], value: 1 }],
+    [{ op: "replace", path: ["children", "x", "type"], value: 1 }],
+    [{ op: "remove", path: ["children", 0, 5] }],
+    [{ op: "replace", path: ["children", 0, "x"], value: undefined }],
   ] as const)("throws on a path that doesn't resolve: %j", (op) => {
     expect(() => applyStatepatch(tree(), [op])).toThrow(
       /unist-util-statepatch: cannot/,
