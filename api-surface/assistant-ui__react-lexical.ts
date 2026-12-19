@@ -2,7 +2,7 @@ import "@standard-schema/spec";
 
 import "json-schema";
 
-import { DOMConversionMap, DOMExportOutput, DecoratorNode, EditorConfig, LexicalEditor, LexicalNode, NodeKey, SerializedLexicalNode, Spread } from "lexical";
+import { AnyLexicalExtensionArgument, DOMConversionMap, DOMExportOutput, DecoratorNode, EditorConfig, LexicalEditor, LexicalNode, NodeKey, SerializedLexicalNode, Spread } from "lexical";
 
 import { ComponentPropsWithoutRef, FC, ReactNode } from "react";
 
@@ -74,6 +74,7 @@ declare const LexicalComposerInput: import("react").ForwardRefExoticComponent<Om
   directivePluginProps?: DirectivePluginProps | undefined;
   directiveChip?: FC<DirectiveChipProps> | undefined;
   formatter?: Unstable_DirectiveFormatter | null | undefined;
+  extensions?: readonly AnyLexicalExtensionArgument[] | undefined;
   children?: ReactNode | undefined;
 } & import("react").RefAttributes<HTMLDivElement>>;
 
@@ -85,6 +86,7 @@ type LexicalComposerInputProps = Omit<ComponentPropsWithoutRef<"div">, "autoFocu
   directivePluginProps?: DirectivePluginProps | undefined;
   directiveChip?: FC<DirectiveChipProps> | undefined;
   formatter?: Unstable_DirectiveFormatter | null | undefined;
+  extensions?: readonly AnyLexicalExtensionArgument[] | undefined;
   children?: ReactNode | undefined;
 };
 

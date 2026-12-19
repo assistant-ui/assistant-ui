@@ -7,6 +7,7 @@ import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionCompose
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { HistoryExtension } from "@lexical/history";
 import {
+  $applyNodeReplacement,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
@@ -15,13 +16,20 @@ import {
   $isRangeSelection,
   $isTextNode,
   $setCompositionKey,
+  DecoratorNode,
   defineExtension,
+  ElementNode,
   HISTORY_PUSH_TAG,
   REDO_COMMAND,
   SKIP_DOM_SELECTION_TAG,
   TextNode,
   UNDO_COMMAND,
   type LexicalEditor,
+  type LexicalNode,
+  type NodeKey,
+  type SerializedElementNode,
+  type SerializedLexicalNode,
+  type Spread,
 } from "lexical";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRenderCounter } from "@assistant-ui/x-performance";
@@ -33,6 +41,134 @@ import {
   DirectiveNode,
 } from "../nodes/DirectiveNode";
 import { SyncPlugin } from "./SyncPlugin";
+import { $getCollapsedRuntimeOffset } from "../runtimeOffset";
+
+type SerializedInlineElementNode = Spread<
+  { type: "test-inline"; url: string },
+  SerializedElementNode
+>;
+
+class InlineElementNode extends ElementNode {
+  __url: string;
+
+  static override getType(): string {
+    return "test-inline";
+  }
+
+  static override clone(node: InlineElementNode): InlineElementNode {
+    return new InlineElementNode(node.__url, node.__key);
+  }
+
+  constructor(url = "", key?: NodeKey) {
+    super(key);
+    this.__url = url;
+  }
+
+  getURL(): string {
+    return this.__url;
+  }
+
+  override createDOM(): HTMLElement {
+    return document.createElement("span");
+  }
+
+  override updateDOM(): boolean {
+    return false;
+  }
+
+  override isInline(): boolean {
+    return true;
+  }
+
+  override canInsertTextBefore(): boolean {
+    return true;
+  }
+
+  override canInsertTextAfter(): boolean {
+    return true;
+  }
+
+  static override importJSON(
+    serializedNode: SerializedInlineElementNode,
+  ): InlineElementNode {
+    return $createInlineElementNode(serializedNode.url);
+  }
+
+  override exportJSON(): SerializedInlineElementNode {
+    return {
+      ...super.exportJSON(),
+      type: "test-inline",
+      url: this.__url,
+      version: 1,
+    };
+  }
+}
+
+function $createInlineElementNode(url = ""): InlineElementNode {
+  return $applyNodeReplacement(new InlineElementNode(url));
+}
+
+function $isInlineElementNode(
+  node: LexicalNode | null | undefined,
+): node is InlineElementNode {
+  return node instanceof InlineElementNode;
+}
+
+type SerializedUnknownDecoratorNode = Spread<
+  { type: "test-decorator" },
+  SerializedLexicalNode
+>;
+
+class UnknownDecoratorNode extends DecoratorNode<null> {
+  static override getType(): string {
+    return "test-decorator";
+  }
+
+  static override clone(node: UnknownDecoratorNode): UnknownDecoratorNode {
+    return new UnknownDecoratorNode(node.__key);
+  }
+
+  constructor(key?: NodeKey) {
+    super(key);
+  }
+
+  override createDOM(): HTMLElement {
+    return document.createElement("span");
+  }
+
+  override updateDOM(): boolean {
+    return false;
+  }
+
+  override isInline(): boolean {
+    return true;
+  }
+
+  override decorate(): null {
+    return null;
+  }
+
+  static override importJSON(): UnknownDecoratorNode {
+    return $createUnknownDecoratorNode();
+  }
+
+  override exportJSON(): SerializedUnknownDecoratorNode {
+    return {
+      type: "test-decorator",
+      version: 1,
+    };
+  }
+}
+
+function $createUnknownDecoratorNode(): UnknownDecoratorNode {
+  return $applyNodeReplacement(new UnknownDecoratorNode());
+}
+
+function $isUnknownDecoratorNode(
+  node: LexicalNode | null | undefined,
+): node is UnknownDecoratorNode {
+  return node instanceof UnknownDecoratorNode;
+}
 
 const mocks = vi.hoisted(() => ({
   aui: undefined as unknown as ReturnType<typeof createAui>,
@@ -1168,5 +1304,200 @@ describe("SyncPlugin", () => {
     });
 
     expect(readEditorText(editor)).toBe("hello");
+  });
+
+  it("skips a formatter rebuild when a directive is nested inside an inline element", async () => {
+    const extension = defineExtension({
+      name: "sync-plugin-inline-directive-test",
+      namespace: "sync-plugin-inline-directive-test",
+      nodes: [DirectiveNode, InlineElementNode],
+    });
+    const render = (labelForId: (id: string) => string) =>
+      root.render(
+        <LexicalExtensionComposer extension={extension} contentEditable={null}>
+          <SyncPlugin formatter={createBracketFormatter(labelForId)} />
+          <EditorProbe
+            capture={(value) => {
+              editor = value;
+            }}
+          />
+        </LexicalExtensionComposer>,
+      );
+
+    mocks.aui = createAui("[[alice]]");
+    await act(async () => {
+      render((id) => id);
+    });
+    let inlineKey = "";
+    await act(async () => {
+      editor.update(
+        () => {
+          const directive = $getParagraph().getFirstChild();
+          if (!$isDirectiveNode(directive)) {
+            throw new Error("Expected a directive");
+          }
+          const hydrated = $createDirectiveNode(
+            {
+              ...directive.getDirectiveItem(),
+              description: "Project owner",
+              metadata: { workspace: "acme" },
+            },
+            directive.getDirectiveText(),
+          );
+          directive.replace(hydrated);
+          const inline = $createInlineElementNode("https://example.com");
+          hydrated.replace(inline);
+          inline.append(hydrated);
+          inlineKey = inline.getKey();
+        },
+        { discrete: true, tag: SKIP_DOM_SELECTION_TAG },
+      );
+    });
+
+    await act(async () => {
+      render(() => "Alice");
+    });
+
+    expect(
+      editor.getEditorState().read(() => {
+        const inline = $getParagraph().getFirstChild();
+        if (!$isInlineElementNode(inline)) {
+          throw new Error("Expected the inline wrapper to survive");
+        }
+        const directive = inline.getFirstChild();
+        if (!$isDirectiveNode(directive)) {
+          throw new Error("Expected a nested directive");
+        }
+        return {
+          inlineKey: inline.getKey(),
+          url: inline.getURL(),
+          item: directive.getDirectiveItem(),
+        };
+      }),
+    ).toEqual({
+      inlineKey,
+      url: "https://example.com",
+      item: {
+        id: "alice",
+        type: "user",
+        label: "alice",
+        description: "Project owner",
+        metadata: { workspace: "acme" },
+      },
+    });
+  });
+
+  it("keeps a caret inside an inline element when a formatter change is skipped", async () => {
+    const extension = defineExtension({
+      name: "sync-plugin-inline-caret-test",
+      namespace: "sync-plugin-inline-caret-test",
+      nodes: [DirectiveNode, InlineElementNode],
+    });
+    const render = (labelForId: (id: string) => string) =>
+      root.render(
+        <LexicalExtensionComposer extension={extension} contentEditable={null}>
+          <SyncPlugin formatter={createBracketFormatter(labelForId)} />
+          <EditorProbe
+            capture={(value) => {
+              editor = value;
+            }}
+          />
+        </LexicalExtensionComposer>,
+      );
+
+    mocks.aui = createAui("hello [[alice]] world");
+    await act(async () => {
+      render((id) => id);
+    });
+    await act(async () => {
+      editor.update(
+        () => {
+          const textNode = $getParagraph().getFirstChild();
+          if (!$isTextNode(textNode)) throw new Error("Expected text");
+          const inline = $createInlineElementNode();
+          textNode.replace(inline);
+          inline.append(textNode);
+          textNode.select(3, 3);
+        },
+        { discrete: true, tag: SKIP_DOM_SELECTION_TAG },
+      );
+    });
+    expect(
+      editor.getEditorState().read(() => $getCollapsedRuntimeOffset()),
+    ).toBe(3);
+
+    await act(async () => {
+      render(() => "Alice");
+    });
+
+    expect(
+      editor.getEditorState().read(() => $getCollapsedRuntimeOffset()),
+    ).toBe(3);
+    expect(
+      editor.getEditorState().read(() => {
+        const inline = $getParagraph().getFirstChild();
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+          return null;
+        }
+        const node = selection.anchor.getNode();
+        return [
+          $isInlineElementNode(inline),
+          $isTextNode(node)
+            ? [node.getTextContent(), selection.anchor.offset]
+            : null,
+        ];
+      }),
+    ).toEqual([true, ["hello ", 3]]);
+  });
+
+  it("skips a formatter rebuild when an unknown decorator is present", async () => {
+    const extension = defineExtension({
+      name: "sync-plugin-unknown-decorator-test",
+      namespace: "sync-plugin-unknown-decorator-test",
+      nodes: [DirectiveNode, UnknownDecoratorNode],
+    });
+    const formatter = createBracketFormatter();
+    const render = (registered: boolean) =>
+      root.render(
+        <LexicalExtensionComposer extension={extension} contentEditable={null}>
+          <SyncPlugin formatter={registered ? formatter : undefined} />
+          <EditorProbe
+            capture={(value) => {
+              editor = value;
+            }}
+          />
+        </LexicalExtensionComposer>,
+      );
+
+    mocks.aui = createAui("[[alice]]");
+    await act(async () => {
+      render(false);
+    });
+    let decoratorKey = "";
+    await act(async () => {
+      editor.update(
+        () => {
+          const decorator = $createUnknownDecoratorNode();
+          $getParagraph().append(decorator);
+          decoratorKey = decorator.getKey();
+        },
+        { discrete: true, tag: SKIP_DOM_SELECTION_TAG },
+      );
+    });
+
+    await act(async () => {
+      render(true);
+    });
+
+    expect(
+      editor.getEditorState().read(() => {
+        const children = $getParagraph().getChildren();
+        return [
+          $isTextNode(children[0]) ? children[0].getTextContent() : null,
+          $isUnknownDecoratorNode(children[1]) ? children[1].getKey() : null,
+        ];
+      }),
+    ).toEqual(["[[alice]]", decoratorKey]);
   });
 });
