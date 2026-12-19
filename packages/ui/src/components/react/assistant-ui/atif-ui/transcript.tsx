@@ -66,6 +66,7 @@ import {
   atifActionSummary,
   atifCwd,
   atifLineage,
+  atifTime,
   atifTokenSides,
   atifTotals,
   formatCostUsd,
@@ -385,23 +386,37 @@ const agentName = (id: string, agents: ReadonlyMap<string, string>) =>
   // A Claude Code agent id (`a` and 16 hex digits) as its tools say it: the first 7.
   agents.get(id) ?? (/^a[0-9a-f]{16}$/.test(id) ? id.slice(0, 7) : id);
 
-/** The last task notification for each call that started a task, from every step that says one. */
-function noticesOf(
-  document: AtifTrajectoriesDocument,
-): Map<string, TaskNotice> {
-  const notices = new Map<string, TaskNotice>();
+/**
+ * The last task notification for each call that started a task, from every
+ * step that says one, with when it came; and when each call started.
+ */
+function noticesOf(document: AtifTrajectoriesDocument): {
+  notices: Map<string, TaskNotice[]>;
+  started: Map<string, number>;
+} {
+  const notices = new Map<string, TaskNotice[]>();
+  const started = new Map<string, number>();
   for (const entry of document.trajectories) {
     for (const step of entry.steps) {
+      for (const action of step.actions ?? []) {
+        const at = atifTime(action.start_time ?? step.start_time);
+        if (at !== undefined) started.set(action.action_id, at);
+      }
       const text = said(step);
       if (!text.includes("<task-notification>")) continue;
+      const at = atifTime(step.start_time);
       for (const segment of segmentsOf(text)) {
         if (typeof segment === "object" && "toolUseId" in segment) {
-          if (segment.toolUseId) notices.set(segment.toolUseId, segment);
+          if (segment.toolUseId)
+            notices.set(segment.toolUseId, [
+              ...(notices.get(segment.toolUseId) ?? []),
+              { ...segment, ...(at !== undefined && { at }) },
+            ]);
         }
       }
     }
   }
-  return notices;
+  return { notices, started };
 }
 
 const skillNameOf = (action: Action) =>
@@ -462,17 +477,106 @@ const isBackground = (action: Action) => {
   );
 };
 
-/** Where a subagent stands: running in the background until a notification says it finished. */
-function taskStatus(
+/** Where a subagent stands, and for how long: running until its output (or, in the background, a notification) says it ended. */
+interface TaskState {
+  state: "running" | "done" | "failed";
+  /** A failure's own word (`killed`), when a notification gives one. */
+  word?: string;
+  /** How long it ran, once it ended, where the trace says. */
+  ms?: number;
+  /** When it started (ms since the epoch), where the trace says. */
+  since?: number;
+}
+
+const DONE_WORDS = new Set(["completed", "done", "success"]);
+
+/**
+ * A notification from a subagent that stopped without finishing: it waits on
+ * background work of its own (Claude Code says so in the summary, the status
+ * still "completed"), and notifies again when it ends.
+ */
+const isInterim = (notice: TaskNotice) =>
+  /\b(?:is waiting on|is still running)\b/i.test(notice.summary ?? "");
+
+function taskStateOf(
   action: Action,
   notice: TaskNotice | undefined,
-): string | undefined {
-  if (atifActionFailed(action)) return undefined;
-  if (!isBackground(action)) return outputOf(action) ? "done" : undefined;
-  if (!notice) return "running in background";
-  return notice.status === "completed" || !notice.status
-    ? "done"
-    : notice.status;
+  since: number | undefined,
+): TaskState {
+  const at = since === undefined ? {} : { since };
+  const ended = (end: number | undefined) =>
+    since !== undefined && end !== undefined && end >= since
+      ? { ms: end - since }
+      : {};
+  if (atifActionFailed(action))
+    return { state: "failed", ...at, ...ended(atifTime(action.end_time)) };
+  if (!notice || isInterim(notice)) {
+    if (notice || isBackground(action) || !outputOf(action))
+      return { state: "running", ...at };
+    return { state: "done", ...at, ...ended(atifTime(action.end_time)) };
+  }
+  const usage = notice.usage
+    ? /<duration_ms>\s*(\d+)|duration_ms\s*:\s*(\d+)/.exec(notice.usage)
+    : null;
+  const ms = usage ? Number(usage[1] ?? usage[2]) : undefined;
+  const status = notice.status?.toLowerCase();
+  const time = ms !== undefined ? { ms } : ended(notice.at);
+  return status === undefined || DONE_WORDS.has(status)
+    ? { state: "done", ...at, ...time }
+    : { state: "failed", word: notice.status!, ...at, ...time };
+}
+
+/** Now, again each second while `live`. */
+function useNow(live: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+  return now;
+}
+
+/** A day: a task "running" longer is one whose end the trace doesn't hold, not one to time. */
+const DAY_MS = 86_400_000;
+
+const TASK_CHIP: Record<TaskState["state"], string> = {
+  running: "text-muted-foreground border-border",
+  done: "text-emerald-600 dark:text-emerald-400 border-emerald-600/30 dark:border-emerald-400/30",
+  failed:
+    "text-red-600 dark:text-red-400 border-red-600/30 dark:border-red-400/30",
+};
+
+/** A subagent's state as a chip: running for how long so far, or done or failed after how long. */
+function TaskChip({ task }: { task: TaskState }) {
+  const now = useNow(task.state === "running" && task.since !== undefined);
+  const ms =
+    task.state === "running"
+      ? task.since === undefined
+        ? undefined
+        : now - task.since
+      : task.ms;
+  return (
+    <span
+      data-slot="atif-transcript-task-state"
+      data-state={task.state}
+      className={cn(
+        "ms-2 inline-flex items-center gap-1 rounded-full border px-1.5 align-[1px] text-[11px] leading-4 whitespace-nowrap",
+        TASK_CHIP[task.state],
+      )}
+    >
+      {task.state === "running" ? (
+        <span
+          aria-hidden
+          className="size-1.5 animate-pulse rounded-full bg-current"
+        />
+      ) : null}
+      {task.word ?? task.state}
+      {ms !== undefined && ms >= 0 && ms < DAY_MS
+        ? ` · ${formatDuration(task.state === "running" ? Math.floor(ms / 1000) * 1000 : ms)}`
+        : null}
+    </span>
+  );
 }
 
 /** A finished subagent's own words, without the ids and usage its harness adds after them. */
@@ -573,8 +677,10 @@ interface TranscriptContextValue {
   agents: ReadonlyMap<string, string>;
   /** The ids of the run's calls, for a notification to point back at its call. */
   calls: ReadonlyMap<string, readonly string[]>;
-  /** The last task notification for each call that started a task, by the call's id. */
-  notices: ReadonlyMap<string, TaskNotice>;
+  /** The task notifications for each call that started a task, by the call's id, in the order they came. */
+  notices: ReadonlyMap<string, readonly TaskNotice[]>;
+  /** When each call started (ms since the epoch), by its id, where the trace says. */
+  started: ReadonlyMap<string, number>;
   /** What each skill call loaded, by the call's id, and the steps that carried it. */
   skills: { loads: ReadonlyMap<string, SkillLoad>; steps: ReadonlySet<Step> };
   /** The element that scrolls: a response stays inside it. */
@@ -610,7 +716,7 @@ export function AtifTranscript({
   const lineage = useMemo(() => atifLineage(document), [document]);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const agents = useMemo(() => agentsOf(document), [document]);
-  const notices = useMemo(() => noticesOf(document), [document]);
+  const { notices, started } = useMemo(() => noticesOf(document), [document]);
   const skills = useMemo(() => skillsOf(document), [document]);
   // The calls a notification can point back at: the shown run's and its subagents', each with the subagent calls
   // (outermost first) that hold it, to open before it can be shown.
@@ -646,8 +752,17 @@ export function AtifTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ lineage, agents, calls, notices, skills, scroller, fallback }),
-    [lineage, agents, calls, notices, skills, scroller, fallback],
+    () => ({
+      lineage,
+      agents,
+      calls,
+      notices,
+      started,
+      skills,
+      scroller,
+      fallback,
+    }),
+    [lineage, agents, calls, notices, started, skills, scroller, fallback],
   );
   const root = lineage.roots[0];
   const model =
@@ -816,6 +931,8 @@ const ICON = "size-3.5 shrink-0";
 
 /** A background task's `<task-notification>`, as Claude Code writes one into the conversation. */
 interface TaskNotice {
+  /** When the notification came (ms since the epoch), where the trace says. */
+  at?: number;
   toolUseId?: string | undefined;
   status?: string | undefined;
   summary?: string | undefined;
@@ -960,12 +1077,13 @@ function TaskNoticeRow({ notice }: { notice: TaskNotice }) {
             </button>
           ) : null}
         </p>
-        {notice.result ? (
+        {/* A notice whose call the trace holds is a pointer back to it: its result shows in the call's response. */}
+        {notice.result && !linked ? (
           <div className="mt-1">
             <Folded text={notice.result} toggle={false} />
           </div>
         ) : null}
-        {notice.usage ? (
+        {notice.usage && !linked ? (
           <p className="text-muted-foreground mt-1 text-[11.5px]">
             {usageLine(notice.usage)}
           </p>
@@ -2157,7 +2275,7 @@ function ToolCall({
   entry: TrajectoryWithSteps;
   cwd: string | undefined;
 }) {
-  const { lineage, agents, fallback, notices } = useTranscript();
+  const { lineage, agents, fallback, notices, started } = useTranscript();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -2181,10 +2299,14 @@ function ToolCall({
     fallback({ kind: "output", name, ...at }, () => isJson(outputOf(action)));
   }, [action, kind, fallback]);
   const label = labelOf(action, cwd, agents);
-  if (kind === "task") {
-    const status = taskStatus(action, notices.get(action.action_id));
-    label.meta = [label.meta, status].filter(Boolean).join(" · ") || undefined;
-  }
+  const task =
+    kind === "task"
+      ? taskStateOf(
+          action,
+          notices.get(action.action_id)?.at(-1),
+          started.get(action.action_id),
+        )
+      : undefined;
   const failed = atifActionFailed(action);
   const error = failed
     ? (
@@ -2271,6 +2393,7 @@ function ToolCall({
               {label.meta}
             </span>
           ) : null}
+          {task ? <TaskChip task={task} /> : null}
           {nests ? (
             <span className="text-muted-foreground ms-2 text-xs">
               {expanded ? "Hide steps" : "Show steps"}
@@ -3798,39 +3921,86 @@ function agentsOutputOf(output: string): string {
 }
 
 /**
- * A subagent call: its prompt as markdown, folded, and what it came back
- * with: a background launch's result from the notification that it
- * finished (never the launch receipt), else its own words.
+ * A subagent call: what it came back with first (a background launch's
+ * result from the notification that it finished, never the launch receipt;
+ * else its own words), or while it runs, how long so far and the last thing
+ * it said; then its brief, folded.
  */
 function TaskResponse({ action }: { action: Action }) {
-  const { notices } = useTranscript();
-  const notice = notices.get(action.action_id);
+  const { notices, started, lineage } = useTranscript();
+  const all = notices.get(action.action_id) ?? [];
+  const notice = all.at(-1);
+  // A subagent notifies again each time it stops: the latest says where it stands, the earlier ones what it said then.
+  const earlier = all.slice(0, -1).filter((n) => n.result);
   const output = outputOf(action);
-  const failed = atifActionFailed(action);
-  const result = isBackground(action)
-    ? notice?.result
-    : output
-      ? resultOf(output)
-      : undefined;
-  const status = taskStatus(action, notice);
+  const task = taskStateOf(action, notice, started.get(action.action_id));
+  const result =
+    notice?.result ??
+    (!isBackground(action) && output ? resultOf(output) : undefined);
+  const args = action.arguments ?? {};
+  const title =
+    str(args["description"]) ?? action.canonical?.subagent?.agent_name;
+  const brief =
+    argOf(action, "prompt", "Prompt", "message") ??
+    action.canonical?.subagent?.prompt;
+  // While it runs, the last thing it said, from its own steps when the trace holds them.
+  const progress = useMemo(() => {
+    if (task.state !== "running") return undefined;
+    for (const [key, children] of lineage.byAction) {
+      if ((JSON.parse(key) as string[])[1] !== action.action_id) continue;
+      for (const child of [...children].reverse()) {
+        const steps = lineage.ownSteps.get(child.trajectory_id) ?? child.steps;
+        for (const step of [...steps].reverse()) {
+          const text = step.source === "agent" ? said(step) : "";
+          if (text) return text;
+        }
+      }
+    }
+    return undefined;
+  }, [task.state, lineage, action.action_id]);
   return (
     <div className="flex flex-col gap-4 p-4">
-      <Input action={action} kind="task" />
-      <Section label="Result">
-        {failed ? (
+      <div className="flex flex-wrap items-center gap-y-1">
+        {title ? <p className="text-sm font-medium">{title}</p> : null}
+        <TaskChip task={task} />
+      </div>
+      <Section
+        label={
+          task.state === "running" && (result || progress)
+            ? "Latest update"
+            : "Result"
+        }
+      >
+        {task.state === "failed" && !result ? (
           <TaskOutput text={action.error?.message ?? output} failed />
         ) : result ? (
-          <Folded text={result} lines={6} />
+          <Folded text={result} lines={12} />
+        ) : task.state === "running" ? (
+          progress ? (
+            <Folded text={progress} lines={6} />
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              Still running: its result shows here when it ends.
+            </p>
+          )
         ) : (
-          <p className="text-muted-foreground text-xs">
-            {status === "running in background"
-              ? "Running in the background."
-              : status && status !== "done"
-                ? `It ${status}.`
-                : "No result recorded."}
-          </p>
+          <p className="text-muted-foreground text-xs">No result recorded.</p>
         )}
       </Section>
+      {earlier.length ? (
+        <Section label="Earlier updates">
+          <div className="flex flex-col gap-3">
+            {earlier.map((n, i) => (
+              <Folded key={i} text={n.result!} lines={3} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+      {brief !== undefined ? (
+        <Section label="Brief">
+          <Folded text={brief} lines={4} />
+        </Section>
+      ) : null}
     </div>
   );
 }
