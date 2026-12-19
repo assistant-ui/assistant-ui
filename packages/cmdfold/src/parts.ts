@@ -12,6 +12,8 @@ interface InlineCode {
   stdin?: "empty" | "always";
   /** Options whose value is the next word, so it isn't read as a plain word. */
   takes?: readonly string[];
+  /** Its one-letter switches cluster, the code's last (`perl -lne`, `ruby -pe`). */
+  clusters?: true;
 }
 
 /** The programs whose inline code is read in its own language. Shiki's language ids. */
@@ -24,13 +26,13 @@ const INLINE_CODE: readonly InlineCode[] = [
   },
   {
     commands: ["node"],
-    code: ["-e", "-p", "--eval", "--print"],
+    code: ["-e", "-p", "-pe", "--eval", "--print"],
     language: "javascript",
     stdin: "empty",
   },
   {
     commands: ["bun"],
-    code: ["-e", "-p", "--eval", "--print"],
+    code: ["-e", "-p", "-pe", "--eval", "--print"],
     language: "javascript",
   },
   { commands: ["deno"], code: ["eval"], language: "typescript" },
@@ -45,8 +47,20 @@ const INLINE_CODE: readonly InlineCode[] = [
     language: "bash",
     stdin: "empty",
   },
-  { commands: ["ruby"], code: ["-e"], language: "ruby", stdin: "empty" },
-  { commands: ["perl"], code: ["-e", "-E"], language: "perl", stdin: "empty" },
+  {
+    commands: ["ruby"],
+    code: ["-e"],
+    language: "ruby",
+    stdin: "empty",
+    clusters: true,
+  },
+  {
+    commands: ["perl"],
+    code: ["-e", "-E"],
+    language: "perl",
+    stdin: "empty",
+    clusters: true,
+  },
   { commands: ["php"], code: ["-r"], language: "php", stdin: "empty" },
   {
     commands: ["osascript"],
@@ -290,7 +304,13 @@ function inlineOf(
   const plain: Word[] = [];
   for (let i = 0; i < args.length; i++) {
     const t = args[i]!.text;
-    if (row.code.includes(t)) return { row, code: args[i + 1], stdin: false };
+    if (
+      row.code.includes(t) ||
+      (row.clusters &&
+        /^-[a-z0-9]+$/i.test(t) &&
+        row.code.includes(`-${t.at(-1)}`))
+    )
+      return { row, code: args[i + 1], stdin: false };
     if (row.takes?.includes(t)) i++;
     else if (t === "-" || !t.startsWith("-")) plain.push(args[i]!);
   }

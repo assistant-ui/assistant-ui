@@ -2421,8 +2421,9 @@ function guidesOf(pieces: Piece[], total: number): Guide[][] {
   const indents: (number | undefined)[] = Array.from({ length: total });
   for (const piece of pieces) {
     piece.text.split("\n").forEach((line, i) => {
-      // A heredoc's body and closing word aren't shell: no guide runs through them, nor from their own indentation.
-      if (piece.body || piece.closes) indents[piece.from + i] = 0;
+      // A heredoc's or inline script's body, and the line that closes it, sit under their command: no guide runs
+      // through them, nor from their own indentation.
+      if (piece.body || piece.under !== undefined) indents[piece.from + i] = 0;
       else if (line.trim() !== "")
         indents[piece.from + i] = piece.shift + /^ */.exec(line)![0].length;
     });
@@ -3176,7 +3177,7 @@ function CommandPiece({
     const lines = piece.text.split("\n");
     const baseIndent = piece.body
       ? piece.shift - outerCol
-      : piece.shift + (piece.closes ? (piece.under ?? 0) : 0);
+      : piece.shift + (piece.quote ? 0 : (piece.under ?? 0));
     const starts = lines.map((_, i) =>
       lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0),
     );
@@ -3192,6 +3193,21 @@ function CommandPiece({
             : code,
         // Inline code (`python3 -c "…"`) in its own language, its quotes still the shell's.
         tokens(rows) {
+          // The line an inline script closes on starts inside its quote: the shell after the quote, read on its own.
+          if (piece.quote !== undefined && rows[0]) {
+            const from = piece.quote + 1;
+            const line = piece.text.split("\n", 1)[0]!;
+            let tail: ThemedToken[] | undefined;
+            try {
+              [tail] = this.codeToTokens(line.slice(from), {
+                ...this.options,
+                lang: "bash",
+              }).tokens;
+            } catch {
+              tail = undefined;
+            }
+            if (tail) rows[0] = spliceTokens(rows[0], from, line.length, tail);
+          }
           for (const part of parts) {
             if (part.kind !== "code") continue;
             let embedded: ThemedToken[][];
@@ -3326,11 +3342,13 @@ function CommandPiece({
       className={piece.body ? BODY_CODE : COMMAND_CODE}
     />
   );
-  if (piece.body) {
+  if (piece.body || piece.quote) {
     return (
       <span
-        data-body-from={piece.from}
-        data-body-lines={piece.text.split("\n").length}
+        {...(piece.body && {
+          "data-body-from": piece.from,
+          "data-body-lines": piece.text.split("\n").length,
+        })}
         className="border-muted-foreground/20 block border-s"
         // Under its command, as far in as the command's own wrapped rows, a rule on its left.
         style={{

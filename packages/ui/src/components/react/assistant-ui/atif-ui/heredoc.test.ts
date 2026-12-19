@@ -43,6 +43,66 @@ describe("piecesOf", () => {
     ]);
   });
 
+  it("draws a multi-line inline script as a body in its language, under its command", () => {
+    const script =
+      'const fs = require("fs");\nconsole.log(fs.readdirSync("."));';
+    const folded = fold(`cd /work && node -e '\n${script}\n' > out.txt && ls`);
+    const pieces = piecesOf(folded.text, folded.parts);
+    expect(
+      pieces.map(({ text, language, body, under, quote, from }) => ({
+        text,
+        language,
+        from,
+        ...(body && { body }),
+        ...(under !== undefined && { under }),
+        ...(quote !== undefined && { quote }),
+      })),
+    ).toEqual([
+      { text: "cd /work &&\n  node -e '", language: "bash", from: 0 },
+      { text: script, language: "javascript", from: 2, body: true, under: 2 },
+      { text: "' > out.txt &&", language: "bash", from: 4, under: 2, quote: 0 },
+      { text: "  ls", language: "bash", from: 5 },
+    ]);
+    // Its lines are the script's command's, which reaches to its closing quote.
+    const statements = statementsOf(folded.text.split("\n"), pieces, []);
+    expect(statements.map((s) => [s.line, s.endLine])).toEqual([
+      [0, 0],
+      [1, 4],
+      [5, 5],
+    ]);
+  });
+
+  it("keeps code on an inline script's first and last lines in their own pieces", () => {
+    const command = `python3 -c "import json,sys\nd = json.load(sys.stdin)\nprint(d)" | tail -1`;
+    const pieces = piecesOf(command);
+    expect(
+      pieces.map(({ text, language, body, quote, parts }) => ({
+        text,
+        language,
+        ...(body && { body }),
+        ...(quote !== undefined && { quote }),
+        code: parts
+          ?.filter((p) => p.kind === "code")
+          .map((p) => text.slice(p.start, p.end)),
+      })),
+    ).toEqual([
+      {
+        text: 'python3 -c "import json,sys',
+        language: "bash",
+        code: ["import json,sys"],
+      },
+      { text: "d = json.load(sys.stdin)", language: "python", body: true },
+      {
+        text: 'print(d)" | tail -1',
+        language: "bash",
+        quote: 8,
+        code: ["print(d)"],
+      },
+    ]);
+    // A one-line script stays in its command.
+    expect(piecesOf(`node -e 'console.log(1)' && ls`)).toHaveLength(1);
+  });
+
   it("reads quoted, unquoted and escaped delimiters", () => {
     for (const [open, quoted] of [
       ["<<'EOF'", true],

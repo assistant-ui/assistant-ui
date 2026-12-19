@@ -466,15 +466,24 @@ export function roleOf(command: string): Role {
       : "neutral";
 }
 
-/** Code that writes, deletes, runs or reaches out: `open(…, "w")`, `fs.writeFileSync`, `subprocess`, `fetch(`. */
-const CODE_ACTS =
-  /\bopen\s*\([^)]*,\s*['"][wax+]|\.write|write_text|write_bytes|writeFile|appendFile|\bunlink|\brmdir|rmSync|\bmkdir|\brename|\bremove\s*\(|\bshutil\b|\bsubprocess\b|os\.system|child_process|\bexecSync|\bexecFile|\bspawn|\bfetch\s*\(|\brequests\.|\burllib\b|\bsystem\s*\(|\bFile\.(?:write|open)|\bdo shell script\b|`/;
+/** Code that writes, moves or deletes files: `open(…, "w")`, `fs.writeFileSync`, `File.write`, `shutil.rmtree`. */
+const CODE_WRITES =
+  /\bopen\s*\([^)]*,\s*(?:mode\s*=\s*)?['"](?:[wax]|r\+)|\bopen\s*\(?\s*(?:my\s+)?\$?\w+\s*,\s*['"]\+?>|(?<!\b(?:stdout|stderr))\.write(?:lines)?\s*\(|\bwrite_(?:text|bytes)\b|\b(?:writeFile|appendFile|copyFile|writeTextFile)(?:Sync)?\b|\bcreateWriteStream\b|\b(?:unlink|rmdir|mkdir|makedirs|rename|truncate|symlink|touch|rmSync|rmtree)(?:Sync)?\s*\(|\b(?:unlink|rmdir|mkdir|rename)\s+["'$]|\b(?:fs|fsp|os|Deno)\.(?:rm|cp|remove|replace|chmod)\w*\s*\(|\bshutil\.(?:copy|move|rmtree|make_archive)|\bFile\.(?:write|delete|rename|open\s*\([^)]*,\s*['"][wa])|\bFileUtils\.|\bBun\.write\b/;
+/** Code that runs other programs or code of its own, or reaches out: what it does cmdfold can't follow. */
+const CODE_RUNS =
+  /\bsubprocess\b|\bos\.(?:system|popen|exec\w*)|child_process|\bexec(?:Sync|File)?\s*\(|\bspawn|\bfetch\s*\(|\brequests\.|\burllib\b|\bhttpx?\.|\bsystem\s*\(|\bdo shell script\b|\bDeno\.(?:run|Command)\b|\brequire\s*\(\s*['"]\.{1,2}\/|\bimport\s*\(\s*['"]\.|\bfrom\s+['"]\.{1,2}\/|\bfrom\s+\.|\b(?:runpy|importlib)\b/;
+/** Backticks run a command in these languages (in JavaScript they quote a string). */
+const BACKTICK_RUNS = new Set(["ruby", "perl", "php"]);
 const SQL_READS =
   /^\s*(?:select|with|explain|show|describe|pragma|\\d|\.tables|\.schema)\b/i;
 const SQL_WRITES =
   /\b(?:insert|update|delete|create|drop|alter|replace|truncate|vacuum|attach)\b/i;
 
-/** Inline code's role: a read when it only computes and prints (parsing JSON in a pipeline). */
+/**
+ * Inline code's role, as far as its text tells: an edit when it writes files,
+ * neutral when it runs other programs or code of its own, or reaches out, and
+ * a read when it only computes and prints (parsing JSON in a pipeline).
+ */
 function codeRole(language: string, code: string): Role {
   if (language === "bash") return roleOf(code.replace(/\n/g, "; "));
   if (language === "sql")
@@ -483,7 +492,13 @@ function codeRole(language: string, code: string): Role {
     return /\bsystem\s*\(|\bprintf?\b[^;{}]*>\s*["$\w]|\|\s*["$]/.test(code)
       ? "neutral"
       : "read";
-  return CODE_ACTS.test(code) ? "neutral" : "read";
+  if (CODE_WRITES.test(code)) return "edit";
+  if (
+    CODE_RUNS.test(code) ||
+    (BACKTICK_RUNS.has(language) && code.includes("`"))
+  )
+    return "neutral";
+  return "read";
 }
 
 /** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
@@ -1157,6 +1172,12 @@ function commandRole(words: string[]): Role | undefined {
   // A loop's header only names its words; a substitution in them is a command of its own.
   if (cmd === "for" || cmd === "select") return "read";
   if (isHelpInvocation(cmd, tokens.slice(1))) return "read";
+  // `perl -pi -e '…' f`, `ruby -i -pe`: in place, whatever the code.
+  if (
+    (cmd === "perl" || cmd === "ruby") &&
+    tokens.some((t) => /^-[lnpaswTt0-9]*i/.test(t))
+  )
+    return "edit";
   const inline = inlineCodeOf(tokens);
   if (inline) return codeRole(inline.language, inline.code);
   if (EDIT_VERBS.has(cmd)) return "edit";

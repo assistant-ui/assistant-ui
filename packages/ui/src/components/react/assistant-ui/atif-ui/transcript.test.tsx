@@ -714,6 +714,45 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     expect(muted).toBe("2>/dev/null||");
   });
 
+  it("draws a multi-line inline script as a block under its command, in its language", async () => {
+    const command = `cd /work && node -e '\nconst fs = require("fs");\nconsole.log(fs.readdirSync("."));\n'`;
+    render(
+      <AtifTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "node",
+              name: "Bash",
+              arguments: { command },
+              canonical: { shell_command: { command, exit_code: 0 } },
+            },
+          ]),
+        ])}
+      />,
+    );
+    const body = () =>
+      document.querySelector<HTMLElement>('[data-body-from="2"]');
+    await waitFor(
+      () => {
+        expect(
+          [...(body()?.querySelectorAll("span") ?? [])].some(
+            (s) => s.textContent!.replace(/\u2060/g, "") === "const",
+          ),
+        ).toBe(true);
+      },
+      { timeout: 4000 },
+    );
+    expect(body()!.dataset["bodyLines"]).toBe("2");
+    expect(body()!.style.marginInlineStart).toBe("2ch");
+    const color = (word: string) =>
+      [...body()!.querySelectorAll("span")]
+        .find((s) => s.textContent!.replace(/\u2060/g, "") === word)
+        ?.getAttribute("style");
+    // A JavaScript keyword and name, not one string color.
+    expect(color("const")).toBeDefined();
+    expect(color("const")).not.toBe(color("require"));
+  });
+
   it("dims each read statement of a command with an empty record", () => {
     const command = "ls src && rm -rf build && git status";
     render(
