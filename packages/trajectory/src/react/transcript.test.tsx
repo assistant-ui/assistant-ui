@@ -88,16 +88,17 @@ describe("TrajectoryTranscript", () => {
     expect(find).toMatch(/\bline-through\b/);
     expect(find).toMatch(/\btext-red-700\b/);
     expect(html).toMatch(/data-text="c" class="[^"]*\btext-emerald-700\b/);
-    // The script stays in the text, hidden, so a copy gives it as written; the read-only sed draws as written.
-    const text = html
-      .replace(/<[^>]*>/g, "")
-      .replace(/\u2060/g, "")
-      .replace(/&#x27;/g, "'")
-      .replace(/&amp;/g, "&");
-    expect(text).toContain(
-      "sed -i '' -e 's/a\\/b/c/g' -e 's|old||' src/x.ts &&",
+    // Each script stays in the line's text, hidden, so a copy gives it as written.
+    expect(html).toContain(
+      '<span style="display:none">&#x27;s/a\\/b/c/g&#x27;</span>',
     );
-    expect(text).toContain("sed -n 1p src/x.ts");
+    expect(html).toContain(
+      '<span style="display:none">&#x27;s|old||&#x27;</span>',
+    );
+    // The read-only sed on the next line draws as written.
+    const next = html.slice(html.indexOf('data-command-line="1"'));
+    expect(next).toContain("1\u2060p");
+    expect(next).not.toContain("data-sed");
   });
 
   it("draws a sed that failed or never ran as written", async () => {
