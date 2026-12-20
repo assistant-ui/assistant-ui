@@ -2536,6 +2536,7 @@ function InlineDiff({
   return (
     <div
       data-slot="trajectory-transcript-diff"
+      onCopy={(event) => copyExact(event)}
       className="ms-[26px] mt-0.5 mb-1 min-w-0"
     >
       {shownHunks.map((hunk, index) => (
@@ -2844,8 +2845,8 @@ function spliceTokens(
   return out;
 }
 
-/** Copies a command exactly: the original whole when all of it is selected, else the selected text with its hidden prefixes and no wrap hints. */
-function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
+/** Copies a command exactly: the original whole when all of it is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
+function copyExact(event: ClipboardEvent<HTMLElement>, original?: string) {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return;
   const range = selection.getRangeAt(0);
@@ -2856,7 +2857,7 @@ function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
     range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
   event.clipboardData.setData(
     "text/plain",
-    all ? original : selectedText(range),
+    all && original !== undefined ? original : selectedText(range),
   );
   event.preventDefault();
 }
@@ -2870,7 +2871,7 @@ function selectedText(range: Range): string {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const line =
       node.parentElement?.closest(
-        "[data-command-line],[data-diff-line],.line",
+        "[data-command-line],[data-diff-line],[data-code-line],.line",
       ) ?? null;
     if (line?.getAttribute("data-diff-line") === "del") continue;
     if (!line && node.textContent === "\n") continue;
@@ -4318,6 +4319,82 @@ function ToolSearchResponse({ action }: { action: Action }) {
   );
 }
 
+/** Past this many characters a line (a minified bundle, say) leaves its view scrolling sideways, where wrapped it would fill screens. */
+const WRAP_LIMIT = 1_000;
+
+const WRAPPED_CODE = `${BOXED_CODE} [&_pre]:whitespace-pre-wrap! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]`;
+
+/**
+ * Each line on its own row, wrapped at spaces, its later rows hanging 4
+ * columns in from its text: past its indentation, and past a diff line's
+ * `+`, `-` or space, which stays on its first row alone.
+ */
+function wrapTransformer(lines: string[], diff: boolean): Transformer {
+  return {
+    name: "trajectory-transcript:wrap",
+    preprocess: (code) =>
+      code.startsWith(KEEP) && code.endsWith(KEEP) ? code.slice(1, -1) : code,
+    code(node) {
+      node.children = node.children.filter(
+        (child) => !(child.type === "text" && child.value === "\n"),
+      );
+    },
+    line(node, number) {
+      const text = lines[number - 1] ?? "";
+      const marker = diff && /^[+\- ]/.test(text) ? 1 : 0;
+      const hang = marker + indentOf(text.slice(marker)) + 4;
+      // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the hang.
+      delete node.properties["class"];
+      node.properties["data-code-line"] = String(number);
+      node.properties["style"] =
+        `display:block;min-height:1lh;padding-inline-start:${hang}ch;text-indent:-${hang}ch`;
+    },
+    span(node, line, column) {
+      glueSpan(node, lines[line - 1] ?? "", column);
+    },
+  };
+}
+
+/** A file's content or a diff in a response, wrapped to the popover's width and copied as written. */
+function WrappedCode({
+  code,
+  language,
+  diff = false,
+}: {
+  code: string;
+  language: string;
+  diff?: boolean;
+}) {
+  const shown = code.replace(/\n$/, "");
+  const lines = useMemo(() => shown.split("\n"), [shown]);
+  const wraps = lines.every((line) => line.length <= WRAP_LIMIT);
+  const transformers = useMemo<Transformer[]>(
+    () => [wrapTransformer(lines, diff), NO_TAB_STOP],
+    [lines, diff],
+  );
+  if (!wraps) {
+    return (
+      <SyntaxHighlighter
+        code={code}
+        language={language}
+        theme={THEME}
+        className={BOXED_CODE}
+      />
+    );
+  }
+  return (
+    <div onCopy={(event) => copyExact(event, code)}>
+      <SyntaxHighlighter
+        code={`${KEEP}${shown}${KEEP}`}
+        language={language}
+        theme={THEME}
+        transformers={transformers}
+        className={WRAPPED_CODE}
+      />
+    </div>
+  );
+}
+
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-1.5">
@@ -4337,12 +4414,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
     if (diff) {
       return (
         <Section label="Change">
-          <SyntaxHighlighter
-            code={diff}
-            language="diff"
-            theme={THEME}
-            className={BOXED_CODE}
-          />
+          <WrappedCode code={diff} language="diff" diff />
         </Section>
       );
     }
@@ -4351,12 +4423,7 @@ function Input({ action, kind }: { action: Action; kind: ToolKind }) {
   if (kind === "write" && content !== undefined) {
     return (
       <Section label="Content">
-        <SyntaxHighlighter
-          code={content}
-          language={languageOf(filePathOf(action))}
-          theme={THEME}
-          className={BOXED_CODE}
-        />
+        <WrappedCode code={content} language={languageOf(filePathOf(action))} />
       </Section>
     );
   }
