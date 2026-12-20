@@ -141,12 +141,18 @@ export function CodeBlock({
 const BOXED_CODE =
   "[&_pre]:rounded-md! [&_pre]:border-t! [&_pre]:px-3! [&_pre]:py-2.5! [&_pre]:text-[12.5px]!";
 
-/** A code element in a popover or in prose: boxed, its lines as written. */
-export function CodeView({ code }: { code: Code | Element }) {
+/** A code element in a popover or in prose: boxed, its lines as written (those from `rows[0]` up to `rows[1]` when given). */
+export function CodeView({
+  code,
+  rows,
+}: {
+  code: Code | Element;
+  rows?: readonly [from: number, to: number];
+}) {
   const lines = useMemo(() => linesOf(textOf(code), code.data?.tokens), [code]);
   return (
     <CodeBlock className={BOXED_CODE}>
-      {lines.map((tokens, i) => (
+      {(rows ? lines.slice(...rows) : lines).map((tokens, i) => (
         <Fragment key={i}>
           {i > 0 ? "\n" : null}
           <span className="line">

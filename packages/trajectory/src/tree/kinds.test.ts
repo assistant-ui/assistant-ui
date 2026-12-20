@@ -354,6 +354,66 @@ describe("calls", () => {
     expect(overwrite.diff!.hunks[0]!.kinds).toBe("  ");
   });
 
+  it("keeps an edit's text and a written file exactly: indentation, tabs and final newlines", () => {
+    const inputOf = (action: Action) => result(one(action), "output").input!;
+    /** An edit's text before and after, read back from its change's lines. */
+    const sidesOf = (diff: string) => {
+      const end = diff.endsWith("\n") ? "\n" : "";
+      const lines = diff.slice(0, diff.length - end.length).split("\n");
+      const side = (skip: string) =>
+        lines
+          .filter((line) => line[0] !== skip)
+          .map((line) => line.slice(1))
+          .join("\n") + end;
+      return [side("+"), side("-")];
+    };
+    for (const [before, after] of [
+      ["  a(1);\n\tb();\n", "  a(2);\n\tb();\n"],
+      ["\tx = 1", "\tx = 2  "],
+      [" keep\nold\n", " keep\n"],
+    ] as const) {
+      const input = inputOf(
+        act("Edit", {
+          file_path: "/repo/a.ts",
+          old_string: before,
+          new_string: after,
+        }),
+      );
+      expect("change" in input && sidesOf(textOf(input.change))).toEqual([
+        before,
+        after,
+      ]);
+    }
+    const twice = inputOf(
+      act("MultiEdit", {
+        file_path: "/repo/a.ts",
+        edits: [
+          { old_string: "\ta\n", new_string: "\tb\n" },
+          { old_string: "c", new_string: "d" },
+        ],
+      }),
+    );
+    expect("change" in twice && textOf(twice.change)).toBe(
+      "-\ta\n+\tb\n@@\n-c\n+d",
+    );
+    const patch = "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-  a\n+  b\n";
+    const recorded = inputOf(
+      act("apply_patch", { input: patch }, { output: out("Done") }),
+    );
+    expect("change" in recorded && textOf(recorded.change)).toBe(patch);
+
+    for (const content of ["  \tfirst\n\tsecond\n\n", "\n\nlate start", ""]) {
+      const input = inputOf(
+        act(
+          "Write",
+          { file_path: "/repo/n.py", content },
+          { output: out("File created") },
+        ),
+      );
+      expect("content" in input && textOf(input.content)).toBe(content);
+    }
+  });
+
   it("keeps todos, a message's words, generic inputs and JSON outputs", () => {
     const todo = one(
       act("TodoWrite", { todos: [{ content: "a", status: "in_progress" }, 3] }),

@@ -391,19 +391,22 @@ function diffOf(action: Action): string | undefined {
   if (recorded) return recorded;
   const edits = editsOf(action);
   if (edits.length === 0) return undefined;
-  return edits
-    .map((edit) =>
-      diffLinesOf(edit.old, edit.new)
-        .map((line) =>
-          line.kind === "add"
-            ? `+${line.text}`
-            : line.kind === "del"
-              ? `-${line.text}`
-              : ` ${line.text}`,
-        )
-        .join("\n"),
-    )
-    .join("\n@@\n");
+  let diff = "";
+  for (const edit of edits) {
+    if (diff) diff += diff.endsWith("\n") ? "@@\n" : "\n@@\n";
+    diff += diffLinesOf(edit.old, edit.new)
+      .map((line) =>
+        line.kind === "add"
+          ? `+${line.text}`
+          : line.kind === "del"
+            ? `-${line.text}`
+            : ` ${line.text}`,
+      )
+      .join("\n");
+    // Its last line ends as the edit's text does, so the diff gives that text back exactly.
+    if ((edit.new || edit.old).endsWith("\n")) diff += "\n";
+  }
+  return diff;
 }
 
 const FILE_DIFF_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/;
@@ -1146,18 +1149,16 @@ const recordedCommands = (action: Action) => {
 /** Argument types shown as label: value rows; any other (an object, a list) keeps the input as JSON. */
 const FLAT = new Set(["string", "number", "boolean"]);
 
-const trimmedCode = (value: string, lang: string) => codeOf(value.trim(), lang);
-
 function inputOf(action: Action, kind: ToolKind): Input | undefined {
   const args = action.arguments ?? {};
   if (kind === "edit") {
     const diff = diffOf(action);
-    if (diff) return { change: trimmedCode(diff, "diff") };
+    if (diff) return { change: codeOf(diff, "diff") };
   }
   const content = argOf(action, "content", "Content");
   if (kind === "write" && content !== undefined) {
     return {
-      content: trimmedCode(content, fileLanguageOf(filePathOf(action))),
+      content: codeOf(content, fileLanguageOf(filePathOf(action))),
     };
   }
   const prompt =
@@ -1176,7 +1177,7 @@ function inputOf(action: Action, kind: ToolKind): Input | undefined {
   if (entries.every(([, value]) => FLAT.has(typeof value))) {
     return { fields: entries.map(([key, value]) => [key, String(value)]) };
   }
-  return { json: trimmedCode(JSON.stringify(args, null, 2), "json") };
+  return { json: codeOf(JSON.stringify(args, null, 2), "json") };
 }
 
 /** What TaskStop or ListAgents said: its JSON's message, else its text. */
@@ -1215,10 +1216,10 @@ function resultOfCall(
       ...(typeof message === "string"
         ? { message: proseOf(message) }
         : message !== undefined
-          ? { message: trimmedCode(JSON.stringify(message, null, 2), "json") }
+          ? { message: codeOf(JSON.stringify(message, null, 2), "json") }
           : {}),
       delivery: deliveryOf(action),
-      args: trimmedCode(JSON.stringify(args, null, 2), "json"),
+      args: codeOf(JSON.stringify(args, null, 2), "json"),
       output,
     };
   }

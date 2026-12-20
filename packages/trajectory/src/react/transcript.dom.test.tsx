@@ -10,6 +10,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
+import { codeOf } from "../tree/markdown.ts";
+import type { CallNode, StepNode } from "../tree/nodes.ts";
 import { TrajectoryTranscript } from "./transcript.tsx";
 
 const doc = (actions: Action[]): TrajectoryDocument => ({
@@ -174,6 +176,80 @@ describe("TrajectoryTranscript in a page", () => {
     ].at(-1)!;
     expect(copy(inline, (s) => s.selectAllChildren(inline))).toBe(
       "a();\n\n\tb(2);",
+    );
+  });
+
+  it("copies a written file and an edit's change exactly, blank lines around their text not drawn", async () => {
+    const content = "\n  \tfirst();\n\tsecond();\n\n";
+    await draw([
+      {
+        action_id: "write",
+        name: "Write",
+        arguments: { file_path: "/repo/src/e.ts", content },
+        output: [{ type: "text", text: "Created." }],
+      },
+      {
+        action_id: "edit",
+        name: "Edit",
+        arguments: {
+          file_path: "/repo/src/f.ts",
+          old_string: "  \tkeep();\n\told();\n",
+          new_string: "  \tkeep();\n\tnew();\n",
+        },
+        output: [{ type: "text", text: "Updated." }],
+      },
+    ]);
+    const file = await open("Write");
+    const rows = rowsIn(file);
+    expect(rows.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual([
+      "  \tfirst();",
+      "\tsecond();",
+    ]);
+    const pre = file.querySelector("pre")!;
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(content);
+    expect(copy(pre, across(rows[0]!, rows[0]!))).toBe("  \tfirst();");
+    fireEvent.click(screen.getByText("Write"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const change = await open("Edit");
+    expect(
+      rowsIn(change).map((row) => row.textContent!.replace(/\u2060/g, "")),
+    ).toEqual(["   \tkeep();", "-\told();", "+\tnew();"]);
+    const diff = change.querySelector("pre")!;
+    expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe(
+      "   \tkeep();\n-\told();\n+\tnew();\n",
+    );
+  });
+
+  it("still draws a tree from before the change was kept exactly", async () => {
+    const tree = toTree(
+      doc([
+        {
+          action_id: "edit",
+          name: "Edit",
+          arguments: {
+            file_path: "/repo/src/g.ts",
+            old_string: "  a(1);\n",
+            new_string: "  a(2);\n",
+          },
+          output: [{ type: "text", text: "Updated." }],
+        },
+      ]),
+    );
+    const step = tree.children.find((n): n is StepNode => n.type === "step")!;
+    const call = step.children.find((n): n is CallNode => n.type === "call")!;
+    const result = call.children[0];
+    if (result?.kind !== "output" || !result.input) throw new Error("no input");
+    // An older tree held its change trimmed.
+    result.input = { change: codeOf("-  a(1);\n+  a(2);", "diff") };
+    render(<TrajectoryTranscript tree={await highlight(tree)} />);
+    const dialog = await open("Edit");
+    expect(
+      rowsIn(dialog).map((row) => row.textContent!.replace(/\u2060/g, "")),
+    ).toEqual(["-  a(1);", "+  a(2);"]);
+    const pre = dialog.querySelector("pre")!;
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(
+      "-  a(1);\n+  a(2);",
     );
   });
 
