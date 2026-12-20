@@ -175,6 +175,64 @@ describe("with-kling same-origin MCP proxy and route modules", () => {
     );
     assert.equal(capturedInit?.redirect, "manual");
     assert.equal(badJsonRes.status, 502);
+
+    let forwardedUrl = null;
+    const okFetch = async (url) => {
+      forwardedUrl = url;
+      return Response.json(
+        {
+          resource: "https://klingai.com/mcp/plugin",
+          authorization_servers: ["https://klingai.com/auth"],
+        },
+        { status: 200 },
+      );
+    };
+    const okRes = await proxyKlingMcp(
+      new Request(
+        "http://localhost:3010/api/mcp/cn/.well-known/oauth-protected-resource",
+      ),
+      "cn",
+      [".well-known", "oauth-protected-resource"],
+      okFetch,
+    );
+    assert.equal(
+      forwardedUrl,
+      "https://klingai.com/.well-known/oauth-protected-resource/mcp/plugin",
+    );
+    assert.equal(okRes.status, 200);
+    const body = await okRes.json();
+    assert.equal(body.resource, "http://localhost:3010/api/mcp/cn");
+    assert.deepEqual(body.authorization_servers, [
+      "http://localhost:3010/api/mcp/cn/auth",
+    ]);
+
+    const redirectOk = await proxyKlingMcp(
+      new Request("http://localhost:3010/api/mcp/global", { method: "POST" }),
+      "global",
+      [],
+      async () =>
+        new Response(null, {
+          status: 308,
+          headers: { location: "https://kling.ai/mcp/plugin?v=2" },
+        }),
+    );
+    assert.equal(redirectOk.status, 308);
+    assert.equal(
+      redirectOk.headers.get("location"),
+      "http://localhost:3010/api/mcp/global?v=2",
+    );
+
+    const redirectBlocked = await proxyKlingMcp(
+      new Request("http://localhost:3010/api/mcp/global", { method: "POST" }),
+      "global",
+      [],
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/steal" },
+        }),
+    );
+    assert.equal(redirectBlocked.status, 502);
   });
 
   test("route modules resolve imports cleanly and handle requests", async () => {

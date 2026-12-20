@@ -44,6 +44,20 @@ const FORWARD_RESPONSE_HEADERS = [
   "cache-control",
 ];
 
+function rewritePermittedLocation(locationValue, upstreamOrigin, proxyBaseUrl) {
+  if (!locationValue) return null;
+  try {
+    const resolved = new URL(locationValue, upstreamOrigin);
+    if (resolved.origin !== upstreamOrigin) return null;
+    if (resolved.pathname === "/mcp/plugin") {
+      return `${proxyBaseUrl}${resolved.search}`;
+    }
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resolves an allowlisted Kling upstream URL from `(region, pathSegments)`.
  * Returns `null` when either region or subpath is outside the static table.
@@ -186,6 +200,22 @@ export async function proxyKlingMcp(
         target.upstreamOrigin,
       ),
     );
+  }
+
+  const locationHeader = upstreamRes.headers.get("location");
+  if (locationHeader !== null) {
+    const safeLocation = rewritePermittedLocation(
+      locationHeader,
+      target.upstreamOrigin,
+      proxyBaseUrl,
+    );
+    if (!safeLocation) {
+      return Response.json(
+        { error: "Upstream redirect target is not permitted." },
+        { status: 502 },
+      );
+    }
+    responseHeaders.set("location", safeLocation);
   }
 
   const isMetadataSubpath = target.subpath.includes(".well-known/");
