@@ -1274,6 +1274,287 @@ for b in d['boards']: print(b['key'])" | tail -8`;
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("wraps a written file's lines to the popover, each hanging past its indentation, and copies the file as written", async () => {
+    const url = `https://example.com/${"a".repeat(120)}`;
+    const content = `export const links = {\n  docs: "${url}", api: "${url}",\n};\n`;
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "write",
+              name: "Write",
+              arguments: { file_path: "/repo/src/links.ts", content },
+              output: [{ type: "text", text: "Created." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByText("Write"));
+    const dialog = await screen.findByRole("dialog");
+    const rows = await waitFor(
+      () => {
+        const found = dialog.querySelectorAll<HTMLElement>("[data-code-line]");
+        expect(found).toHaveLength(3);
+        return [...found];
+      },
+      { timeout: 4000 },
+    );
+    const pre = dialog.querySelector("pre")!;
+    expect(pre.parentElement!.className).toContain(
+      "[&_pre]:whitespace-pre-wrap!",
+    );
+    expect(pre.parentElement!.className).toContain(
+      "[&_pre]:[overflow-wrap:anywhere]",
+    );
+    expect(pre.hasAttribute("tabindex")).toBe(false);
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "4ch",
+      "6ch",
+      "4ch",
+    ]);
+    expect(rows[1]!.style.textIndent).toBe("-6ch");
+    // Glued between the characters of a word, free at its spaces: a row breaks at a space, or inside a token
+    // too long for any row.
+    expect(rows[1]!.textContent).toContain("\u2060a\u2060a");
+    expect(rows[1]!.textContent).toContain(", ");
+
+    const copy = () => {
+      let copied = "";
+      fireEvent.copy(pre, {
+        clipboardData: {
+          setData: (_: string, text: string) => (copied = text),
+        },
+      });
+      return copied;
+    };
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(pre.parentElement!.parentElement!);
+    expect(copy()).toBe(content);
+    const range = document.createRange();
+    range.setStart(rows[0]!, 0);
+    range.setEnd(rows[1]!, rows[1]!.childNodes.length);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(copy()).toBe(
+      `export const links = {\n  docs: "${url}", api: "${url}",`,
+    );
+  });
+
+  it("keeps blank lines and tabs in a wrapped file and its diff: drawn at their columns, copied as written", async () => {
+    const content = "import a from 'a';\n\n\tconst b = a;\nexport { b };\n";
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "write",
+              name: "Write",
+              arguments: { file_path: "/repo/src/b.ts", content },
+              output: [{ type: "text", text: "Created." }],
+            },
+            {
+              action_id: "edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/c.ts",
+                old_string: "a();\n\n\tb(1);",
+                new_string: "a();\n\n\tb(2);",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+    const copy = (target: Element, select: (selection: Selection) => void) => {
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      select(selection);
+      let copied = "";
+      fireEvent.copy(target, {
+        clipboardData: {
+          setData: (_: string, text: string) => (copied = text),
+        },
+      });
+      return copied;
+    };
+    const rowsIn = (dialog: HTMLElement, count: number) =>
+      waitFor(
+        () => {
+          const found =
+            dialog.querySelectorAll<HTMLElement>("[data-code-line]");
+          expect(found).toHaveLength(count);
+          return [...found];
+        },
+        { timeout: 4000 },
+      );
+
+    fireEvent.click(screen.getByText("Write"));
+    const file = await screen.findByRole("dialog");
+    const rows = await rowsIn(file, 4);
+    // The tab steps to column 8: its rows hang 4 past that, the tab drawn that wide whatever the padding.
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "4ch",
+      "4ch",
+      "12ch",
+      "4ch",
+    ]);
+    const tab = rows[2]!.querySelector<HTMLElement>('[style*="inline-block"]')!;
+    expect(tab.textContent).toBe("\t");
+    expect(tab.style.width).toBe("8ch");
+    const pre = file.querySelector("pre")!;
+    // All the code drawn: the file whole, its last newline too.
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(content);
+    // Across the blank line: it stays.
+    expect(
+      copy(pre, (s) => {
+        const range = document.createRange();
+        range.setStart(rows[0]!, 0);
+        range.setEnd(rows[2]!, rows[2]!.childNodes.length);
+        s.addRange(range);
+      }),
+    ).toBe("import a from 'a';\n\n\tconst b = a;");
+    fireEvent.click(screen.getByText("Write"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByText("Edit"));
+    const change = await screen.findByRole("dialog");
+    const lines = await rowsIn(change, 4);
+    // The first context line keeps its leading space; a diff line's tab steps from after its marker.
+    expect(lines.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual(
+      [" a();", " ", "-\tb(1);", "+\tb(2);"],
+    );
+    expect(lines.map((row) => row.style.paddingInlineStart)).toEqual([
+      "5ch",
+      "5ch",
+      "12ch",
+      "12ch",
+    ]);
+    expect(
+      lines[3]!.querySelector<HTMLElement>('[style*="inline-block"]')!.style
+        .width,
+    ).toBe("7ch");
+    fireEvent.click(screen.getByText("Edit"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The Edit's inline diff: its blank line kept, its deleted line out.
+    const inline = document.querySelectorAll(
+      '[data-slot="trajectory-transcript-diff"]',
+    )[1]!;
+    expect(copy(inline, (s) => s.selectAllChildren(inline))).toBe(
+      "a();\n\n\tb(2);",
+    );
+  });
+
+  it("wraps a change's diff lines past their + or -, and leaves a minified line scrolling", async () => {
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/a.ts",
+                old_string: "  a(1);",
+                new_string: "  a(2);",
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+            {
+              action_id: "min",
+              name: "Write",
+              arguments: {
+                file_path: "/repo/dist/app.min.js",
+                content: `var a=1;${"b();".repeat(300)}`,
+              },
+              output: [{ type: "text", text: "Created." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByText("Edit"));
+    const dialog = await screen.findByRole("dialog");
+    const rows = await waitFor(
+      () => {
+        const found = dialog.querySelectorAll<HTMLElement>("[data-code-line]");
+        expect(found).toHaveLength(2);
+        return [...found];
+      },
+      { timeout: 4000 },
+    );
+    expect(rows.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual([
+      "-  a(1);",
+      "+  a(2);",
+    ]);
+    // The marker, the line's indentation, then 4 columns: the wrapped rows start right of the marker.
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "7ch",
+      "7ch",
+    ]);
+    fireEvent.click(screen.getByText("Edit"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByText("Write"));
+    const minified = await screen.findByRole("dialog");
+    await waitFor(
+      () => expect(minified.querySelector("pre .line")).not.toBeNull(),
+      { timeout: 4000 },
+    );
+    expect(minified.querySelector("[data-code-line]")).toBeNull();
+    expect(
+      minified.querySelector("pre")!.parentElement!.className,
+    ).not.toContain("whitespace-pre-wrap");
+  });
+
+  it("copies an inline diff without its wrap hints, deleted lines or hunk breaks", async () => {
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          agent([
+            {
+              action_id: "edit",
+              name: "Edit",
+              arguments: {
+                file_path: "/repo/src/a.ts",
+                edits: [
+                  {
+                    old_string: "const path = '/a/b';",
+                    new_string: "const path = '/a/b/c';",
+                  },
+                  { old_string: "v1", new_string: "v2" },
+                ],
+              },
+              output: [{ type: "text", text: "Updated." }],
+            },
+          ]),
+        ])}
+      />,
+    );
+    const diff = await waitFor(
+      () => {
+        const found = document.querySelector<HTMLElement>(
+          '[data-slot="trajectory-transcript-diff"]',
+        );
+        expect(found?.querySelectorAll("[data-diff-line]")).toHaveLength(4);
+        return found!;
+      },
+      { timeout: 4000 },
+    );
+    let copied = "";
+    window.getSelection()!.selectAllChildren(diff);
+    fireEvent.copy(diff, {
+      clipboardData: {
+        setData: (_: string, text: string) => (copied = text),
+      },
+    });
+    // The `…` between the hunks is drawn, not copied.
+    expect(copied).toBe("const path = '/a/b/c';\nv2");
+  });
+
   it("opens a subagent's steps under the call that spawned it", () => {
     const document = doc([
       agent([
