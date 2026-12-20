@@ -479,4 +479,41 @@ describe("useSmooth", () => {
     expect(result.current.text).toBe("hi");
     expect(raf.length).toBeLessThanOrEqual(after);
   });
+
+  it("reveals a surrogate pair together so no frame ends in half an emoji", () => {
+    const raf: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      raf.push(cb);
+      return raf.length;
+    });
+    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    const frame = () => {
+      const cb = raf.shift();
+      if (!cb) return;
+      now += 16;
+      act(() => {
+        cb(now);
+      });
+    };
+
+    const { result } = renderHook(() =>
+      useSmooth(runningState("a😀b"), {
+        maxCharsPerFrame: 1,
+        maxCharIntervalMs: 1,
+        drainMs: 250,
+      }),
+    );
+
+    const revealed: string[] = [];
+    let guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+      revealed.push(result.current.text);
+    }
+    expect(revealed).toEqual(["a", "a😀", "a😀b"]);
+  });
 });

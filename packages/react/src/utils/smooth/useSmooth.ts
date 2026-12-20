@@ -102,6 +102,24 @@ class TextStreamAnimator {
       timeToConsume = 0;
     }
 
+    // A frame boundary can fall between the two code units of a surrogate
+    // pair; slicing there leaves a lone high surrogate that renders as U+FFFD
+    // until the next frame. Reveal the pair together instead.
+    if (charsToAdd > 0) {
+      const end = this.currentText.length + charsToAdd;
+      const last = this.targetText.charCodeAt(end - 1);
+      const next = this.targetText.charCodeAt(end);
+      if (
+        end < this.targetText.length &&
+        last >= 0xd800 &&
+        last <= 0xdbff &&
+        next >= 0xdc00 &&
+        next <= 0xdfff
+      ) {
+        charsToAdd++;
+      }
+    }
+
     if (charsToAdd !== remainingChars) {
       this.animationFrameId = requestAnimationFrame(this.animate);
     } else {
