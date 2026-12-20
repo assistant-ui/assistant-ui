@@ -4870,7 +4870,7 @@ importers:
         specifier: ^0.3.43
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.63
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -5461,7 +5461,7 @@ importers:
         specifier: ^7.0.15
         version: 7.0.15
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.63
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -5677,7 +5677,7 @@ importers:
         specifier: ^0.3.3
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.63
         version: link:../assistant-stream
       radix-ui:
         specifier: ^1.8.4
@@ -6598,7 +6598,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.63
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':

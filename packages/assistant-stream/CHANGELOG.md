@@ -1,5 +1,13 @@
 # assistant-stream
 
+## 0.3.63
+
+### Patch Changes
+
+- [#11487](https://github.com/assistant-ui/assistant-ui/pull/11487) [`e31f9e5`](https://github.com/assistant-ui/assistant-ui/commit/e31f9e548d997c16db2b77e219c9670a9cbf2268) - fix(assistant-stream): message-level chunks keep their write order ([@Yonom](https://github.com/Yonom))
+  
+  Message-level chunks such as `update-state`, `data` and `annotations` now wait for the part chunks written before them, so a decoded stream comes out in the same order however its bytes are split and whichever runtime runs it.
+
 ## 0.3.62
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react",
-  "version": "0.15.43",
+  "version": "0.15.44",
   "description": "Open-source TypeScript/React library for building production-grade AI chat experiences",
   "keywords": [
     "ai",
@@ -70,7 +70,7 @@
     "@assistant-ui/store": "^0.3.26",
     "@assistant-ui/tap": "^0.9.29",
     "assistant-cloud": "^0.3.3",
-    "assistant-stream": "^0.3.62",
+    "assistant-stream": "^0.3.63",
     "radix-ui": "^1.8.4",
     "react-textarea-autosize": "^8.5.9",
     "safe-content-frame": "^0.0.34",

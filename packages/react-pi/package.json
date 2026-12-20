@@ -59,7 +59,7 @@
     "@assistant-ui/core": "workspace:^",
     "@standard-schema/spec": "^1.1.0",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.62"
+    "assistant-stream": "^0.3.63"
   },
   "peerDependencies": {
     "@assistant-ui/react": "^0.15.22",
