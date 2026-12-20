@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sedSpansIn, substitutionsOf } from "./sed";
+import { sedSpansIn, substitutionsOf } from "./sed.ts";
 
 /** What each span of the line covers, and the substitutions of a script. */
 const read = (line: string) =>

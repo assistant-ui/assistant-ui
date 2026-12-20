@@ -94,6 +94,7 @@ import {
   type Token,
 } from "./content.tsx";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover.tsx";
+import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
 type Run = TrajectoryNode | SubagentNode;
 
@@ -1226,6 +1227,7 @@ function InlineDiff({ hunks }: { hunks: Hunk[] }) {
   return (
     <div
       data-slot="trajectory-transcript-diff"
+      onCopy={(event) => copyExact(event)}
       className="ms-[26px] mt-0.5 mb-1 min-w-0"
     >
       {shownHunks.map((hunk, index) => (
@@ -1233,6 +1235,7 @@ function InlineDiff({ hunks }: { hunks: Hunk[] }) {
           {index > 0 ? (
             <div
               aria-hidden
+              data-no-copy
               className="text-muted-foreground/70 relative ps-[2ch] font-mono text-[12.5px] leading-5 select-none"
             >
               <span className="bg-muted-foreground/20 pointer-events-none absolute top-0 bottom-0 left-0 w-px" />
@@ -1245,6 +1248,7 @@ function InlineDiff({ hunks }: { hunks: Hunk[] }) {
       {collapsible ? (
         <button
           type="button"
+          data-no-copy
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative block w-full ps-[2ch] text-start font-mono text-xs leading-5 transition-colors outline-none focus-visible:ring-1"
@@ -1344,39 +1348,42 @@ function tidy(token: Token, line: string, short: boolean): ReactNode {
   });
 }
 
-/** Copies a command exactly: the original whole when all of it is selected, else the selected text with its hidden prefixes and no wrap hints. */
-function copyExact(event: ClipboardEvent<HTMLElement>, original: string) {
+/** Copies a command exactly: the original when all its text is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
+function copyExact(event: ClipboardEvent<HTMLElement>, original?: string) {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return;
   const range = selection.getRangeAt(0);
   const whole = document.createRange();
   whole.selectNodeContents(event.currentTarget);
-  const all =
-    range.compareBoundaryPoints(Range.START_TO_START, whole) <= 0 &&
-    range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
+  const text = selectedText(range);
   event.clipboardData.setData(
     "text/plain",
-    all ? original : selectedText(range),
+    original !== undefined && text === selectedText(whole) ? original : text,
   );
   event.preventDefault();
 }
 
-/** A selection's text, a line apiece, hidden text in and deleted diff lines out. */
+const LINE = "[data-command-line],[data-diff-line],[data-code-line],.line";
+
+/** A selection's text, a line apiece (a blank one too), hidden text in; deleted diff lines and controls out. */
 function selectedText(range: Range): string {
   const fragment = range.cloneContents();
-  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(
+    fragment,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+  );
   let out = "";
   let current: Element | null | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const line =
-      node.parentElement?.closest(
-        "[data-command-line],[data-diff-line],.line",
-      ) ?? null;
+    const element = node instanceof Element ? node : node.parentElement;
+    if (node instanceof Element && !node.matches(LINE)) continue;
+    if (element?.closest("[data-no-copy]")) continue;
+    const line = element?.closest(LINE) ?? null;
     if (line?.getAttribute("data-diff-line") === "del") continue;
     if (!line && node.textContent === "\n") continue;
     if (current !== undefined && line !== current) out += "\n";
     current = line;
-    out += node.textContent ?? "";
+    if (!(node instanceof Element)) out += node.textContent ?? "";
   }
   return plain(out);
 }
@@ -1501,6 +1508,7 @@ function ShellCommand({ call, shell }: { call: CallNode; shell: Shell }) {
   const { statements, role: rowRole } = shell;
   const skipped = useMemo(() => new Set(shell.skipped), [shell.skipped]);
   const readLines = useMemo(() => new Map(shell.quiet), [shell.quiet]);
+  const seds = useMemo(() => sedsOf(shell, state === "failed"), [shell, state]);
   const box = useRef<HTMLSpanElement>(null);
   const boxes = useStatementBoxes(box, statements);
   const [hover, setHover] = useState<number>();
@@ -1657,6 +1665,7 @@ function ShellCommand({ call, shell }: { call: CallNode; shell: Shell }) {
               piece={piece}
               skipped={skipped}
               readLines={readLines}
+              seds={seds}
             />
           ))}
         </span>
@@ -1677,6 +1686,137 @@ const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
 const GUIDE = "pointer-events-none absolute w-px bg-muted-foreground/20";
+
+/**
+ * Each line's spans of a sed editing files in place, by line in the folded
+ * command: in bash outside a heredoc's body, unless the sed failed or never
+ * ran (`sed -i ''` fails on GNU sed), as far as its statement's record or the
+ * row's own status tells.
+ */
+function sedsOf(shell: Shell, failed: boolean): Map<number, SedSpan[]> {
+  const seds = new Map<number, SedSpan[]>();
+  for (const piece of shell.pieces) {
+    const classes = piece.code.properties["className"];
+    const bash = Array.isArray(classes) && classes.includes("language-bash");
+    if (!bash || piece.block?.body || piece.kinds !== undefined) continue;
+    textOf(piece.code)
+      .split("\n")
+      .forEach((text, i) => {
+        const line = piece.from + i;
+        const state =
+          shell.statements?.find((s) => s.line <= line && line <= s.endLine)
+            ?.state ?? "unknown";
+        if (
+          state === "skipped" ||
+          state === "failed" ||
+          (state === "unknown" && failed)
+        )
+          return;
+        const spans = sedSpansIn(text);
+        if (spans.length) seds.set(line, spans);
+      });
+  }
+  return seds;
+}
+
+/** A line's tokens cut at each sed span's ends, and each span's tokens grouped: an option's muted, a script's as one. */
+function withSeds(
+  tokens: Token[],
+  spans: readonly SedSpan[] | undefined,
+): (Token | { sed: Extract<SedSpan, { kind: "script" }>; text: string })[] {
+  if (!spans?.length) return tokens;
+  const cuts = spans.flatMap((span) => [span.start, span.end]);
+  const pieces = tokens.flatMap((token) => {
+    const out: Token[] = [];
+    let from = 0;
+    for (const cut of cuts) {
+      const at = cut - token.column;
+      if (at > from && at < token.text.length) {
+        out.push({
+          ...token,
+          text: token.text.slice(from, at),
+          column: token.column + from,
+        });
+        from = at;
+      }
+    }
+    out.push({
+      ...token,
+      text: token.text.slice(from),
+      column: token.column + from,
+    });
+    return out;
+  });
+  const out: ReturnType<typeof withSeds> = [];
+  for (const token of pieces) {
+    const span = spans.find(
+      (s) => token.column >= s.start && token.column < s.end,
+    );
+    if (!span) out.push(token);
+    else if (span.kind === "option") out.push({ ...token, muted: true });
+    else {
+      const last = out.at(-1);
+      if (last && "sed" in last && last.sed === span) last.text += token.text;
+      else out.push({ sed: span, text: token.text });
+    }
+  }
+  return out;
+}
+
+/** Text drawn by CSS, outside the line's text, so columns and copies keep the command as written. */
+function Drawn({ text, className }: { text: string; className: string }) {
+  return (
+    <span
+      data-text={text}
+      className={cn("before:content-[attr(data-text)]", className)}
+    />
+  );
+}
+
+/**
+ * A sed script drawn as its substitutions, each `find → replace` with its
+ * flags small; a deletion is its find alone, struck. The script stays in the
+ * text, hidden, and shows whole on hover.
+ */
+function SedScript({
+  script,
+  substitutions,
+}: {
+  script: string;
+  substitutions: readonly Substitution[];
+}) {
+  return (
+    <>
+      <span style={{ display: "none" }}>{script}</span>
+      <span data-sed="" title={script}>
+        {substitutions.map((sub, k) => (
+          <Fragment key={k}>
+            {k > 0 && <Drawn text=";" className="text-muted-foreground pe-1" />}
+            <Drawn
+              text={glued(sub.find)}
+              className="rounded-[3px] bg-red-600/[0.10] px-0.5 text-red-700 line-through decoration-red-700/50 dark:bg-red-400/[0.12] dark:text-red-400 dark:decoration-red-400/50"
+            />
+            {sub.replace !== "" && (
+              <>
+                <Drawn text="→" className="text-muted-foreground px-1" />
+                <Drawn
+                  text={glued(sub.replace)}
+                  className="rounded-[3px] bg-emerald-600/[0.14] px-0.5 text-emerald-700 dark:bg-emerald-400/[0.16] dark:text-emerald-400"
+                />
+              </>
+            )}
+            {sub.flags && (
+              <Drawn
+                text={sub.flags}
+                className="text-muted-foreground ms-0.5 text-[10px]"
+              />
+            )}
+          </Fragment>
+        ))}
+      </span>
+    </>
+  );
+}
 
 const STRUCK: CSSProperties = {
   textDecoration: "line-through",
@@ -1752,10 +1892,12 @@ function CommandPiece({
   piece,
   skipped,
   readLines,
+  seds,
 }: {
   piece: Piece;
   skipped: ReadonlySet<number>;
   readLines: ReadonlyMap<number, number>;
+  seds: ReadonlyMap<number, SedSpan[]>;
 }) {
   const value = textOf(piece.code);
   const lines = useMemo(
@@ -1805,7 +1947,16 @@ function CommandPiece({
                   : {}),
             }}
           >
-            {tokens.map((token, j) => {
+            {withSeds(tokens, seds.get(index)).map((token, j) => {
+              if ("sed" in token) {
+                return (
+                  <SedScript
+                    key={j}
+                    script={token.text}
+                    substitutions={token.sed.substitutions}
+                  />
+                );
+              }
               const content = tidy(token, text, !block?.body);
               if (!struck || token.column + token.text.length <= indent) {
                 return (
@@ -2418,18 +2569,132 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
+const TAB_SIZE = 8;
+
+/** How many columns a line's leading spaces and tabs take. */
+function widthOf(line: string): number {
+  let width = 0;
+  for (const c of line) {
+    if (c === " ") width++;
+    else if (c === "\t") width += TAB_SIZE - (width % TAB_SIZE);
+    else break;
+  }
+  return width;
+}
+
+/** Past this many characters a line (a minified bundle, say) leaves its view scrolling sideways, where wrapped it would fill screens. */
+const WRAP_LIMIT = 1_000;
+
+const WRAPPED_CODE =
+  "[&_pre]:rounded-md! [&_pre]:border-t! [&_pre]:px-3! [&_pre]:py-2.5! [&_pre]:text-[12.5px]! [&_pre]:whitespace-pre-wrap! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
+
+/**
+ * A token of a wrapped line, glued to wrap at spaces only, each tab in the
+ * line's indentation (its first `indent` characters) drawn as wide as it
+ * steps from where it sits: CSS counts tab stops from the padded edge, which
+ * the hang moves.
+ */
+function wrappedText(
+  token: Token,
+  text: string,
+  lead: string,
+  indent: number,
+): ReactNode {
+  const out: ReactNode[] = [];
+  let run = "";
+  let runAt = token.column;
+  const flush = () => {
+    if (run) out.push(glued(run, text[runAt - 1] ?? " "));
+    run = "";
+  };
+  [...token.text].forEach((c, k) => {
+    const at = token.column + k;
+    if (at < indent && c === "\t") {
+      flush();
+      const width = TAB_SIZE - (widthOf(lead.slice(0, at)) % TAB_SIZE);
+      out.push(
+        <span
+          key={at}
+          style={{
+            display: "inline-block",
+            width: `${width}ch`,
+            overflow: "hidden",
+            textIndent: 0,
+            verticalAlign: "top",
+          }}
+        >
+          {c}
+        </span>,
+      );
+      return;
+    }
+    if (!run) runAt = at;
+    run += c;
+  });
+  flush();
+  return out;
+}
+
+/**
+ * A file's content or a diff in a response, wrapped to the popover's width:
+ * each line on its own row, wrapped at spaces, its later rows hanging 4
+ * columns in from its text, past its indentation and past a diff line's
+ * `+`, `-` or space. Copied as written. A line past WRAP_LIMIT leaves it
+ * scrolling.
+ */
+function WrappedCode({ code, diff = false }: { code: Code; diff?: boolean }) {
+  const value = textOf(code);
+  const shown = value.replace(/\n$/, "");
+  const lines = useMemo(() => linesOf(shown, code.data?.tokens), [shown, code]);
+  const texts = shown.split("\n");
+  if (texts.some((line) => line.length > WRAP_LIMIT))
+    return <CodeView code={code} />;
+  return (
+    <div onCopy={(event) => copyExact(event, value)}>
+      <CodeBlock className={WRAPPED_CODE} tabStop={false}>
+        {lines.map((tokens, i) => {
+          const text = texts[i] ?? "";
+          // A diff's marker takes a column, as a space would.
+          const lead = diff && /^[+-]/.test(text) ? ` ${text.slice(1)}` : text;
+          const hang = widthOf(lead) + 4;
+          const indent = lead.length - lead.trimStart().length;
+          return (
+            <span
+              key={i}
+              data-code-line={i + 1}
+              style={{
+                display: "block",
+                minHeight: "1lh",
+                paddingInlineStart: `${hang}ch`,
+                textIndent: `-${hang}ch`,
+              }}
+            >
+              {tokens.map((token, j) => (
+                <TokenSpan key={j} token={token}>
+                  {wrappedText(token, text, lead, indent)}
+                </TokenSpan>
+              ))}
+            </span>
+          );
+        })}
+      </CodeBlock>
+    </div>
+  );
+}
+
 function InputView({ input }: { input: Input }) {
   if ("change" in input) {
     return (
       <Section label="Change">
-        <CodeView code={input.change} />
+        <WrappedCode code={input.change} diff />
       </Section>
     );
   }
   if ("content" in input) {
     return (
       <Section label="Content">
-        <CodeView code={input.content} />
+        <WrappedCode code={input.content} />
       </Section>
     );
   }
