@@ -236,13 +236,13 @@ describe("TrajectoryTranscript in a page", () => {
         },
       ]),
     );
-    const step = tree.children.find((n): n is StepNode => n.type === "step")!;
+    const step = tree!.children.find((n): n is StepNode => n.type === "step")!;
     const call = step.children.find((n): n is CallNode => n.type === "call")!;
     const result = call.children[0];
     if (result?.kind !== "output" || !result.input) throw new Error("no input");
     // An older tree held its change trimmed.
     result.input = { change: codeOf("-  a(1);\n+  a(2);", "diff") };
-    render(<TrajectoryTranscript tree={await highlight(tree)} />);
+    render(<TrajectoryTranscript tree={await highlight(tree!)} />);
     const dialog = await open("Edit");
     expect(
       rowsIn(dialog).map((row) => row.textContent!.replace(/\u2060/g, "")),
