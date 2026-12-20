@@ -129,9 +129,28 @@ const runForPerson = async (options: SetupOptions) => {
   await handOffPrompt(prompt, agent?.name);
 };
 
+/**
+ * `setup <url> stream` restarts a setup's stream after the `setup` that
+ * started it stopped, such as a foreground call ended by the agent's timeout.
+ * It records the session for its folder again, so the install steps keep
+ * passing the agent gate; a link holds one setup, so its id names the session.
+ */
+const resumeSetupSession = (url: string | undefined) => {
+  let linkId: string | undefined;
+  try {
+    linkId = new URL(url ?? "").pathname.split("/").filter(Boolean).at(-1);
+  } catch {
+    return;
+  }
+  if (linkId === undefined) return;
+  const file = markSetupSession({ setupId: linkId });
+  if (file !== undefined) process.once("exit", () => clearSetupSession(file));
+};
+
 /** `setup <url> <command> ...`: one setup command, run as `npx setup-agent <url> <command>` would. */
 const runSetupStep = async (args: string[], options: SetupOptions) => {
   const endpoints = resolveEndpoints(options);
+  if (args[1] === "stream") resumeSetupSession(args[0]);
   // resolveEndpoints already limited the page to the official one or this
   // machine, and runSetupCommand does the same for the setup URL.
   await runSetupCommand(args, {
@@ -176,8 +195,12 @@ To end setup: \`${cmd} cancel\`, then \`kill ${o.pid}\`. Never \`pkill -f\`: it 
 `;
 };
 
+/** The first line an agent sees, before setup connects, for one that started it in the foreground. */
+export const AGENT_BACKGROUND_NOTE = `assistant-ui setup keeps running until the setup ends, often 10 minutes or more. Run it in the background (Claude Code: Bash with run_in_background; other agents: append \`> setup.log 2>&1 &\` and read that file). In the foreground it hits your tool's timeout; if it did, start the stream again in the background as step 1 below says.`;
+
 /** `setup` for an agent: starts the session and keeps running as its stream. */
 const runForAgent = async (options: SetupOptions) => {
+  process.stderr.write(`${AGENT_BACKGROUND_NOTE}\n\n`);
   const endpoints = resolveEndpoints(options);
   const products = await resolveProducts(
     parseProducts(options.products),
@@ -235,7 +258,7 @@ const runForAgent = async (options: SetupOptions) => {
 export const setup = new Command()
   .name("setup")
   .description(
-    "set up assistant-ui with your coding agent, guided in your browser",
+    "set up assistant-ui with your coding agent, guided in your browser (agents: start here, in the background)",
   )
   .option(
     "--products <slugs>",
@@ -274,9 +297,11 @@ export const setup = new Command()
     "after",
     `
 Run by a coding agent, setup starts a guided setup, prints the steps the agent
-follows and keeps running as the setup's stream; run it in the background. It
-opens the user's browser only when the setup needs their input, and none over
-SSH without a forwarded display, in CI or on a Linux machine with no display,
+follows and keeps running as the setup's stream for the whole install, often 10
+minutes or more; run it in the background, since a foreground call hits the
+agent's tool timeout. If one did, \`setup <url> stream\` resumes it. It opens
+the user's browser only when the setup needs their input, and none over SSH
+without a forwarded display, in CI or on a Linux machine with no display,
 unless BROWSER or SETUP_AGENT_BROWSER names a program.
 Stop it with \`setup <url> cancel\` and Ctrl-C; with nobody to answer, pass
 --unattended. Run in an interactive terminal, it asks which coding agent you

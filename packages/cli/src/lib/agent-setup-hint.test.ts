@@ -4,6 +4,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AGENT_SETUP_HELP_LEAD,
   AGENT_SETUP_HINT,
   AGENT_SETUP_POINTER,
   addAgentSetupHelp,
@@ -60,9 +61,17 @@ describe("agent setup help", () => {
     const restore = setTTY(true);
     try {
       expect(help(command)).not.toContain(AGENT_SETUP_HINT);
+      expect(help(command)).not.toContain(AGENT_SETUP_HELP_LEAD);
     } finally {
       restore();
     }
+  });
+
+  it("opens the help with a one-line pointer for an agent, so `--help | head` keeps it", () => {
+    const command = addAgentSetupHelp(new Command("init"));
+    process.env.CLAUDECODE = "1";
+    expect(help(command).startsWith(`${AGENT_SETUP_HELP_LEAD}\n`)).toBe(true);
+    expect(help(buildProgram()).startsWith(AGENT_SETUP_HELP_LEAD)).toBe(true);
   });
 
   it("ends the root help with the hint for an agent", () => {

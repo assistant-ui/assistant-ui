@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAgentSetup } from "setup-agent/sdk";
+import { runSetupCommand } from "setup-agent/cli";
 import {
   clearSetupSession,
   isSetupSessionActive,
@@ -65,6 +66,11 @@ vi.mock("setup-agent/sdk", () => ({
     };
   }),
 }));
+
+vi.mock("setup-agent/cli", async (importOriginal) => {
+  const original = await importOriginal<typeof import("setup-agent/cli")>();
+  return { ...original, runSetupCommand: vi.fn(original.runSetupCommand) };
+});
 
 afterEach(() => {
   fakeClient.reset();
@@ -370,6 +376,59 @@ describe("setup", () => {
             process.off(signal, listener as () => void);
       });
       process.env = env;
+      vi.restoreAllMocks();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("resumed with `stream`, records the session again until it exits, so a foreground setup's install steps still pass the agent gate", async () => {
+    const env = { ...process.env };
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aui-setup-"));
+    vi.spyOn(os, "tmpdir").mockReturnValue(tmp);
+    const exitListeners = process.listeners("exit");
+    process.env = { PATH: env.PATH, CLAUDECODE: "1" };
+    let gatedWhileStreaming: boolean | undefined;
+    vi.mocked(runSetupCommand).mockImplementationOnce(async () => {
+      gatedWhileStreaming = shouldGateAgent();
+    });
+    try {
+      expect(shouldGateAgent()).toBe(true);
+      await setup.parseAsync(
+        ["https://checkout.assistant-ui.com/abc", "stream"],
+        { from: "user" },
+      );
+      expect(runSetupCommand).toHaveBeenCalledWith(
+        ["https://checkout.assistant-ui.com/abc", "stream"],
+        expect.anything(),
+      );
+      expect(gatedWhileStreaming).toBe(false);
+      const added = process
+        .listeners("exit")
+        .filter((listener) => !exitListeners.includes(listener));
+      expect(added).toHaveLength(1);
+      added[0]!(0);
+      expect(shouldGateAgent()).toBe(true);
+    } finally {
+      for (const listener of process.listeners("exit"))
+        if (!exitListeners.includes(listener))
+          process.off("exit", listener as () => void);
+      process.env = env;
+      vi.restoreAllMocks();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("does not record a session for other step commands", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aui-setup-"));
+    vi.spyOn(os, "tmpdir").mockReturnValue(tmp);
+    vi.mocked(runSetupCommand).mockImplementationOnce(async () => {});
+    try {
+      await setup.parseAsync(
+        ["https://checkout.assistant-ui.com/abc", "status"],
+        { from: "user" },
+      );
+      expect(fs.readdirSync(tmp)).toEqual([]);
+    } finally {
       vi.restoreAllMocks();
       fs.rmSync(tmp, { recursive: true, force: true });
     }

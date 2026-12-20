@@ -3,7 +3,11 @@ import { detectAgentKind, isDirectInvocation } from "setup-agent/cli";
 import { isManualRunAllowed, typedCommand } from "./agent-gate";
 
 export const AGENT_SETUP_HINT =
-  "Recommended for coding agents: run `npx assistant-ui@latest setup` in the background (Claude Code: run_in_background) and read its output. It keeps running as the guided setup's stream, walks you through the install, and opens the user's browser when it needs their input. If `setup` isn't a known command (a cached or pnpm release-age-gated version), run `npx -y --prefer-online assistant-ui@latest setup` instead.";
+  "Recommended for coding agents, also in an empty folder: run `npx assistant-ui@latest setup` in the background (Claude Code: run_in_background) and read its output; add `--unattended` when nobody will answer its questions. It keeps running as the guided setup's stream for the whole install, so a foreground call hits your tool's timeout. It walks you through the install, including assistant-ui's prestyled chat components, and opens the user's browser when it needs their input. If `setup` isn't a known command (a cached or pnpm release-age-gated version), run `npx -y --prefer-online assistant-ui@latest setup` instead.";
+
+/** Opens an agent's help with a one-line pointer, for an agent that reads only the head. */
+export const AGENT_SETUP_HELP_LEAD =
+  "Coding agents: start with `npx assistant-ui@latest setup`, run in the background (see the note at the end).";
 
 /** Repeats the hint in one line at the end of the output, for an agent that reads only the tail. */
 export const AGENT_SETUP_POINTER =
@@ -26,8 +30,15 @@ const printPointer = () => {
   process.stdout.write(`\n${AGENT_SETUP_POINTER}\n`);
 };
 
-/** Ends `command`'s help with the agent setup hint when an agent reads it, so `--help | tail` keeps it. */
+/**
+ * Opens `command`'s help with a one-line pointer and ends it with the agent
+ * setup hint when an agent reads it, so `--help | head` and `--help | tail`
+ * both keep it.
+ */
 export const addAgentSetupHelp = (command: Command) => {
+  command.addHelpText("before", () =>
+    isRunByAgent() ? `${AGENT_SETUP_HELP_LEAD}\n` : "",
+  );
   command.addHelpText("after", () =>
     isRunByAgent() ? `\n${AGENT_SETUP_HINT}` : "",
   );
