@@ -394,7 +394,14 @@ function diffOf(action: Action): string | undefined {
   let diff = "";
   for (const edit of edits) {
     if (diff) diff += diff.endsWith("\n") ? "@@\n" : "\n@@\n";
-    diff += diffLinesOf(edit.old, edit.new)
+    // A final newline both texts have ends the diff; one only one has is an empty last line of its own.
+    const both = edit.old.endsWith("\n") && edit.new.endsWith("\n");
+    const own = (text: string) => (text.endsWith("\n") ? `${text}\n` : text);
+    diff += (
+      both
+        ? diffLinesOf(edit.old, edit.new)
+        : diffLinesOf(own(edit.old), own(edit.new))
+    )
       .map((line) =>
         line.kind === "add"
           ? `+${line.text}`
@@ -403,8 +410,7 @@ function diffOf(action: Action): string | undefined {
             : ` ${line.text}`,
       )
       .join("\n");
-    // Its last line ends as the edit's text does, so the diff gives that text back exactly.
-    if ((edit.new || edit.old).endsWith("\n")) diff += "\n";
+    if (both) diff += "\n";
   }
   return diff;
 }

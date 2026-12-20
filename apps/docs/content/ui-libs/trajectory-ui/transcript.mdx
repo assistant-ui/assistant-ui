@@ -267,7 +267,7 @@ Tool kinds are detected from `action.canonical` first, then by tool name (coveri
 | **MCP** | `mcp__<server>__<tool>`, `canonical.mcp`, `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` | `server · tool` and argument summary | Arguments + output |
 | **Fallback** | Any other tool | Tool name and argument summary | Arguments + output |
 
-In a popover's input, flat arguments (strings, numbers, booleans) read as `name: value` rows; arguments holding an object or a list show as JSON. An edit's change and a written file wrap to the popover's width, and copying all of one gives it exactly as the agent wrote it: its first line's indentation, its tabs and its final newline.
+In a popover's input, flat arguments (strings, numbers, booleans) read as `name: value` rows; arguments holding an object or a list show as JSON. Copying all of an edit's change or a written file from its popover gives it exactly as the agent wrote it: its first line's indentation, its tabs and its final newline.
 
 ## Per-command shell records (optional)
 

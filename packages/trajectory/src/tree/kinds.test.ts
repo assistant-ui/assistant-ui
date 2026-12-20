@@ -371,6 +371,10 @@ describe("calls", () => {
       ["  a(1);\n\tb();\n", "  a(2);\n\tb();\n"],
       ["\tx = 1", "\tx = 2  "],
       [" keep\nold\n", " keep\n"],
+      ["a\n", ""],
+      ["", "a\n"],
+      ["a\n", "b"],
+      ["a", "b\n"],
     ] as const) {
       const input = inputOf(
         act("Edit", {
