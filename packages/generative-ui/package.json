@@ -75,7 +75,7 @@
   },
   "dependencies": {
     "@types/json-schema": "^7.0.15",
-    "assistant-stream": "^0.3.62"
+    "assistant-stream": "^0.3.63"
   },
   "peerDependencies": {
     "@assistant-ui/react": "^0.15.0",
