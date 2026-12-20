@@ -427,6 +427,10 @@ describe("setup", () => {
         ["https://checkout.assistant-ui.com/abc", "status"],
         { from: "user" },
       );
+      expect(runSetupCommand).toHaveBeenCalledWith(
+        ["https://checkout.assistant-ui.com/abc", "status"],
+        expect.anything(),
+      );
       expect(fs.readdirSync(tmp)).toEqual([]);
     } finally {
       vi.restoreAllMocks();
