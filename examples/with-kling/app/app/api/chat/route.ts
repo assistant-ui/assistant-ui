@@ -1,23 +1,10 @@
 import { openai } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { convertToModelMessages, streamText } from "ai";
-import { z } from "zod";
 import {
   isAllowedRequestContext,
   parseChatRequestPayload,
 } from "./validation.mjs";
-
-const toolDefinitionSchema = z.object({
-  description: z.string().optional(),
-  parameters: z.record(z.string(), z.unknown()),
-  providerOptions: z.record(z.string(), z.unknown()).optional(),
-});
-
-const chatRequestSchema = z.object({
-  messages: z.array(z.any()),
-  system: z.string().optional(),
-  tools: z.record(z.string(), toolDefinitionSchema).optional(),
-});
 
 export const maxDuration = 30;
 
@@ -39,15 +26,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const schemaResult = chatRequestSchema.safeParse(rawBody);
-  const parsed = parseChatRequestPayload(
-    schemaResult.success ? schemaResult.data : rawBody,
-  );
-  if (!schemaResult.success || !parsed.ok) {
-    return Response.json(
-      { error: parsed.ok ? "Invalid chat request payload." : parsed.error },
-      { status: 400 },
-    );
+  const parsed = parseChatRequestPayload(rawBody);
+  if (!parsed.ok) {
+    return Response.json({ error: parsed.error }, { status: 400 });
   }
 
   const { messages, system, tools } = parsed.data;
@@ -74,7 +55,7 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: modelMessages,
-    system,
+    ...(system !== undefined && { system }),
     tools: aiSDKTools,
   });
   return result.toUIMessageStreamResponse();

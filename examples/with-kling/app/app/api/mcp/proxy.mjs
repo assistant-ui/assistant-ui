@@ -1,3 +1,5 @@
+import { isAllowedRequestContext } from "../chat/validation.mjs";
+
 const REGION_UPSTREAM = {
   global: "https://kling.ai",
   cn: "https://klingai.com",
@@ -130,6 +132,13 @@ export async function proxyKlingMcp(
   pathSegments = [],
   fetchImpl = fetch,
 ) {
+  if (!isAllowedRequestContext(req)) {
+    return Response.json(
+      { error: "Cross-origin requests are not allowed." },
+      { status: 403 },
+    );
+  }
+
   const target = resolveKlingUpstream(region, pathSegments, req.method);
   if (!target) {
     return Response.json(
@@ -150,6 +159,7 @@ export async function proxyKlingMcp(
   const init = {
     method: req.method,
     headers: upstreamHeaders,
+    redirect: "manual",
   };
   if (req.method !== "GET" && req.method !== "HEAD") {
     init.body = await req.arrayBuffer();
@@ -180,7 +190,15 @@ export async function proxyKlingMcp(
 
   const isMetadataSubpath = target.subpath.includes(".well-known/");
   if (isMetadataSubpath && upstreamRes.ok) {
-    const json = await upstreamRes.json();
+    let json;
+    try {
+      json = await upstreamRes.json();
+    } catch {
+      return Response.json(
+        { error: "Upstream metadata response was not valid JSON." },
+        { status: 502 },
+      );
+    }
     const rewritten = rewriteMetadataPayload(
       target.subpath,
       json,

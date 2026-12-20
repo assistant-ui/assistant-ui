@@ -1,4 +1,4 @@
-import { proxyKlingMcp } from "../proxy.mjs";
+import { proxyKlingMcp } from "../../proxy.mjs";
 
 type RouteContext = {
   params: Promise<{ region: string; path?: string[] }>;

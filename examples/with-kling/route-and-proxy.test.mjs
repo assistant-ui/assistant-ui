@@ -10,6 +10,12 @@ import {
   rewriteMetadataPayload,
   rewriteWwwAuthenticateHeader,
 } from "./app/app/api/mcp/proxy.mjs";
+import {
+  GET as mcpRouteGet,
+  POST as mcpRoutePost,
+} from "./app/app/api/mcp/[region]/[[...path]]/route.ts";
+import { GET as prmRouteGet } from "./app/app/.well-known/oauth-protected-resource/api/mcp/[region]/route.ts";
+import { GET as asRouteGet } from "./app/app/.well-known/oauth-authorization-server/api/mcp/[region]/auth/route.ts";
 
 describe("with-kling chat validation", () => {
   test("rejects null or non-object top-level payload", () => {
@@ -78,12 +84,16 @@ describe("with-kling chat validation", () => {
   });
 });
 
-describe("with-kling same-origin MCP proxy", () => {
+describe("with-kling same-origin MCP proxy and route modules", () => {
   test("resolves only allowlisted regions, subpaths, and methods", () => {
     assert.equal(resolveKlingUpstream("eu", [], "POST"), null);
     assert.equal(resolveKlingUpstream("global", ["etc", "passwd"], "GET"), null);
     assert.equal(
-      resolveKlingUpstream("global", [".well-known", "oauth-protected-resource"], "POST"),
+      resolveKlingUpstream(
+        "global",
+        [".well-known", "oauth-protected-resource"],
+        "POST",
+      ),
       null,
     );
 
@@ -139,43 +149,63 @@ describe("with-kling same-origin MCP proxy", () => {
     assert.equal(asMeta.revocation_endpoint, `${proxyBase}/auth/revoke`);
   });
 
-  test("proxyKlingMcp returns 404 for unknown region and proxies rewritten PRM response", async () => {
-    const badRes = await proxyKlingMcp(
-      new Request("http://localhost:3010/api/mcp/other", { method: "POST" }),
-      "other",
+  test("proxyKlingMcp blocks cross-origin requests, uses manual redirects, and handles non-JSON metadata", async () => {
+    const crossRes = await proxyKlingMcp(
+      new Request("http://localhost:3010/api/mcp/global", {
+        method: "POST",
+        headers: { "sec-fetch-site": "cross-site" },
+      }),
+      "global",
       [],
     );
-    assert.equal(badRes.status, 404);
+    assert.equal(crossRes.status, 403);
 
-    let forwardedUrl = null;
-    const mockFetch = async (url) => {
-      forwardedUrl = url;
-      return Response.json(
-        {
-          resource: "https://klingai.com/mcp/plugin",
-          authorization_servers: ["https://klingai.com/auth"],
-        },
-        { status: 200 },
-      );
+    let capturedInit = null;
+    const htmlFetch = async (_url, init) => {
+      capturedInit = init;
+      return new Response("<html>502</html>", { status: 200 });
     };
-
-    const okRes = await proxyKlingMcp(
+    const badJsonRes = await proxyKlingMcp(
       new Request(
-        "http://localhost:3010/api/mcp/cn/.well-known/oauth-protected-resource",
+        "http://localhost:3010/api/mcp/global/.well-known/oauth-protected-resource",
       ),
-      "cn",
+      "global",
       [".well-known", "oauth-protected-resource"],
-      mockFetch,
+      htmlFetch,
     );
-    assert.equal(
-      forwardedUrl,
-      "https://klingai.com/.well-known/oauth-protected-resource/mcp/plugin",
+    assert.equal(capturedInit?.redirect, "manual");
+    assert.equal(badJsonRes.status, 502);
+  });
+
+  test("route modules resolve imports cleanly and handle requests", async () => {
+    const badRegionRes = await mcpRoutePost(
+      new Request("http://localhost:3010/api/mcp/unknown", { method: "POST" }),
+      { params: Promise.resolve({ region: "unknown", path: [] }) },
     );
-    assert.equal(okRes.status, 200);
-    const body = await okRes.json();
-    assert.equal(body.resource, "http://localhost:3010/api/mcp/cn");
-    assert.deepEqual(body.authorization_servers, [
-      "http://localhost:3010/api/mcp/cn/auth",
-    ]);
+    assert.equal(badRegionRes.status, 404);
+
+    const badWellKnown = await mcpRouteGet(
+      new Request("http://localhost:3010/api/mcp/global/bad-path"),
+      { params: Promise.resolve({ region: "global", path: ["bad-path"] }) },
+    );
+    assert.equal(badWellKnown.status, 404);
+
+    const crossPrm = await prmRouteGet(
+      new Request(
+        "http://localhost:3010/.well-known/oauth-protected-resource/api/mcp/global",
+        { headers: { origin: "https://evil.example" } },
+      ),
+      { params: Promise.resolve({ region: "global" }) },
+    );
+    assert.equal(crossPrm.status, 403);
+
+    const crossAs = await asRouteGet(
+      new Request(
+        "http://localhost:3010/.well-known/oauth-authorization-server/api/mcp/cn/auth",
+        { headers: { origin: "https://evil.example" } },
+      ),
+      { params: Promise.resolve({ region: "cn" }) },
+    );
+    assert.equal(crossAs.status, 403);
   });
 });

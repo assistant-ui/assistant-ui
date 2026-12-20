@@ -34,7 +34,6 @@
     "app/next-env.d.ts",
     "app/**/*.ts",
     "app/**/*.tsx",
-    "server/**/*.ts",
     "app/.next/types/**/*.ts"
   ],
   "exclude": ["node_modules"]

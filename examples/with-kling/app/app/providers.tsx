@@ -9,6 +9,10 @@ import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 
 export const KLING_OAUTH_CHANNEL = "with-kling-mcp-oauth";
 export const KLING_OAUTH_STORAGE_KEY = "with-kling-mcp-oauth-complete";
+export const KLING_OAUTH_TAB_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2);
 
 const DEFAULT_ORIGIN = "http://localhost:3010";
 const OAUTH_SCOPES = [
@@ -21,7 +25,8 @@ function McpOAuthSyncListener() {
   const aui = useAui();
 
   useEffect(() => {
-    const reconnect = (serverId: unknown) => {
+    const reconnect = (serverId: unknown, senderId?: unknown) => {
+      if (senderId === KLING_OAUTH_TAB_ID) return;
       if (typeof serverId !== "string" || !serverId) return;
       void aui.mcp.server({ id: serverId }).connect();
     };
@@ -30,15 +35,22 @@ function McpOAuthSyncListener() {
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel(KLING_OAUTH_CHANNEL);
       channel.addEventListener("message", (event) => {
-        reconnect((event.data as { serverId?: unknown } | null)?.serverId);
+        const payload = event.data as {
+          serverId?: unknown;
+          senderId?: unknown;
+        } | null;
+        reconnect(payload?.serverId, payload?.senderId);
       });
     }
 
     const onStorage = (event: StorageEvent) => {
       if (event.key !== KLING_OAUTH_STORAGE_KEY || !event.newValue) return;
       try {
-        const payload = JSON.parse(event.newValue) as { serverId?: unknown };
-        reconnect(payload.serverId);
+        const payload = JSON.parse(event.newValue) as {
+          serverId?: unknown;
+          senderId?: unknown;
+        };
+        reconnect(payload.serverId, payload.senderId);
       } catch {
         // Ignore malformed storage entries from unrelated tabs.
       }
@@ -55,13 +67,9 @@ function McpOAuthSyncListener() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [origin, setOrigin] = useState(DEFAULT_ORIGIN);
-
-  useEffect(() => {
-    if (window.location.origin !== DEFAULT_ORIGIN) {
-      setOrigin(window.location.origin);
-    }
-  }, []);
+  const [origin] = useState(() =>
+    typeof window !== "undefined" ? window.location.origin : DEFAULT_ORIGIN,
+  );
 
   const connectors = useMemo(
     () => [
