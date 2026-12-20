@@ -7204,12 +7204,18 @@ importers:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../x-buildutils
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
       hast-util-to-html:
         specifier: ^9.0.5
         version: 9.0.7
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1(@noble/hashes@2.5.0)
       react:
         specifier: ^19.3.1
         version: 19.3.1

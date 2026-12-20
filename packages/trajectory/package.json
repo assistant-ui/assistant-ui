@@ -92,8 +92,10 @@
   "devDependencies": {
     "@assistant-ui/tap": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
     "hast-util-to-html": "^9.0.5",
+    "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "statewire": "^0.38.0",
