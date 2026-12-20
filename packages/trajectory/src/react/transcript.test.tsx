@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
-import { TrajectoryTranscript } from "./transcript.tsx";
+import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const doc = (steps: Step[]): TrajectoryDocument => ({
   meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
@@ -30,7 +30,7 @@ const agent = (action: Action): Step => ({
   actions: [action],
 });
 
-describe("TrajectoryTranscript", () => {
+describe("TrajectoryTreeTranscript", () => {
   it("draws a tree's prose, and a command's tokens in their classes' colors", async () => {
     const tree = await highlight(
       toTree(
@@ -50,7 +50,7 @@ describe("TrajectoryTranscript", () => {
         ]),
       ),
     );
-    const html = renderToStaticMarkup(<TrajectoryTranscript tree={tree} />);
+    const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
     expect(html).toContain("<p>Fix <strong>it</strong></p>");
     expect(html).toContain('data-slot="trajectory-transcript-command"');
     expect(html).toMatch(
@@ -67,7 +67,7 @@ describe("TrajectoryTranscript", () => {
     const tree = await highlight(
       toTree(doc([agent(shellAction("sed", command, 0))])),
     );
-    const html = renderToStaticMarkup(<TrajectoryTranscript tree={tree} />);
+    const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
     const scripts = [
       ...html.matchAll(
         /<span data-sed="" title="([^"]*)">(.*?)<\/span><\/span>/g,
@@ -122,14 +122,14 @@ describe("TrajectoryTranscript", () => {
         ]),
       ),
     );
-    const html = renderToStaticMarkup(<TrajectoryTranscript tree={tree} />);
+    const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
     expect(html).toContain('data-command-line="0"');
     expect(html).not.toContain("data-sed");
   });
 
   it("says so when there is no run", () => {
     const html = renderToStaticMarkup(
-      <TrajectoryTranscript tree={undefined} />,
+      <TrajectoryTreeTranscript tree={undefined} />,
     );
     expect(html).toContain("No steps recorded.");
   });
