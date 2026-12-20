@@ -1,5 +1,11 @@
 # @assistant-ui/trajectory
 
+## 0.1.2
+
+### Patch Changes
+
+- [#11501](https://github.com/assistant-ui/assistant-ui/pull/11501) [`7eade94`](https://github.com/assistant-ui/assistant-ui/commit/7eade949f3358b2eae9d1ed2902269a1bf732d68) - fix: keep an edit's change and a written file exactly as written in the tree (no trimming), so copying one from its popover gives it byte for byte; `TREE_VERSION` is now 2, and trees from version 1 still draw ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.1
 
 ### Patch Changes
