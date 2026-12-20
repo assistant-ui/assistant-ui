@@ -482,7 +482,7 @@ import {
 />;
 ```
 
-Extensions are captured on mount only, so inline arrays are safe and never recreate the editor; remount with a React `key` to apply different extensions. Carets inside inline elements registered this way (such as links) keep accurate runtime offsets for trigger popovers, and formatter changes skip their rebuild while inline elements are present so link nodes and their fields are never discarded.
+Extensions are captured on mount only, so inline arrays are safe and never recreate the editor; remount with a React `key` to apply different extensions. Carets inside inline elements registered this way (such as links) keep accurate runtime offsets for trigger popovers, and formatter changes skip their rebuild while inline elements are present so link nodes and their fields are never discarded. That skip has a side effect to be aware of: while inline elements are present, formatter changes don't convert existing directive text into chips. If a formatter registers or changes after text is already in the editor — for example an edit composer opened on a message that contains a URL, or the `formatter` prop changing while a link is present — directives already in the text stay raw until the inline element is gone.
 
 ## Rendering Mentions in Messages
 
