@@ -834,8 +834,12 @@ export type TrajectoryTreeTranscriptProps = Omit<
 };
 
 /**
- * TrajectoryTranscript for a tree only: it never loads the converter or the
- * highlighter, so a bundle that imports it carries neither.
+ * A recorded run as a chat, drawn from a tree toTree made: the person's
+ * prompt, then the agent's turn as a timeline of icons beside one text column
+ * (what it said, what it thought, and each tool call), closed by the run's
+ * totals. A click on a call opens what came back in a popover under it. It
+ * never loads the converter or the highlighter, so a bundle that imports it
+ * carries neither.
  */
 export function TrajectoryTreeTranscript({
   tree,

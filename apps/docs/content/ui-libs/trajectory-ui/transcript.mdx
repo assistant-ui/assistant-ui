@@ -51,7 +51,7 @@ export default async function RunPage() {
 }
 ```
 
-`toTree` gives a small [unist](https://github.com/syntax-tree/unist) tree: the run's trajectories, steps, calls, results and subagents, with everything people read inside as [hast](https://github.com/syntax-tree/hast). `highlight` colors its code with Shiki as `data.tokens`. The tree is plain JSON, so it crosses from a server component (or an API response) as is, and the browser loads no parser or highlighter. The demo above renders this way: its kitchen-sink trajectory is converted and highlighted on the server. A page that only ever draws trees can import `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` instead: it takes `tree` alone and never references the converter, so the page's bundle carries neither the converter nor Shiki.
+`toTree` gives a small [unist](https://github.com/syntax-tree/unist) tree: the run's trajectories, steps, calls, results and subagents, with everything people read inside as [hast](https://github.com/syntax-tree/hast). `highlight` colors its code with Shiki as `data.tokens`. The tree is plain JSON, so it crosses from a server component (or an API response) as is, and the browser loads no parser or highlighter. The demo above renders this way: its kitchen-sink trajectory is converted and highlighted on the server. A page that only ever draws trees can import `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` instead: it takes `tree` and no `document`, and never references the converter, so the page's bundle carries neither the converter nor Shiki.
 
   </Step>
   <Step>
@@ -341,7 +341,7 @@ All other `<div>` attributes are forwarded to the root element.
 | `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), per-step conversion for a cache or a stream (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |
-| `@assistant-ui/trajectory/react` | `TrajectoryTranscript`, `preloadTrajectoryTranscript` and `TrajectoryTreeTranscript`. `trajectory-ui-transcript` re-exports this entry. |
+| `@assistant-ui/trajectory/react` | `TrajectoryTranscript`, `preloadTrajectoryTranscript` and `TrajectoryTreeTranscript`. `trajectory-ui-transcript` re-exports `TrajectoryTranscript` and `preloadTrajectoryTranscript`. |
 | `@assistant-ui/trajectory/react/tree` | `TrajectoryTreeTranscript`: the transcript for a tree only, which never loads the converter or Shiki. |
 | `unist-util-statepatch` | `applyStatepatch(tree, ops)` for the client, and `diffTrees` for a tree you build yourself. |
 

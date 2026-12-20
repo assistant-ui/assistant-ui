@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
+import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const doc = (steps: Step[]): TrajectoryDocument => ({
@@ -132,5 +133,14 @@ describe("TrajectoryTreeTranscript", () => {
       <TrajectoryTreeTranscript tree={undefined} />,
     );
     expect(html).toContain("No steps recorded.");
+  });
+
+  it("draws a tree the same through TrajectoryTranscript", () => {
+    const tree = toTree(
+      doc([{ source: "user", content: [{ type: "text", text: "Hi" }] }]),
+    );
+    expect(renderToStaticMarkup(<TrajectoryTranscript tree={tree} />)).toBe(
+      renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />),
+    );
   });
 });

@@ -10,7 +10,7 @@ The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull
 npm install @assistant-ui/trajectory
 ```
 
-`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `/stream/statewire` needs.
+`react` and `react-dom` are optional peers that only `/react` and `/react/tree` need; `statewire` is an optional peer that only `/stream/statewire` needs.
 
 ## Reading a document
 
