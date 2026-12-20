@@ -94,6 +94,7 @@ import {
   type Token,
 } from "./content.tsx";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover.tsx";
+import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
 type Run = TrajectoryNode | SubagentNode;
 
@@ -1501,6 +1502,7 @@ function ShellCommand({ call, shell }: { call: CallNode; shell: Shell }) {
   const { statements, role: rowRole } = shell;
   const skipped = useMemo(() => new Set(shell.skipped), [shell.skipped]);
   const readLines = useMemo(() => new Map(shell.quiet), [shell.quiet]);
+  const seds = useMemo(() => sedsOf(shell, state === "failed"), [shell, state]);
   const box = useRef<HTMLSpanElement>(null);
   const boxes = useStatementBoxes(box, statements);
   const [hover, setHover] = useState<number>();
@@ -1657,6 +1659,7 @@ function ShellCommand({ call, shell }: { call: CallNode; shell: Shell }) {
               piece={piece}
               skipped={skipped}
               readLines={readLines}
+              seds={seds}
             />
           ))}
         </span>
@@ -1677,6 +1680,137 @@ const COMMAND_CODE =
   "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
 
 const GUIDE = "pointer-events-none absolute w-px bg-muted-foreground/20";
+
+/**
+ * Each line's spans of a sed editing files in place, by line in the folded
+ * command: in bash outside a heredoc's body, unless the sed failed or never
+ * ran (`sed -i ''` fails on GNU sed), as far as its statement's record or the
+ * row's own status tells.
+ */
+function sedsOf(shell: Shell, failed: boolean): Map<number, SedSpan[]> {
+  const seds = new Map<number, SedSpan[]>();
+  for (const piece of shell.pieces) {
+    const classes = piece.code.properties["className"];
+    const bash = Array.isArray(classes) && classes.includes("language-bash");
+    if (!bash || piece.block?.body || piece.kinds !== undefined) continue;
+    textOf(piece.code)
+      .split("\n")
+      .forEach((text, i) => {
+        const line = piece.from + i;
+        const state =
+          shell.statements?.find((s) => s.line <= line && line <= s.endLine)
+            ?.state ?? "unknown";
+        if (
+          state === "skipped" ||
+          state === "failed" ||
+          (state === "unknown" && failed)
+        )
+          return;
+        const spans = sedSpansIn(text);
+        if (spans.length) seds.set(line, spans);
+      });
+  }
+  return seds;
+}
+
+/** A line's tokens cut at each sed span's ends, and each span's tokens grouped: an option's muted, a script's as one. */
+function withSeds(
+  tokens: Token[],
+  spans: readonly SedSpan[] | undefined,
+): (Token | { sed: Extract<SedSpan, { kind: "script" }>; text: string })[] {
+  if (!spans?.length) return tokens;
+  const cuts = spans.flatMap((span) => [span.start, span.end]);
+  const pieces = tokens.flatMap((token) => {
+    const out: Token[] = [];
+    let from = 0;
+    for (const cut of cuts) {
+      const at = cut - token.column;
+      if (at > from && at < token.text.length) {
+        out.push({
+          ...token,
+          text: token.text.slice(from, at),
+          column: token.column + from,
+        });
+        from = at;
+      }
+    }
+    out.push({
+      ...token,
+      text: token.text.slice(from),
+      column: token.column + from,
+    });
+    return out;
+  });
+  const out: ReturnType<typeof withSeds> = [];
+  for (const token of pieces) {
+    const span = spans.find(
+      (s) => token.column >= s.start && token.column < s.end,
+    );
+    if (!span) out.push(token);
+    else if (span.kind === "option") out.push({ ...token, muted: true });
+    else {
+      const last = out.at(-1);
+      if (last && "sed" in last && last.sed === span) last.text += token.text;
+      else out.push({ sed: span, text: token.text });
+    }
+  }
+  return out;
+}
+
+/** Text drawn by CSS, outside the line's text, so columns and copies keep the command as written. */
+function Drawn({ text, className }: { text: string; className: string }) {
+  return (
+    <span
+      data-text={text}
+      className={cn("before:content-[attr(data-text)]", className)}
+    />
+  );
+}
+
+/**
+ * A sed script drawn as its substitutions, each `find → replace` with its
+ * flags small; a deletion is its find alone, struck. The script stays in the
+ * text, hidden, and shows whole on hover.
+ */
+function SedScript({
+  script,
+  substitutions,
+}: {
+  script: string;
+  substitutions: readonly Substitution[];
+}) {
+  return (
+    <>
+      <span style={{ display: "none" }}>{script}</span>
+      <span data-sed="" title={script}>
+        {substitutions.map((sub, k) => (
+          <Fragment key={k}>
+            {k > 0 && <Drawn text=";" className="text-muted-foreground pe-1" />}
+            <Drawn
+              text={glued(sub.find)}
+              className="rounded-[3px] bg-red-600/[0.10] px-0.5 text-red-700 line-through decoration-red-700/50 dark:bg-red-400/[0.12] dark:text-red-400 dark:decoration-red-400/50"
+            />
+            {sub.replace !== "" && (
+              <>
+                <Drawn text="→" className="text-muted-foreground px-1" />
+                <Drawn
+                  text={glued(sub.replace)}
+                  className="rounded-[3px] bg-emerald-600/[0.14] px-0.5 text-emerald-700 dark:bg-emerald-400/[0.16] dark:text-emerald-400"
+                />
+              </>
+            )}
+            {sub.flags && (
+              <Drawn
+                text={sub.flags}
+                className="text-muted-foreground ms-0.5 text-[10px]"
+              />
+            )}
+          </Fragment>
+        ))}
+      </span>
+    </>
+  );
+}
 
 const STRUCK: CSSProperties = {
   textDecoration: "line-through",
@@ -1752,10 +1886,12 @@ function CommandPiece({
   piece,
   skipped,
   readLines,
+  seds,
 }: {
   piece: Piece;
   skipped: ReadonlySet<number>;
   readLines: ReadonlyMap<number, number>;
+  seds: ReadonlyMap<number, SedSpan[]>;
 }) {
   const value = textOf(piece.code);
   const lines = useMemo(
@@ -1805,7 +1941,16 @@ function CommandPiece({
                   : {}),
             }}
           >
-            {tokens.map((token, j) => {
+            {withSeds(tokens, seds.get(index)).map((token, j) => {
+              if ("sed" in token) {
+                return (
+                  <SedScript
+                    key={j}
+                    script={token.text}
+                    substitutions={token.sed.substitutions}
+                  />
+                );
+              }
               const content = tidy(token, text, !block?.body);
               if (!struck || token.column + token.text.length <= indent) {
                 return (

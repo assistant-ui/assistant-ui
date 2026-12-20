@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       include: ["src/**/*.ts"],
+      exclude: ["src/**/testUtils.ts"],
       thresholds: {
         lines: 96,
         functions: 96,

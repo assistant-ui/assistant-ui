@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Step, TrajectoryDocument } from "../types.ts";
+import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { TrajectoryTranscript } from "./transcript.tsx";
@@ -15,6 +15,19 @@ const doc = (steps: Step[]): TrajectoryDocument => ({
       steps,
     },
   ],
+});
+
+const shellAction = (id: string, command: string, exit: number): Action => ({
+  action_id: id,
+  name: "Bash",
+  arguments: { command },
+  canonical: { shell_command: { command, exit_code: exit } },
+});
+
+const agent = (action: Action): Step => ({
+  source: "agent",
+  content: [{ type: "action", action_id: action.action_id }],
+  actions: [action],
 });
 
 describe("TrajectoryTranscript", () => {
@@ -46,6 +59,71 @@ describe("TrajectoryTranscript", () => {
     expect(html).toMatch(
       /<span class="text-muted-foreground!"[^>]*> \|<\/span>/,
     );
+  });
+
+  it("draws sed -i's scripts as find → replace, the command kept in its text", async () => {
+    const command =
+      "sed -i '' -e 's/a\\/b/c/g' -e 's|old||' src/x.ts && sed -n 1p src/x.ts";
+    const tree = await highlight(
+      toTree(doc([agent(shellAction("sed", command, 0))])),
+    );
+    const html = renderToStaticMarkup(<TrajectoryTranscript tree={tree} />);
+    const scripts = [
+      ...html.matchAll(
+        /<span data-sed="" title="([^"]*)">(.*?)<\/span><\/span>/g,
+      ),
+    ].map(([, title, inner]) => [
+      title!.replace(/&#x27;/g, "'"),
+      [...inner!.matchAll(/data-text="([^"]*)"/g)].map(([, text]) =>
+        text!.replace(/\u2060/g, ""),
+      ),
+    ]);
+    expect(scripts).toEqual([
+      ["'s/a\\/b/c/g'", ["a/b", "→", "c", "g"]],
+      // A deletion: its find alone.
+      ["'s|old||'", ["old"]],
+    ]);
+    // The find struck in red, the replacement highlighted in green.
+    const find = html.match(/data-text="a\u2060\/\u2060b" class="([^"]*)"/)![1];
+    expect(find).toMatch(/\bline-through\b/);
+    expect(find).toMatch(/\btext-red-700\b/);
+    expect(html).toMatch(/data-text="c" class="[^"]*\btext-emerald-700\b/);
+    // The script stays in the text, hidden, so a copy gives it as written; the read-only sed draws as written.
+    const text = html
+      .replace(/<[^>]*>/g, "")
+      .replace(/\u2060/g, "")
+      .replace(/&#x27;/g, "'")
+      .replace(/&amp;/g, "&");
+    expect(text).toContain(
+      "sed -i '' -e 's/a\\/b/c/g' -e 's|old||' src/x.ts &&",
+    );
+    expect(text).toContain("sed -n 1p src/x.ts");
+  });
+
+  it("draws a sed that failed or never ran as written", async () => {
+    const recorded = "sed -i '' 's/a/b/' f; echo next";
+    const unrecorded = "sed -i '' 's/c/d/' g";
+    const tree = await highlight(
+      toTree(
+        doc([
+          agent({
+            ...shellAction("recorded", recorded, 0),
+            extensions: {
+              "com.assistant-ui.bakeoff": {
+                commands: [
+                  { text: "sed -i '' 's/a/b/' f", exit_code: 1 },
+                  { text: "echo next", exit_code: 0 },
+                ],
+              },
+            },
+          }),
+          agent(shellAction("unrecorded", unrecorded, 1)),
+        ]),
+      ),
+    );
+    const html = renderToStaticMarkup(<TrajectoryTranscript tree={tree} />);
+    expect(html).toContain('data-command-line="0"');
+    expect(html).not.toContain("data-sed");
   });
 
   it("says so when there is no run", () => {

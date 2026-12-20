@@ -34,6 +34,10 @@
     "./stream": {
       "types": "./dist/stream.d.ts",
       "default": "./dist/stream.js"
+    },
+    "./stream/statewire": {
+      "types": "./dist/stream/statewire.d.ts",
+      "default": "./dist/stream/statewire.js"
     }
   },
   "main": "./dist/index.js",
@@ -42,6 +46,7 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/testUtils.ts",
     "README.md"
   ],
   "sideEffects": false,
