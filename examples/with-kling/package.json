@@ -7,7 +7,7 @@
     "dev": "next dev app --port 3010",
     "build": "next build app",
     "start": "next start app --port 3010",
-    "test": "node --test build-cache.test.mjs",
+    "test": "node --test build-cache.test.mjs route-and-proxy.test.mjs",
     "test:coverage": "pnpm run test"
   },
   "dependencies": {

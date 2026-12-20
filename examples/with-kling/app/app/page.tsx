@@ -15,8 +15,8 @@ export default function Home() {
             </h1>
             <p className="text-muted-foreground text-xs">
               Connect Global (kling.ai) or China Mainland (klingai.com) via
-              OAuth 2.1, then generate video (Kling 4.5 Preview), Image 4.0, and
-              Audio 1.0 directly in chat.
+              OAuth 2.1, then generate video (Kling 4.5 Preview) and images
+              (Image 4.0) directly in chat.
             </p>
           </div>
           <McpConfigDialog />

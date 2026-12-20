@@ -3,14 +3,41 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { McpOAuthCallback } from "@assistant-ui/react-mcp";
-import { Providers } from "../../providers";
+import {
+  KLING_OAUTH_CHANNEL,
+  KLING_OAUTH_STORAGE_KEY,
+  Providers,
+} from "../../providers";
+
+function notifyInitiatingTabs(serverId: string) {
+  if (typeof BroadcastChannel !== "undefined") {
+    try {
+      const channel = new BroadcastChannel(KLING_OAUTH_CHANNEL);
+      channel.postMessage({ serverId });
+      channel.close();
+    } catch {
+      // Fall through to storage fallback.
+    }
+  }
+  try {
+    window.localStorage.setItem(
+      KLING_OAUTH_STORAGE_KEY,
+      JSON.stringify({ serverId, at: Date.now() }),
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
 
 export default function CallbackPage() {
   const router = useRouter();
   return (
     <Providers>
       <McpOAuthCallback
-        onComplete={() => router.replace("/")}
+        onComplete={(serverId) => {
+          notifyInitiatingTabs(serverId);
+          router.replace("/");
+        }}
         onError={(err) => {
           console.error("OAuth callback failed:", err);
         }}
