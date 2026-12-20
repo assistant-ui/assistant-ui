@@ -71,7 +71,9 @@ describe("agent setup help", () => {
     const command = addAgentSetupHelp(new Command("init"));
     process.env.CLAUDECODE = "1";
     expect(help(command).startsWith(`${AGENT_SETUP_HELP_LEAD}\n`)).toBe(true);
-    expect(help(buildProgram()).startsWith(AGENT_SETUP_HELP_LEAD)).toBe(true);
+    expect(help(buildProgram()).startsWith(`${AGENT_SETUP_HELP_LEAD}\n`)).toBe(
+      true,
+    );
   });
 
   it("ends the root help with the hint for an agent", () => {

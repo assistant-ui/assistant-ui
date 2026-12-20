@@ -197,7 +197,7 @@ To end setup: \`${cmd} cancel\`, then \`kill ${o.pid}\`. Never \`pkill -f\`: it 
 };
 
 /** The first line an agent sees, before setup connects, for one that started it in the foreground. */
-const AGENT_BACKGROUND_NOTE = `assistant-ui setup keeps running until the setup ends, often 10 minutes or more. Run it in the background (Claude Code: Bash with run_in_background; other agents: append \`> "\${TMPDIR:-/tmp}/assistant-ui-setup.log" 2>&1 &\` and read that file). In the foreground it hits your tool's timeout; if it did, start the stream again in the background as step 1 below says.`;
+const AGENT_BACKGROUND_NOTE = `assistant-ui setup keeps running until the setup ends, often 10 minutes or more. Run it in the background (Claude Code: Bash with run_in_background; other agents: run \`log=$(mktemp); echo "$log"; ${SETUP_COMMAND} > "$log" 2>&1 &\` and read the file it prints). In the foreground it hits your tool's timeout; if it did, start the stream again in the background as step 1 below says.`;
 
 /** `setup` for an agent: starts the session and keeps running as its stream. */
 const runForAgent = async (options: SetupOptions) => {
@@ -259,7 +259,7 @@ const runForAgent = async (options: SetupOptions) => {
 export const setup = new Command()
   .name("setup")
   .description(
-    "set up assistant-ui with your coding agent, guided in your browser (agents: start here, in the background)",
+    "set up assistant-ui with your coding agent, guided in your browser",
   )
   .option(
     "--products <slugs>",

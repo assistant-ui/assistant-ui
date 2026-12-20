@@ -9,7 +9,7 @@ export const cliSurface: CliSurfaceSnapshot = {
   "commands": [
     {
       "name": "setup",
-      "description": "set up assistant-ui with your coding agent, guided in your browser (agents: start here, in the background)",
+      "description": "set up assistant-ui with your coding agent, guided in your browser",
       "usage": "[options] [url-and-command...]",
       "arguments": [
         {
