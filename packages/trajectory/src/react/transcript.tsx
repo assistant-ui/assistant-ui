@@ -2636,24 +2636,38 @@ function wrappedText(
   return out;
 }
 
+/** The lines to draw of a file or a diff: from its first line with text through its last, else its first. */
+function drawnRows(texts: readonly string[]): [from: number, to: number] {
+  const from = texts.findIndex((text) => text.trim());
+  return from < 0
+    ? [0, 1]
+    : [from, texts.findLastIndex((text) => text.trim()) + 1];
+}
+
 /**
  * A file's content or a diff in a response, wrapped to the popover's width:
  * each line on its own row, wrapped at spaces, its later rows hanging 4
  * columns in from its text, past its indentation and past a diff line's
- * `+`, `-` or space. Copied as written. A line past WRAP_LIMIT leaves it
+ * `+`, `-` or space. Blank lines before and after its text aren't drawn;
+ * copying it all gives it as written. A line past WRAP_LIMIT leaves it
  * scrolling.
  */
 function WrappedCode({ code, diff = false }: { code: Code; diff?: boolean }) {
   const value = textOf(code);
-  const shown = value.replace(/\n$/, "");
-  const lines = useMemo(() => linesOf(shown, code.data?.tokens), [shown, code]);
-  const texts = shown.split("\n");
+  const lines = useMemo(() => linesOf(value, code.data?.tokens), [value, code]);
+  const texts = value.split("\n");
+  const rows = drawnRows(texts);
   if (texts.some((line) => line.length > WRAP_LIMIT))
-    return <CodeView code={code} />;
+    return (
+      <div onCopy={(event) => copyExact(event, value)}>
+        <CodeView code={code} rows={rows} />
+      </div>
+    );
   return (
     <div onCopy={(event) => copyExact(event, value)}>
       <CodeBlock className={WRAPPED_CODE} tabStop={false}>
-        {lines.map((tokens, i) => {
+        {lines.slice(...rows).map((tokens, k) => {
+          const i = rows[0] + k;
           const text = texts[i] ?? "";
           // A diff's marker takes a column, as a space would.
           const lead = diff && /^[+-]/.test(text) ? ` ${text.slice(1)}` : text;
