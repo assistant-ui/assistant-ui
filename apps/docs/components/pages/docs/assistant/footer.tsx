@@ -56,8 +56,8 @@ function AssistantFooterContent({
     <div
       className={
         centerContent
-          ? "grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1.5"
-          : "flex items-center justify-between px-3 py-1.5"
+          ? "grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1.5 whitespace-nowrap"
+          : "flex items-center justify-between px-3 py-1.5 whitespace-nowrap"
       }
     >
       {showNewThread ? (

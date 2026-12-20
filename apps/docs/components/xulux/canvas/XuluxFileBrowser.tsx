@@ -1,14 +1,24 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
+  useCallback,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {
+  Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Copy,
   File as FileIcon,
   Folder,
   FolderOpen,
 } from "lucide-react";
 import ShikiHighlighter from "react-shiki";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 import type { FileTreeNode, VirtualArchive } from "@/lib/xulux/virtual-archive";
 
@@ -33,9 +43,32 @@ const LANG_MAP: Record<string, string> = {
   env: "bash",
 };
 
+const DEFAULT_FILE_CANDIDATES = [
+  "app/page.tsx",
+  "src/app/page.tsx",
+  "README.md",
+  "package.json",
+];
+
 function langFromPath(path: string): string | null {
   const ext = path.includes(".") ? path.split(".").pop()!.toLowerCase() : "";
   return LANG_MAP[ext] ?? null;
+}
+
+function pickDefaultFile(archive: VirtualArchive): string | null {
+  const textPaths = archive.entries
+    .map((entry) => entry.path)
+    .filter((path) => archive.isText(path));
+  return (
+    DEFAULT_FILE_CANDIDATES.find((path) => textPaths.includes(path)) ??
+    textPaths[0] ??
+    null
+  );
+}
+
+function ancestorDirs(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
 type Props = {
@@ -56,15 +89,21 @@ export function XuluxFileBrowser({
   fileStatuses,
   renderSelectedFile,
 }: Props) {
-  const [expanded, setExpanded] = useState<Set<string>>(() => {
-    const dirs = archive.tree
-      .filter((node) => node.type === "directory")
-      .map((node) => node.path);
-    return new Set(dirs);
-  });
   const [internalSelectedPath, setInternalSelectedPath] = useState<
     string | null
-  >(null);
+  >(() =>
+    controlledSelectedPath === undefined ? pickDefaultFile(archive) : null,
+  );
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () =>
+      new Set([
+        ...archive.tree
+          .filter((node) => node.type === "directory")
+          .map((node) => node.path),
+        ...(internalSelectedPath ? ancestorDirs(internalSelectedPath) : []),
+      ]),
+  );
+  const [showTreeWhenNarrow, setShowTreeWhenNarrow] = useState(false);
   const selectedPath = controlledSelectedPath ?? internalSelectedPath;
 
   const toggleDir = useCallback((path: string) => {
@@ -79,6 +118,7 @@ export function XuluxFileBrowser({
   const openFile = useCallback(
     (path: string) => {
       setInternalSelectedPath(path);
+      setShowTreeWhenNarrow(false);
       onSelectedPathChange?.(path);
     },
     [onSelectedPathChange],
@@ -89,6 +129,11 @@ export function XuluxFileBrowser({
     if (!archive.isText(selectedPath)) return null;
     return archive.readText(selectedPath);
   }, [archive, selectedPath]);
+
+  const singlePaneWhenNarrow = !renderSelectedFile;
+  const hideTreeWhenNarrow =
+    singlePaneWhenNarrow && selectedPath !== null && !showTreeWhenNarrow;
+  const hideFileWhenNarrow = singlePaneWhenNarrow && !hideTreeWhenNarrow;
 
   const renderNode = (node: FileTreeNode, depth: number) => {
     const isDir = node.type === "directory";
@@ -102,8 +147,10 @@ export function XuluxFileBrowser({
           type="button"
           onClick={() => (isDir ? toggleDir(node.path) : openFile(node.path))}
           className={cn(
-            "hover:bg-muted flex w-full items-center gap-1.5 rounded-sm py-1 pr-2 text-left text-xs",
-            isSelected && !isDir && "bg-muted font-medium",
+            "hover:bg-foreground/[0.04] flex w-full items-center gap-1.5 rounded-sm py-1 pr-2 text-left text-xs transition-colors @max-xl:py-2",
+            isSelected && !isDir
+              ? "bg-foreground/[0.07] text-foreground"
+              : "text-foreground/80",
           )}
           style={{ paddingLeft: `${depth * 12 + 8}px` }}
         >
@@ -144,37 +191,69 @@ export function XuluxFileBrowser({
   };
 
   return (
-    <div className="flex h-full min-h-0">
-      {/* Tree sidebar */}
-      <div className="flex w-1/3 max-w-[320px] min-w-[180px] flex-col border-r">
-        <div className="flex shrink-0 items-center border-b px-2 py-1.5">
-          <span className="text-muted-foreground text-xs">
+    <div className="@container flex h-full min-h-0">
+      <div
+        className={cn(
+          "flex min-h-0 flex-col",
+          singlePaneWhenNarrow
+            ? "w-full @xl:w-1/3 @xl:max-w-[320px] @xl:min-w-[180px] @xl:border-r"
+            : "w-1/3 max-w-[320px] min-w-[180px] border-r",
+          hideTreeWhenNarrow && "@max-xl:hidden",
+        )}
+      >
+        <div className="flex h-9 shrink-0 items-center border-b px-3">
+          <span className="text-muted-foreground text-xs tabular-nums">
             {archive.fileCount} files
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto py-1">
+        <div className="min-h-0 flex-1 overflow-auto p-1">
           {archive.tree.map((n) => renderNode(n, 0))}
         </div>
       </div>
 
-      {/* Content pane */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col",
+          hideFileWhenNarrow && "@max-xl:hidden",
+        )}
+      >
         {selectedPath ? (
           renderSelectedFile ? (
             renderSelectedFile(selectedPath)
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
-                <span className="text-muted-foreground truncate font-mono text-xs">
-                  {selectedPath}
+              <div className="flex h-9 shrink-0 items-center gap-2 border-b pr-1.5 pl-3">
+                <button
+                  type="button"
+                  onClick={() => setShowTreeWhenNarrow(true)}
+                  className="text-muted-foreground hover:text-foreground -ml-1.5 flex h-7 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1 text-xs transition-colors @xl:hidden"
+                >
+                  <ChevronLeft className="size-3.5" />
+                  Files
+                </button>
+                <span
+                  className="flex min-w-0 flex-1 font-mono text-xs"
+                  title={selectedPath}
+                >
+                  {selectedPath.includes("/") ? (
+                    <span className="text-muted-foreground truncate">
+                      {selectedPath.slice(0, selectedPath.lastIndexOf("/") + 1)}
+                    </span>
+                  ) : null}
+                  <span className="text-foreground shrink-0">
+                    {selectedPath.slice(selectedPath.lastIndexOf("/") + 1)}
+                  </span>
                 </span>
+                {fileContent !== null ? (
+                  <CopyFileButton content={fileContent} />
+                ) : null}
               </div>
               <div className="min-h-0 flex-1 overflow-auto">
                 {archive.isText(selectedPath) && fileContent !== null ? (
                   <XuluxSourceCode path={selectedPath} content={fileContent} />
                 ) : (
                   <div className="text-muted-foreground flex h-full items-center justify-center p-6 text-sm">
-                    Binary file — cannot display preview.
+                    Binary files have no preview.
                   </div>
                 )}
               </div>
@@ -190,6 +269,37 @@ export function XuluxFileBrowser({
   );
 }
 
+function CopyFileButton({ content }: { content: string }) {
+  const { isCopied, copyToClipboard } = useCopyToClipboard({
+    copiedDuration: 2000,
+  });
+  return (
+    <button
+      type="button"
+      onClick={() => copyToClipboard(content)}
+      className="text-muted-foreground hover:text-foreground flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors"
+    >
+      {isCopied ? (
+        <Check className="size-3.5" />
+      ) : (
+        <Copy className="size-3.5" />
+      )}
+      <span className="grid">
+        <span
+          className={cn("col-start-1 row-start-1", isCopied && "invisible")}
+        >
+          Copy
+        </span>
+        <span
+          className={cn("col-start-1 row-start-1", !isCopied && "invisible")}
+        >
+          Copied
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function XuluxSourceCode({
   path,
   content,
@@ -198,8 +308,12 @@ export function XuluxSourceCode({
   content: string;
 }) {
   const language = langFromPath(path);
+  const lineDigits = String(content.split("\n").length).length;
   return language ? (
-    <div className="[&_code]:!text-xs [&_pre]:!bg-transparent [&_pre]:!p-4 [&_pre]:!text-xs [&_pre]:!leading-relaxed">
+    <div
+      className="[--rs-line-numbers-foreground:var(--muted-foreground)] [--rs-line-numbers-opacity:0.6] [&_.line:last-child:empty]:hidden [&_code]:!text-xs [&_pre]:!bg-transparent [&_pre]:!p-4 [&_pre]:!text-xs [&_pre]:!leading-relaxed"
+      style={{ "--rs-line-numbers-width": `${lineDigits}ch` } as CSSProperties}
+    >
       <ShikiHighlighter
         language={language}
         engine="javascript"
@@ -209,7 +323,8 @@ export function XuluxSourceCode({
         }}
         addDefaultStyles={false}
         showLanguage={false}
-        defaultColor={false}
+        defaultColor="light-dark()"
+        showLineNumbers
       >
         {content}
       </ShikiHighlighter>

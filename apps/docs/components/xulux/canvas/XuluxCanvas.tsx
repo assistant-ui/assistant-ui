@@ -228,7 +228,7 @@ export function XuluxCanvas({
     <Tabs
       value={activeTab}
       onValueChange={setActiveTab}
-      className="flex h-full flex-col gap-0 overflow-hidden bg-[#e8eaed] dark:bg-[#202124]"
+      className="bg-background flex h-full flex-col gap-0 overflow-hidden"
     >
       <XuluxCanvasTabBar
         tabs={tabs}

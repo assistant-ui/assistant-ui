@@ -65,7 +65,7 @@ export function ToolTraceCard({
         <span className="min-w-0 truncate font-mono text-[13px]">
           {signature}
         </span>
-        <span className="text-muted-foreground/60 truncate text-xs">
+        <span className="text-muted-foreground/60 min-w-0 flex-1 truncate text-xs">
           {description}
         </span>
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-open/tool-trace:rotate-90 motion-reduce:transition-none" />
@@ -117,7 +117,7 @@ export function ToolStatusCard({
       <span className="min-w-0 truncate font-mono text-[13px]">
         {signature}
       </span>
-      <span className="text-muted-foreground/60 truncate text-xs">
+      <span className="text-muted-foreground/60 min-w-0 flex-1 truncate text-xs">
         {message}
       </span>
     </div>
@@ -161,7 +161,9 @@ export function ToolErrorCard({
         <span className="min-w-0 truncate font-mono text-[13px]">
           {signature}
         </span>
-        <span className="text-destructive/70 truncate text-xs">{message}</span>
+        <span className="text-destructive/70 min-w-0 flex-1 truncate text-xs">
+          {message}
+        </span>
         <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-open/tool-error:rotate-90 motion-reduce:transition-none" />
       </CollapsibleTrigger>
       <CollapsibleContent
