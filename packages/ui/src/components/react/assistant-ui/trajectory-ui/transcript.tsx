@@ -86,6 +86,8 @@ import {
   indentOf,
   languageOf,
   piecesOf,
+  TAB_SIZE,
+  widthOf,
   writtenText,
   type Piece,
 } from "./heredoc";
@@ -2544,6 +2546,7 @@ function InlineDiff({
           {index > 0 ? (
             <div
               aria-hidden
+              data-no-copy
               className="text-muted-foreground/70 relative ps-[2ch] font-mono text-[12.5px] leading-5 select-none"
             >
               <span className="bg-muted-foreground/20 pointer-events-none absolute top-0 bottom-0 left-0 w-px" />
@@ -2556,6 +2559,7 @@ function InlineDiff({
       {collapsible ? (
         <button
           type="button"
+          data-no-copy
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative block w-full ps-[2ch] text-start font-mono text-xs leading-5 transition-colors outline-none focus-visible:ring-1"
@@ -2845,41 +2849,44 @@ function spliceTokens(
   return out;
 }
 
-/** Copies a command exactly: the original whole when all of it is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
+/** Copies a command exactly: the original when all its text is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
 function copyExact(event: ClipboardEvent<HTMLElement>, original?: string) {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return;
   const range = selection.getRangeAt(0);
   const whole = document.createRange();
   whole.selectNodeContents(event.currentTarget);
-  const all =
-    range.compareBoundaryPoints(Range.START_TO_START, whole) <= 0 &&
-    range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
+  const text = selectedText(range);
   event.clipboardData.setData(
     "text/plain",
-    all && original !== undefined ? original : selectedText(range),
+    original !== undefined && text === selectedText(whole) ? original : text,
   );
   event.preventDefault();
 }
 
-/** A selection's text, a line apiece, hidden text in and deleted diff lines out. */
+const LINE = "[data-command-line],[data-diff-line],[data-code-line],.line";
+
+/** A selection's text, a line apiece (a blank one too), hidden text in; deleted diff lines, controls and the highlighter's brackets out. */
 function selectedText(range: Range): string {
   const fragment = range.cloneContents();
-  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(
+    fragment,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+  );
   let out = "";
   let current: Element | null | undefined;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const line =
-      node.parentElement?.closest(
-        "[data-command-line],[data-diff-line],[data-code-line],.line",
-      ) ?? null;
+    const element = node instanceof Element ? node : node.parentElement;
+    if (node instanceof Element && !node.matches(LINE)) continue;
+    if (element?.closest("[data-no-copy]")) continue;
+    const line = element?.closest(LINE) ?? null;
     if (line?.getAttribute("data-diff-line") === "del") continue;
     if (!line && node.textContent === "\n") continue;
     if (current !== undefined && line !== current) out += "\n";
     current = line;
-    out += node.textContent ?? "";
+    if (!(node instanceof Element)) out += node.textContent ?? "";
   }
-  return plain(out);
+  return plain(out).replaceAll(KEEP, "");
 }
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -4341,19 +4348,79 @@ function wrapTransformer(lines: string[], diff: boolean): Transformer {
     },
     line(node, number) {
       const text = lines[number - 1] ?? "";
-      const marker = diff && /^[+\- ]/.test(text) ? 1 : 0;
-      const hang = marker + indentOf(text.slice(marker)) + 4;
+      // A diff's marker takes a column, as a space would.
+      const lead = diff && /^[+-]/.test(text) ? ` ${text.slice(1)}` : text;
+      const hang = widthOf(lead) + 4;
       // Not `.line`: SyntaxHighlighter zeroes a line's inline padding, which carries the hang.
       delete node.properties["class"];
       node.properties["data-code-line"] = String(number);
       node.properties["style"] =
         `display:block;min-height:1lh;padding-inline-start:${hang}ch;text-indent:-${hang}ch`;
+      fixLeadingTabs(node, lead.length - lead.trimStart().length);
     },
     span(node, line, column) {
       glueSpan(node, lines[line - 1] ?? "", column);
     },
   };
 }
+
+/**
+ * The tabs in a line's first `lead` characters, each drawn as wide as it
+ * steps from where it sits in the line. CSS counts tab stops from the
+ * padded edge, which the hang moves, so a tab left to it lands off the
+ * columns the hang was counted in.
+ */
+function fixLeadingTabs(node: HastElement, lead: number) {
+  let at = 0;
+  let column = 0;
+  const visit = (parent: HastElement) => {
+    parent.children = parent.children.flatMap((child): HastContent[] => {
+      if (at >= lead) return [child];
+      if (child.type === "element") {
+        visit(child);
+        return [child];
+      }
+      if (child.type !== "text") return [child];
+      const out: HastContent[] = [];
+      let run = "";
+      for (const c of child.value) {
+        if (at < lead && c === "\t") {
+          if (run) out.push({ type: "text", value: run });
+          run = "";
+          const width = TAB_SIZE - (column % TAB_SIZE);
+          out.push({
+            type: "element",
+            tagName: "span",
+            properties: {
+              style: `display:inline-block;width:${width}ch;overflow:hidden;text-indent:0;vertical-align:top`,
+            },
+            children: [{ type: "text", value: c }],
+          });
+          column += width;
+          at++;
+          continue;
+        }
+        run += c;
+        if (c !== "\u200B" && c !== "\u2060") {
+          column++;
+          at++;
+        }
+      }
+      if (run) out.push({ type: "text", value: run });
+      return out;
+    });
+  };
+  visit(node);
+}
+
+/** A view left scrolling: only the brackets that keep its leading blank lines come off. */
+const UNWRAPPED: Transformer[] = [
+  {
+    name: "trajectory-transcript:unwrapped",
+    preprocess: (code) =>
+      code.startsWith(KEEP) && code.endsWith(KEEP) ? code.slice(1, -1) : code,
+  },
+];
 
 /** A file's content or a diff in a response, wrapped to the popover's width and copied as written. */
 function WrappedCode({
@@ -4372,24 +4439,14 @@ function WrappedCode({
     () => [wrapTransformer(lines, diff), NO_TAB_STOP],
     [lines, diff],
   );
-  if (!wraps) {
-    return (
-      <SyntaxHighlighter
-        code={code}
-        language={language}
-        theme={THEME}
-        className={BOXED_CODE}
-      />
-    );
-  }
   return (
     <div onCopy={(event) => copyExact(event, code)}>
       <SyntaxHighlighter
         code={`${KEEP}${shown}${KEEP}`}
         language={language}
         theme={THEME}
-        transformers={transformers}
-        className={WRAPPED_CODE}
+        transformers={wraps ? transformers : UNWRAPPED}
+        className={wraps ? WRAPPED_CODE : BOXED_CODE}
       />
     </div>
   );

@@ -94,10 +94,10 @@ export function commonIndent(lines: readonly string[]): number {
 }
 
 /** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
-const TAB_SIZE = 8;
+export const TAB_SIZE = 8;
 
 /** How many columns a line's leading spaces and tabs take. */
-function widthOf(line: string): number {
+export function widthOf(line: string): number {
   let width = 0;
   for (const c of line) {
     if (c === " ") width++;
