@@ -16,6 +16,7 @@ import type {
 } from "../../types/message";
 import type { CompleteAttachment } from "../../types/attachment";
 import {
+  hasMessageStatusType,
   isStoredMessagePart,
   withoutInvalidOptionals,
 } from "./stored-message-parts";
@@ -141,7 +142,13 @@ export const fromThreadMessageLike = (
 ): ThreadMessage => {
   const { role, id, createdAt, attachments, status, metadata } = like;
   const common = {
-    id: id ?? fallbackId,
+    // Arrives from a backend at run time; consumers call string methods on it.
+    id:
+      isString(id) && id.length > 0
+        ? id
+        : isString(fallbackId) && fallbackId.length > 0
+          ? fallbackId
+          : generateId(),
     createdAt: createdAt ?? new Date(),
   };
 
@@ -155,8 +162,12 @@ export const fromThreadMessageLike = (
     ...rest
   }: ImageMessagePart): ImageMessagePart | null => {
     if (typeof image !== "string") return null;
+    // The media type is all this check reads, so only the data URL header is
+    // parsed. Each delta converts the running message again, and decoding an
+    // unchanged image payload on every pass stalls the page during streaming.
+    const header = image.slice(0, image.indexOf(",") + 1);
     if (
-      parseDataUrl(image)?.mimeType.startsWith("image/") ||
+      parseDataUrl(header)?.mimeType.startsWith("image/") ||
       /^(https:\/\/|blob:)/i.test(image)
     ) {
       return withoutInvalidOptionals({ ...rest, image });
@@ -180,7 +191,7 @@ export const fromThreadMessageLike = (
         ...common,
         role,
         content: content
-          .map((part): ThreadAssistantMessagePart | null => {
+          .map((part, index): ThreadAssistantMessagePart | null => {
             const type = part.type;
             switch (type) {
               case "text":
@@ -244,7 +255,10 @@ export const fromThreadMessageLike = (
                 );
                 const commonProps = {
                   ...basePart,
-                  toolCallId: part.toolCallId || `tool-${generateId()}`,
+                  // Tool execution is deduplicated by toolCallId, so the
+                  // fallback has to come out identical on every conversion of
+                  // the same message or a stored call is taken for a new one.
+                  toolCallId: part.toolCallId || `tool-${common.id}-${index}`,
                   ...(parentId !== undefined && { parentId }),
                   ...(messages !== undefined && { messages }),
                   ...(interactions !== undefined && {
@@ -291,7 +305,7 @@ export const fromThreadMessageLike = (
             }
           })
           .filter((c) => !!c),
-        status: status ?? fallbackStatus,
+        status: hasMessageStatusType(status) ? status : fallbackStatus,
         metadata: {
           ...(metadata?.runId !== undefined && { runId: metadata.runId }),
           unstable_state: metadata?.unstable_state ?? null,

@@ -157,6 +157,13 @@ describe("IncrementalJsonObjectParser", () => {
 
   it.each([
     '{"value":01,"tail":1}',
+    '{"value":-,"tail":1}',
+    '{"value":-01,"tail":1}',
+    '{"value":1.e2,"tail":1}',
+    '{"value":1.5.2,"tail":1}',
+    '{"value":1e+,"tail":1}',
+    '{"value":1e2.5,"tail":1}',
+    '{"value":1-2,"tail":1}',
     '{"value":1,"tail":\f2}',
     '\f{"value":1}',
     '{"value":"\\uZZ","tail":1}',
@@ -183,6 +190,89 @@ describe("IncrementalJsonObjectParser", () => {
     expect(nestedBase.currentArgs).toMatchObject({ values: [1] });
     expect(nestedLeft.currentArgs).toMatchObject({ values: [1, 2] });
     expect(nestedRight.currentArgs).toMatchObject({ values: [1, 3] });
+  });
+
+  it("keeps branches independent when their base publishes last", () => {
+    const base = IncrementalJsonObjectParser.from('{"values":[{"id":');
+    const left = base.append('1},{"id":2}');
+    const right = base.append('"right"}]}');
+
+    expect(left.currentArgs.values).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(right.currentArgs.values).toEqual([{ id: "right" }]);
+    expect(base.currentArgs.values).toEqual([{}]);
+  });
+
+  it.each([
+    ["nested arrays", '{"values":[', () => "[],"],
+    ["nested objects", '{"values":[', (index: number) => `{"id":${index}},`],
+    ["array items", '{"values":[', (index: number) => `${index},`],
+    ["object keys", "{", (index: number) => `"key${index}":${index},`],
+  ])(
+    "bounds the snapshots published while a large tree of %s grows",
+    (_, open, item) => {
+      const size = 20_000;
+      const deltas = 1_000;
+      let text =
+        open + Array.from({ length: size }, (_, i) => item(i)).join("");
+      let parser = IncrementalJsonObjectParser.from(text);
+      let published = parser.currentArgs;
+      let snapshots = 0;
+
+      for (let index = size; index < size + deltas; index++) {
+        text += item(index);
+        parser = parser.append(item(index));
+        const args = parser.currentArgs;
+        expect(parser.currentArgs).toBe(args);
+        if (args === published) continue;
+        const expected = parsePartialJsonObject(text)!;
+        expect(JSON.stringify(args)).toBe(JSON.stringify(expected));
+        expect(getPartialJsonObjectMeta(args)).toEqual(
+          getPartialJsonObjectMeta(expected),
+        );
+        published = args;
+        snapshots += 1;
+      }
+      expect(snapshots).toBeGreaterThan(0);
+      expect(snapshots).toBeLessThan(deltas / 10);
+    },
+  );
+
+  it("publishes complete arguments however little a large tree grew", () => {
+    const text = `{"values":[${"[],".repeat(20_000)}`;
+    const parser = IncrementalJsonObjectParser.from(text);
+    const args = parser.currentArgs;
+    const partial = parser.append("[");
+    const complete = partial.append("]]}");
+
+    expect(partial.currentArgs).toBe(args);
+    expect(JSON.stringify(complete.currentArgs)).toBe(`${text}[]]}`);
+    expect(getPartialJsonObjectMeta(complete.currentArgs)).toEqual({
+      state: "complete",
+      partialPath: [],
+    });
+  });
+
+  it("publishes held-back values as final arguments", () => {
+    const text = `{"values":[${"[],".repeat(20_000)}`;
+    const parser = IncrementalJsonObjectParser.from(text);
+    const args = parser.currentArgs;
+    const partial = parser.append("[1],");
+
+    expect(partial.currentArgs).toBe(args);
+    expect(JSON.stringify(partial.finalArgs)).toBe(
+      JSON.stringify(parsePartialJsonObject(`${text}[1],`)),
+    );
+    expect(partial.currentArgs).toBe(partial.finalArgs);
+  });
+
+  it("publishes every delta of a string that follows a small tree", () => {
+    let parser = IncrementalJsonObjectParser.from(
+      `{"values":[${"1,".repeat(200)}1],"text":"`,
+    );
+    for (let index = 1; index <= 100; index++) {
+      parser = parser.append("word ");
+      expect(parser.currentArgs.text).toBe("word ".repeat(index));
+    }
   });
 
   it("keeps dense arrays immutable across deltas", () => {
@@ -329,5 +419,46 @@ describe("IncrementalJsonObjectParser", () => {
     const parser = IncrementalJsonObjectParser.from(JSON.stringify({ values }));
 
     expect(parser.currentArgs.values).toEqual(values);
+  });
+
+  it("parses a long number delivered in one delta", () => {
+    const text = `{"value":${"1".repeat(100_000)}`;
+    const parser = IncrementalJsonObjectParser.from(text);
+
+    expect(parser.currentArgs).toEqual(parsePartialJsonObject(text));
+    expect(getPartialJsonObjectMeta(parser.currentArgs)).toEqual(
+      getPartialJsonObjectMeta(parsePartialJsonObject(text)!),
+    );
+  });
+
+  it("parses a long number delivered in many deltas", () => {
+    const digits = "3".repeat(200_000);
+    let parser = IncrementalJsonObjectParser.from('{"value":0.');
+    for (const digit of digits) parser = parser.append(digit);
+
+    expect(parser.currentArgs.value).toBeCloseTo(1 / 3);
+    expect(getPartialJsonObjectMeta(parser.currentArgs)).toEqual({
+      state: "partial",
+      partialPath: ["value"],
+    });
+
+    expect(parser.append("e1}").currentArgs).toEqual(
+      parsePartialJsonObject(`{"value":0.${digits}e1}`),
+    );
+  });
+
+  it("converts a long number exactly once it ends", () => {
+    const zeros = "0".repeat(2_000);
+    let parser = IncrementalJsonObjectParser.from('{"value":1');
+    for (const zero of zeros) parser = parser.append(zero);
+    expect(parser.currentArgs.value).toBe(Number.POSITIVE_INFINITY);
+
+    for (const delta of ["e", "-", "2000", ',"tail":true}']) {
+      parser = parser.append(delta);
+    }
+    expect(parser.currentArgs).toEqual(
+      parsePartialJsonObject(`{"value":1${zeros}e-2000,"tail":true}`),
+    );
+    expect(parser.currentArgs.value).toBe(1);
   });
 });

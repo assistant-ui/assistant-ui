@@ -102,30 +102,53 @@ function isListed(url: URL, origins: readonly string[] | undefined): boolean {
   });
 }
 
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)/gi;
+/**
+ * A `url(...)` as CSS itself delimits it. The name has to begin the value or
+ * come right after whitespace, a comma or a parenthesis, because `url(` at the
+ * end of a longer name is a different function. A line break ends a CSS
+ * string, and CSS whitespace is a smaller set than `\s`.
+ */
+const CSS_URL =
+  /(^|[ \t\n\r\f,()])url\([ \t\n\r\f]*(?:"([^"\n\r\f]*)"|'([^'\n\r\f]*)'|([^"'()\s]*))[ \t\n\r\f]*\)/gi;
 
 /** CSS that can load or substitute an image without a plain `url(...)`. */
 const INDIRECT_CSS = /\\|image-set\(|\b(?:var|env|attr|src)\(/i;
 
 /**
  * `value` when every `url(...)` in this CSS `background-image` value passes
- * `canPreload`, otherwise `undefined`. Escapes, `image-set()`, `var()`,
- * `env()`, `attr()` and `src()` are refused, since they can name a URL
- * without a plain `url(...)`.
+ * `canPreload` and the value cannot reach past its own declaration, otherwise
+ * `undefined`. Escapes, `image-set()`, `var()`, `env()`, `attr()` and `src()`
+ * are refused, since they can name a URL without a plain `url(...)`. Comments
+ * are refused too, since CSS skips the quotes and parentheses inside them.
  */
 export function safeBackgroundImage(
   value: string | undefined,
   origins: readonly string[] | undefined,
 ): string | undefined {
   if (typeof value !== "string" || value.trim() === "") return undefined;
-  if (INDIRECT_CSS.test(value)) return undefined;
+  if (INDIRECT_CSS.test(value) || value.includes("/*")) return undefined;
   let allowed = true;
-  const rest = value.replace(CSS_URL, (_, double, single, bare) => {
+  const rest = value.replace(CSS_URL, (_, before, double, single, bare) => {
     if (!canPreload(double ?? single ?? bare ?? "", origins)) allowed = false;
-    return "";
+    return before;
   });
   // CSS closes an unterminated `url(` or string at the end of the value, so
   // any `url(` or quote left unmatched could still name a URL.
   if (!allowed || /url\(|["']/i.test(rest)) return undefined;
-  return value;
+  return isSelfContained(rest) ? value : undefined;
+}
+
+/**
+ * True when `value` has no `;`, brace or bracket and each parenthesis is
+ * closed in order. A server render writes the style as a single string, where
+ * any of these would append a declaration or swallow the ones after it.
+ */
+function isSelfContained(value: string): boolean {
+  if (/[;{}[\]]/.test(value)) return false;
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth++;
+    else if (char === ")" && --depth < 0) return false;
+  }
+  return depth === 0;
 }

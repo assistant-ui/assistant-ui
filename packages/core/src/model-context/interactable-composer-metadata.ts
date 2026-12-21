@@ -25,6 +25,16 @@ type SnapshotCarrierMessage = {
   content?: readonly unknown[] | undefined;
 };
 
+// Metadata comes back from storage, remote agents and request bodies exactly
+// as it was written, so each element is checked before it is typed.
+const isSnapshotEntry = (
+  entry: unknown,
+): entry is Unstable_InteractableSnapshotEntry =>
+  isRecord(entry) &&
+  typeof entry.id === "string" &&
+  typeof entry.name === "string" &&
+  (entry.partial === undefined || typeof entry.partial === "boolean");
+
 /**
  * Reads the interactable snapshots stamped on a message's
  * `metadata.custom.interactables`, or `undefined` if none. This is the read
@@ -42,9 +52,8 @@ export function unstable_getInteractableSnapshots(message: {
   const custom = (metadata as Record<string, unknown>).custom;
   if (!custom || typeof custom !== "object") return undefined;
   const items = (custom as Record<string, unknown>).interactables;
-  return Array.isArray(items)
-    ? (items as Unstable_InteractableSnapshotEntry[])
-    : undefined;
+  if (!Array.isArray(items)) return undefined;
+  return items.every(isSnapshotEntry) ? items : items.filter(isSnapshotEntry);
 }
 
 /**
@@ -290,17 +299,19 @@ const createAddedItemIdFactory = (result: unknown) => {
   const value = toolResultRecord(result)?.addedItemIds;
   if (!isRecord(value)) return undefined;
 
-  const idsByField = new Map<string, string[]>();
+  // A field's ids are read front to back through an iterator, which only
+  // advances a position; shift() relocates the rest of a large array each time.
+  const idsByField = new Map<string, Iterator<string, undefined>>();
   for (const [field, ids] of Object.entries(value)) {
     if (!Array.isArray(ids)) continue;
     const stringIds = ids.filter(
       (item): item is string => typeof item === "string",
     );
-    if (stringIds.length > 0) idsByField.set(field, stringIds);
+    if (stringIds.length > 0) idsByField.set(field, stringIds.values());
   }
   if (idsByField.size === 0) return undefined;
 
-  return (field: string) => idsByField.get(field)?.shift();
+  return (field: string) => idsByField.get(field)?.next().value;
 };
 
 /** @deprecated Experimental since 2026-06-23. Not scheduled for removal; the API may change in any release. */

@@ -77,6 +77,33 @@ describe("ToolCallArgsReader parsing", () => {
     expect(value).toBe("hello");
   });
 
+  const largeArgsStart = `{"items":[${'"x",'.repeat(20_000)}"x"],"required":"`;
+
+  it("delivers a held-back tail to an active text stream when the args end incomplete", async () => {
+    const reader = createReader();
+
+    await reader.appendArgsTextDelta(largeArgsStart);
+    const stream = reader.args.streamText("required");
+    await reader.appendArgsTextDelta("hello");
+    await reader.finishArgsText();
+
+    expect((await collect(stream)).join("")).toBe("hello");
+  });
+
+  it("gives a late reader the held-back tail after an earlier reader was cancelled", async () => {
+    const reader = createReader();
+
+    await reader.appendArgsTextDelta(largeArgsStart);
+    const streamReader = reader.args.streamText("required").getReader();
+    await reader.appendArgsTextDelta("hello");
+    await streamReader.cancel();
+    await reader.finishArgsText();
+
+    expect((await collect(reader.args.streamText("required"))).join("")).toBe(
+      "hello",
+    );
+  });
+
   it("stops parsing after the last reader settles", async () => {
     parsePartialJsonObjectCalls.mockClear();
     const reader = createReader();

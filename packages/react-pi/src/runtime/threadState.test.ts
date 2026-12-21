@@ -181,6 +181,66 @@ describe("threadState", () => {
     expect(s.toolExecutions["b"]?.status).toBe("complete");
   });
 
+  it("bounds the tool execution buffer when every event names a new tool call", () => {
+    let s = createPiThreadState("t1");
+    for (let i = 0; i < 1000; i++) {
+      s = apply(
+        s,
+        ev({
+          type: "tool_execution_start",
+          toolCallId: `tc${i}`,
+          toolName: "bash",
+          args: {},
+        }),
+      );
+    }
+
+    const ids = Object.keys(s.toolExecutions);
+    expect(ids.length).toBeLessThanOrEqual(128);
+    // Calls still in flight are the latest ones, so those must survive.
+    expect(ids.slice(-64)).toEqual(
+      Array.from({ length: 64 }, (_, i) => `tc${936 + i}`),
+    );
+  });
+
+  it("keeps every buffered tool execution while a full buffer is updated", () => {
+    let s = createPiThreadState("t1");
+    for (let i = 0; i < 128; i++) {
+      s = apply(
+        s,
+        ev({
+          type: "tool_execution_start",
+          toolCallId: `tc${i}`,
+          toolName: "bash",
+          args: {},
+        }),
+      );
+    }
+    expect(Object.keys(s.toolExecutions)).toHaveLength(128);
+
+    s = apply(
+      s,
+      ev({
+        type: "tool_execution_update",
+        toolCallId: "tc0",
+        partialResult: { content: [{ type: "text", text: "file1\n" }] },
+      }),
+      ev({
+        type: "tool_execution_end",
+        toolCallId: "tc127",
+        result: {},
+        isError: false,
+      }),
+    );
+    expect(Object.keys(s.toolExecutions)).toHaveLength(128);
+    expect(s.toolExecutions["tc0"]).toMatchObject({
+      toolName: "bash",
+      status: "running",
+      partialResult: { content: [{ type: "text", text: "file1\n" }] },
+    });
+    expect(s.toolExecutions["tc127"]?.status).toBe("complete");
+  });
+
   it("clears the queue when a snapshot omits queuedMessages", () => {
     // Snapshots omit the field when nothing is queued, so missing ≠ "keep" —
     // otherwise a queue drained while disconnected would survive reconnect.

@@ -184,9 +184,9 @@ function sourcePathFromGithubLink(
   return repoPath.replace(/^blob\/main\//, "").replace(/^tree\/main\//, "");
 }
 
-/** Its own component, or its appOS app. */
+/** Its own component, or its Alto app. */
 function hasLivePreview(slug: string, item: ExampleItem): boolean {
-  return item.appos != null || PREVIEW_COMPONENT_SLUGS.has(slug);
+  return item.alto != null || PREVIEW_COMPONENT_SLUGS.has(slug);
 }
 
 function getExamplePageData(slug: string) {

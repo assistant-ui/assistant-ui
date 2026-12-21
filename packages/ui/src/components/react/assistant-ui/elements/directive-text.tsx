@@ -52,7 +52,11 @@ export function createDirectiveText(
             );
           }
 
-          const Icon = iconMap?.[seg.type] ?? fallbackIcon;
+          // The type is a word from the message text: match own keys only.
+          const Icon =
+            (iconMap && Object.hasOwn(iconMap, seg.type)
+              ? iconMap[seg.type]
+              : undefined) ?? fallbackIcon;
           return (
             <Badge
               key={i}

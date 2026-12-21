@@ -3,7 +3,7 @@
 import { useModel, useTool } from "@flue/runtime";
 import * as v from "valibot";
 
-const model = process.env["MODEL_SPECIFIER"] ?? "openai/gpt-4o-mini";
+const model = process.env["MODEL_SPECIFIER"] ?? "openai/gpt-6-luna";
 
 export function ChatAgent() {
   useModel(model);

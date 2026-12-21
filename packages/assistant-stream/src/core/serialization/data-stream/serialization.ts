@@ -1,4 +1,5 @@
-import sjson from "secure-json-parse";
+import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import { assertJsonDepth } from "../../../utils/json/json-depth";
 import type { DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
 
 export class DataStreamChunkEncoder extends TransformStream<
@@ -33,13 +34,14 @@ export class DataStreamChunkDecoder extends TransformStream<
         }
         let value;
         try {
-          value = sjson.parse(chunk.slice(index + 1));
+          value = parseFrameJson(chunk.slice(index + 1));
         } catch {
           console.warn(
             `Dropped invalid data-stream chunk: ${chunk.slice(0, 200)}`,
           );
           return;
         }
+        assertJsonDepth(value);
         controller.enqueue({
           type: chunk.slice(0, index) as DataStreamStreamChunkType,
           value,

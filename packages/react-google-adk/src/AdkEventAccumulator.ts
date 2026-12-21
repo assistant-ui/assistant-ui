@@ -369,8 +369,13 @@ export class AdkEventAccumulator {
     }
 
     if (!parts?.length) {
-      // Track metadata even for content-less events (e.g. turnComplete)
       this.trackMessageMetadata(event);
+      // A turn can end without repeating the streamed text. Metadata alone
+      // must leave the current message open for the next chunk.
+      if (event.turnComplete) {
+        this.applyFinalStatus(event);
+        this.finalizeCurrentMessage();
+      }
       return this.getMessages();
     }
 
@@ -488,32 +493,22 @@ export class AdkEventAccumulator {
       return this.getMessages();
     }
 
-    // Check isFinalResponse (can be true even for partial events via skipSummarization/longRunningToolIds)
-    if (isFinalResponse(event) && this.currentMessageId) {
-      const msg = this.messagesMap.get(this.currentMessageId);
-      // Skip manual "complete" when longRunningToolIds is the sole reason for
-      // isFinalResponse — let auto-status apply requires-action for pending tool calls.
-      const isHitlOnly =
-        event.longRunningToolIds &&
-        event.longRunningToolIds.length > 0 &&
-        !event.actions?.skipSummarization;
-      if (msg && msg.type === "ai" && !msg.status && !isHitlOnly) {
-        const status = finishReasonToStatus(event.finishReason);
-        const updated: InProgressMessage = {
-          ...msg,
-          content: [...this.getContentArray(msg)],
-          status,
-        };
-        this.messagesMap.set(updated.id, updated);
-      }
-    }
-
-    // Non-partial event finalizes the current message
-    if (!event.partial || isFinalResponse(event)) {
-      this.finalizeCurrentMessage();
-    }
+    const final = isFinalResponse(event);
+    if (final) this.applyFinalStatus(event);
+    if (!event.partial || final) this.finalizeCurrentMessage();
 
     return this.getMessages();
+  }
+
+  private applyFinalStatus(event: AdkEvent): void {
+    if (!this.currentMessageId) return;
+    const msg = this.messagesMap.get(this.currentMessageId);
+    // Leave pending tool calls to auto-status (requires-action).
+    if (event.longRunningToolIds?.length && !event.actions?.skipSummarization)
+      return;
+    if (msg?.type === "ai" && !msg.status) {
+      this.setMessageStatus(msg, finishReasonToStatus(event.finishReason));
+    }
   }
 
   private processPart(

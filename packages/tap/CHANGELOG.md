@@ -1,5 +1,11 @@
 # @assistant-ui/tap
 
+## 0.9.29
+
+### Patch Changes
+
+- [#11158](https://github.com/assistant-ui/assistant-ui/pull/11158) [`a0be4e9`](https://github.com/assistant-ui/assistant-ui/commit/a0be4e9bc5fb1f1ff2a210589c994e9ddd9d6a5b) - A resource that swaps the child it hosts through `useResource` while disconnected, such as under a hidden `<Activity>`, now releases the replaced child when it reconnects, so the child's insertion effects are cleaned up. ([@Kinfe123](https://github.com/Kinfe123))
+
 ## 0.9.28
 
 ### Patch Changes

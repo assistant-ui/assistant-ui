@@ -14,6 +14,11 @@ observe via `setState(snapshot)` and what the current behavior is.
 > `reset()` starts a new execution boundary, and so does the single
 > pipeline restart after a stream failure (F.4). A reused `toolCallId` in
 > the next boundary gets a new execution identity and may fire once there.
+>
+> There is one relaxation, and it applies to `streamCall` alone. When the
+> snapshot replaces a call's args before the call has been handed to
+> `execute`, the call is begun again with the replaced args at handover
+> (A.2): `streamCall` fires a second time, `execute` still fires once.
 
 This guarantees host-side side effects (the typical reason `streamCall` /
 `execute` exists at all) can't double-run. The cost: post-completion
@@ -53,6 +58,24 @@ auto-submit a bogus parse-error result (resuming the host graph and
 abandoning a pending interrupt). Gating the close on the streamed content
 leaves the stream open until the prefix itself completes, so no stale
 parse runs and no error result is fabricated from divergent args.
+
+Nor does the stream close on a streamed prefix that is complete but that the
+snapshot has replaced, except when a result arrived or `execute` is skipped.
+Closing is what hands the streamed args to `execute`, and those are args the
+snapshot no longer shows: for example the args a held call (A.9) was proposed
+with, after a reviewer edited them and before the graph released the call.
+
+Instead, a replaced call is begun again at handover, and that holds whether
+the stale prefix was complete or incomplete. `execute` receives nothing while
+the args stream is open, so the guarantee against double side effects is
+independent of what was streamed. When the snapshot's args are complete and
+the call would be handed over (A.10), the tracker opens a new part under the
+same `toolCallId`, feeds it the snapshot's args, and never closes the old
+part, so nothing executes from the old one. `streamCall` fires for the new
+part and `execute` runs once, with the args the snapshot shows. If the old
+part's `streamCall` left a `human()` request pending, that request is
+rejected as in A.4. A call that has a result, or whose `execute` is skipped
+(A.8, A.9, A.11), is not begun again.
 
 ### A.3. Args complete then equivalent-JSON key reorder
 Both old and new `argsText` parse to equivalent JSON values (e.g. keys
@@ -128,7 +151,7 @@ only happen once the provider can no longer speak about that call. A
 provider may still answer the call (A.5) or gate it (A.8) one or more
 snapshots after its arguments complete, and a protocol can carry the
 outcome no earlier: AG-UI projects an interrupt only from `RUN_FINISHED`.
-The run ending is the only universal signal, so a call whose ownership is unknown closes when the snapshot's `isRunning` goes false and the settled ownership check releases it (A.9). A deferred call held by a `false` answer keeps its args stream open across settled snapshots until the predicate releases it or a result arrives.
+The run ending is the only universal signal, so a call whose ownership is unknown closes when the snapshot's `isRunning` goes false and the settled ownership check releases it (A.9), unless the run ended in an error (A.13). A deferred call held by a `false` answer keeps its args stream open across settled snapshots until the predicate releases it or a result arrives.
 
 `ExternalStoreThreadRuntimeCore` feeds the tracker `store.isRunning || _hasExecutingTools(store)`, so that condition also covers a client tool mid-`execute`. The `executing` status outlives `execute`: when the stream enqueues a result chunk, `_onExecutionEnd` leaves the status up and `_handleResultChunk` clears it once the chunk is handled; when the stream drops the result (e.g. `step-reset`, `Promise<undefined>`, or a closed stream), `_onExecutionEnd` clears the status immediately. A host that holds work on that condition, such as a message queue, therefore holds it until the result is in. A pipeline that dies clears every status still waiting on a chunk, and an execution that ends on a dead pipeline clears at `_onExecutionEnd`. An unknown-ownership sibling waits while a client-owned call is executing. An execution parked on `human()` reports `interrupt` rather than `executing`, which `_hasExecutingTools` does not count.
 
@@ -168,6 +191,17 @@ A result flagged `isPreliminary` marks the entry `skipExecute` like any backend 
 
 A restored or demoted (F.4) entry holding an interim result counts as unresolved, so C.3 promotes it only when its final result lands or its `argsText` changes.
 
+### A.13. The run ends in an error before a call is answered
+A call with neither a result nor an approval in a run that ends in an error was cut off before the provider answered it (A.5) or gated it (A.8), so the settled snapshot that follows is not the signal A.10 waits for. The tracker learns how a run ended from message status. A call whose ownership is unknown keeps its args stream open while the message holding it has status `incomplete` / `error`. A nested call is held too while any message its child run hangs from has that status, because cutting off a parent run cuts off its child runs with it. `streamCall` has fired as usual; `execute` does not.
+
+The hold is stored on the entry and outlives the status that set it. The host clearing the error, the message being replaced, or another turn running and ending releases nothing, since none of them says anything new about the call. The hold is cleared only by a running snapshot in which the call's message, or a message it hangs from, is `running` again. A run that resumes the response and then ends on its own terms therefore hands the call over under A.10, and a gate or a result it delivers is honored. A new turn, a reload or `cancelRun` discards the call (A.11). An entry dropped by a pipeline restart (F.4) is held again only while the status is still present.
+
+The status can arrive one snapshot after the settled snapshot that closed the args stream: a React legacy root commits the AI SDK's `status` and `error` separately. A call caught in that window whose `execute` has not started is marked `skipExecute`, like a call discarded in the tick its run settles (A.11). Its stream is already closed, so a resumed run cannot hand it over again. A failure that lands after `execute` started is too late, as a late gate is (A.8).
+
+A call the adapter reports as client-owned (A.9) is unaffected, because it was handed over when its arguments parsed. A result the provider recorded before the error still flows through A.5.
+
+Calls are held only if the runtime projects a failed run as `incomplete` / `error` on the message; the tracker has no other view of how a run ended.
+
 ## B. Tool call disappears from snapshot
 
 ### B.1. Tool call removed entirely (rollback, branch switch)
@@ -204,6 +238,33 @@ Treated as a return to the historical-loading window. Subsequent
 snapshots are recorded as restored. Tool calls observed live before the
 transition keep their active controllers — the tracker does not unwind
 them.
+
+### C.6. Host is handed messages from outside the live session
+`ExternalStoreThreadRuntimeCore.import()`, `reset(initialMessages)` and
+`switchToBranch()` pass the host messages that it sends back in an ordinary
+live snapshot. Before the hand-over, `restore(messages)` names the tool
+calls in them. The snapshot that first shows a named call is C.1 for that
+call alone: it is recorded as restored, and `streamCall` / `execute` do not
+fire. The entry is built from the part the snapshot carries, not from the
+one handed over, so a host that serializes `argsText` again on the way does
+not look like a change (C.3). A call with an active entry is not named, so a
+running call that is handed over keeps running. A branch is named at the
+moment the user switches to it: C.1 and `import()` cover the head only, and
+a loaded or imported branch shows its calls for the first time on the
+switch. `reset()` drops the names that no snapshot has shown.
+
+### C.7. Restored history repeats a `toolCallId`
+Nothing makes the ids of stored messages unique: a restore snapshot can
+hold several parts with the same `toolCallId` and different `argsText`.
+A single restored entry stands for all of them. It records the
+`argsText` of every part the snapshot shows under the id, and it counts
+as having a result as soon as one of those parts has a final one. A live
+part is unchanged (C.2) when its `argsText` matches any recorded one, so
+a part is never promoted merely for differing from a sibling, whichever
+of them a later snapshot still shows. The entry is promoted (C.3) only
+by an `argsText` that none of the restored parts had, or by a final
+result landing on an id that had none. Each restore snapshot records the
+id anew.
 
 ## D. Nested tool calls (PTC sub-tools via `content.messages`)
 
@@ -306,5 +367,6 @@ callback is isolated.
 
 ### Args-stream divergence after A.2 / A.4
 Documented in the corresponding sections. The host's `streamCall` may
-operate on stale args. The `reader.events()` follow-up gives consumers
+operate on stale args; `execute`, by contrast, starts with the args the
+snapshot shows at handover. The `reader.events()` follow-up gives consumers
 a way to observe and react to these post-completion transitions.

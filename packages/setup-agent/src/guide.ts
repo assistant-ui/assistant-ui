@@ -85,7 +85,7 @@ const TIMEOUT_MS = 5_000;
  * `text` without control characters other than tab and line feed (an escape
  * sequence could rewrite the terminal) and bidirectional overrides.
  */
-const sanitizeTerminalText = (text: string) =>
+export const sanitizeTerminalText = (text: string) =>
   // oxlint-disable-next-line no-control-regex
   text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, "");
 

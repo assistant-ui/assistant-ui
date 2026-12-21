@@ -63,7 +63,7 @@ describe("missingSourceFallbacks", () => {
     const html = [
       '{"code":"// Error reading file: components/pages/design/specimens","codeVariant":"base"}',
       '<div class="text-sm">Source for &quot;<!-- -->button<!-- -->&quot; not found</div>',
-      '<p class="text-sm">The example isn&#x27;t built. Run<!-- --> <code>pnpm build:appos-examples</code></p>',
+      '<p class="text-sm">The example isn&#x27;t built. Run<!-- --> <code>pnpm build:alto-examples</code></p>',
     ].join("");
 
     expect(missingSourceFallbacks(html)).toEqual([

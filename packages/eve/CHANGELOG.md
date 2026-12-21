@@ -1,5 +1,34 @@
 # @assistant-ui/eve
 
+## 0.0.32
+
+### Patch Changes
+
+- [#11434](https://github.com/assistant-ui/assistant-ui/pull/11434) [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b) - Runtime adapters handle agent input more defensively: ([@Yonom](https://github.com/Yonom))
+  
+  - `react-google-adk`: a confirmation request maps onto a tool call only when every call under that id has the quoted name and arguments; tool-result grouping no longer scans quadratically.
+  - `react-ag-ui`: JSON Patch state and activity deltas that copy past a size limit are rejected, and a patch no longer writes into the received event.
+  - `react-a2a`: data parts nested deeper than 16 levels are rendered as compact JSON instead of indented JSON.
+  - `eve`: a stored event without `data` is skipped, and a typed answer to a free-form question is not sent as the approve option.
+  - `react-opencode` and core: a permission or question request is paired with its call by message id and call id, and a tool part's approval is answered from that part when calls in one message share an id.
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - An Eve session fact with a malformed payload, such as a `turn.settled` or `session.ended` fact whose `data` is not an object, a failed `session.ended` whose `cause` is not an object, or a `delivery.consumed` fact without a `parts` array, is now skipped when reading interrupted turns and message timestamps from the event log, instead of throwing during render and unmounting the page. ([@Yonom](https://github.com/Yonom))
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - When an Eve subagent asks for approval of, or asks a question about, one of its own calls, the request now appears as a separate tool-call part that carries that call's name and input. Previously it was attached to the call that delegated to the subagent, so the approval sat next to the delegating call's name and input while the call that actually ran on approval stayed hidden. ([@Yonom](https://github.com/Yonom))
+
+- [#11431](https://github.com/assistant-ui/assistant-ui/pull/11431) [`4fb49fa`](https://github.com/assistant-ui/assistant-ui/commit/4fb49fa9d9410deb21d5ad72b488d6eba57a165f) - Text typed as the answer to an Eve question that accepts free-form input is now sent to Eve as text, even if the question also declares an option whose id is `approve`. Before, it went out as the `approve` option, so a tool that asks before acting would run after the user had typed a refusal. Submitting an empty typed answer to such a question is now rejected rather than sent as `approve`. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b), [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529), [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce), [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322), [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d), [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b)]:
+  - @assistant-ui/core@0.3.43
+
+## 0.0.31
+
+### Patch Changes
+
+- [#11314](https://github.com/assistant-ui/assistant-ui/pull/11314) [`5a16112`](https://github.com/assistant-ui/assistant-ui/commit/5a16112df976c8c402090ae2ab0b7866eae80751) - Preserve running status on active Eve streaming replies when a queued follow-up follows them, and allow sibling tool approval answers to dispatch concurrently while keeping subsequent sends and refetches serialized behind turn settlement. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1)]:
+  - @assistant-ui/core@0.3.42
+  - assistant-cloud@0.3.3
+
 ## 0.0.30
 
 ### Patch Changes

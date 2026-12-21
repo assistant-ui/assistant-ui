@@ -9,6 +9,10 @@ export type ToolCallTreeEntry = {
   readonly part: ToolCallMessagePart;
   /** Id of the message whose content directly holds `part`. */
   readonly messageId: string;
+  /** The message whose content directly holds `part`. */
+  readonly message: ThreadAssistantMessage;
+  /** Entry of the call whose nested messages contain `message`; undefined for a top-level message. */
+  readonly parent: ToolCallTreeEntry | undefined;
 };
 
 export type WalkToolCallTreeOptions = {
@@ -39,16 +43,20 @@ export function* walkToolCallTree(
     | {
         readonly type: "messages";
         readonly values: readonly ThreadMessage[];
+        readonly parent: ToolCallTreeEntry | undefined;
         index: number;
       }
     | {
         readonly type: "content";
         readonly values: readonly ThreadAssistantMessagePart[];
-        readonly messageId: string;
+        readonly message: ThreadAssistantMessage;
+        readonly parent: ToolCallTreeEntry | undefined;
         index: number;
       };
 
-  const frames: Frame[] = [{ type: "messages", values: messages, index: 0 }];
+  const frames: Frame[] = [
+    { type: "messages", values: messages, parent: undefined, index: 0 },
+  ];
   let activeMessageArrays: WeakSet<object> | undefined;
 
   const pushMessagesFrame = (
@@ -88,7 +96,8 @@ export function* walkToolCallTree(
       frames.push({
         type: "content",
         values: message.content,
-        messageId: message.id,
+        message,
+        parent: frame.parent,
         index: 0,
       });
       continue;
@@ -96,9 +105,20 @@ export function* walkToolCallTree(
 
     const part = frame.values[frame.index++];
     if (!part || part.type !== "tool-call") continue;
-    yield { part, messageId: frame.messageId };
+    const entry: ToolCallTreeEntry = {
+      part,
+      messageId: frame.message.id,
+      message: frame.message,
+      parent: frame.parent,
+    };
+    yield entry;
     if (part.messages?.length && options?.shouldDescend?.(part) !== false) {
-      pushMessagesFrame({ type: "messages", values: part.messages, index: 0 });
+      pushMessagesFrame({
+        type: "messages",
+        values: part.messages,
+        parent: entry,
+        index: 0,
+      });
     }
   }
 }

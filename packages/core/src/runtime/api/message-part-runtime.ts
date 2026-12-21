@@ -1,5 +1,6 @@
 import type {
   ThreadAssistantMessagePart,
+  ThreadMessage,
   ThreadUserMessagePart,
   ToolApprovalResponse,
   ToolCallMessagePartStatus,
@@ -170,16 +171,23 @@ export class MessagePartRuntimeImpl implements MessagePartRuntime {
     if (!this.threadApi) throw new Error("Thread API is not available");
 
     const core = this.getInteractionCore();
-    const part =
+    const content =
       this.interactionMessageId === undefined
         ? undefined
-        : core
-            .getMessageById(this.interactionMessageId)
-            ?.message.content.find(
-              (part) =>
-                part.type === "tool-call" &&
-                part.toolCallId === state.toolCallId,
-            );
+        : core.getMessageById(this.interactionMessageId)?.message.content;
+    const isOriginalToolCall = (
+      part: ThreadMessage["content"][number] | undefined,
+    ) => part?.type === "tool-call" && part.toolCallId === state.toolCallId;
+    // Calls in one message may share a tool call id. Only this part's index
+    // separates them, so the card of one call never answers for another.
+    const selector = this.path.messagePartSelector;
+    const ownPart =
+      selector.type === "index" ? content?.[selector.index] : undefined;
+    const part = isOriginalToolCall(ownPart)
+      ? ownPart
+      : selector.type === "toolCallId"
+        ? content?.find(isOriginalToolCall)
+        : undefined;
     const approval = part?.type === "tool-call" ? part.approval : undefined;
     if (
       !approval ||

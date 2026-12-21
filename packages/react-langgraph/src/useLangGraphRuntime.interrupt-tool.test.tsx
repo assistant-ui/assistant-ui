@@ -55,15 +55,14 @@ const wrapperWithTool = (
   return Wrapper;
 };
 
-const hasToolCall = (runtime: AssistantRuntime) =>
+const hasToolCall = (runtime: AssistantRuntime, toolCallId = TOOL_CALL_ID) =>
   runtime.thread
     .getState()
     .messages.some(
       (message) =>
         message.role === "assistant" &&
         message.content.some(
-          (part) =>
-            part.type === "tool-call" && part.toolCallId === TOOL_CALL_ID,
+          (part) => part.type === "tool-call" && part.toolCallId === toolCallId,
         ),
     );
 
@@ -174,5 +173,122 @@ describe.each([
       }),
     );
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("react-langgraph interrupt ownership (parallel tasks)", () => {
+  it("holds an interrupted call when another task of the run finishes after the pause", async () => {
+    const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
+      yield {
+        event: "messages/complete",
+        data: [
+          {
+            id: "ai-1",
+            type: "ai" as const,
+            content: "",
+            tool_calls: [{ id: TOOL_CALL_ID, name: "lookup", args: {} }],
+          },
+        ],
+      };
+      yield {
+        event: "updates",
+        data: { __interrupt__: [{ id: "int-1", value: "approval-needed" }] },
+      };
+      yield { event: "updates", data: { other: { messages: [] } } };
+    });
+    const execute = vi.fn(async () => ({ ok: true }));
+
+    const { result: runtimeResult } = renderHook(() =>
+      useLangGraphRuntime({ stream: streamMock }),
+    );
+    const seen: { interrupt?: unknown } = {};
+    const wrapper = wrapperWithTool(runtimeResult.current, execute, seen);
+    const { result: aui } = renderHook(() => useAui(), { wrapper });
+
+    await act(async () => {
+      aui.current.composer.setText("hi");
+      aui.current.composer.send();
+    });
+    await waitFor(() => {
+      expect(aui.current.thread.getState().isRunning).toBe(false);
+      expect(hasToolCall(runtimeResult.current)).toBe(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(seen.interrupt).toEqual({ id: "int-1", value: "approval-needed" });
+  });
+
+  it("holds a call another task of the run makes after the pause", async () => {
+    const streamMock = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      _config: { runConfig?: unknown },
+    ) {
+      if (streamMock.mock.calls.length > 1) {
+        yield { event: "updates", data: {} };
+        return;
+      }
+      yield {
+        event: "messages/complete",
+        data: [
+          {
+            id: "ai-1",
+            type: "ai" as const,
+            content: "",
+            tool_calls: [{ id: TOOL_CALL_ID, name: "lookup", args: {} }],
+          },
+        ],
+      };
+      yield {
+        event: "updates",
+        data: { __interrupt__: [{ id: "int-1", value: "approval-needed" }] },
+      };
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      yield {
+        event: "messages/complete",
+        data: [
+          {
+            id: "ai-2",
+            type: "ai" as const,
+            content: "",
+            tool_calls: [{ id: "tc-2", name: "lookup", args: { late: true } }],
+          },
+        ],
+      };
+    });
+    const execute = vi.fn(async () => ({ ok: true }));
+
+    const { result: runtimeResult } = renderHook(() =>
+      useLangGraphRuntime({ stream: streamMock }),
+    );
+    const seen: { interrupt?: unknown } = {};
+    const wrapper = wrapperWithTool(runtimeResult.current, execute, seen);
+    const { result: controls } = renderHook(
+      () => ({ aui: useAui(), command: useLangGraphSendCommand() }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      controls.current.aui.composer.setText("hi");
+      controls.current.aui.composer.send();
+    });
+    await waitFor(() => {
+      expect(controls.current.aui.thread.getState().isRunning).toBe(false);
+      expect(hasToolCall(runtimeResult.current, "tc-2")).toBe(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(seen.interrupt).toEqual({ id: "int-1", value: "approval-needed" });
+    expect(execute).not.toHaveBeenCalled();
+    expect(streamMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await controls.current.command({ resume: "approved" });
+    });
+    await waitFor(() => {
+      expect(seen.interrupt).toBeUndefined();
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
   });
 });

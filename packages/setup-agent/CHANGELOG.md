@@ -1,5 +1,11 @@
 # setup-agent
 
+## 0.2.6
+
+### Patch Changes
+
+- [#11418](https://github.com/assistant-ui/assistant-ui/pull/11418) [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af) - `assistant-ui cloud` removes terminal control characters from the text Assistant Cloud sends before printing it (command output, links, organization and project names, the sign-in code and account, and the server's messages for refused commands and setup), so an escape sequence in a project name can no longer write the clipboard or rewrite the terminal. ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.5
 
 ### Patch Changes

@@ -89,16 +89,16 @@ const getToolApprovalBatch = (stream: {
 }) => {
   const interrupt =
     stream.interrupts.length === 1 ? stream.interrupts[0] : undefined;
+  const message =
+    interrupt &&
+    (stream.messages as readonly LangChainBaseMessage[]).findLast(
+      (message) => getMessageType(message) === "ai",
+    );
   return {
     interrupt,
     interruptKey: interrupt?.id ?? interrupt,
-    gates: getHitlToolApprovalGates(
-      interrupt?.value,
-      interrupt &&
-        (stream.messages as readonly LangChainBaseMessage[]).findLast(
-          (message) => getMessageType(message) === "ai",
-        )?.tool_calls,
-    ),
+    message,
+    gates: getHitlToolApprovalGates(interrupt?.value, message?.tool_calls),
   };
 };
 
@@ -297,6 +297,7 @@ const useStreamThreadRuntime = (
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
       toolApprovals,
+      toolApprovalMessage: toolApprovalBatch.message,
     }),
     [
       threadUiMessagesByParent,
@@ -304,6 +305,7 @@ const useStreamThreadRuntime = (
       stream.isLoading,
       visibleMessages,
       toolApprovals,
+      toolApprovalBatch.message,
     ],
   );
 

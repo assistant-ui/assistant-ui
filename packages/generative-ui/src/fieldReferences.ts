@@ -14,18 +14,19 @@ const isFieldReference = (
  * Whether `value` contains a `{ "$field": name }` or `{ "$field": name, "fallback": value }` reference within 64 levels.
  */
 export const hasFieldReference = (value: unknown): boolean => {
-  const seen = new Set<object>();
+  // The depth limit cuts a scan short, so an object met again closer to the root is scanned once more to cover the levels the first pass could not reach.
+  const seen = new Map<object, number>();
   const visit = (entry: unknown, depth: number): boolean => {
     if (
       typeof entry !== "object" ||
       entry === null ||
       depth > MAX_DEPTH ||
-      seen.has(entry)
+      (seen.get(entry) ?? Infinity) <= depth
     ) {
       return false;
     }
     if (isFieldReference(entry)) return true;
-    seen.add(entry);
+    seen.set(entry, depth);
     return Object.values(entry).some((item) => visit(item, depth + 1));
   };
   return visit(value, 0);
@@ -76,4 +77,32 @@ export const resolveFieldReferences = (
     }
   };
   return resolve(value, 0);
+};
+
+/**
+ * Returns a copy of `value` in which every object that has the shape of a field reference is left without its `$field` key, so that data copied into an action is not read as a reference when the action fires. A value with no such object inside it comes back unchanged and uncopied.
+ */
+export const withoutFieldReferences = (value: unknown): unknown => {
+  if (!hasFieldReference(value)) return value;
+  const strip = (entry: unknown, depth: number): unknown => {
+    if (typeof entry !== "object" || entry === null || depth > MAX_DEPTH) {
+      return entry;
+    }
+    if (Array.isArray(entry)) {
+      return entry.map((item) => strip(item, depth + 1));
+    }
+    const reference = isFieldReference(entry);
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(entry)) {
+      if (reference && key === "$field") continue;
+      Object.defineProperty(result, key, {
+        value: strip(item, depth + 1),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+    return result;
+  };
+  return strip(value, 0);
 };

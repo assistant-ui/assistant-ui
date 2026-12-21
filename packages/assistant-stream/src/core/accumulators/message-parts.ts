@@ -7,6 +7,7 @@ import type {
   SourcePart,
   FilePart,
   DataPart,
+  ToolCallPart,
 } from "../utils/types";
 import {
   createToolCallPart,
@@ -150,10 +151,9 @@ export const handlePartStart = (
 };
 
 const finishPart = (
-  part: AssistantMessagePart,
+  part: Exclude<AssistantMessagePart, ToolCallPart>,
   chunk: AssistantStreamChunk & { type: "part-finish" },
 ) => {
-  if (part.type === "tool-call" && part.isPreliminary) return part;
   const status = { type: "complete", reason: "unknown" } as const;
   const providerMetadata =
     (part.type === "text" || part.type === "reasoning") &&
@@ -183,13 +183,13 @@ type PartUpdate =
   | (AssistantStreamChunk & { type: "part-finish" });
 
 export const createPartUpdater = (warnOnce: WarnOnce) => {
-  const updateToolCall = createToolCallUpdater();
+  const updateToolCall = createToolCallUpdater(warnOnce);
   const foldPart = (
     part: AssistantMessagePart,
     chunk: PartUpdate,
   ): AssistantMessagePart => {
-    if (chunk.type === "part-finish") return finishPart(part, chunk);
     if (part.type === "tool-call") return updateToolCall(part, chunk);
+    if (chunk.type === "part-finish") return finishPart(part, chunk);
     if (chunk.type === "text-delta") {
       if (part.type === "text" || part.type === "reasoning") {
         return {

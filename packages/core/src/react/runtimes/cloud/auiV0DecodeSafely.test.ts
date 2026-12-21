@@ -125,6 +125,138 @@ describe("auiV0DecodeSafely", () => {
     ]);
   });
 
+  it.each([
+    { id: 7 },
+    { id: "a", prompt: {} },
+    { id: "a", options: "allow" },
+    { id: "a", options: [null] },
+    { id: "a", options: [{ id: "o", kind: "allow-once", label: {} }] },
+    { id: "a", display: "questions", questions: 7 },
+    { id: "a", display: "questions", questions: [null] },
+  ])("drops a tool call whose approval cannot be read: %j", (approval) => {
+    const item = auiV0DecodeSafely(
+      assistantRow(
+        [
+          { type: "text", text: "before" },
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "search",
+            args: {},
+            approval,
+          },
+        ],
+        { status: { type: "requires-action", reason: "tool-calls" } },
+      ),
+    );
+
+    expect(item?.message.content).toEqual([{ type: "text", text: "before" }]);
+  });
+
+  it("keeps a tool call without its null approval and malformed mcp", () => {
+    const item = auiV0DecodeSafely(
+      assistantRow([
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "search",
+          args: {},
+          result: "done",
+          approval: null,
+          mcp: { app: { resourceUri: 7 } },
+        },
+        {
+          type: "tool-call",
+          toolCallId: "call-2",
+          toolName: "delegate",
+          args: {},
+          approval: null,
+          mcp: null,
+          messages: [
+            {
+              role: "assistant",
+              content: [
+                {
+                  type: "tool-call",
+                  toolCallId: "call-3",
+                  toolName: "search",
+                  args: {},
+                  approval: { id: "a", options: [null] },
+                },
+                {
+                  type: "tool-call",
+                  toolCallId: "call-4",
+                  toolName: "search",
+                  args: {},
+                  approval: null,
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+
+    expect(item?.message.content).toEqual([
+      {
+        type: "tool-call",
+        toolCallId: "call-1",
+        toolName: "search",
+        args: {},
+        argsText: "{}",
+        result: "done",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "call-2",
+        toolName: "delegate",
+        args: {},
+        argsText: "{}",
+        messages: [
+          expect.objectContaining({
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "call-4",
+                toolName: "search",
+                args: {},
+                argsText: "{}",
+              },
+            ],
+          }),
+        ],
+      },
+    ]);
+  });
+
+  it("keeps a tool call with the approval and mcp the encoder writes", () => {
+    const approval = {
+      id: "a",
+      prompt: "Where to?",
+      display: "questions",
+      dismissible: true,
+      options: [{ id: "o", kind: "allow-once", confirm: { title: "Sure?" } }],
+      questions: [
+        { id: "q", prompt: "Where?", options: [{ id: "s", label: "Staging" }] },
+      ],
+    };
+    const mcp = { app: { resourceUri: "ui://app", visibility: ["app"] } };
+    const item = auiV0DecodeSafely(
+      assistantRow([
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "deploy",
+          args: {},
+          approval,
+          mcp,
+        },
+      ]),
+    );
+
+    expect(item?.message.content).toMatchObject([{ approval, mcp }]);
+  });
+
   it("drops malformed tool-call interactions without dropping the message", () => {
     const item = auiV0DecodeSafely(
       assistantRow([

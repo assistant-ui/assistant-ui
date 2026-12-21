@@ -55,6 +55,18 @@ describe("createCloudThreadListAdapter", () => {
     });
   });
 
+  it("reports its scope on the cloud adapter and the in-memory fallback", () => {
+    const cloud = makeCloud() as unknown as AssistantCloud;
+    expect(
+      createCloudThreadListAdapter({ cloud, scopeId: "workspace-a" })
+        .__internal_scopeId,
+    ).toBe("workspace-a");
+    expect(
+      createCloudThreadListAdapter({ scopeId: "workspace-b" })
+        .__internal_scopeId,
+    ).toBe("workspace-b");
+  });
+
   it("keeps custom metadata in the in-memory cloud fallback", async () => {
     const adapter = createCloudThreadListAdapter({});
 
@@ -88,6 +100,36 @@ describe("createCloudThreadListAdapter", () => {
       externalId: "ext-1",
     });
     expect(create).toHaveBeenCalledExactlyOnceWith("local-1");
+  });
+
+  it("keeps the in-memory thread until its external session is deleted", async () => {
+    const remove = vi.fn(async (_id: string) => {});
+    const adapter = createCloudThreadListAdapter({
+      create: async () => ({ externalId: "session-1" }),
+      delete: remove,
+    });
+    const { remoteId } = await adapter.initialize("local-1");
+
+    remove.mockRejectedValueOnce(new Error("offline"));
+    await expect(adapter.delete(remoteId)).rejects.toThrow("offline");
+    await expect(adapter.fetch(remoteId)).resolves.toMatchObject({
+      externalId: "session-1",
+    });
+
+    await adapter.delete(remoteId);
+    expect(remove.mock.calls).toEqual([["session-1"], ["session-1"]]);
+    await expect(adapter.list()).resolves.toEqual({ threads: [] });
+  });
+
+  it("deletes a local-only thread without calling delete", async () => {
+    const remove = vi.fn(async () => {});
+    const adapter = createCloudThreadListAdapter({ delete: remove });
+    const { remoteId } = await adapter.initialize("local-1");
+
+    await adapter.delete(remoteId);
+
+    expect(remove).not.toHaveBeenCalled();
+    await expect(adapter.list()).resolves.toEqual({ threads: [] });
   });
 
   it("passes the saved thread's id to create and stores its external id", async () => {

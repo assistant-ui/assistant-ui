@@ -127,6 +127,17 @@ describe("safeBackgroundImage", () => {
     ).toBe(`url("data:image/png;base64,AAAA"), ${gradient}`);
   });
 
+  it("keeps values that only look like they leave the declaration", () => {
+    for (const value of [
+      "linear-gradient(\n  to right,\n  rgb(0 0 0 / 50%),\n  #333\n)",
+      "url(data:image/png;base64,AAAA)",
+      "url(/a.png),url( './b.png' )",
+      `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><style>a{fill:red}</style></svg>")`,
+    ]) {
+      expect(safeBackgroundImage(value, undefined)).toBe(value);
+    }
+  });
+
   it("drops values that load a remote image", () => {
     for (const value of [
       "url(https://tracker.example/p.png)",
@@ -142,6 +153,29 @@ describe("safeBackgroundImage", () => {
       'url("https://tracker.example/p.png)',
       "url('https://tracker.example/p.png)",
       "url(/ok.png), url(https://tracker.example/p.png",
+    ]) {
+      expect(safeBackgroundImage(value, undefined)).toBeUndefined();
+    }
+  });
+
+  it("drops a remote image behind text that only CSS skips or ends early", () => {
+    for (const value of [
+      '/*url("*/url(https://tracker.example/p.png)/*")*/',
+      'url("\n);background-image:url(https://tracker.example/p.png);x:")',
+      'url(\u00a0");background-image:url(https://tracker.example/p.png);x:")',
+    ]) {
+      expect(safeBackgroundImage(value, undefined)).toBeUndefined();
+    }
+  });
+
+  it("drops values that add to or swallow the declarations after them", () => {
+    for (const value of [
+      "linear-gradient(#fff, #fff);height:100000px",
+      "linear-gradient(#fff, #fff",
+      "linear-gradient(#fff, #fff))",
+      "linear-gradient(#fff, #fff) [",
+      "linear-gradient(#fff, #fff) {",
+      "xurl([)",
     ]) {
       expect(safeBackgroundImage(value, undefined)).toBeUndefined();
     }

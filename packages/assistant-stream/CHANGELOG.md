@@ -1,5 +1,64 @@
 # assistant-stream
 
+## 0.3.63
+
+### Patch Changes
+
+- [#11487](https://github.com/assistant-ui/assistant-ui/pull/11487) [`e31f9e5`](https://github.com/assistant-ui/assistant-ui/commit/e31f9e548d997c16db2b77e219c9670a9cbf2268) - fix(assistant-stream): message-level chunks keep their write order ([@Yonom](https://github.com/Yonom))
+  
+  Message-level chunks such as `update-state`, `data` and `annotations` now wait for the part chunks written before them, so a decoded stream comes out in the same order however its bytes are split and whichever runtime runs it.
+
+## 0.3.62
+
+### Patch Changes
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - The assistant message accumulator computes message timing once when the message ends and once more when the stream closes if chunks arrived in between, rather than for every chunk after the end, so a stream that sends its finish or error before its content no longer rescans all parts on each chunk. ([@Yonom](https://github.com/Yonom))
+
+- [#11436](https://github.com/assistant-ui/assistant-ui/pull/11436) [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f) - AI SDK adapter input handling: ([@Yonom](https://github.com/Yonom))
+  
+  - A tool call whose input is a string or an array carries it as JSON in `argsText` and under `args.value` instead of `{}`, so an approval shows the input the call runs with. A streaming call with no input yet starts with an empty `argsText`.
+  - `AISDKToolkit` and `generativeTools` validate a server-executed tool's arguments against its Standard Schema `parameters`, including callable ones (ArkType); rejected input is reported as invalid instead of running. JSON Schema `parameters` are not validated.
+  - A tool result carrying an `__aui_modelContent` key is only treated as model content when it is a list of text and file parts beside the result's own `value`; backend results always go through `toModelOutput`, and browser results are stored wrapped.
+  - Message metadata with non-list `unstable_annotations`, `unstable_data` or `steps` no longer crashes conversion; the field is left out.
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - Tool arguments and WebMCP tool arguments are now validated when the Standard Schema is a function, as ArkType and Effect schemas are, and such a schema is converted to JSON Schema for the model and WebMCP. It was treated as plain JSON Schema, so values it rejects reached `execute` and the function itself was sent as the parameter schema. ([@Yonom](https://github.com/Yonom))
+
+- [#11420](https://github.com/assistant-ui/assistant-ui/pull/11420) [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447) - Stream decoders strip a `__proto__` or `constructor.prototype` key out of a frame and deliver the rest, where they used to discard the frame. JSON embedded in a tool-call approval, a tool result or a state update can no longer make that frame vanish, which let a gated frontend tool run without the user being asked. ([@Yonom](https://github.com/Yonom))
+  
+  The decoders also fail the stream on a frame whose JSON nests more than 512 containers deep, instead of storing a value that later overflows the stack when the thread is serialized.
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - Frontend tool calls that are waiting for their step to end are no longer run when the response fails or is aborted, so a call is not executed without approval when the provider errors before it can send the approval request. ([@Yonom](https://github.com/Yonom))
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - Gorp state operations are refused unless their path is an array of strings or numbers, so an `update-state` chunk or object stream carrying an array-like path such as `{"length":1e9}` fails that operation instead of running the process out of memory. ([@Yonom](https://github.com/Yonom))
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - Parsing a long number in streamed tool arguments now takes time linear in its length instead of quadratic, so a tool call carrying a very long number no longer freezes the page. While a number longer than 1,024 characters is still streaming, its partial value may lag behind the digits received so far; the value is exact as soon as the number ends. ([@Yonom](https://github.com/Yonom))
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - Writing many parts in one tick no longer costs time and memory proportional to the square of their number. Each part-start took its own hold on every part that still had chunks queued, so a single update carrying a few thousand tool calls stalled the stream for seconds and could run out of memory; a part-start now holds only the parts that wrote since the previous one. Each part keeps the order of its own chunks, and every chunk keeps its place relative to part-starts and message-level boundaries. ([@Yonom](https://github.com/Yonom))
+
+- [#11440](https://github.com/assistant-ui/assistant-ui/pull/11440) [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708) - Tool call arguments held back by the snapshot budget are published when the arguments end, the part finishes or a reader's stream closes, so the last arguments reported are always complete. ([@Yonom](https://github.com/Yonom))
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - Streaming a large tool call no longer copies all of its arguments on every delta. The incremental argument parser builds and copies the argument tree only when it publishes a snapshot, and a large tree publishes a new snapshot once the text has grown in proportion to the tree's size, so `args` of a large, incomplete call can trail `argsText` until the arguments complete. ([@Yonom](https://github.com/Yonom))
+
+- [#11424](https://github.com/assistant-ui/assistant-ui/pull/11424) [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550) - Tool call arguments are still parsed incrementally after an approval, result, args-finish or part-finish chunk lands between two argument deltas, instead of the following delta parsing the whole argument text from the start again. ([@Yonom](https://github.com/Yonom))
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - A frontend tool call is no longer run while the step that streamed it is still open just because another step merged into the same stream finished first, so an approval or backend result arriving later in its own step still stops it. Held calls now run when the last open step finishes, or when the stream ends. ([@Yonom](https://github.com/Yonom))
+
+- [#11420](https://github.com/assistant-ui/assistant-ui/pull/11420) [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447) - The message accumulator and `unstable_runPendingTools` only put a tool result's `messages` on the tool call part when it is a list of messages with content parts. Any other value is left off while the result is kept, and the accumulator warns once. Before, a result frame with a malformed `messages` threw in the thread store and unmounted the app. ([@Yonom](https://github.com/Yonom))
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - A UI message stream tool call whose result comes with it, such as a `tool-input-error` or an output held back until the input is available, no longer runs its frontend `execute` while no step is open. ([@Yonom](https://github.com/Yonom))
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - when a UI message stream ends while a tool call's input is still open (`tool-input-available` never arrived), the decoder no longer presents that input as a finished call. the call stays visible and is closed with an error result, so a frontend tool of the same name is not executed with arguments the server never completed, validated or put up for approval. ([@Yonom](https://github.com/Yonom))
+
+## 0.3.61
+
+### Patch Changes
+
+- [#11363](https://github.com/assistant-ui/assistant-ui/pull/11363) [`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5) - Keep accumulated assistant messages out of V8's dictionary mode, which makes each streamed chunk cheaper to accumulate. ([@bnb](https://github.com/bnb))
+
+- [#11351](https://github.com/assistant-ui/assistant-ui/pull/11351) [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a) - Add an optional `readBatchSize` to the Redis resumable stream stores. When set to a positive safe integer, replay reads pass it as `XRANGE ... COUNT` on both the node-redis and ioredis adapters, bounding each page while the reader continues to advance its cursor; omitting it keeps the existing unbounded read. ([@lhy-dcf](https://github.com/lhy-dcf))
+
+- [#11157](https://github.com/assistant-ui/assistant-ui/pull/11157) [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d) - `SSEEventDecoder.flush()` no longer returns an empty event on a later call after it rejected the trailing line for exceeding `maxEventLength`. ([@Kinfe123](https://github.com/Kinfe123))
+
 ## 0.3.60
 
 ### Patch Changes

@@ -34,6 +34,25 @@ describe("GorpStreamAccumulator", () => {
     expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
   });
 
+  it("rejects paths that are not arrays of strings or numbers", () => {
+    for (const path of [
+      { length: 3 },
+      "abc",
+      null,
+      [["__proto__"], "polluted"],
+      ["a", { toString: () => "__proto__" }],
+      new Array<string>(1e9),
+    ]) {
+      const acc = new GorpStreamAccumulator({});
+      expect(() =>
+        acc.append([
+          { type: "set", path: path as unknown as string[], value: {} },
+        ]),
+      ).toThrow(/Invalid gorp operation path/);
+      expect(acc.state).toEqual({});
+    }
+  });
+
   it("treats inherited keys as absent when navigating", () => {
     const acc = new GorpStreamAccumulator({});
     acc.append([{ type: "set", path: ["toString", "x"], value: 1 }]);
@@ -73,6 +92,22 @@ describe("GorpStreamAccumulator", () => {
       const acc = new GorpStreamAccumulator({ list: ["a"] }, { strict: false });
       acc.append([{ type: "set", path: ["list", "x"], value: "b" }]);
       expect(acc.state).toEqual({ list: ["a"] });
+      expect(error).toHaveBeenCalledOnce();
+      error.mockRestore();
+    });
+
+    it("skips operations whose path is not an array", () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const acc = new GorpStreamAccumulator({}, { strict: false });
+      acc.append([
+        {
+          type: "set",
+          path: { length: 3 } as unknown as string[],
+          value: 1,
+        },
+        { type: "set", path: ["ok"], value: true },
+      ]);
+      expect(acc.state).toEqual({ ok: true });
       expect(error).toHaveBeenCalledOnce();
       error.mockRestore();
     });

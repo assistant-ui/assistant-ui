@@ -74,6 +74,16 @@ export class AssistantMessageAccumulator extends TransformStream<
     let stateAccumulator: GorpStreamAccumulator | undefined;
     let finalOutputTokens: number | undefined;
     const tracker = new TimingTracker();
+    // computeTiming walks every part, so it runs on the chunk that ends the
+    // message and once on flush when chunks came after, never per chunk.
+    let isTimingStale = false;
+    const withTiming = (message: AssistantMessage): AssistantMessage => ({
+      ...message,
+      metadata: {
+        ...message.metadata,
+        timing: computeTiming(tracker, message, finalOutputTokens),
+      },
+    });
     const warnedKeys = new Set<string>();
     const warnOnce: WarnOnce = (key, warning) => {
       if (warnedKeys.has(key) || warnedKeys.size >= MAX_WARNED_KEYS) return;
@@ -105,6 +115,7 @@ export class AssistantMessageAccumulator extends TransformStream<
             chunk = { ...chunk, path: [mappedIndex, ...chunk.path.slice(1)] };
           }
         }
+        const wasRunning = message.status.type === "running";
         const type = chunk.type;
         switch (type) {
           case "part-start":
@@ -163,13 +174,11 @@ export class AssistantMessageAccumulator extends TransformStream<
         }
 
         if (message.status.type !== "running") {
-          message = {
-            ...message,
-            metadata: {
-              ...message.metadata,
-              timing: computeTiming(tracker, message, finalOutputTokens),
-            },
-          };
+          if (wasRunning) {
+            message = withTiming(message);
+          } else {
+            isTimingStale = true;
+          }
         }
 
         emitChunk();
@@ -192,15 +201,11 @@ export class AssistantMessageAccumulator extends TransformStream<
               outputTokens: 0,
             },
           });
+          isTimingStale = true;
+        }
 
-          message = {
-            ...message,
-            metadata: {
-              ...message.metadata,
-              timing: computeTiming(tracker, message, finalOutputTokens),
-            },
-          };
-
+        if (isTimingStale) {
+          message = withTiming(message);
           controller.enqueue(message);
         }
       },

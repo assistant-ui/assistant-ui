@@ -1,10 +1,17 @@
 import type { CompleteAttachment } from "../../types/attachment";
 import type {
+  McpAppMetadata,
   MessageStatus,
   ThreadAssistantMessagePart,
   ThreadMessage,
   ThreadStep,
   ThreadUserMessagePart,
+  ToolApprovalAnswer,
+  ToolApprovalOption,
+  ToolApprovalQuestion,
+  ToolApprovalQuestionOption,
+  ToolCallMessagePart,
+  ToolCallMessagePartMcpMetadata,
 } from "../../types/message";
 import { isJSONValue, isRecord } from "../../utils/json/is-json";
 
@@ -41,10 +48,18 @@ const storedMessageStatusGuards = {
 const storedMessageStatusGuardsByType: Record<string, StoredStatusGuard> =
   storedMessageStatusGuards;
 
-export const isStoredMessageStatus = (value: unknown): value is MessageStatus =>
+/**
+ * A message's status type selects what a renderer shows, so only the known
+ * types may end up on a message. The remaining fields are for each boundary
+ * to judge: storage wants JSON, while a converter may hand over an `Error`.
+ */
+export const hasMessageStatusType = (value: unknown): value is MessageStatus =>
   isRecord(value) &&
   typeof value.type === "string" &&
-  Object.hasOwn(storedMessageStatusGuardsByType, value.type) &&
+  Object.hasOwn(storedMessageStatusGuardsByType, value.type);
+
+export const isStoredMessageStatus = (value: unknown): value is MessageStatus =>
+  hasMessageStatusType(value) &&
   storedMessageStatusGuardsByType[value.type]!(value) === true;
 
 const parseStoredThreadStep = (value: unknown): ThreadStep | undefined => {
@@ -66,6 +81,121 @@ export const parseStoredThreadSteps = (value: unknown): ThreadStep[] =>
         .map(parseStoredThreadStep)
         .filter((step): step is ThreadStep => step !== undefined)
     : [];
+
+type StoredFieldGuard = (value: unknown) => boolean;
+
+const isString = (value: unknown) => typeof value === "string";
+const isBoolean = (value: unknown) => typeof value === "boolean";
+
+const isOneOf =
+  (...values: readonly string[]): StoredFieldGuard =>
+  (value) =>
+    typeof value === "string" && values.includes(value);
+
+const isArrayOf =
+  (isItem: StoredFieldGuard): StoredFieldGuard =>
+  (value) =>
+    Array.isArray(value) && value.every((item) => isItem(item));
+
+/** A nullable JSON column stores an unset optional field as `null`. */
+const optional =
+  (isValid: StoredFieldGuard): StoredFieldGuard =>
+  (value) =>
+    value == null || isValid(value);
+
+const objectWith =
+  (fields: Readonly<Record<string, StoredFieldGuard>>): StoredFieldGuard =>
+  (value) =>
+    isRecord(value) &&
+    Object.entries(fields).every(([key, isValid]) => isValid(value[key]));
+
+const isStoredToolApprovalConfirm = objectWith({
+  title: optional(isString),
+  description: optional(isString),
+});
+
+const isStoredToolApprovalOption = objectWith({
+  id: isString,
+  kind: isString,
+  label: optional(isString),
+  description: optional(isString),
+  grants: optional(isArrayOf(isString)),
+  confirm: optional(
+    (value) => isBoolean(value) || isStoredToolApprovalConfirm(value),
+  ),
+} satisfies Record<keyof ToolApprovalOption, StoredFieldGuard>);
+
+const isStoredToolApprovalQuestion = objectWith({
+  id: isString,
+  prompt: isString,
+  header: optional(isString),
+  options: optional(
+    isArrayOf(
+      objectWith({
+        id: isString,
+        label: isString,
+        description: optional(isString),
+      } satisfies Record<keyof ToolApprovalQuestionOption, StoredFieldGuard>),
+    ),
+  ),
+  multiple: optional(isBoolean),
+  allowFreeform: optional(isBoolean),
+} satisfies Record<keyof ToolApprovalQuestion, StoredFieldGuard>);
+
+const isStoredToolApprovalAnswer = objectWith({
+  optionIds: optional(isArrayOf(isString)),
+  text: optional(isString),
+} satisfies Record<keyof ToolApprovalAnswer, StoredFieldGuard>);
+
+/**
+ * Neither the runtime nor the tool UIs check an approval's fields before
+ * reading them, so a stored approval is readable only when each field it
+ * carries has the type `ToolCallMessagePart["approval"]` declares. A request
+ * counts as settled once `approved` or `resolution` is anything but
+ * `undefined`, so `null` is not accepted for either.
+ */
+const isStoredToolApproval = objectWith({
+  id: isString,
+  prompt: optional(isString),
+  display: optional(isOneOf("decision", "select", "text", "questions")),
+  allowFreeform: optional(isBoolean),
+  dismissible: optional(isBoolean),
+  approved: (value) => value === undefined || isBoolean(value),
+  reason: optional(isString),
+  isAutomatic: optional(isBoolean),
+  options: optional(isArrayOf(isStoredToolApprovalOption)),
+  optionId: optional(isString),
+  text: optional(isString),
+  questions: optional(isArrayOf(isStoredToolApprovalQuestion)),
+  answers: optional(
+    (value) =>
+      isRecord(value) && Object.values(value).every(isStoredToolApprovalAnswer),
+  ),
+  resolution: (value) =>
+    value === undefined || isOneOf("cancelled", "expired")(value),
+} satisfies Record<
+  keyof NonNullable<ToolCallMessagePart["approval"]>,
+  StoredFieldGuard
+>);
+
+/**
+ * The approval is what gates a tool call. Removing an unreadable one would
+ * leave the call ungated, so the whole call is unreadable instead. `null`
+ * means "no approval"; `withoutInvalidOptionals` removes it.
+ */
+const hasReadableToolApproval = (part: Record<string, unknown>) =>
+  part.approval == null || isStoredToolApproval(part.approval);
+
+const isStoredToolCallMcp = objectWith({
+  app: optional(
+    objectWith({
+      resourceUri: isString,
+      mimeType: optional(isString),
+      visibility: optional(isArrayOf(isOneOf("model", "app"))),
+      serverId: optional(isString),
+    } satisfies Record<keyof McpAppMetadata, StoredFieldGuard>),
+  ),
+} satisfies Record<keyof ToolCallMessagePartMcpMetadata, StoredFieldGuard>);
 
 /**
  * Builds the readability predicate for a persistence boundary. A stored part is
@@ -111,7 +241,8 @@ const makeIsStoredMessagePart = (
       typeof part.toolCallId === "string" &&
       typeof part.toolName === "string" &&
       isRecord(part.args) &&
-      typeof part.argsText === "string",
+      typeof part.argsText === "string" &&
+      hasReadableToolApproval(part),
   } satisfies Record<
     (ThreadUserMessagePart | ThreadAssistantMessagePart)["type"],
     StoredPartGuard
@@ -131,8 +262,6 @@ const makeIsStoredMessagePart = (
 
 export const isStoredMessagePart = makeIsStoredMessagePart({}, () => true);
 
-const isString = (value: unknown) => typeof value === "string";
-
 /** Optional fields of known part types, with the values each one accepts. */
 const optionalFieldGuards: Record<
   string,
@@ -144,13 +273,18 @@ const optionalFieldGuards: Record<
   },
   image: { filename: isString },
   source: { title: isString, filename: isString },
+  "tool-call": {
+    // the part guard has already rejected every unreadable approval but `null`
+    approval: (value) => value !== null,
+    mcp: isStoredToolCallMcp,
+  },
 };
 
 /**
- * The guards require only the fields a file, image or source part needs to
- * render, so an optional field of the wrong type, including `null` from a
- * nullable JSON column, is removed here and the part is kept. Other parts,
- * including unknown extension types, pass through unchanged.
+ * The guards require only the fields a file, image, source or tool-call part
+ * needs to render, so an optional field of the wrong type, including `null`
+ * from a nullable JSON column, is removed here and the part is kept. Other
+ * parts, including unknown extension types, pass through unchanged.
  */
 export const withoutInvalidOptionals = <T>(part: T): T => {
   const record = part as Record<string, unknown>;
@@ -188,7 +322,8 @@ const isStoredAuiV0Part = makeIsStoredMessagePart(
       typeof part.toolName === "string" &&
       (part.args === undefined || isRecord(part.args)) &&
       (part.argsText === undefined || typeof part.argsText === "string") &&
-      (part.args !== undefined || part.argsText !== undefined),
+      (part.args !== undefined || part.argsText !== undefined) &&
+      hasReadableToolApproval(part),
   },
   (type) => type.startsWith("data-"),
 );

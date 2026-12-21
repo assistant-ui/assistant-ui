@@ -17,6 +17,26 @@ describe("fromThreadMessageLike", () => {
     expect(message.metadata).toMatchObject({ runId: "run-1" });
   });
 
+  it("gives a tool call without an id the same id on every conversion", () => {
+    const convert = () =>
+      fromThreadMessageLike(
+        {
+          role: "assistant",
+          id: "a1",
+          content: [
+            { type: "tool-call", toolCallId: "", toolName: "first" },
+            { type: "tool-call", toolName: "second" },
+          ],
+        },
+        "fallback-id",
+        { type: "requires-action", reason: "tool-calls" },
+      ).content.map((part) => part.type === "tool-call" && part.toolCallId);
+
+    const ids = convert();
+    expect(ids).toEqual(["tool-a1-0", "tool-a1-1"]);
+    expect(convert()).toEqual(ids);
+  });
+
   it("preserves part ids when dropping empty assistant parts", () => {
     const message = fromThreadMessageLike(
       {
@@ -45,6 +65,26 @@ describe("fromThreadMessageLike", () => {
       { type: "reasoning", id: "reasoning" },
       { type: "data", name: "workflow", id: "workflow" },
     ]);
+  });
+
+  it("generates an id when both the id and the fallback are empty", () => {
+    const message = fromThreadMessageLike(
+      { role: "user", id: "", content: "Hello" },
+      "",
+      { type: "complete", reason: "unknown" },
+    );
+
+    expect(message.id).toMatch(/.+/);
+  });
+
+  it.each([5, {}, null, ""])("uses the fallback id for the id %j", (id) => {
+    const message = fromThreadMessageLike(
+      { role: "user", id: id as unknown as string, content: "Hello" },
+      "fallback-id",
+      { type: "complete", reason: "unknown" },
+    );
+
+    expect(message.id).toBe("fallback-id");
   });
 
   it.each(["assistant", "user"] as const)(
@@ -338,6 +378,39 @@ describe("fromThreadMessageLike", () => {
       ).toThrow(`Unsupported ${role} message part type: undefined`);
     },
   );
+
+  describe("assistant status", () => {
+    const fallbackStatus = { type: "complete", reason: "unknown" } as const;
+    const convertStatus = (status: unknown) =>
+      fromThreadMessageLike(
+        { role: "assistant", content: "Hi", status: status as never },
+        "assistant-id",
+        fallbackStatus,
+      );
+
+    it.each([
+      { type: "waiting" },
+      { type: "constructor" },
+      { type: ["running"] },
+      {},
+      "running",
+    ])("falls back when the status type is not a known one: %j", (status) => {
+      expect(convertStatus(status)).toHaveProperty("status", fallbackStatus);
+    });
+
+    it("keeps a status of a known type as given", () => {
+      const failed = {
+        type: "incomplete",
+        reason: "error",
+        error: new Error("boom"),
+      };
+      expect(convertStatus(failed)).toHaveProperty("status", failed);
+      expect(convertStatus({ type: "requires-action" })).toHaveProperty(
+        "status",
+        { type: "requires-action" },
+      );
+    });
+  });
 });
 
 describe("fromThreadMessageLike with part fields of the wrong type", () => {

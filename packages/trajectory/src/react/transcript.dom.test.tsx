@@ -1,0 +1,346 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Action, Step, TrajectoryDocument } from "../types.ts";
+import { toTree } from "../tree/convert.ts";
+import { highlight } from "../tree/highlight.ts";
+import { codeOf } from "../tree/markdown.ts";
+import type { CallNode, StepNode } from "../tree/nodes.ts";
+import { TrajectoryTranscript } from "./transcript.tsx";
+
+const doc = (actions: Action[]): TrajectoryDocument => ({
+  meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+  trajectories: [
+    {
+      type: "trajectory",
+      trajectory_id: "root",
+      trajectory: { status: "completed", environments: [{ cwd: "/repo" }] },
+      steps: [
+        {
+          source: "agent",
+          content: actions.map((a) => ({
+            type: "action" as const,
+            action_id: a.action_id,
+          })),
+          actions,
+        } satisfies Step,
+      ],
+    },
+  ],
+});
+
+const draw = async (actions: Action[]) =>
+  render(<TrajectoryTranscript tree={await highlight(toTree(doc(actions)))} />);
+
+/** What a copy of `target` puts on the clipboard, with `select` the selection. */
+const copy = (target: Element, select: (selection: Selection) => void) => {
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  select(selection);
+  let copied = "";
+  fireEvent.copy(target, {
+    clipboardData: { setData: (_: string, text: string) => (copied = text) },
+  });
+  return copied;
+};
+
+const across = (from: Node, to: Node) => (s: Selection) => {
+  const range = document.createRange();
+  range.setStart(from, 0);
+  range.setEnd(to, to.childNodes.length);
+  s.addRange(range);
+};
+
+const open = async (name: string) => {
+  fireEvent.click(screen.getByText(name));
+  return screen.findByRole("dialog");
+};
+
+const rowsIn = (dialog: HTMLElement) => [
+  ...dialog.querySelectorAll<HTMLElement>("[data-code-line]"),
+];
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+afterEach(cleanup);
+
+describe("TrajectoryTranscript in a page", () => {
+  it("wraps a written file's lines, each hanging past its indentation, and copies the file as written", async () => {
+    const url = `https://example.com/${"a".repeat(120)}`;
+    const content = `export const links = {\n  docs: "${url}", api: "${url}",\n};`;
+    await draw([
+      {
+        action_id: "write",
+        name: "Write",
+        arguments: { file_path: "/repo/src/links.ts", content },
+        output: [{ type: "text", text: "Created." }],
+      },
+    ]);
+    const dialog = await open("Write");
+    const rows = rowsIn(dialog);
+    expect(rows).toHaveLength(3);
+    const pre = dialog.querySelector("pre")!;
+    expect(pre.parentElement!.className).toContain(
+      "[&_pre]:whitespace-pre-wrap!",
+    );
+    expect(pre.hasAttribute("tabindex")).toBe(false);
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "4ch",
+      "6ch",
+      "4ch",
+    ]);
+    expect(rows[1]!.style.textIndent).toBe("-6ch");
+    // Glued between the characters of a word, free at its spaces.
+    expect(rows[1]!.textContent).toContain("\u2060a\u2060a");
+    expect(rows[1]!.textContent).toContain(", ");
+
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(content);
+    expect(copy(pre, across(rows[0]!, rows[1]!))).toBe(
+      `export const links = {\n  docs: "${url}", api: "${url}",`,
+    );
+  });
+
+  it("keeps blank lines and tabs in a wrapped file and its diff: drawn at their columns, copied as written", async () => {
+    const content = "import a from 'a';\n\n\tconst b = a;\nexport { b };";
+    await draw([
+      {
+        action_id: "write",
+        name: "Write",
+        arguments: { file_path: "/repo/src/b.ts", content },
+        output: [{ type: "text", text: "Created." }],
+      },
+      {
+        action_id: "edit",
+        name: "Edit",
+        arguments: {
+          file_path: "/repo/src/c.ts",
+          old_string: "a();\n\n\tb(1);",
+          new_string: "a();\n\n\tb(2);",
+        },
+        output: [{ type: "text", text: "Updated." }],
+      },
+    ]);
+    const file = await open("Write");
+    const rows = rowsIn(file);
+    // The tab steps to column 8: its rows hang 4 past that, the tab drawn that wide whatever the padding.
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "4ch",
+      "4ch",
+      "12ch",
+      "4ch",
+    ]);
+    const tab = rows[2]!.querySelector<HTMLElement>('[style*="inline-block"]')!;
+    expect(tab.textContent).toBe("\t");
+    expect(tab.style.width).toBe("8ch");
+    const pre = file.querySelector("pre")!;
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(content);
+    // Across the blank line: it stays.
+    expect(copy(pre, across(rows[0]!, rows[2]!))).toBe(
+      "import a from 'a';\n\n\tconst b = a;",
+    );
+    fireEvent.click(screen.getByText("Write"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const change = await open("Edit");
+    const lines = rowsIn(change).slice(-2);
+    expect(lines.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual(
+      ["-\tb(1);", "+\tb(2);"],
+    );
+    // A diff line's tab steps from after its marker.
+    expect(lines.map((row) => row.style.paddingInlineStart)).toEqual([
+      "12ch",
+      "12ch",
+    ]);
+    expect(
+      lines[1]!.querySelector<HTMLElement>('[style*="inline-block"]')!.style
+        .width,
+    ).toBe("7ch");
+    fireEvent.click(screen.getByText("Edit"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The Edit's inline diff: its blank line kept, its deleted line out.
+    const inline = [
+      ...document.querySelectorAll('[data-slot="trajectory-transcript-diff"]'),
+    ].at(-1)!;
+    expect(copy(inline, (s) => s.selectAllChildren(inline))).toBe(
+      "a();\n\n\tb(2);",
+    );
+  });
+
+  it("copies a written file and an edit's change exactly, blank lines around their text not drawn", async () => {
+    const content = "\n  \tfirst();\n\tsecond();\n\n";
+    await draw([
+      {
+        action_id: "write",
+        name: "Write",
+        arguments: { file_path: "/repo/src/e.ts", content },
+        output: [{ type: "text", text: "Created." }],
+      },
+      {
+        action_id: "edit",
+        name: "Edit",
+        arguments: {
+          file_path: "/repo/src/f.ts",
+          old_string: "  \tkeep();\n\told();\n",
+          new_string: "  \tkeep();\n\tnew();\n",
+        },
+        output: [{ type: "text", text: "Updated." }],
+      },
+    ]);
+    const file = await open("Write");
+    const rows = rowsIn(file);
+    expect(rows.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual([
+      "  \tfirst();",
+      "\tsecond();",
+    ]);
+    const pre = file.querySelector("pre")!;
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(content);
+    expect(copy(pre, across(rows[0]!, rows[0]!))).toBe("  \tfirst();");
+    fireEvent.click(screen.getByText("Write"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const change = await open("Edit");
+    expect(
+      rowsIn(change).map((row) => row.textContent!.replace(/\u2060/g, "")),
+    ).toEqual(["   \tkeep();", "-\told();", "+\tnew();"]);
+    const diff = change.querySelector("pre")!;
+    expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe(
+      "   \tkeep();\n-\told();\n+\tnew();\n",
+    );
+  });
+
+  it("still draws a tree from before the change was kept exactly", async () => {
+    const tree = toTree(
+      doc([
+        {
+          action_id: "edit",
+          name: "Edit",
+          arguments: {
+            file_path: "/repo/src/g.ts",
+            old_string: "  a(1);\n",
+            new_string: "  a(2);\n",
+          },
+          output: [{ type: "text", text: "Updated." }],
+        },
+      ]),
+    );
+    const step = tree!.children.find((n): n is StepNode => n.type === "step")!;
+    const call = step.children.find((n): n is CallNode => n.type === "call")!;
+    const result = call.children[0];
+    if (result?.kind !== "output" || !result.input) throw new Error("no input");
+    // An older tree held its change trimmed.
+    result.input = { change: codeOf("-  a(1);\n+  a(2);", "diff") };
+    render(<TrajectoryTranscript tree={await highlight(tree!)} />);
+    const dialog = await open("Edit");
+    expect(
+      rowsIn(dialog).map((row) => row.textContent!.replace(/\u2060/g, "")),
+    ).toEqual(["-  a(1);", "+  a(2);"]);
+    const pre = dialog.querySelector("pre")!;
+    expect(copy(pre, (s) => s.selectAllChildren(pre))).toBe(
+      "-  a(1);\n+  a(2);",
+    );
+  });
+
+  it("wraps a change's diff lines past their + or -, and leaves a minified line scrolling", async () => {
+    await draw([
+      {
+        action_id: "edit",
+        name: "Edit",
+        arguments: {
+          file_path: "/repo/src/a.ts",
+          old_string: "  a(1);",
+          new_string: "  a(2);",
+        },
+        output: [{ type: "text", text: "Updated." }],
+      },
+      {
+        action_id: "min",
+        name: "Write",
+        arguments: {
+          file_path: "/repo/dist/app.min.js",
+          content: `var a=1;${"b();".repeat(300)}`,
+        },
+        output: [{ type: "text", text: "Created." }],
+      },
+    ]);
+    const dialog = await open("Edit");
+    const rows = rowsIn(dialog);
+    expect(rows.map((row) => row.textContent!.replace(/\u2060/g, ""))).toEqual([
+      "-  a(1);",
+      "+  a(2);",
+    ]);
+    // The marker, the line's indentation, then 4 columns: the wrapped rows start right of the marker.
+    expect(rows.map((row) => row.style.paddingInlineStart)).toEqual([
+      "7ch",
+      "7ch",
+    ]);
+    fireEvent.click(screen.getByText("Edit"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const minified = await open("Write");
+    expect(minified.querySelector("pre .line")).not.toBeNull();
+    expect(minified.querySelector("[data-code-line]")).toBeNull();
+    expect(
+      minified.querySelector("pre")!.parentElement!.className,
+    ).not.toContain("whitespace-pre-wrap");
+  });
+
+  it("copies an inline diff without its wrap hints, deleted lines or hunk breaks", async () => {
+    await draw([
+      {
+        action_id: "edit",
+        name: "Edit",
+        arguments: {
+          file_path: "/repo/src/a.ts",
+          edits: [
+            {
+              old_string: "const path = '/a/b';",
+              new_string: "const path = '/a/b/c';",
+            },
+            { old_string: "v1", new_string: "v2" },
+          ],
+        },
+        output: [{ type: "text", text: "Updated." }],
+      },
+    ]);
+    const diff = document.querySelector<HTMLElement>(
+      '[data-slot="trajectory-transcript-diff"]',
+    )!;
+    expect(diff.querySelectorAll("[data-diff-line]")).toHaveLength(4);
+    // The `…` between the hunks is drawn, not copied.
+    expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe(
+      "const path = '/a/b/c';\nv2",
+    );
+  });
+
+  it("copies a sed drawn as find → replace exactly as it ran", async () => {
+    const command = "sed -i '' -e 's/a\\/b/c/g' src/x.ts";
+    await draw([
+      {
+        action_id: "sed",
+        name: "Bash",
+        arguments: { command },
+        canonical: { shell_command: { command, exit_code: 0 } },
+      },
+    ]);
+    expect(document.querySelectorAll("[data-sed]")).toHaveLength(1);
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="trajectory-transcript-command"] > span:nth-child(2)',
+    )!;
+    expect(copy(box, (s) => s.selectAllChildren(box))).toBe(command);
+    const line = box.querySelector('[data-command-line="0"]')!;
+    expect(copy(box, across(line, line))).toBe(command);
+  });
+});

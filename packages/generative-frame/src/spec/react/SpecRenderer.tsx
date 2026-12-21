@@ -20,6 +20,7 @@ import {
   type ActionHandler,
   type ActionSource,
 } from "../actions";
+import { createFormulaBudget, type FormulaBudget } from "../calc";
 import type { Catalog } from "../catalog";
 import {
   evaluateCondition,
@@ -46,6 +47,7 @@ import {
   safePointer,
 } from "../tree";
 import type { Spec, SpecElement } from "../types";
+import { createWatchLimit, watchLimitError } from "../watch";
 
 /** What a component implementation receives for one element. */
 export type SpecComponentProps<
@@ -124,8 +126,10 @@ type RenderContext = {
   store: SpecStateStore;
   state: Record<string, unknown>;
   locale: string | undefined;
+  budget: FormulaBudget;
   revision: number | undefined;
   dispatch: ActionDispatcher;
+  mayRunWatches: (round: unknown) => boolean;
   streaming: boolean;
   placeholder: ComponentType<SpecPlaceholderProps>;
   invalid: (element: SpecElement) => string | undefined;
@@ -180,7 +184,7 @@ export function SpecPlaceholder({ id, reason, message }: SpecPlaceholderProps) {
 
 type ElementBoundaryProps = {
   id: string;
-  element: SpecElement;
+  element: SpecElement | undefined;
   locale: string | undefined;
   children: ReactNode;
   onError: (error: Error) => void;
@@ -189,7 +193,7 @@ type ElementBoundaryProps = {
 
 type ElementBoundaryState = {
   error: Error | null;
-  element: SpecElement;
+  element: SpecElement | undefined;
   locale: string | undefined;
 };
 
@@ -253,15 +257,42 @@ function renderChildren(
   });
 }
 
-function ElementView({
-  id,
-  scope,
-  ancestors,
-}: {
+type ElementViewProps = {
   id: string;
   scope: Scope;
   ancestors: readonly string[];
-}) {
+};
+
+// An element's props validation and `visible` condition read model-written data and can throw just as its component can, so they run under a boundary that belongs to the element and a failure stays with it instead of taking its parent or the host.
+function ElementView(props: ElementViewProps) {
+  const { id } = props;
+  const ctx = useContext(SpecContext)!;
+  const Placeholder = ctx.placeholder;
+  const element = Object.hasOwn(ctx.spec.elements, id)
+    ? ctx.spec.elements[id]
+    : undefined;
+  return (
+    <ElementBoundary
+      id={id}
+      element={element}
+      locale={ctx.locale}
+      onError={(error) => ctx.onError?.(error, { elementId: id })}
+      fallback={(error) =>
+        ctx.streaming ? null : (
+          <Placeholder
+            id={id}
+            reason="error"
+            message={`${typeof element?.type === "string" ? element.type : `"${id}"`} failed: ${error.message}`}
+          />
+        )
+      }
+    >
+      <CheckedElement {...props} />
+    </ElementBoundary>
+  );
+}
+
+function CheckedElement({ id, scope, ancestors }: ElementViewProps) {
   const ctx = useContext(SpecContext)!;
   const Placeholder = ctx.placeholder;
   const element = Object.hasOwn(ctx.spec.elements, id)
@@ -299,6 +330,7 @@ function ElementView({
       ...scope,
       state: ctx.state,
       locale: ctx.locale,
+      budget: ctx.budget,
     })
   )
     return null;
@@ -368,6 +400,7 @@ function ResolvedElement({
     ...scope,
     state: ctx.state,
     locale: ctx.locale,
+    budget: ctx.budget,
   });
   const rejected = rejectedPropType(
     ctx.catalog?.component(element.type)?.props,
@@ -395,14 +428,21 @@ function ResolvedElement({
     for (const path of Object.keys(element.watch ?? {})) {
       const value = getAtPointer(ctx.state, safePointer(path));
       next.set(path, value);
+      // Two stores can hold different values with nobody writing, so a createStateStore store runs a watch only for a write it logged itself since the last look.
       if (
         previous?.values.has(path) &&
         !Object.is(previous.values.get(path), value) &&
         (revision === undefined ||
-          previous.store !== store ||
-          previous.revision === undefined ||
-          wasStateStorePathWrittenSince(store, path, previous.revision))
+          (previous.store === store &&
+            previous.revision !== undefined &&
+            wasStateStorePathWrittenSince(store, path, previous.revision)))
       ) {
+        if (!ctx.mayRunWatches(ctx.state)) {
+          const error = watchLimitError(id, path);
+          if (ctx.onError) ctx.onError(error, { elementId: id });
+          else console.warn("[generative-frame]", error.message);
+          continue;
+        }
         void ctx.dispatch(element.watch![path], {
           ...scope,
           locale: ctx.locale,
@@ -425,6 +465,11 @@ function ResolvedElement({
         } = latest.current;
         const bound = current.on?.[event];
         if (!bound) return;
+        if (
+          currentCtx.catalog &&
+          !currentCtx.catalog.component(current.type)?.events?.includes(event)
+        )
+          return;
         void currentCtx.dispatch(bound, {
           ...currentScope,
           locale: currentCtx.locale,
@@ -437,7 +482,17 @@ function ResolvedElement({
       setProp(name: string, value: unknown) {
         const { bindings, ctx: currentCtx } = latest.current;
         const path = bindings?.[name];
-        if (path !== undefined) currentCtx.store.set(path, value, "replace");
+        if (path === undefined) return;
+        // The spec chooses the bound path and the store throws when it cannot write there. This runs inside component event handlers, outside every error boundary, so a failed write is reported the way a failed action is.
+        try {
+          currentCtx.store.set(path, value, "replace");
+        } catch (error) {
+          const normalized =
+            error instanceof Error ? error : new Error(String(error));
+          if (currentCtx.onError)
+            currentCtx.onError(normalized, { elementId: id });
+          else console.warn("[generative-frame]", normalized.message);
+        }
       },
     }),
     [id],
@@ -521,6 +576,7 @@ export function SpecRenderer({
   const [emptyState] = useState<Record<string, unknown>>(() => ({}));
   const [ownStore] = useState(() => createStateStore(spec.state ?? emptyState));
   const store = state ?? ownStore;
+  const [mayRunWatches] = useState(createWatchLimit);
 
   const specState = spec.state;
   useEffect(() => {
@@ -597,8 +653,10 @@ export function SpecRenderer({
     store,
     state: shown?.snapshot ?? snapshot,
     locale,
+    budget: createFormulaBudget(),
     revision: shown ? shown.revision : revision,
     dispatch,
+    mayRunWatches,
     streaming,
     placeholder,
     invalid,

@@ -176,6 +176,24 @@ describe("GorpStreamDeltaTracker failed append", () => {
     expect(tracker.isChangedAt(["count"])).toBe(false);
     expect(tracker.getChangedKeys([])).toEqual(["message"]);
   });
+
+  it("rejects an operation whose path is not an array before walking it", () => {
+    const tracker = new GorpStreamDeltaTracker({ count: 5 });
+    const stateBefore = tracker.state;
+
+    expect(() =>
+      tracker.append([
+        {
+          type: "set",
+          path: { length: 3 } as unknown as string[],
+          value: 1,
+        },
+      ]),
+    ).toThrow(/Invalid gorp operation path/);
+
+    expect(tracker.state).toBe(stateBefore);
+    expect(tracker.isChangedAt([])).toBe(false);
+  });
 });
 
 describe("GorpStreamDeltaTracker streamed accumulation", () => {

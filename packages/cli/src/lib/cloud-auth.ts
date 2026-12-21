@@ -17,7 +17,10 @@ import {
   isAccessDenied,
   type DeviceCredentials,
 } from "aui-auth/device";
-import { defaultBrowserCommand } from "setup-agent/internal";
+import {
+  defaultBrowserCommand,
+  sanitizeTerminalText,
+} from "setup-agent/internal";
 import { abortable } from "./cloud-abort";
 import { validateCloudUrl } from "./cloud-url";
 
@@ -198,7 +201,11 @@ export const loginToCloud = async (
     const approvalUrl =
       (await setup?.publish(authorization, config.issuer)) ??
       authorization.verificationUriComplete;
-    print(`Confirm code ${authorization.userCode} at ${approvalUrl}`);
+    print(
+      sanitizeTerminalText(
+        `Confirm code ${authorization.userCode} at ${approvalUrl}`,
+      ),
+    );
     if (!options.noOpen && !setup)
       openBrowser(authorization.verificationUriComplete);
     credentials = await login.wait(authorization, { signal });
@@ -208,7 +215,11 @@ export const loginToCloud = async (
     await setup?.complete("signed-in").catch(() => {
       print("Signed in locally. The setup connection could not be updated.");
     });
-    print(`Signed in as ${credentials.user.email || credentials.user.id}.`);
+    print(
+      sanitizeTerminalText(
+        `Signed in as ${credentials.user.email || credentials.user.id}.`,
+      ),
+    );
     return credentials;
   } catch (error) {
     if (credentials && !committed) {

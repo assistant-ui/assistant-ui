@@ -159,17 +159,32 @@ export const createAdkThreadState = (): AdkThreadState => ({
   readyBatch: null,
 });
 
-const orderedToolCallIds = (state: AdkThreadState): string[] => {
+// Tool results of one group are reduced one by one while the messages and the
+// long-running ids stay the same arrays, so the scan is kept per such pair.
+const orderedToolCallIdsCache = new WeakMap<
+  AdkMessage[],
+  { longRunningToolIds: string[]; ids: ReadonlySet<string> }
+>();
+
+const orderedToolCallIds = (state: AdkThreadState): ReadonlySet<string> => {
+  const cached = orderedToolCallIdsCache.get(state.messages);
+  if (cached?.longRunningToolIds === state.longRunningToolIds)
+    return cached.ids;
+
   const pending = new Set(state.longRunningToolIds);
-  const ids: string[] = [];
+  const ids = new Set<string>();
   for (const message of state.messages) {
     if (message.type !== "ai") continue;
     for (const call of message.tool_calls ?? []) {
       if (!call || typeof call.id !== "string") continue;
       if (INTERRUPT_TOOL_NAMES.has(call.name)) continue;
-      if (pending.has(call.id) && !ids.includes(call.id)) ids.push(call.id);
+      if (pending.has(call.id)) ids.add(call.id);
     }
   }
+  orderedToolCallIdsCache.set(state.messages, {
+    longRunningToolIds: state.longRunningToolIds,
+    ids,
+  });
   return ids;
 };
 
@@ -198,13 +213,11 @@ const groupOf = (state: AdkThreadState, toolCallId: string): string[] => {
   if (!call || INTERRUPT_TOOL_NAMES.has(call.name)) return [toolCallId];
 
   const runId = state.runIdByToolCallId.get(toolCallId);
-  const pending = new Set(state.longRunningToolIds);
+  const pending = orderedToolCallIds(state);
   // A call loaded with the thread has no known run, so the calls of its
   // assistant message stand in for that run's group.
   const group = runId
-    ? orderedToolCallIds(state).filter(
-        (id) => state.runIdByToolCallId.get(id) === runId,
-      )
+    ? [...pending].filter((id) => state.runIdByToolCallId.get(id) === runId)
     : calls.flatMap((c) =>
         c &&
         typeof c.id === "string" &&
@@ -558,8 +571,8 @@ export const reduceAdkThreadState = (
     case "run.newTurn": {
       const ids = orderedToolCallIds(state);
       const ordered = [
-        ...ids.filter((id) => state.toolResultBuffer.has(id)),
-        ...[...state.toolResultBuffer.keys()].filter((id) => !ids.includes(id)),
+        ...[...ids].filter((id) => state.toolResultBuffer.has(id)),
+        ...[...state.toolResultBuffer.keys()].filter((id) => !ids.has(id)),
       ];
       return {
         ...state,

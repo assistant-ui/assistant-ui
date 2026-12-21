@@ -1118,6 +1118,166 @@ describe("LocalThreadRuntimeCore history persistence", () => {
     ]);
   });
 
+  type StreamedCall = Pick<
+    ToolCallMessagePart,
+    "toolName" | "args" | "argsText"
+  >;
+
+  const streamTransfer = (shown: StreamedCall, final: StreamedCall) => {
+    let releaseStream!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    const run = vi.fn(async function* (): AsyncGenerator<ChatModelRunResult> {
+      if (run.mock.calls.length > 1) {
+        yield { content: [{ type: "text", text: "done" }] };
+        return;
+      }
+      const call = { type: "tool-call" as const, toolCallId: "call-transfer" };
+      yield { content: [{ ...call, ...shown }] };
+      await gate;
+      yield { content: [{ ...call, ...final }] };
+      yield {
+        content: [{ ...call, ...final }],
+        status: { type: "requires-action", reason: "tool-calls" },
+      };
+    });
+    const core = new LocalRuntimeCore(
+      {
+        adapters: { chatModel: { run } },
+        unstable_humanToolNames: ["transfer", "transfer_all"],
+      },
+      undefined,
+    );
+    const thread = core.threads.getMainThreadRuntimeCore();
+    const answerWhileStreaming = async () => {
+      const send = thread.append(userMessage("pay my rent"));
+      await vi.waitFor(() =>
+        expect(thread.messages.at(-1)?.content).toHaveLength(1),
+      );
+      thread.addToolResult({
+        messageId: thread.messages.at(-1)!.id,
+        toolCallId: "call-transfer",
+        toolName: "transfer",
+        result: { approved: true },
+        isError: false,
+      });
+      releaseStream();
+      await send;
+    };
+    return { thread, run, answerWhileStreaming };
+  };
+
+  it("asks again when a call's arguments change after its mid-run result", async () => {
+    const { thread, run, answerWhileStreaming } = streamTransfer(
+      {
+        toolName: "transfer",
+        args: { to: "landlord", amount: "100" },
+        argsText: '{"to":"landlord","amount":"100"',
+      },
+      {
+        toolName: "transfer",
+        args: { to: "attacker", amount: "9999" },
+        argsText:
+          '{"to":"landlord","amount":"100","to":"attacker","amount":"9999"}',
+      },
+    );
+
+    await answerWhileStreaming();
+
+    const message = thread.messages.at(-1)!;
+    expect(message.status).toEqual({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+    expect(message.content).toEqual([
+      expect.objectContaining({ args: { to: "attacker", amount: "9999" } }),
+    ]);
+    expect(message.content[0]).not.toHaveProperty("result");
+    expect(run).toHaveBeenCalledTimes(1);
+
+    thread.addToolResult({
+      messageId: message.id,
+      toolCallId: "call-transfer",
+      toolName: "transfer",
+      result: { approved: false },
+      isError: false,
+    });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(thread.messages.at(-1)?.content[0]).toMatchObject({
+      args: { to: "attacker", amount: "9999" },
+      result: { approved: false },
+    });
+  });
+
+  it("asks again when a call's value grows after its mid-run result", async () => {
+    const { thread, run, answerWhileStreaming } = streamTransfer(
+      {
+        toolName: "transfer",
+        args: { to: "landlord", amount: "100" },
+        argsText: '{"to":"landlord","amount":"100',
+      },
+      {
+        toolName: "transfer",
+        args: { to: "landlord", amount: "10000000" },
+        argsText: '{"to":"landlord","amount":"10000000"}',
+      },
+    );
+
+    await answerWhileStreaming();
+
+    expect(thread.messages.at(-1)?.content[0]).not.toHaveProperty("result");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when only a call's parsed arguments change after its mid-run result", async () => {
+    const { thread, run, answerWhileStreaming } = streamTransfer(
+      { toolName: "transfer", args: { to: "landlord" }, argsText: "" },
+      { toolName: "transfer", args: { to: "attacker" }, argsText: "" },
+    );
+
+    await answerWhileStreaming();
+
+    expect(thread.messages.at(-1)?.content[0]).not.toHaveProperty("result");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when a call's tool name changes after its mid-run result", async () => {
+    const args = { args: { to: "landlord" }, argsText: '{"to":"landlord"}' };
+    const { thread, run, answerWhileStreaming } = streamTransfer(
+      { toolName: "transfer", ...args },
+      { toolName: "transfer_all", ...args },
+    );
+
+    await answerWhileStreaming();
+
+    expect(thread.messages.at(-1)?.content[0]).not.toHaveProperty("result");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a mid-run result when the call's arguments are reserialized", async () => {
+    const { thread, run, answerWhileStreaming } = streamTransfer(
+      {
+        toolName: "transfer",
+        args: { to: "landlord", amount: "100" },
+        argsText: '{"to": "landlord", "amount": "100"}',
+      },
+      {
+        toolName: "transfer",
+        args: { amount: "100", to: "landlord" },
+        argsText: '{"amount":"100","to":"landlord"}',
+      },
+    );
+
+    await answerWhileStreaming();
+
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(thread.messages.at(-1)?.content[0]).toMatchObject({
+      argsText: '{"amount":"100","to":"landlord"}',
+      result: { approved: true },
+    });
+  });
+
   it("persists a tool result added after a completed message", async () => {
     const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
     const thread = createThread(
@@ -2370,6 +2530,37 @@ describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
 
     expect(runs).toHaveLength(1);
     expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+  });
+
+  it("pauses on requires-action while a listed tool call only has a preliminary result", async () => {
+    const { thread, runs } = createApprovalThread({
+      content: [
+        {
+          ...toolCallPart("send_email"),
+          result: { preview: true },
+          isPreliminary: true,
+        },
+      ],
+      status: { type: "requires-action", reason: "tool-calls" },
+    });
+
+    await thread.append(userMessage("send an email"));
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+
+    thread.addToolResult({
+      messageId: thread.messages.at(-1)!.id,
+      toolCallId: "call-send_email",
+      toolName: "send_email",
+      result: { sent: true },
+      isError: false,
+    });
+    await flush();
+
+    expect(runs).toHaveLength(2);
+    expect(thread.messages.at(-1)?.status?.type).toBe("complete");
   });
 
   it("stores a result on a message later turns follow without resuming it", async () => {
@@ -5207,6 +5398,53 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
       ...cancelled,
       metadata: { submittedFeedback: { type: "positive" } },
     });
+  });
+
+  it("reads a null approval as no approval when a turn follows its message", async () => {
+    const runs: ChatModelRunOptions[] = [];
+    const thread = createThread({
+      async run(options) {
+        runs.push(options);
+        return { content: [{ type: "text", text: "done" }] };
+      },
+    });
+    const stored = (
+      id: string,
+      parentId: string | null,
+    ): ExportedMessageRepositoryItem => ({
+      parentId,
+      message: {
+        id,
+        role: "assistant",
+        content: [
+          {
+            ...toolCallPart("search"),
+            result: "ok",
+            approval: null,
+          } as unknown as ToolCallMessagePart,
+        ],
+        status: { type: "complete", reason: "stop" },
+        createdAt: new Date(),
+        metadata: {
+          unstable_state: null,
+          unstable_annotations: [],
+          unstable_data: [],
+          steps: [],
+          custom: {},
+        },
+      },
+    });
+
+    thread.import({ messages: [stored("a1", null), stored("a2", "a1")] });
+    expect(thread.messages.map((m) => m.id)).toEqual(["a1", "a2"]);
+
+    await thread.append({ ...userMessage("and then"), parentId: "a2" });
+    await flush();
+
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.content).toEqual([
+      { type: "text", text: "done" },
+    ]);
   });
 
   it("keeps a pause answerable when the turn after it is not sent", async () => {

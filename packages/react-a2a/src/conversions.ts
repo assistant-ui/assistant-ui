@@ -62,6 +62,20 @@ export function a2uiPartsToOperations(
   return parts.flatMap(a2uiPartToOperations);
 }
 
+// Every line of indented JSON is prefixed with two spaces per nesting level, so the text of deeply nested data is quadratic in its depth.
+const MAX_INDENTED_DATA_DEPTH = 16;
+
+const nestsDeeperThan = (value: unknown, depth: number): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  (depth === 0 ||
+    Object.values(value).some((entry) => nestsDeeperThan(entry, depth - 1)));
+
+const dataToText = (data: unknown): string =>
+  nestsDeeperThan(data, MAX_INDENTED_DATA_DEPTH)
+    ? JSON.stringify(data)
+    : JSON.stringify(data, null, 2);
+
 export function a2aPartToContent(
   part: A2APart,
 ): ThreadAssistantMessage["content"][number] {
@@ -101,7 +115,7 @@ export function a2aPartToContent(
     };
   }
   if (part.data !== undefined) {
-    return { type: "text", text: JSON.stringify(part.data, null, 2) };
+    return { type: "text", text: dataToText(part.data) };
   }
   return { type: "text", text: "" };
 }

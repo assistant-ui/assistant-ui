@@ -6,6 +6,8 @@
 
 Command-line tool for adding shadcn-style components to your project, scaffolding a new app, and keeping your assistant-ui packages up to date.
 
+**Coding agents:** start with `npx assistant-ui@latest setup`, also in an empty folder, and run it in the background (add `--unattended` when nobody will answer its questions). It keeps running for the whole install, often 10 minutes or more, so a foreground call hits your tool's timeout. It installs the prestyled chat components and prints each step for you; `create`, `init` and `add` stop a coding agent outside a setup session.
+
 ## Installation
 
 Run via your package manager of choice; nothing to install globally:
@@ -56,7 +58,7 @@ npx assistant-ui info
 
 `init` falls back to `create` when no `package.json` is found, so a single command works for both new and existing projects. Use `init --yes` for CI where prompts are not available.
 
-Coding agents use `npx assistant-ui@latest setup`, which opens a guided setup in the user's browser. Run by a coding agent outside a setup session for the folder they act on (`--cwd`, or the project directory given to `init`/`create`), `init`, `create` and `add` stop with exit code 2 and point it to `setup`; pass `--force` or set `ASSISTANT_UI_ALLOW_AGENT=1` to run them anyway. A setup session ends when `setup` exits, or two hours after it starts. Run without a terminal by an agent the CLI does not detect (or by a script or CI), `init` and `create` print a note recommending `setup` before they start, then run as usual and end with a one-line pointer to it, except inside a setup session for that folder or with `--force`; run by an agent or outside a terminal, `--help` always ends with the note.
+Coding agents use `npx assistant-ui@latest setup`, which opens a guided setup in the user's browser. It keeps running as the setup's stream, so agents run it in the background; if a foreground call was stopped, `setup <url> stream` resumes it, and its session again lets the setup's `init`, `create` and `add` through in the folder it runs in and the folders inside it. Run by a coding agent outside a setup session for the folder they act on (`--cwd`, or the project directory given to `init`/`create`), `init`, `create` and `add` stop with exit code 2 and point it to `setup`; pass `--force` or set `ASSISTANT_UI_ALLOW_AGENT=1` to run them anyway. A setup session ends when `setup` exits, or two hours after it starts. Run without a terminal by an agent the CLI does not detect (or by a script or CI), `init` and `create` print a note recommending `setup` before they start, then run as usual and end with a one-line pointer to it, except inside a setup session for that folder or with `--force`; run by an agent or outside a terminal, `--help` always ends with the note.
 
 ## Templates
 

@@ -17,12 +17,29 @@ jobs:
   analyze:
     name: Semver Check
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - name: Checkout PR merge ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
+
+      - name: Fetch the PR head and base back to their merge base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          # Background maintenance can rewrite .git/shallow between fetches.
+          fetch() { git fetch --no-tags --quiet --no-auto-maintenance "$@" origin "$BASE_SHA" "$HEAD_SHA"; }
+          fetch --depth="$((PR_COMMITS + 1))"
+          deepen=64
+          until git merge-base "$BASE_SHA" "$HEAD_SHA" > /dev/null; do
+            if [ "$(git rev-parse --is-shallow-repository)" = false ]; then
+              echo "::error::$BASE_SHA and $HEAD_SHA share no history."
+              exit 1
+            fi
+            fetch --deepen="$deepen"
+            deepen=$((deepen * 2))
+          done
 
       - name: Setup node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # ratchet:actions/setup-node@v7.2.0

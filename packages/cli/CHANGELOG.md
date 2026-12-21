@@ -1,5 +1,36 @@
 # assistant-ui
 
+## 0.0.142
+
+### Patch Changes
+
+- [#11499](https://github.com/assistant-ui/assistant-ui/pull/11499) [`2bd7749`](https://github.com/assistant-ui/assistant-ui/commit/2bd774963a50a55aeedc9d0c64906e971d2744ef) - fix(cli): agents are pointed at `setup` with the exact command, told to run it in the background and to add `--unattended` when nobody answers, at the agent gate, at the top of `--help`, in the package description and in the `@assistant-ui/react` entry comment; `setup <url> stream` records the setup session again, so a setup resumed after a foreground call timed out still lets its `init`, `create` and `add` steps through ([@Yonom](https://github.com/Yonom))
+
+## 0.0.141
+
+### Patch Changes
+
+- [#11460](https://github.com/assistant-ui/assistant-ui/pull/11460) [`16ba368`](https://github.com/assistant-ui/assistant-ui/commit/16ba368bbf6f23869da0d5747552a94209491407) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@a448c3f ([@Yonom](https://github.com/Yonom))
+
+## 0.0.140
+
+### Patch Changes
+
+- [#11418](https://github.com/assistant-ui/assistant-ui/pull/11418) [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af) - `assistant-ui cloud setup` writes a value to `.env.local` only when dotenv reads it back unchanged, and stops with an error when the setup response carries any other API key, workspace ID or origin ([@Yonom](https://github.com/Yonom))
+
+- [#11418](https://github.com/assistant-ui/assistant-ui/pull/11418) [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af) - `assistant-ui cloud` removes terminal control characters from the text Assistant Cloud sends before printing it (command output, links, organization and project names, the sign-in code and account, and the server's messages for refused commands and setup), so an escape sequence in a project name can no longer write the clipboard or rewrite the terminal. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af), [`525c0b8`](https://github.com/assistant-ui/assistant-ui/commit/525c0b8eff1734c1751379dd5c0efd34022b64af)]:
+  - @assistant-ui/agent-launcher@0.1.19
+  - setup-agent@0.2.6
+
+## 0.0.139
+
+### Patch Changes
+
+- [#11349](https://github.com/assistant-ui/assistant-ui/pull/11349) [`4ba4eed`](https://github.com/assistant-ui/assistant-ui/commit/4ba4eedbe460a4d49a3c9476942e0f6163e5b009) - chore: update dependencies ([@okisdev](https://github.com/okisdev))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.138
 
 ### Patch Changes

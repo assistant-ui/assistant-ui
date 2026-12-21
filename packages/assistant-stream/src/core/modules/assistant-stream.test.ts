@@ -195,7 +195,7 @@ describe("raw chunk ordering", () => {
     }
   });
 
-  it("emits synchronous raw chunks before an appended part body", async () => {
+  it("keeps synchronous raw chunks in write order around an appended part", async () => {
     const before: AssistantStreamChunk = {
       type: "annotations",
       path: [],
@@ -222,12 +222,12 @@ describe("raw chunk ordering", () => {
         path: [],
         part: { type: "text" },
       },
-      after,
       {
         type: "text-delta",
         path: [0],
         textDelta: "child",
       },
+      after,
       {
         type: "part-finish",
         path: [0],

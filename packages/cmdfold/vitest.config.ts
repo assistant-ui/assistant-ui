@@ -5,10 +5,10 @@ export default defineConfig({
     coverage: {
       include: ["src/**/*.ts"],
       thresholds: {
-        lines: 94,
+        lines: 97,
         functions: 99,
-        branches: 89,
-        statements: 92,
+        branches: 94,
+        statements: 95,
         autoUpdate: (threshold, previous) =>
           Math.max(previous, Math.floor(threshold) - 1),
       },

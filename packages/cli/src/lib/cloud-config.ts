@@ -112,12 +112,25 @@ export const readOptionalFile = async (file: string): Promise<string> => {
   }
 };
 
+// Next.js loads .env.local with dotenv, and JSON quoting does not survive it:
+// `$` is expanded inside any quotes, a final backslash swallows the closing
+// quote, and U+2028 ends a line. A value must therefore be a single word from
+// the alphabet the setup agent accepts for an API key, plus the brackets of an
+// IPv6 host. No encoding is attempted for other values; they are refused.
+const ENV_VALUE = /^[A-Za-z0-9._~+/=:@%,[\]-]+$/;
+
 export const mergeCloudEnvironment = (
   contents: string,
   values: Record<string, string>,
 ): string => {
   const lines = contents.split(/\r?\n/);
   const pending = new Map(Object.entries(values));
+  for (const [key, value] of pending) {
+    if (!ENV_VALUE.test(value))
+      throw new Error(
+        `${key} has a value that cannot be written to .env.local safely.`,
+      );
+  }
   for (const line of lines) {
     const match = line.match(
       /^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$/,

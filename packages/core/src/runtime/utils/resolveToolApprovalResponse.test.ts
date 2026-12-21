@@ -58,6 +58,33 @@ describe("resolveToolApprovalResponse", () => {
     ).toThrow('no option with id "missing"');
   });
 
+  it("throws for an option id the request declares more than once", () => {
+    const repeated = {
+      id: "a1",
+      options: [
+        { id: "once", kind: "allow-once" as const },
+        { id: "once", kind: "reject-once" as const },
+        { id: "never", kind: "reject-always" as const },
+      ],
+    };
+    expect(() =>
+      resolveToolApprovalResponse(repeated, { optionId: "once" }),
+    ).toThrow('declares option "once" more than once');
+    expect(() =>
+      resolveToolApprovalResponse(repeated, {
+        optionId: "once",
+        approved: false,
+      }),
+    ).toThrow('declares option "once" more than once');
+    expect(
+      resolveToolApprovalResponse(repeated, { optionId: "never" }),
+    ).toEqual({ approvalId: "a1", approved: false, optionId: "never" });
+    expect(resolveToolApprovalResponse(repeated, { approved: false })).toEqual({
+      approvalId: "a1",
+      approved: false,
+    });
+  });
+
   it("throws for custom kinds instead of guessing a boolean", () => {
     expect(() =>
       resolveToolApprovalResponse(approval, { optionId: "edit" }),
@@ -345,6 +372,35 @@ describe("resolveToolApprovalResponse", () => {
           { answers: { a: { text: "x" } } },
         ),
       ).toThrow('declares question "a" more than once');
+    });
+
+    it("rejects a chosen option the question declares more than once", () => {
+      const repeated = {
+        id: "q",
+        display: "questions" as const,
+        questions: [
+          {
+            id: "confirm",
+            prompt: "Delete it?",
+            options: [
+              { id: "x", label: "Yes" },
+              { id: "x", label: "No" },
+              { id: "later", label: "Later" },
+            ],
+          },
+        ],
+      };
+      expect(() =>
+        resolveToolApprovalResponse(repeated, {
+          answers: { confirm: { optionIds: ["x"] } },
+        }),
+      ).toThrow('Question "confirm" declares option "x" more than once');
+      const answers = { confirm: { optionIds: ["later"] } };
+      expect(resolveToolApprovalResponse(repeated, { answers })).toEqual({
+        approvalId: "q",
+        approved: true,
+        answers,
+      });
     });
 
     it("resolves questions whose ids name object prototype keys", () => {

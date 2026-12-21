@@ -17,7 +17,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // appOS's sandbox puts the shell's "dark" class on <html> before the first paint.
+    // Alto's sandbox puts the shell's "dark" class on <html> before the first paint.
     <html lang="en" suppressHydrationWarning>
       <body>{children}</body>
     </html>

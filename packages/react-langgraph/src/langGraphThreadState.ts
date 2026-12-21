@@ -5,7 +5,7 @@ import type {
   LangChainToolCall,
 } from "./types";
 import { bufferToolResult } from "./bufferToolResults";
-import { hasToolResult } from "./messageHelpers";
+import { getToolResultIds } from "./messageHelpers";
 import type { AppendMessage, CompleteAttachment } from "@assistant-ui/core";
 
 type ToolMessage = LangChainMessage & { type: "tool" };
@@ -348,8 +348,9 @@ export const reduceLangGraphThreadState = (
       let autoCancelledToolCallTokens:
         | Map<string, readonly LangChainMessage[]>
         | undefined;
+      const toolResultIds = getToolResultIds(action.messages);
       for (const id of state.autoCancelledToolCallTokens.keys()) {
-        if (hasToolResult(action.messages, id)) {
+        if (toolResultIds.has(id)) {
           autoCancelledToolCallTokens ??= new Map(
             state.autoCancelledToolCallTokens,
           );

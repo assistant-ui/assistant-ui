@@ -32,6 +32,7 @@ import {
   parseStoredAttachment,
   parseStoredDate,
   parseStoredThreadSteps,
+  withoutInvalidOptionals,
 } from "../../../runtime/utils/stored-message-parts";
 import type {
   ReadonlyJSONObject,
@@ -624,8 +625,9 @@ const readableAuiV0Parts = (
   content: readonly unknown[],
   depth: number,
 ): AuiV0MessagePart[] =>
-  content.flatMap((part) => {
-    if (!isStoredAuiV0RolePart(role, part)) return [];
+  content.flatMap((stored) => {
+    if (!isStoredAuiV0RolePart(role, stored)) return [];
+    const part = withoutInvalidOptionals(stored);
     if (part.type !== "tool-call" || part.messages === undefined)
       return [part as unknown as AuiV0MessagePart];
 

@@ -201,6 +201,40 @@ describe("list vocabulary on React Native", () => {
     }
   });
 
+  it("names a bound row of 2000 texts in about the time an unbound row takes to mount and unmount", () => {
+    const titles = Array.from({ length: 2000 }, (_, index) => `Step ${index}`);
+    const mountAndUnmount = (bound: boolean) => {
+      const start = performance.now();
+      const { container } = renderNativeSpec(
+        spec({
+          main: { type: "ListView", children: ["row"] },
+          row: {
+            type: "ListViewItem",
+            children: ["steps"],
+            ...(bound ? { on: { press: { action: "open" } } } : {}),
+          },
+          steps: {
+            type: "Steps",
+            props: { steps: titles.map((title) => ({ title })) },
+          },
+        }),
+        { open: vi.fn() },
+        { open: { description: "Open" } },
+      );
+      const name = container
+        .querySelector('[role="button"]')
+        ?.getAttribute("aria-label");
+      cleanupSpecs();
+      return { name, ms: performance.now() - start };
+    };
+    const unbound = mountAndUnmount(false);
+    const bound = mountAndUnmount(true);
+    expect(unbound.name).toBeUndefined();
+    expect(bound.name).toBe(titles.join(", "));
+    expect(bound.ms).toBeLessThan(unbound.ms * 4);
+    // The check is the ratio above; two mounts of 2000 texts can pass 5s under coverage.
+  }, 30_000);
+
   it("uses Timeline time, title, and detail to name a bound row", () => {
     const { container } = renderNativeSpec(
       spec({
@@ -728,6 +762,35 @@ describe("list vocabulary on React Native", () => {
     expect(
       standalone.container.querySelector('[aria-hidden="true"]'),
     ).toBeNull();
+  });
+
+  it.each([
+    {
+      rows: Array.from({ length: 400 }, () => [1]),
+      name: `${new Array(167).fill("Qty: 1").join(", ")}…`,
+    },
+    {
+      rows: [["x".repeat(2_000)], [2]],
+      name: `Qty: ${"x".repeat(1_000)}…`,
+    },
+  ])("cuts off a long Table in a row's name", ({ rows, name }) => {
+    const { container } = renderNativeSpec(
+      spec({
+        main: { type: "ListView", children: ["row"] },
+        row: {
+          type: "ListViewItem",
+          children: ["table"],
+          on: { press: { action: "open" } },
+        },
+        table: { type: "Table", props: { columns: [{ label: "Qty" }], rows } },
+      }),
+      { open: vi.fn() },
+      { open: { description: "Open" } },
+    );
+    expect(byRole(container, "button").getAttribute("aria-label")).toBe(name);
+    expect(
+      container.querySelectorAll('[data-testid="table-cell"]'),
+    ).toHaveLength(rows.length);
   });
 
   it("names a row from text a custom component adds", () => {

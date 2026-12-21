@@ -356,7 +356,7 @@ Register the component as `MessagePrimitive.Parts`'s `components.tools.Fallback`
 
 [OpenAI Apps SDK](https://developers.openai.com/apps-sdk) servers use a different convention for the same `ui://` template. The pointer is `_meta["openai/outputTemplate"]` on the tool definition, not `_meta.ui.resourceUri`, and the resource is served as `text/html+skybridge`. `@ai-sdk/mcp` does not read `openai/outputTemplate`, so it never fills `toolMetadata.app` and the renderer stays idle.
 
-The renderer needs no change; you surface the pointer. assistant-ui also reads `result._meta.ui.resourceUri` (and the deprecated flat `"ui/resourceUri"`) off tool results, so the smallest bridge copies the template onto each result by tool name:
+The renderer needs no change; you surface the pointer. For a call your route ran through an MCP tool, assistant-ui also reads `result._meta.ui.resourceUri` (and the deprecated flat `"ui/resourceUri"`) off the tool result, so the smallest bridge copies the template onto each result by tool name:
 
 ```ts
 import type { Tool } from "ai";
@@ -393,6 +393,8 @@ const wrappedTools = Object.fromEntries(
 );
 // pass wrappedTools to streamText
 ```
+
+The result pointer counts only when the part carries `toolMetadata`, which `@ai-sdk/mcp` sets on every tool it creates and the wrapper above keeps. A tool you build by hand needs a `metadata` object for its result pointer to be read. The result of a frontend tool, such as a tool of a [user-managed MCP](/docs/tools/user-managed-mcp) server, never opens an MCP App.
 
 In the `mcp-apps/read-resource` handler, return `mimeType: "text/html;profile=mcp-app"` and keep the server's HTML in `html`. Do not forward the raw `text/html+skybridge` value, which `McpAppResource` rejects. If a later `@ai-sdk/mcp` includes the pointer in tool metadata, `@assistant-ui/ai-sdk` forwards it as `toolMetadata.app` and this bridge is unnecessary.
 
@@ -459,7 +461,7 @@ Capabilities follow the handlers you provide. A request for a missing handler re
 | `tools/call` | Sent to your route as `tools/call`. `handlers.allowedTools`, when set, rejects other names. A non-object `arguments` returns `-32602`. |
 | `resources/read` | Sent to your route as `resources/read`. |
 | `resources/list` | Sent to your route as `resources/list`. |
-| `openLink` | Rejects non-`http(s)` URLs with `-32602`. |
+| `openLink` | Rejects non-`http(s)` URLs with `-32602`. The handler receives the parsed URL (`new URL(url).href`). |
 | `sendMessage` | Needs the `sendMessage` handler (provided by default). |
 | `requestDisplayMode` | Needs `handlers.requestDisplayMode`. Modes: `inline`, `fullscreen`, `pip`. |
 | `updateModelContext` | Needs `handlers.updateModelContext`. |
@@ -501,7 +503,7 @@ McpAppRenderer({
 
 | Symptom or message | Cause and fix |
 | --- | --- |
-| Nothing renders, and the regular tool UI shows | The part has no `mcp.app`. The tool lacks `_meta.ui.resourceUri`, its URI does not start with `ui://`, or the metadata did not reach the part (an OpenAI Apps SDK server, see above). |
+| Nothing renders, and the regular tool UI shows | The part has no `mcp.app`. The tool lacks `_meta.ui.resourceUri`, its URI does not start with `ui://`, or the metadata did not reach the part (an OpenAI Apps SDK server, see above). A pointer on the result alone is read only for a part with `toolMetadata`. |
 | The tool renders your own component instead | A renderer registered for the tool name wins over the MCP App renderer. Remove it. |
 | `MCP App host request "mcp-apps/read-resource" to "/api/mcp-apps" failed with 500: ...` | The route threw. The route's error message follows the status. |
 | `Invalid MCP App host response "mcp-apps/read-resource" from "...": expected a resource with non-empty string "uri" and "html" fields` | The route returned an empty `html`, often because the content item has a `blob` instead of `text`, or its `uri` does not match. |

@@ -51,6 +51,25 @@ describe("applyWidgetEdits", () => {
       applyWidgetEdits(CODE, [{ old_string: "Q1", new_string: "Q1" }]),
     ).toMatchObject({ ok: false });
   });
+
+  it("rejects an edit that is not a pair of strings, without throwing", () => {
+    for (const edit of [
+      null,
+      "Q1",
+      {},
+      { old_string: "Q1" },
+      { old_string: 1, new_string: "x" },
+      { old_string: { length: 100 }, new_string: "x" },
+      { old_string: "Q1", new_string: { a: 1 } },
+    ]) {
+      const result = applyWidgetEdits(CODE, [
+        { old_string: "Revenue", new_string: "Sales" },
+        edit as never,
+      ]);
+      expect(result).toMatchObject({ ok: false, index: 1 });
+      if (!result.ok) expect(result.error).toMatch(/^edits\[1\] must be/);
+    }
+  });
 });
 
 describe("createWidgetRegistry", () => {
@@ -157,6 +176,15 @@ describe("createWidgetTools", () => {
       appearance: "dark",
     });
     expect(preview).toHaveBeenCalledWith("<p>x</p>", { appearance: "dark" });
+
+    await tools.preview_widget.execute({
+      widget_code: "<p>y</p>",
+      width: "100vw;height:100vh/*",
+      appearance: "sepia",
+    } as never);
+    expect(preview).toHaveBeenLastCalledWith("<p>y</p>", {});
+    await tools.preview_widget.execute({ widget_code: "<p>z</p>", width: 1e9 });
+    expect(preview).toHaveBeenLastCalledWith("<p>z</p>", { width: 1600 });
 
     const without = await createWidgetTools().preview_widget.execute({
       widget_code: "<p>x</p>",

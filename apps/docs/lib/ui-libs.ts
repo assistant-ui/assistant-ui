@@ -1,4 +1,4 @@
-import { registry as atifUiRegistry } from "@/components/ui-libs/atif-ui/registry";
+import { registry as trajectoryUiRegistry } from "@/components/ui-libs/trajectory-ui/registry";
 import type { UiLibRegistry } from "@/components/ui-libs/types";
 
 /**
@@ -20,13 +20,13 @@ export interface UiLib {
 
 export const UI_LIBS = [
   {
-    id: "atif-ui",
-    title: "atif-ui",
+    id: "trajectory-ui",
+    title: "trajectory-ui",
     description:
-      "React components and a typed parser for rendering ATIF v2.0 coding-agent trajectories.",
-    registryPrefix: "atif-ui-",
-    path: "packages/ui/src/components/react/assistant-ui/atif-ui",
-    registry: atifUiRegistry,
+      "React components and a typed parser for rendering coding-agent trajectories.",
+    registryPrefix: "trajectory-ui-",
+    path: "packages/trajectory",
+    registry: trajectoryUiRegistry,
   },
 ] as const satisfies readonly UiLib[];
 

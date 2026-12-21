@@ -41,7 +41,7 @@ export type ActionDispatcherOptions = {
 
 export type ActionDispatcher = (
   bindings: ActionBinding | readonly ActionBinding[] | undefined,
-  context: Omit<ExpressionContext, "state" | "event"> &
+  context: Omit<ExpressionContext, "state" | "event" | "budget"> &
     ActionSource & {
       /** The payload the event carried, read by `{ $event }`. */
       payload?: unknown;
@@ -92,8 +92,8 @@ export function createActionDispatcher(
         state: options.store,
       };
       try {
-        // Params written as expressions were not checked when the spec was
-        // validated, so the resolved params are checked before anything runs.
+        // Rendering does not depend on the spec passing validation, so the
+        // resolved params are checked here before anything runs.
         const issue = resolvedIssues(
           options.catalog?.action(action)?.params,
           params,

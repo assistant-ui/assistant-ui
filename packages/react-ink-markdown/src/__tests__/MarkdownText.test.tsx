@@ -178,6 +178,27 @@ describe("MarkdownText", () => {
       }
     },
   );
+
+  it("shows the source when the markdown is nested too deeply to render", () => {
+    const { lastFrame } = render(
+      <MarkdownText text={`${">".repeat(5000)} end-of-reply`} />,
+    );
+    expect(lastFrame()).toContain("end-of-reply");
+  });
+
+  it("shows the source without terminal controls when the highlighter throws", () => {
+    const text = "```js\nconst x\u009d\x07 = 1;\n```";
+    const { lastFrame } = render(
+      <MarkdownText
+        text={text}
+        highlighter={() => {
+          throw new Error("no grammar");
+        }}
+      />,
+    );
+    expect(lastFrame()).toBe("```js\nconst x = 1;\n```");
+  });
+
   it("stops wrapping to the terminal when the stream reports no columns", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const text = "one two three four five six seven eight nine ten";
