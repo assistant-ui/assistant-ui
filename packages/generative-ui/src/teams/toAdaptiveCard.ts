@@ -7,6 +7,7 @@ import {
 import { readReserved } from "../constants";
 import { copyBounded } from "../convert/copyBounded";
 import { isElement } from "../convert/isElement";
+import { sliceAtCodePoint } from "../convert/sliceAtCodePoint";
 import { takeRun } from "../convert/takeRun";
 import {
   normalizeSpec,
@@ -143,7 +144,7 @@ function reservedSafeId(
       `the input id was clamped to ${INPUT_ID_CAP} characters.`,
     );
   }
-  const id = name.slice(0, INPUT_ID_CAP);
+  const id = sliceAtCodePoint(name, INPUT_ID_CAP);
   const reserved = id === RESERVED_INPUT_ID;
   const temporalReserved = /^_*aui:datetime:/.test(id);
   const base = reserved
@@ -1103,7 +1104,7 @@ export function convertElement(
           "Diagram",
           `code was clamped to ${DIAGRAM_SOURCE_CAP} characters.`,
         );
-      const lines = code.slice(0, DIAGRAM_SOURCE_CAP).split("\n");
+      const lines = sliceAtCodePoint(code, DIAGRAM_SOURCE_CAP).split("\n");
       if (lines.length > DIAGRAM_LINE_CAP)
         warn(
           context,

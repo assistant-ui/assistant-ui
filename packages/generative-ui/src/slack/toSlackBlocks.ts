@@ -7,6 +7,7 @@ import {
 import { readReserved } from "../constants";
 import { copyBounded } from "../convert/copyBounded";
 import { isElement } from "../convert/isElement";
+import { sliceAtCodePoint } from "../convert/sliceAtCodePoint";
 import { takeRun } from "../convert/takeRun";
 import { classifyTemporal, splitTemporalMinutes } from "../temporal";
 import {
@@ -145,18 +146,6 @@ const warn = (
   context.warnings.push({ code, component, detail });
 };
 
-// A cap counts UTF-16 code units, so it can land between the two halves of a surrogate pair; cutting there leaves a lone surrogate that renders as U+FFFD.
-const capAtCodePoint = (value: string, cap: number): string => {
-  const last = value.charCodeAt(cap - 1);
-  const next = value.charCodeAt(cap);
-  return value.slice(
-    0,
-    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
-      ? cap - 1
-      : cap,
-  );
-};
-
 const clampText = (
   value: string,
   cap: number,
@@ -171,7 +160,7 @@ const clampText = (
     component,
     `${field} was clamped to ${cap} characters.`,
   );
-  return capAtCodePoint(value, cap);
+  return sliceAtCodePoint(value, cap);
 };
 
 // Slack resolves these in raw text, even inside code spans and after punctuation, so every occurrence is joined except after a letter or digit, where an email address would break.
