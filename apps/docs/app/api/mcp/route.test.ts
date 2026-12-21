@@ -351,6 +351,31 @@ describe("POST /api/mcp", () => {
     ).toContain("assistant-ui-template-workflow");
   });
 
+  it("tells clients which tools only read and which reach the template sandbox", async () => {
+    const toolsResponse = await requestMcp("tools/list", {});
+    const tools = (
+      toolsResponse.result as {
+        tools: Array<{ name: string; annotations?: Record<string, unknown> }>;
+      }
+    ).tools;
+    const docsTool = { readOnlyHint: true, openWorldHint: false };
+    expect(
+      Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations])),
+    ).toStrictEqual({
+      list_pages: docsTool,
+      get_navigation: docsTool,
+      search_docs: docsTool,
+      read_page: docsTool,
+      list_templates: { readOnlyHint: true, openWorldHint: true },
+      read_template: { readOnlyHint: true, openWorldHint: true },
+      preview_template: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    });
+  });
+
   it("executes the WebMCP adapter through the route transport", async () => {
     let responseContentType: string | null = null;
     const routeFetch: FetchLike = async (url, init) => {
