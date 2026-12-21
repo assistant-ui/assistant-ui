@@ -124,3 +124,21 @@ test("CommonMark mode reads dollars and bracket escapes as text", () => {
     },
   ]);
 });
+
+test.each([
+  ["\\(a \\\\) b\\)", "a \\\\) b", false],
+  ["\\[a \\\\] b\\]", "a \\\\] b", true],
+  ["\\(a \\\\\\)", "a \\\\", false],
+])("%s keeps an escaped backslash before the closer inside math", (math, value, display) => {
+  expect(inline(`Before ${math} after`)).toEqual([
+    { type: "text", value: "Before " },
+    { type: "mathInline", value, display },
+    { type: "text", value: " after" },
+  ]);
+});
+
+test("a block line ending in an escaped backslash before the closer does not close", () => {
+  expect(parseMarkdown("\\[\nx \\\\]\ny\n\\]").children).toEqual([
+    { type: "mathBlock", value: "x \\\\]\ny", lines: { start: 0, end: 4 } },
+  ]);
+});

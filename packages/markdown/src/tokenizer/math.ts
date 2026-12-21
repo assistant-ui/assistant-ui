@@ -41,6 +41,22 @@ const singleDollarEnd = (src: string, start: number, max: number) => {
   return -1;
 };
 
+// `\\` is an escaped backslash, so a `\)` or `\]` whose backslash is itself
+// escaped by an odd run of backslashes is content, not a closer.
+const escapedCloser = (src: string, at: number) => {
+  let backslashes = 0;
+  while (src.charCodeAt(at - 1 - backslashes) === BACKSLASH) backslashes++;
+  return backslashes % 2 !== 0;
+};
+
+const findEscapedCloser = (src: string, closer: string, from: number) => {
+  let end = src.indexOf(closer, from);
+  while (end !== -1 && escapedCloser(src, end)) {
+    end = src.indexOf(closer, end + 1);
+  }
+  return end;
+};
+
 // A closer's validity never depends on its opener, so a search that fails from
 // one position fails from every later one; remembering that keeps a line full of
 // unclosed openers linear.
@@ -72,7 +88,7 @@ const mathInline = (state: StateInline, silent: boolean): boolean => {
     if (next !== OPEN_PAREN && next !== OPEN_BRACKET) return false;
     const closer = next === OPEN_PAREN ? "\\)" : "\\]";
     const end = findCloser(state, closer, start, () =>
-      src.indexOf(closer, start + 2),
+      findEscapedCloser(src, closer, start + 2),
     );
     if (end === -1 || end + 2 > max || end === start + 2) return false;
     const markup = next === OPEN_PAREN ? "\\(" : "\\[";
@@ -127,7 +143,8 @@ const mathBlock = (
 
   let content: string;
   let nextLine = startLine + 1;
-  const sameLine = rest.indexOf(close);
+  const sameLine =
+    close === "\\]" ? findEscapedCloser(rest, close, 0) : rest.indexOf(close);
   if (sameLine !== -1) {
     if (
       rest.slice(sameLine + close.length).trim() ||
@@ -151,7 +168,10 @@ const mathBlock = (
         break;
       }
       const line = state.src.slice(lineStart, lineEnd).trimEnd();
-      if (line.endsWith(close)) {
+      if (
+        line.endsWith(close) &&
+        (close !== "\\]" || !escapedCloser(line, line.length - close.length))
+      ) {
         closeLine = nextLine;
         closeAt = lineStart + line.length - close.length;
         break;
