@@ -452,4 +452,42 @@ describe("PiThreadSupervisor eviction", () => {
     await supervisor.setThinkingLevel(threadId, "off");
     expect(configureSession).toHaveBeenCalledTimes(2);
   });
+
+  it("auto-dismisses host UI dialogs opened during session_shutdown", async () => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
+    const answers: Array<boolean | string | undefined> = [];
+    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
+      const settingsManager = SettingsManager.inMemory();
+      const resourceLoader = new DefaultResourceLoader({
+        cwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on("session_shutdown", async (_event, ctx) => {
+              answers.push(await ctx.ui.confirm("Flush?", "Proceed?"));
+              answers.push(await ctx.ui.input("Note?"));
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      return { tools: [], resourceLoader, settingsManager };
+    });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      agentDir,
+      configureSession,
+    });
+    supervisors.push(supervisor);
+    const threadId = customSession.getSessionId();
+
+    await supervisor.setThinkingLevel(threadId, "off");
+    await expect(supervisor.evictThread(threadId)).resolves.toBeUndefined();
+    expect(answers).toEqual([false, undefined]);
+  });
 });

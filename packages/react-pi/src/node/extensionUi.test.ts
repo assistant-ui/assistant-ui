@@ -125,6 +125,21 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     expect(bridge.pending()).toHaveLength(0);
   });
 
+  it("close dismisses pending requests and auto-dismisses future dialogs", async () => {
+    const { bridge, emitted } = harness();
+    const pending = bridge.ui.confirm("Pending?", "?");
+    expect(emitted).toHaveLength(1);
+
+    bridge.close();
+    expect(await pending).toBe(false);
+    expect(await bridge.ui.confirm("After?", "?")).toBe(false);
+    expect(await bridge.ui.select("Pick", ["a"])).toBeUndefined();
+    expect(await bridge.ui.input("Input")).toBeUndefined();
+    expect(await bridge.ui.editor("Edit")).toBeUndefined();
+    expect(emitted).toHaveLength(1);
+    expect(bridge.pending()).toHaveLength(0);
+  });
+
   it("ignores a response for an unknown/already-resolved request", () => {
     const { bridge } = harness();
     expect(bridge.resolve({ requestId: "nope", confirmed: true })).toBe(false);

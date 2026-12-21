@@ -1004,6 +1004,42 @@ describe("PiThreadSupervisor", () => {
     }
   });
 
+  it("does not evict while getThread or renameThread is in flight", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-evict-read-rename-"));
+    const sessionFile = join(dir, "t1.jsonl");
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      { sessionFile, setSessionName: vi.fn() },
+    );
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await writeFile(sessionFile, "");
+      await supervisor.createThread();
+
+      const reading = supervisor.getThread("t1");
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      await reading;
+
+      const renaming = supervisor.renameThread("t1", "Renamed");
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      await renaming;
+      expect(session.setSessionName).toHaveBeenCalledWith("Renamed");
+
+      expect(session.dispose).not.toHaveBeenCalled();
+      await expect(supervisor.evictThread("t1")).resolves.toBeUndefined();
+      expect(session.dispose).toHaveBeenCalledOnce();
+    } finally {
+      await supervisor.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("deletes a cold thread and forgets its cached catalog info", async () => {
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
     await supervisor.getThread("t1"); // primes the per-thread catalog cache

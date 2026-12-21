@@ -213,12 +213,17 @@ export class PiThreadSupervisor {
   }
 
   async getThread(threadId: string): Promise<PiThreadSnapshot> {
-    await this.waitForPendingEviction(threadId);
-    const live = this.records.get(threadId);
-    if (live) return this.snapshotOf(live);
-    const info = await this.findSessionInfo(threadId);
-    if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
-    return this.snapshotFromSessionFile(info);
+    const release = this.retainThread(threadId);
+    try {
+      await this.waitForPendingEviction(threadId);
+      const live = this.records.get(threadId);
+      if (live) return this.snapshotOf(live);
+      const info = await this.findSessionInfo(threadId);
+      if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
+      return this.snapshotFromSessionFile(info);
+    } finally {
+      release();
+    }
   }
 
   // --- Run loop --------------------------------------------------------------
@@ -336,18 +341,23 @@ export class PiThreadSupervisor {
   }
 
   async renameThread(threadId: string, title: string): Promise<void> {
-    await this.waitForPendingEviction(threadId);
-    const record = this.records.get(threadId);
-    if (record) {
-      record.session.setSessionName(title);
-      this.invalidateCatalog(record.workspacePath);
-      return;
-    }
+    const release = this.retainThread(threadId);
+    try {
+      await this.waitForPendingEviction(threadId);
+      const record = this.records.get(threadId);
+      if (record) {
+        record.session.setSessionName(title);
+        this.invalidateCatalog(record.workspacePath);
+        return;
+      }
 
-    const info = await this.findSessionInfo(threadId);
-    if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
-    SessionManager.open(info.path).appendSessionInfo(title);
-    this.invalidateCatalog(info.cwd || this.workspacePath);
+      const info = await this.findSessionInfo(threadId);
+      if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
+      SessionManager.open(info.path).appendSessionInfo(title);
+      this.invalidateCatalog(info.cwd || this.workspacePath);
+    } finally {
+      release();
+    }
   }
 
   async archiveThread(threadId: string): Promise<void> {
@@ -439,6 +449,7 @@ export class PiThreadSupervisor {
   private async evictRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
     try {
+      record.uiBridge.close();
       if (session.extensionRunner.hasHandlers("session_shutdown")) {
         await session.extensionRunner.emit({
           type: "session_shutdown",
