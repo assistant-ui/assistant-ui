@@ -336,10 +336,6 @@ describe("PiThreadSupervisor eviction", () => {
     vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const events: string[] = [];
     let releaseShutdown!: () => void;
-    let shutdownStarted!: () => void;
-    const shutdownStartedPromise = new Promise<void>((resolve) => {
-      shutdownStarted = resolve;
-    });
     const shutdownGate = new Promise<void>((resolve) => {
       releaseShutdown = resolve;
     });
@@ -360,7 +356,6 @@ describe("PiThreadSupervisor eviction", () => {
             });
             pi.on("session_shutdown", async () => {
               events.push("shutdown:start");
-              shutdownStarted();
               await shutdownGate;
               events.push("shutdown:end");
             });
@@ -381,12 +376,9 @@ describe("PiThreadSupervisor eviction", () => {
     await supervisor.setThinkingLevel(threadId, "off");
     const evicting = supervisor.evictThread(threadId);
     try {
-      await Promise.race([
-        shutdownStartedPromise,
-        evicting.then(() => {
-          throw new Error("evictThread finished before session_shutdown ran");
-        }),
-      ]);
+      await vi.waitFor(() => {
+        expect(events).toEqual(["start", "shutdown:start"]);
+      });
 
       const reopening = supervisor.setThinkingLevel(threadId, "off");
       await Promise.resolve();
@@ -471,6 +463,7 @@ describe("PiThreadSupervisor eviction", () => {
             pi.on("session_shutdown", async (_event, ctx) => {
               answers.push(await ctx.ui.confirm("Flush?", "Proceed?"));
               answers.push(await ctx.ui.input("Note?"));
+              answers.push(await ctx.ui.editor("Draft?"));
             });
           },
         ],
@@ -488,6 +481,6 @@ describe("PiThreadSupervisor eviction", () => {
 
     await supervisor.setThinkingLevel(threadId, "off");
     await expect(supervisor.evictThread(threadId)).resolves.toBeUndefined();
-    expect(answers).toEqual([false, undefined]);
+    expect(answers).toEqual([false, undefined, undefined]);
   });
 });

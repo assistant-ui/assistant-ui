@@ -931,6 +931,7 @@ describe("PiThreadSupervisor", () => {
       await writeFile(sessionFile, "");
       await supervisor.createThread();
       const first = supervisor.evictThread("t1");
+      const waitingRead = supervisor.getThread("t1");
       const second = supervisor.evictThread("t1");
       expect(emit).toHaveBeenCalledOnce();
       expect(emit).toHaveBeenCalledWith({
@@ -942,6 +943,9 @@ describe("PiThreadSupervisor", () => {
       releaseShutdown();
       await expect(first).rejects.toThrow("runner crashed");
       await expect(second).rejects.toThrow("runner crashed");
+      await expect(waitingRead).resolves.toMatchObject({
+        metadata: { id: "t1" },
+      });
       expect(session.dispose).toHaveBeenCalledOnce();
     } finally {
       releaseShutdown();

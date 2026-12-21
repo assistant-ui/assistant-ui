@@ -393,6 +393,8 @@ export class PiThreadSupervisor {
    * history. The host must disconnect subscribers before eviction and create
    * fresh subscriptions afterwards. A cold or unknown thread is a no-op. */
   async evictThread(threadId: string): Promise<void> {
+    const pendingEviction = this.pendingEvictions.get(threadId);
+    if (pendingEviction) return pendingEviction;
     if (
       this.pendingOpens.has(threadId) ||
       this.pendingDeletes.has(threadId) ||
@@ -403,8 +405,6 @@ export class PiThreadSupervisor {
         `Cannot evict Pi thread ${threadId}: operation in progress`,
       );
     }
-    const pendingEviction = this.pendingEvictions.get(threadId);
-    if (pendingEviction) return pendingEviction;
     const record = this.records.get(threadId);
     if (!record) return;
     const { session } = record;
