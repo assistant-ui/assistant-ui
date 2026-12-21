@@ -666,9 +666,29 @@ describe("ThreadList archived threads", () => {
 
     fireEvent.click(slots(document.body, "item-more-item")[1]!);
     await waitFor(() => expect(adapter.unarchive).toHaveBeenCalledWith("a0"));
+    await waitFor(() =>
+      expect(texts(container, "archived-trigger")).toEqual(["Archived (1)"]),
+    );
+    expect(texts(slots(container, "archived-items")[0]!, "item-title")).toEqual(
+      ["Older notes"],
+    );
+    expect(texts(slots(container, "items")[0]!, "item-title")).toContain(
+      "Old project",
+    );
 
-    fireEvent.click(trigger);
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    searchFor(container, "Active");
+    expect(slots(container, "archived")).toHaveLength(0);
+    searchFor(container, "");
+    await waitFor(() =>
+      expect(texts(container, "archived-trigger")).toEqual(["Archived (1)"]),
+    );
+
+    const nextTrigger = slots(container, "archived-trigger")[0]!;
+    expect(nextTrigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(nextTrigger);
+    expect(nextTrigger.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(nextTrigger);
+    expect(nextTrigger.getAttribute("aria-expanded")).toBe("false");
     expect(slots(container, "archived-items")).toHaveLength(0);
   });
 

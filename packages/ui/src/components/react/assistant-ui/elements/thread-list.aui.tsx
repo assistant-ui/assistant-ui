@@ -38,6 +38,8 @@ import {
 export const ThreadList: FC = () => {
   const [search, setSearch] = useState("");
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
+  const searchQuery = hasThreads ? search : "";
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
     <ThreadListRoot>
@@ -45,8 +47,8 @@ export const ThreadList: FC = () => {
       {hasThreads && (
         <ThreadListSearch value={search} onValueChange={setSearch} />
       )}
-      <ThreadListItems searchQuery={hasThreads ? search : ""} />
-      <ThreadListArchived />
+      <ThreadListItems searchQuery={searchQuery} />
+      {!isSearching && <ThreadListArchived />}
     </ThreadListRoot>
   );
 };
@@ -263,9 +265,8 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
 };
 
 export const ThreadListArchived: FC = () => {
-  const isLoading = useAuiState((s) => s.threads.isLoading);
   const count = useAuiState((s) => s.threads.archivedThreadIds.length);
-  if (isLoading || count === 0) return null;
+  if (count === 0) return null;
 
   return <ThreadListArchivedSection count={count} />;
 };

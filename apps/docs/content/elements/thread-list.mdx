@@ -3,7 +3,7 @@ title: "Thread list"
 description: "Runtime-backed conversation switching with search, active selection, and thread actions."
 ---
 
-Thread list is the conversation switcher: a new-thread button, search once there is something to search, and every past thread grouped by day with rename, archive, and delete. With a runtime it reads and writes the thread list directly; standalone you pass in the rows and report which one is active.
+Thread list is the conversation switcher: a new-thread button, search once there is something to search, every past thread grouped by day with rename, archive, and delete, and a collapsible archived section with unarchive. With a runtime it reads and writes the thread list directly; standalone you pass in the rows and report which one is active.
 
 ## Getting started
 
@@ -90,10 +90,18 @@ export function Sidebar() {
       <button data-slot="aui_thread-list-item-more" aria-label="More options" />
     </div>
   </div>
+  <div data-slot="aui_thread-list-archived"> {/* runtime only, when archived threads exist and search is empty */}
+    <button data-slot="aui_thread-list-archived-trigger" aria-expanded={/* open */}>
+      Archived (N)
+    </button>
+    <div data-slot="aui_thread-list-archived-items">
+      {/* archived ThreadListItem rows when expanded */}
+    </div>
+  </div>
 </div>
 ```
 
-Runtime, the search box only renders once at least one thread exists, and it filters case-insensitively against each thread's title, falling back to matching "New Chat" for untitled ones; no match shows "No threads found" instead of the list. Rows group under Today, Yesterday, and Earlier by `lastMessageAt`, but only when at least one visible thread carries a timestamp, otherwise the list renders flat with no group labels. The active thread carries `data-active` and `aria-current`. Rename swaps a row's trigger for an inline input in place (Enter commits, Escape cancels, blur commits); it never navigates away from the list.
+Runtime, the search box only renders once at least one thread exists, and it filters case-insensitively against each thread's title, falling back to matching "New Chat" for untitled ones; no match shows "No threads found" instead of the list. Rows group under Today, Yesterday, and Earlier by `lastMessageAt`, but only when at least one visible thread carries a timestamp, otherwise the list renders flat with no group labels. The active thread carries `data-active` and `aria-current`. Rename swaps a row's trigger for an inline input in place (Enter commits, Escape cancels, blur commits); it never navigates away from the list. When archived threads exist, a collapsed `Archived (N)` section appears after the regular list (hidden while empty or while a search query is active); expanding it lists archived threads with an Unarchive menu item in place of Archive, and clicking an archived row opens it (which with the default `switchToThread` also unarchives it).
 
 Standalone, the element renders a single static "Today" label above every row regardless of the actual dates, since it has no timestamps to group by, and it has no new-thread control or search of its own. Rename and delete are controlled actions: each button renders only when its matching callback is provided.
 
@@ -175,7 +183,8 @@ Standalone, `ThreadList` takes `className` on the root; the runtime `ThreadList`
 |------|---------|-------|
 | `Root` | `div` | Provides the thread list's keyboard focus group. |
 | `New` | `button` | Switches to the runtime's placeholder new thread. Carries `data-active` while already on it. |
-| `ItemByIndex` | no fixed element | Renders one item at `index` through a `components.ThreadListItem` you supply. `ThreadList` groups these by day itself rather than using the simpler `Items` primitive, which renders every item ungrouped for a list with no day headers. |
+| `ItemByIndex` | no fixed element | Renders one item at `index` through a `components.ThreadListItem` you supply. `ThreadList` uses `ItemByIndex` for regular threads so it can group them by day, and `Items` with `archived` for the ungrouped archived section. |
+| `Items` | no fixed element | Renders regular or `archived` thread items in runtime order; `ThreadListArchived` uses `<ThreadListPrimitive.Items archived>` when expanded. |
 
 ### ThreadListItemPrimitive and ThreadListItemMorePrimitive
 
@@ -184,7 +193,8 @@ Standalone, `ThreadList` takes `className` on the root; the runtime `ThreadList`
 | `ThreadListItemPrimitive.Root` | `div` | Carries `data-active` / `aria-current` for the main thread. |
 | `ThreadListItemPrimitive.Trigger` | `button` | Switches to this thread. |
 | `ThreadListItemPrimitive.Title` | text | The thread's title; `fallback` renders when it has none yet. |
-| `ThreadListItemPrimitive.Archive` | `button` | Archives the thread. Accepts `asChild`. |
+| `ThreadListItemPrimitive.Archive` | `button` | Archives the thread (shown on regular rows). Accepts `asChild`. |
+| `ThreadListItemPrimitive.Unarchive` | `button` | Restores an archived thread (shown in place of Archive on archived rows). Accepts `asChild`. |
 | `ThreadListItemPrimitive.Delete` | `button` | Deletes the thread. Accepts `asChild`. |
 | `ThreadListItemMorePrimitive.Root` | no fixed element | `sharedFocusGroup` folds the menu into the list's own keyboard navigation instead of a standalone modal dropdown. |
 | `ThreadListItemMorePrimitive.Trigger` / `.Content` / `.Item` | `button` / menu / menu item | The overflow menu shell. |
@@ -193,10 +203,12 @@ Standalone, `ThreadList` takes `className` on the root; the runtime `ThreadList`
 
 | Selector | Type | Description |
 |----------|------|--------------|
-| `s.threads.threadIds` | `readonly string[]` | Ids in display order. |
+| `s.threads.threadIds` | `readonly string[]` | Regular thread ids in display order. |
+| `s.threads.archivedThreadIds` | `readonly string[]` | Archived thread ids in display order; drives the `Archived (N)` count and visibility. |
 | `s.threads.threadItems` | `readonly ThreadListItemState[]` | One state object per id, including `title` and `lastMessageAt`. |
 | `s.threads.isLoading` | `boolean` | True while the list itself is still loading. |
-| `s.threadListItem.id` | `string` | Id of the item in scope, inside `ItemByIndex`. |
+| `s.threadListItem.id` | `string` | Id of the item in scope, inside `ItemByIndex` or `Items`. |
+| `s.threadListItem.status` | `"regular" \| "archived"` | Whether the row is regular or archived; switches the row menu between Archive and Unarchive. |
 | `s.threadListItem.title` | `string \| undefined` | Undefined until the runtime names the thread. |
 | `s.threadListItem.isRunning` | `boolean` | Whether this thread has a run in progress, even if it is not the open one. |
 | `aui.threads.item({ id }).rename(title)` | `(title: string) => void` | Renames a thread by id without going through the more menu. |
