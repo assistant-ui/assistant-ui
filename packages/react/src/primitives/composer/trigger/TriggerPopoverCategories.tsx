@@ -10,6 +10,7 @@ import {
 } from "react";
 import { composeEventHandlers } from "radix-ui/internal";
 import { useTriggerPopoverScopeContext } from "./TriggerPopover";
+import { keepComposerFocus } from "./keepComposerFocus";
 import type { TriggerCategory } from "@assistant-ui/core";
 
 export namespace ComposerPrimitiveTriggerPopoverCategories {
@@ -64,43 +65,49 @@ export namespace ComposerPrimitiveTriggerPopoverCategoryItem {
 export const ComposerPrimitiveTriggerPopoverCategoryItem = forwardRef<
   ComposerPrimitiveTriggerPopoverCategoryItem.Element,
   ComposerPrimitiveTriggerPopoverCategoryItem.Props
->(({ categoryId, onClick, onMouseMove, ...props }, forwardedRef) => {
-  const {
-    selectCategory,
-    highlightIndex,
-    categories,
-    highlightedIndex,
-    activeCategoryId,
-    isSearchMode,
-    popoverId,
-  } = useTriggerPopoverScopeContext();
+>(
+  (
+    { categoryId, onClick, onMouseDown, onMouseMove, ...props },
+    forwardedRef,
+  ) => {
+    const {
+      selectCategory,
+      highlightIndex,
+      categories,
+      highlightedIndex,
+      activeCategoryId,
+      isSearchMode,
+      popoverId,
+    } = useTriggerPopoverScopeContext();
 
-  const handleClick = useCallback(() => {
-    selectCategory(categoryId);
-  }, [selectCategory, categoryId]);
+    const handleClick = useCallback(() => {
+      selectCategory(categoryId);
+    }, [selectCategory, categoryId]);
 
-  const categoryIndex = categories.findIndex((c) => c.id === categoryId);
-  const isHighlighted =
-    !activeCategoryId && !isSearchMode && categoryIndex === highlightedIndex;
+    const categoryIndex = categories.findIndex((c) => c.id === categoryId);
+    const isHighlighted =
+      !activeCategoryId && !isSearchMode && categoryIndex === highlightedIndex;
 
-  const handleMouseMove = useCallback(() => {
-    highlightIndex(categoryIndex);
-  }, [highlightIndex, categoryIndex]);
+    const handleMouseMove = useCallback(() => {
+      highlightIndex(categoryIndex);
+    }, [highlightIndex, categoryIndex]);
 
-  return (
-    <Primitive.button
-      type="button"
-      role="option"
-      id={`${popoverId}-option-${categoryId}`}
-      aria-selected={isHighlighted}
-      data-highlighted={isHighlighted ? "" : undefined}
-      {...props}
-      ref={forwardedRef}
-      onClick={composeEventHandlers(onClick, handleClick)}
-      onMouseMove={composeEventHandlers(onMouseMove, handleMouseMove)}
-    />
-  );
-});
+    return (
+      <Primitive.button
+        type="button"
+        role="option"
+        id={`${popoverId}-option-${categoryId}`}
+        aria-selected={isHighlighted}
+        data-highlighted={isHighlighted ? "" : undefined}
+        {...props}
+        ref={forwardedRef}
+        onClick={composeEventHandlers(onClick, handleClick)}
+        onMouseDown={composeEventHandlers(onMouseDown, keepComposerFocus)}
+        onMouseMove={composeEventHandlers(onMouseMove, handleMouseMove)}
+      />
+    );
+  },
+);
 
 ComposerPrimitiveTriggerPopoverCategoryItem.displayName =
   "ComposerPrimitive.TriggerPopoverCategoryItem";
