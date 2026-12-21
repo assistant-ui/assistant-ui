@@ -1,8 +1,21 @@
 "use client";
 
 import { useRef } from "react";
-import { CommandTabs as KitCommandTabs } from "@/components/ui/command-tabs";
 import { analytics } from "@/lib/analytics";
+import { lazyComponent } from "@/lib/lazy-component";
+
+// Install tabs sit on dozens of docs pages, and the kit's CommandTabs brings
+// Shiki's themes and regex engine with it. Loading it lazily keeps that out of
+// every docs page's first-load JS; the server still renders the highlighted
+// tabs, and a chunk that fails to load leaves the plain command.
+const KitCommandTabs = lazyComponent(
+  () => import("@/components/ui/command-tabs").then((mod) => mod.CommandTabs),
+  ({ commands }) => (
+    <pre className="my-4 overflow-x-auto font-mono text-sm">
+      <code>{Object.values(commands)[0]}</code>
+    </pre>
+  ),
+);
 
 const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
