@@ -18,6 +18,16 @@ const EDIT_VERBS = new Set([
   "patch",
   "truncate",
   "dd",
+  "mkfifo",
+  "mknod",
+  "mktemp",
+  "chattr",
+  "setfattr",
+  "scp",
+  "aria2c",
+  "strip",
+  "objcopy",
+  "ranlib",
 ]);
 const READ_VERBS = new Set([
   "ls",
@@ -38,6 +48,9 @@ const READ_VERBS = new Set([
   "wc",
   "file",
   "stat",
+  "getfattr",
+  "lsattr",
+  "zipinfo",
   "readlink",
   "realpath",
   "dirname",
@@ -440,6 +453,16 @@ const GIT_EDIT = new Set([
   "pull",
   "fetch",
   "clean",
+  "gc",
+  "prune",
+  "repack",
+  "pack-refs",
+  "update-ref",
+  "am",
+  "fast-import",
+  "filter-branch",
+  "quiltimport",
+  "update-server-info",
 ]);
 const GIT_READ = new Set([
   "status",
@@ -476,6 +499,9 @@ const GIT_READ = new Set([
   "whatchanged",
   "verify-commit",
   "verify-tag",
+  "verify-pack",
+  "show-index",
+  "archive",
   "help",
   "version",
 ]);
@@ -525,7 +551,14 @@ const GIT_READ_WORDS: Record<string, ReadonlySet<string>> = {
   submodule: new Set(["", "status", "summary"]),
   notes: new Set(["", "list", "show"]),
   remote: new Set(["", "show", "get-url"]),
+  bundle: new Set(["", "list-heads", "verify"]),
+  bisect: new Set(["", "log", "visualize", "terms"]),
+  "sparse-checkout": new Set(["", "list"]),
+  rerere: new Set(["status", "diff", "remaining"]),
+  "multi-pack-index": new Set(["", "verify"]),
 };
+/** Options of `git clean`/`push`/`fetch` that take the next word, so it isn't read as a flag (`git clean -e n`). */
+const GIT_DRY_TAKES = new Set(["-e", "--exclude", "--repo", "--upload-pack"]);
 /** Their options before that word that take the next one (`git notes --ref x show`). */
 const GIT_WORD_TAKES = new Set(["--ref"]);
 const GIT_REFLOG_EDITS = new Set(["expire", "delete", "drop", "write"]);
@@ -663,10 +696,22 @@ function gitRole(words: string[]): Role {
   const rest = args.slice(i + 1);
   // `git --version`, `git --exec-path`: git's own options alone only print.
   if (sub === undefined) return "read";
+  // `git format-patch` writes patch files unless told to print them.
+  if (sub === "format-patch")
+    return rest.includes("--stdout") ? "read" : "edit";
+  // A dry run only reports what it would do (`git clean -n`, `git push --dry-run`).
+  if (sub === "clean" || sub === "push" || sub === "fetch") {
+    const options = optionsIn(rest, GIT_DRY_TAKES);
+    if (options.some((t) => t === "--dry-run") || hasShort(options, "n"))
+      return "read";
+  }
   if (GIT_EDIT.has(sub)) return "edit";
   if (GIT_READ.has(sub))
-    return optionsIn(rest, GIT_READ_TAKES).some((t) =>
-      GIT_WRITES_OUTPUT.test(t),
+    return optionsIn(rest, GIT_READ_TAKES).some(
+      (t) =>
+        GIT_WRITES_OUTPUT.test(t) ||
+        // `git archive -o out.tar` writes the archive to that file.
+        (sub === "archive" && /^-[a-zA-Z]*o/.test(t)),
     )
       ? "edit"
       : "read";
@@ -1041,7 +1086,102 @@ const CASE_PATTERN = /^\s*\(?\s*[^\s()|;&<>]+(?:\s*\|\s*[^\s()|;&<>]+)*\s*\)/;
 /** A case arm's line (`completed*) break;;`) without its pattern: what the arm runs. */
 export const armOf = (line: string) => line.replace(CASE_PATTERN, "");
 
-const WRAPPERS = new Set(["sudo", "command", "builtin", "exec", "time", "env"]);
+/**
+ * Wrappers that run the command after them (`sudo -u www rm f`, `timeout -s
+ * KILL 5 rm f`): the short option letters and long options that take the next
+ * word, and a positional word before the command (timeout's duration).
+ */
+const WRAPPER_TAKES: Record<
+  string,
+  {
+    short: string;
+    long: ReadonlySet<string>;
+    positional?: (token: string) => boolean;
+  }
+> = {
+  sudo: {
+    short: "ughpCTtDRr",
+    long: new Set([
+      "user",
+      "group",
+      "host",
+      "prompt",
+      "close-from",
+      "command-timeout",
+      "type",
+      "chdir",
+      "chroot",
+      "role",
+    ]),
+  },
+  command: { short: "", long: new Set() },
+  builtin: { short: "", long: new Set() },
+  exec: { short: "a", long: new Set() },
+  time: { short: "of", long: new Set(["output", "format"]) },
+  env: { short: "uCS", long: new Set(["unset", "chdir", "split-string"]) },
+  stdbuf: { short: "ioe", long: new Set(["input", "output", "error"]) },
+  setsid: { short: "", long: new Set() },
+  ionice: {
+    short: "cnpPu",
+    long: new Set(["class", "level", "pid", "pgid", "uid"]),
+  },
+  chrt: {
+    short: "p",
+    long: new Set(["pid"]),
+    positional: (token) => /^\d+$/.test(token),
+  },
+  taskset: {
+    short: "cp",
+    long: new Set(["cpu-list", "pid"]),
+    positional: (token) =>
+      /^0x[0-9a-fA-F]+$/.test(token) || /^[0-9][0-9,-]*$/.test(token),
+  },
+  timeout: {
+    short: "ks",
+    long: new Set(["kill-after", "signal"]),
+    positional: () => true,
+  },
+};
+
+/**
+ * Drops a wrapper and its options from `tokens`, leaving the command it runs
+ * (`xargs -0 rm` → `rm`); a wrapper with no command after it (`sudo -v`,
+ * bare `env`) is left as itself.
+ */
+function unwrapWrapper(tokens: string[]): boolean {
+  const spec = WRAPPER_TAKES[tokens[0] ?? ""];
+  if (!spec || tokens.length < 2) return false;
+  let i = 1;
+  for (; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token === "--") {
+      i++;
+      break;
+    }
+    if (token.startsWith("--")) {
+      const name = token.slice(2).split("=", 1)[0]!;
+      if (!token.includes("=") && spec.long.has(name)) i++;
+      continue;
+    }
+    if (token.startsWith("-") && token.length > 1) {
+      const letters = token.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        if (!spec.short.includes(letters[j]!)) continue;
+        if (j === letters.length - 1) i++;
+        break;
+      }
+      continue;
+    }
+    break;
+  }
+  if (spec.positional && i < tokens.length && spec.positional(tokens[i]!)) i++;
+  if (i >= tokens.length) return false;
+  tokens.splice(0, i);
+  // `watch 'ls -la'` runs a quoted command string, not an argv.
+  if (tokens[0]?.includes(" "))
+    tokens.splice(0, 1, ...tokens[0].split(/\s+/).filter(Boolean));
+  return true;
+}
 const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
 /** Package managers' subcommands that run a package's program: `pnpm exec`, `yarn dlx`, `bun x`. */
 const RUNNER_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
@@ -1822,6 +1962,171 @@ const KEYWORDS = new Set([
   ")",
 ]);
 
+const NO_TAKES: ReadonlySet<string> = new Set();
+/** Options that take the next word, for counting a command's bare words. */
+const UNIQ_TAKES = new Set([
+  "-f",
+  "-s",
+  "-w",
+  "--skip-fields",
+  "--skip-chars",
+  "--check-chars",
+]);
+const ZIP_TAKES = new Set(["-b", "-n", "-P", "-t"]);
+const RSYNC_TAKES = new Set([
+  "-e",
+  "-f",
+  "-M",
+  "--rsync-path",
+  "--exclude",
+  "--include",
+  "--files-from",
+  "--log-file",
+  "--out-format",
+  "--timeout",
+  "--contimeout",
+  "--bwlimit",
+  "--max-size",
+  "--min-size",
+  "--chmod",
+  "--chown",
+  "--password-file",
+  "--port",
+  "--address",
+  "--temp-dir",
+  "--compare-dest",
+  "--copy-dest",
+  "--link-dest",
+  "--backup-dir",
+  "--suffix",
+  "--filter",
+  "--remote-option",
+]);
+const SPLIT_TAKES = new Set([
+  "-l",
+  "-b",
+  "-n",
+  "-a",
+  "-t",
+  "--lines",
+  "--bytes",
+  "--number",
+  "--suffix-length",
+  "--separator",
+]);
+/** openssl subcommands that print unless `-out` names a file. */
+const OPENSSL_READS = new Set([
+  "enc",
+  "dgst",
+  "rand",
+  "passwd",
+  "genrsa",
+  "genpkey",
+  "x509",
+  "req",
+  "pkey",
+  "pkeyutl",
+  "smime",
+  "cms",
+  "pkcs12",
+  "crl",
+  "verify",
+  "version",
+  "help",
+  "list",
+]);
+const GPG_EDITS = new Set([
+  "encrypt",
+  "symmetric",
+  "sign",
+  "detach-sign",
+  "clearsign",
+  "gen-key",
+  "quick-gen-key",
+  "import",
+  "delete-keys",
+  "delete-secret-keys",
+  "delete-secret-and-public-keys",
+  "edit-key",
+]);
+const GPG_READS = new Set([
+  "decrypt",
+  "verify",
+  "list-keys",
+  "list-secret-keys",
+  "list-packets",
+  "check-signatures",
+  "export",
+  "export-secret-keys",
+  "fingerprint",
+  "print-md",
+  "print-mds",
+  "version",
+]);
+
+/** The words of `args` that aren't options, counting `-` as a word (`zip - …`). */
+function bareWords(
+  args: readonly string[],
+  takes: ReadonlySet<string>,
+): string[] {
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    if (t === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
+    if (takes.has(t)) i++;
+    else if (t === "-" || !t.startsWith("-")) words.push(t);
+  }
+  return words;
+}
+
+/** `tar`'s role from its mode: listing reads, creating or extracting writes. */
+function tarRole(args: readonly string[]): Role {
+  let mode = "";
+  let file: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i]!;
+    // Old-style bundle first: `tar cf out.tar dir`, `tar tf in.tar`.
+    if (i === 0 && /^[a-zA-Z]+$/.test(t)) {
+      mode = t;
+      if (t.includes("f")) file = args[i + 1];
+      continue;
+    }
+    if (t === "--create") mode += "c";
+    else if (t === "--extract" || t === "--get") mode += "x";
+    else if (t === "--list") mode += "t";
+    else if (t === "--append") mode += "r";
+    else if (t === "--update") mode += "u";
+    else if (t.startsWith("--file=")) file = t.slice("--file=".length);
+    else if (t === "--file" || t === "-f") file = args[i + 1];
+    else if (/^-[a-zA-Z]+$/.test(t)) {
+      mode += t.slice(1);
+      if (t.endsWith("f")) file = args[i + 1];
+      else if (t.includes("f")) file = t.slice(t.indexOf("f") + 1);
+    }
+  }
+  if (mode.includes("t")) return "read";
+  if (/[cxru]/.test(mode))
+    return mode.includes("c") && file === "-" ? "read" : "edit";
+  return "neutral";
+}
+
+/** `gpg`'s role: encrypting, signing and key changes write; decrypting prints. */
+function gpgRole(args: readonly string[]): Role {
+  if (args.some((t) => t === "-o" || t.startsWith("--output"))) return "edit";
+  const longs = args
+    .filter((t) => t.startsWith("--"))
+    .map((t) => t.slice(2).split("=", 1)[0]!);
+  if (longs.some((l) => GPG_EDITS.has(l))) return "edit";
+  if (longs.some((l) => GPG_READS.has(l))) return "read";
+  const shorts = args.filter((t) => /^-[a-zA-Z]+$/.test(t)).join("");
+  if (/[ecsb]/.test(shorts)) return "edit";
+  if (shorts.includes("d")) return "read";
+  return "neutral";
+}
+
 /** One command's role, from its words; none for a bare keyword (`then`, `done`). */
 function commandRole(words: string[]): Role | undefined {
   const tokens = [...words];
@@ -1838,16 +2143,7 @@ function commandRole(words: string[]): Role | undefined {
       tokens.shift();
       assigns = true;
     }
-    if (WRAPPERS.has(tokens[0] ?? "") && tokens.length > 1) {
-      tokens.shift();
-      while (tokens[0]?.startsWith("-")) tokens.shift();
-    }
-    // `timeout 120 tsc`: the command after its duration.
-    if (tokens[0] === "timeout" && tokens.length > 2) {
-      tokens.shift();
-      while (tokens[0]?.startsWith("-")) tokens.shift();
-      tokens.shift();
-    }
+    unwrapWrapper(tokens);
     // `npx --yes wrangler@4 …`, `pnpm exec tsc`: the program a package runner runs.
     const ran = programOf(tokens);
     if (ran) tokens.splice(0, tokens.length, ...ran);
@@ -1865,6 +2161,17 @@ function commandRole(words: string[]): Role | undefined {
   if (
     (cmd === "perl" || cmd === "ruby") &&
     tokens.some((t) => /^-[lnpaswTt0-9]*i/.test(t))
+  )
+    return "edit";
+  // `awk -i inplace '…' f` rewrites its files; a plain `awk` only prints.
+  if (
+    cmd === "awk" &&
+    tokens.some(
+      (t, i) =>
+        (t === "-i" && tokens[i + 1] === "inplace") ||
+        t === "--include=inplace" ||
+        t === "-iinplace",
+    )
   )
     return "edit";
   const inline = inlineCodeOf(tokens);
@@ -1901,6 +2208,198 @@ function commandRole(words: string[]): Role | undefined {
     )
       ? "edit"
       : "read";
+  }
+  // `uniq in out` writes its second file; one file (or none) only prints.
+  if (cmd === "uniq") {
+    return bareWords(tokens.slice(1), UNIQ_TAKES).length >= 2 ? "edit" : "read";
+  }
+  if (cmd === "shuf") {
+    return tokens.some(
+      (t) => t === "-o" || /^-[a-zA-Z]*o/.test(t) || t.startsWith("--output"),
+    )
+      ? "edit"
+      : "read";
+  }
+  // `wget` saves what it fetches unless told to print it or only check it.
+  if (cmd === "wget") {
+    const args = tokens.slice(1);
+    if (!args.some((t) => !t.startsWith("-"))) return "neutral";
+    if (args.some((t) => t === "--spider")) return "read";
+    const toStdout = args.some(
+      (t, i) =>
+        /^-[a-zA-Z]*O-$/.test(t) ||
+        ((t === "-O" || t === "--output-document") && args[i + 1] === "-") ||
+        t === "--output-document=-",
+    );
+    return toStdout ? "read" : "edit";
+  }
+  if (cmd === "tar") return tarRole(tokens.slice(1));
+  if (cmd === "unzip") {
+    return tokens.slice(1).some((t) => /^-[a-zA-Z]*[lvptz]/.test(t))
+      ? "read"
+      : "edit";
+  }
+  if (cmd === "zip") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "-T" || t === "--test")) return "read";
+    return bareWords(args, ZIP_TAKES)[0] === "-" ? "read" : "edit";
+  }
+  if (cmd === "7z" || cmd === "7za" || cmd === "7zr") {
+    const sub7 = tokens.slice(1).find((t) => !t.startsWith("-"));
+    if (sub7 === "l" || sub7 === "t" || sub7 === "i" || sub7 === "h")
+      return "read";
+    if (
+      sub7 === "a" ||
+      sub7 === "x" ||
+      sub7 === "e" ||
+      sub7 === "d" ||
+      sub7 === "u" ||
+      sub7 === "rn"
+    )
+      return "edit";
+    return "neutral";
+  }
+  if (cmd === "rsync") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "--daemon")) return "neutral";
+    // One path lists it; a source and a destination copy between them.
+    const words = bareWords(args, RSYNC_TAKES);
+    if (words.length === 0) return "neutral";
+    if (words.length === 1) return "read";
+    return args.some((t) => t === "--dry-run" || /^-[a-zA-Z]*n/.test(t))
+      ? "read"
+      : "edit";
+  }
+  // `split f -` prints the chunks; any other split writes them to files.
+  if (cmd === "split") {
+    const words = bareWords(tokens.slice(1), SPLIT_TAKES);
+    return words.length >= 2 && words[words.length - 1] === "-"
+      ? "read"
+      : "edit";
+  }
+  if (cmd === "ar") {
+    const op = tokens.slice(1).find((t) => !t.startsWith("-")) ?? "";
+    if (/[rqdxs]/.test(op)) return "edit";
+    if (/[tp]/.test(op)) return "read";
+    return "neutral";
+  }
+  if (cmd === "gpg" || cmd === "gpg2") return gpgRole(tokens.slice(1));
+  if (cmd === "openssl") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "-out")) return "edit";
+    const subO = args.find((t) => !t.startsWith("-"));
+    return subO && OPENSSL_READS.has(subO) ? "read" : "neutral";
+  }
+  if (cmd === "xattr") {
+    const args = tokens.slice(1);
+    if (args.some((t) => /^-[a-zA-Z]*[wdc]/.test(t))) return "edit";
+    if (args.some((t) => /^-[a-zA-Z]*[lp]/.test(t))) return "read";
+    return "neutral";
+  }
+  if (cmd === "crontab") {
+    return tokens.some((t) => t === "-l" || t === "--list") ? "read" : "edit";
+  }
+  if (cmd === "defaults") {
+    const words = bareWords(tokens.slice(1), NO_TAKES);
+    const subD = words[0];
+    if (subD === "write" || subD === "delete" || subD === "import")
+      return "edit";
+    if (subD === "export")
+      return words[2] && words[2] !== "-" ? "edit" : "read";
+    if (
+      subD === "read" ||
+      subD === "read-type" ||
+      subD === "domains" ||
+      subD === "find" ||
+      subD === "help"
+    )
+      return "read";
+    return "neutral";
+  }
+  // Formatters only report until a flag tells them to write (`eslint --fix`,
+  // `prettier --write`); `black` and `rustfmt` write unless told to check.
+  if (cmd === "eslint") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "--fix-dry-run")) return "read";
+    return args.some(
+      (t) => t === "--fix" || t === "-o" || t.startsWith("--output-file"),
+    )
+      ? "edit"
+      : "read";
+  }
+  if (cmd === "prettier") {
+    return tokens.some((t) => t === "--write" || t === "-w") ? "edit" : "read";
+  }
+  if (cmd === "biome") {
+    const args = tokens.slice(1);
+    const subB = args.find((t) => !t.startsWith("-"));
+    if (subB === "migrate" || subB === "init") return "edit";
+    if (subB === "check" || subB === "format" || subB === "lint")
+      return args.some((t) => t === "--write" || t === "--unsafe")
+        ? "edit"
+        : "read";
+    return "neutral";
+  }
+  if (cmd === "ruff") {
+    const args = tokens.slice(1);
+    const subR = args.find((t) => !t.startsWith("-"));
+    if (subR === "format")
+      return args.some((t) => t === "--check" || t === "--diff")
+        ? "read"
+        : "edit";
+    if (subR === "check" || subR === undefined)
+      return args.some((t) => t === "--fix" || t === "--unsafe-fixes")
+        ? "edit"
+        : "read";
+    return "neutral";
+  }
+  if (cmd === "black") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "--check" || t === "--diff")) return "read";
+    return bareWords(args, NO_TAKES).includes("-") ? "read" : "edit";
+  }
+  if (cmd === "gofmt" || cmd === "shfmt") {
+    return tokens.some((t) => /^-[a-zA-Z]*w/.test(t)) ? "edit" : "read";
+  }
+  if (cmd === "rustfmt") {
+    const args = tokens.slice(1);
+    if (args.some((t) => t === "--check")) return "read";
+    return args.some((t, i) => t === "--emit" && args[i + 1] === "stdout")
+      ? "read"
+      : "edit";
+  }
+  if (cmd === "dprint") {
+    const subD = tokens.slice(1).find((t) => !t.startsWith("-"));
+    if (subD === "fmt") return "edit";
+    if (subD === "check" || subD === "output-file-paths") return "read";
+    return "neutral";
+  }
+  if (cmd === "stylua") {
+    return tokens.some((t) => t === "--check") ? "read" : "edit";
+  }
+  // `date -s` sets the clock; it touches no file, but it doesn't only look.
+  if (cmd === "date") {
+    return tokens.some((t) => t === "-s" || t.startsWith("--set"))
+      ? "neutral"
+      : "read";
+  }
+  if (cmd === "plutil") {
+    const args = tokens.slice(1);
+    if (
+      args.some(
+        (t) => t === "-replace" || t === "-insert" || t === "-remove",
+      ) ||
+      args.some((t) => t === "-o")
+    )
+      return "edit";
+    if (
+      args.some(
+        (t) =>
+          t === "-lint" || t === "-p" || t === "-convert" || t === "-extract",
+      )
+    )
+      return "read";
+    return "neutral";
   }
   const sub = tokens.slice(1).find((t) => !t.startsWith("-"));
   const cli = cliRole(cmd, tokens) ?? systemRole(cmd, tokens.slice(1));

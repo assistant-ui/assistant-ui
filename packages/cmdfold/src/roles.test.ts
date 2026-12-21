@@ -657,6 +657,99 @@ describe("roleOf", () => {
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
+
+  it("judges the command a wrapper runs, past options that take a value", () => {
+    for (const [command, role] of [
+      ["sudo -u www rm f", "edit"],
+      ["sudo -u www ls", "read"],
+      ["sudo -- rm f", "edit"],
+      ["env -u FOO rm f", "edit"],
+      ["env -i ls", "read"],
+      ["timeout -s KILL 5 rm f", "edit"],
+      ["timeout 5 ls", "read"],
+      ["stdbuf -oL rm f", "edit"],
+      ["setsid rm f", "edit"],
+      ["ionice -c 3 rm f", "edit"],
+      ["chrt -f 10 rm f", "edit"],
+      ["taskset -c 0 ls", "read"],
+      ["taskset 0x1 rm f", "edit"],
+      ["exec -a name ls", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("edits with the file-writing forms of looking commands", () => {
+    for (const [command, role] of [
+      [`awk -i inplace '{print}' f`, "edit"],
+      [`awk -i lib.awk '{print}' f`, "read"],
+      ["uniq in.txt out.txt", "edit"],
+      ["uniq -c in.txt", "read"],
+      ["uniq -f 2 in.txt", "read"],
+      ["shuf -o out.txt in.txt", "edit"],
+      ["shuf in.txt", "read"],
+      ["wget https://example.com/f.zip", "edit"],
+      ["wget -O - https://example.com/f.zip", "read"],
+      ["wget --spider https://example.com/f.zip", "read"],
+      ["tar -cf out.tar dir", "edit"],
+      ["tar -cf - dir", "read"],
+      ["tar -tf in.tar", "read"],
+      ["tar xf in.tar", "edit"],
+      ["unzip in.zip", "edit"],
+      ["unzip -l in.zip", "read"],
+      ["unzip -p in.zip f", "read"],
+      ["zip -r out.zip dir", "edit"],
+      ["zip - -r dir", "read"],
+      ["7z a out.7z dir", "edit"],
+      ["7z l out.7z", "read"],
+      ["rsync -av src/ dst/", "edit"],
+      ["rsync -avn src/ dst/", "read"],
+      ["rsync host:/path/", "read"],
+      ["split -l 100 big.txt part-", "edit"],
+      ["split big.txt -", "read"],
+      ["ar rcs lib.a f.o", "edit"],
+      ["ar t lib.a", "read"],
+      ["gpg -c f", "edit"],
+      ["gpg -d f.gpg", "read"],
+      ["gpg --list-keys", "read"],
+      ["openssl enc -in f -out g", "edit"],
+      ["openssl dgst f", "read"],
+      ["xattr -w com.apple.quarantine 0081 f", "edit"],
+      ["xattr -l f", "read"],
+      ["crontab -r", "edit"],
+      ["crontab -l", "read"],
+      ["defaults write com.apple.dock autohide -bool true", "edit"],
+      ["defaults read com.apple.dock", "read"],
+      ["plutil -replace key -string val f.plist", "edit"],
+      ["plutil -lint f.plist", "read"],
+      ["mkfifo pipe1", "edit"],
+      ["mktemp", "edit"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads formatters until a flag tells them to write", () => {
+    for (const [command, role] of [
+      ["eslint src", "read"],
+      ["eslint --fix src", "edit"],
+      ["eslint --fix-dry-run src", "read"],
+      ["prettier --check src", "read"],
+      ["prettier --write src", "edit"],
+      ["biome check src", "read"],
+      ["biome check --write src", "edit"],
+      ["ruff check src", "read"],
+      ["ruff check --fix src", "edit"],
+      ["ruff format src", "edit"],
+      ["ruff format --check src", "read"],
+      ["black src", "edit"],
+      ["black --check src", "read"],
+      ["gofmt -l .", "read"],
+      ["gofmt -w f.go", "edit"],
+      ["rustfmt f.rs", "edit"],
+      ["rustfmt --check f.rs", "read"],
+      ["date -s '2026-01-01'", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
 });
 
 describe("rolesIn", () => {
@@ -828,8 +921,32 @@ describe("git", () => {
       "git submodule update --init",
       "git notes add -m x",
       "git fsck --lost-found",
+      "git archive -o out.tar HEAD",
+      "git bundle create out.bundle HEAD",
+      "git gc",
+      "git prune",
+      "git bisect start",
+      "git sparse-checkout set src",
+      "git format-patch -1",
+      "git update-ref refs/heads/x HEAD",
     ])
       expect([command, roleOf(command)]).toEqual([command, "edit"]);
+  });
+
+  it("reads dry runs and the looking forms of archive, bundle and bisect", () => {
+    for (const command of [
+      "git clean -n",
+      "git clean --dry-run -d",
+      "git push --dry-run",
+      "git fetch -n",
+      "git archive --format=tar HEAD",
+      "git bundle list-heads out.bundle",
+      "git bisect log",
+      "git sparse-checkout list",
+      "git format-patch -1 --stdout",
+      "git verify-pack -v pack.idx",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "read"]);
   });
 
   it("edits with a short delete, move, copy or upstream flag in a branch cluster", () => {
