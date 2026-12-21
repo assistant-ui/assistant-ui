@@ -2472,6 +2472,33 @@ describe("convertLangChainMessages attachment dedupe", () => {
     expect(result.content).toEqual([{ type: "text", text: "pasted text" }]);
   });
 
+  it("shows the reviewed arguments even when a streamed prefix was retained", () => {
+    const message: LangChainMessage = {
+      type: "ai",
+      id: "ai-1",
+      content: "",
+      tool_calls: [
+        {
+          id: "call-1",
+          name: "delete",
+          args: { path: "/tmp/another" },
+          partial_json: '{"path":"/tmp/a',
+        },
+      ],
+    };
+    const result = convertLangChainMessages(message, {
+      toolApprovalMessage: message,
+      toolApprovals: new Map([["call-1", { id: "call-1" }]]),
+    });
+    expect(
+      result.content.find((part) => part.type === "tool-call"),
+    ).toMatchObject({
+      args: { path: "/tmp/another" },
+      argsText: '{"path":"/tmp/another"}',
+      approval: { id: "call-1" },
+    });
+  });
+
   it("applies tool approvals to every message when no gated message is named", () => {
     const message: LangChainMessage = {
       id: "ai-1",

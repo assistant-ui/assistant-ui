@@ -36,6 +36,7 @@ import { useAui } from "@assistant-ui/store";
 import {
   abortableIterable,
   invokeUserCallback,
+  isJSONValueEqual,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -131,6 +132,15 @@ const mergeInterrupts = (
   current: readonly LangGraphInterruptState[],
   incoming: readonly LangGraphInterruptState[],
 ): readonly LangGraphInterruptState[] => {
+  // An idless review uses object identity to retain decisions across reports in one run.
+  if (
+    current.length === 1 &&
+    incoming.length === 1 &&
+    !current[0]?.id &&
+    !incoming[0]?.id &&
+    isJSONValueEqual(current[0], incoming[0])
+  )
+    return current;
   const merged = new Map<string, LangGraphInterruptState>();
   for (const interrupt of [...current, ...incoming]) {
     if (interrupt?.id == null) return incoming;
@@ -310,8 +320,9 @@ type LangGraphMessagesInternalOptions<TMessage> =
   LangGraphMessagesOptions<TMessage> & {
     onMessages?: (messages: TMessage[], runConfig: unknown) => void;
     onInterrupt?: (
-      interrupt: LangGraphInterruptState | undefined,
+      interrupts: readonly LangGraphInterruptState[] | undefined,
       runConfig: unknown,
+      messages: readonly TMessage[],
     ) => void;
   };
 
@@ -503,10 +514,14 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   runInterrupts,
                   updateInterrupts,
                 );
-                onInterrupt?.(runInterrupts[0], config.runConfig);
+                onInterrupt?.(
+                  runInterrupts,
+                  config.runConfig,
+                  messagesRef.current,
+                );
                 setInterrupts(runInterrupts);
               } else if (!eventNamespace && runInterrupts.length === 0) {
-                onInterrupt?.(undefined, config.runConfig);
+                onInterrupt?.(undefined, config.runConfig, messagesRef.current);
                 setInterrupts(undefined);
               }
               break;
@@ -842,7 +857,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     ) => {
       if (interruptsRef.current !== interruptsAtLoadStart) return;
       if (serverInterrupts?.[0] === undefined) {
-        onInterrupt?.(undefined, undefined);
+        onInterrupt?.(undefined, undefined, messagesRef.current);
         setInterrupts(undefined);
       } else {
         setInterrupts(serverInterrupts);
