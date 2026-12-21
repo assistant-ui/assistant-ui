@@ -10,6 +10,8 @@ import type { AdkEvent, AdkMessage, AdkSendMessageConfig } from "./types";
 const makeConfig = (
   overrides: Partial<
     AdkSendMessageConfig & {
+      replacement?: "edit" | "reload" | undefined;
+      onRewind?: (() => void) | undefined;
       abortSignal: AbortSignal;
       initialize: () => Promise<{
         remoteId: string;
@@ -297,6 +299,38 @@ describe("createAdkStream - proxy mode", () => {
     const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
     expect(body.runConfig).toEqual({ temp: 0.5 });
     expect(body.checkpointId).toBe("cp-1");
+  });
+
+  it("confirms the proxy rewind once the route accepts the replacement", async () => {
+    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
+    const onRewind = vi.fn();
+
+    const stream = createAdkStream({ api: "/api/adk" });
+    const gen = await stream(
+      [{ id: "m1", type: "human", content: "Hi" }],
+      makeConfig({ checkpointId: "cp-1", replacement: "edit", onRewind }),
+    );
+    for await (const _ of gen) {
+      /* noop */
+    }
+
+    expect(onRewind).toHaveBeenCalledOnce();
+  });
+
+  it("does not confirm the proxy rewind when the route rejects the replacement", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response("rewind failed", { status: 500, statusText: "Error" }),
+    );
+    const onRewind = vi.fn();
+
+    const stream = createAdkStream({ api: "/api/adk" });
+    const gen = await stream(
+      [{ id: "m1", type: "human", content: "Hi" }],
+      makeConfig({ checkpointId: "cp-1", replacement: "edit", onRewind }),
+    );
+    await expect(gen.next()).rejects.toThrow(/500/);
+
+    expect(onRewind).not.toHaveBeenCalled();
   });
 
   it("sends a tool-result body when message type is tool", async () => {

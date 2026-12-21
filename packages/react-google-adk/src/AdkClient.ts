@@ -181,6 +181,11 @@ export function createAdkStream(
       );
     }
 
+    // A proxy route applies the checkpoint rewind before it starts the
+    // replacement stream, so an accepted response confirms the rewind the
+    // same way direct mode's rewind response does.
+    if (config.checkpointId != null) config.onRewind?.();
+
     assertEventStreamContentType(response, "ADK stream response");
     yield* parseSSEResponse(response, options);
   };

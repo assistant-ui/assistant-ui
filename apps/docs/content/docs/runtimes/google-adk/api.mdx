@@ -113,6 +113,17 @@ mode supplies the initialized assistant-ui thread ID as `clientSessionId`.
 For ADK runners that expose `appName` and `sessionService`, the route creates a
 missing resolved session before the first run and coalesces concurrent creation
 within the server process.
+
+Message edits and regenerations send a `checkpointId`, and the route rewinds
+the session to before that invocation before starting the replacement run.
+Rewind requires the runner to expose `appName` and `sessionService`. The route
+calls `runner.rewindAsync` when the runner provides it. Otherwise it recreates
+the session from the events before the checkpoint, which requires the session
+service to provide `deleteSession` and `appendEvent`; that fallback refuses
+when a discarded invocation changed artifacts, because artifact versions can
+only be rolled back by `rewindAsync`. When the rewind cannot be applied, the
+route fails the request instead of running the replacement against the history
+it was meant to replace.
 Authenticate the request when resolving `userId`, because a client-provided
 session ID is an identifier rather than authorization. Static IDs are intended
 only for local, single-user development.

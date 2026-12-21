@@ -19,6 +19,7 @@ type AdkRunner = {
       appName: string;
       userId: string;
       sessionId: string;
+      state?: Record<string, unknown>;
     }): Promise<unknown>;
     deleteSession?(options: {
       appName: string;
@@ -93,10 +94,89 @@ const ensureRunnerSession = async (
   }
 };
 
+const sessionRunLocks = new WeakMap<object, Map<string, Promise<void>>>();
+
+/**
+ * Serializes runs and rewinds for one session within this process, so a
+ * rewind never interleaves with a run that is still appending events. The
+ * lock is held until the run's event stream finishes or is cancelled.
+ */
+const acquireSessionLock = async (
+  runner: AdkRunner,
+  userId: string,
+  sessionId: string,
+): Promise<() => void> => {
+  const owner: object = runner.sessionService ?? runner;
+  let locks = sessionRunLocks.get(owner);
+  if (!locks) {
+    locks = new Map();
+    sessionRunLocks.set(owner, locks);
+  }
+  const key = JSON.stringify([runner.appName ?? "", userId, sessionId]);
+  const previous = locks.get(key) ?? Promise.resolve();
+  let releaseCurrent!: () => void;
+  const current = new Promise<void>((resolve) => {
+    releaseCurrent = resolve;
+  });
+  const tail = previous.then(() => current);
+  locks.set(key, tail);
+  await previous;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    releaseCurrent();
+    if (locks.get(key) === tail) locks.delete(key);
+  };
+};
+
 type SessionEvent = Record<string, unknown>;
 
 const eventInvocationId = (event: SessionEvent): unknown =>
   "invocationId" in event ? event.invocationId : event.invocation_id;
+
+const eventDelta = (
+  event: SessionEvent,
+  camelKey: string,
+  snakeKey: string,
+): Record<string, unknown> => {
+  if (!isRecord(event.actions)) return {};
+  const delta = event.actions[camelKey] ?? event.actions[snakeKey];
+  return isRecord(delta) ? delta : {};
+};
+
+const eventStateDelta = (event: SessionEvent): Record<string, unknown> =>
+  eventDelta(event, "stateDelta", "state_delta");
+
+const eventArtifactDelta = (event: SessionEvent): Record<string, unknown> =>
+  eventDelta(event, "artifactDelta", "artifact_delta");
+
+const isSessionScopedKey = (key: string): boolean =>
+  !key.startsWith("app:") &&
+  !key.startsWith("user:") &&
+  !key.startsWith("temp:");
+
+/**
+ * Session state set outside the event log (for example at session creation)
+ * is invisible to delta replay, so it is carried into the recreated session.
+ */
+const untouchedSessionState = (
+  session: unknown,
+  events: SessionEvent[],
+): Record<string, unknown> => {
+  if (!isRecord(session) || !isRecord(session.state)) return {};
+  const touched = new Set<string>();
+  for (const event of events) {
+    for (const key of Object.keys(eventStateDelta(event))) {
+      if (isSessionScopedKey(key)) touched.add(key);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(session.state).filter(
+      ([key]) => isSessionScopedKey(key) && !touched.has(key),
+    ),
+  );
+};
 
 const sessionEventsOf = (session: unknown): SessionEvent[] =>
   isRecord(session) && Array.isArray(session.events)
@@ -138,11 +218,44 @@ const readCheckpointInput = (
 };
 
 /**
+ * Replaying an event reapplies its state delta, so shared `app:`/`user:`
+ * keys are stripped from the replayed copy: reapplying a retained event's
+ * older shared value would overwrite a newer one from another session, and
+ * ADK rewind leaves shared state untouched.
+ */
+const withoutSharedStateDelta = (event: SessionEvent): SessionEvent => {
+  if (!isRecord(event.actions)) return event;
+  const key =
+    "stateDelta" in event.actions
+      ? "stateDelta"
+      : "state_delta" in event.actions
+        ? "state_delta"
+        : undefined;
+  if (key === undefined || !isRecord(event.actions[key])) return event;
+  const delta = event.actions[key];
+  const sessionDelta = Object.fromEntries(
+    Object.entries(delta).filter(
+      ([stateKey]) =>
+        !stateKey.startsWith("app:") && !stateKey.startsWith("user:"),
+    ),
+  );
+  if (Object.keys(sessionDelta).length === Object.keys(delta).length)
+    return event;
+  return { ...event, actions: { ...event.actions, [key]: sessionDelta } };
+};
+
+/**
  * Rewinds the session to before `checkpointId`, mirroring direct mode: the
  * replacement run does not start when the rewind cannot be applied, so an
  * edit never runs against the history it was meant to replace. Runners with
  * `rewindAsync` use it; others fall back to recreating the session from the
- * events before the checkpoint, which rebuilds the same session state.
+ * events before the checkpoint. Replaying those events rebuilds the
+ * pre-checkpoint session state, and `app:`/`user:` state is left as-is,
+ * matching ADK rewind semantics, which restore session-level resources
+ * only. The fallback refuses when a discarded invocation changed artifacts,
+ * because artifact versions cannot be rolled back through the session
+ * service, and it restores the original session when recreation fails
+ * after the delete, so a failed rewind never loses history.
  */
 const rewindRunnerSession = async (
   runner: AdkRunner,
@@ -179,14 +292,46 @@ const rewindRunnerSession = async (
       rewindBeforeInvocationId: checkpointId,
     });
   } else if (sessionService.deleteSession && sessionService.appendEvent) {
-    await sessionService.deleteSession({ appName, userId, sessionId });
-    const rewound = await sessionService.createSession({
-      appName,
-      userId,
-      sessionId,
-    });
-    for (const event of events.slice(0, checkpointIndex)) {
-      await sessionService.appendEvent({ session: rewound, event });
+    const discarded = events.slice(checkpointIndex);
+    if (
+      discarded.some(
+        (event) => Object.keys(eventArtifactDelta(event)).length > 0,
+      )
+    ) {
+      throw new Error(
+        "ADK session rewind requires Runner.rewindAsync when a discarded invocation changed artifacts.",
+      );
+    }
+    const initialState = untouchedSessionState(session, events);
+    let deleted = false;
+    const rebuild = async (replay: SessionEvent[]) => {
+      await sessionService.deleteSession!({ appName, userId, sessionId });
+      deleted = true;
+      const rebuilt = await sessionService.createSession({
+        appName,
+        userId,
+        sessionId,
+        ...(Object.keys(initialState).length > 0 && { state: initialState }),
+      });
+      for (const event of replay) {
+        await sessionService.appendEvent!({
+          session: rebuilt,
+          event: withoutSharedStateDelta(event),
+        });
+      }
+    };
+    try {
+      await rebuild(events.slice(0, checkpointIndex));
+    } catch (error) {
+      if (!deleted) throw error;
+      try {
+        await rebuild(events);
+      } catch (restoreError) {
+        throw new Error(
+          `ADK session rewind failed (${error instanceof Error ? error.message : String(error)}) and restoring the original session also failed (${restoreError instanceof Error ? restoreError.message : String(restoreError)}).`,
+        );
+      }
+      throw error;
     }
   } else {
     throw new Error(
@@ -306,47 +451,64 @@ export function createAdkApiRoute(
 
     await ensureRunnerSession(options.runner, userId, sessionId);
 
-    const checkpointId = parsed.config.checkpointId;
-    if (checkpointId !== undefined) {
-      const input = await rewindRunnerSession(
-        options.runner,
-        userId,
-        sessionId,
-        checkpointId,
-      );
-      if (parsed.type === "message") {
-        if (customMetadata === undefined && isEmptyContent(newMessage)) {
-          // Reload: resubmit the input the rewound invocation started with.
-          newMessage = { role: "user", parts: input.parts };
-          customMetadata = {
-            [ADK_MESSAGE_ID_METADATA_KEY]: input.messageId,
-          };
-        } else {
-          // Edit: keep the original invocation's function responses, as
-          // direct mode does, so tool results survive the replacement.
-          newMessage = {
-            role: "user",
-            parts: [
-              ...input.parts.filter((part) => part.functionResponse),
-              ...newMessage.parts,
-            ],
-          };
-        }
-      }
-    }
-
-    const events = options.runner.runAsync({
+    const releaseSessionLock = await acquireSessionLock(
+      options.runner,
       userId,
       sessionId,
-      newMessage,
-      ...(stateDelta != null && { stateDelta }),
-      ...(customMetadata !== undefined && { customMetadata }),
-      ...(runConfig != null && { runConfig }),
-    });
-
-    return adkEventStream(
-      events,
-      options.onError ? { onError: options.onError } : undefined,
     );
+    try {
+      const checkpointId = parsed.config.checkpointId;
+      if (checkpointId !== undefined) {
+        const input = await rewindRunnerSession(
+          options.runner,
+          userId,
+          sessionId,
+          checkpointId,
+        );
+        if (parsed.type === "message") {
+          if (customMetadata === undefined && isEmptyContent(newMessage)) {
+            // Reload: resubmit the input the rewound invocation started with.
+            newMessage = { role: "user", parts: input.parts };
+            customMetadata = {
+              [ADK_MESSAGE_ID_METADATA_KEY]: input.messageId,
+            };
+          } else {
+            // Edit: keep the original invocation's function responses, as
+            // direct mode does, so tool results survive the replacement.
+            newMessage = {
+              role: "user",
+              parts: [
+                ...input.parts.filter((part) => part.functionResponse),
+                ...newMessage.parts,
+              ],
+            };
+          }
+        }
+      }
+
+      const events = options.runner.runAsync({
+        userId,
+        sessionId,
+        newMessage,
+        ...(stateDelta != null && { stateDelta }),
+        ...(customMetadata !== undefined && { customMetadata }),
+        ...(runConfig != null && { runConfig }),
+      });
+      const lockedEvents = (async function* () {
+        try {
+          yield* events;
+        } finally {
+          releaseSessionLock();
+        }
+      })();
+
+      return adkEventStream(
+        lockedEvents,
+        options.onError ? { onError: options.onError } : undefined,
+      );
+    } catch (error) {
+      releaseSessionLock();
+      throw error;
+    }
   };
 }
