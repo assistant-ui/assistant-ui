@@ -12,6 +12,11 @@ import {
   snapScrollTop,
 } from "./topAnchorUtils";
 
+type ContentInsetHandle = {
+  setHeight(height: number): void;
+  unregister(): void;
+};
+
 /**
  * Minimal slice of `ThreadViewportStore` that the top-anchor reserve needs.
  * Decoupling from the full store keeps `mountTopAnchorReserve` testable in
@@ -33,6 +38,7 @@ export type TopAnchorStore = {
       readonly anchorId: string;
       readonly targetId: string;
     } | null;
+    registerContentInset(measure?: () => number): ContentInsetHandle;
   };
   subscribe(fn: () => void): () => void;
 };
@@ -59,6 +65,7 @@ const createFrameScheduler = (fn: () => void) => {
 
 export const mountTopAnchorReserve = (store: TopAnchorStore) => {
   let reserve: HTMLElement | null = null;
+  let reserveInset: ContentInsetHandle | null = null;
   let lastScrolledAnchorId: string | undefined;
 
   let listenedViewport: HTMLElement | null = null;
@@ -70,6 +77,15 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
   const clearRestore = () => {
     restoreScrollTop = null;
     lastAppliedTarget = null;
+  };
+
+  const removeReserve = () => {
+    if (!reserve) return;
+    setReserveHeight(reserve, 0);
+    reserve.remove();
+    reserve = null;
+    reserveInset?.unregister();
+    reserveInset = null;
   };
 
   const wasPinnedAtLastScroll = () =>
@@ -122,10 +138,7 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
     if (state.turnAnchor !== "top" || !viewport) {
       observers.disconnect();
       clearRestore();
-      if (reserve) {
-        setReserveHeight(reserve, 0);
-        reserve.remove();
-      }
+      removeReserve();
       return;
     }
 
@@ -147,14 +160,14 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
     if (!anchor || !target || !clamp) {
       observers.disconnect();
       clearRestore();
-      if (reserve) {
-        setReserveHeight(reserve, 0);
-        reserve.remove();
-      }
+      removeReserve();
       return;
     }
 
     reserve ??= createReserveElement();
+    reserveInset ??= state.registerContentInset(
+      () => reserve?.offsetHeight ?? 0,
+    );
 
     if (
       reserve.parentElement !== target.parentElement ||
@@ -169,6 +182,7 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
       reserve,
       computeTopAnchorReserve({ viewport, anchor, reserve, ...clamp }),
     );
+    reserveInset.setHeight(reserve.offsetHeight);
 
     if (reserveChanged) {
       scheduler.schedule();
@@ -216,6 +230,6 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
     unsubscribe();
     observers.disconnect();
     listenViewport(null);
-    reserve?.remove();
+    removeReserve();
   };
 };
