@@ -128,14 +128,6 @@ const hasResolvedToolCalls = (message: ThreadMessage): boolean => {
   return false;
 };
 
-const settleRestoredRunningAssistant = (message: ThreadMessage) =>
-  message.role === "assistant" && message.status?.type === "running"
-    ? {
-        ...message,
-        status: { type: "incomplete" as const, reason: "cancelled" as const },
-      }
-    : message;
-
 const listedPendingToolCallIds = (
   assistant: Pick<ThreadAssistantMessage, "metadata">,
 ): ReadonlySet<string> | undefined => {
@@ -325,6 +317,28 @@ const settleNestedContent = (
     });
     return changed ? { ...part, messages } : part;
   }).content;
+
+const RESTORED_RUNNING_STATUS: MessageStatus = {
+  type: "incomplete",
+  reason: "cancelled",
+};
+
+const settleRestoredRunningAssistant = (
+  message: ThreadMessage,
+): ThreadMessage => {
+  if (message.role !== "assistant") return message;
+  const nextContent = settleNestedContent(
+    message.content,
+    RESTORED_RUNNING_STATUS,
+  );
+  const isRunning = message.status?.type === "running";
+  if (!isRunning && nextContent === message.content) return message;
+  return {
+    ...message,
+    ...(nextContent !== message.content && { content: nextContent }),
+    ...(isRunning && { status: RESTORED_RUNNING_STATUS }),
+  };
+};
 
 type AgUiRuntimeCallbackName = "onError" | "onCancel";
 
@@ -568,16 +582,13 @@ export class AgUiThreadController {
     const promise = this.history.load().then((repo) => {
       if (!repo) return;
 
-      const loadedRepository =
-        repo.unstable_resume || this.activeRun !== null
-          ? repo
-          : {
-              ...repo,
-              messages: repo.messages.map((item) => ({
-                ...item,
-                message: settleRestoredRunningAssistant(item.message),
-              })),
-            };
+      const loadedRepository = {
+        ...repo,
+        messages: repo.messages.map((item) => ({
+          ...item,
+          message: settleRestoredRunningAssistant(item.message),
+        })),
+      };
       this.session.applyExternalMessageRepository(loadedRepository);
       this.snapshotHeadMovedAssistantIds.clear();
       this.historyWriter.pendingParents.clear();

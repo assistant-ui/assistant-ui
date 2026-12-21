@@ -1050,7 +1050,8 @@ describe("useAgUiRuntime thread switching", () => {
       assistant.id,
     ]);
     expect(result.current.thread.getState().messages.at(-1)?.status).toEqual({
-      type: "running",
+      type: "incomplete",
+      reason: "cancelled",
     });
     expect(result.current.thread.getState().state).toEqual({
       owner: "thread-a",
