@@ -52,6 +52,25 @@ it.each([
   },
 );
 
+it("skips idle preload if data saving is enabled while the idle callback is pending", async () => {
+  const connection = { saveData: false };
+  vi.stubGlobal("navigator", { connection });
+  const { SearchDialog, preloadSearchDialog, loadChunk } = await loadSearch();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  render(<SearchDialog open={false} onOpenChange={() => {}} />);
+
+  connection.saveData = true;
+  await act(async () => {
+    vi.runOnlyPendingTimers();
+    await vi.dynamicImportSettled();
+  });
+  expect(loadChunk).not.toHaveBeenCalled();
+
+  preloadSearchDialog();
+  await vi.dynamicImportSettled();
+  expect(loadChunk).toHaveBeenCalledOnce();
+});
+
 it("keeps an open requested before the chunk loads and shows the dialog once it arrives", async () => {
   const { SearchDialog } = await loadSearch();
   const { findByRole, queryByRole, rerender } = render(

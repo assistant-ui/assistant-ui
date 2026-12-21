@@ -11,7 +11,7 @@ The browser normally preloads the palette when idle. With
 `navigator.connection.saveData` enabled, it waits until you hover over or
 focus a search button, click it, or press Cmd+K or Ctrl+K.
 
-The palette shows built-in page shortcuts grouped by category as soon as it opens.
+The palette shows built-in page shortcuts grouped by category once the dialog loads.
 These links stay available while the full index loads, including if it fails.
 Once loaded, every indexed page is available in its category, with shortcuts
 first and the remaining pages alphabetically. **All** includes every category;

@@ -44,6 +44,10 @@ const onIdle = (run: () => void) => {
   return () => window.clearTimeout(id);
 };
 
+const isDataSaverEnabled = () =>
+  (navigator as { connection?: { saveData?: boolean } }).connection
+    ?.saveData === true;
+
 export function SearchDialog(props: SearchDialogProps) {
   const [Dialog, setDialog] = useState<SearchDialogComponent | null>(
     () => loaded,
@@ -66,9 +70,11 @@ export function SearchDialog(props: SearchDialogProps) {
         live = false;
       };
     }
-    const { connection } = navigator as { connection?: { saveData?: boolean } };
-    if (connection?.saveData === true) return;
-    const cancel = onIdle(load);
+    if (isDataSaverEnabled()) return;
+    const cancel = onIdle(() => {
+      if (isDataSaverEnabled()) return;
+      load();
+    });
     return () => {
       live = false;
       cancel();
