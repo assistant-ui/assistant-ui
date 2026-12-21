@@ -723,3 +723,33 @@ it("discards a decision when the provider mutates the reviewed arguments in plac
   await act(() => answer(runtime.current, "call-email", { approved: true }));
   expect(stream.respond).not.toHaveBeenCalled();
 });
+
+it("answers the original review after a later turn reuses and completes the call id", async () => {
+  const { runtime, stream, rerender } = renderWithInterrupts([review]);
+  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+    "call-delete",
+  );
+  mockUseStream.mockReturnValue({
+    ...stream,
+    messages: [
+      gatedTurn,
+      { id: "h", _getType: () => "human", content: "another task" },
+      { ...gatedTurn, id: "ai-2" },
+      {
+        id: "t",
+        _getType: () => "tool",
+        tool_call_id: "call-delete",
+        content: "deleted",
+      },
+    ],
+  });
+  rerender();
+  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+    "call-delete",
+  );
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  expect(stream.respond).toHaveBeenCalledWith(
+    { decisions: [{ type: "approve" }] },
+    { interruptId: review.id },
+  );
+});

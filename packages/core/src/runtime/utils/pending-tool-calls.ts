@@ -70,7 +70,7 @@ export const matchPendingToolApproval = <
   const interrupt = interrupts?.length === 1 ? interrupts[0] : undefined;
   if (!interrupt) return empty;
 
-  // A result answers only earlier calls. Flattening by id would hide ambiguous turns.
+  // A result belongs to the nearest preceding call, even outside the bound message.
   const answered = new Set<string>();
   let match:
     | {
@@ -87,10 +87,13 @@ export const matchPendingToolApproval = <
       answered.add(part.toolCallId);
       continue;
     }
-    if (bound && part.messageId && bound.messageId !== part.messageId) continue;
     const open = part.toolCalls.filter(
       (call) => call && !answered.has(call.id),
     );
+    for (const call of part.toolCalls) {
+      if (call) answered.delete(call.id);
+    }
+    if (bound && part.messageId && bound.messageId !== part.messageId) continue;
     if (!open.length) continue;
     const gates = getGates(interrupt.value, open);
     if (!gates.length) continue;

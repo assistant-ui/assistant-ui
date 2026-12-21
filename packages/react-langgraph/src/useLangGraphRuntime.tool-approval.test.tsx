@@ -855,3 +855,51 @@ it("restores the partial review after a failed reload", async () => {
     log.mockRestore();
   }
 });
+
+it("answers the original review after a later turn reuses and completes the call id", async () => {
+  const stream = vi.fn(async function* (
+    _messages: LangChainMessage[],
+    config: { command?: LangGraphCommand },
+  ) {
+    if (config.command) {
+      yield { event: "updates", data: {} };
+      return;
+    }
+    yield { event: "messages/complete", data: [gatedTurn] };
+    yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    yield {
+      event: "messages/complete",
+      data: [
+        { id: "h", type: "human", content: "another task" },
+        {
+          ...gatedTurn,
+          id: "ai-2",
+          tool_calls: gatedTurn.tool_calls!.slice(0, 1),
+        },
+        {
+          id: "t",
+          type: "tool",
+          name: "delete_file",
+          content: "deleted",
+          status: "success",
+          tool_call_id: "call-delete",
+        },
+      ],
+    };
+  });
+  const { runtime } = renderRuntime({ stream });
+  await act(async () => {
+    runtime.current.thread.append("clean up");
+  });
+  await waitFor(() =>
+    expect(runtime.current.thread.getState().isRunning).toBe(false),
+  );
+  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+    "call-delete",
+  );
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  await act(() => answer(runtime.current, "call-email", { approved: false }));
+  expect(stream.mock.calls[1]?.[1].command).toEqual({
+    resume: { decisions: [{ type: "approve" }, { type: "reject" }] },
+  });
+});

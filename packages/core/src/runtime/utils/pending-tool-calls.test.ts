@@ -119,6 +119,9 @@ describe("matchPendingToolApproval", () => {
       );
     const original = resolve([turn], null);
     expect(original.gates).toHaveLength(1);
+    expect(resolve([turn, { ...turn }, result], original.binding).message).toBe(
+      turn,
+    );
     expect(
       resolve([turn, result, { ...turn }], original.binding).gates,
     ).toEqual([]);
