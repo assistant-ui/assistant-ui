@@ -439,7 +439,6 @@ export class PiThreadSupervisor {
   }
 
   private async waitForPendingEviction(threadId: string): Promise<void> {
-    await Promise.resolve();
     while (true) {
       const pending = this.pendingEvictions.get(threadId);
       if (!pending) return;
@@ -449,11 +448,18 @@ export class PiThreadSupervisor {
 
   private async teardownRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
+    let cleanupFailed = false;
+    let cleanupError: unknown;
     try {
       try {
-        record.uiBridge.close();
-      } finally {
-        record.unsubscribe();
+        try {
+          record.uiBridge.close();
+        } finally {
+          record.unsubscribe();
+        }
+      } catch (error) {
+        cleanupFailed = true;
+        cleanupError = error;
       }
       if (session.extensionRunner.hasHandlers("session_shutdown")) {
         await session.extensionRunner.emit({
@@ -461,6 +467,7 @@ export class PiThreadSupervisor {
           reason: "quit",
         });
       }
+      if (cleanupFailed) throw cleanupError;
     } finally {
       try {
         record.uiBridge.dismissAll();
@@ -494,7 +501,10 @@ export class PiThreadSupervisor {
   private async deleteThreadNow(threadId: string): Promise<void> {
     const pendingOpen = this.pendingOpens.get(threadId);
     pendingOpen?.controller.abort();
-    await this.waitForPendingEviction(threadId);
+    // Observe teardown completion and acquire the live record without an async gap.
+    while (this.pendingEvictions.has(threadId)) {
+      await this.pendingEvictions.get(threadId)!.catch(() => {});
+    }
     const record = this.records.get(threadId);
     const info = record ? undefined : await this.findSessionInfo(threadId);
     if (!record && !info) return;
