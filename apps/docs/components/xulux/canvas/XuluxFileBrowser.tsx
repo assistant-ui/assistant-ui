@@ -120,9 +120,10 @@ export function XuluxFileBrowser({
     if (target === "tree") {
       // Only shift focus when the narrow single-pane toggle is active.
       if (filesButton && filesButton.offsetParent === null) {
-        const selectedButton = treePaneRef.current?.querySelector<HTMLElement>(
-          '[data-selected="true"], button',
-        );
+        const tree = treePaneRef.current;
+        const selectedButton =
+          tree?.querySelector<HTMLElement>('[data-selected="true"]') ??
+          tree?.querySelector<HTMLElement>("button");
         selectedButton?.focus();
       }
       return;
