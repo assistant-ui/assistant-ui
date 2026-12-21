@@ -16,6 +16,8 @@ test.each([
   ["\\(a+b\\)", "a+b", false],
   ["\\[c\\]", "c", true],
   ["$$d$$", "d", true],
+  ["$$a\\$$b$$", "a\\$$b", true],
+  ["$$a\\\\$$", "a\\\\", true],
 ])("%s inside a line is inline math", (math, value, display) => {
   expect(inline(`Before ${math} after`)).toEqual([
     { type: "text", value: "Before " },
@@ -40,6 +42,7 @@ test("dollars inside a code span stay code", () => {
 test.each([
   ["$$\nx^2\n$$", "x^2", 3],
   ["$$x$$", "x", 1],
+  ["$$a\\$$b$$", "a\\$$b", 1],
   ["\\[\n\\int f\n\\]", "\\int f", 3],
   ["$$\nstill streaming", "still streaming", 2],
 ])("%s is a math block", (source, value, end) => {
@@ -51,6 +54,7 @@ test.each([
 test.each([
   ["$$\nx\n$$ and more", "x\n$$ and more"],
   ["$$\na $$b$$ c\n$$", "a $$b$$ c"],
+  ["$$\nx\\$$\ny\n$$", "x\\$$\ny"],
   ["$$a\n\nb\n\nc$$", "a\n\nb\n\nc"],
 ])("only a line ending in the closer closes %j", (source, value) => {
   const [block] = parseMarkdown(source).children;

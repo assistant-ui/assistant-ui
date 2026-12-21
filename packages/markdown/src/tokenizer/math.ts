@@ -41,8 +41,9 @@ const singleDollarEnd = (src: string, start: number, max: number) => {
   return -1;
 };
 
-// `\\` is an escaped backslash, so a `\)` or `\]` whose backslash is itself
-// escaped by an odd run of backslashes is content, not a closer.
+// `\\` is an escaped backslash, so a closer whose first character is escaped
+// by an odd run of backslashes (`\)`, `\]`, or the first `$` of `$$`) is
+// content, not a closer.
 const escapedCloser = (src: string, at: number) => {
   let backslashes = 0;
   while (src.charCodeAt(at - 1 - backslashes) === BACKSLASH) backslashes++;
@@ -104,7 +105,7 @@ const mathInline = (state: StateInline, silent: boolean): boolean => {
   if (code !== DOLLAR) return false;
   if (src.charCodeAt(start + 1) === DOLLAR) {
     const end = findCloser(state, "$$", start, () =>
-      src.indexOf("$$", start + 2),
+      findEscapedCloser(src, "$$", start + 2),
     );
     if (end === -1 || end + 2 > max || end === start + 2) return false;
     return pushInline(state, src.slice(start + 2, end), "$$", end + 2, silent);
@@ -143,8 +144,7 @@ const mathBlock = (
 
   let content: string;
   let nextLine = startLine + 1;
-  const sameLine =
-    close === "\\]" ? findEscapedCloser(rest, close, 0) : rest.indexOf(close);
+  const sameLine = findEscapedCloser(rest, close, 0);
   if (sameLine !== -1) {
     if (
       rest.slice(sameLine + close.length).trim() ||
@@ -170,7 +170,7 @@ const mathBlock = (
       const line = state.src.slice(lineStart, lineEnd).trimEnd();
       if (
         line.endsWith(close) &&
-        (close !== "\\]" || !escapedCloser(line, line.length - close.length))
+        !escapedCloser(line, line.length - close.length)
       ) {
         closeLine = nextLine;
         closeAt = lineStart + line.length - close.length;
