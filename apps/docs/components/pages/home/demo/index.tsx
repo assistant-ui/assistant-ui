@@ -5,10 +5,14 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { AgentbaseLink } from "@/components/pages/home/agentbase-link";
+import usageToolkit from "@/lib/usage-toolkit";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
 import { useFullscreenOverlay } from "./fullscreen";
 import { GenerativeUIInstructions, generativeUI } from "./generative-ui";
 import { DemoShell, type DemoView } from "./shell";
+
+// The demo counts conversations, so it adds the usage tool to its own toolkit.
+const HOME_DEMO_TOOLKIT = { ...usageToolkit, ...generativeUI.toolkit };
 
 export function HomeDemo(): ReactNode {
   const { expanded, toggle, overlayRef } = useFullscreenOverlay();
@@ -35,7 +39,7 @@ export function HomeDemo(): ReactNode {
           devtools={false}
           followUps
           countConversations
-          toolkit={generativeUI.toolkit}
+          toolkit={HOME_DEMO_TOOLKIT}
         >
           <GenerativeUIInstructions />
           {expanded
