@@ -380,22 +380,31 @@ describe("PiThreadSupervisor eviction", () => {
 
     await supervisor.setThinkingLevel(threadId, "off");
     const evicting = supervisor.evictThread(threadId);
-    await shutdownStartedPromise;
+    try {
+      await Promise.race([
+        shutdownStartedPromise,
+        evicting.then(() => {
+          throw new Error("evictThread finished before session_shutdown ran");
+        }),
+      ]);
 
-    const reopening = supervisor.setThinkingLevel(threadId, "off");
-    await Promise.resolve();
-    expect(configureSession).toHaveBeenCalledTimes(1);
-    expect(events).toEqual(["start", "shutdown:start"]);
+      const reopening = supervisor.setThinkingLevel(threadId, "off");
+      await Promise.resolve();
+      expect(configureSession).toHaveBeenCalledTimes(1);
+      expect(events).toEqual(["start", "shutdown:start"]);
 
-    releaseShutdown();
-    await Promise.all([evicting, reopening]);
-    expect(configureSession).toHaveBeenCalledTimes(2);
-    expect(events).toEqual([
-      "start",
-      "shutdown:start",
-      "shutdown:end",
-      "start",
-    ]);
+      releaseShutdown();
+      await Promise.all([evicting, reopening]);
+      expect(configureSession).toHaveBeenCalledTimes(2);
+      expect(events).toEqual([
+        "start",
+        "shutdown:start",
+        "shutdown:end",
+        "start",
+      ]);
+    } finally {
+      releaseShutdown();
+    }
   });
 
   it("keeps eviction nonfatal when a session_shutdown handler throws", async () => {

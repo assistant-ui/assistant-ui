@@ -213,7 +213,7 @@ export class PiThreadSupervisor {
   }
 
   async getThread(threadId: string): Promise<PiThreadSnapshot> {
-    await this.pendingEvictions.get(threadId)?.catch(() => {});
+    await this.waitForPendingEviction(threadId);
     const live = this.records.get(threadId);
     if (live) return this.snapshotOf(live);
     const info = await this.findSessionInfo(threadId);
@@ -336,7 +336,7 @@ export class PiThreadSupervisor {
   }
 
   async renameThread(threadId: string, title: string): Promise<void> {
-    await this.pendingEvictions.get(threadId)?.catch(() => {});
+    await this.waitForPendingEviction(threadId);
     const record = this.records.get(threadId);
     if (record) {
       record.session.setSessionName(title);
@@ -428,6 +428,14 @@ export class PiThreadSupervisor {
     return eviction;
   }
 
+  private async waitForPendingEviction(threadId: string): Promise<void> {
+    while (true) {
+      const pending = this.pendingEvictions.get(threadId);
+      if (!pending) return;
+      await pending.catch(() => {});
+    }
+  }
+
   private async evictRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
     try {
@@ -470,7 +478,7 @@ export class PiThreadSupervisor {
   private async deleteThreadNow(threadId: string): Promise<void> {
     const pendingOpen = this.pendingOpens.get(threadId);
     pendingOpen?.controller.abort();
-    await this.pendingEvictions.get(threadId)?.catch(() => {});
+    await this.waitForPendingEviction(threadId);
     const record = this.records.get(threadId);
     const info = record ? undefined : await this.findSessionInfo(threadId);
     if (!record && !info) return;
@@ -722,7 +730,7 @@ export class PiThreadSupervisor {
     threadId: string,
     signal: AbortSignal,
   ): Promise<ThreadRecord> {
-    await this.pendingEvictions.get(threadId)?.catch(() => {});
+    await this.waitForPendingEviction(threadId);
     this.throwIfOpenCancelled(signal);
     if (this.pendingDeletes.has(threadId)) this.throwOpenCancelled();
     const info = await this.findSessionInfo(threadId);
