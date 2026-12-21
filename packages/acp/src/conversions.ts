@@ -30,6 +30,7 @@ import type {
   AcpResourceLinkContentBlock,
   AcpStopReason,
   AcpToolCallContent,
+  AcpToolCallLocation,
   AcpToolCallStatus,
   AcpToolCallUpdate,
 } from "./types";
@@ -333,13 +334,14 @@ type AcpToolCallMetadata = {
   }[];
 };
 
-const locationsOf = (locations: readonly unknown[]) =>
-  locations.flatMap((entry) =>
+const locationsOf = (locations: readonly AcpToolCallLocation[]) =>
+  (locations as readonly unknown[]).flatMap((entry) =>
     isRecord(entry) && typeof entry.path === "string"
       ? [
           {
             path: entry.path,
-            ...(typeof entry.line === "number" && { line: entry.line }),
+            ...(typeof entry.line === "number" &&
+              Number.isFinite(entry.line) && { line: entry.line }),
           },
         ]
       : [],

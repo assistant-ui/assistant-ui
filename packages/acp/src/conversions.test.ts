@@ -1001,12 +1001,18 @@ describe("applyToolCallUpdate", () => {
         "bad",
         { line: 5 },
         { path: "src/a.ts", line: "not-a-number" },
+        { path: "src/c.ts", line: Number.NaN },
+        { path: "src/d.ts", line: Number.POSITIVE_INFINITY },
         { path: "src/b.ts", line: 42 },
       ],
     });
     const part = content[0] as ToolCallMessagePart;
-    expect(part.providerMetadata?.acp).toMatchObject({
-      locations: [{ path: "src/a.ts" }, { path: "src/b.ts", line: 42 }],
-    });
+    const acp = part.providerMetadata?.acp as { locations?: unknown };
+    expect(acp.locations).toEqual([
+      { path: "src/a.ts" },
+      { path: "src/c.ts" },
+      { path: "src/d.ts" },
+      { path: "src/b.ts", line: 42 },
+    ]);
   });
 });
