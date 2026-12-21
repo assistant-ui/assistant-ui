@@ -1415,6 +1415,7 @@ describe("PiThreadSupervisor", () => {
       order.push("s1:shutdown:start");
       await deleteShutdownGate;
       order.push("s1:shutdown:end");
+      return undefined as never;
     });
     s1.dispose = vi.fn(() => {
       order.push("s1:dispose");
@@ -1440,6 +1441,7 @@ describe("PiThreadSupervisor", () => {
     s3.extensionRunner.hasHandlers = vi.fn(() => true);
     s3.extensionRunner.emit = vi.fn(async () => {
       order.push("s3:shutdown");
+      return undefined as never;
     });
     s3.dispose = vi.fn(() => {
       order.push("s3:dispose");
