@@ -689,4 +689,37 @@ it("retains the original review while another interrupt hides its approvals", as
   rerender();
   expect(toolCallPart(runtime.current, "other")).toBeDefined();
   expect(toolCallPart(runtime.current, "other")?.approval).toBeUndefined();
+
+  mockUseStream.mockReturnValue({ ...stream, messages: [gatedTurn, later] });
+  rerender();
+  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+    "call-delete",
+  );
+  expect(toolCallPart(runtime.current, "other")?.approval).toBeUndefined();
+});
+
+it("discards a decision when the provider mutates the reviewed arguments in place", async () => {
+  const args = { path: "/tmp/a" };
+  const turn = {
+    ...twoCallTurn,
+    tool_calls: twoCallTurn.tool_calls!.map((call) =>
+      call.name === "delete_file" ? { ...call, args } : call,
+    ),
+  };
+  const request = structuredClone(twoCallReview);
+  const { runtime, stream, rerender } = renderWithInterrupts([request], [turn]);
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  args.path = "/tmp/other";
+  request.value.actionRequests[0]!.args.path = args.path;
+  mockUseStream.mockReturnValue({
+    ...stream,
+    messages: [{ ...turn }],
+    interrupts: [request],
+  });
+  rerender();
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval?.approved,
+  ).toBeUndefined();
+  await act(() => answer(runtime.current, "call-email", { approved: true }));
+  expect(stream.respond).not.toHaveBeenCalled();
 });

@@ -33,7 +33,7 @@ type ReviewedCall = {
 
 export type ToolApprovalBinding = {
   readonly key: unknown;
-  readonly messageId: string | undefined;
+  readonly messageId: string | number;
   readonly calls: readonly ReviewedCall[];
 };
 
@@ -87,7 +87,7 @@ export const matchPendingToolApproval = <
       answered.add(part.toolCallId);
       continue;
     }
-    if (bound && bound.messageId !== part.messageId) continue;
+    if (bound && part.messageId && bound.messageId !== part.messageId) continue;
     const open = part.toolCalls.filter(
       (call) => call && !answered.has(call.id),
     );
@@ -103,6 +103,23 @@ export const matchPendingToolApproval = <
         calls.some((call, index) => call.id !== bound.calls[index]!.id))
     )
       continue;
+    // Local message ids change on replay. Count earlier occurrences of this call instead.
+    let messageId: string | number = part.messageId || 0;
+    if (!part.messageId) {
+      let occurrence = 0;
+      for (let j = 0; j < i; j++) {
+        const earlier = getMessage(messages[j]!);
+        if (
+          earlier &&
+          "toolCalls" in earlier &&
+          !earlier.messageId &&
+          earlier.toolCalls.some((call) => call?.id === gates[0]!.toolCallId)
+        )
+          occurrence++;
+      }
+      messageId = occurrence;
+      if (bound && bound.messageId !== messageId) continue;
+    }
     if (match) return empty;
     const unchanged =
       bound &&
@@ -115,7 +132,15 @@ export const matchPendingToolApproval = <
       });
     const binding = unchanged
       ? bound
-      : { key: interrupt.id || interrupt, messageId: part.messageId, calls };
+      : {
+          key: interrupt.id || interrupt,
+          messageId,
+          calls: calls.map(({ id, name, args }) => ({
+            id,
+            name,
+            args: JSON.parse(JSON.stringify(args)) as unknown,
+          })),
+        };
     match = { message, gates, binding };
   }
   return match ?? empty;

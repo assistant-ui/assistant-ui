@@ -676,65 +676,69 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     });
   });
 
-  it("keeps held decisions and approvals when the parent graph re-emits a subgraph interrupt and values replace messages", async () => {
-    let emitParentUpdate!: () => void;
-    const parentUpdated = new Promise<void>((resolve) => {
-      emitParentUpdate = resolve;
-    });
-    const review = { id: "int-1", ...reviewInterrupt };
-    const stream = vi.fn(async function* () {
-      yield { event: "messages/complete", data: [gatedTurn] };
-      yield {
-        event: "updates|agent:tools:1",
-        data: { __interrupt__: [review] },
-      };
-      await parentUpdated;
-      yield { event: "updates", data: { __interrupt__: [{ ...review }] } };
-      yield {
-        event: "values",
-        data: {
-          messages: [
-            { ...gatedTurn },
-            { id: "ai-2", type: "ai", content: "Parallel note" },
-          ],
-        },
-      };
-    });
-    const { runtime } = renderRuntime({ stream });
+  it.each([{ id: "int-1", ...reviewInterrupt }, reviewInterrupt])(
+    "keeps held decisions when the parent re-emits a subgraph interrupt and values replace messages",
+    async (review) => {
+      let emitParentUpdate!: () => void;
+      const parentUpdated = new Promise<void>((resolve) => {
+        emitParentUpdate = resolve;
+      });
+      const stream = vi.fn(async function* () {
+        yield { event: "messages/complete", data: [gatedTurn] };
+        yield {
+          event: "updates|agent:tools:1",
+          data: { __interrupt__: [review] },
+        };
+        await parentUpdated;
+        yield { event: "updates", data: { __interrupt__: [{ ...review }] } };
+        yield {
+          event: "values",
+          data: {
+            messages: [
+              { ...gatedTurn },
+              { id: "ai-2", type: "ai", content: "Parallel note" },
+            ],
+          },
+        };
+      });
+      const { runtime } = renderRuntime({ stream });
 
-    act(() => {
-      runtime.current.thread.append("clean up");
-    });
-    await waitFor(() =>
+      act(() => {
+        runtime.current.thread.append("clean up");
+      });
+      await waitFor(() =>
+        expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+          id: "call-delete",
+          prompt: "Delete /tmp/a?",
+        }),
+      );
+
+      await act(() =>
+        answer(runtime.current, "call-delete", { approved: true }),
+      );
       expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
         id: "call-delete",
         prompt: "Delete /tmp/a?",
-      }),
-    );
+        approved: true,
+      });
 
-    await act(() => answer(runtime.current, "call-delete", { approved: true }));
-    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
-      id: "call-delete",
-      prompt: "Delete /tmp/a?",
-      approved: true,
-    });
-
-    await act(async () => {
-      emitParentUpdate();
-    });
-    await waitFor(() =>
-      expect(runtime.current.thread.getState().isRunning).toBe(false),
-    );
-    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
-      id: "call-delete",
-      prompt: "Delete /tmp/a?",
-      approved: true,
-    });
-    expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
-      id: "call-email",
-      prompt: "Send the email?",
-    });
-  });
+      await act(async () => {
+        emitParentUpdate();
+      });
+      await waitFor(() =>
+        expect(runtime.current.thread.getState().isRunning).toBe(false),
+      );
+      expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+        id: "call-delete",
+        prompt: "Delete /tmp/a?",
+        approved: true,
+      });
+      expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
+        id: "call-email",
+        prompt: "Send the email?",
+      });
+    },
+  );
 
   it("does not attach a pending review to an earlier turn whose matching call already has a tool result", async () => {
     const stream = vi.fn(async function* () {
@@ -781,24 +785,43 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
   });
 });
 
-it("keeps the approval when values replace a message without a server id", async () => {
-  const turn = { type: "ai", content: "", tool_calls: gatedTurn.tool_calls };
-  const stream = vi.fn(async function* () {
-    yield { event: "messages/complete", data: [turn] };
-    yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
-    yield { event: "values", data: { messages: [{ ...turn }] } };
-  });
-  const { runtime } = renderRuntime({ stream });
-  await act(async () => {
-    runtime.current.thread.append("clean up");
-  });
-  await waitFor(() =>
-    expect(runtime.current.thread.getState().isRunning).toBe(false),
-  );
-  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
-    "call-delete",
-  );
-});
+it.each(["messages/complete", "messages"])(
+  "keeps the approval when values replace a %s message without a server id",
+  async (event) => {
+    const turn = { type: "ai", content: "", tool_calls: gatedTurn.tool_calls };
+    const stream = vi.fn(async function* () {
+      yield {
+        event,
+        data:
+          event === "messages"
+            ? [
+                {
+                  ...turn,
+                  tool_call_chunks: turn.tool_calls!.map((call, index) => ({
+                    ...call,
+                    index,
+                    args: JSON.stringify(call.args),
+                  })),
+                },
+                {},
+              ]
+            : [turn],
+      };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+      yield { event: "values", data: { messages: [{ ...turn }] } };
+    });
+    const { runtime } = renderRuntime({ stream });
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().isRunning).toBe(false),
+    );
+    expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+      "call-delete",
+    );
+  },
+);
 
 it("restores the partial review after a failed reload", async () => {
   const stream = vi.fn(async function* () {

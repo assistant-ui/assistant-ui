@@ -582,7 +582,7 @@ agent = create_agent(
 - Each action request's `description` becomes the approval prompt.
 - When one model turn gates several calls, each call shows its own approval. The run resumes through `useStream().respond` once every gated call has an answer, with one decision per call in the order the middleware listed them.
 
-If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with the hooks above. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, a review that cannot be matched to a single assistant message with pending tool calls, and more than one pending interrupt. If a staged edit shows different arguments for the same tool call, the runtime hides its approval. Use the hooks for `edit` and `respond` decisions too.
+If any request in the review can't be answered with approve or reject, none of its calls show an approval and the interrupt stays with the hooks above. That covers a call whose `allowed_decisions` lacks `approve` or `reject`, a middleware with `interrupt_mode="per_call"`, an interrupt that isn't a `HumanInTheLoopMiddleware` review, a review that cannot be matched to a single assistant message with pending tool calls, and more than one pending interrupt. If a staged edit shows different arguments for the same tool call, none of the calls in that review show approval buttons. Use the hooks for `edit` and `respond` decisions too.
 
 ## Tool calls
 

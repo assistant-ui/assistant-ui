@@ -6128,7 +6128,7 @@ type ToolApprovalAnswer = {
 
 type ToolApprovalBinding = {
   readonly key: unknown;
-  readonly messageId: string | undefined;
+  readonly messageId: string | number;
   readonly calls: readonly ReviewedCall[];
 };
 

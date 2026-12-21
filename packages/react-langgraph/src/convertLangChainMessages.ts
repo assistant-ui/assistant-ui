@@ -492,16 +492,23 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
             const matchingToolCallChunk = chunk.id
               ? toolCallChunksById.get(chunk.id)
               : toolCallChunksByIndex.get(fallbackIndex);
-            const { args, argsText } = resolveToolCallArgs({
-              chunk,
-              matchingToolCallChunk,
-              messageId: message.id,
-              toolArgsKeyOrderCache: metadata.toolArgsKeyOrderCache,
-              toolCallId,
-            });
             const approval = chunk.id
               ? getToolApprovals(message, metadata)?.get(chunk.id)
               : undefined;
+
+            const { args, argsText } = approval
+              ? serializeToolCallArgs(
+                  chunk.args,
+                  metadata.toolArgsKeyOrderCache,
+                  getToolArgsCacheKey(message.id, "tool", toolCallId),
+                )
+              : resolveToolCallArgs({
+                  chunk,
+                  matchingToolCallChunk,
+                  messageId: message.id,
+                  toolArgsKeyOrderCache: metadata.toolArgsKeyOrderCache,
+                  toolCallId,
+                });
 
             return {
               type: "tool-call",

@@ -36,6 +36,7 @@ import { useAui } from "@assistant-ui/store";
 import {
   abortableIterable,
   invokeUserCallback,
+  isJSONValueEqual,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -131,6 +132,14 @@ const mergeInterrupts = (
   current: readonly LangGraphInterruptState[],
   incoming: readonly LangGraphInterruptState[],
 ): readonly LangGraphInterruptState[] => {
+  if (
+    current.length === 1 &&
+    incoming.length === 1 &&
+    !current[0]?.id &&
+    !incoming[0]?.id &&
+    isJSONValueEqual(current[0], incoming[0])
+  )
+    return current;
   const merged = new Map<string, LangGraphInterruptState>();
   for (const interrupt of [...current, ...incoming]) {
     if (interrupt?.id == null) return incoming;

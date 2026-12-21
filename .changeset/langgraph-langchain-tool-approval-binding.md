@@ -4,4 +4,4 @@
 "@assistant-ui/react-langchain": patch
 ---
 
-keep tool approvals on the reviewed calls across parallel messages, restored history, and staged edits. leave ambiguous reviews to the interrupt hooks.
+keep Allow and Deny on the reviewed tool calls when a stream adds or replaces messages. discard earlier decisions if the tool or its arguments change.

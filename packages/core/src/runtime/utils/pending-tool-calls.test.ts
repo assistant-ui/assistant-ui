@@ -102,4 +102,25 @@ describe("matchPendingToolApproval", () => {
     expect(match([first, second]).binding).toBeNull();
     expect(match([first, { ...first, id: "b" }]).binding).toBeNull();
   });
+
+  it("keeps an idless review from moving to a later reuse of the call id after a result", () => {
+    const turn = { toolCalls: first.calls, messageId: undefined };
+    const result = { toolCallId: "call-1" };
+    const resolve = (
+      messages: (typeof turn | typeof result)[],
+      previous: ToolApprovalBinding | null,
+    ) =>
+      matchPendingToolApproval(
+        [{ id: "review" }],
+        previous,
+        messages,
+        (message) => message,
+        (_, calls) => calls.map((call) => ({ toolCallId: call.id })),
+      );
+    const original = resolve([turn], null);
+    expect(original.gates).toHaveLength(1);
+    expect(
+      resolve([turn, result, { ...turn }], original.binding).gates,
+    ).toEqual([]);
+  });
 });
