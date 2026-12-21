@@ -31,8 +31,18 @@ test.each([
   ["range $5-$10", "range $5-$10"],
   ["a $ b $ c", "a $ b $ c"],
   ["\\$5 and \\$6", "$5 and $6"],
+  ["Before $$a\\$$ after", "Before $$a$$ after"],
+  ["Before $$a$ b$ after", "Before $$a$ b$ after"],
 ])("%s stays text", (source, value) => {
   expect(inline(source)).toEqual([{ type: "text", value }]);
+});
+
+test("an escaped dollar does not block the single-dollar math after it", () => {
+  expect(inline("Before \\$$a$ after")).toEqual([
+    { type: "text", value: "Before $" },
+    { type: "mathInline", value: "a", display: false },
+    { type: "text", value: " after" },
+  ]);
 });
 
 test("dollars inside a code span stay code", () => {

@@ -80,6 +80,11 @@ const findCloser = (
   return end;
 };
 
+// The second `$` of an unmatched `$$` opener is part of that opener, so the
+// tokenizer's retry at that position must not reinterpret it as the start of
+// single-dollar math.
+const unmatchedDisplaySeconds = new WeakMap<StateInline, Set<number>>();
+
 const mathInline = (state: StateInline, silent: boolean): boolean => {
   const { src, pos: start, posMax: max } = state;
   const code = src.charCodeAt(start);
@@ -107,9 +112,16 @@ const mathInline = (state: StateInline, silent: boolean): boolean => {
     const end = findCloser(state, "$$", start, () =>
       findEscapedCloser(src, "$$", start + 2),
     );
-    if (end === -1 || end + 2 > max || end === start + 2) return false;
+    if (end === -1) {
+      const seconds = unmatchedDisplaySeconds.get(state) ?? new Set<number>();
+      seconds.add(start + 1);
+      unmatchedDisplaySeconds.set(state, seconds);
+      return false;
+    }
+    if (end + 2 > max || end === start + 2) return false;
     return pushInline(state, src.slice(start + 2, end), "$$", end + 2, silent);
   }
+  if (unmatchedDisplaySeconds.get(state)?.has(start)) return false;
   if (isSpace(src.charCodeAt(start + 1))) return false;
   const end = findCloser(state, "$", start, () =>
     singleDollarEnd(src, start, max),
