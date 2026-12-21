@@ -183,6 +183,15 @@ const sessionEventsOf = (session: unknown): SessionEvent[] =>
     ? session.events.filter(isRecord)
     : [];
 
+const eventLogKey = (events: SessionEvent[]): string =>
+  events
+    .map((event) =>
+      typeof event.id === "string"
+        ? event.id
+        : `${String(eventInvocationId(event))}:${String(event.author)}`,
+    )
+    .join("\n");
+
 /** The user input that started an invocation, for resubmitting it on reload. */
 const readCheckpointInput = (
   events: SessionEvent[],
@@ -255,7 +264,13 @@ const withoutSharedStateDelta = (event: SessionEvent): SessionEvent => {
  * only. The fallback refuses when a discarded invocation changed artifacts,
  * because artifact versions cannot be rolled back through the session
  * service, and it restores the original session when recreation fails
- * after the delete, so a failed rewind never loses history.
+ * after the delete, so a failed rewind never loses history. The fallback
+ * re-reads the session immediately before deleting it and aborts when the
+ * event log changed since the snapshot, because the session-service
+ * interface offers no cross-process lock or compare-and-swap: a writer in
+ * another process appending between snapshot and delete would otherwise
+ * lose its turn to the replay. Sessions shared across processes should
+ * use a runner with `rewindAsync`, whose storage layer owns that race.
  */
 const rewindRunnerSession = async (
   runner: AdkRunner,
@@ -304,7 +319,22 @@ const rewindRunnerSession = async (
     }
     const initialState = untouchedSessionState(session, events);
     let deleted = false;
-    const rebuild = async (replay: SessionEvent[]) => {
+    const rebuild = async (
+      replay: SessionEvent[],
+      validateSnapshot = false,
+    ) => {
+      if (validateSnapshot) {
+        const current = await sessionService.getSession({
+          appName,
+          userId,
+          sessionId,
+        });
+        if (eventLogKey(sessionEventsOf(current)) !== eventLogKey(events)) {
+          throw new Error(
+            "ADK session rewind aborted: the session changed after it was read, so the fallback would discard events it never saw. Retry the edit, or use Runner.rewindAsync for sessions shared across processes.",
+          );
+        }
+      }
       await sessionService.deleteSession!({ appName, userId, sessionId });
       deleted = true;
       const rebuilt = await sessionService.createSession({
@@ -321,7 +351,7 @@ const rewindRunnerSession = async (
       }
     };
     try {
-      await rebuild(events.slice(0, checkpointIndex));
+      await rebuild(events.slice(0, checkpointIndex), true);
     } catch (error) {
       if (!deleted) throw error;
       try {
@@ -449,14 +479,13 @@ export function createAdkApiRoute(
       ? await options.resolveStateDelta(req, parsed.stateDelta)
       : undefined;
 
-    await ensureRunnerSession(options.runner, userId, sessionId);
-
     const releaseSessionLock = await acquireSessionLock(
       options.runner,
       userId,
       sessionId,
     );
     try {
+      await ensureRunnerSession(options.runner, userId, sessionId);
       const checkpointId = parsed.config.checkpointId;
       if (checkpointId !== undefined) {
         const input = await rewindRunnerSession(

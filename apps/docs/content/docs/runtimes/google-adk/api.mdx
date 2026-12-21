@@ -123,7 +123,10 @@ service to provide `deleteSession` and `appendEvent`; that fallback refuses
 when a discarded invocation changed artifacts, because artifact versions can
 only be rolled back by `rewindAsync`. When the rewind cannot be applied, the
 route fails the request instead of running the replacement against the history
-it was meant to replace.
+it was meant to replace. Runs and rewinds for one session are serialized within
+the server process, including session creation; the recreate fallback re-reads
+the session before deleting it and aborts if the event log changed, so prefer
+`rewindAsync` when several processes share one persistent session service.
 Authenticate the request when resolving `userId`, because a client-provided
 session ID is an identifier rather than authorization. Static IDs are intended
 only for local, single-user development.
