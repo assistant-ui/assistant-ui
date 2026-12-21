@@ -11,9 +11,9 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.120",
-    "@ai-sdk/google": "^4.0.139",
-    "@ai-sdk/openai": "^4.0.134",
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/openai": "^4.0.141",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/react-markdown": "workspace:*",
@@ -23,11 +23,11 @@
     "@lexical/react": "^0.54.0",
     "@lexical/rich-text": "^0.54.0",
     "@lexical/selection": "^0.54.0",
-    "ai": "^7.1.5",
+    "ai": "^7.1.15",
     "class-variance-authority": "^0.7.1",
     "lexical": "^0.54.0",
-    "lucide-react": "^1.91.0",
-    "next": "^16.5.2",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tw-shimmer": "workspace:*",
@@ -40,7 +40,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
-    "tw-animate-css": "^1.4.0",
+    "tw-animate-css": "^1.5.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

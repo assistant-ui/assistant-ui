@@ -55,7 +55,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "markdown-it": "^15.1.0"
+    "markdown-it": "^15.1.1"
   },
   "peerDependencies": {
     "@types/react": "*",
@@ -92,10 +92,10 @@
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-native": "^0.89.0",
-    "react-native-web": "^0.21.4",
+    "react-native": "^0.89.1",
+    "react-native-web": "^0.22.0",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "homepage": "https://www.assistant-ui.com/",
   "repository": {

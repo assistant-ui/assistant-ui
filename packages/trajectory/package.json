@@ -61,11 +61,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@types/hast": "^3.0.5",
     "@types/unist": "^3.0.3",
     "cmdfold": "workspace:^",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.94.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-hast": "^13.2.2",
@@ -98,7 +98,7 @@
     "@assistant-ui/x-buildutils": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
-    "hast-util-to-html": "^9.0.5",
+    "hast-util-to-html": "^9.0.7",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

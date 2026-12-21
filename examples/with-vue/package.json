@@ -14,16 +14,16 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
     "@assistant-ui/vue": "workspace:*",
-    "@lucide/vue": "^1.91.0",
-    "vue": "^3.5.47"
+    "@lucide/vue": "^1.94.0",
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.3",
-    "vue-tsc": "^3.4.1"
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.4"
   }
 }

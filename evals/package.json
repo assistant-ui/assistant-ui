@@ -20,14 +20,14 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "ai": "^7.1.5",
+    "ai": "^7.1.15",
     "generative-frame": "workspace:*",
     "postcss": "^8.5.35",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "rolldown": "^1.5.0",
+    "rolldown": "^1.5.1",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
   }
