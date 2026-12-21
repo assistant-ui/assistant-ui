@@ -35,6 +35,7 @@ type ThreadFixture = {
   remoteId: string;
   title?: string | undefined;
   lastMessageAt?: Date | undefined;
+  status?: "regular" | "archived" | undefined;
 };
 
 const makeAdapter = (
@@ -612,5 +613,77 @@ describe("ThreadList rename", () => {
 
     await waitFor(() => expect(adapter.rename).toHaveBeenCalled());
     expect(slots(container, "item-rename")).toHaveLength(1);
+  });
+});
+
+describe("ThreadList archived threads", () => {
+  it("hides the archived section when no threads are archived", async () => {
+    const adapter = makeAdapter(withTitles("Active chat"));
+    const { container } = renderThreadList(adapter);
+
+    await waitFor(() => expect(slots(container, "item-title")).toHaveLength(1));
+    expect(slots(container, "archived")).toHaveLength(0);
+  });
+
+  it("toggles a collapsed archived section and unarchives through the row menu", async () => {
+    const adapter = makeAdapter([
+      { remoteId: "t0", title: "Active chat", status: "regular" },
+      { remoteId: "a0", title: "Old project", status: "archived" },
+      { remoteId: "a1", title: "Older notes", status: "archived" },
+    ]);
+    const { container } = renderThreadList(adapter);
+
+    await waitFor(() =>
+      expect(texts(container, "archived-trigger")).toEqual(["Archived (2)"]),
+    );
+    expect(texts(container, "item-title")).toEqual(["Active chat"]);
+
+    const trigger = slots(container, "archived-trigger")[0]!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() =>
+      expect(texts(container, "item-title")).toEqual([
+        "Active chat",
+        "Old project",
+        "Older notes",
+      ]),
+    );
+
+    const archivedMoreButtons = slots(
+      slots(container, "archived-items")[0]!,
+      "item-more",
+    );
+    fireEvent.keyDown(archivedMoreButtons[0]!, { key: "Enter" });
+    await waitFor(() =>
+      expect(texts(document.body, "item-more-item")).toEqual([
+        "Rename",
+        "Unarchive",
+        "Delete",
+      ]),
+    );
+
+    fireEvent.click(slots(document.body, "item-more-item")[1]!);
+    await waitFor(() => expect(adapter.unarchive).toHaveBeenCalledWith("a0"));
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(slots(container, "archived-items")).toHaveLength(0);
+  });
+
+  it("shows the archived section even when no regular threads remain", async () => {
+    const adapter = makeAdapter([
+      { remoteId: "a0", title: "Archived only", status: "archived" },
+    ]);
+    const { container } = renderThreadList(adapter);
+
+    await waitFor(() =>
+      expect(texts(container, "archived-trigger")).toEqual(["Archived (1)"]),
+    );
+    fireEvent.click(slots(container, "archived-trigger")[0]!);
+    await waitFor(() =>
+      expect(texts(container, "item-title")).toEqual(["Archived only"]),
+    );
   });
 });
