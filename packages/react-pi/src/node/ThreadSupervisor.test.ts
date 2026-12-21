@@ -1364,6 +1364,36 @@ describe("PiThreadSupervisor", () => {
     resolvePrompt();
   });
 
+  it.each(["delete", "dispose"] as const)(
+    "disconnects session events before shutdown on %s",
+    async (operation) => {
+      const session = createLiveSession(vi.fn(async () => {}));
+      session.extensionRunner.hasHandlers = vi.fn(() => true);
+      vi.spyOn(session.extensionRunner, "emit").mockImplementation(async () => {
+        session.emitSessionEvent({ type: "agent_start" });
+        return undefined;
+      });
+      sdk.create.mockReturnValue({});
+      sdk.createAgentSession.mockResolvedValue({ session });
+      sdk.unlink.mockResolvedValue(undefined);
+      const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+      await supervisor.createThread();
+      const listener = vi.fn();
+      const disconnect = supervisor.subscribe("t1", listener);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalled());
+      const beforeShutdown = listener.mock.calls.length;
+      try {
+        if (operation === "delete") await supervisor.deleteThread("t1");
+        else await supervisor.dispose();
+        expect(session.extensionRunner.emit).toHaveBeenCalled();
+        expect(listener).toHaveBeenCalledTimes(beforeShutdown);
+      } finally {
+        disconnect();
+        await supervisor.dispose();
+      }
+    },
+  );
+
   it("emits session_shutdown before disposing on deleteThread and still disposes and unlinks if shutdown throws", async () => {
     const order: string[] = [];
     const session = createLiveSession(vi.fn(async () => {}));
@@ -1392,8 +1422,8 @@ describe("PiThreadSupervisor", () => {
       "shutdown failed",
     );
     expect(order).toEqual([
-      "emit:session_shutdown",
       "unsubscribe",
+      "emit:session_shutdown",
       "dispose",
       "unlink",
     ]);
@@ -1411,11 +1441,11 @@ describe("PiThreadSupervisor", () => {
     (s1 as { sessionFile: string }).sessionFile =
       "/ws/.pi/agent/sessions/t1.jsonl";
     s1.extensionRunner.hasHandlers = vi.fn(() => true);
-    s1.extensionRunner.emit = vi.fn(async () => {
+    vi.spyOn(s1.extensionRunner, "emit").mockImplementation(async () => {
       order.push("s1:shutdown:start");
       await deleteShutdownGate;
       order.push("s1:shutdown:end");
-      return undefined as never;
+      return undefined;
     });
     s1.dispose = vi.fn(() => {
       order.push("s1:dispose");
@@ -1439,9 +1469,9 @@ describe("PiThreadSupervisor", () => {
     (s3 as { sessionFile: string }).sessionFile =
       "/ws/.pi/agent/sessions/t3.jsonl";
     s3.extensionRunner.hasHandlers = vi.fn(() => true);
-    s3.extensionRunner.emit = vi.fn(async () => {
+    vi.spyOn(s3.extensionRunner, "emit").mockImplementation(async () => {
       order.push("s3:shutdown");
-      return undefined as never;
+      return undefined;
     });
     s3.dispose = vi.fn(() => {
       order.push("s3:dispose");
@@ -1460,22 +1490,25 @@ describe("PiThreadSupervisor", () => {
     await supervisor.createThread();
 
     const deleting = supervisor.deleteThread("t1");
-    await vi.waitFor(() => {
-      expect(order).toContain("s1:shutdown:start");
-    });
 
     let disposed = false;
     const disposing = supervisor.dispose().then(() => {
       disposed = true;
+    });
+    let disposedAgain = false;
+    const disposingAgain = supervisor.dispose().then(() => {
+      disposedAgain = true;
     });
     await vi.waitFor(() => {
       expect(s2.dispose).toHaveBeenCalledTimes(1);
       expect(s3.dispose).toHaveBeenCalledTimes(1);
     });
     expect(disposed).toBe(false);
+    expect(disposedAgain).toBe(false);
+    expect(sdk.unlink).not.toHaveBeenCalled();
 
     releaseDeleteShutdown();
-    await Promise.all([deleting, disposing]);
+    await Promise.all([deleting, disposing, disposingAgain]);
     expect(disposed).toBe(true);
     expect(s1.dispose).toHaveBeenCalledTimes(1);
     expect(order).toContain("s2:shutdown");

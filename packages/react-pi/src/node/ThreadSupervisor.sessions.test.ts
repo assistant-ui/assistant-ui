@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
+import {
+  access,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -487,6 +494,11 @@ describe("PiThreadSupervisor eviction", () => {
   it("emits session_shutdown with reason quit before deleting a live thread", async () => {
     vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const events: string[] = [];
+    const sessionFile = customSession.getSessionFile()!;
+    let releaseShutdown!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseShutdown = resolve;
+    });
     const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
       const settingsManager = SettingsManager.inMemory();
       const resourceLoader = new DefaultResourceLoader({
@@ -502,8 +514,11 @@ describe("PiThreadSupervisor eviction", () => {
             pi.on("session_start", () => {
               events.push("start");
             });
-            pi.on("session_shutdown", (event) => {
+            pi.on("session_shutdown", async (event) => {
+              await access(sessionFile);
               events.push(`shutdown:${event.reason}`);
+              await gate;
+              await access(sessionFile);
             });
           },
         ],
@@ -520,9 +535,17 @@ describe("PiThreadSupervisor eviction", () => {
     const threadId = customSession.getSessionId();
 
     await supervisor.setThinkingLevel(threadId, "off");
-    await supervisor.deleteThread(threadId);
-
-    expect(events).toEqual(["start", "shutdown:quit"]);
+    const deleting = supervisor.deleteThread(threadId);
+    try {
+      await vi.waitFor(() => {
+        expect(events).toEqual(["start", "shutdown:quit"]);
+      });
+      await access(sessionFile);
+    } finally {
+      releaseShutdown();
+      await deleting;
+    }
+    await expect(access(sessionFile)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("emits session_shutdown with reason quit for every live thread on dispose", async () => {

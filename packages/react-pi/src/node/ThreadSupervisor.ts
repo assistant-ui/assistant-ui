@@ -439,6 +439,7 @@ export class PiThreadSupervisor {
   }
 
   private async waitForPendingEviction(threadId: string): Promise<void> {
+    await Promise.resolve();
     while (true) {
       const pending = this.pendingEvictions.get(threadId);
       if (!pending) return;
@@ -449,7 +450,11 @@ export class PiThreadSupervisor {
   private async teardownRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
     try {
-      record.uiBridge.close();
+      try {
+        record.uiBridge.close();
+      } finally {
+        record.unsubscribe();
+      }
       if (session.extensionRunner.hasHandlers("session_shutdown")) {
         await session.extensionRunner.emit({
           type: "session_shutdown",
@@ -458,13 +463,9 @@ export class PiThreadSupervisor {
       }
     } finally {
       try {
-        record.unsubscribe();
+        record.uiBridge.dismissAll();
       } finally {
-        try {
-          record.uiBridge.dismissAll();
-        } finally {
-          session.dispose();
-        }
+        session.dispose();
       }
     }
   }
@@ -590,8 +591,19 @@ export class PiThreadSupervisor {
     const liveRecords = [...this.records.values()];
     this.records.clear();
     this.recordsBySessionFile.clear();
+    const teardowns = liveRecords.map((record) => {
+      const teardown = Promise.resolve()
+        .then(() => this.teardownRecord(record))
+        .finally(() => {
+          if (this.pendingEvictions.get(record.threadId) === teardown) {
+            this.pendingEvictions.delete(record.threadId);
+          }
+        });
+      this.pendingEvictions.set(record.threadId, teardown);
+      return teardown;
+    });
     await Promise.allSettled([
-      ...liveRecords.map((record) => this.teardownRecord(record)),
+      ...teardowns,
       ...this.pendingEvictions.values(),
       ...this.pendingDeletes.values(),
     ]);
