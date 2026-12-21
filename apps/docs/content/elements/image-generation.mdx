@@ -102,36 +102,45 @@ export function Generation() {
 `ImageGeneration` never receives the resulting URL, so hold it separately and swap in a real image renderer once it arrives. Keep regeneration available beside the result:
 
 ```tsx
-const [imageUrl, setImageUrl] = useState<string | null>(null);
+import { useCallback, useEffect, useState } from "react";
 
-const regenerate = useCallback(async () => {
-  setGenerating(true);
+import { ImageGeneration } from "@/components/assistant-ui/elements/image-generation";
+import { generateImage } from "@/lib/generate-image";
 
-  try {
-    const url = await generateImage(prompt);
-    setImageUrl(url);
-  } finally {
-    setGenerating(false);
-  }
-}, [prompt]);
+export function Generation() {
+  const prompt = "A calm mountain lake at dawn";
+  const [generating, setGenerating] = useState(true);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
 
-useEffect(() => {
-  void regenerate();
-}, [regenerate]);
+  const regenerate = useCallback(async () => {
+    setGenerating(true);
 
-return imageUrl && !generating ? (
-  <figure>
-    <img src={imageUrl} alt={prompt} />
-    <figcaption>
-      <span>{prompt}</span>
-      <button type="button" onClick={() => void regenerate()}>
-        Regenerate image
-      </button>
-    </figcaption>
-  </figure>
-) : (
-  <ImageGeneration prompt={prompt} generating={generating} />
-);
+    try {
+      const url = await generateImage(prompt);
+      setImageUrl(url);
+    } finally {
+      setGenerating(false);
+    }
+  }, [prompt]);
+
+  useEffect(() => {
+    void regenerate();
+  }, [regenerate]);
+
+  return imageUrl && !generating ? (
+    <figure>
+      <img src={imageUrl} alt={prompt} />
+      <figcaption>
+        <span>{prompt}</span>
+        <button type="button" onClick={() => void regenerate()}>
+          Regenerate image
+        </button>
+      </figcaption>
+    </figure>
+  ) : (
+    <ImageGeneration prompt={prompt} generating={generating} />
+  );
+}
 ```
 
   </Step>

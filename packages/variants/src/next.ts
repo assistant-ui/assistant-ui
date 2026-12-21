@@ -101,4 +101,9 @@ export const createVariantsRoutes = (options: VariantsRouteOptions = {}) => {
   return { GET: route, POST: route, DELETE: route };
 };
 
-export const { GET, POST, DELETE } = createVariantsRoutes();
+const routes = createVariantsRoutes();
+
+// A destructured export is published as a binding pattern, not named constants.
+export const GET = routes.GET,
+  POST = routes.POST,
+  DELETE = routes.DELETE;

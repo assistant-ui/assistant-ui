@@ -12,138 +12,6 @@ import { TextareaAutosizeProps } from "react-textarea-autosize";
 
 import { StoreApi } from "zustand";
 
-declare const { useThreadViewport, useThreadViewportStore }: {
-  useThreadViewport: {
-    (): ThreadViewportState;
-    <TSelected>(selector: (state: ThreadViewportState) => TSelected): TSelected;
-    (options: {
-      optional: true;
-    }): ThreadViewportState | null;
-    <TSelected>(options: {
-      optional: true;
-      selector?: (state: ThreadViewportState) => TSelected;
-    }): TSelected | null;
-  };
-} & {
-  useThreadViewportStore: {
-    (): ReadonlyStore<ThreadViewportState>;
-    (options: {
-      optional: true;
-    }): ReadonlyStore<ThreadViewportState> | null;
-  };
-};
-
-declare const { useSmoothStatus, useSmoothStatusStore }: {
-  useSmoothStatus: {
-    (): {
-      readonly type: "running";
-    } | {
-      readonly type: "complete";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-      readonly error?: unknown;
-    } | {
-      readonly type: "requires-action";
-      readonly reason: "interrupt" | "tool-calls";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "tool-calls";
-      readonly error?: ReadonlyJSONValue;
-    };
-    <TSelected>(selector: (state: {
-      readonly type: "running";
-    } | {
-      readonly type: "complete";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-      readonly error?: unknown;
-    } | {
-      readonly type: "requires-action";
-      readonly reason: "interrupt" | "tool-calls";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "tool-calls";
-      readonly error?: ReadonlyJSONValue;
-    }) => TSelected): TSelected;
-    (options: {
-      optional: true;
-    }): {
-      readonly type: "running";
-    } | {
-      readonly type: "complete";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-      readonly error?: unknown;
-    } | {
-      readonly type: "requires-action";
-      readonly reason: "interrupt" | "tool-calls";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "tool-calls";
-      readonly error?: ReadonlyJSONValue;
-    } | null;
-    <TSelected>(options: {
-      optional: true;
-      selector?: (state: {
-        readonly type: "running";
-      } | {
-        readonly type: "complete";
-      } | {
-        readonly type: "incomplete";
-        readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-        readonly error?: unknown;
-      } | {
-        readonly type: "requires-action";
-        readonly reason: "interrupt" | "tool-calls";
-      } | {
-        readonly type: "incomplete";
-        readonly reason: "tool-calls";
-        readonly error?: ReadonlyJSONValue;
-      }) => TSelected;
-    }): TSelected | null;
-  };
-} & {
-  useSmoothStatusStore: {
-    (): ReadonlyStore<{
-      readonly type: "running";
-    } | {
-      readonly type: "complete";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-      readonly error?: unknown;
-    } | {
-      readonly type: "requires-action";
-      readonly reason: "interrupt" | "tool-calls";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "tool-calls";
-      readonly error?: ReadonlyJSONValue;
-    }>;
-    (options: {
-      optional: true;
-    }): ReadonlyStore<{
-      readonly type: "running";
-    } | {
-      readonly type: "complete";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
-      readonly error?: unknown;
-    } | {
-      readonly type: "requires-action";
-      readonly reason: "interrupt" | "tool-calls";
-    } | {
-      readonly type: "incomplete";
-      readonly reason: "tool-calls";
-      readonly error?: ReadonlyJSONValue;
-    }> | null;
-  };
-};
-
 declare namespace ActionBarMorePrimitiveContent {
   type Element = ComponentRef<typeof DropdownMenu.Content>;
   type Props = WithRenderPropProps<typeof DropdownMenu.Content> & {
@@ -7305,6 +7173,113 @@ declare const useScrollLock: <T extends HTMLElement = HTMLElement>(animatedEleme
 
 declare const useSmooth: (state: MessagePartState & (TextMessagePart | ReasoningMessagePart), smooth?: boolean | SmoothOptions) => MessagePartState & (TextMessagePart | ReasoningMessagePart);
 
+declare const useSmoothStatus: {
+  (): {
+    readonly type: "running";
+  } | {
+    readonly type: "complete";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+    readonly error?: unknown;
+  } | {
+    readonly type: "requires-action";
+    readonly reason: "interrupt" | "tool-calls";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "tool-calls";
+    readonly error?: ReadonlyJSONValue;
+  };
+  <TSelected>(selector: (state: {
+    readonly type: "running";
+  } | {
+    readonly type: "complete";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+    readonly error?: unknown;
+  } | {
+    readonly type: "requires-action";
+    readonly reason: "interrupt" | "tool-calls";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "tool-calls";
+    readonly error?: ReadonlyJSONValue;
+  }) => TSelected): TSelected;
+  (options: {
+    optional: true;
+  }): {
+    readonly type: "running";
+  } | {
+    readonly type: "complete";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+    readonly error?: unknown;
+  } | {
+    readonly type: "requires-action";
+    readonly reason: "interrupt" | "tool-calls";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "tool-calls";
+    readonly error?: ReadonlyJSONValue;
+  } | null;
+  <TSelected>(options: {
+    optional: true;
+    selector?: (state: {
+      readonly type: "running";
+    } | {
+      readonly type: "complete";
+    } | {
+      readonly type: "incomplete";
+      readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+      readonly error?: unknown;
+    } | {
+      readonly type: "requires-action";
+      readonly reason: "interrupt" | "tool-calls";
+    } | {
+      readonly type: "incomplete";
+      readonly reason: "tool-calls";
+      readonly error?: ReadonlyJSONValue;
+    }) => TSelected;
+  }): TSelected | null;
+}, useSmoothStatusStore: {
+  (): ReadonlyStore<{
+    readonly type: "running";
+  } | {
+    readonly type: "complete";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+    readonly error?: unknown;
+  } | {
+    readonly type: "requires-action";
+    readonly reason: "interrupt" | "tool-calls";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "tool-calls";
+    readonly error?: ReadonlyJSONValue;
+  }>;
+  (options: {
+    optional: true;
+  }): ReadonlyStore<{
+    readonly type: "running";
+  } | {
+    readonly type: "complete";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "cancelled" | "content-filter" | "error" | "length" | "other";
+    readonly error?: unknown;
+  } | {
+    readonly type: "requires-action";
+    readonly reason: "interrupt" | "tool-calls";
+  } | {
+    readonly type: "incomplete";
+    readonly reason: "tool-calls";
+    readonly error?: ReadonlyJSONValue;
+  }> | null;
+};
+
 declare const useSuggestionTrigger: (_param18: {
   send?: boolean | undefined;
   clearComposer?: boolean | undefined;
@@ -7342,6 +7317,23 @@ declare const useThreadSuggestion: (_param20: {
   autoSend?: boolean | undefined;
   method?: "replace";
 }) => (() => void) | null;
+
+declare const useThreadViewport: {
+  (): ThreadViewportState;
+  <TSelected>(selector: (state: ThreadViewportState) => TSelected): TSelected;
+  (options: {
+    optional: true;
+  }): ThreadViewportState | null;
+  <TSelected>(options: {
+    optional: true;
+    selector?: (state: ThreadViewportState) => TSelected;
+  }): TSelected | null;
+}, useThreadViewportStore: {
+  (): ReadonlyStore<ThreadViewportState>;
+  (options: {
+    optional: true;
+  }): ReadonlyStore<ThreadViewportState> | null;
+};
 
 declare namespace useThreadViewportAutoScroll {
   type Options = {

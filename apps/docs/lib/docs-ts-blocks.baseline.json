@@ -107,6 +107,7 @@
     "TS1108 return messageIds.map((messageId) => (",
     "TS1109 <ThreadPrimitive.Messages>{...}</ThreadPrimitive.Messages>",
     "TS2304 <Composer />",
+    "TS2304 components={MESSAGE_COMPONENTS}",
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}"
@@ -236,7 +237,8 @@
     "TS2304 const result = streamText({ model, messages: await convertToModelMessages(messages) });",
     "TS2304 const result = streamText({ model, messages: await convertToModelMessages(messages) });",
     "TS2552 const model = openai(\"gpt-6-luna\");",
-    "TS2552 const result = streamText({ model, messages: await convertToModelMessages(messages) });"
+    "TS2552 const result = streamText({ model, messages: await convertToModelMessages(messages) });",
+    "TS7031 messageMetadata: ({ part }) => {"
   ],
   "apps/docs/content/docs/cloud/quickstart.mdx": [
     "TS2339 baseUrl: import.meta.env.VITE_ASSISTANT_BASE_URL,"
@@ -465,7 +467,9 @@
   ],
   "apps/docs/content/docs/guides/resumable-streams.mdx": [
     "TS1108 return createResumableAssistantStreamResponse({",
-    "TS1108 return createResumeAssistantStreamResponse({"
+    "TS1108 return createResumeAssistantStreamResponse({",
+    "TS18004 streamId,",
+    "TS18004 streamId,"
   ],
   "apps/docs/content/docs/guides/slash-commands.mdx": [
     "TS1109 return (/* ... */);",
@@ -767,6 +771,9 @@
     "TS2304 if (part.type === \"tool-call\")",
     "TS2304 return await fetchThread(threadId);",
     "TS2304 return await fetchThread(threadId, { signal });",
+    "TS2304 return part.dataRendererUI ?? null;",
+    "TS2304 return part.toolUI ?? <ToolFallback {...part} />;",
+    "TS2304 return part.toolUI ?? <ToolFallback {...part} />;",
     "TS2304 useLangGraphRuntime({",
     "TS2304 useLangGraphRuntime({",
     "TS2304 {() => <MyAttachment />}",
@@ -816,6 +823,10 @@
     "TS2304 const Render = useAuiState((s) => s.tools.toolUIs[toolName]?.[0]?.render);",
     "TS2304 const Render = useAuiState((s) => s.tools.tools[toolName]?.[0]);",
     "TS2304 const runtime = useAssistantRuntime();",
+    "TS2304 return <AuiProvider value={aui}>{children}</AuiProvider>;",
+    "TS2304 {children}",
+    "TS2304 {children}",
+    "TS2304 {children}",
     "TS2353 \"mcp-app\": [],",
     "TS2451 const Render = useAuiState((s) => s.tools.toolUIs[toolName]?.[0]?.render);",
     "TS2451 const Render = useAuiState((s) => s.tools.tools[toolName]?.[0]);",
@@ -1146,10 +1157,15 @@
     "TS18004 const runtime = useAISDKRuntime(useChat({ chat }), {",
     "TS18004 onRespondToToolApproval,",
     "TS18004 toolCallId,",
+    "TS2304 ...attachment,",
     "TS2304 adapters: { attachments: myAttachmentAdapter },",
     "TS2304 await reconnectToRun(config.runConfig);",
     "TS2304 const stream = createUIMessageStream({",
+    "TS2304 data: await getFileDataURL(attachment.file),",
+    "TS2304 data: await getFileDataURL(attachment.file),",
+    "TS2304 filename: attachment.name,",
     "TS2304 messageRepository: storedTree,",
+    "TS2304 mimeType: attachment.contentType ?? \"\",",
     "TS2304 model: getModel(config?.modelName),",
     "TS2304 saveSelectedBranch(headId);",
     "TS2304 unstable_hostApprovalOwner: chat,",
@@ -1379,6 +1395,9 @@
     "TS1109 };",
     "TS1434 yield {",
     "TS1434 yield {",
+    "TS2304 approval: { id: data.toolCall.id },",
+    "TS2304 args: data.toolCall.args,",
+    "TS2304 argsText: JSON.stringify(data.toolCall.args),",
     "TS2304 attachments: myAttachmentAdapter,",
     "TS2304 feedback: myFeedbackAdapter,",
     "TS2304 history: myHistoryAdapter,",
@@ -1387,6 +1406,8 @@
     "TS2304 speech: mySpeechAdapter,",
     "TS2304 stream: () => streamFromBackend(threadId),",
     "TS2304 suggestion: mySuggestionAdapter,",
+    "TS2304 toolCallId: data.toolCall.id,",
+    "TS2304 toolName: data.toolCall.name,",
     "TS2552 fetch(url, { signal: abortSignal });",
     "TS2552 fetch(url, { signal: abortSignal });"
   ],
@@ -2157,9 +2178,13 @@
   "apps/docs/content/elements/geo-map.mdx": [
     "TS1108 return {",
     "TS2304 const [selectedId, setSelectedId] = useState(places[0]?.id);",
+    "TS2304 places: await findPlaces(query),",
+    "TS2304 places: await findPlaces(query),",
     "TS2304 places={places}",
     "TS2304 places={places}",
     "TS2304 places={places}",
+    "TS2304 routes: await findWalkingRoutes(query),",
+    "TS2304 routes: await findWalkingRoutes(query),",
     "TS2304 routes={routes}",
     "TS7031 export function Nearby({ places, routes }) {",
     "TS7031 export function Nearby({ places, routes }) {"
@@ -2183,12 +2208,9 @@
     "TS7006 return <ImageGallery images={images} onOpen={(id) => console.log(id)} />;"
   ],
   "apps/docs/content/elements/image-generation.mdx": [
-    "TS1108 return imageUrl && !generating ? (",
     "TS2304 <button aria-label=\"Regenerate image\" disabled={generating} />",
-    "TS2304 const url = await generateImage(prompt);",
     "TS2304 generating={generating}",
-    "TS2304 setGenerating(false);",
-    "TS2304 setGenerating(true);",
+    "TS2304 onRegenerate={() => void regenerate()}",
     "TS2304 {onRegenerate && ("
   ],
   "apps/docs/content/elements/image.mdx": [
@@ -2386,6 +2408,7 @@
   ],
   "apps/docs/content/elements/permission-grant.mdx": [
     "TS1108 return (",
+    "TS2304 <button onClick={() => void answer({ optionId: confirming.id })}>Confirm</button>",
     "TS2304 <button type=\"button\" onClick={() => void answer({ optionId: option.id })}>",
     "TS2304 const confirming = approval.options?.find((o) => o.id === confirmingId);",
     "TS2304 {(approval.options ?? []).map((option) => (",
@@ -2421,6 +2444,7 @@
     "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
     "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
     "TS2304 const { data } = useSWR(\"/api/usage\", fetcher);",
+    "TS2304 onUpgrade={() => router.push(\"/billing\")}",
     "TS2552 const { data } = useSWR(\"/api/usage\", fetcher);"
   ],
   "apps/docs/content/elements/quote.mdx": [
