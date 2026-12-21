@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { analytics } from "@/lib/analytics";
 import {
   getXuluxTemplateAnalyticsId,
@@ -21,7 +22,7 @@ type Props = {
 
 export function CategoryGrid({ onBrowseAll, onSelectTemplate }: Props) {
   const analyticsCtx = useXuluxAnalytics();
-  const { templates, isLoading, error } = useXuluxTemplateCatalog();
+  const { templates, isLoading, error, load } = useXuluxTemplateCatalog();
   const [selected, setSelected] = useState<XuluxTemplate | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -67,6 +68,15 @@ export function CategoryGrid({ onBrowseAll, onSelectTemplate }: Props) {
       <section className="border-border bg-card/40 w-full rounded-lg border px-4 py-3">
         <div className="text-sm font-medium">Catalog unavailable</div>
         <div className="text-muted-foreground mt-1 text-sm">{error}</div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          onClick={load}
+        >
+          Try again
+        </Button>
       </section>
     );
   }
@@ -134,7 +144,6 @@ export function CategoryGrid({ onBrowseAll, onSelectTemplate }: Props) {
                 <Thumbnail
                   gradient={template.gradient}
                   src={template.screenshotUrl}
-                  previewUrl={template.previewUrl}
                   label={template.title}
                   className="aspect-video w-full"
                 />

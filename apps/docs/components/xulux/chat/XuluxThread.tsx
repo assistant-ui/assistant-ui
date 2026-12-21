@@ -3,7 +3,6 @@
 import { Button } from "@/components/ui/button";
 import { AssistantComposer } from "@/components/pages/docs/assistant/composer";
 import { AssistantActionBar } from "@/components/pages/docs/assistant/assistant-action-bar";
-import { XuluxMarkdownText } from "./XuluxMarkdownText";
 import { AssistantFooter } from "@/components/pages/docs/assistant/footer";
 import { UserMessage } from "@/components/pages/docs/assistant/messages";
 import { useAssistantPanel } from "@/components/pages/docs/assistant/context";
@@ -11,6 +10,7 @@ import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
 import { DotMatrix } from "@/components/ui/dot-matrix";
 import { analytics } from "@/lib/analytics";
 import { getComposerMessageMetrics } from "@/lib/assistant-analytics-helpers";
+import { lazyComponent } from "@/lib/lazy-component";
 import { getContextWindow } from "@/lib/model";
 import {
   useXuluxAnalytics,
@@ -21,13 +21,14 @@ import { XULUX_MODEL_ID } from "@/lib/xulux/usage-budget-codes";
 import {
   AuiIf,
   ErrorPrimitive,
+  MessagePartPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
   useAui,
   useAuiState,
 } from "@assistant-ui/react";
 import { BookOpen } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
 import { XuluxPoweredBy } from "../XuluxPoweredBy";
 import { useXuluxTemplateContext } from "./XuluxTemplateContext";
 import { LearnCourseResultFooter, XuluxToolCall } from "./XuluxToolCall";
@@ -191,6 +192,20 @@ function XuluxLearnWelcome({
   );
 }
 
+function PlainText() {
+  return (
+    <MessagePartPrimitive.Text
+      smooth={false}
+      className="break-words whitespace-pre-wrap"
+    />
+  );
+}
+
+const XuluxMarkdownText = lazyComponent(
+  () => import("./XuluxMarkdownText").then((mod) => mod.XuluxMarkdownText),
+  PlainText,
+);
+
 function XuluxAssistantMessage(): ReactNode {
   return (
     <MessagePrimitive.Root className="py-2" data-role="assistant">
@@ -200,7 +215,9 @@ function XuluxAssistantMessage(): ReactNode {
             if (part.type === "text") {
               return (
                 <div data-part-type="text">
-                  <XuluxMarkdownText />
+                  <Suspense fallback={<PlainText />}>
+                    <XuluxMarkdownText />
+                  </Suspense>
                 </div>
               );
             }

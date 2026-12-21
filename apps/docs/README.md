@@ -25,6 +25,22 @@ Lite mode also:
 - uses the built SDK packages (`packages/*/dist`) instead of compiling their sources. The root script builds them first. After editing a package, rebuild it (`pnpm turbo run build --filter=<package>`); its changes do not hot reload.
 - shows a "Load demo" button in place of the home page demo and the playground. Clicking it compiles the demo and reloads the page. Loaded demos are remembered in `.source/lite-demos.json`.
 
+## Playground templates
+
+The landing grid and both template pickers share one `/api/xulux/templates` request per mounted playground. **Try again** retries a failed request for all three. Leaving the playground cancels a pending request and discards the catalog.
+
+Only the selected template loads a live preview. Cards use a lazy image or their labeled background if the image is missing or fails. When a local demo changes, refresh `public/screenshot/playground/<slug>.webp` from the production build's `/demos/<slug>` in Chrome. Use a light 896 × 504 viewport, device scale factor 0.75, reduced motion and denied `aui-consent`. Wait for the composer and fonts, blur the composer, then use `Page.captureScreenshot` with WebP quality 84.
+
+## Playground rendering
+
+With AI enabled, the UI Builder loads when you first select its tab, and with AI disabled it renders with the page.
+
+The desktop preview split loads `react-resizable-panels` when a desktop preview opens and falls back to a static horizontal split if its chunk fails. The course workspace (`LearnCanvas`) loads only on `/learn`, keeping Learn chat usable while it loads or if its chunk fails.
+
+Chat loads Markdown when the first assistant text arrives. Chat code blocks, the builder and the file browser load Shiki only when they need syntax highlighting.
+
+The UI shows streaming plain text while Markdown loads and unhighlighted code while Shiki loads. It uses the same fallbacks if an import fails. In production, Farm.js 0.2.12 can reload the page when a `modulepreload` request fails, so the fallback may not stay visible.
+
 ## Production verification
 
 The site builds with Farm.js. Run the complete build from the repository root:

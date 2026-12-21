@@ -316,7 +316,12 @@ function demoCards(): XuluxTemplate[] {
     gradient: demo.gradient,
     kind: "example",
     previewStatus: "live",
-    previewUrl: demo.previewUrl ?? `/demos/${demo.slug}`,
+    ...(demo.previewUrl
+      ? { previewUrl: demo.previewUrl }
+      : {
+          previewUrl: `/demos/${demo.slug}`,
+          screenshotUrl: `/screenshot/playground/${demo.slug}.webp`,
+        }),
     ...(demo.previewFrame ? { previewFrame: demo.previewFrame } : {}),
     downloadUrl: `/api/xulux/demo-download?slug=${demo.slug}`,
     sourcePath: demo.sourcePath ?? demo.entry,
