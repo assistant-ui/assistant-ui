@@ -842,6 +842,25 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Button", () => {
+    it("clamps a label without leaving half of a surrogate pair at the cap", () => {
+      const prefix = "a".repeat(INTERACTIVE_TEXT_CAP - 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: `${prefix}😀tail`,
+        $action: { type: "go" },
+      });
+      const text = (
+        (blocks[0] as SlackActionsBlock).elements[0] as SlackButtonElement
+      ).text.text;
+
+      expect(text).toBe(prefix);
+      expect(warnings).toContainEqual({
+        code: "clamped",
+        component: "Button",
+        detail: `label was clamped to ${INTERACTIVE_TEXT_CAP} characters.`,
+      });
+    });
+
     it("maps buttonStyle primary/danger to Slack style, omitting style otherwise", () => {
       const { blocks: primaryBlocks } = toSlackBlocks({
         $type: "Button",
