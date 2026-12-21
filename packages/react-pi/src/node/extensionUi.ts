@@ -126,6 +126,8 @@ export interface SupervisorUiBridge {
   resolve: (response: PiHostUiResponse) => boolean;
   /** Settle every pending request as dismissed (e.g. on session teardown). */
   dismissAll: () => void;
+  /** Dismiss all pending requests and auto-dismiss any future dialogs. */
+  close: () => void;
 }
 
 type DialogOpts = { signal?: AbortSignal; timeout?: number } | undefined;
@@ -143,6 +145,7 @@ export const createSupervisorUiBridge = (
   deps: SupervisorUiBridgeDeps,
 ): SupervisorUiBridge => {
   const pendingById = new Map<string, PendingEntry>();
+  let closed = false;
 
   /** Register a blocking request and return a promise that resolves to the
    * dialog's native return value (or `dismissValue` on abort/timeout/dismiss). */
@@ -151,8 +154,9 @@ export const createSupervisorUiBridge = (
     toNative: (response: PiHostUiResponse) => T,
     dismissValue: T,
     opts: DialogOpts,
-  ): Promise<T> =>
-    new Promise<T>((resolvePromise) => {
+  ): Promise<T> => {
+    if (closed) return Promise.resolve(dismissValue);
+    return new Promise<T>((resolvePromise) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const onAbort = () => finish(dismissValue);
@@ -187,6 +191,7 @@ export const createSupervisorUiBridge = (
       }
       deps.emitRequest(request);
     });
+  };
 
   /** Common request fields. `toolCallId`/`timeoutMs` are omitted when absent so
    * the JSON-safe payload stays clean under `exactOptionalPropertyTypes`. */
@@ -306,6 +311,10 @@ export const createSupervisorUiBridge = (
       return true;
     },
     dismissAll: () => {
+      for (const entry of [...pendingById.values()]) entry.dismiss();
+    },
+    close: () => {
+      closed = true;
       for (const entry of [...pendingById.values()]) entry.dismiss();
     },
   };

@@ -138,6 +138,7 @@ export class PiThreadSupervisor {
     Set<{ cancelled: boolean }>
   >();
   private readonly pendingDeletes = new Map<string, Promise<void>>();
+  private readonly pendingEvictions = new Map<string, Promise<void>>();
   private readonly activeThreadOperations = new Map<string, number>();
   private readonly recordsBySessionFile = new Map<string, ThreadRecord>();
   private readonly workspacePath: string;
@@ -212,11 +213,17 @@ export class PiThreadSupervisor {
   }
 
   async getThread(threadId: string): Promise<PiThreadSnapshot> {
-    const live = this.records.get(threadId);
-    if (live) return this.snapshotOf(live);
-    const info = await this.findSessionInfo(threadId);
-    if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
-    return this.snapshotFromSessionFile(info);
+    const release = this.retainThread(threadId);
+    try {
+      await this.waitForPendingEviction(threadId);
+      const live = this.records.get(threadId);
+      if (live) return this.snapshotOf(live);
+      const info = await this.findSessionInfo(threadId);
+      if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
+      return this.snapshotFromSessionFile(info);
+    } finally {
+      release();
+    }
   }
 
   // --- Run loop --------------------------------------------------------------
@@ -334,17 +341,23 @@ export class PiThreadSupervisor {
   }
 
   async renameThread(threadId: string, title: string): Promise<void> {
-    const record = this.records.get(threadId);
-    if (record) {
-      record.session.setSessionName(title);
-      this.invalidateCatalog(record.workspacePath);
-      return;
-    }
+    const release = this.retainThread(threadId);
+    try {
+      await this.waitForPendingEviction(threadId);
+      const record = this.records.get(threadId);
+      if (record) {
+        record.session.setSessionName(title);
+        this.invalidateCatalog(record.workspacePath);
+        return;
+      }
 
-    const info = await this.findSessionInfo(threadId);
-    if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
-    SessionManager.open(info.path).appendSessionInfo(title);
-    this.invalidateCatalog(info.cwd || this.workspacePath);
+      const info = await this.findSessionInfo(threadId);
+      if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);
+      SessionManager.open(info.path).appendSessionInfo(title);
+      this.invalidateCatalog(info.cwd || this.workspacePath);
+    } finally {
+      release();
+    }
   }
 
   async archiveThread(threadId: string): Promise<void> {
@@ -380,6 +393,8 @@ export class PiThreadSupervisor {
    * history. The host must disconnect subscribers before eviction and create
    * fresh subscriptions afterwards. A cold or unknown thread is a no-op. */
   async evictThread(threadId: string): Promise<void> {
+    const pendingEviction = this.pendingEvictions.get(threadId);
+    if (pendingEviction) return pendingEviction;
     if (
       this.pendingOpens.has(threadId) ||
       this.pendingDeletes.has(threadId) ||
@@ -414,15 +429,47 @@ export class PiThreadSupervisor {
 
     this.records.delete(threadId);
     this.recordsBySessionFile.delete(sessionFile);
-    this.catalogInfoByThreadId.delete(threadId);
-    this.invalidateCatalog(record.workspacePath);
+    const eviction = this.evictRecord(record).finally(() => {
+      if (this.pendingEvictions.get(threadId) === eviction) {
+        this.pendingEvictions.delete(threadId);
+      }
+    });
+    this.pendingEvictions.set(threadId, eviction);
+    return eviction;
+  }
+
+  private async waitForPendingEviction(threadId: string): Promise<void> {
+    while (true) {
+      const pending = this.pendingEvictions.get(threadId);
+      if (!pending) return;
+      await pending.catch(() => {});
+    }
+  }
+
+  private async evictRecord(record: ThreadRecord): Promise<void> {
+    const { session } = record;
     try {
-      record.unsubscribe();
+      record.uiBridge.close();
+      if (session.extensionRunner.hasHandlers("session_shutdown")) {
+        await session.extensionRunner.emit({
+          type: "session_shutdown",
+          reason: "quit",
+        });
+      }
     } finally {
       try {
-        record.uiBridge.dismissAll();
+        record.unsubscribe();
       } finally {
-        session.dispose();
+        try {
+          record.uiBridge.dismissAll();
+        } finally {
+          try {
+            session.dispose();
+          } finally {
+            this.catalogInfoByThreadId.delete(record.threadId);
+            this.invalidateCatalog(record.workspacePath);
+          }
+        }
       }
     }
   }
@@ -442,6 +489,7 @@ export class PiThreadSupervisor {
   private async deleteThreadNow(threadId: string): Promise<void> {
     const pendingOpen = this.pendingOpens.get(threadId);
     pendingOpen?.controller.abort();
+    await this.waitForPendingEviction(threadId);
     const record = this.records.get(threadId);
     const info = record ? undefined : await this.findSessionInfo(threadId);
     if (!record && !info) return;
@@ -530,6 +578,7 @@ export class PiThreadSupervisor {
     }
     this.records.clear();
     this.recordsBySessionFile.clear();
+    await Promise.allSettled([...this.pendingEvictions.values()]);
   }
 
   // --- Internals -------------------------------------------------------------
@@ -692,6 +741,9 @@ export class PiThreadSupervisor {
     threadId: string,
     signal: AbortSignal,
   ): Promise<ThreadRecord> {
+    await this.waitForPendingEviction(threadId);
+    this.throwIfOpenCancelled(signal);
+    if (this.pendingDeletes.has(threadId)) this.throwOpenCancelled();
     const info = await this.findSessionInfo(threadId);
     this.throwIfOpenCancelled(signal);
     if (!info) throw new Error(`Unknown Pi thread: ${threadId}`);

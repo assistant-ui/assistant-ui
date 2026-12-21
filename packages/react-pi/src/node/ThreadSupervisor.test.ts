@@ -127,6 +127,10 @@ const createLiveSession = (prompt: AgentSession["prompt"]): LiveSession => {
     getSteeringMessages: vi.fn(() => []),
     getFollowUpMessages: vi.fn(() => []),
     getContextUsage: vi.fn(() => undefined),
+    extensionRunner: {
+      hasHandlers: vi.fn(() => false),
+      emit: vi.fn(async () => undefined),
+    },
     dispose: vi.fn(),
     emitSessionEvent: (event: SessionEvent) => {
       for (const listener of listeners) listener(event);
@@ -896,6 +900,147 @@ describe("PiThreadSupervisor", () => {
       expect(session.dispose).not.toHaveBeenCalled();
     } finally {
       await supervisor.dispose();
+    }
+  });
+
+  it("coalesces concurrent evictions and still disposes when shutdown emission rejects", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-evict-test-"));
+    const sessionFile = join(dir, "t1.jsonl");
+    let releaseShutdown!: () => void;
+    const shutdownGate = new Promise<void>((resolve) => {
+      releaseShutdown = resolve;
+    });
+    const emit = vi.fn(async () => {
+      await shutdownGate;
+      throw new Error("runner crashed");
+    });
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      {
+        sessionFile,
+        extensionRunner: {
+          hasHandlers: vi.fn(() => true),
+          emit,
+        },
+      },
+    );
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await writeFile(sessionFile, "");
+      await supervisor.createThread();
+      const first = supervisor.evictThread("t1");
+      const waitingRead = supervisor.getThread("t1");
+      const second = supervisor.evictThread("t1");
+      expect(emit).toHaveBeenCalledOnce();
+      expect(emit).toHaveBeenCalledWith({
+        type: "session_shutdown",
+        reason: "quit",
+      });
+      expect(session.dispose).not.toHaveBeenCalled();
+
+      releaseShutdown();
+      await expect(first).rejects.toThrow("runner crashed");
+      await expect(second).rejects.toThrow("runner crashed");
+      await expect(waitingRead).resolves.toMatchObject({
+        metadata: { id: "t1" },
+      });
+      expect(session.dispose).toHaveBeenCalledOnce();
+    } finally {
+      releaseShutdown();
+      await supervisor.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("waits for an in-flight eviction before deleting or disposing the supervisor", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-evict-delete-"));
+    const sessionFile = join(dir, "t1.jsonl");
+    let releaseShutdown!: () => void;
+    const shutdownGate = new Promise<void>((resolve) => {
+      releaseShutdown = resolve;
+    });
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      {
+        sessionFile,
+        extensionRunner: {
+          hasHandlers: vi.fn(() => true),
+          emit: vi.fn(async () => {
+            await shutdownGate;
+          }),
+        },
+      },
+    );
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    sdk.list.mockResolvedValue([
+      {
+        ...SESSION,
+        path: sessionFile,
+      },
+    ]);
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await writeFile(sessionFile, "");
+      await supervisor.createThread();
+      const evicting = supervisor.evictThread("t1");
+      const deleting = supervisor.deleteThread("t1");
+      let disposed = false;
+      const disposing = supervisor.dispose().then(() => {
+        disposed = true;
+      });
+      await Promise.resolve();
+      expect(sdk.unlink).not.toHaveBeenCalled();
+      expect(session.dispose).not.toHaveBeenCalled();
+      expect(disposed).toBe(false);
+
+      releaseShutdown();
+      await Promise.all([evicting, deleting, disposing]);
+      expect(session.dispose).toHaveBeenCalledOnce();
+      expect(sdk.unlink).toHaveBeenCalledWith(sessionFile);
+      expect(disposed).toBe(true);
+    } finally {
+      releaseShutdown();
+      await supervisor.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not evict while getThread or renameThread is in flight", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-evict-read-rename-"));
+    const sessionFile = join(dir, "t1.jsonl");
+    const session = Object.assign(
+      createLiveSession(async () => {}),
+      { sessionFile, setSessionName: vi.fn() },
+    );
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    try {
+      await writeFile(sessionFile, "");
+      await supervisor.createThread();
+
+      const reading = supervisor.getThread("t1");
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      await reading;
+
+      const renaming = supervisor.renameThread("t1", "Renamed");
+      await expect(supervisor.evictThread("t1")).rejects.toThrow(
+        "operation in progress",
+      );
+      await renaming;
+      expect(session.setSessionName).toHaveBeenCalledWith("Renamed");
+
+      expect(session.dispose).not.toHaveBeenCalled();
+      await expect(supervisor.evictThread("t1")).resolves.toBeUndefined();
+      expect(session.dispose).toHaveBeenCalledOnce();
+    } finally {
+      await supervisor.dispose();
+      await rm(dir, { recursive: true, force: true });
     }
   });
 
