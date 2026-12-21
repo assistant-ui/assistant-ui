@@ -33,6 +33,8 @@ import { AuiConfig, useAui, AuiProvider } from "@assistant-ui/store";
 import type { BuilderConfig } from "./types";
 import { applyDiff, configIssue } from "@/lib/playground-config-codec";
 import { anonymousSessionFetch } from "@/lib/anonymous-session-client";
+import { MarkdownText } from "@/components/pages/docs/assistant/markdown";
+import { TraceLine } from "@/components/shared/trace-line";
 
 const PLAYGROUND_SUGGESTIONS = [
   {
@@ -192,26 +194,27 @@ export function PlaygroundChatThread({
       <ThreadPrimitive.Root className="flex flex-1 flex-col overflow-hidden">
         <ThreadPrimitive.Viewport className="flex flex-1 scrollbar-none flex-col gap-3 overflow-y-auto px-3 pt-3">
           <AuiIf condition={(s) => s.thread.isEmpty}>
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 py-8 text-center">
-              <div>
-                <p className="text-sm font-medium">
-                  Describe how you want your chat to look
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  e.g. &quot;make it look like ChatGPT&quot; or &quot;use dark
-                  mode with rounded corners&quot;
-                </p>
-              </div>
-              <div className="flex w-full max-w-56 flex-col gap-2">
+            <div className="flex flex-1 flex-col justify-end gap-2 px-1.5 pb-2">
+              <p className="text-sm font-medium">
+                Describe how you want your chat to look
+              </p>
+              <div className="flex flex-col">
                 {PLAYGROUND_SUGGESTIONS.map((s) => (
                   <ThreadPrimitive.Suggestion
                     key={s.prompt}
                     prompt={s.prompt}
                     send
-                    className="hover:bg-muted rounded-lg border px-3 py-2 text-left text-xs transition-colors"
+                    className="group hover:bg-foreground/[0.025] -mx-2 flex w-full items-baseline gap-2.5 px-2 py-2 text-left transition-colors"
                   >
-                    <span className="font-medium">{s.title}</span>{" "}
-                    <span className="text-muted-foreground">{s.label}</span>
+                    <span
+                      aria-hidden
+                      className="text-muted-foreground/50 group-hover:text-foreground font-mono text-[12px] transition-colors"
+                    >
+                      {">"}
+                    </span>
+                    <span className="text-muted-foreground group-hover:text-foreground text-[13px] transition-colors">
+                      {s.prompt}
+                    </span>
                   </ThreadPrimitive.Suggestion>
                 ))}
               </div>
@@ -258,12 +261,18 @@ function Composer() {
         </ComposerPrimitive.Input>
         <div className="flex items-center justify-end px-1.5 pb-1.5">
           <AuiIf condition={(s) => !s.thread.isRunning}>
-            <ComposerPrimitive.Send className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors disabled:opacity-30">
+            <ComposerPrimitive.Send
+              aria-label="Send message"
+              className="text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors disabled:opacity-30"
+            >
               <SendHorizontal className="size-4" />
             </ComposerPrimitive.Send>
           </AuiIf>
           <AuiIf condition={(s) => s.thread.isRunning}>
-            <ComposerPrimitive.Cancel className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors">
+            <ComposerPrimitive.Cancel
+              aria-label="Stop generating"
+              className="text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-md transition-colors"
+            >
               <SquareIcon className="size-3.5 fill-current" />
             </ComposerPrimitive.Cancel>
           </AuiIf>
@@ -283,10 +292,23 @@ function UserMessage() {
   );
 }
 
+function AssistantText({
+  text,
+  status,
+}: {
+  text: string;
+  status: { type: string };
+}) {
+  if (text === "" && status.type === "running") {
+    return <TraceLine live label="thinking" />;
+  }
+  return <MarkdownText />;
+}
+
 function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="px-3 py-2 text-sm">
-      <MessagePrimitive.Content />
+      <MessagePrimitive.Parts components={{ Text: AssistantText }} />
       <MessagePrimitive.Error>
         <ErrorPrimitive.Root className="border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 mt-2 rounded-md border p-2 text-xs dark:text-red-200">
           <ErrorPrimitive.Message className="line-clamp-2" />
