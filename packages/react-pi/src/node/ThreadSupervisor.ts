@@ -446,7 +446,7 @@ export class PiThreadSupervisor {
     }
   }
 
-  private async evictRecord(record: ThreadRecord): Promise<void> {
+  private async teardownRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
     try {
       record.uiBridge.close();
@@ -463,14 +463,18 @@ export class PiThreadSupervisor {
         try {
           record.uiBridge.dismissAll();
         } finally {
-          try {
-            session.dispose();
-          } finally {
-            this.catalogInfoByThreadId.delete(record.threadId);
-            this.invalidateCatalog(record.workspacePath);
-          }
+          session.dispose();
         }
       }
+    }
+  }
+
+  private async evictRecord(record: ThreadRecord): Promise<void> {
+    try {
+      await this.teardownRecord(record);
+    } finally {
+      this.catalogInfoByThreadId.delete(record.threadId);
+      this.invalidateCatalog(record.workspacePath);
     }
   }
 
@@ -497,21 +501,33 @@ export class PiThreadSupervisor {
     const workspacePath = record?.workspacePath ?? info?.cwd;
     if (!sessionFile) throw new Error(`Unknown Pi thread: ${threadId}`);
     if (record) {
-      record.unsubscribe();
-      record.uiBridge.dismissAll();
-      record.session.dispose();
       this.records.delete(threadId);
-      if (sessionFile) this.recordsBySessionFile.delete(sessionFile);
+      this.recordsBySessionFile.delete(sessionFile);
     }
-    this.archivedSessionFiles.delete(sessionFile);
-    this.catalogInfoByThreadId.delete(threadId);
-    await unlink(sessionFile).catch((err: unknown) => {
-      if ((err as { code?: string }).code !== "ENOENT") throw err;
-    });
-    if (this.pendingOpens.get(threadId) === pendingOpen) {
-      this.pendingOpens.delete(threadId);
+    let teardownError: unknown;
+    let hasTeardownError = false;
+    try {
+      if (record) {
+        await this.teardownRecord(record);
+      }
+    } catch (error) {
+      teardownError = error;
+      hasTeardownError = true;
+    } finally {
+      this.archivedSessionFiles.delete(sessionFile);
+      this.catalogInfoByThreadId.delete(threadId);
+      try {
+        await unlink(sessionFile).catch((err: unknown) => {
+          if ((err as { code?: string }).code !== "ENOENT") throw err;
+        });
+      } finally {
+        if (this.pendingOpens.get(threadId) === pendingOpen) {
+          this.pendingOpens.delete(threadId);
+        }
+        if (workspacePath) this.invalidateCatalog(workspacePath);
+      }
     }
-    if (workspacePath) this.invalidateCatalog(workspacePath);
+    if (hasTeardownError) throw teardownError;
   }
 
   async respondToHostUiRequest(
@@ -571,14 +587,14 @@ export class PiThreadSupervisor {
       pending.controller.abort();
     }
     this.pendingOpens.clear();
-    for (const record of [...this.records.values()]) {
-      record.unsubscribe();
-      record.uiBridge.dismissAll();
-      record.session.dispose();
-    }
+    const liveRecords = [...this.records.values()];
     this.records.clear();
     this.recordsBySessionFile.clear();
-    await Promise.allSettled([...this.pendingEvictions.values()]);
+    await Promise.allSettled([
+      ...liveRecords.map((record) => this.teardownRecord(record)),
+      ...this.pendingEvictions.values(),
+      ...this.pendingDeletes.values(),
+    ]);
   }
 
   // --- Internals -------------------------------------------------------------

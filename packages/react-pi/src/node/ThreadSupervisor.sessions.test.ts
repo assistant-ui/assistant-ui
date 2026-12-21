@@ -483,4 +483,99 @@ describe("PiThreadSupervisor eviction", () => {
     await expect(supervisor.evictThread(threadId)).resolves.toBeUndefined();
     expect(answers).toEqual([false, undefined, undefined]);
   });
+
+  it("emits session_shutdown with reason quit before deleting a live thread", async () => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
+    const events: string[] = [];
+    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
+      const settingsManager = SettingsManager.inMemory();
+      const resourceLoader = new DefaultResourceLoader({
+        cwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on("session_start", () => {
+              events.push("start");
+            });
+            pi.on("session_shutdown", (event) => {
+              events.push(`shutdown:${event.reason}`);
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      return { tools: [], resourceLoader, settingsManager };
+    });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      agentDir,
+      configureSession,
+    });
+    supervisors.push(supervisor);
+    const threadId = customSession.getSessionId();
+
+    await supervisor.setThinkingLevel(threadId, "off");
+    await supervisor.deleteThread(threadId);
+
+    expect(events).toEqual(["start", "shutdown:quit"]);
+  });
+
+  it("emits session_shutdown with reason quit for every live thread on dispose", async () => {
+    const secondSession = seedSession(cwd, agentDir);
+    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
+    const events: string[] = [];
+    const secondEvents: string[] = [];
+    const threadId = customSession.getSessionId();
+    const secondId = secondSession.getSessionId();
+    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
+      const settingsManager = SettingsManager.inMemory();
+      const resourceLoader = new DefaultResourceLoader({
+        cwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        extensionFactories: [
+          (pi) => {
+            pi.on("session_start", (_event, ctx) => {
+              const target =
+                ctx.sessionManager.getSessionId() === threadId
+                  ? events
+                  : secondEvents;
+              target.push("start");
+            });
+            pi.on("session_shutdown", (event, ctx) => {
+              const target =
+                ctx.sessionManager.getSessionId() === threadId
+                  ? events
+                  : secondEvents;
+              target.push(`shutdown:${event.reason}`);
+            });
+          },
+        ],
+      });
+      await resourceLoader.reload();
+      return { tools: [], resourceLoader, settingsManager };
+    });
+    const supervisor = new PiThreadSupervisor({
+      workspacePath: cwd,
+      agentDir,
+      configureSession,
+    });
+    supervisors.push(supervisor);
+
+    await supervisor.setThinkingLevel(threadId, "off");
+    await supervisor.setThinkingLevel(secondId, "off");
+    await supervisor.dispose();
+
+    expect(events).toEqual(["start", "shutdown:quit"]);
+    expect(secondEvents).toEqual(["start", "shutdown:quit"]);
+  });
 });

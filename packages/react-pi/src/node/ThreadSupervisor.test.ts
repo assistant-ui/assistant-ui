@@ -1363,4 +1363,120 @@ describe("PiThreadSupervisor", () => {
     ).resolves.toBeUndefined();
     resolvePrompt();
   });
+
+  it("emits session_shutdown before disposing on deleteThread and still disposes and unlinks if shutdown throws", async () => {
+    const order: string[] = [];
+    const session = createLiveSession(vi.fn(async () => {}));
+    const unsubscribe = vi.fn(() => {
+      order.push("unsubscribe");
+    });
+    session.subscribe = vi.fn(() => unsubscribe);
+    session.extensionRunner.hasHandlers = vi.fn(() => true);
+    session.extensionRunner.emit = vi.fn(async (event) => {
+      order.push(`emit:${event.type}`);
+      throw new Error("shutdown failed");
+    });
+    session.dispose = vi.fn(() => {
+      order.push("dispose");
+    });
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    sdk.unlink.mockImplementation(async () => {
+      order.push("unlink");
+    });
+
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+
+    await expect(supervisor.deleteThread("t1")).rejects.toThrow(
+      "shutdown failed",
+    );
+    expect(order).toEqual([
+      "emit:session_shutdown",
+      "unsubscribe",
+      "dispose",
+      "unlink",
+    ]);
+  });
+
+  it("disposes every live session even if one session_shutdown throws and awaits pending deletes", async () => {
+    const order: string[] = [];
+    let releaseDeleteShutdown!: () => void;
+    const deleteShutdownGate = new Promise<void>((resolve) => {
+      releaseDeleteShutdown = resolve;
+    });
+
+    const s1 = createLiveSession(vi.fn(async () => {}));
+    (s1 as { sessionId: string }).sessionId = "t1";
+    (s1 as { sessionFile: string }).sessionFile =
+      "/ws/.pi/agent/sessions/t1.jsonl";
+    s1.extensionRunner.hasHandlers = vi.fn(() => true);
+    s1.extensionRunner.emit = vi.fn(async () => {
+      order.push("s1:shutdown:start");
+      await deleteShutdownGate;
+      order.push("s1:shutdown:end");
+    });
+    s1.dispose = vi.fn(() => {
+      order.push("s1:dispose");
+    });
+
+    const s2 = createLiveSession(vi.fn(async () => {}));
+    (s2 as { sessionId: string }).sessionId = "t2";
+    (s2 as { sessionFile: string }).sessionFile =
+      "/ws/.pi/agent/sessions/t2.jsonl";
+    s2.extensionRunner.hasHandlers = vi.fn(() => true);
+    s2.extensionRunner.emit = vi.fn(async () => {
+      order.push("s2:shutdown");
+      throw new Error("s2 shutdown boom");
+    });
+    s2.dispose = vi.fn(() => {
+      order.push("s2:dispose");
+    });
+
+    const s3 = createLiveSession(vi.fn(async () => {}));
+    (s3 as { sessionId: string }).sessionId = "t3";
+    (s3 as { sessionFile: string }).sessionFile =
+      "/ws/.pi/agent/sessions/t3.jsonl";
+    s3.extensionRunner.hasHandlers = vi.fn(() => true);
+    s3.extensionRunner.emit = vi.fn(async () => {
+      order.push("s3:shutdown");
+    });
+    s3.dispose = vi.fn(() => {
+      order.push("s3:dispose");
+    });
+
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession
+      .mockResolvedValueOnce({ session: s1 })
+      .mockResolvedValueOnce({ session: s2 })
+      .mockResolvedValueOnce({ session: s3 });
+    sdk.unlink.mockResolvedValue(undefined);
+
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+    await supervisor.createThread();
+    await supervisor.createThread();
+
+    const deleting = supervisor.deleteThread("t1");
+    await vi.waitFor(() => {
+      expect(order).toContain("s1:shutdown:start");
+    });
+
+    let disposed = false;
+    const disposing = supervisor.dispose().then(() => {
+      disposed = true;
+    });
+    await vi.waitFor(() => {
+      expect(s2.dispose).toHaveBeenCalledTimes(1);
+      expect(s3.dispose).toHaveBeenCalledTimes(1);
+    });
+    expect(disposed).toBe(false);
+
+    releaseDeleteShutdown();
+    await Promise.all([deleting, disposing]);
+    expect(disposed).toBe(true);
+    expect(s1.dispose).toHaveBeenCalledTimes(1);
+    expect(order).toContain("s2:shutdown");
+    expect(order).toContain("s3:shutdown");
+  });
 });
