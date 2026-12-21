@@ -30,7 +30,6 @@ import type {
   AcpResourceLinkContentBlock,
   AcpStopReason,
   AcpToolCallContent,
-  AcpToolCallLocation,
   AcpToolCallStatus,
   AcpToolCallUpdate,
 } from "./types";
@@ -334,8 +333,17 @@ type AcpToolCallMetadata = {
   }[];
 };
 
-const locationsOf = (locations: readonly AcpToolCallLocation[]) =>
-  locations.map(({ path, line }) => ({ path, ...(line != null && { line }) }));
+const locationsOf = (locations: readonly unknown[]) =>
+  locations.flatMap((entry) =>
+    isRecord(entry) && typeof entry.path === "string"
+      ? [
+          {
+            path: entry.path,
+            ...(typeof entry.line === "number" && { line: entry.line }),
+          },
+        ]
+      : [],
+  );
 
 const metadataOf = (
   part: ToolCallMessagePart,
@@ -352,7 +360,7 @@ const mergedMetadataOf = (
   const kind = update.kind ?? previous?.kind;
   const title = update.title ?? previous?.title;
   const status = update.status ?? previous?.status;
-  const locations = update.locations
+  const locations = Array.isArray(update.locations)
     ? locationsOf(update.locations)
     : previous?.locations;
   return {

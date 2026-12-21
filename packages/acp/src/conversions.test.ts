@@ -972,4 +972,41 @@ describe("applyToolCallUpdate", () => {
     });
     expect(applyToolCallUpdate(content, { toolCallId: "t1" })).toBeUndefined();
   });
+
+  it("ignores non-array locations and preserves earlier valid locations", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      title: "edit",
+      status: "in_progress",
+      locations: [{ path: "src/app.ts", line: 12 }],
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      status: "completed",
+      locations: { path: "bad.ts" },
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.providerMetadata?.acp).toMatchObject({
+      status: "completed",
+      locations: [{ path: "src/app.ts", line: 12 }],
+    });
+  });
+
+  it("skips malformed entries in locations without throwing", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      title: "edit",
+      locations: [
+        null,
+        "bad",
+        { line: 5 },
+        { path: "src/a.ts", line: "not-a-number" },
+        { path: "src/b.ts", line: 42 },
+      ],
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.providerMetadata?.acp).toMatchObject({
+      locations: [{ path: "src/a.ts" }, { path: "src/b.ts", line: 42 }],
+    });
+  });
 });
