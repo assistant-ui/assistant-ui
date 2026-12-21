@@ -516,4 +516,97 @@ describe("useSmooth", () => {
     }
     expect(revealed).toEqual(["a", "a😀", "a😀b"]);
   });
+
+  it("holds a trailing high surrogate until its low surrogate arrives", () => {
+    const raf: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      raf.push(cb);
+      return raf.length;
+    });
+    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    const frame = () => {
+      const cb = raf.shift();
+      if (!cb) return;
+      now += 16;
+      act(() => {
+        cb(now);
+      });
+    };
+
+    const options: SmoothOptions = {
+      maxCharsPerFrame: 1,
+      maxCharIntervalMs: 1,
+      drainMs: 250,
+    };
+    const { result, rerender } = renderHook(
+      (state) => useSmooth(state, options),
+      { initialProps: runningState("a\uD83D") },
+    );
+
+    let guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+    }
+    expect(result.current.text).toBe("a");
+    expect(raf.length).toBe(0);
+    expect(result.current.status.type).toBe("running");
+
+    rerender(runningState("a\uD83D\uDE00"));
+    guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+    }
+    expect(result.current.text).toBe("a😀");
+  });
+
+  it("releases a held trailing high surrogate once the source settles", () => {
+    const raf: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      raf.push(cb);
+      return raf.length;
+    });
+    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    const frame = () => {
+      const cb = raf.shift();
+      if (!cb) return;
+      now += 16;
+      act(() => {
+        cb(now);
+      });
+    };
+
+    const options: SmoothOptions = {
+      maxCharsPerFrame: 1,
+      maxCharIntervalMs: 1,
+      drainMs: 250,
+    };
+    const { result, rerender } = renderHook(
+      (state) => useSmooth(state, options),
+      { initialProps: runningState("a\uD83D") },
+    );
+
+    let guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+    }
+    expect(result.current.text).toBe("a");
+
+    rerender(textState("a\uD83D"));
+    guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+    }
+    expect(result.current.text).toBe("a\uD83D");
+    expect(result.current.status.type).toBe("complete");
+  });
 });

@@ -57,6 +57,7 @@ class TextStreamAnimator {
   public maxCharIntervalMs: number = DEFAULT_MAX_CHAR_INTERVAL_MS;
   public maxCharsPerFrame: number = Infinity;
   public minCommitMs: number = 0;
+  public sourceSettled: boolean = false;
 
   public currentText: string;
   private setText: (newText: string) => void;
@@ -104,20 +105,29 @@ class TextStreamAnimator {
 
     // A frame boundary can fall between the two code units of a surrogate
     // pair; slicing there leaves a lone high surrogate that renders as U+FFFD
-    // until the next frame. Reveal the pair together instead.
+    // until the next frame. Reveal the pair together instead. While the source
+    // is still streaming, a target ending in a lone high surrogate is also
+    // held back — it is half an emoji until the low surrogate arrives.
+    let holdingHighSurrogate = false;
     if (charsToAdd > 0) {
       const end = this.currentText.length + charsToAdd;
       const last = this.targetText.charCodeAt(end - 1);
       const next = this.targetText.charCodeAt(end);
-      if (
-        end < this.targetText.length &&
-        last >= 0xd800 &&
-        last <= 0xdbff &&
-        next >= 0xdc00 &&
-        next <= 0xdfff
-      ) {
-        charsToAdd++;
+      if (last >= 0xd800 && last <= 0xdbff) {
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          charsToAdd++;
+        } else if (end === this.targetText.length && !this.sourceSettled) {
+          charsToAdd--;
+          holdingHighSurrogate = charsToAdd === 0;
+        }
       }
+    }
+
+    // Only a later update or a settled source can release the guard, both of
+    // which restart the loop, so stop scheduling frames while it holds.
+    if (holdingHighSurrogate) {
+      this.animationFrameId = null;
+      return;
     }
 
     if (charsToAdd !== remainingChars) {
@@ -258,6 +268,7 @@ export const useSmooth = (
   useEffect(() => {
     const partChanged = animatorPartRef.current !== part;
     animatorPartRef.current = part;
+    animatorRef.sourceSettled = state.status.type !== "running";
     if (!enabled) {
       animatorRef.stop();
       animatorRef.currentText = text;
