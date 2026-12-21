@@ -91,7 +91,7 @@ export function Sidebar() {
     </div>
   </div>
   <div data-slot="aui_thread-list-archived"> {/* runtime only, when archived threads exist and search is empty */}
-    <button data-slot="aui_thread-list-archived-trigger" aria-expanded={/* open */}>
+    <button data-slot="aui_thread-list-archived-trigger" aria-expanded={false}>
       Archived (N)
     </button>
     <div data-slot="aui_thread-list-archived-items">
@@ -101,7 +101,7 @@ export function Sidebar() {
 </div>
 ```
 
-Runtime, the search box only renders once at least one thread exists, and it filters case-insensitively against each thread's title, falling back to matching "New Chat" for untitled ones; no match shows "No threads found" instead of the list. Rows group under Today, Yesterday, and Earlier by `lastMessageAt`, but only when at least one visible thread carries a timestamp, otherwise the list renders flat with no group labels. The active thread carries `data-active` and `aria-current`. Rename swaps a row's trigger for an inline input in place (Enter commits, Escape cancels, blur commits); it never navigates away from the list. When archived threads exist, a collapsed `Archived (N)` section appears after the regular list (hidden while empty or while a search query is active); expanding it lists archived threads with an Unarchive menu item in place of Archive, and clicking an archived row opens it (which with the default `switchToThread` also unarchives it).
+Runtime, the search box only renders once at least one thread exists, and it filters case-insensitively against each thread's title, falling back to matching "New Chat" for untitled ones; no match shows "No threads found" instead of the list. Rows group under Today, Yesterday, and Earlier by `lastMessageAt`, but only when at least one visible thread carries a timestamp, otherwise the list renders flat with no group labels. The active thread carries `data-active` and `aria-current`. Rename swaps a row's trigger for an inline input in place (Enter commits, Escape cancels, blur commits); it never navigates away from the list. When archived threads exist, a collapsed `Archived (N)` section appears after the regular list (hidden while empty or while a search query is active); expanding it lists archived threads with an Unarchive menu item in place of Archive, and clicking an archived row switches to that thread (which in `RemoteThreadList` also unarchives it when the adapter supports `unarchive`).
 
 Standalone, the element renders a single static "Today" label above every row regardless of the actual dates, since it has no timestamps to group by, and it has no new-thread control or search of its own. Rename and delete are controlled actions: each button renders only when its matching callback is provided.
 
