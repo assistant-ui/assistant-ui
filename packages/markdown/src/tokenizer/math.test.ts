@@ -145,3 +145,29 @@ test("a block line ending in an escaped backslash before the closer does not clo
     { type: "mathBlock", value: "x \\\\]\ny", lines: { start: 0, end: 4 } },
   ]);
 });
+
+test.each([
+  ["$$5\\$$$", "5\\$"],
+  ["$$a\\$$b$$", "a\\$$b"],
+  ["$$a\\\\$$", "a\\\\"],
+])("inline %s preserves escaped dollars before closing $$", (math, value) => {
+  expect(inline(`Before ${math} after`)).toEqual([
+    { type: "text", value: "Before " },
+    { type: "mathInline", value, display: true },
+    { type: "text", value: " after" },
+  ]);
+});
+
+test.each([
+  ["$$5\\$$$", "5\\$", 1],
+  ["$$a\\\\$$", "a\\\\", 1],
+  ["$$\na \\$$\nb\n$$", "a \\$$\nb", 4],
+  ["$$\ncost = 5\\$$$", "cost = 5\\$", 2],
+])(
+  "block %j preserves escaped dollars before closing $$",
+  (source, value, end) => {
+    expect(parseMarkdown(source).children).toEqual([
+      { type: "mathBlock", value, lines: { start: 0, end } },
+    ]);
+  },
+);
