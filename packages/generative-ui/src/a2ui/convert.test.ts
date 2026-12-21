@@ -4,7 +4,7 @@ import { resolveFieldReferences } from "../fieldReferences";
 import { convertSurfaceToUISpec, createLiveSurfaceConverter } from "./convert";
 import { applyA2uiOperations } from "./reducer";
 import { surfaceToOperations } from "./snapshot";
-import type { A2uiSurfaceState } from "./types";
+import type { A2uiOperation, A2uiSurfaceState } from "./types";
 
 const surfaceFrom = (
   components: readonly Record<string, unknown>[],
@@ -189,6 +189,169 @@ describe("convertSurfaceToUISpec", () => {
               },
               { children: [{ children: { value: "Root label" } }] },
             ],
+          },
+        },
+      ],
+    });
+  });
+
+  it("resolves v1.0 @path bindings and child templates", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["greeting", "list"] },
+        { id: "greeting", component: "Text", text: { "@path": "/message" } },
+        {
+          id: "list",
+          component: "List",
+          children: { componentId: "item", "@path": "/items" },
+        },
+        { id: "item", component: "Text", text: { "@path": "name" } },
+      ],
+      { message: "Hello", items: [{ name: "One" }, { name: "Two" }] },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        { value: "Hello" },
+        {
+          children: [
+            { children: { value: "One" } },
+            { children: { value: "Two" } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("accepts typed v1.0 operations whose child templates use @path", () => {
+    const operations: A2uiOperation[] = [
+      {
+        version: "v1.0",
+        createSurface: {
+          surfaceId: "s",
+          components: [
+            { id: "root", component: "Column", children: ["list"] },
+            {
+              id: "list",
+              component: "List",
+              children: { componentId: "item", "@path": "/items" },
+            },
+            { id: "item", component: "Text", text: { "@path": "name" } },
+          ],
+          dataModel: { items: [{ name: "One" }, { name: "Two" }] },
+        },
+      },
+    ];
+
+    const { state, warnings } = applyA2uiOperations(new Map(), operations);
+    expect(warnings).toEqual([]);
+    const surface = state.get("s");
+    expect(surface).toBeDefined();
+    expect(convertSurfaceToUISpec(surface!).spec).toMatchObject({
+      children: [
+        {
+          children: [
+            { children: { value: "One" } },
+            { children: { value: "Two" } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("resolves v1.0 @path bindings in action context and user messages", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["note", "send"] },
+        {
+          id: "note",
+          component: "TextField",
+          value: { "@path": "/form/note" },
+        },
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: {
+              name: "send",
+              context: {
+                ticketId: { "@path": "/ticketId" },
+                note: { "@path": "/form/note" },
+                ids: [
+                  { "@path": "/a" },
+                  { "@path": "/missing" },
+                  { "@path": "/b" },
+                ],
+              },
+              userMessage: { "@path": "/form/note" },
+            },
+          },
+        },
+      ],
+      { ticketId: "ticket-1", a: "A", b: "B", form: { note: "hello" } },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        { $type: "Input", name: "/form/note", defaultValue: "hello" },
+        {
+          $action: {
+            context: {
+              ticketId: "ticket-1",
+              note: { $field: "/form/note", fallback: "hello" },
+              ids: ["A", "B"],
+            },
+            userMessage: { $field: "/form/note", fallback: "hello" },
+          },
+        },
+      ],
+    });
+  });
+
+  it("resolves relative v1.0 @path bindings in templated action context", () => {
+    const surface = surfaceFrom(
+      [
+        {
+          id: "root",
+          component: "List",
+          children: { componentId: "row", "@path": "/items" },
+        },
+        { id: "row", component: "Row", children: ["send"] },
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: {
+              name: "send",
+              context: {
+                sku: { "@path": "sku" },
+                region: { "@path": "/region" },
+              },
+            },
+          },
+        },
+      ],
+      { region: "EU", items: [{ sku: "A-1" }, { sku: "B-2" }] },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        {
+          children: {
+            children: [{ $action: { context: { sku: "A-1", region: "EU" } } }],
+          },
+        },
+        {
+          children: {
+            children: [{ $action: { context: { sku: "B-2", region: "EU" } } }],
           },
         },
       ],
