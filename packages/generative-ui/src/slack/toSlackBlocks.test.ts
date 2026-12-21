@@ -398,6 +398,20 @@ describe("toSlackBlocks", () => {
       expect(text.slice(4, -4)).not.toContain("```");
     });
 
+    it("splits runs of five or more backticks inside the Diagram source so they cannot close the code block", () => {
+      for (const runLength of [4, 5, 6, 7, 9]) {
+        const fence = "`".repeat(runLength);
+        const { blocks } = toSlackBlocks({
+          $type: "Diagram",
+          code: `flowchart LR\n${fence}\nnot code`,
+        });
+        const text = (blocks[0] as { text: { text: string } }).text.text;
+        expect(text.startsWith("```\n")).toBe(true);
+        expect(text.endsWith("not code\n```")).toBe(true);
+        expect(text.slice(4, -4)).not.toContain("```");
+      }
+    });
+
     it("renders an escaped Diagram source and title", () => {
       const { blocks, warnings } = toSlackBlocks({
         $type: "Diagram",
