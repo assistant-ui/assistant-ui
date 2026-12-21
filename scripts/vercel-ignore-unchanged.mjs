@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { workspaceInputs } from "./deploy-examples-changes.mjs";
 import { isExecutedAsMain } from "./lib/main.mjs";
+import { isExcludedPackageTest } from "./lib/package-test-inputs.mjs";
 import { posixPath, readJson } from "./lib/workspace.mjs";
 
 // Vercel's Ignored Build Step for an app: exit 0 skips the deployment, exit 1
@@ -19,11 +20,21 @@ const ROOT_INPUTS = [
   "turbo.json",
 ];
 
-const isTestFile = (file) => /\.test\.tsx?$/.test(file);
+const isTestFile = (file) =>
+  /\.(test|spec)\.tsx?$/.test(file) ||
+  file.includes("/__tests__/") ||
+  /(^|\/)vitest\.peer-[^/]+\.config\.ts$/.test(file);
+
+// Packages whose src/ is scanned for CSS (ui, react-devtools) or built
+// separately (metro): tests under their src/ remain build inputs.
+const isCssScannedPackageSrc = (file) =>
+  /^packages\/(ui|react-devtools|metro)\/src\//.test(file);
 
 // Turbo's build inputs leave these out as well.
 const isInertPackageFile = (file) =>
-  isTestFile(file) || /^packages\/[^/]+\/(README|CHANGELOG)\.md$/.test(file);
+  isExcludedPackageTest(file) ||
+  (!isCssScannedPackageSrc(file) && isTestFile(file)) ||
+  /^packages\/[^/]+\/(README|CHANGELOG)\.md$/.test(file);
 
 const touches = (file, input) => file === input || file.startsWith(`${input}/`);
 
@@ -98,6 +109,12 @@ function resolveBase(repoRoot, env) {
 function decide(repoRoot, appDir, env) {
   const { base, reason } = resolveBase(repoRoot, env);
   if (base === undefined) return { build: true, reason };
+  // A same-commit redeploy in Vercel (e.g. after updating NEXT_PUBLIC_* env
+  // vars) has no git diff, so rebuild instead of skipping it.
+  const head = git(repoRoot, ["rev-parse", "HEAD"])?.trim();
+  if (head !== undefined && base === head) {
+    return { build: true, reason: `same-commit redeploy at ${base}` };
+  }
   const diff = git(repoRoot, [
     "diff",
     "--name-only",

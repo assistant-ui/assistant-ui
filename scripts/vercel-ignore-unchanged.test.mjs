@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -52,6 +53,7 @@ test("production builds for source changes and skips the rest", () => {
     "apps/setup/app/page.tsx",
     "packages/core/src/index.ts",
     "packages/ui/src/components/react/assistant-ui/elements/composer.tsx",
+    "packages/ui/src/components/react/assistant-ui/atif-ui/heredoc.test.ts",
     "packages/setup-agent/package.json",
     "pnpm-lock.yaml",
   ]) {
@@ -63,7 +65,9 @@ test("production builds for source changes and skips the rest", () => {
       "apps/docs/content/docs/index.mdx",
       "apps/setup/lib/config.test.ts",
       "packages/core/src/index.test.ts",
-      "packages/ui/src/components/react/assistant-ui/atif-ui/heredoc.test.ts",
+      "packages/core/src/index.spec.ts",
+      "packages/core/src/__tests__/helper.ts",
+      "packages/ui/vitest.peer-react18.config.ts",
       "packages/cmdfold/README.md",
       "packages/react-ink/src/index.ts",
       "python/assistant-stream/pyproject.toml",
@@ -87,7 +91,7 @@ test("a preview builds only when the app's own files change", () => {
   assert.equal(changed(["apps/setup/lib/config.test.ts"]), undefined);
 });
 
-test("the command skips when nothing changed since the last deployment", () => {
+test("the command builds on a same-commit redeploy", () => {
   const head = spawnSync("git", ["rev-parse", "HEAD"], {
     cwd: repoRoot,
     encoding: "utf8",
@@ -101,8 +105,53 @@ test("the command skips when nothing changed since the last deployment", () => {
       VERCEL_GIT_PREVIOUS_SHA: head,
     },
   });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^Skipping build: /);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /^Building: same-commit redeploy /);
+});
+
+test("the command skips when only unrelated files changed since the last deployment", () => {
+  const worktree = mkdtempSync(path.join(tmpdir(), "vercel-ignore-"));
+  const runGit = (args, cwd = worktree) => {
+    const res = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(res.status, 0, res.stderr);
+    return res.stdout.trim();
+  };
+  try {
+    runGit(["worktree", "add", "--detach", worktree, "HEAD"], repoRoot);
+    const base = runGit(["rev-parse", "HEAD"]);
+    writeFileSync(path.join(worktree, "README.md"), "unrelated change\n");
+    runGit(["add", "README.md"]);
+    runGit([
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--no-verify",
+      "-m",
+      "unrelated",
+    ]);
+    const result = spawnSync(
+      process.execPath,
+      [path.join(worktree, "scripts/vercel-ignore-unchanged.mjs")],
+      {
+        cwd: path.join(worktree, "apps/setup"),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          VERCEL_ENV: "production",
+          VERCEL_GIT_PREVIOUS_SHA: base,
+        },
+      },
+    );
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /^Skipping build: /);
+  } finally {
+    spawnSync("git", ["worktree", "remove", "--force", worktree], {
+      cwd: repoRoot,
+    });
+    rmSync(worktree, { recursive: true, force: true });
+  }
 });
 
 test("production builds when there is no earlier deployment", () => {
