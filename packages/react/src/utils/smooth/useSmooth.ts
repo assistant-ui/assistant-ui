@@ -51,6 +51,7 @@ class TextStreamAnimator {
   private animationFrameId: number | null = null;
   private lastUpdateTime: number = 0;
   public lastCommitTime: number = -Infinity;
+  public hasPendingCommit: boolean = false;
 
   public targetText: string = "";
   public drainMs: number = DEFAULT_DRAIN_MS;
@@ -78,6 +79,7 @@ class TextStreamAnimator {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    this.hasPendingCommit = false;
   }
 
   private animate = () => {
@@ -118,24 +120,27 @@ class TextStreamAnimator {
           charsToAdd++;
         } else if (end === this.targetText.length && !this.sourceSettled) {
           charsToAdd--;
-          holdingHighSurrogate = charsToAdd === 0;
+          holdingHighSurrogate = true;
         }
       }
     }
 
     // Only a later update or a settled source can release the guard, both of
     // which restart the loop, so stop scheduling frames while it holds.
-    if (holdingHighSurrogate) {
-      this.animationFrameId = null;
-      return;
-    }
-
-    if (charsToAdd !== remainingChars) {
+    const isComplete = charsToAdd === remainingChars || holdingHighSurrogate;
+    if (!isComplete) {
       this.animationFrameId = requestAnimationFrame(this.animate);
     } else {
       this.animationFrameId = null;
     }
-    if (charsToAdd === 0) return;
+    if (charsToAdd === 0) {
+      if (holdingHighSurrogate && this.hasPendingCommit) {
+        this.hasPendingCommit = false;
+        this.lastCommitTime = currentTime;
+        this.setText(this.currentText);
+      }
+      return;
+    }
 
     this.currentText = this.targetText.slice(
       0,
@@ -143,10 +148,12 @@ class TextStreamAnimator {
     );
     this.lastUpdateTime = currentTime - timeToConsume;
 
-    const isComplete = charsToAdd === remainingChars;
     if (isComplete || currentTime - this.lastCommitTime >= this.minCommitMs) {
+      this.hasPendingCommit = false;
       this.lastCommitTime = currentTime;
       this.setText(this.currentText);
+    } else {
+      this.hasPendingCommit = true;
     }
   };
 }
@@ -284,6 +291,7 @@ export const useSmooth = (
         animatorRef.currentText = "";
         animatorRef.targetText = text;
         animatorRef.lastCommitTime = -Infinity;
+        animatorRef.hasPendingCommit = false;
         animatorRef.start();
       } else {
         animatorRef.currentText = text;

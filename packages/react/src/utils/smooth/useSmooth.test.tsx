@@ -609,4 +609,42 @@ describe("useSmooth", () => {
     expect(result.current.text).toBe("a\uD83D");
     expect(result.current.status.type).toBe("complete");
   });
+
+  it("flushes throttled text when holding a trailing high surrogate under minCommitMs", () => {
+    const raf: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      raf.push(cb);
+      return raf.length;
+    });
+    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    const frame = () => {
+      const cb = raf.shift();
+      if (!cb) return;
+      now += 16;
+      act(() => {
+        cb(now);
+      });
+    };
+
+    const { result } = renderHook(() =>
+      useSmooth(runningState("ab\uD83D"), {
+        maxCharsPerFrame: 1,
+        maxCharIntervalMs: 1,
+        drainMs: 250,
+        minCommitMs: 100,
+      }),
+    );
+
+    let guard = 0;
+    while (raf.length > 0 && guard < 20) {
+      guard++;
+      frame();
+    }
+    expect(result.current.text).toBe("ab");
+    expect(raf.length).toBe(0);
+    expect(result.current.status.type).toBe("running");
+  });
 });
