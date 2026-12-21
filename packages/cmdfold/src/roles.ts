@@ -1177,9 +1177,6 @@ function unwrapWrapper(tokens: string[]): boolean {
   if (spec.positional && i < tokens.length && spec.positional(tokens[i]!)) i++;
   if (i >= tokens.length) return false;
   tokens.splice(0, i);
-  // `watch 'ls -la'` runs a quoted command string, not an argv.
-  if (tokens[0]?.includes(" "))
-    tokens.splice(0, 1, ...tokens[0].split(/\s+/).filter(Boolean));
   return true;
 }
 const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
@@ -2049,6 +2046,18 @@ const GPG_EDITS = new Set([
   "delete-secret-and-public-keys",
   "edit-key",
 ]);
+/** ruff subcommands other than `check` and `format`, which only report or serve. */
+const RUFF_SUBCOMMANDS = new Set([
+  "check",
+  "format",
+  "rule",
+  "config",
+  "version",
+  "help",
+  "clean",
+  "server",
+  "analyze",
+]);
 const GPG_READS = new Set([
   "decrypt",
   "verify",
@@ -2102,9 +2111,12 @@ function tarRole(args: readonly string[]): Role {
     else if (t.startsWith("--file=")) file = t.slice("--file=".length);
     else if (t === "--file" || t === "-f") file = args[i + 1];
     else if (/^-[a-zA-Z]+$/.test(t)) {
-      mode += t.slice(1);
-      if (t.endsWith("f")) file = args[i + 1];
-      else if (t.includes("f")) file = t.slice(t.indexOf("f") + 1);
+      // In a bundle, `f` takes the rest of the word as its file (`-cfout`).
+      const letters = t.slice(1);
+      const fAt = letters.indexOf("f");
+      mode += fAt === -1 ? letters : letters.slice(0, fAt);
+      if (fAt !== -1)
+        file = fAt === letters.length - 1 ? args[i + 1] : letters.slice(fAt + 1);
     }
   }
   if (mode.includes("t")) return "read";
@@ -2347,7 +2359,12 @@ function commandRole(words: string[]): Role | undefined {
       return args.some((t) => t === "--check" || t === "--diff")
         ? "read"
         : "edit";
-    if (subR === "check" || subR === undefined)
+    // `ruff src` checks by default; a word that isn't a subcommand is a path.
+    if (
+      subR === "check" ||
+      subR === undefined ||
+      !RUFF_SUBCOMMANDS.has(subR)
+    )
       return args.some((t) => t === "--fix" || t === "--unsafe-fixes")
         ? "edit"
         : "read";
