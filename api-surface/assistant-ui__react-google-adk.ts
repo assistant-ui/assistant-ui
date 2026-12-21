@@ -260,6 +260,7 @@ type AdkRunner = {
       appName: string;
       userId: string;
       sessionId: string;
+      state?: Record<string, unknown>;
     }): Promise<unknown>;
     deleteSession?(options: {
       appName: string;
