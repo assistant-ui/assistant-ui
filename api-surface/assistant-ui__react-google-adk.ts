@@ -261,7 +261,21 @@ type AdkRunner = {
       userId: string;
       sessionId: string;
     }): Promise<unknown>;
+    deleteSession?(options: {
+      appName: string;
+      userId: string;
+      sessionId: string;
+    }): Promise<void>;
+    appendEvent?(options: {
+      session: unknown;
+      event: unknown;
+    }): Promise<unknown>;
   };
+  rewindAsync?(options: {
+    userId: string;
+    sessionId: string;
+    rewindBeforeInvocationId: string;
+  }): Promise<void>;
   runAsync(options: Record<string, unknown>): AsyncGenerator<any, void, undefined>;
 };
 
