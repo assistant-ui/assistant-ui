@@ -56,8 +56,8 @@ function AssistantFooterContent({
     <div
       className={
         centerContent
-          ? "grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1.5 whitespace-nowrap"
-          : "flex items-center justify-between px-3 py-1.5 whitespace-nowrap"
+          ? "grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1.5"
+          : "flex items-center justify-between px-3 py-1.5"
       }
     >
       {showNewThread ? (
@@ -79,7 +79,7 @@ function AssistantFooterContent({
               aui.threads.switchToNewThread();
             }
           }}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors"
         >
           <PlusIcon className="size-3.5" />
           <span>New thread</span>

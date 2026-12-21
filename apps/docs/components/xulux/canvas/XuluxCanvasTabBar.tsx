@@ -19,7 +19,7 @@ type Props = {
 };
 
 const triggerClassName = cn(
-  "group/tab-trigger h-full max-w-[min(240px,45vw)] min-w-0 flex-none rounded-none border-0 px-2 text-xs transition-colors",
+  "group/tab-trigger h-full max-w-[min(240px,45vw)] min-w-0 shrink rounded-none border-0 px-2 text-xs transition-colors",
   "text-muted-foreground hover:text-foreground data-active:text-foreground",
   "data-active:bg-transparent dark:data-active:border-transparent dark:data-active:bg-transparent",
   "group-data-[orientation=horizontal]/tabs:after:inset-x-2 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-active:after:opacity-100",
@@ -30,7 +30,7 @@ export function XuluxCanvasTabBar({ tabs, isLoading = false, actions }: Props) {
     <div className="border-foreground/10 flex h-9 shrink-0 items-center gap-2 border-b ps-1.5 pe-1.5">
       <TabsList
         variant="line"
-        className="h-full min-w-0 gap-1 p-0 group-data-[orientation=horizontal]/tabs:h-full"
+        className="h-full max-w-full min-w-0 scrollbar-none gap-1 overflow-x-auto p-0 group-data-[orientation=horizontal]/tabs:h-full"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;

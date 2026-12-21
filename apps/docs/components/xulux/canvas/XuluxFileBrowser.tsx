@@ -2,7 +2,9 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -94,17 +96,41 @@ export function XuluxFileBrowser({
   >(() =>
     controlledSelectedPath === undefined ? pickDefaultFile(archive) : null,
   );
+  const initialSelectedPath = controlledSelectedPath ?? internalSelectedPath;
   const [expanded, setExpanded] = useState<Set<string>>(
     () =>
       new Set([
         ...archive.tree
           .filter((node) => node.type === "directory")
           .map((node) => node.path),
-        ...(internalSelectedPath ? ancestorDirs(internalSelectedPath) : []),
+        ...(initialSelectedPath ? ancestorDirs(initialSelectedPath) : []),
       ]),
   );
   const [showTreeWhenNarrow, setShowTreeWhenNarrow] = useState(false);
+  const treePaneRef = useRef<HTMLDivElement>(null);
+  const filesButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusTargetRef = useRef<"tree" | "file" | null>(null);
   const selectedPath = controlledSelectedPath ?? internalSelectedPath;
+
+  useEffect(() => {
+    const target = pendingFocusTargetRef.current;
+    if (!target) return;
+    pendingFocusTargetRef.current = null;
+    const filesButton = filesButtonRef.current;
+    if (target === "tree") {
+      // Only shift focus when the narrow single-pane toggle is active.
+      if (filesButton && filesButton.offsetParent === null) {
+        const selectedButton = treePaneRef.current?.querySelector<HTMLElement>(
+          '[data-selected="true"], button',
+        );
+        selectedButton?.focus();
+      }
+      return;
+    }
+    if (filesButton && filesButton.offsetParent !== null) {
+      filesButton.focus();
+    }
+  }, [showTreeWhenNarrow, selectedPath]);
 
   const toggleDir = useCallback((path: string) => {
     setExpanded((s) => {
@@ -117,6 +143,7 @@ export function XuluxFileBrowser({
 
   const openFile = useCallback(
     (path: string) => {
+      pendingFocusTargetRef.current = "file";
       setInternalSelectedPath(path);
       setShowTreeWhenNarrow(false);
       onSelectedPathChange?.(path);
@@ -145,6 +172,7 @@ export function XuluxFileBrowser({
       <div key={node.path}>
         <button
           type="button"
+          data-selected={isSelected && !isDir ? "true" : undefined}
           onClick={() => (isDir ? toggleDir(node.path) : openFile(node.path))}
           className={cn(
             "hover:bg-foreground/[0.04] flex w-full items-center gap-1.5 rounded-sm py-1 pr-2 text-left text-xs transition-colors @max-xl:py-2",
@@ -206,7 +234,7 @@ export function XuluxFileBrowser({
             {archive.fileCount} files
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-1">
+        <div ref={treePaneRef} className="min-h-0 flex-1 overflow-auto p-1">
           {archive.tree.map((n) => renderNode(n, 0))}
         </div>
       </div>
@@ -224,8 +252,12 @@ export function XuluxFileBrowser({
             <>
               <div className="flex h-9 shrink-0 items-center gap-2 border-b pr-1.5 pl-3">
                 <button
+                  ref={filesButtonRef}
                   type="button"
-                  onClick={() => setShowTreeWhenNarrow(true)}
+                  onClick={() => {
+                    pendingFocusTargetRef.current = "tree";
+                    setShowTreeWhenNarrow(true);
+                  }}
                   className="text-muted-foreground hover:text-foreground -ml-1.5 flex h-7 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1 text-xs transition-colors @xl:hidden"
                 >
                   <ChevronLeft className="size-3.5" />
@@ -245,7 +277,7 @@ export function XuluxFileBrowser({
                   </span>
                 </span>
                 {fileContent !== null ? (
-                  <CopyFileButton content={fileContent} />
+                  <CopyFileButton key={selectedPath} content={fileContent} />
                 ) : null}
               </div>
               <div className="min-h-0 flex-1 overflow-auto">
@@ -273,11 +305,13 @@ function CopyFileButton({ content }: { content: string }) {
   const { isCopied, copyToClipboard } = useCopyToClipboard({
     copiedDuration: 2000,
   });
+  const isEmpty = content.length === 0;
   return (
     <button
       type="button"
+      disabled={isEmpty}
       onClick={() => copyToClipboard(content)}
-      className="text-muted-foreground hover:text-foreground flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors"
+      className="text-muted-foreground hover:text-foreground flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors disabled:pointer-events-none disabled:opacity-40"
     >
       {isCopied ? (
         <Check className="size-3.5" />

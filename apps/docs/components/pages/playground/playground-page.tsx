@@ -200,7 +200,12 @@ function BuilderPlayground() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="md:hidden"
+                  className={cn(
+                    "md:hidden",
+                    isAiPlaygroundEnabled &&
+                      showChat &&
+                      "md:inline-flex lg:hidden",
+                  )}
                   aria-label="Open controls"
                 >
                   <SlidersHorizontal className="size-4" />

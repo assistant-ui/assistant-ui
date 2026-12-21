@@ -34,6 +34,7 @@ import type { BuilderConfig } from "./types";
 import { applyDiff, configIssue } from "@/lib/playground-config-codec";
 import { anonymousSessionFetch } from "@/lib/anonymous-session-client";
 import { MarkdownText } from "@/components/pages/docs/assistant/markdown";
+import { TraceLine } from "@/components/shared/trace-line";
 
 const PLAYGROUND_SUGGESTIONS = [
   {
@@ -291,10 +292,23 @@ function UserMessage() {
   );
 }
 
+function AssistantText({
+  text,
+  status,
+}: {
+  text: string;
+  status: { type: string };
+}) {
+  if (text === "" && status.type === "running") {
+    return <TraceLine live label="thinking" />;
+  }
+  return <MarkdownText />;
+}
+
 function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="px-3 py-2 text-sm">
-      <MessagePrimitive.Parts components={{ Text: MarkdownText }} />
+      <MessagePrimitive.Parts components={{ Text: AssistantText }} />
       <MessagePrimitive.Error>
         <ErrorPrimitive.Root className="border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 mt-2 rounded-md border p-2 text-xs dark:text-red-200">
           <ErrorPrimitive.Message className="line-clamp-2" />
